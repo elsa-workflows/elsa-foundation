@@ -1,4 +1,6 @@
 using CShells.Features;
+using Elsa.Activities;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -23,9 +25,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// <remarks>
 /// The host composes what the kernel shares across shells and registers each by instance, so every shell resolves the
 /// host's own: <see cref="KernelServing"/> and <see cref="IScheduleActors"/>. A shell without them is refused when it is
-/// built. Release 1 runs the kernel on one shell, the host's default. The host also hides the activities the kernel does not
-/// run from that shell's toolbox (<c>NativeActivityCatalog</c>), in the shells <see cref="IsComposedIn"/> finds: the
-/// toolbox's options are a design contract, which a runtime project does not reference.
+/// built. The activity registry applies the module's availability decision to the version the workflow pins.
 /// </remarks>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Workflows")]
@@ -45,8 +45,13 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
     /// <summary>The old core's trigger extractor, the default this feature replaces.</summary>
     public const string DefaultExtractorTypeName = "Elsa.Workflows.Runtime.Services.Triggers.WorkflowTriggerBindingExtractor";
 
-    public virtual void ConfigureServices(IServiceCollection services) =>
+    public virtual void ConfigureServices(IServiceCollection services)
+    {
         services.TryAddSingleton(new PersistenceModeOptions());
+        services.AddActivitySource<LegacyActivitySource>();
+        services.TryAddScoped<IRuntimeActivityCapabilities>(provider =>
+            provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All);
+    }
 
     public virtual void PostConfigureServices(IServiceCollection services)
     {
@@ -74,6 +79,7 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
             provider.GetService<ILogger<KernelActivationCoordinator>>(),
             provider.GetService<IPersistenceAccessContextAccessor>())
         {
+            ActivityRegistry = provider.GetService<Elsa.Activities.IActivityRegistry>(),
             EventPublications = provider.GetService<IKernelEventPublicationRegistration>(),
             SelectEventPersistenceMode = provider.GetService<IKernelEventPublicationRegistration>() is { SupportsDurableMode: true }
                 ? executable => KernelPersistenceMode.Resolve(provider, executable)

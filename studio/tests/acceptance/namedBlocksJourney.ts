@@ -29,11 +29,11 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
     return entry[0].definition.headVersionId;
   }
   const versions = {
-    sequence: await version("Elsa.Activities.Sequence.Activities.Sequence"),
-    flowchart: await version("Elsa.Activities.Flowchart.Activities.Flowchart"),
-    line: await version("Elsa.Activities.Primitives.Activities.WriteLine"),
-    complete: await version("Elsa.Activities.Graph.Runtime.Activities.Complete"),
-    inline: await version("Elsa.Activities.Primitives.Activities.Inline")
+    sequence: await version("Elsa.Sequence"),
+    flowchart: await version("Elsa.Flowchart"),
+    line: await version("Elsa.WriteLine"),
+    complete: await version("Elsa.Complete"),
+    inline: await version("Elsa.Inline")
   };
   const line = (nodeId: string): Node => ({ nodeId, activityVersionId: versions.line, inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: nodeId } }], outputs: [] });
   const complete: Node = { nodeId: "complete", activityVersionId: versions.complete, inputs: [{ referenceKey: "outcome", value: { expressionType: "Literal", value: "done" } }], outputs: [] };
@@ -340,7 +340,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         expect(original.provider.payload).toEqual(baselinePayload);
       }
       type Run = { activities: { fixtureNodeId: string; insideCall: boolean; activityType: string; status: string; startedAt?: string | null }[] };
-      const writeLine = "Elsa.Activities.Primitives.Activities.WriteLine", completeType = "Elsa.Activities.Graph.Runtime.Activities.Complete";
+      const writeLine = "Elsa.WriteLine", completeType = "Elsa.Complete";
       // Inside a reusable activity call the steps are known by type only (#6704): its Write Lines that started, and its Complete.
       const startedLines = (run: Run) => run.activities.filter(value => value.insideCall && value.activityType === writeLine && value.startedAt != null);
       const completes = (run: Run) => run.activities.filter(value => value.insideCall && value.activityType === completeType);

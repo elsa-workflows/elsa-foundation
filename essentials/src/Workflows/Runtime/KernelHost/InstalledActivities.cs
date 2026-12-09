@@ -38,18 +38,6 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
             "Remove the node, or replace it with an activity this host runs." : null;
     }
 
-    /// <summary>
-    /// The registered installed activities this host does not run, by registered key, with what each needs: what a kernel
-    /// shell hides from its toolbox, one set per need.
-    /// </summary>
-    public IEnumerable<(string ActivityTypeKey, InstalledActivityGap Gap)> Gaps() =>
-        types is null ? [] : types.ListTypes()
-            .Where(IsInstalled)
-            .Select(type => (Key: types.GetAliasOrDefault(type), Inspect(type).Gap))
-            .Where(item => item.Gap is not null && !Native.NativeActivityCatalog.IsBuiltIn(item.Key))
-            .Select(item => (item.Key, item.Gap!.Value))
-            .OrderBy(item => item.Key, StringComparer.Ordinal);
-
     /// <summary>What an installed activity needs that this host does not run yet, in words that fit "{Activity} …".</summary>
     public static string Describe(InstalledActivityGap gap) => gap switch
     {

@@ -23,8 +23,8 @@ namespace Elsa.Activities.Runtime.Tasks;
 ///   <item>each activity input/output <b>element type</b>, so a complex- or enum-typed input resolves to its
 ///   real CLR type at compile time instead of falling back to <c>object</c>.</item>
 /// </list>
-/// In both cases the reflection-only CLR scanner emits <c>CanonicalAlias(type)</c> and this pass registers
-/// that same alias↔type pair, so the two sides cannot drift.
+/// A declared activity key is used for the activity class. Ordinary input and output types keep their canonical CLR
+/// aliases. Reconciliation emits the same identity this pass registers.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -220,7 +220,9 @@ public sealed class RegisterActivityTypesStartupTask : IStartupTask
         // (e.g. "TimeSpan?") that the reserved-namespace guard rejects, leaving the nullable element unregistered.
         elementType = Nullable.GetUnderlyingType(elementType) ?? elementType;
 
-        var alias = TypeAliasConvention.CanonicalAlias(elementType);
+        var alias = IsActivityType(elementType)
+            ? ActivityTypeMetadata.GetDeclaredActivityType(elementType) ?? TypeAliasConvention.CanonicalAlias(elementType)
+            : TypeAliasConvention.CanonicalAlias(elementType);
 
         // Already mapped to this exact type (e.g. a primitive seeded earlier, or a re-run): nothing to do.
         if (_wellKnownTypeRegistry.TryGetType(alias, out _))

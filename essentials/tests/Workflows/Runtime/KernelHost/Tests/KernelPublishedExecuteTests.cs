@@ -259,6 +259,7 @@ public sealed partial class KernelPublishedExecuteTests
             builder.Services.AddSingleton(new PersistenceModeOptions { RecordCompletion = record });
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
+        Compiled.RegisterFixtureActivities(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = provider,

@@ -2,6 +2,7 @@ using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
+using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
@@ -14,14 +15,19 @@ namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 /// </summary>
 public sealed class ClrActivityReconciliationSource(
     IClrAssemblyScanner scanner,
-    IOptions<ClrReconciliationOptions> options) : IActivityReconciliationSource
+    IOptions<ClrReconciliationOptions> options,
+    IEnumerable<RuntimeActivityRegistration>? registeredActivities = null) : IActivityReconciliationSource
 {
     private readonly ClrReconciliationOptions _options = options.Value;
+    private readonly Type[] _registeredTypes = registeredActivities?.Select(registration => registration.ActivityType).ToArray() ?? [];
 
     public string SourceId => _options.ResolvedSourceId;
 
     public string SourceKind => "CLR";
 
     public ValueTask<IEnumerable<ActivityVersionReconciliationModel>> Read(CancellationToken cancellationToken) =>
-        ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>(scanner.Scan(_options.ResolvedFolderPath));
+        ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>(
+            scanner is ClrAssemblyScanner declaredScanner && _registeredTypes.Length != 0
+                ? declaredScanner.ReadRegistered(_registeredTypes)
+                : scanner.Scan(_options.ResolvedFolderPath));
 }

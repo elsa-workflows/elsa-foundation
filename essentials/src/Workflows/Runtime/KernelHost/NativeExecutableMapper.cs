@@ -57,12 +57,14 @@ public static class NativeExecutableMapper
 
     /// <summary>Maps canonical material under the logical definition of its selected publication.</summary>
     internal static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        bool scopedHttpTransport = false, bool requireTestRunChildren = false)
+        bool scopedHttpTransport = false, bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(capabilities);
         try
         {
+            if (activityRegistry is not null)
+                RequireAvailableRegistrations(executable, activityRegistry);
             var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
@@ -83,13 +85,31 @@ public static class NativeExecutableMapper
                 var message = invalid.Message.Replace($" in '{executable.Identity.ArtifactId}'", "", StringComparison.Ordinal);
                 throw NativeMappingRefusedException.Activity(invalid.Node, $"{message} Change the node so that it follows this rule.");
             }
-            if (capabilities.Refusal(workflow) is { } refused) throw NativeMappingRefusedException.Activity(refused.Node, refused.Reason);
+            if (capabilities.Refusal(workflow, registryChecked: activityRegistry is not null) is { } refused)
+                throw NativeMappingRefusedException.Activity(refused.Node, refused.Reason);
             return workflow;
         }
         catch (NativeMappingRefusedException refused) when (refused.DisplayName is null &&
             executable.NodesById.GetValueOrDefault(refused.Node)?.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } name)
         {
             throw refused.Named(name);
+        }
+    }
+
+    private static void RequireAvailableRegistrations(WorkflowExecutable executable, Elsa.Activities.IActivityRegistry activityRegistry)
+    {
+        var registry = new Elsa.Activities.ActivityRegistry(activityRegistry.All);
+        foreach (var node in executable.Nodes.OrderBy(node => node.ExecutableNodeId, StringComparer.Ordinal))
+        {
+            if (node.IntrinsicKind is not null || node.DescriptorType == WellKnownRuntimeActivityConsumers.GraphActivity)
+                continue;
+
+            var registration = registry.Find(node.ActivityType, node.ActivityTypeVersion);
+            if (registration is null)
+                throw NativeMappingRefusedException.Activity(node.ExecutableNodeId,
+                    $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}.");
+            if (registration.Unavailable is { } reason)
+                throw NativeMappingRefusedException.Activity(node.ExecutableNodeId, reason);
         }
     }
 
@@ -203,24 +223,15 @@ public static class NativeExecutableMapper
             {
                 return Native.NativeActivityCatalog.Resolve(node.ActivityType, id);
             }
-            catch (Native.NativeActivityUnsupportedException unsupported)
+            catch (Native.NativeActivityUnsupportedException)
             {
-                if (!unsupported.Hidden && MappedClrAlias(node) is { } mapped)
-                    return mapped;
-                if (!unsupported.Hidden && HostedRef(node) is not null)
+                if (HostedRef(node) is not null)
                     return typeof(Native.HostedActivity);
 
-                var type = node.ActivityType[(node.ActivityType.LastIndexOf('.') + 1)..];
-                throw NativeMappingRefusedException.Activity(id, unsupported.Hidden
-                    ? $"{type} does not run on this host in release 1. Remove the node, or replace it with an activity this host runs."
-                    : $"{node.ActivityType} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
+                throw NativeMappingRefusedException.Activity(id,
+                    $"{node.ActivityType} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
             }
         }
-
-        // A reconciled catalog may give a built-in a different key. Only its pinned CLR contract can
-        // select an alias already handled by the Native mapper.
-        private static Type? MappedClrAlias(ExecutableNode node) =>
-            ClrAlias(node) is { } alias ? Native.NativeActivityCatalog.Supported.GetValueOrDefault(alias) : null;
 
         // A .NET activity a host or module installs: a CLR node whose pinned contract names its type by an alias that is no
         // built-in's. The host runs it (Native.HostedActivity); which aliases it runs is the host's to say where it maps
@@ -249,7 +260,7 @@ public static class NativeExecutableMapper
                 node.DescriptorPayload.EnumerateObject().Count() != 1 ||
                 !node.DescriptorPayload.TryGetProperty("typeAlias", out var value) ||
                 value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 } alias ||
-                contract.Activation.Capability != alias || !JsonElement.DeepEquals(contract.DescriptorPayload, node.DescriptorPayload))
+                alias != node.ActivityType || contract.Activation.Capability != alias || !JsonElement.DeepEquals(contract.DescriptorPayload, node.DescriptorPayload))
                 return null;
 
             return alias;

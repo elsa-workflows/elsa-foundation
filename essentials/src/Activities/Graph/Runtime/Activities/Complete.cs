@@ -25,7 +25,7 @@ namespace Elsa.Activities.Graph.Runtime.Activities;
 /// </para>
 /// </remarks>
 [ActivityPalette(ResourceKinds = ["activity-definition-graph"], Description = "Complete ends an enclosing reusable activity and belongs inside its graph body.")]
-[Activity(Icon = "CircleCheck")]
+[Activity("Elsa.Complete", Icon = "CircleCheck")]
 [ActivityOutcome("Done")]
 public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity
 {

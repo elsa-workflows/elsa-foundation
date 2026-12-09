@@ -34,6 +34,7 @@ namespace Elsa.Activities.Scripting.Activities;
 /// </remarks>
 [DisplayName("Run JavaScript")]
 [ActivityValueOutcomes(RunJavaScript.PossibleOutcomesInputKey, UnmatchedOutcome = RunJavaScript.UnmatchedOutcome)]
+[Activity("Elsa.RunJavaScript")]
 public sealed class RunJavaScript(IJavaScriptScriptEvaluator evaluator) : Activity<RunJavaScriptResult>
 {
     /// <summary>The outcome taken when <see cref="PossibleOutcomes"/> is authored but the script names none of them.</summary>

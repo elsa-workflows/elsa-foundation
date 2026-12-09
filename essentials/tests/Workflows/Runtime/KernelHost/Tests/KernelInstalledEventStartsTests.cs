@@ -797,7 +797,7 @@ public sealed class KernelInstalledEventStartsTests
 
     private static WorkflowExecutable Producer(string artifact, string? payload, string eventName = "Changed", PersistenceMode? mode = null)
     {
-        var model = ExecutableOf(artifact, artifact, Node("emit", "Elsa.Activities.Primitives.Activities.PublishEvent",
+        var model = ExecutableOf(artifact, artifact, Node("emit", "Elsa.PublishEvent",
             [Literal("EventName", eventName, "String"), Literal("Payload", payload)]));
         return mode is null ? model : new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt,
             model.CompatibilityMetadata, model.InputContract, model.Dependencies, model.RuntimeRequirements,

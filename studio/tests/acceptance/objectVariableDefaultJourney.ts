@@ -22,7 +22,7 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
     return text ? JSON.parse(text) as T : undefined as T;
   }
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
-  const sequenceKey = "Elsa.Activities.Sequence.Activities.Sequence";
+  const sequenceKey = "Elsa.Sequence";
   const sequences = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
     `/design/activities/definitions?search=${encodeURIComponent(sequenceKey)}`);
   const sequenceVersion = sequences.items.find(item => item.definition.activityTypeKey === sequenceKey)?.definition.headVersionId;

@@ -8,7 +8,7 @@ namespace Elsa.Decisions.Workflows.Runtime.Activities;
 /// <summary>The published Evaluate Decision contract. Actor Foundation executes it from the exact compiled executable.</summary>
 // Preserve the previous declaring assembly's category in existing catalog hashes.
 [Category("Runtime")]
-[Activity(Icon = "TableProperties")]
+[Activity("Elsa.EvaluateDecision", Icon = "TableProperties")]
 [ActivityOutcome("Done")]
 [ActivityOutcome("NoMatch")]
 [ActivityOutcome("Refused")]

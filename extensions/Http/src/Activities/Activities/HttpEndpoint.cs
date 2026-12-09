@@ -21,7 +21,7 @@ namespace Elsa.Activities.Http.Activities;
 [RefusesSecretBinding(nameof(RequestTimeout), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(RequestSizeLimit), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(ResponseMode), SecretBindingRefusalReason.FixedAtPublish)]
-[Activity(Icon = "Webhook")]
+[Activity("Elsa.HttpEndpoint", Icon = "Webhook")]
 [TriggerActivity]
 [Version("1.2.0")]
 public sealed class HttpEndpoint :

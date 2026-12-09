@@ -23,15 +23,19 @@ public sealed class MappingRefusalTests
     private static ExecutableNode Reading(RuntimeInputBinding read) => Sequence("root", WriteLine("reader", read));
 
     [Fact]
-    public void A_hidden_activity_is_refused_with_the_node_named()
+    public void A_module_refusal_reaches_publication_with_the_node_named()
     {
-        var refused = Refused(Sequence("root", WriteLine("ok", Literal("text", "hi")),
-            Node("compensate", Types.CompensationScope, structure: Structure("elsa.compensation-scope.structure", new { }))));
+        const string reason = "Compensation is unavailable on the workflow kernel. Replace this activity to publish the workflow.";
+        var descriptor = new Elsa.Activities.ActivityDescriptor(Types.CompensationScope, "1.0.0", Elsa.Activities.ActivityKind.Composite,
+            [], [], ["Done"], [], null, false, Elsa.Activities.SideEffectProfile.External, false, false, null, new("Compensation Scope"));
+        var registry = new Elsa.Activities.ActivityRegistry([new Elsa.Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Publication must not create activities."), reason)]);
+        var executable = Executable(Node("compensate", Types.CompensationScope));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
 
         AssertActivity(refused, "compensate");
-        Assert.Contains("CompensationScope", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("release 1", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("Remove the node", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(reason, refused.Reason);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Flowchart.Contracts;
 using Elsa.Activities.Flowchart.Internal;
 using Elsa.Activities.Flowchart.Internal.Policies;
@@ -22,6 +23,8 @@ public class ActivitiesFlowchartFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Flowchart)));
+
         services.AddSingleton<IActivityStructureHandler, FlowchartStructureHandler>();
         services.AddSingleton(new FlowchartOptions());
         services.AddSingleton<FlowchartReachabilityAnalyzer>();

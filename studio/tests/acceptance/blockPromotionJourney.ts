@@ -32,7 +32,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     expect(entry).toHaveLength(1);
     return entry[0].definition.headVersionId;
   }
-  const versions = { sequence: await version("Elsa.Activities.Sequence.Activities.Sequence"), line: await version("Elsa.Activities.Primitives.Activities.WriteLine") };
+  const versions = { sequence: await version("Elsa.Sequence"), line: await version("Elsa.WriteLine") };
   const line = (nodeId: string, value: unknown): Node => ({ nodeId, activityVersionId: versions.line, inputs: [{ referenceKey: "text", value }], outputs: [] });
   const sequence = (nodeId: string, activities: Node[]): Node => ({ nodeId, activityVersionId: versions.sequence, inputs: [], outputs: [],
     structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities, variables: [] } } });
@@ -74,7 +74,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     const executions = (await api<{ items: { execution: Execution }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`)).items.map(item => item.execution);
     const byId = new Map(executions.map(execution => [execution.activityExecutionId, execution]));
     const inside: { call: string; status: string; path: string[] }[] = [];
-    for (const execution of executions.filter(item => item.activityType === "Elsa.Activities.Primitives.Activities.WriteLine" && item.authoredActivityId === "root" && item.executableNodeId !== "root")) {
+    for (const execution of executions.filter(item => item.activityType === "Elsa.WriteLine" && item.authoredActivityId === "root" && item.executableNodeId !== "root")) {
       const path: string[] = [];
       let parent = execution.provenance.parentActivityExecutionId ? byId.get(execution.provenance.parentActivityExecutionId) : undefined;
       while (parent && parent.authoredActivityId === "root" && parent.executableNodeId !== "root") {

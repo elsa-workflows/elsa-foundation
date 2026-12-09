@@ -20,7 +20,7 @@ namespace Elsa.Activities.Bpmn.Activities;
 [RefusesSecretBinding(nameof(Outcome), SecretBindingRefusalReason.EchoedToOutput)]
 [System.ComponentModel.Category("BPMN")]
 [ActivityPalette(ContainerModes = ["bpmn"], Description = "BPMN Decision is intended for a gateway in a BPMN Process.")]
-[Activity(Icon = "GitBranch")]
+[Activity("Elsa.BpmnDecision", Icon = "GitBranch")]
 public sealed class BpmnDecision : Activity<BpmnDecisionResult>
 {
     /// <summary>The outcome name to complete with; conditional sequence flows match against it.</summary>

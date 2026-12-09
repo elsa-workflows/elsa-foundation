@@ -33,6 +33,20 @@ public class ActivitiesPrimitivesFeature : IShellFeature
 
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Event)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.PublishEvent)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLine)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLines)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Fault)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Inline)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Break)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.CreateUserTask),
+            provider => provider.GetService<IRuntimeActivityCapabilities>() is { UserTaskWaits: false }
+                ? "This shell must serve Actor User Tasks to create a user task or form wait."
+                : null));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.ReadLine),
+            _ => "This host has no interactive console for Read Line. Choose an input or a form instead."));
+
         // The CLR activator binds each activity's scope to the partition of the scope it activates in.
         services.AddPersistenceCore();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityActivationStrategy, ClrActivityActivator>());

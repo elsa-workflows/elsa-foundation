@@ -6,6 +6,7 @@ using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using Native = Kernel.Native;
 
@@ -14,6 +15,29 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// <summary>Mapped workflows run on the Native model, and a Dispatch starts the artifact the host serves for its definition.</summary>
 public sealed class MappedRunTests
 {
+    [Fact]
+    public async Task A_declared_activity_runs_an_earlier_minor_pin_and_refuses_an_unregistered_major()
+    {
+        const string key = "Elsa.WriteLine";
+        var descriptor = new Activities.ActivityDescriptor(key, "1.4.0", Activities.ActivityKind.Leaf,
+            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Write Line"));
+        var registry = new Activities.ActivityRegistry([new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("The native bridge still executes this activity."))]);
+
+        var earlier = Executable(Node("line", key, [Literal("text", "earlier minor")], version: "1.2.0"));
+        var workflow = NativeExecutableMapper.Map(earlier, KernelHostCapabilities.All, null, activityRegistry: registry);
+        using var output = new StringWriter();
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { ConsoleOutput = output });
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal("earlier minor" + Environment.NewLine, output.ToString());
+
+        var differentMajor = Executable(Node("line", key, [Literal("text", "different major")], version: "2.0.0"));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(differentMajor, KernelHostCapabilities.All, null, activityRegistry: registry));
+        Assert.Equal("line", refused.Node);
+        Assert.Contains("pinned version 2.0.0", refused.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_mapped_workflow_runs_to_its_end_on_the_native_model()
     {

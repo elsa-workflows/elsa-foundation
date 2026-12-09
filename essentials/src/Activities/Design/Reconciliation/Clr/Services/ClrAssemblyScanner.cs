@@ -126,6 +126,12 @@ public sealed class ClrAssemblyScanner(
         return models;
     }
 
+    internal IReadOnlyList<ActivityVersionReconciliationModel> ReadRegistered(IEnumerable<Type> types) => types
+        .Where(IsActivityType)
+        .Distinct()
+        .Select(type => BuildModel(type, type.Assembly))
+        .ToArray();
+
     private ActivityVersionReconciliationModel BuildModel(Type type, Assembly assembly)
     {
         var version = versionResolver.Resolve(type, assembly);
@@ -219,10 +225,11 @@ public sealed class ClrAssemblyScanner(
             }
         }
 
+        var typeKey = ActivityTypeMetadata.GetDeclaredActivityType(type) ?? type.FullName!;
         return new ActivityVersionReconciliationModel(
             Id: null,
             Version: version,
-            ActivityTypeKey: type.FullName!,
+            ActivityTypeKey: typeKey,
             // Preserve the definition name used by persisted version hashes. A CLR display name is
             // authoring presentation and can be refreshed separately through the palette facet.
             DisplayName: type.Name.Humanize(),
@@ -232,7 +239,7 @@ public sealed class ClrAssemblyScanner(
             ProviderSchemaVersion: SchemaVersion,
             ConsumerKey: WellKnownRuntimeActivityConsumers.ClrActivity,
             ConsumerSchemaVersion: RuntimeActivityDescriptor.InitialSchemaVersion,
-            Descriptor: new ClrActivityDescriptor(TypeAliasConvention.CanonicalAlias(type)),
+            Descriptor: new ClrActivityDescriptor(typeKey),
             Inputs: inputs,
             Outputs: outputs,
             DesignFacets: BuildDesignFacets(type, attributes),

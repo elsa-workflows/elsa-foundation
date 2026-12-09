@@ -508,7 +508,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             UserTaskWaits = serving.Capabilities.UserTaskWaits
         };
         return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
-            scopedHttpTransport: testTenant is not null);
+            scopedHttpTransport: testTenant is not null,
+            activityRegistry: scope.ServiceProvider.GetService<Elsa.Activities.IActivityRegistry>());
     }
 
     private bool ValidateGraphOutput(GraphOutputAssignment output, JsonNode value)

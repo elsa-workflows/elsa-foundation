@@ -20,7 +20,7 @@ export async function timerHistoryJourney(page: Page, info: TestInfo, capture: C
     return response.status() === 204 ? undefined as T : await response.json() as T;
   };
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
-  const type = "Elsa.Activities.Scheduling.Activities.Delay";
+  const type = "Elsa.Delay";
   const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
     `/design/activities/definitions?search=${encodeURIComponent(type)}`);
   const delay = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;

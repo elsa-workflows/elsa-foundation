@@ -6,7 +6,7 @@ using Elsa.Workflows.Runtime.Core.UserTasks;
 namespace Elsa.Activities.Primitives.Activities;
 
 /// <summary>Creates durable human work and waits for its accepted response through one exact invocation-local wait.</summary>
-[Activity(Icon = "ClipboardCheck")]
+[Activity("Elsa.CreateUserTask", Icon = "ClipboardCheck")]
 [ActivityValueOutcomes(nameof(Actions))]
 [RefusesSecretBinding(nameof(Title), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Description), SecretBindingRefusalReason.PersistedByActivity)]

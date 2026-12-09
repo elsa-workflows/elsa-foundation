@@ -25,7 +25,8 @@ public sealed class ActivityAuthoringCatalogReader(
     IEnumerable<IBuiltInAuthoringDescriptorProvider> builtInDescriptorProviders,
     IActivityFeatureAttributionResolver featureAttributionResolver,
     IWellKnownTypeRegistry? wellKnownTypeRegistry = null,
-    IOptions<ActivityAvailabilityOptions>? availability = null) : IActivityAuthoringCatalogReader
+    IOptions<ActivityAvailabilityOptions>? availability = null,
+    IActivityRegistry? activityRegistry = null) : IActivityAuthoringCatalogReader
 {
     public async Task<ActivityAuthoringCatalogView> ListAsync(ListActivityAuthoringCatalog request, CancellationToken cancellationToken)
     {
@@ -36,11 +37,16 @@ public sealed class ActivityAuthoringCatalogReader(
         var addableKeys = availabilityEvaluator.FilterAddable(definitions, settings)
             .Select(x => x.ActivityTypeKey)
             .ToHashSet(StringComparer.Ordinal);
+        var registry = activityRegistry is null ? null : new ActivityRegistry(activityRegistry.All);
+        var registeredTypes = registry?.All.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
 
         var persistedItems = versions
             .Where(version => definitionsById.ContainsKey(version.DefinitionId))
             .Select(version => (Version: version, Definition: definitionsById[version.DefinitionId]))
-            .Where(item => request.Availability == ActivityCatalogAvailability.All || addableKeys.Contains(item.Definition.ActivityTypeKey))
+            .Select(item => (item.Version, item.Definition, RuntimeRefusal: RuntimeRefusal(item.Definition.ActivityTypeKey,
+                item.Version.Version, item.Version.ConsumerKey)))
+            .Where(item => request.Availability == ActivityCatalogAvailability.All ||
+                (item.RuntimeRefusal is null && addableKeys.Contains(item.Definition.ActivityTypeKey)))
             .OrderBy(item => item.Definition.Category, StringComparer.Ordinal)
             .ThenBy(item => item.Definition.DisplayName, StringComparer.Ordinal)
             .ThenBy(item => item.Version.Id, StringComparer.Ordinal)
@@ -56,9 +62,10 @@ public sealed class ActivityAuthoringCatalogReader(
                 ? await featureAttributionResolver.ResolveProvidingFeatureAsync(item.Definition.ActivityTypeKey, cancellationToken)
                 : null;
             var clrType = ResolveClrType(item.Definition.ActivityTypeKey);
-            persisted.Add(ToView(item.Version, item.Definition, addableKeys.Contains(item.Definition.ActivityTypeKey), featureId,
+            var available = item.RuntimeRefusal is null && addableKeys.Contains(item.Definition.ActivityTypeKey);
+            persisted.Add(ToView(item.Version, item.Definition, available, featureId,
                 clrType is null ? null : ActivityTypeMetadata.GetDeclaredActivityType(clrType),
-                availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)) with { Result = ResolveResultType(clrType) });
+                item.RuntimeRefusal ?? availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)) with { Result = ResolveResultType(clrType) });
         }
 
         // Built-in engine intrinsics (Set Variable, Set Output, …) are code-owned and always addable: they
@@ -69,6 +76,16 @@ public sealed class ActivityAuthoringCatalogReader(
             .ThenBy(descriptor => descriptor.DisplayName, StringComparer.Ordinal);
 
         return new ActivityAuthoringCatalogView(persisted.Concat(builtIns).ToArray());
+
+        string? RuntimeRefusal(string type, string version, string? consumer)
+        {
+            if (registry is null || (consumer != ActivityProvenanceConstants.ClrActivityConsumerKey && registeredTypes?.Contains(type) != true))
+                return null;
+
+            return registry.Find(type, version) is { } registered
+                ? registered.Unavailable
+                : $"Install a compatible registration for {type} at pinned version {version}.";
+        }
     }
 
     // The runtime identity a compiled node carries for a CLR activity that declares `public const string ActivityType`

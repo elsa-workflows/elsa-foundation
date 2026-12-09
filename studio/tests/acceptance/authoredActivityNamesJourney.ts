@@ -18,8 +18,8 @@ export async function authoredActivityNamesJourney(page: Page, info: TestInfo, c
     expect(matches).toHaveLength(1);
     return matches[0].definition.headVersionId;
   }
-  const sequence = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const write = await version("Elsa.Activities.Primitives.Activities.WriteLine");
+  const sequence = await version("Elsa.Sequence");
+  const write = await version("Elsa.WriteLine");
   const names = ["3fa85f64-5717-4562-b3fc-2c963f66afa6", "deadbeefdeadbeef", "2026111400000001"];
   const activities = names.map((_, index) => ({ nodeId: `named-${index}`, activityVersionId: write,
     inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: `Message ${index}` } }], outputs: [] }));

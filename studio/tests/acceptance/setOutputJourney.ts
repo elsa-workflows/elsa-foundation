@@ -23,7 +23,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
     const entry = catalog.items.filter(item => item.definition.activityTypeKey === key);
     expect(entry).toHaveLength(1); return entry[0].definition.headVersionId;
   }
-  const sequence = await version("Elsa.Activities.Sequence.Activities.Sequence");
+  const sequence = await version("Elsa.Sequence");
   const rootContract = await api<{ contract: { outcomes: { referenceKey: string; name: string; isEmitted: boolean }[] } }>(`/design/activities/versions/${sequence}`);
   const done = rootContract.contract.outcomes.find(item => item.isEmitted && item.name.toLowerCase() === "done")!;
   const type = { alias: "Double", collectionKind: "Single" };

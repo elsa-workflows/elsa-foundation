@@ -192,8 +192,8 @@ function Read-PlacedExecutable($Case) {
     $index = 0
     foreach ($boundary in $leaves) {
         $nodes = @(Executable-Nodes $boundary)
-        $producer = @($nodes | Where-Object activityType -CEQ 'Elsa.Workbench.ActivityDataSelectionProof.GetCustomer')
-        $body = @($nodes | Where-Object activityType -CEQ 'Elsa.Activities.Primitives.Activities.WriteLine')
+        $producer = @($nodes | Where-Object activityType -CEQ 'Fixture.GetCustomer')
+        $body = @($nodes | Where-Object activityType -CEQ 'Elsa.WriteLine')
         $returned = @($nodes | Where-Object activityType -CEQ 'elsa.intrinsic.setoutput')
         Assert-That ($producer.Count -eq 1 -and $body.Count -eq 1 -and $returned.Count -eq 1) 'Placed leaf must contain the genuine QA producer, body reader and scoped SetOutput'
         $caller = @($Case.inputSources.compiledInputs | Where-Object {$_.binding.source -ceq 'ActivityResult' -and $_.binding.activityResult.producerExecutableNodeId -ceq $boundary.executableNodeId -and $_.binding.activityResult.projectionKey -ceq 'selected-id'})
@@ -306,9 +306,9 @@ try {
     $receipt.fixtureSha256 = (Get-FileHash "$PSScriptRoot/fixtures/CustomerFixture.cs" -Algorithm SHA256).Hash
     $receipt.driverSha256 = (Get-FileHash $PSCommandPath -Algorithm SHA256).Hash
     $ctx = Connect-Elsa -BaseUrl $BaseUrl
-    $sequence = Get-ActivityVersionId $ctx 'Elsa.Activities.Sequence.Activities.Sequence'
-    $writeLine = Get-ActivityVersionId $ctx 'Elsa.Activities.Primitives.Activities.WriteLine'
-    $customer = Get-ActivityVersionId $ctx 'Elsa.Workbench.ActivityDataSelectionProof.GetCustomer'
+    $sequence = Get-ActivityVersionId $ctx 'Elsa.Sequence'
+    $writeLine = Get-ActivityVersionId $ctx 'Elsa.WriteLine'
+    $customer = Get-ActivityVersionId $ctx 'Fixture.GetCustomer'
     $catalog = Api "/design/activities/versions/$customer"
     Assert-That (@($catalog.contract.outputs).Count -eq 1 -and $catalog.contract.outputs[0].referenceKey -ceq 'Customer' -and $catalog.contract.outputs[0].type.alias -ceq 'Elsa.Workbench.ActivityDataSelectionProof.Customer') 'Fixture must expose exactly one typed Customer object output'
     $seedInput = @($catalog.contract.inputs | Where-Object referenceKey -CEQ 'customerId')

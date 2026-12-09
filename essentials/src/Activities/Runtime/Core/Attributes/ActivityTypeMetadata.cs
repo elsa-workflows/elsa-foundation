@@ -12,6 +12,10 @@ public static class ActivityTypeMetadata
 
     public static string? GetDeclaredActivityType(Type type)
     {
+        var declaration = type.GetCustomAttributesData().FirstOrDefault(attribute => attribute.AttributeType.FullName == typeof(ActivityAttribute).FullName);
+        if (declaration?.ConstructorArguments.FirstOrDefault().Value is string declaredKey)
+            return declaredKey;
+
         var field = type.GetField("ActivityType", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
         return field is { IsLiteral: true, IsInitOnly: false } &&
                field.GetRawConstantValue() is string activityType &&

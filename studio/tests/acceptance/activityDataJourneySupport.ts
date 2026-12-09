@@ -118,15 +118,15 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     expect(entry, key).toBeTruthy(); return entry!.definition.headVersionId;
   }
   const [sequenceVersion, flowchartVersion, lineVersion] = await Promise.all([
-    version("Elsa.Activities.Sequence.Activities.Sequence"), version("Elsa.Activities.Flowchart.Activities.Flowchart"),
-    version("Elsa.Activities.Primitives.Activities.WriteLine")
+    version("Elsa.Sequence"), version("Elsa.Flowchart"),
+    version("Elsa.WriteLine")
   ]);
   const line = (): Node => ({ nodeId: "consumer", activityVersionId: lineVersion, inputs: [], outputs: [] });
   // The kernel host keeps no activity input values, so a run is read back through a workflow output: the fixture's
   // Observe Text consumer returns its Text input, and a Set Output after it hands that result to the output Observed.
   const observedDefinitions = new Set<string>();
   async function observer(): Promise<Node> {
-    return { nodeId: "consumer", activityVersionId: await version("Elsa.Workbench.ActivityDataSelectionProof.ObserveText"), inputs: [], outputs: [] };
+    return { nodeId: "consumer", activityVersionId: await version("Fixture.ObserveText"), inputs: [], outputs: [] };
   }
   const observed = (): Node => ({ nodeId: "observed", activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],
     intrinsic: { kind: "SetOutput", valueType: { alias: "String", collectionKind: "Single" } },

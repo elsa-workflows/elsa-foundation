@@ -276,7 +276,6 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                 sp.GetRequiredService<IServiceScopeFactory>(), persistenceScope, sp.GetRequiredService<TimeProvider>()));
         }
         ConfigureHostServices(services, storage, tenant);
-        KernelToolbox.Register(services);
 
         services.AddShellInitializer<PrepareKernelShell>(LifecyclePhase.Prepare, order: -100);
         // Before the EF modules migrate (order 0) and after the composition validators (-100 to -49): a kernel sharing the
