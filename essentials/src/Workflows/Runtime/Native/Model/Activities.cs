@@ -228,7 +228,7 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
             if (outcome is null)
             {
                 context.Fault(new ActivityFault(CompleteOutcomeUnknownFaultCode, exit.Computed is { } computed
-                    ? $"Complete node {computed.Complete} computed {computed.Value}, which names '{key}', an outcome GraphActivity '{context.Node.Id}' does not declare. It declares {string.Join(", ", declared.Select(pair => pair.Key == pair.Value ? $"'{pair.Key}'" : $"'{pair.Value}' ('{pair.Key}')"))}."
+                    ? $"Complete node {computed.Complete} computed {computed.Value}, which names '{key}', an outcome graph activity '{context.Node.Id}' does not declare. It declares {string.Join(", ", declared.Select(pair => pair.Key == pair.Value ? $"'{pair.Key}'" : $"'{pair.Value}' ('{pair.Key}')"))}."
                     : $"A Complete names outcome '{key}', which GraphActivity '{context.Node.Id}' does not declare."));
                 return;
             }
