@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createContributionRegistry, type StudioEndpointContext, type StudioTestStimulusEditorContribution } from "@elsa-workflows/studio-sdk";
 import { ApiCapabilityUnavailableError, capabilityIds } from "../api/capabilities";
 import type { WorkflowTestRunState, WorkflowTestRunWaitDraftState } from "../workflow-editor/editorTypes";
+import type { TestRunObservation } from "../workflow-editor/useTestRunObservation";
 
 const publishingMocks = vi.hoisted(() => ({
   deliver: vi.fn(),
@@ -118,6 +119,27 @@ describe("Workflow Test Run controls", () => {
     expect(restored.textContent).toContain("Event delivered");
   });
 
+  it("offers no stop or waiting triggers once the Test Run expired", async () => {
+    const container = render({ stimulusEditors: [], expired: true });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).not.toContain("Stop Test Run");
+    expect(container.querySelector(".wf-test-run-waits")).toBeNull();
+  });
+
+  it("treats an expired observation as ended", () => {
+    const container = render({ stimulusEditors: [], observation: observationStub("expired") });
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).not.toContain("Stop Test Run");
+    expect(container.querySelector(".wf-test-run-waits")).toBeNull();
+  });
+
+  it("offers Reconnect for a disconnected observation only while the Test Run has not expired", () => {
+    let container = render({ stimulusEditors: [], observation: observationStub("disconnected") });
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).toContain("Reconnect execution");
+    flushSync(() => active!.root.unmount()); active!.container.remove(); active = null;
+    container = render({ stimulusEditors: [], observation: observationStub("disconnected"), expired: true });
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).not.toContain("Reconnect execution");
+  });
+
   it("stops a Test Run and refreshes its view", async () => {
     const stoppedView = { ...testRun.view, status: "Stopped" };
     publishingMocks.stop.mockResolvedValue(testRun.view);
@@ -184,6 +206,11 @@ const testRun: WorkflowTestRunState = {
   workflowInputNames: ["existing-input"],
   driverActionResult: { contributionId: "test-editor", value: { kind: "http-exchange", body: "retained" } }
 };
+
+function observationStub(status: string) {
+  return { identity: `stub-${status}`, status, value: null, details: null, waits: [], waitsLoading: false, waitsError: "", error: "",
+    revision: 0, refresh: vi.fn(), refreshWaits: vi.fn(), acceptView: vi.fn(), isCurrent: () => true, updateValue: vi.fn() } as unknown as TestRunObservation;
+}
 
 function render(overrides: Partial<React.ComponentProps<typeof WorkflowTestRunControls>> = {}) {
   const container = document.createElement("div");

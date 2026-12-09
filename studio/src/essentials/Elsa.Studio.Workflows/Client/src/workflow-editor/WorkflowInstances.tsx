@@ -443,7 +443,7 @@ export function WorkflowInstances({ context, navigate }: {
 
   return (
     <>
-      <StudioPageHeader title="Runs" headingLevel={2} description="Inspect workflow runs, their progress, and run data." refresh={{
+      <StudioPageHeader title="Runs" headingLevel={2} description="Inspect published workflow runs, their progress, and run data. Test Runs are not listed here; open one from the editor that started it." refresh={{
         id: `workflow-runs:${context.baseUrl}`,
         label: "Refresh workflow runs",
         onRefresh: () => load(true),
@@ -500,15 +500,6 @@ export function WorkflowInstances({ context, navigate }: {
                     <option value="Completed">Completed</option>
                     <option value="Faulted">Faulted</option>
                     <option value="Cancelled">Cancelled</option>
-                  </select>
-                </StudioField>
-                <StudioField className="wf-run-filter-field" label="Kind">
-                  <select aria-label="Run Kind" value={draftFilters.runKind} onChange={event => setDraftFilters(current => ({ ...current, runKind: event.target.value }))}>
-                    <option value="">All kinds</option>
-                    <option value="TestRun">Test Run</option>
-                    <option value="PublishedRun">Published Run</option>
-                    <option value="BackgroundWeaverRun">Background Weaver Run</option>
-                    <option value="Unknown">Unknown / legacy</option>
                   </select>
                 </StudioField>
                 <StudioField className="wf-run-filter-field" label="Incident health">
@@ -637,14 +628,14 @@ export function WorkflowInstances({ context, navigate }: {
               <span role="cell" className="wf-list-primary-id wf-run-primary-identifier"><CopyableIdentifier label="Execution ID" value={instance.workflowExecutionId} /></span>
               <span role="cell" className="wf-run-secondary-identifiers"><WorkflowListIdentifiers kind="Workflow run" name={instance.workflowExecutionId} identifiers={secondaryIdentifiers}>
                 <p>{formatCurrentIncidentHealth(instance)}</p>
-                <p>{instance.activityCount} activities · {instance.incidentCount} incidents</p>
+                <p>{formatRunCounts(instance)}</p>
               </WorkflowListIdentifiers></span>
               <span role="cell">{formatRunKind(instance.runKind)}</span>
-              <span role="cell"><WorkflowStatusBadge status={instance.status} subStatus={instance.subStatus} /></span>
+              <span role="cell" className="wf-run-status-cell"><WorkflowStatusBadge status={instance.status} />{instance.subStatus ? <small>{instance.subStatus}</small> : null}</span>
               <span role="cell"><CurrentIncidentHealthLabel instance={instance} /></span>
               <span role="cell" className="wf-run-activity-indicator">
-                <span aria-hidden="true" title={`${instance.activityCount} activities · ${instance.incidentCount} incidents`}>{instance.activityCount}</span>
-                <span className="wf-visually-hidden">{instance.activityCount} activities · {instance.incidentCount} incidents</span>
+                <span aria-hidden="true" title={formatRunCounts(instance)}>{typeof instance.activityCount === "number" ? instance.activityCount : "—"}</span>
+                <span className="wf-visually-hidden">{formatRunCounts(instance)}</span>
               </span>
               <span role="cell"><StudioTimestamp value={instance.startedAt ?? instance.createdAt} fallback="—" /></span>
               <span role="cell">{formatDuration(instance.startedAt ?? instance.createdAt, instance.completedAt ?? instance.updatedAt)}</span>
@@ -753,8 +744,8 @@ function buildRunFilterChips(filters: RunHistoryFilters, definitionNames: Map<st
 }
 
 function countAdvancedRunFilters(filters: RunHistoryFilters) {
+  // Run Kind has no control under More filters; its chip shows and removes it.
   return Number(Boolean(filters.status) && filters.status !== "Running")
-    + Number(Boolean(filters.runKind))
     + Number(Boolean(filters.workflowExecutionId))
     + Number(Boolean(filters.artifactId))
     + Number(Boolean(filters.correlationId))
@@ -845,6 +836,14 @@ function valueOrUndefined(value: string) {
 
 function parseIncidentHealth(value: string | null): RunHistoryFilters["incidentHealth"] {
   return value === "active" || value === "blocking" || value === "none" ? value : "";
+}
+
+/** A run's activity and incident counts, saying which ones the host does not count instead of showing 0. */
+export function formatRunCounts(instance: Pick<WorkflowInstanceSummary, "activityCount" | "incidentCount">) {
+  const activities = typeof instance.activityCount === "number" ? instance.activityCount : null;
+  const incidents = typeof instance.incidentCount === "number" ? instance.incidentCount : null;
+  if (activities === null && incidents === null) return "Activity and incident counts not reported by this host";
+  return `${activities === null ? "activities not reported" : `${activities} activities`} · ${incidents === null ? "incidents not reported" : `${incidents} incidents`}`;
 }
 
 export function formatCurrentIncidentHealth(instance: Pick<WorkflowInstanceSummary, "activeIncidentCount" | "blockingIncidentCount">) {

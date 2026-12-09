@@ -1,5 +1,6 @@
 import { chromium, expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
 import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeWeaverBoundary, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
+import { runStatus } from "./runStatus";
 
 async function openQuerySection(page: Page, path: string) {
   const section = page.locator(`[data-query-path="${path}"]`).first();
@@ -177,7 +178,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       const executed = await execute; expect(executed.ok()).toBe(true); expect(executed.request().headers()["if-match"]).toBe(`"${saved.revision}"`);
       await capture(page, info, "question-saved");
       const freshRun = await backend.api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${seeded.published.artifactId}/execute`, "POST", { sourceReferenceId: seeded.published.sourceReferenceId });
-      await expect.poll(async () => (await backend.api<{ instance: { status: string } }>(`/runtime/workflows/instances/${freshRun.workflowExecutionId}`)).instance.status, { timeout: 30_000 }).toBe("Completed");
+      await expect.poll(() => runStatus(path => backend.response(path), freshRun.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
       seeded.executionIds.push(freshRun.workflowExecutionId);
       seeded.observedInstances.push({ workflowExecutionId: freshRun.workflowExecutionId, status: (await backend.api<{ instance: { status: string } }>(`/runtime/workflows/instances/${freshRun.workflowExecutionId}`)).instance.status });
       const refreshedResponse = page.waitForResponse(response => response.url().endsWith(`/questions/${saved.id}/execute`));
