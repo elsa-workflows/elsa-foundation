@@ -972,12 +972,9 @@ public sealed partial class KernelPublishedExecuteTests
                 terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "target")));
                 await ExpectAsync(HttpStatusCode.Conflict, "could not be cancelled yet", requests: 1);
 
-                // The 5 s budget runs on the real clock, so it is driven once, in the standard rows only.
-                if (!directTests)
-                {
-                    terminates.Answer(async cancel => { await Task.Delay(Timeout.Infinite, cancel); throw new UnreachableException(); });
-                    await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.UnsettledDetail, requests: 1);
-                }
+                // The 5 s budget runs on the real clock. Like the rest of the Cancel verification, it runs only in the standard rows.
+                terminates.Answer(async cancel => { await Task.Delay(Timeout.Infinite, cancel); throw new UnreachableException(); });
+                await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.UnsettledDetail, requests: 1);
                 terminates.Answer(null);
 
                 async Task ExpectAsync(HttpStatusCode status, string detail, int requests)

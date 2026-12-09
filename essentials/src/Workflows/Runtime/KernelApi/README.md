@@ -41,7 +41,7 @@ as the runtime capability link `workflow-instance-cancel`, beside `workflow-inst
   terminate also answers `409`. A run that keeps changing answers `503`, as does a cancellation that does not settle
   within 5 seconds or whose Terminate the foundation reports as timed out: the Terminate may have been admitted, so the
   outcome is unknown, and the problem detail says to refresh and try again. Any other refusal of the Terminate answers
-  `409`, for example a wrong target, an operation already in progress on the run, or a protected run.
+  `409`, for example a wrong target, an operation already in progress on the run, or no reply capacity.
 
 ## Read boundaries
 
