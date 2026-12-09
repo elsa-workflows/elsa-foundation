@@ -186,7 +186,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                 sp.GetRequiredService<ILogger<KernelUserTaskRuntime>>()));
             services.AddSingleton<IActorUserTaskRuntime>(sp => sp.GetRequiredService<KernelUserTaskRuntime>());
         }
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, ActivityOutputIntrinsicCapability>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, BodyIntrinsicCapability>());
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync));
         // A singleton, as the shell's KernelServing that holds it in its capabilities is: it keeps no state of a run, and each
         // run takes its services from a scope of its own (KernelShellRuntime.ScopedInstalledActivities).
@@ -300,11 +300,14 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             services.TryAddScoped<IWorkflowStartDispatcher>(provider => provider.GetRequiredService<KernelPublishedRunDispatcher>());
     }
 
-    private sealed class ActivityOutputIntrinsicCapability : IRuntimeActivityConsumerCapability
+    // The intrinsics a reusable activity's body holds, which the mapping onto the kernel runs (NativeExecutableMapper.MapIntrinsic):
+    // Set on one of the body's own variables, Correlate and Set Name (the initial schema, spec 1244), and the Set Output of
+    // a declared output (the activity-output schema). What a body may not hold is refused before this is asked.
+    private sealed class BodyIntrinsicCapability : IRuntimeActivityConsumerCapability
     {
         public string ConsumerKey => WellKnownRuntimeActivityConsumers.Intrinsic;
 
-        public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [WorkflowIntrinsicDescriptorSchemas.ActivityOutput];
+        public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [RuntimeActivityDescriptor.InitialSchemaVersion, WorkflowIntrinsicDescriptorSchemas.ActivityOutput];
     }
 
     private static TimeSpan? RetentionWindow(int? seconds, string setting) => seconds switch

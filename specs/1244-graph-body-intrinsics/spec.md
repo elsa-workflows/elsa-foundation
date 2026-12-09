@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-26
 
-**Status**: Implemented — 2026-11-29 (approved by the coordinator 2026-11-26)
+**Status**: Implemented — 2026-11-29 (approved by the coordinator 2026-11-26); amended 2026-12-09 for a kernel host (#6737, see "On a kernel host")
 
 **Input**: Issue [#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023), part of initiative
 [#3052](https://github.com/elsa-workflows/elsa-foundation/issues/3052). A reusable (graph) activity body holds the engine
@@ -87,6 +87,44 @@ Excluded:
 - Body Set writes whose value needs encryption or external storage: refused at run time (FR-015), as spec 1241 refuses
   them for a step write.
 - Background placement of a body intrinsic (ADR 0093 C9 unchanged).
+
+## On a kernel host
+
+*Amendment of 2026-12-09 (#6737).* Since the merge of `main` into the initiative branch (#6716) every host runs on the
+kernel (`Kernel.Native`). A kernel host publishes and runs the body nodes of this spec:
+
+| Body node | On a kernel host |
+|---|---|
+| Set of the body's own variable | Publishes and runs. The write goes to the variable of the nearest body and never above it (FR-003). |
+| Correlate, Set Name | Publish and run. They set the correlation ID and the instance name of the workflow that called the reusable activity (FR-005). |
+| Set Output naming a declared output | Publishes and runs, as before this amendment. |
+| Set of a variable of a native container inside the body | The reusable activity publishes. A workflow that calls it is refused at publish: a kernel host maps no variables that a container declares. |
+| Finish, Merge, Reduce | Refused when the reusable activity is published, as on every host (FR-006). |
+
+How it works:
+
+- The kernel host says it runs the `intrinsic` consumer for the descriptor schema these nodes compile to (`1`) and for
+  the schema of a Set Output of a declared output (`2`). Before this amendment it named the second only, so a reusable
+  activity with a Set, Correlate or Set Name in its body was refused with
+  `activity.runtime.consumer-schema-unsupported`.
+- The mapping onto the kernel (`NativeExecutableMapper`) takes the placed activity's id as the scope of the body's own
+  variables, which is what placement writes (FR-008), for a read in an expression, a plain variable read and the target
+  of a Set.
+- A run read shows the correlation ID and the instance name. The kernel keeps both as labels on the instance, and the
+  run read (`KernelRunStates`) answered neither before this amendment, also for a Correlate or Set Name in a workflow.
+
+What differs from the requirements above on a kernel host:
+
+- **FR-004.** The kernel keeps a body's variables in the instance's state and commits them with the turn. It has no
+  versioned variable row, no lost-update mode and no write history, so a body Set leaves no write-history record.
+- **FR-005.** The kernel matches a waiting event by its name only, so the rule that existing waits keep the correlation
+  they captured has nothing to apply to.
+- **FR-015.** The kernel keeps every variable inline in the instance's state. It has no encrypted or external variable
+  storage, so there is no such write to refuse at run time.
+- The kernel's activity timeline lists a body Set, Correlate and Set Name as steps of their own. On the former
+  execution core an intrinsic left no activity execution.
+- A body variable named `currentItem` or `currentIndex` cannot be read or set inside a ForEach in that body, and one
+  named `index` cannot inside a For: the caller's publish is refused, because the kernel would use the loop's own value.
 
 ## User Scenarios & Testing *(mandatory)*
 

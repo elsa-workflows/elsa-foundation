@@ -75,3 +75,18 @@ variables; publish diagnostics focus the node (existing mechanism).
 
 Readiness guide, Elsa 3 mapping README, converter guidance strings, graph authoring reference, runtime variable
 lifecycle, extension-point catalogs.
+
+### Kernel host (amendment of 2026-12-09, #6737)
+
+`WorkflowsRuntimeKernelInProcessHostingFeature` registers one `intrinsic` consumer capability for descriptor schemas
+`1` and `2`, so `ActivityPublicationReadiness` no longer refuses a body that holds a Set, Correlate or Set Name. The
+mapping (`NativeExecutableMapper`) and the Native model already ran these nodes inside a body; nothing changes there.
+`KernelRunStates.From` reads the instance's `correlationId` and `instanceName` labels into the run's correlation ID and
+instance name.
+
+| Where | What |
+|---|---|
+| Kernel host tests | `KernelPublicationReadinessTests`: schemas `1` and `2` are available on a kernel host, any other is refused. |
+| Kernel host tests | `KernelRunListTests`: a run read shows the correlation ID and instance name its labels hold. |
+| Kernel host tests | `MappedRunTests`: a body as placement leaves it sets its own variable from that variable, and correlates and names the instance. |
+| Elsa 3 import integration tests | `ImportedReusableIntrinsicsTests`: `Enrich` and the S-15 storage-drivers definitions run without their skips; `SetDiscount` sets its variable from that variable on every call. |
