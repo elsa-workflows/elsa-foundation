@@ -82,6 +82,25 @@
       ]
     },
     {
+      "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj",
+      "name": "Elsa.Activities.Contracts",
+      "kind": "source",
+      "domain": "Elsa.Activities",
+      "sub_domain": "Contracts",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Activities.Contracts",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Primitives",
+          "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        }
+      ]
+    },
+    {
       "path": "essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj",
       "name": "Elsa.Activities.ControlFlow",
       "kind": "source",
@@ -1602,6 +1621,25 @@
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Primitives",
           "version": "10.0.12"
+        }
+      ]
+    },
+    {
+      "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj",
+      "name": "Elsa.Activities.Testing",
+      "kind": "source",
+      "domain": "Elsa.Activities",
+      "sub_domain": "Testing",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Activities.Testing",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
         }
       ]
     },
@@ -9013,6 +9051,50 @@
       ]
     },
     {
+      "path": "essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
+      "name": "Elsa.Activities.Contracts.Tests",
+      "kind": "test",
+      "domain": "Elsa.Activities",
+      "sub_domain": "Contracts.Tests",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.NET.Test.Sdk",
+          "version": "18.0.0"
+        },
+        {
+          "type": "external",
+          "id": "coverlet.collector",
+          "version": "6.0.2"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        },
+        {
+          "type": "external",
+          "id": "xunit.runner.visualstudio",
+          "version": "3.1.5"
+        }
+      ]
+    },
+    {
       "path": "essentials/tests/Activities/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj",
       "name": "Elsa.Activities.ControlFlow.Tests",
       "kind": "test",
@@ -10530,6 +10612,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.ControlFlow",
           "path": "essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj"
         },
@@ -10607,6 +10694,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Sequence",
           "path": "essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
         },
         {
           "type": "internal",
