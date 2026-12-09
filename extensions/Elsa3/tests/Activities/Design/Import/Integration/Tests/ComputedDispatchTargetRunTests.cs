@@ -123,7 +123,9 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
         output.WriteLine($"{run.Describe()}; fault: {fault}");
 
         Assert.True(run.Workflow.Status == WorkflowExecutionStatus.Faulted, run.Describe());
-        Assert.Empty(await host.Shell.ServiceProvider.GetRequiredService<KernelRuns>().ListAsync("acme-handle-retrun").ToListAsync());
+        Assert.Equal(ActivityExecutionStatus.Faulted, Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "start-target").Status);
+        var runs = await host.Shell.ServiceProvider.GetRequiredService<KernelRuns>().ListAsync(definition: null).ToListAsync();
+        Assert.Equal(run.Workflow.WorkflowExecutionId, Assert.Single(runs).View.Header.Ref.Id);
         Assert.NotNull(fault);
         Assert.Contains("dispatch.target-not-eligible", fault, StringComparison.Ordinal);
         Assert.Contains("not-published", fault, StringComparison.Ordinal);
