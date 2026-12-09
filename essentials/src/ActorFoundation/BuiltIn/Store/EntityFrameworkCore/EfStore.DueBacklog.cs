@@ -21,10 +21,7 @@ public sealed partial class EfStore
         if (AdmissionPressure is null) return;
         await using var db = create();
         await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
-        var nodes = postgres ? await db.Database.SqlQueryRaw<int>("""
-            SELECT CAST(count(*) AS integer) AS "Value" FROM "Nodes"
-            WHERE "LeaseUntil" >= floor(extract(epoch from statement_timestamp()) * 1000)::bigint
-            """).SingleAsync(cancellationToken) : 1;
+        var nodes = await RootWorkerStatements.For(db).CountLiveNodesAsync(db, cancellationToken);
         await RefreshAdmissionPressureAsync(db, nodes, cancellationToken);
     }
 

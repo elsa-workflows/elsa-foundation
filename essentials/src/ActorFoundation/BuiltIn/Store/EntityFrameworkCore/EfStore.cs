@@ -1296,11 +1296,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             : rootInputs;
     }
     internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
-    // Only PostgreSQL profiles with the private body column can have split historical event payloads.
-    // CASE avoids inspecting row content except for the single shared numeric event slot.
-    private string PollSplitEventPayload => postgres && _ordinaryRoots is null
-        ? $"""CASE WHEN m."InboxScope" = {RootSelfScope} AND m."EventMatch" IS NOT NULL THEN to_jsonb(m)->>'FoundationSelfContent' IS NOT NULL ELSE FALSE END"""
-        : False;
+    // Only a store without ordinary roots can have split historical event payloads (RootWorkerStatements.SplitEventPayload).
+    private string PollSplitEventPayload(KernelDb db) => RootWorkerStatements.For(db).SplitEventPayload(_ordinaryRoots is null);
     // The poll's clock (RootWorkerStatements.PollClock): in whole milliseconds where the store compares it with
     // whole-millisecond times.
     private string PollClock(KernelDb db) =>
@@ -1308,7 +1305,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             ? RootWorkerStatements.For(db).StatementClock
             : RootWorkerStatements.For(db).PollClock;
     private string PollColumns(KernelDb db) => $"""
-        m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", {PollSplitEventPayload} AS "SplitEventPayload"{PollBirthColumns(db)}
+        m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", {PollSplitEventPayload(db)} AS "SplitEventPayload"{PollBirthColumns(db)}
         """;
 
     private bool PostgresSetPoll(KernelDb db) => Engine is null && postgres && db.UsesRootDueBacklog;

@@ -64,6 +64,12 @@ internal abstract class RootWorkerStatements
     /// </summary>
     internal abstract Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, CancellationToken token);
 
+    /// <summary>
+    /// The nodes whose lease is live at the statement's start, which admission pressure divides its budget by. One on an
+    /// engine without a node table.
+    /// </summary>
+    internal abstract Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token);
+
     /// <summary>The poll's database time in milliseconds, taken at the statement's start where the engine can.</summary>
     internal abstract string PollClock { get; }
 
@@ -82,6 +88,12 @@ internal abstract class RootWorkerStatements
     /// at <paramref name="clock"/>, read back as <paramref name="pageColumns"/>.
     /// </summary>
     internal abstract string SetPoll(string clock, string messages, string inputs, string columns, string pageColumns);
+
+    /// <summary>
+    /// The poll's flag that a self-issued event row keeps its payload apart, where the engine can split it: only a store
+    /// without ordinary roots (<paramref name="split"/>) can. Otherwise the engine's false literal.
+    /// </summary>
+    internal abstract string SplitEventPayload(bool split);
 
     /// <summary>A predicate that <c>p."Id"</c> is one of the partition ids in the parameter <paramref name="ids"/>.</summary>
     internal abstract string PartitionIn(string ids);
@@ -191,6 +203,12 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
     internal override Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, CancellationToken token) =>
         inputs.SettleAsync(db, token);
 
+    internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) =>
+        db.Database.SqlQueryRaw<int>("""
+            SELECT CAST(count(*) AS integer) AS "Value" FROM "Nodes"
+            WHERE "LeaseUntil" >= floor(extract(epoch from statement_timestamp()) * 1000)::bigint
+            """).SingleAsync(token);
+
     // The poll's clock on PostgreSQL: the statement's start, which the planner may evaluate while it plans. Under the
     // volatile clock_timestamp() it cannot, and takes a third of the not-done rows as due: the estimate then grows with
     // every waiting timer, and past jit_above_cost each poll is JIT-compiled (#6485), while it reads only due rows. The
@@ -267,6 +285,9 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
             inputs.HeldOperator is null ? null : [inputs.HeldOperator], false, token, issue: inputs.Issue, ended: inputs.Root) &&
             await DrainRootChildCascadeAsync(db, inputs.Root, inputs.Keys, inputs.ChildReference, inputs.ChildHandle, token);
 
+    // The SQLite runtime runs one node.
+    internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) => Task.FromResult(1);
+
     internal override string PollClock => SqliteCommitDialect.MillisecondClock;
 
     internal override string StatementClock => SqliteCommitDialect.MillisecondClock;
@@ -275,6 +296,9 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
 
     internal override string SetPoll(string clock, string messages, string inputs, string columns, string pageColumns) =>
         throw new NotSupportedException("The set poll requires PostgreSQL.");
+
+    // SQLite has no private body column, so no split event payload.
+    internal override string SplitEventPayload(bool split) => "0";
 
     internal override string PartitionIn(string ids) => $"""p."Id" IN (SELECT value FROM json_each({ids}))""";
 
