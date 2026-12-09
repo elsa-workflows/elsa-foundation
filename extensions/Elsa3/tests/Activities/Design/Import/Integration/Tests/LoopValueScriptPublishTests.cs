@@ -13,7 +13,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
 {
-    [Fact(Skip = "#6664: the run faults with expression.failed at the loop body's WriteLine on the kernel host (Workflow1:root:loop:body:write=Faulted).")]
+    [Fact(Skip = "#6664: the kernel host exposes no workflow variable values (RunState.Workflow.RootVariableFrame is null), so the variable 'last' cannot be read. The run completes with three passes.")]
     public async Task A_loop_value_read_through_a_script_conversion_publishes_and_runs()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -34,7 +34,7 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
     /// #5849: the same loop inside a reusable activity. The template compiles, a caller that places it publishes, and
     /// the placed loop body reads the loop's iteration value on every pass, for For and ForEach alike.
     /// </summary>
-    [Theory(Skip = "#6664: the caller faults with expression.failed inside the placed loop body on the kernel host (call=Faulted), so no WriteLine runs.")]
+    [Theory(Skip = "#6664: the kernel host's activity inspection carries no input value snapshots (valueSnapshots of 'text' is empty), so the text each pass wrote cannot be read. The caller completes.")]
     [InlineData("reusable-for-loop-value-script", new[] { "1", "2", "3" })]
     [InlineData("reusable-foreach-loop-value-script", new[] { "a", "b", "c" })]
     public async Task A_loop_value_read_inside_a_reusable_activity_publishes_and_runs(string fixture, string[] expected)
