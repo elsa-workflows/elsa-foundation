@@ -58,6 +58,12 @@ export async function executableActivityBindingsJourney(page: Page, info: TestIn
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
   await expect(page.getByText("Select an activity in the graph to inspect its details.", { exact: true })).toBeVisible();
   await capture(page, info, "executable-activity-empty");
+  if ((info.project.use.viewport?.width ?? 1440) <= 768) {
+    // At phone width (studioPhoneWorkbenchMaximumWidth) the open inspector is a sheet over the canvas (#4779). Return to the canvas to choose the
+    // activity; choosing it opens the sheet again on its Activity tab.
+    await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
+    await expect(canvas).toBeVisible();
+  }
   await canvas.getByRole("button", { name: "1. Send Http Request", exact: true }).press("Enter");
   const panel = page.locator(".wf-executable-activity");
   await expect(panel.getByRole("heading", { name: "Inputs", exact: true })).toBeVisible();

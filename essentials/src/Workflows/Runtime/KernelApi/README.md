@@ -12,14 +12,36 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
   the store does not hold shows no version or hash. Its status
   maps Finished to Completed and a suspended run to Suspended. Its start is the time of the turn that created its state,
   which the workflow actor keeps in its header (a run started before the actor kept it shows the epoch: start unknown),
-  and its end is the actor's end. The summary carries zero activity and incident counts. Clients can load the activity
-  timeline separately.
+  and its end is the actor's end. The summary carries no activity, incident or incident health counts: they are null, and
+  Studio shows them as not reported. Clients can load the activity timeline separately.
 - Run details authorize structure and sensitive values for the exact committed Actor run. The retained
   API admits an isolated Test Run only through its matching scope and Actor binding. Balanced runs
   report boundary-level inspection because one Actor turn can commit several activities.
 - Run details mark the activity timeline for separate loading in Studio. Browse and point inspection use the Native model's committed Full journal,
   including Flowchart runs. The timeline uses turn times and shows activity order and nesting. For runs already in
   progress when this evidence was introduced, the timeline begins with the first recorded frame start.
+
+## Cancel
+
+`POST runtime/workflows/instances/{workflowExecutionId}/cancel` cancels a running or suspended run. The host advertises it
+as the runtime capability link `workflow-instance-cancel`, beside `workflow-instance-delete` and
+`workflow-instance-recovery`, when it serves the kernel's operator ingress.
+
+- The caller needs the runtime manage permission (`workflows/runtime:manage`) and the run's resource policy must let it
+  manage the run, in its own tenant. A caller without the permission gets `403`. A caller the run's policy refuses, a
+  missing run and an isolated Test Run get `404`; a Test Run stops through its own scope. The policy is asked once per
+  request, before the first Terminate, so a policy that denies managing an ended run still lets this request report its
+  own cancellation.
+- The route sends the foundation's Terminate operator for the run's selected revision, the same path Delete takes for an
+  active run, and answers `200` with `{ workflowExecutionId, status: "Cancelled" }` once the run reads as Cancelled. The
+  Runs list then finds it under the Cancelled status.
+- Cancelling a run that is already Cancelled answers the same `200` when the caller may still manage the Cancelled run;
+  a caller whose policy denies managing ended runs gets `404` on that repeat. A run that completed or faulted answers `409` and
+  stays as it is; a faulted run that is parked says to recover or delete it instead. A run with no selected revision to
+  terminate also answers `409`. A run that keeps changing, or does not settle within 5 seconds, answers `503`: a
+  Terminate may already have been sent, so the outcome is unknown, and the problem detail says to refresh and try again.
+  The same `503` answers when the foundation reports that a Terminate it admitted timed out; a Terminate it refused
+  (wrong target, no reply capacity, missing run) answers `409`.
 
 ## Read boundaries
 

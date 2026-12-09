@@ -22,6 +22,7 @@ import { executionNavigationJourney } from "./executionNavigationJourney";
 import { historyOccurrenceQualificationJourney } from "./historyOccurrenceQualificationJourney";
 import { nativeHistoryOwnersJourney } from "./nativeHistoryOwnersJourney";
 import { timerHistoryJourney } from "./timerHistoryJourney";
+import { runCancellationJourney } from "./runCancellationJourney";
 import { timelineSelectionJourney } from "./timelineSelectionJourney";
 import { playbackTransportJourney, playbackSeekingJourney, playbackLiveWaitJourney, playbackCoverageJourney } from "./activityPlaybackJourney";
 import { writeFileSync } from "node:fs";
@@ -38,6 +39,7 @@ import { activityDataMembersJourney } from "./activityDataMembersJourney";
 import { activityDataSourcesJourney } from "./activityDataSourcesJourney";
 import { activityExpressionInsertionJourney, expressionModulePreservationJourney } from "./activityExpressionInsertionJourney";
 import { numericBindingJourney } from "./numericBindingJourney";
+import { objectVariableDefaultJourney } from "./objectVariableDefaultJourney";
 import { typedVariableCompletionJourney } from "./typedVariableCompletionJourney";
 import { typedCollectionCompletionJourney } from "./typedCollectionCompletionJourney";
 import { chooseDataJourney } from "./chooseDataJourney";
@@ -65,13 +67,20 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await assertToastPlacementHolds(page);
 }
 
-async function expectToastBelowModal(toast: Locator, backdropSelector: string) {
+async function expectToastBelowModal(toast: Locator, modalSelector: string) {
   await expect(toast).toBeVisible();
   expect(await toast.evaluate((element, selector) => {
     const bounds = element.getBoundingClientRect();
     const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     return hit !== null && hit.closest(selector) !== null && hit.closest(".studio-toast") === null;
-  }, backdropSelector)).toBe(true);
+  }, modalSelector)).toBe(true);
+}
+
+/** Connections has loaded: the table when the store holds connections, otherwise the collection's empty state. */
+async function expectConnectionsSettled(page: Page) {
+  const table = page.getByRole("table", { name: "Connections", exact: true });
+  const empty = page.getByRole("heading", { name: "No connections yet", exact: true });
+  await expect(table.or(empty)).toBeVisible();
 }
 
 async function signIn(page: Page) {
@@ -92,6 +101,7 @@ const designerDefinitions = new WeakMap<Page, string[]>();
 test("native child and compensation history navigation", async ({ page }, info) => nativeHistoryOwnersJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 
 test("durable timer history and bookmark resumption", async ({ page }, info) => timerHistoryJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
+test("cancel waiting runs from the run header and the Runs list", async ({ page }, info) => runCancellationJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 
 test("recorded activity playback transport", async ({ page }, info) => playbackTransportJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 test("recorded activity playback ordinal seeking", async ({ page }, info) => playbackSeekingJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
@@ -310,10 +320,16 @@ test("collections and connection creation", async ({ page }, info) => {
   await capture(page, info, "no-matches");
   await page.getByRole("button", { name: /clear search/i }).press("Enter");
   await expect(search).toHaveValue("");
-  await expect(page.getByRole("table", { name: "Connections", exact: true })).not.toHaveAttribute("aria-busy", "true");
+  // An empty store shows the collection's empty state with its own New connection action. desktop-light runs first on the
+  // fresh store, so it must show it; a project that runs after one that created a connection shows the table.
+  const connectionsEmpty = page.getByRole("region", { name: "Connections management", exact: true }).getByRole("status")
+    .filter({ has: page.getByRole("heading", { name: "No connections yet", exact: true }) });
+  await expectConnectionsSettled(page);
   await capture(page, info, "connections-list");
-  if (info.project.name === "desktop-light") {
-    await expect(page.getByRole("table", { name: "Connections", exact: true }).getByRole("button", { name: "New connection", exact: true })).toBeVisible();
+  if (info.project.name === "desktop-light" || await connectionsEmpty.isVisible()) {
+    await expect(connectionsEmpty).toBeVisible();
+    await expect(connectionsEmpty.getByText("Connect a service to use it in your workflows.", { exact: true })).toBeVisible();
+    await expect(connectionsEmpty.getByRole("button", { name: "New connection", exact: true })).toBeVisible();
   }
 
   await page.goto("/security/secrets");
@@ -332,13 +348,14 @@ test("collections and connection creation", async ({ page }, info) => {
   const secretHold = await holdToastForPlacement(page, page.locator(".studio-toast").filter({ hasText: "Secret created." }));
   await expect(page.locator(".studio-alert-dismissible")).toHaveCount(0);
   await capture(page, info, "secret-created-toast");
-  // Secrets uses the lowest first-party modal layer, so the shared toast must stay below it too.
+  // Secrets and Connections open the shared Studio dialog; the shared toast must stay below it and its overlay, which
+  // Radix renders as the dialog's sibling.
   const createdSecretRow = page.getByRole("row").filter({ hasText: secretName });
   await createdSecretRow.getByRole("button", { name: `Actions for ${secretName}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Rotate", exact: true }).click();
   const rotate = page.getByRole("dialog", { name: "Rotate secret", exact: true });
   await expect(rotate).toBeVisible();
-  await expectToastBelowModal(page.locator(".studio-toast").filter({ hasText: "Secret created." }), ".secrets-modal");
+  await expectToastBelowModal(page.locator(".studio-toast").filter({ hasText: "Secret created." }), ".studio-dialog-overlay, .studio-dialog");
   await capture(page, info, "secret-dialog-over-toast");
   await rotate.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(rotate).toBeHidden();
@@ -362,7 +379,7 @@ test("collections and connection creation", async ({ page }, info) => {
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await name.scrollIntoViewIfNeeded();
   // Visibility alone cannot detect a toast painting over the dialog or intercepting its footer.
-  await expectToastBelowModal(page.locator(".studio-toast").filter({ hasText: "Secret created." }), ".connections-modal-backdrop");
+  await expectToastBelowModal(page.locator(".studio-toast").filter({ hasText: "Secret created." }), ".studio-dialog-overlay, .studio-dialog");
   await name.click();
   await expect(name).toBeFocused();
   await capture(page, info, "invalid-name");
@@ -376,9 +393,10 @@ test("collections and connection creation", async ({ page }, info) => {
   await expect(page.locator(".studio-alert-dismissible")).toHaveCount(0);
   const createdRow = page.getByRole("row").filter({ hasText: `qa-${stamp}` });
   await expect(createdRow).toBeVisible();
-  const nameLink = createdRow.getByRole("button", { name: `qa-${stamp}`, exact: true });
+  // The whole row opens the connection (shared row activation), so the name is plain text in its cell.
+  const createdName = createdRow.getByRole("cell").first().getByText(`qa-${stamp}`, { exact: true });
   // A table can stay inside the viewport while its flexible name column collapses to one character.
-  expect((await nameLink.boundingBox())!.width).toBeGreaterThan(100);
+  expect((await createdName.boundingBox())!.width).toBeGreaterThan(100);
   expect((await createdRow.boundingBox())!.height).toBeLessThan(160);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New connection", exact: true }).first()).toBeFocused();
@@ -457,7 +475,8 @@ test("collections and connection creation", async ({ page }, info) => {
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(secretName);
   await secretRow.locator(`a[data-secret-open="${secretName}"]`).click();
   const editor = page.getByRole("region", { name: "Edit secret", exact: true });
-  await expect(editor.locator("code")).toHaveText(secretName);
+  // The editor names the secret through the shared copyable identifier, which keeps the whole name in its copy action.
+  await expect(editor.getByRole("button", { name: `Copy technical name ${secretName}`, exact: true })).toBeVisible();
   await capture(page, info, "secret-detail");
   await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "Secrets", exact: true }).click();
   await page.getByRole("button", { name: "New secret", exact: true }).first().click();
@@ -490,7 +509,7 @@ test("agent authoring and navigation", async ({ page }, info) => {
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(`Acceptance ${info.project.name} ${Date.now()}`);
   await page.getByRole("textbox", { name: /^Purpose/ }).fill("Proofread a supplied text.");
   await capture(page, info, "agent-create");
-  await page.getByRole("button", { name: "Create and edit", exact: true }).click();
+  await page.getByRole("dialog", { name: "New agent", exact: true }).getByRole("button", { name: "Create", exact: true }).click();
   const editor = page.getByTestId("agent-editor");
   const instructions = editor.getByRole("textbox", { name: /^Instructions/ });
   await expect(instructions).toBeVisible();
@@ -499,16 +518,19 @@ test("agent authoring and navigation", async ({ page }, info) => {
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved", { timeout: 30_000 });
   await page.reload();
   await expect(instructions).toHaveValue("Proofread the supplied text and return concise suggestions.");
-  const advanced = editor.locator("details.agent-advanced");
-  await expect(advanced).not.toHaveAttribute("open");
+  // Advanced settings is the shared collapsed disclosure (AdvancedSection), closed until asked for.
+  const advanced = editor.getByRole("button", { name: /^Advanced settings/ });
+  await expect(advanced).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("tab", { name: "Designer", exact: true }).scrollIntoViewIfNeeded();
   await capture(page, info, "agent-designer");
   await editor.getByRole("combobox", { name: /^Model connection/ }).scrollIntoViewIfNeeded();
   await capture(page, info, "agent-model");
-  await advanced.locator("summary").press("Enter");
-  await advanced.getByRole("textbox", { name: /^Maximum model calls/ }).scrollIntoViewIfNeeded();
+  await advanced.press("Enter");
+  await expect(advanced).toHaveAttribute("aria-expanded", "true");
+  await editor.getByRole("textbox", { name: /^Maximum model calls/ }).scrollIntoViewIfNeeded();
   await capture(page, info, "advanced-settings");
-  await advanced.locator("summary").press("Enter");
+  await advanced.press("Enter");
+  await expect(advanced).toHaveAttribute("aria-expanded", "false");
   const tabs = page.getByRole("tablist", { name: "Activity Definition authoring views" });
   await expect(tabs.getByRole("tab")).toHaveText(["Designer", "Inputs (0)", "Outputs (0)", "Outcomes (1)"]);
   for (const kind of ["input", "output"] as const) {
@@ -573,18 +595,21 @@ test("agent authoring and navigation", async ({ page }, info) => {
     await expect(saved.getByRole("textbox", { name: "Stable reference key", exact: true })).toHaveValue(`${kind}-writing`);
   }
   await tabs.getByRole("tab", { name: "Outcomes (1)", exact: true }).click();
-  const outcome = page.getByRole("region", { name: "Done", exact: true });
-  await expect(outcome.getByText("Emitted", { exact: true })).toBeVisible();
-  await expect(outcome.getByRole("checkbox")).toHaveCount(0);
+  // An agent always emits its one Done outcome: the contract table shows it emitted and locked, with no name field.
+  const outcome = page.getByRole("region", { name: "Outcomes editor", exact: true }).getByRole("row")
+    .filter({ has: page.getByRole("checkbox", { name: "Done emitted", exact: true }) });
+  const emitted = outcome.getByRole("checkbox", { name: "Done emitted", exact: true });
+  await expect(emitted).toBeChecked();
+  await expect(emitted).toBeDisabled();
   await expect(outcome.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
   if ((info.project.use.viewport?.width ?? 0) >= 1440) {
     for (const [label, icon] of [["Agents", "bot"], ["Secrets", "key-round"], ["Connections", "cable"]]) {
-      const entry = page.getByRole("link", { name: label, exact: true });
+      const entry = page.locator(".sidebar").getByRole("link", { name: label, exact: true });
       if (!await entry.isVisible()) await page.getByRole("button", { name: label === "Agents" ? "Build" : "Integrations", exact: true }).click();
       await expect(entry.locator(`svg.lucide-${icon}`)).toBeVisible();
     }
   }
-  await outcome.getByText("Emitted", { exact: true }).scrollIntoViewIfNeeded();
+  await outcome.scrollIntoViewIfNeeded();
   await capture(page, info, "completed");
 });
 
@@ -596,13 +621,14 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await expect(sidebar.getByRole("button", { name: "More tools" })).toHaveCount(0);
   await navLink("Connections").click();
   await expect(navLink("Connections")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("table", { name: "Connections", exact: true })).not.toHaveAttribute("aria-busy", "true");
+  await expectConnectionsSettled(page);
   await capture(page, info, "groups");
   await sidebar.getByRole("navigation", { name: "Build", exact: true }).getByRole("link", { name: "Workflows", exact: true }).click();
-  await page.getByRole("navigation", { name: "Workflows views" }).getByRole("link", { name: "Executables", exact: true }).click();
-  await expect(navLink("Workflows")).toHaveAttribute("aria-current", "page");
+  // Workflows lists its destinations as sidebar child links (childDisplay "links"); the parent marks the active child.
+  await navLink("Executables").click();
   await expect(page).toHaveURL(/\/workflows\/executables(?:\?|$)/);
-  await expect(page.getByRole("navigation", { name: "Workflows views" }).getByRole("link", { name: "Executables", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(navLink("Executables")).toHaveAttribute("aria-current", "page");
+  await expect(navLink("Workflows")).toHaveClass(/(^|\s)has-active-child(\s|$)/);
   await expect(page.getByRole("main").getByRole("heading", { name: "Executables", level: 2, exact: true })).toBeVisible();
   const executableList = page.getByRole("table", { name: "Workflow executables", exact: true });
   const emptyExecutables = page.getByRole("heading", { name: "No workflow executables", exact: true });
@@ -658,22 +684,28 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await build.click();
   await expect(build).toHaveAttribute("aria-expanded", "true");
   await capture(page, info, "tags-edit");
+  // Library lists its destinations as sidebar child links (childDisplay "links"); the parent marks the active child.
   await navLink("Library").click();
-  const libraryViews = page.getByRole("navigation", { name: "Library views" });
-  await libraryViews.getByRole("link", { name: "Templates", exact: true }).click();
-  await expect(navLink("Library")).toHaveAttribute("aria-current", "page");
-  await libraryViews.getByRole("link", { name: "Activity definitions", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/workflows\/activity-definitions(?:\?|$)/);
+  await navLink("Templates").click();
+  await expect(navLink("Templates")).toHaveAttribute("aria-current", "page");
+  await expect(navLink("Library")).toHaveClass(/(^|\s)has-active-child(\s|$)/);
+  await navLink("Activity definitions").click();
+  await expect(navLink("Activity definitions")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("table", { name: "Activity Definitions", exact: true }).or(page.getByRole("heading", { name: "No designed activities yet", exact: true }))).toBeVisible();
   await capture(page, info, "library");
+  // Activity availability moved into Settings under Workflow authoring. It stands in for Runtime diagnostics, which the
+  // stock host does not offer (#4704). Alt opens Settings as another screen.
   const screens = page.getByRole("tablist", { name: "Open screens", exact: true });
   const previousScreenCount = await screens.getByRole("tab").count();
-  await page.locator(".studio-library-header").getByRole("link", { name: "Activity availability", exact: true }).click({ modifiers: ["Alt"] });
+  await navLink("Settings").click({ modifiers: ["Alt"] });
   await expect(screens.getByRole("tab")).toHaveCount(previousScreenCount + 1);
-  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
   const settingsSections = page.getByRole("navigation", { name: "Settings sections", exact: true });
   const settingsSelect = page.getByRole("combobox", { name: "Settings section", exact: true });
   const compactSettings = (page.viewportSize()?.width ?? 0) <= 800;
+  if (compactSettings) await settingsSelect.selectOption({ label: "Activity availability" });
+  else await settingsSections.getByRole("link", { name: "Activity availability", exact: true }).click();
+  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
   if (compactSettings) {
     await expect(settingsSelect).toBeVisible();
     await expect(settingsSelect.locator('optgroup[label="Workflow authoring"]')).toHaveCount(1);
@@ -686,10 +718,10 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   const settingsDocument = await page.evaluate(() => performance.timeOrigin);
   if (compactSettings) {
     const backendBefore = new URL(page.url()).searchParams.get("backend");
-    await settingsSelect.selectOption({ label: "Runtime diagnostics" });
-    await expect(page).toHaveURL(/\/settings\/workflows-runtime-diagnostics(?:\?|$)/);
-    await expect(page.locator(".settings-pane").getByRole("heading", { name: "Runtime diagnostics", exact: true })).toBeVisible();
-    await expect(settingsSelect.locator("option:checked")).toHaveText("Runtime diagnostics");
+    await settingsSelect.selectOption({ label: "Appearance" });
+    await expect(page).toHaveURL(/\/settings\/appearance(?:\?|$)/);
+    await expect(page.locator(".settings-pane").getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
+    await expect(settingsSelect.locator("option:checked")).toHaveText("Appearance");
     await settingsSelect.selectOption({ label: "Activity availability" });
     await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
     await expect(settingsSelect.locator("option:checked")).toHaveText("Activity availability");
@@ -697,10 +729,10 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
     await expect(screens.getByRole("tab")).toHaveCount(sectionTabCount);
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(settingsDocument);
   } else {
-    await settingsSections.getByRole("link", { name: "Runtime diagnostics", exact: true }).click({ modifiers: ["Alt"] });
+    await settingsSections.getByRole("link", { name: "Appearance", exact: true }).click({ modifiers: ["Alt"] });
     await expect(screens.getByRole("tab")).toHaveCount(sectionTabCount + 1);
-    await expect(page).toHaveURL(/\/settings\/workflows-runtime-diagnostics(?:\?|$)/);
-    await expect(page.locator(".settings-pane").getByRole("heading", { name: "Runtime diagnostics", exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/appearance(?:\?|$)/);
+    await expect(page.locator(".settings-pane").getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(settingsDocument);
     const originalSettingsUrl = page.url();
     const nativeSectionPage = page.context().waitForEvent("page");
@@ -718,13 +750,17 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
     await expect(screens.getByRole("tab")).toHaveCount(sectionTabCount + 1);
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(settingsDocument);
   }
-  // Existing bookmarked routes must resolve to their new Settings surface as well.
-  await page.goto("/workflows/runtime-diagnostics");
-  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Runtime diagnostics", exact: true })).toBeVisible();
-  if (compactSettings) await expect(settingsSelect.locator("option:checked")).toHaveText("Runtime diagnostics");
-  else await expect(settingsSections).toContainText("Runtime");
+  // An existing bookmarked route resolves to its new Settings surface as well. Leave that section first, so the
+  // bookmark itself has to select it.
+  if (compactSettings) await settingsSelect.selectOption({ label: "Appearance" });
+  else await settingsSections.getByRole("link", { name: "Appearance", exact: true }).click();
+  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
+  await page.goto("/workflows/activity-availability");
+  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
+  if (compactSettings) await expect(settingsSelect.locator("option:checked")).toHaveText("Activity availability");
+  else await expect(settingsSections.getByRole("link", { name: "Activity availability", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(navLink("Settings")).toHaveAttribute("aria-current", "page");
-  await capture(page, info, "runtime-settings");
+  await capture(page, info, "bookmarked-settings");
   await navLink("Diagnostics").click();
   const diagnostics = page.getByRole("navigation", { name: "Diagnostics views" });
   for (const name of ["Console", "Structured logs", "OpenTelemetry"]) {
@@ -746,6 +782,8 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await expect(page).toHaveURL(/\/features(?:\?|$)/);
   await search.fill("");
   await page.getByRole("tab", { name: "Studio", exact: true }).click();
+  // Features opens on its capabilities overview (#5338); the feature list and its switches are under All features.
+  await page.getByRole("navigation", { name: "Feature views", exact: true }).getByRole("button", { name: "All features", exact: true }).click();
   await expect(page.getByRole("searchbox", { name: "Filter features", exact: true })).toBeVisible();
   await expect(page.locator(".feature-management-list")).toHaveAttribute("aria-busy", "false");
   await expect(page.getByRole("switch").first()).toBeVisible();
@@ -762,7 +800,7 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
     await sidebar.getByRole("button", { name: "Expand navigation", exact: true }).click();
   }
   await navLink("Connections").click();
-  await expect(page.getByRole("table", { name: "Connections", exact: true })).not.toHaveAttribute("aria-busy", "true");
+  await expectConnectionsSettled(page);
   await capture(page, info, "completed");
   // Verify the same real module composition through the alternate navigation and contrast axes.
   await page.goto("/settings/appearance");
@@ -888,7 +926,7 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "high-contrast");
   await sidebar.getByRole("button", { name: "Integrations", exact: true }).click();
   await sidebar.getByRole("navigation", { name: "Integrations", exact: true }).getByRole("link", { name: "Connections", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Connections", exact: true })).not.toHaveAttribute("aria-busy", "true");
+  await expectConnectionsSettled(page);
   await sidebar.getByRole("button", { name: "Integrations", exact: true }).click();
   await capture(page, info, "high-contrast");
   await page.keyboard.press("Escape");
@@ -899,7 +937,7 @@ test("publication blockers explain how to correct agent settings", async ({ page
   await page.getByRole("button", { name: "New agent", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(`Publication guidance ${info.project.name} ${Date.now()}`);
   await page.getByRole("textbox", { name: /^Purpose/ }).fill("Verify publication guidance without calling a model.");
-  await page.getByRole("button", { name: "Create and edit", exact: true }).click();
+  await page.getByRole("dialog", { name: "New agent", exact: true }).getByRole("button", { name: "Create", exact: true }).click();
   const editor = page.getByTestId("agent-editor");
   const instructions = editor.getByRole("textbox", { name: /^Instructions/ });
   await instructions.fill("");
@@ -1172,6 +1210,10 @@ test("choose declared and scoped activity data", async ({ page }, info) => {
 
 test("Double activity output binds to text", async ({ page }, info) => {
   await numericBindingJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("Object variable default starts as structured data", async ({ page }, info) => {
+  await objectVariableDefaultJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("choose data for activity outputs", async ({ page }, info) => {

@@ -29,18 +29,25 @@ internal static class JintResultMaterializer
                 configurable: false));
     }
 
-    public static JsonElement Materialize(Engine engine, JsValue result, FeatureOptions options)
+    /// <summary>
+    /// Runs the captured intrinsic serializer over <paramref name="result"/>. This is engine work: a <c>toJSON</c> the
+    /// program defines runs here, so its failures are the program's.
+    /// </summary>
+    public static JsValue Serialize(Engine engine, JsValue result)
     {
         ArgumentNullException.ThrowIfNull(engine);
+        return engine.Invoke(engine.GetValue(StringifySlot), JsValue.Undefined, [result]);
+    }
+
+    /// <summary>Checks a <see cref="Serialize"/> outcome against the result limits and returns it as JSON.</summary>
+    public static JsonElement Materialize(JsValue serialized, FeatureOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(serialized);
         ArgumentNullException.ThrowIfNull(options);
         ValidatePositive(options.MaxResultBytes, nameof(options.MaxResultBytes));
         ValidatePositive(options.MaxResultDepth, nameof(options.MaxResultDepth));
         ValidatePositive(options.MaxResultNodes, nameof(options.MaxResultNodes));
 
-        var serialized = engine.Invoke(
-            engine.GetValue(StringifySlot),
-            JsValue.Undefined,
-            [result]);
         if (!serialized.IsString())
             throw new InvalidOperationException("A JavaScript result must be representable as persistable JSON.");
 

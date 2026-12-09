@@ -118,7 +118,7 @@ find server/apps/Elsa.Workbench.Host -type f \( -name '*.db' -o -name '*.db-*' -
 **Windows PowerShell:**
 
 ```powershell
-Get-ChildItem -LiteralPath ./apps/Elsa.Workbench.Host -Recurse -File -Force |
+Get-ChildItem -LiteralPath ./server/apps/Elsa.Workbench.Host -Recurse -File -Force |
     Where-Object { $_.Name -like '*.db' -or $_.Name -like '*.db-*' -or $_.Name -like '*.sqlite*' -or $_.Name -like '*-journal' } |
     Select-Object -ExpandProperty FullName
 ```
@@ -149,7 +149,7 @@ rm -f -- \
     'elsa.db', 'elsa.db-wal', 'elsa.db-shm',
     'elsa-diagnostics.db', 'elsa-diagnostics.db-wal', 'elsa-diagnostics.db-shm'
 ) | ForEach-Object {
-    $databasePath = Join-Path './apps/Elsa.Workbench.Host' $_
+    $databasePath = Join-Path './server/apps/Elsa.Workbench.Host' $_
     if (Test-Path -LiteralPath $databasePath -PathType Leaf) {
         Remove-Item -LiteralPath $databasePath
     }

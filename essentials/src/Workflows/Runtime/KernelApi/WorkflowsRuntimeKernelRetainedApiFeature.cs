@@ -69,6 +69,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         RuntimeHttpApi.MapRetainedEndpoints(endpoints, execute, delete, inputSources);
         KernelHistoryStream.Map(endpoints);
         KernelParkRecovery.Map(endpoints);
+        KernelRunCancellation.Map(endpoints);
         KernelParkInspection.Map(endpoints);
     }
 
@@ -96,6 +97,8 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             services.TryAddSingleton<SelectedRunDeletionAvailable>();
             services.TryAddScoped<KernelParkRecovery>();
             services.AddApiCapabilitySource<KernelParkRecoveryCapabilitySource>();
+            services.TryAddScoped<KernelRunCancellation>();
+            services.AddApiCapabilitySource<KernelRunCancellationCapabilitySource>();
         }
         ReplaceService(typeof(IWorkflowExecutableRetentionReader),
             typeof(KernelWorkflowExecutableRetentionReader));

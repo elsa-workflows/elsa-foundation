@@ -23,7 +23,8 @@ export function WorkflowTestRunControls({
   onRunViewUpdated,
   onWaitDraftUpdated,
   observation,
-  showExecutionStatus = true
+  showExecutionStatus = true,
+  expired = false
 }: {
   context: StudioEndpointContext;
   testRun: WorkflowTestRunState;
@@ -32,19 +33,22 @@ export function WorkflowTestRunControls({
   onWaitDraftUpdated?(waitId: string, draftState: WorkflowTestRunWaitDraftState): void;
   observation?: TestRunObservation;
   showExecutionStatus?: boolean;
+  /** The Test Run expired; it can no longer be stopped, reconnected or read. */
+  expired?: boolean;
 }) {
   const localObservation = useTestRunObservation({ context, testRun, enabled: !observation, onRunViewUpdated });
   return <TestRunCommands key={(observation ?? localObservation).identity} context={context} testRun={testRun} stimulusEditors={stimulusEditors}
-    onWaitDraftUpdated={onWaitDraftUpdated} observation={observation ?? localObservation} showExecutionStatus={showExecutionStatus} />;
+    onWaitDraftUpdated={onWaitDraftUpdated} observation={observation ?? localObservation} showExecutionStatus={showExecutionStatus} expired={expired} />;
 }
 
-function TestRunCommands({ context, testRun, stimulusEditors, onWaitDraftUpdated, observation, showExecutionStatus }: {
+function TestRunCommands({ context, testRun, stimulusEditors, onWaitDraftUpdated, observation, showExecutionStatus, expired }: {
   context: StudioEndpointContext;
   testRun: WorkflowTestRunState;
   stimulusEditors: StudioTestStimulusEditorContribution[];
   onWaitDraftUpdated?(waitId: string, draftState: WorkflowTestRunWaitDraftState): void;
   observation: TestRunObservation;
   showExecutionStatus: boolean;
+  expired: boolean;
 }) {
   const { waits, waitsLoading: loading, waitsError, error: executionError, refreshWaits } = observation;
   const execution = observation.details?.instance;
@@ -73,11 +77,12 @@ function TestRunCommands({ context, testRun, stimulusEditors, onWaitDraftUpdated
     }
   };
 
-  const canStop = !["Rejected", "DispatchRejected", "Stopped", "StopRequested", "Expired"].includes(testRun.view.status) && !isTerminalExecution(execution?.status);
+  const ended = expired || observation.status === "expired";
+  const canStop = !ended && !["Rejected", "DispatchRejected", "Stopped", "StopRequested", "Expired"].includes(testRun.view.status) && !isTerminalExecution(execution?.status);
   const executionState = execution && isTerminalExecution(execution.status) ? runtimeStateLabel(execution.status)
     : waits.length > 0 ? "Waiting" : execution ? runtimeStateLabel(execution.status) : null;
   const stoppedWithoutExecution = testRun.view.status === "Stopped" && !testRun.view.workflowExecutionId;
-  const showWaits = !isTerminalExecution(execution?.status) && !stoppedWithoutExecution || loading || !!waitsError;
+  const showWaits = !ended && (!isTerminalExecution(execution?.status) && !stoppedWithoutExecution || loading || !!waitsError);
   if (!showExecutionStatus && !canStop && !stopError && !showWaits && !executionError && !deliveryFeedback && observation.status === "connected") return null;
   return (
     <section className="wf-test-run-controls" aria-label="Test Run controls">
@@ -86,7 +91,7 @@ function TestRunCommands({ context, testRun, stimulusEditors, onWaitDraftUpdated
       {showExecutionStatus && (testRun.view.status === "StopRequested" || testRun.view.status === "Stopped" && execution) && !isTerminalExecution(execution?.status) ? <p role="status">Stop requested. Waiting for runtime confirmation.</p> : null}
       {showExecutionStatus && execution && executionState ? <p className="wf-test-run-execution-state" role="status"><strong>Execution</strong> {executionState}{execution.subStatus ? ` · ${execution.subStatus}` : ""}</p> : null}
       {observation.status === "paused" ? <p role="status">Observation paused · last confirmed state</p> : null}
-      {["disconnected", "unavailable", "expired"].includes(observation.status) ? <button type="button" onClick={observation.refresh}>Reconnect execution</button> : null}
+      {!ended && ["disconnected", "unavailable"].includes(observation.status) ? <button type="button" onClick={observation.refresh}>Reconnect execution</button> : null}
       {executionError ? <p className="wf-test-drive-error" role="status">{executionError}</p> : null}
       {showWaits ? <div className="wf-test-run-waits">
         <header><h4>Waiting triggers</h4><button type="button" onClick={() => { observation.refresh(); }} disabled={loading || stopping}>Refresh</button></header>

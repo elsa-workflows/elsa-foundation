@@ -1,4 +1,4 @@
-# Workflow authoring, retained Runtime API and Actor Foundation for the lean Essentials profile.
+# Workflow authoring, retained Runtime API and Actor Foundation, as the Core profile uses them.
 Elsa.Activities.ControlFlow
 Elsa.Activities.Design.Api
 Elsa.Activities.Design.Persistence.EntityFrameworkCore
