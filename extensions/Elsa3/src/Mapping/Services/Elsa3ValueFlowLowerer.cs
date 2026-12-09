@@ -1070,7 +1070,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             "When you change the exported JSON by hand and not in the designer: the type is the 'typeName' of the variable in the workflow's 'variables' list, and every Set Variable activity that writes the variable holds a copy of it in its own 'variable' object; change both. " +
                         "Before: variable 'AcmeResult' of type String captures the result of a Run JavaScript activity (type Object) that returns 'acmeOrder.total' (in Elsa 3 the variable held the number 12.5, and the text '12.5' once the workflow had suspended and resumed). " +
             "After: variable 'AcmeResult' of type Object captures the same result (the variable holds the number 12.5, before and after a suspension). " +
-            $"Check two things, because the variable now always holds the output as the activity gives it, in Elsa 3 as well. First, what the activity gives: when that already is a {to} value, nothing changes. " +
+            $"Check {CheckCount(to)} things, because the variable now always holds the output as the activity gives it, in Elsa 3 as well. First, what the activity gives: when that already is a {to} value, nothing changes. " +
             $"When it is something else and a reader needs the {to} form, make it where it is read or where it is produced, for example 'String(getAcmeResult())' in the reading script or 'return String(acmeOrder.total);' in the script that produces it. " +
             $"Second, every reader of '{variable.Name}' (scripts, activity inputs, workflow outputs): each must work with the value as the activity gives it. An activity input of type String, number or Boolean that is bound straight to the variable has to read it through a JavaScript expression that makes that type, for example 'String(getAcmeResult())'; the migration reports such an input when it finds one." +
             TypedDefaultCheck(variable.Name, to));
@@ -2247,7 +2247,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             "When you change the exported JSON by hand and not in the designer: the type is the 'typeName' of the variable in the workflow's 'variables' list, and every Set Variable activity that writes the variable holds a copy of it in its own 'variable' object; change both. " +
                         "Before: variable 'AcmeTotal' of type String, set from 'return acmeOrder.total;' (Elsa 3 stored the number 12.5 as the text '12.5'). " +
             "After: variable 'AcmeTotal' of type Object, set from the same script (the variable holds the number 12.5). " +
-            $"Check two things, because the variable now holds exactly what the expression gives, in Elsa 3 as well. First, what the expression gives: when that already is a {type} value, nothing changes. " +
+            $"Check {CheckCount(type)} things, because the variable now holds exactly what the expression gives, in Elsa 3 as well. First, what the expression gives: when that already is a {type} value, nothing changes. " +
             $"When it is something else and a reader needs the {type} form, make the expression produce it, for example 'return String(acmeOrder.total);', 'return Number(acmeText);' or 'return JSON.stringify(acmeOrder);'. " +
             $"Second, every reader of '{name}' (scripts, activity inputs, workflow outputs): each must work with the value as the expression gives it. An activity input of type String, number or Boolean that is bound straight to the variable has to read it through a JavaScript expression that makes that type, for example 'String(getAcmeTotal())'; the migration reports such an input when it finds one." +
             TypedDefaultCheck(name, type));
@@ -2257,11 +2257,14 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// What a variable's default value becomes when its type changes to Object: Elsa 3 read the default text as the
     /// declared type, and an Object variable keeps the text. A String variable's default is text either way.
     /// </summary>
+    /// <summary>How many checks the guidance lists: the default-value check is the third, and a String variable has none.</summary>
+    private static string CheckCount(string type) => TypedDefaultCheck(string.Empty, type).Length == 0 ? "two" : "three";
+
     private static string TypedDefaultCheck(string name, string type) => StringComparer.OrdinalIgnoreCase.Equals(type, "String")
         ? string.Empty
         : $" Third, the default value of '{name}', when it has one: Elsa 3 read the default text as a {type} value (the text 'False' as the Boolean false, the text '0' as the number 0). " +
           "In an Object variable the default is that text itself, and a script treats the text 'False' as true. " +
-          $"Unless every path writes '{name}' before it is read, clear the default and give the start value with a Set Variable at the start of the workflow whose JavaScript value is the real value ('return false;', 'return 0;').";
+          $"Unless every path writes '{name}' before it is read, clear the default and give the start value with a Set Variable that runs before anything reads the variable: place it before the workflow's first activity, or directly after the trigger when the workflow starts with one (a trigger has to stay first). Its JavaScript value is the real value ('return false;', 'return 0;').";
 
     private static TypeReference ReadType(JsonElement value)
     {

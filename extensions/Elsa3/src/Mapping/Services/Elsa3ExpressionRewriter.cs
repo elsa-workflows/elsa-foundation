@@ -254,6 +254,18 @@ public sealed class Elsa3ExpressionRewriter(
     /// <c>Object</c>, so the converter cannot tell them apart, and Elsa 4 faults on either (VF-BIND-001). The guidance
     /// therefore names both cases.
     /// </summary>
+    /// <summary>
+    /// What Elsa 3 did with a change to a list, and the change that keeps it. Every finding about a changed value
+    /// says this in the same words, so two findings on one script never give two answers.
+    /// </summary>
+    internal const string ListChangeRule =
+        "A change to a list (a push, an assigned element): Elsa 3 handed every list to the script as a copy, at any depth, so the workflow never kept such a change. " +
+        "When the script reads the list itself into a local ('const items = getAcmeItems(); items.push(item);'), the rest of that script saw the change: " +
+        "keep that with a local copy ('const items = [...getAcmeItems()]; items.push(item);') and do not write the list back. " +
+        "When the list is a member of an object ('getAcmeOrder().errors.push(item)', or 'var order = getAcmeOrder(); order.errors.push(item); return order;'), " +
+        "Elsa 3 handed the member as a new copy on every read, so not even that script saw the push, and the returned order came without it: remove that push, because on a copy of the object it would take effect. " +
+        "A member that is assigned ('getAcmeOrder().errors = [...]') is a change to the object, which Elsa 3 kept.";
+
     internal static readonly Elsa3ExpressionRewriteIssue InputChangesReadValueIssue = new(
         Elsa3ImportDiagnosticCodes.InputChangesVariable,
         "JavaScript in an input changes a value it read from a variable (for example 'var order = getOrder(); order.status = ...', " +
@@ -265,9 +277,7 @@ public sealed class Elsa3ExpressionRewriter(
         "set variables. Otherwise change a local copy and leave the variable as it is: 'items.slice()' for an array, " +
         "'Object.assign({}, order)' for an object, or 'JSON.parse(JSON.stringify(value))' for either when the change reaches " +
         "a nested member or an array element. " +
-        "The list rule holds at any depth: a list that is a member of an object ('getAcmeOrder().errors.push(...)') was handed as a copy as well, so Elsa 3 did not keep that push, " +
-        "also not on a value the script returned ('var order = getAcmeOrder(); order.errors.push(...); return order;' returned the order without it), while a member that is assigned ('getAcmeOrder().errors = [...]') was kept. " +
-        "So remove such a push to keep the behaviour: on a copy it would take effect.");
+        ListChangeRule);
 
     /// <summary>
     /// An input expression changes a value it read from a workflow input. Elsa 3 kept the change on the input's value
@@ -3917,8 +3927,10 @@ public sealed class Elsa3ExpressionRewriter(
             "When it is a workflow input or a loop's current value: it is read-only, so work on a copy. Add a variable (for example 'AcmeOrderWork', type Object), store the changed copy in it, and point every later reader of the changed value at that variable. " +
             "Before: 'getInput(\"AcmeOrder\").status = \"Paid\";' in a Run JavaScript activity, and a later activity reads 'getInput(\"AcmeOrder\").status'. " +
             "After: 'setVariable(\"AcmeOrderWork\", { ...getInput(\"AcmeOrder\"), status: \"Paid\" });', and the later activity reads 'getAcmeOrderWork().status'. " +
-            "When only this script needs the changed value, a local copy is enough: 'const order = { ...getInput(\"AcmeOrder\") }; order.status = \"Paid\";' ('...' copies one level; copy a nested object the same way before changing it). " +
-            "When the value is a list: Elsa 3 did not keep the change, so the local copy is the form that keeps the behaviour ('const items = [...getAcmeItems()]; items[0] = \"first\";'); do not write the changed list back. " +
+            "When only this script needs the changed value, a local copy is enough: 'const order = { ...getInput(\"AcmeOrder\") }; order.status = \"Paid\";' ('...' copies one level only). " +
+            "When the change reaches a nested member, do not put a second '...' inside the first: the conversion does not follow that form and refuses it with ELS3-INPUT-CHANGES-VARIABLE. " +
+            "Copy the whole value: 'const order = JSON.parse(JSON.stringify(getInput(\"AcmeOrder\"))); order.customer.name = \"Acme\";'. " +
+            ListChangeRule + " " +
             "Check, for an object, every expression that reads the value after this script: in Elsa 3 it saw the change, so each must read the variable that now holds the changed copy.");
 
         /// <summary>How a refusal names the handed value a change target reaches: the reader call or the name, as the script writes it.</summary>

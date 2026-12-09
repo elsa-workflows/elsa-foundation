@@ -667,7 +667,7 @@ internal static class Elsa3MigrationRun
         .Select(field => (string)field.GetRawConstantValue()!)
         .ToHashSet(StringComparer.Ordinal);
 
-    private static string? NodeId(Elsa3MigrationDiagnostic diagnostic) => diagnostic.Metadata.GetValueOrDefault("ActivityNodeId");
+    private static string? NodeId(Elsa3MigrationDiagnostic diagnostic) => diagnostic.Metadata.GetValueOrDefault("ActivityNodeId") ?? diagnostic.Metadata.GetValueOrDefault("nodeId");
 
     private static string? ComponentName(Elsa3MigrationDiagnostic diagnostic) =>
         diagnostic.Metadata.GetValueOrDefault(Elsa3MigrationDiagnosticMetadataKeys.ComponentName);
