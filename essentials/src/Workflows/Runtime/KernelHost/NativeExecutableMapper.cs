@@ -927,7 +927,8 @@ public static class NativeExecutableMapper
                 if (!IterationVariables.TryGetValue(type, out var iteration)) continue;
                 foreach (var name in iteration)
                 {
-                    if (name == ForEachIndex && hiding is null && HidesIndex(loop)) hiding = loop;
+                    // A loop that hides its index contributes none, whether or not a loop further in hides one too.
+                    if (name == ForEachIndex && HidesIndex(loop)) hiding ??= loop;
                     else Visible(name, name, null);
                 }
             }
@@ -941,10 +942,15 @@ public static class NativeExecutableMapper
 
         private const string ForEachIndex = "currentIndex";
 
-        /// <summary>Whether a ForEach's ExposeIndex is the literal false, which is when publication declares no currentIndex for it.</summary>
+        /// <summary>
+        /// Whether a ForEach's ExposeIndex is the literal false, which is when publication declares no currentIndex for it
+        /// (LoopStructureHandler.IsLiteralFalse: the JSON false, or text that reads as false).
+        /// </summary>
         private bool HidesIndex(string loop) =>
             executable.NodesById.GetValueOrDefault(loop)?.InputBindings.GetValueOrDefault("ExposeIndex") is
-                { Source: RuntimeInputBindingSource.Literal, Literal: { Presence: ValuePresence.Present, InlineValue: { ValueKind: JsonValueKind.False } } };
+                { Source: RuntimeInputBindingSource.Literal, Literal: { Presence: ValuePresence.Present, InlineValue: { } value } } &&
+            (value.ValueKind == JsonValueKind.False ||
+             value.ValueKind == JsonValueKind.String && bool.TryParse(value.GetString()?.Trim(), out var exposed) && !exposed);
 
         /// <summary>A variable's name from its declaration, where the mapper knows it, else its reference key.</summary>
         private string VariableLabel(string key, string declaringScope) =>

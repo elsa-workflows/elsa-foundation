@@ -201,14 +201,42 @@ public sealed class MappingBindingTests
         ExecutableNode Line(string id) => WriteLine(id, Expression("text", "JavaScript", "variables.currentIndex", "String", fallback: all));
         var root = Sequence("root",
             Each("hidden", "alone", false, Line("alone")),
-            Each("outer", "inner", true, Each("inner", "nested", false, Line("nested"))));
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+            Each("outer", "inner", true, Each("inner", "nested", false, Line("nested"))),
+            Each("hidden-outer", "exposing-inner", false, Each("exposing-inner", "served", true, Line("served"))),
+            Each("both-outer", "both-inner", false, Each("both-inner", "neither", false, Line("neither"))),
+            // A body's own variable of that name, under a loop in the body that hides its index.
+            MappingStructureTests.Graph("approve", out _, variable: "currentIndex", inner: Each("in-body", "shadowed", false, Line("shadowed"))));
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
 
-        IReadOnlyList<Native.HostVariableRead> Reads(string node) => Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs["Text"]).VariableReads!;
+        // Outside the body each list ends with the workflow's variable, which the placed activity's capture needs.
+        IReadOnlyList<Native.HostVariableRead> Reads(string node) =>
+            [.. Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs["Text"]).VariableReads!.Where(read => read.Name != "out")];
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem") }, Reads("alone"));
         var nested = Reads("nested");
         Assert.Equal([("currentItem", "currentItem"), ("currentIndex", null)], nested.Select(read => (read.Name, read.Variable)));
         Assert.Contains("inside loop 'inner'", nested[1].Refusal, StringComparison.Ordinal);
+        // The inner loop exposes its index, so that one is served, whatever the outer loop does.
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("served"));
+        // Neither loop declares an index, so the name is no variable at all: it reads undefined, as for one hidden loop.
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem") }, Reads("neither"));
+        var shadowed = Reads("shadowed");
+        Assert.Equal([("currentItem", "currentItem"), ("currentIndex", null)], shadowed.Select(read => (read.Name, read.Variable)));
+        Assert.Contains("inside loop 'in-body'", shadowed[1].Refusal, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("false", false)]
+    [InlineData(" False ", false)]
+    [InlineData("true", true)]
+    public void An_index_switch_written_as_text_hides_the_index_as_publication_reads_it(string exposeIndex, bool listed)
+    {
+        var line = WriteLine("line", Expression("text", "JavaScript", "variables.currentIndex", "String", fallback: new VariableReadFallback([])));
+        var root = Node("each", Types.ForEach, [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", exposeIndex, "String")],
+            Structure("elsa.foreach.structure", new { body = "line" }), [Slot("ForEach.Body", line)]);
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+
+        var names = Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["line"].Inputs["Text"]).VariableReads!.Select(read => read.Name);
+        Assert.Equal(listed, names.Contains("currentIndex"));
     }
 
     [Fact]
