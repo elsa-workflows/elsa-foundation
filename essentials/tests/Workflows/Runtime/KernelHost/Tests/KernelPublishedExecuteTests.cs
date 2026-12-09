@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -285,6 +286,12 @@ public sealed partial class KernelPublishedExecuteTests
         else kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
+        // #6752: Cancel's Terminate replies can be scripted, so its unconfirmed (503) answers are driven through the endpoint.
+        var operatorDescriptor = builder.Services.Last(item => item.ServiceType == typeof(KernelOperatorIngress));
+        var operators = (KernelOperatorIngress)operatorDescriptor.ImplementationInstance!;
+        var terminates = new ScriptedTerminates();
+        builder.Services.Remove(operatorDescriptor);
+        builder.Services.AddSingleton(operators with { Open = async (accepts, cancel) => terminates.Wrap(await operators.Open(accepts, cancel)) });
         if (inline)
         {
             var startDescriptor = builder.Services.Last(item => item.ServiceType == typeof(IWorkflowExecutionStartService));
@@ -915,6 +922,7 @@ public sealed partial class KernelPublishedExecuteTests
                 using var denied = await CancelAsync(running, manage: true, subject: "deny-cancel");
                 Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
                 Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
+                await VerifyUnconfirmedCancellationAsync(running);
 
                 // This subject may manage a live run but not a Cancelled one: the policy is asked before the Terminate only.
                 using var cancelled = await CancelAsync(running, manage: true, subject: "deny-terminal-purge");
@@ -949,6 +957,39 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync(token));
                 using var page = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
                 return [.. page.RootElement.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("workflowExecutionId").GetString()!)];
+            }
+
+            // #6752: a Terminate whose outcome is unknown answers 503; a Terminate the foundation refused answers 409.
+            async Task VerifyUnconfirmedCancellationAsync(string running)
+            {
+                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "timeout")));
+                await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.UnsettledDetail, requests: 1);
+
+                // Every Terminate meets a selection another operation moved on, so the attempts run out while the run still runs.
+                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "stale selection")));
+                await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.ChangedDetail, requests: 3);
+
+                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "target")));
+                await ExpectAsync(HttpStatusCode.Conflict, "could not be cancelled yet", requests: 1);
+
+                // The 5 s budget runs on the real clock, so it is driven once, in the standard rows only.
+                if (!directTests)
+                {
+                    terminates.Answer(async cancel => { await Task.Delay(Timeout.Infinite, cancel); throw new UnreachableException(); });
+                    await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.UnsettledDetail, requests: 1);
+                }
+                terminates.Answer(null);
+
+                async Task ExpectAsync(HttpStatusCode status, string detail, int requests)
+                {
+                    var before = terminates.Requests;
+                    using var response = await CancelAsync(running, manage: true);
+                    var body = await response.Content.ReadAsStringAsync(token);
+                    Assert.True(response.StatusCode == status, body);
+                    Assert.Contains(detail, body, StringComparison.Ordinal);
+                    Assert.Equal(requests, terminates.Requests - before);
+                    Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
+                }
             }
 
             async Task<HttpResponseMessage> CancelAsync(string run, bool manage, string? tenant = null, string? tenantAlias = null,
@@ -1914,6 +1955,38 @@ public sealed partial class KernelPublishedExecuteTests
             if (Request.Headers.TryGetValue("X-Fixture-Tenant", out var tenant)) claims.Add(new(IdentityClaimTypes.TenantId, tenant.ToString()));
             if (Request.Headers.TryGetValue("X-Fixture-Tenant-Alias", out var alias)) claims.Add(new("tenant_id", alias.ToString()));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name)), Scheme.Name)));
+        }
+    }
+
+    /// <summary>Answers Terminate requests with a scripted reply while one is set; every other request reaches the foundation.</summary>
+    private sealed class ScriptedTerminates
+    {
+        private Func<CancellationToken, ValueTask<Contract.Reply>>? _reply;
+        private int _requests;
+
+        public int Requests => Volatile.Read(ref _requests);
+
+        public void Answer(Func<CancellationToken, ValueTask<Contract.Reply>>? reply) => Volatile.Write(ref _reply, reply);
+
+        public Contract.IIngress Wrap(Contract.IIngress inner) => new Ingress(this, inner);
+
+        private sealed class Ingress(ScriptedTerminates script, Contract.IIngress inner) : Contract.IIngress
+        {
+            public ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
+                string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default) =>
+                inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
+
+            public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
+                string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+            {
+                if (kind != Contract.Kinds.Terminate || Volatile.Read(ref script._reply) is not { } reply)
+                    return inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
+                Interlocked.Increment(ref script._requests);
+                return reply(cancellationToken);
+            }
+
+            public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec,
+                CancellationToken cancellationToken = default) => inner.SetStartAsync(scope, key, wait, spec, cancellationToken);
         }
     }
 

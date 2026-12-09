@@ -89,7 +89,7 @@ internal sealed class KernelRunCancellation(KernelRunReader runs, KernelRuns fou
             // A settled Terminate, or a selection another operation moved on, is read again: the run's state answers.
             if (reply is { Error: null, Item: "terminated" or "terminated and kept" } or { Error: "stale selection" or "parked" })
                 continue;
-            // The foundation's own deadline can expire after it admitted the Terminate: the outcome is unknown.
+            // A foundation timeout can come before or after it admitted the Terminate, so the outcome is unknown.
             if (reply is { Error: "timeout" }) return Unconfirmed(UnsettledDetail);
             return Refused("The run could not be cancelled yet. Refresh the run to check its status, then try again.");
         }
