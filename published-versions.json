@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "0cac98667ad91032e006cac5824c99e313b323f0",
+  "last_publish_commit": "bd04c16d3ee89c37d67265d4ee2466b4fdf3857d",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -36,6 +36,11 @@
       "package_id": "Elsa.Activities.Compensation",
       "version": "4.0.27-preview",
       "commit": "1602d0640eb7d46ba54de77adf3a5b158e1e006d"
+    },
+    {
+      "package_id": "Elsa.Activities.Contracts",
+      "version": "4.0.0-preview",
+      "commit": "bd04c16d3ee89c37d67265d4ee2466b4fdf3857d"
     },
     {
       "package_id": "Elsa.Activities.ControlFlow",
@@ -151,6 +156,11 @@
       "package_id": "Elsa.Activities.Sequence",
       "version": "4.0.27-preview",
       "commit": "1602d0640eb7d46ba54de77adf3a5b158e1e006d"
+    },
+    {
+      "package_id": "Elsa.Activities.Testing",
+      "version": "4.0.0-preview",
+      "commit": "bd04c16d3ee89c37d67265d4ee2466b4fdf3857d"
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Durable",
