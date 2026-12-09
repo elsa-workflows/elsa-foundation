@@ -79,6 +79,10 @@ public sealed class ExecutableNodeCompiler(
         var activityType = clrActivityType is null
             ? catalogActivityType
             : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
+        // Registry-backed CLR implementations pin the catalog SemVer. Other source templates retain their consumer contract version.
+        var pinnedVersion = clrActivityType?.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type is not null
+            ? activityVersion.Version
+            : activityVersion.ConsumerSchemaVersion;
         var activity = new ActivityNode("root", activityVersion.Id, [], []);
         var activityContract = clrActivityType is null
             ? null
@@ -88,13 +92,14 @@ public sealed class ExecutableNodeCompiler(
                 inputDefinitions,
                 clrActivityType,
                 activityType,
-                structure: null);
+                structure: null,
+                contractVersion: pinnedVersion);
 
         return new ExecutableNode(
             executableNodeId: activity.NodeId,
             authoredActivityId: activity.NodeId,
             activityType: activityType,
-            activityTypeVersion: activityVersion.Version,
+            activityTypeVersion: pinnedVersion,
             descriptor: descriptor,
             inputBindings: new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal),
             outputCaptures: new Dictionary<string, RuntimeOutputCapture>(StringComparer.Ordinal),
@@ -507,7 +512,8 @@ public sealed class ExecutableNodeCompiler(
         ExecutableActivityStructure? structure,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings = null,
         ActivityChildOutcomeProjection? outcomeProjection = null,
-        IReadOnlySet<string>? structureInputKeys = null)
+        IReadOnlySet<string>? structureInputKeys = null,
+        string? contractVersion = null)
     {
         var resultType = FindTypedActivityResult(activityType);
         if (resultType is null)
@@ -572,7 +578,7 @@ public sealed class ExecutableNodeCompiler(
 
         return new Elsa.Activities.Runtime.Core.Models.ActivityContract(
             activityTypeKey,
-            activityVersion.Version,
+            contractVersion ?? activityVersion.Version,
             typeof(ClrActivityDescriptor).FullName!,
             activityVersion.DescriptorPayload,
             inputs,
@@ -584,7 +590,7 @@ public sealed class ExecutableNodeCompiler(
                 ValueRepresentationDefaults.Infer(new ValueTypeDescriptor(resultReference.Alias, resultReference.CollectionKind))),
             outcomes,
             new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!,
-                activityVersion.DescriptorPayload.Deserialize<ClrActivityDescriptor>(DescriptorPayloadSerializer.Options)!.TypeAlias),
+                activityType.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type ?? TypeAliasConvention.CanonicalAlias(activityType)),
             ResolveSideEffectProfile(activityType),
             supportsBackgroundExecution: activityType.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true));
     }
