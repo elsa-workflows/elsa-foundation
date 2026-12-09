@@ -180,7 +180,7 @@ internal static class PortChecks
                     var state = await Run("port-parent-" + workflow);
                     return Values.To<DispatchResult>(state?.Variables.GetValueOrDefault("result"));
                 }
-                ActivityFault? FaultOf(DispatchResult? result) => Values.To<ActivityFault>(result?.Output);
+                ActivityFault? FaultOf(DispatchResult? result) => Values.To<ActivityFault>(result?.Fault);
 
                 var invalid = await Child("port-switch-invalid");
                 check(invalid?.Status == "Faulted" && FaultOf(invalid)?.Code == "switch.condition.invalid",
@@ -196,11 +196,11 @@ internal static class PortChecks
                 check(zero?.Status == "Faulted" && FaultOf(zero)?.Code == "for.step.invalid", $"{mode}: a zero step faults the For ({zero?.Status} {FaultOf(zero)?.Code})");
                 var authored = await Child("port-fault");
                 check(authored?.Status == "Faulted" && FaultOf(authored) is { Code: "order.rejected", Message: "The order was rejected.", Category: "business", FaultType: "Validation" },
-                    $"{mode}: Fault ends the instance with the authored code, message, category and fault type ({authored?.Output?.ToJsonString()})");
+                    $"{mode}: Fault ends the instance with the authored code, message, category and fault type ({authored?.Fault?.ToJsonString()})");
                 var blank = await Child("port-fault-default");
                 check(FaultOf(blank) is { Code: Fault.DefaultCode, Message: Fault.DefaultMessage, Category: null, FaultType: null } &&
-                      blank!.Output is JsonObject o && !o.ContainsKey("Category") && !o.ContainsKey("FaultType"),
-                    $"{mode}: a blank code or message takes the defaults, and a fault without a category or fault type writes neither ({blank?.Output?.ToJsonString()})");
+                      blank!.Fault is JsonObject o && !o.ContainsKey("Category") && !o.ContainsKey("FaultType"),
+                    $"{mode}: a blank code or message takes the defaults, and a fault without a category or fault type writes neither ({blank?.Fault?.ToJsonString()})");
             }
         }
         finally

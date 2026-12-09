@@ -813,6 +813,13 @@ public sealed record DispatchResult(
     string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChildWorkflowExecutionId = null)
 {
+    /// <summary>
+    /// What a faulted child ended with (its fault's code and message). The designer's activity has no such output, so
+    /// no published workflow reads it; a workflow authored for the Native model can.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonNode? Fault { get; init; }
+
     internal const string Dispatched = "Dispatched";
     internal const string Completed = "Completed";
 }
@@ -861,8 +868,10 @@ public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, Dispatch
     {
         // The outcome names the status. Only a child that completed has outputs to carry; any other end reads as none.
         var status = context.Trigger.Status switch { "Finished" => DispatchResult.Completed, var other => other };
-        var output = status == DispatchResult.Completed && context.Trigger.Output is JsonObject outputs ? outputs : new JsonObject();
-        return new(Complete(new DispatchResult(output, status, context.Trigger.Child), status));
+        // A published child's output is an object; a Native-authored child may set any value, which passes as it is.
+        var output = status == DispatchResult.Completed && context.Trigger.Output is { } outputs ? outputs : new JsonObject();
+        var fault = status == "Faulted" ? context.Trigger.Output : null;
+        return new(Complete(new DispatchResult(output, status, context.Trigger.Child) { Fault = fault }, status));
     }
 
     // A literal arrives as publishing wrote it: a JSON boolean, or its text.

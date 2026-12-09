@@ -57,8 +57,9 @@ public sealed record NativeStart(string Mode = Modes.Balanced, JsonObject? Input
     /// <summary>
     /// The key this instance publishes its end under. A Dispatch Workflow that waits for a child it does not cancel with
     /// its parent starts the child detached, and waits on this key in place of the foundation's child-finished message.
-    /// The instance reports an end its own model reaches (completed, faulted, cancelled from inside). An operator's
-    /// cancel ends it in a foundation commit that may publish nothing, so that end is not reported.
+    /// The instance reports an end its own model reaches: completed or faulted. A cancelled end is not reported (an
+    /// operator's cancel ends it in a foundation commit that may publish nothing), nor is an end the model has no turn
+    /// for, such as a turn that throws.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ReportEndTo { get; init; }
@@ -725,7 +726,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         string? dispatched = null;
         foreach (var effect in t.Effects ?? []) dispatched = Do(frame, effect, children) ?? dispatched;
         // A Dispatch Workflow that does not wait learns its child's id here, where the effect starts the child.
-        if (dispatched is not null && t.Result is JsonObject started)
+        if (dispatched is not null && t.Result is JsonObject started && _wf.Nodes[frame.Node].Type == typeof(DispatchWorkflow))
             started[nameof(DispatchResult.ChildWorkflowExecutionId)] = dispatched;
         switch (t.Kind)
         {
@@ -787,7 +788,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 // The foundation terminates every attached child of a cancelled parent, and an attached child's wait is
                 // cancelled with its activity. A child that must outlive both is detached, and reports its end under a
                 // key only this wait listens on.
-                var report = IndependentChildReport.Key(turn.Actor.Id, id);
+                var report = IndependentChildReport.Key(turn.Actor.Id, id, turn.Now);
                 var independent = turn.StartDetached(target with { ReportEndTo = report }, c.Mode, c.Input as JsonObject);
                 _s.Waits[id] = new WaitEntry(frame.Id, "event", report);
                 turn.Subscribe(report, id);
@@ -927,6 +928,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     internal const string CaptureConversionFaultCode = "capture.conversion.failed";
+    private const string OutputMember = nameof(DispatchResult.Output);
 
     internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
     {
@@ -953,7 +955,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         foreach (var (variable, path) in node.Captures)
         {
             // A Dispatch Workflow that did not wait has no Output; its capture leaves the variable as it is (spec 1245 FR-002).
-            if (node.Type == typeof(DispatchWorkflow) && result is JsonObject produced && !produced.ContainsKey(path)) continue;
+            if (node.Type == typeof(DispatchWorkflow) && result is JsonObject produced && !produced.ContainsKey(OutputMember) &&
+                (path == OutputMember || path.StartsWith(OutputMember + ".", StringComparison.Ordinal))) continue;
             Assign(frame, variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone());
         }
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);

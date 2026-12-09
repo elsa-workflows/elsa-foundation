@@ -135,7 +135,7 @@ internal static class HostExpressionChecks
                 return on.State($"0/{id}");
             }
             string? Output(NativeState? state) => state?.Variables.GetValueOrDefault("output")?.GetValue<string>();
-            ActivityFault? Fault(NativeState? parent) => Values.To<ActivityFault>(Values.To<DispatchResult>(parent?.Variables.GetValueOrDefault("result"))?.Output);
+            ActivityFault? Fault(NativeState? parent) => Values.To<ActivityFault>(Values.To<DispatchResult>(parent?.Variables.GetValueOrDefault("result"))?.Fault);
 
             var values = Output(await Run(owner, "hx-values", new JsonObject { ["order"] = new JsonObject { ["id"] = "o-7" } }));
             check(values == "8 5 o-7 Liquid:String",

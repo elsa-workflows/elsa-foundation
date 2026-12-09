@@ -469,6 +469,19 @@ public sealed class MappingStructureTests
     }
 
     [Fact]
+    public void A_variable_two_outputs_are_captured_into_takes_the_last_ones_value_as_it_is()
+    {
+        // Captures apply in output name order: StatusCode writes the variable last, and it is not JSON text to parse.
+        var root = Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+            captures: [Capture("ResponseBody", "seen", JsonText()), Capture("StatusCode", "seen")]));
+
+        var send = NativeExecutableMapper.Map(Executable(root, Variable("v-s", "seen"))).Nodes["send"];
+
+        Assert.Equal("StatusCode", send.Captures["seen"]);
+        Assert.Empty(send.JsonCaptures);
+    }
+
+    [Fact]
     public void A_loop_body_reads_its_loops_item_and_index()
     {
         var root = Sequence("root",

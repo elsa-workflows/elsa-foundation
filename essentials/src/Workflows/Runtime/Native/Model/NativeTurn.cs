@@ -31,7 +31,9 @@ internal readonly record struct ChildWorkflowTarget(string Id, Workflow? Selecte
 /// </summary>
 internal static class IndependentChildReport
 {
-    internal static string Key(string parent, string wait) => $"dispatch-done:{parent}:{wait}";
+    // The turn's time keeps the key apart from one an earlier life of the same parent id gave the same wait.
+    internal static string Key(string parent, string wait, long startedAt) =>
+        System.FormattableString.Invariant($"dispatch-done:{parent}:{wait}:{startedAt}");
 
     internal static string Payload(Contract.ActorStatus status, JsonNode? output, string child) =>
         new JsonObject { ["Status"] = status.ToString(), ["Output"] = output?.DeepClone(), ["Child"] = child }.ToJsonString();

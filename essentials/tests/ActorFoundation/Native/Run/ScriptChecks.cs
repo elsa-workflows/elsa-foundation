@@ -189,7 +189,7 @@ internal static class ScriptChecks
             check(frozen == "1", $"{mode}: a program that changes its arguments changes nothing of the workflow's ('{frozen}')");
 
             async Task<string?> Code(Owner on, string workflow) =>
-                Values.To<ActivityFault>(Values.To<DispatchResult>((await Run(on, "script-parent-" + workflow))?.Variables.GetValueOrDefault("result"))?.Output)?.Code;
+                Values.To<ActivityFault>(Values.To<DispatchResult>((await Run(on, "script-parent-" + workflow))?.Variables.GetValueOrDefault("result"))?.Fault)?.Code;
             var unavailable = await Code(bare, "script-throws");
             check(unavailable == "javascript.unavailable", $"{mode}: a script on a host without an engine faults ({unavailable})");
             var thrown = await Code(owner, "script-throws");

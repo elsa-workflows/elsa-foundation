@@ -55,15 +55,15 @@ internal static class IntrinsicChecks
                 await owner.PumpAsync();
                 return Values.To<DispatchResult>(owner.State($"0/{id}")?.Variables.GetValueOrDefault("result"));
             }
-            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Output)?.Code;
+            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Fault)?.Code;
 
             var outputs = await Child("intrinsic-outputs");
-            check(outputs is { Status: "Finished", Output: JsonObject o } && o["total"]?.GetValue<double>() == 3 && o["status"]?.GetValue<string>() == "ok",
+            check(outputs is { Status: "Completed", Output: JsonObject o } && o["total"]?.GetValue<double>() == 3 && o["status"]?.GetValue<string>() == "ok",
                 $"{mode}: Set Output names the fields of the workflow's output ({outputs?.Output?.ToJsonString()})");
             var conflict = await Child("intrinsic-conflict");
             check(Code(conflict) == "workflow.output.conflict", $"{mode}: Set Output on a workflow whose output is no object faults ({Code(conflict)})");
             var finish = await Child("intrinsic-finish");
-            check(finish is { Status: "Finished", Output: JsonObject f } && f.Count == 1 && f["done"]?.GetValue<bool>() == true,
+            check(finish is { Status: "Completed", Output: JsonObject f } && f.Count == 1 && f["done"]?.GetValue<bool>() == true,
                 $"{mode}: Finish completes the workflow at once; nothing after it runs and the waiting branch ends ({finish?.Status} {finish?.Output?.ToJsonString()})");
             var boundary = await Child("intrinsic-boundary");
             check(boundary?.Output?["result"] is JsonObject r && r["answer"]?.GetValue<int>() == 42 && r["mapped"]?.GetValue<string>() == "m",

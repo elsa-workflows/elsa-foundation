@@ -349,7 +349,15 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
                 if (designer) return (null, false, charset);
             }
         if (buffer.Length == 0) return (designer ? JsonValue.Create("") : null, false, null);
-        var text = encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+        string text;
+        if (designer)
+        {
+            // As the designer's activity reads it: a byte order mark names the encoding and is not part of the text.
+            buffer.Position = 0;
+            using var reader = new StreamReader(buffer, encoding, detectEncodingFromByteOrderMarks: true);
+            text = await reader.ReadToEndAsync(cancellationToken);
+        }
+        else text = encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
         if (!designer && response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true)
             try { return (JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = !strictJson }), false, null); }
             catch (JsonException) { }

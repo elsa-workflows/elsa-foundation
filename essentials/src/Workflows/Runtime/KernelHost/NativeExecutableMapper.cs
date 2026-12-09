@@ -750,7 +750,9 @@ public static class NativeExecutableMapper
                         $"The output is captured into variable '{target}', which is neither a workflow variable nor a variable of the reusable activity this node is in. Capture it into a workflow variable.");
                 }
                 node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName);
+                // The last capture into a variable is the one that writes it, and its plan the one that applies.
                 if (parsesJson) node.JsonCaptures.Add(variable);
+                else node.JsonCaptures.Remove(variable);
             }
         }
 

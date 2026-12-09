@@ -152,6 +152,7 @@ public sealed class SendHttpRequestParityRunTests
     [Theory]
     [InlineData("/order")]
     [InlineData("/order-as-text")]
+    [InlineData("/order-with-byte-order-mark")] // the mark names the encoding and is not part of the text
     public async Task ParsedContent_of_a_JSON_response_is_readable_downstream(string path)
     {
         await using var receiver = await Receiver.Start();
@@ -352,6 +353,11 @@ public sealed class SendHttpRequestParityRunTests
                 {
                     context.Response.ContentType = "text/plain; charset=acme-charset";
                     await context.Response.Body.WriteAsync("acme"u8.ToArray());
+                }
+                if (context.Request.Path == "/order-with-byte-order-mark")
+                {
+                    context.Response.ContentType = "application/json";
+                    await context.Response.Body.WriteAsync((byte[])[0xEF, 0xBB, 0xBF, .. """{"orderId":42}"""u8]);
                 }
                 if (context.Request.Path == "/order" || context.Request.Path == "/order-as-text")
                 {

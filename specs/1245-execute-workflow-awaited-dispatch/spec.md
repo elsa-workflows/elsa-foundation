@@ -485,7 +485,8 @@ the current core but are refused or behave differently on the kernel:
    - In a Test Run the child stays the parent's own: a Test Run owns every run it starts.
    - One difference is left. When an operator cancels such a child, the parent is not told: the foundation ends the
      child in a commit that can publish nothing. The parent keeps waiting until it is cancelled too, which is what
-     Elsa 3 did. A child that completes or faults resumes the parent as usual.
+     Elsa 3 did. A child that completes or faults resumes the parent as usual. The same holds when the child's
+     instance ends outside its own model, for example when its executable is no longer there to run.
 
 ## Success Criteria *(mandatory)*
 

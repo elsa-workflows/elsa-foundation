@@ -198,7 +198,8 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   - With the policy off, a waited child starts detached. Its start carries a key (`NativeStart.ReportEndTo`), the
     Dispatch Workflow subscribes to that key, and the child publishes its status and output under it when its model
     ends. An operator's cancel ends the child in a foundation commit that can publish nothing, so the parent is not
-    told of that end and keeps waiting.
+    told of that end and keeps waiting. The same holds for an end the child's model has no turn for, such as a turn
+    that throws because its executable is gone.
   - A Test Run owns every run it starts, so there a waited child is attached whatever the policy says.
 
 ## Expressions (decision 2)
