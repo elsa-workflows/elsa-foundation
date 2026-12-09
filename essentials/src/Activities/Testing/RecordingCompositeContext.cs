@@ -14,6 +14,7 @@ internal sealed class RecordingCompositeContext(
     internal List<JsonElement> Commands { get; } = [];
     internal ActivityTransition? Transition { get; private set; }
     internal bool ReadState { get; private set; }
+    internal bool ReplacedState { get; private set; }
 
     public override string ActivityId => activityId;
     public override IReadOnlyList<ChildActivation> Running => _running.ToArray();
@@ -24,11 +25,15 @@ internal sealed class RecordingCompositeContext(
     public override JsonElement? Input(string key) => inputs.Inputs.TryGetValue(key, out var value) ? value : null;
     public override T? GetState<T>() where T : default
     {
-        ReadState = true;
+        ReadState |= !ReplacedState;
         return ActivityValues.FromJson<T>(State);
     }
 
-    public override void SetState<T>(T value) => State = ActivityValues.ToJson(value);
+    public override void SetState<T>(T value)
+    {
+        ReplacedState = true;
+        State = ActivityValues.ToJson(value);
+    }
 
     public override void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null)
     {

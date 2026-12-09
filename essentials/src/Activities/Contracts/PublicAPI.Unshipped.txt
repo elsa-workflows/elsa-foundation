@@ -60,6 +60,8 @@ Elsa.Activities.ActivityDescriptor.Structure.get -> Elsa.Activities.ActivityStru
 Elsa.Activities.ActivityDescriptor.Structure.init -> void
 Elsa.Activities.ActivityDescriptor.Type.get -> string!
 Elsa.Activities.ActivityDescriptor.Type.init -> void
+Elsa.Activities.ActivityDescriptor.ValueOutcomes.get -> Elsa.Activities.ActivityValueOutcomeDescriptor?
+Elsa.Activities.ActivityDescriptor.ValueOutcomes.init -> void
 Elsa.Activities.ActivityDescriptor.Version.get -> string!
 Elsa.Activities.ActivityDescriptor.Version.init -> void
 Elsa.Activities.ActivityDescriptor.WaitsOnTimerOnly.get -> bool
@@ -272,6 +274,15 @@ Elsa.Activities.ActivityTransitionKind.Cancel = 3 -> Elsa.Activities.ActivityTra
 Elsa.Activities.ActivityTransitionKind.Complete = 0 -> Elsa.Activities.ActivityTransitionKind
 Elsa.Activities.ActivityTransitionKind.Fault = 2 -> Elsa.Activities.ActivityTransitionKind
 Elsa.Activities.ActivityTransitionKind.Suspend = 1 -> Elsa.Activities.ActivityTransitionKind
+Elsa.Activities.ActivityValueOutcomeDescriptor
+Elsa.Activities.ActivityValueOutcomeDescriptor.<Clone>$() -> Elsa.Activities.ActivityValueOutcomeDescriptor!
+Elsa.Activities.ActivityValueOutcomeDescriptor.ActivityValueOutcomeDescriptor(string! InputKey, string? UnmatchedOutcome = null) -> void
+Elsa.Activities.ActivityValueOutcomeDescriptor.Deconstruct(out string! InputKey, out string? UnmatchedOutcome) -> void
+Elsa.Activities.ActivityValueOutcomeDescriptor.Equals(Elsa.Activities.ActivityValueOutcomeDescriptor? other) -> bool
+Elsa.Activities.ActivityValueOutcomeDescriptor.InputKey.get -> string!
+Elsa.Activities.ActivityValueOutcomeDescriptor.InputKey.init -> void
+Elsa.Activities.ActivityValueOutcomeDescriptor.UnmatchedOutcome.get -> string?
+Elsa.Activities.ActivityValueOutcomeDescriptor.UnmatchedOutcome.init -> void
 Elsa.Activities.ActivityValueOutcomesAttribute
 Elsa.Activities.ActivityValueOutcomesAttribute.ActivityValueOutcomesAttribute(string! inputKey) -> void
 Elsa.Activities.ActivityValueOutcomesAttribute.InputKey.get -> string!
@@ -725,6 +736,9 @@ override Elsa.Activities.ActivityStructureDescriptor.ToString() -> string!
 override Elsa.Activities.ActivityTransition.Equals(object? obj) -> bool
 override Elsa.Activities.ActivityTransition.GetHashCode() -> int
 override Elsa.Activities.ActivityTransition.ToString() -> string!
+override Elsa.Activities.ActivityValueOutcomeDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityValueOutcomeDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityValueOutcomeDescriptor.ToString() -> string!
 override Elsa.Activities.ActivityWorkContext.Equals(object? obj) -> bool
 override Elsa.Activities.ActivityWorkContext.GetHashCode() -> int
 override Elsa.Activities.ActivityWorkContext.ToString() -> string!
@@ -860,6 +874,8 @@ static Elsa.Activities.ActivityStructureDescriptor.operator !=(Elsa.Activities.A
 static Elsa.Activities.ActivityStructureDescriptor.operator ==(Elsa.Activities.ActivityStructureDescriptor? left, Elsa.Activities.ActivityStructureDescriptor? right) -> bool
 static Elsa.Activities.ActivityTransition.operator !=(Elsa.Activities.ActivityTransition? left, Elsa.Activities.ActivityTransition? right) -> bool
 static Elsa.Activities.ActivityTransition.operator ==(Elsa.Activities.ActivityTransition? left, Elsa.Activities.ActivityTransition? right) -> bool
+static Elsa.Activities.ActivityValueOutcomeDescriptor.operator !=(Elsa.Activities.ActivityValueOutcomeDescriptor? left, Elsa.Activities.ActivityValueOutcomeDescriptor? right) -> bool
+static Elsa.Activities.ActivityValueOutcomeDescriptor.operator ==(Elsa.Activities.ActivityValueOutcomeDescriptor? left, Elsa.Activities.ActivityValueOutcomeDescriptor? right) -> bool
 static Elsa.Activities.ActivityWorkContext.operator !=(Elsa.Activities.ActivityWorkContext? left, Elsa.Activities.ActivityWorkContext? right) -> bool
 static Elsa.Activities.ActivityWorkContext.operator ==(Elsa.Activities.ActivityWorkContext? left, Elsa.Activities.ActivityWorkContext? right) -> bool
 static Elsa.Activities.BackgroundPlacement.operator !=(Elsa.Activities.BackgroundPlacement? left, Elsa.Activities.BackgroundPlacement? right) -> bool

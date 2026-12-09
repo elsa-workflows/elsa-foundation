@@ -33,6 +33,8 @@ public sealed record ActivityPresentation(string Name, string? Category = null, 
 
 public sealed record BackgroundPlacement(string? TimeoutInput, long DefaultTimeoutMilliseconds, string? TimeoutOutcome);
 
+public sealed record ActivityValueOutcomeDescriptor(string InputKey, string? UnmatchedOutcome = null);
+
 /// <summary>The common description used by the toolbox, publication and execution.</summary>
 public sealed record ActivityDescriptor(
     string Type,
@@ -48,7 +50,10 @@ public sealed record ActivityDescriptor(
     bool EffectFree,
     bool WaitsOnTimerOnly,
     BackgroundPlacement? Background,
-    ActivityPresentation Presentation);
+    ActivityPresentation Presentation)
+{
+    public ActivityValueOutcomeDescriptor? ValueOutcomes { get; init; }
+}
 
 /// <summary>An activity descriptor and the factory called in the current turn's service scope.</summary>
 public sealed class ActivityRegistration(

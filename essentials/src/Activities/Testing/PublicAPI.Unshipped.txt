@@ -1,10 +1,12 @@
 #nullable enable
 Elsa.Activities.Testing.ActivityConformance
 Elsa.Activities.Testing.ActivityScenario<T>
-Elsa.Activities.Testing.ActivityScenario<T>.ActivityScenario(System.Func<T!>! Create, System.Func<Elsa.Activities.Testing.ActivityScenarioRun<T!>!, System.Threading.Tasks.Task!>! Run) -> void
+Elsa.Activities.Testing.ActivityScenario<T>.ActivityScenario(System.Func<T!>! Create, System.Func<Elsa.Activities.Testing.ActivityScenarioRun<T!>!, System.Threading.Tasks.Task!>! Run, System.Action<T!, Elsa.Activities.ActivityExecutionContext!>? BindInputs = null) -> void
+Elsa.Activities.Testing.ActivityScenario<T>.BindInputs.get -> System.Action<T!, Elsa.Activities.ActivityExecutionContext!>?
+Elsa.Activities.Testing.ActivityScenario<T>.BindInputs.init -> void
 Elsa.Activities.Testing.ActivityScenario<T>.Create.get -> System.Func<T!>!
 Elsa.Activities.Testing.ActivityScenario<T>.Create.init -> void
-Elsa.Activities.Testing.ActivityScenario<T>.Deconstruct(out System.Func<T!>! Create, out System.Func<Elsa.Activities.Testing.ActivityScenarioRun<T!>!, System.Threading.Tasks.Task!>! Run) -> void
+Elsa.Activities.Testing.ActivityScenario<T>.Deconstruct(out System.Func<T!>! Create, out System.Func<Elsa.Activities.Testing.ActivityScenarioRun<T!>!, System.Threading.Tasks.Task!>! Run, out System.Action<T!, Elsa.Activities.ActivityExecutionContext!>? BindInputs) -> void
 Elsa.Activities.Testing.ActivityScenario<T>.Run.get -> System.Func<Elsa.Activities.Testing.ActivityScenarioRun<T!>!, System.Threading.Tasks.Task!>!
 Elsa.Activities.Testing.ActivityScenario<T>.Run.init -> void
 Elsa.Activities.Testing.ActivityScenarioRun<T>

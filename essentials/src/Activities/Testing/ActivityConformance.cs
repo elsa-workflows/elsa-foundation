@@ -1,9 +1,15 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Elsa.Activities.Testing;
 
 /// <summary>A factory and script for testing an activity against its execution contract.</summary>
-public sealed record ActivityScenario<T>(Func<T> Create, Func<ActivityScenarioRun<T>, Task> Run) where T : class, IActivityImplementation;
+/// <param name="Create">Creates a fresh activity with its default inputs. Pure probes use it without binding.</param>
+/// <param name="Run">Drives the scenario's callbacks and inspects their results.</param>
+/// <param name="BindInputs">Binds inputs for each execution callback before the activity runs.</param>
+public sealed record ActivityScenario<T>(
+    Func<T> Create, Func<ActivityScenarioRun<T>, Task> Run, Action<T, ActivityExecutionContext>? BindInputs = null)
+    where T : class, IActivityImplementation;
 
 /// <summary>Runs standalone activity scenarios with fresh instances, persisted JSON state and deterministic replay.</summary>
 public static class ActivityConformance
@@ -12,7 +18,7 @@ public static class ActivityConformance
     public static async Task Check<T>(ActivityScenario<T> scenario) where T : class, IActivityImplementation
     {
         ArgumentNullException.ThrowIfNull(scenario);
-        var run = new ActivityScenarioRun<T>(scenario.Create);
+        var run = new ActivityScenarioRun<T>(scenario.Create, scenario.BindInputs);
         await scenario.Run(run);
         run.VerifyCoverage();
     }
@@ -28,7 +34,13 @@ public sealed record CompositeInputs(
 /// <summary>Runs the callbacks in one conformance scenario and carries forward their recorded state.</summary>
 public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementation
 {
+    private static readonly JsonSerializerOptions ComparisonOptions = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
     private readonly Func<T> _create;
+    private readonly Action<T, ActivityExecutionContext>? _bindInputs;
     private readonly HashSet<T> _instances = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, HashSet<string?>> _paths = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _livePaths = new(StringComparer.Ordinal);
@@ -39,30 +51,37 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
     private int? _pendingMigration;
     private int _callbacks;
 
-    internal ActivityScenarioRun(Func<T> create) => _create = create;
+    internal ActivityScenarioRun(Func<T> create, Action<T, ActivityExecutionContext>? bindInputs)
+    {
+        _create = create;
+        _bindInputs = bindInputs;
+    }
 
     public JsonElement? State { get; private set; }
     public IReadOnlyList<ChildActivation> Running => _running;
 
-    public Task<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, JsonElement? start = null) =>
-        ReplayAsync(activity => activity switch
+    public Task<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, JsonElement? start = null)
+    {
+        _pendingMigration = null;
+        return ReplayAsync(context, activity => activity switch
         {
             IActivity leaf => leaf.ExecuteAsync(context),
             IStatefulActivity waiting => waiting.ExecuteAsync(context, start),
             _ => throw new InvalidOperationException("Use StartComposite for a composite activity.")
         });
+    }
 
     public async Task<ActivityTransition> ResumeAsync(ActivityExecutionContext context, JsonElement? payload = null)
     {
-        var transition = await ReplayAsync(activity => Require<IStatefulActivity>(activity).ResumeAsync(context, RequireState(), payload));
+        var transition = await ReplayAsync(context, activity => Require<IStatefulActivity>(activity).ResumeAsync(context, RequireState(), payload));
         ConsumeMigration();
         return transition;
     }
 
     public async Task<ActivityTransition?> CancelAsync(ActivityExecutionContext context)
     {
-        var actual = Snapshot(await Require<IStatefulActivity>(Fresh()).OnCancelled(context, RequireState()));
-        var replay = await Require<IStatefulActivity>(Fresh()).OnCancelled(context, RequireState());
+        var actual = Capture(await Require<IStatefulActivity>(Fresh(context)).OnCancelled(context, RequireState()));
+        var replay = await Require<IStatefulActivity>(Fresh(context)).OnCancelled(context, RequireState());
         Compare(actual, replay, "Cancellation");
         State = null;
         ConsumeMigration();
@@ -80,13 +99,13 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         ReplayComposite(context, inputs, (activity, composite) => activity.OnChildFaulted(composite, child), AfterChild(child.Activation));
 
     public IReadOnlyList<string> StartChildren(JsonElement? structure) =>
-        ReplayProbe(activity => activity.StartChildren(Copy(structure)), "Start children");
+        ReplayProbe(activity => activity.StartChildren(Copy(structure)), children => children.ToArray(), "Start children");
 
     public JsonElement? PrepareRetry(ChildActivation child) =>
-        ReplayProbe(activity => activity.PrepareRetry(Copy(State), child), "Retry preparation");
+        ReplayProbe(activity => activity.PrepareRetry(Copy(State), child), Copy, "Retry preparation");
 
     public StructureMigration MigrateStructure(StructureMove move) =>
-        ReplayProbe(activity => activity.MigrateStructure(move), "Structure migration");
+        ReplayProbe(activity => activity.MigrateStructure(move), migration => migration with { State = Copy(migration.State) }, "Structure migration");
 
     /// <summary>Loads a captured older state, runs migration twice and continues from the migrated state.</summary>
     public void MigrateState(int fromVersion, JsonElement from)
@@ -113,10 +132,10 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
             throw new InvalidOperationException($"Exercise state migrated from version {_stateVersion.Value - 1} in a callback.");
     }
 
-    private async Task<ActivityTransition> ReplayAsync(Func<T, ValueTask<ActivityTransition>> invoke)
+    private async Task<ActivityTransition> ReplayAsync(ActivityExecutionContext context, Func<T, ValueTask<ActivityTransition>> invoke)
     {
-        var actual = await Invoke(Fresh());
-        Compare(actual, await Invoke(Fresh()), "Activity transition");
+        var actual = await Invoke(Fresh(context));
+        Compare(actual, await Invoke(Fresh(context)), "Activity transition");
         State = Copy(actual.State);
         _callbacks++;
         return actual;
@@ -127,7 +146,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
             if (transition.Kind == ActivityTransitionKind.Suspend &&
                 (activity is not IStatefulActivity || transition.State is null || transition.Waits is not { Count: > 0 }))
                 throw new InvalidOperationException("Only a waiting activity can suspend, with state and at least one wait.");
-            return Snapshot(transition);
+            return Capture(transition)!;
         }
     }
 
@@ -171,12 +190,14 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
             _livePaths.Add(activation, path);
         if (actual.ReadState)
             ConsumeMigration();
+        else if (actual.ReplacedState)
+            _pendingMigration = null;
         _callbacks++;
         return actual.Transition;
 
         RecordingCompositeContext RunCallback()
         {
-            var activity = Require<CompositeActivity>(Fresh());
+            var activity = Require<CompositeActivity>(Fresh(context));
             var recorder = new RecordingCompositeContext(context.ActivityId, inputs, Copy(State), running, _compositeTurn);
             invoke(activity, recorder);
             return recorder;
@@ -190,7 +211,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         return _running.Where(child => child.Activation != activation).ToArray();
     }
 
-    private T Fresh()
+    private T Fresh(ActivityExecutionContext? context = null)
     {
         var activity = _create();
         if (activity is null || !_instances.Add(activity))
@@ -204,6 +225,8 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         if (version < 1 || _stateVersion is { } known && known != version)
             throw new InvalidOperationException("StateVersion must be positive and stable across activations.");
         _stateVersion = version;
+        if (context is not null)
+            _bindInputs?.Invoke(activity, context);
         return activity;
     }
 
@@ -218,9 +241,9 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         _pendingMigration = null;
     }
 
-    private TResult ReplayProbe<TResult>(Func<CompositeActivity, TResult> probe, string description)
+    private TResult ReplayProbe<TResult>(Func<CompositeActivity, TResult> probe, Func<TResult, TResult> capture, string description)
     {
-        var actual = Snapshot(probe(Require<CompositeActivity>(Fresh())));
+        var actual = capture(probe(Require<CompositeActivity>(Fresh())));
         Compare(actual, probe(Require<CompositeActivity>(Fresh())), description);
         return actual;
     }
@@ -231,11 +254,19 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
     private static JsonElement? Copy(JsonElement? element) =>
         element is { } value ? JsonSerializer.Deserialize<JsonElement>(value.GetRawText()) : null;
 
-    private static TValue Snapshot<TValue>(TValue value) => JsonSerializer.SerializeToElement(value).Deserialize<TValue>()!;
+    private static ActivityTransition? Capture(ActivityTransition? transition) =>
+        transition is null ? null : transition with
+        {
+            State = Copy(transition.State),
+            Result = Copy(transition.Result),
+            Waits = transition.Waits?.ToArray(),
+            Effects = transition.Effects?.ToArray()
+        };
 
     private static void Compare<TValue>(TValue actual, TValue replayed, string description)
     {
-        if (!JsonElement.DeepEquals(JsonSerializer.SerializeToElement(actual), JsonSerializer.SerializeToElement(replayed)))
+        if ((actual is null) != (replayed is null) || !JsonElement.DeepEquals(
+                JsonSerializer.SerializeToElement(actual, ComparisonOptions), JsonSerializer.SerializeToElement(replayed, ComparisonOptions)))
             throw new InvalidOperationException($"{description} changed during replay.");
     }
 }

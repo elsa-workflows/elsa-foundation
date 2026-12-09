@@ -114,6 +114,38 @@ public sealed class ActivityConformanceTests
     }
 
     [Fact]
+    public async Task Fresh_execution_invalidates_pending_migration_proof()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<SampleWait>(() => new(), async run =>
+            {
+                run.MigrateState(1, JsonSerializer.SerializeToElement("previous"));
+                await run.ExecuteAsync(Context, JsonSerializer.SerializeToElement("new"));
+                await run.ResumeAsync(Context, JsonSerializer.SerializeToElement("event"));
+            })));
+        Assert.Contains("Exercise state migrated from version 1", error.Message);
+    }
+
+    [Fact]
+    public Task Explicit_json_null_survives_suspension_and_resume() =>
+        ActivityConformance.Check(new ActivityScenario<NullableWait>(() => new(), async run =>
+        {
+            var suspended = await run.ExecuteAsync(Context);
+            Assert.Equal(JsonValueKind.Null, suspended.State!.Value.ValueKind);
+            Assert.Equal("empty", (await run.ResumeAsync(Context)).Result!.Value.GetString());
+        }));
+
+    [Fact]
+    public Task Pure_probes_use_an_unbound_instance() =>
+        ActivityConformance.Check(new ActivityScenario<InputProbe>(() => new(), run =>
+        {
+            Assert.Equal("unbound", Assert.Single(run.StartChildren(null)));
+            run.StartComposite(Context, Children);
+            Assert.Single(run.Running);
+            return Task.CompletedTask;
+        }, (activity, _) => activity.Limit = 42));
+
+    [Fact]
     public async Task Composite_state_reads_use_strict_number_handling()
     {
         await Assert.ThrowsAsync<JsonException>(() =>
@@ -252,6 +284,35 @@ public sealed class ActivityConformanceTests
     {
         public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
             ValueTask.FromResult(new ActivityTransition(ActivityTransitionKind.Suspend));
+    }
+
+    private sealed class NullableWait : StatefulActivity<string, string?, string>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, string? start) =>
+            ValueTask.FromResult(Suspend(null, Wait.On("sample:resume")));
+
+        protected override ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, string? state, string? payload) =>
+            ValueTask.FromResult(Complete(state ?? "empty"));
+    }
+
+    private sealed class InputProbe : SampleComposite
+    {
+        [ActivityInput]
+        public int Limit { get; set; }
+
+        public override void Execute(CompositeContext context)
+        {
+            Assert.Equal(42, Limit);
+            base.Execute(context);
+        }
+
+        public override IReadOnlyList<string> StartChildren(JsonElement? structure) => [Limit == 0 ? "unbound" : "bound"];
+
+        public override string? IterationOf(JsonElement? state, ChildActivation child)
+        {
+            Assert.Equal(0, Limit);
+            return base.IterationOf(state, child);
+        }
     }
 
     private sealed class QuotedStateComposite : SampleComposite
