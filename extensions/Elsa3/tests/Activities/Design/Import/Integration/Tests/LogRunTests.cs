@@ -18,7 +18,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class LogRunTests(ITestOutputHelper output)
 {
-    [Fact(Skip = "#6664: publishing the imported workflow returns 409 definition_unsupported because the kernel host does not run Log ('Log does not run on this host in release 1').")]
+    [Fact]
     public async Task An_imported_definition_with_Log_steps_publishes_and_writes_its_entries_to_the_host_s_logging()
     {
         var entries = new CapturedEntries();
@@ -41,7 +41,7 @@ public sealed class LogRunTests(ITestOutputHelper output)
         Assert.Equal((LogLevel.Error, "Acme order 42 failed"), (failure.Level, failure.Text));
         Assert.Equal("north", failure.Scope["AcmeTenant"]);
         Assert.Equal(42L, failure.Scope["AcmeOrderId"]);
-        Assert.False(string.IsNullOrWhiteSpace(failure.Scope["WorkflowInstanceId"] as string));
+        Assert.Equal(run.Workflow!.WorkflowExecutionId, failure.Scope["WorkflowInstanceId"]);
 
         var order = Assert.Single(entries.All, entry => entry.Category == "Acme.Orders");
         Assert.Equal((LogLevel.Information, "Acme order 42 from acme"), (order.Level, order.Text));

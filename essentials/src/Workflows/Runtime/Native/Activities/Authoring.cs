@@ -125,7 +125,12 @@ public sealed record EmitEffect(string Channel, JsonNode? Item) : Effect;       
 /// enclosing GraphActivity takes the exit, ending the rest of its body. Only a completion carries it; nothing between the
 /// leaf and the boundary sees it.
 /// </summary>
-public sealed record ExitEffect(string Outcome) : Effect;
+/// <param name="Outcomes">The boundary outcomes it names, by reference key, or by name when computed; at least one.</param>
+/// <param name="Computed">For a computed outcome (spec 1248): the value's JSON text and the Complete's name, for the boundary's fault.</param>
+public sealed record ExitEffect(IReadOnlyList<string> Outcomes, ComputedExit? Computed = null) : Effect;
+
+/// <summary>What a Complete computed, as its boundary names it in a fault: the value's JSON text and the Complete's name.</summary>
+public sealed record ComputedExit(string Value, string Complete);
 
 /// <summary>
 /// An effect on the outside world that is not replay-safe, performed by the host (round 5 C). <see cref="Key"/> is the
@@ -151,11 +156,27 @@ public sealed record EmailSendEffect(OutboundEmail Mail) : OutboundEffect
 }
 
 /// <summary>The closed set of what an activation can end in. Not generic: the typed result is serialized by the helper.</summary>
+/// <param name="Outcomes">
+/// The outcomes a completion selects when that is not just <paramref name="Outcome"/>: several, or none (an explicitly empty
+/// selection, which follows no connection). <paramref name="Outcome"/> is then the first, or Done when there is none, for a
+/// composite that reads one outcome; one that routes, such as the Flowchart, reads <see cref="Selection"/>.
+/// </param>
 public sealed record Transition(
     TransitionKind Kind, JsonNode? Result = null, string Outcome = "Done", ActivityFault? Fault = null, JsonNode? State = null,
-    IReadOnlyList<Trigger>? Triggers = null, IReadOnlyList<Effect>? Effects = null)
+    IReadOnlyList<Trigger>? Triggers = null, IReadOnlyList<Effect>? Effects = null, IReadOnlyList<string>? Outcomes = null)
 {
     public Transition With(params Effect[] effects) => this with { Effects = [.. Effects ?? [], .. effects] };
+
+    /// <summary>Every outcome the completion selects, in order.</summary>
+    public IReadOnlyList<string> Selection => Outcomes ?? [Outcome];
+
+    /// <summary>A completion that selects <paramref name="outcomes"/>: one, several, or none.</summary>
+    public static Transition Selecting(JsonNode? result, IReadOnlyList<string> outcomes)
+    {
+        // A name selected twice is followed once; the flowchart refuses a duplicate.
+        string[] distinct = [.. outcomes.Distinct(StringComparer.Ordinal)];
+        return new(TransitionKind.Complete, result, distinct.Length > 0 ? distinct[0] : "Done", Outcomes: distinct.Length == 1 ? null : distinct);
+    }
 }
 
 public readonly record struct Unit;
@@ -202,6 +223,9 @@ public class ActivityContext
     /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
 
+    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
+    public bool UndefinedAsNull { get; internal init; }
+
     internal INativeDecisions? Decisions { get; init; }
     internal NativeDecisionSource? ExactDecisionSource { get; init; }
 
@@ -227,7 +251,11 @@ public interface INativeHostedActivities
 /// drop a repeat.
 /// </summary>
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
-    string IterationPath = "");
+    string IterationPath = "")
+{
+    /// <summary>The workflow's <see cref="ActivityContext.UndefinedAsNull"/>, for an activity that evaluates a script itself.</summary>
+    public bool UndefinedAsNull { get; init; }
+}
 
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
@@ -268,7 +296,7 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         try
         {
             transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
-                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath), context.CancellationToken);
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath) { UndefinedAsNull = context.UndefinedAsNull }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
         catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
@@ -287,9 +315,9 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)
             return Fault("hosted.transition-invalid", $"The host answered '{activity}' with a {transition.Kind} that names no fault.");
         if (transition.Kind != TransitionKind.Complete) return transition;
-        if (Ref.Outcomes.Count > 0 && !Ref.Outcomes.Contains(transition.Outcome, StringComparer.Ordinal))
+        if (Ref.Outcomes.Count > 0 && transition.Selection.FirstOrDefault(outcome => !Ref.Outcomes.Contains(outcome, StringComparer.Ordinal)) is { } undeclared)
             return Fault("hosted.outcome-undeclared",
-                $"'{activity}' finished on outcome '{transition.Outcome}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
+                $"'{activity}' finished on outcome '{undeclared}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
         if (Ref.ResultRequired && transition.Result is null)
             return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
         if (Ref.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
@@ -307,11 +335,13 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
 /// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does, and it reads no
 /// workflow state, so a run inside the turn is safe to repeat. While the token is cancelled, any exception it throws
 /// abandons the turn (an engine's own cancellation exception included). An invalid completion value throws
-/// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity.
+/// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity. With <c>undefinedAsNull</c>,
+/// the workflow's policy (<see cref="Workflow.UndefinedAsNull"/>), an <c>undefined</c> member of the result is null;
+/// without it the member is dropped.
 /// </summary>
 public interface INativeScripts
 {
-    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, CancellationToken cancellationToken);
+    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken);
 }
 
 /// <summary>How a script selected its outcomes (spec 1208 FR-001, FR-007).</summary>

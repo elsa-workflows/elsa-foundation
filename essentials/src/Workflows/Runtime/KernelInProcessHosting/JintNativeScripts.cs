@@ -14,12 +14,12 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 public sealed class JintNativeScripts(IJavaScriptScriptEvaluator evaluator) : INativeScripts
 {
     /// <inheritdoc />
-    public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, CancellationToken cancellationToken)
+    public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken)
     {
         JavaScriptScriptEvaluationResult result;
         try
         {
-            result = await evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(script, JsonSerializer.SerializeToElement(arguments), cancellationToken));
+            result = await evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(script, JsonSerializer.SerializeToElement(arguments), cancellationToken) { UndefinedAsNull = undefinedAsNull });
         }
         catch (JavaScriptCompletionException invalid)
         {

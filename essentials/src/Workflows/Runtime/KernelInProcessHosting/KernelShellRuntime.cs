@@ -135,7 +135,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             var scope = scopes.CreateAsyncScope();
             return (scope.ServiceProvider, scope);
-        });
+        }, new LoggedExecutionWarnings(logs.CreateLogger<PortableNativeExpressions>()));
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             Scripts = new ScopedScripts(scopes),
@@ -611,12 +611,12 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {
-        public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments,
+        public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
             CancellationToken cancellationToken)
         {
             await using var scope = scopes.CreateAsyncScope();
             var evaluator = scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>();
-            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, cancellationToken);
+            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, undefinedAsNull, cancellationToken);
         }
     }
 }

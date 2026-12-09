@@ -138,11 +138,10 @@ is accepted.
   emitted outcome. Converted workflows always emit `Done`.
 - **The expression throws.** Elsa 4 handles it as it handles any input expression that throws: the run stops at a
   retryable input-failure incident.
-- **Native kernel host** (Actor Foundation, the Workbench's opt-in Core Preview). Its Complete takes one literal outcome
-  today (no list either), and it refuses a Complete input it does not model, naming the node and the input. A computed
-  Complete is refused there the same way, and so is a `finish` with an outcome expression ("needs a literal, non-blank
-  'outcome'"); support is follow-up #6279. The Migration host and the default Workbench run
-  the classic runtime.
+- **Native kernel host** (Actor Foundation, the Workbench's opt-in Core Preview). Since #6279 its Complete takes one
+  outcome, a literal list, or a computed outcome, with the faults above. A `finish` with an outcome expression is still
+  refused there ("needs a literal, non-blank 'outcome'"). The Migration host and the default Workbench run the classic
+  runtime.
 - **Elsa 3 Liquid or C# outcome expressions.** They stay refused, as every non-JavaScript expression is.
 
 ## Requirements *(mandatory)*

@@ -20,7 +20,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class SendHttpRequestParityRunTests
 {
-    [Fact(Skip = "#6664: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted).")]
+    [Fact(Skip = "#6339: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted). By the kernel's code it refuses a header that holds several values (Accept here), and it would also refuse the Authorization the conversion folds into the headers, because that header carries credentials.")]
     public async Task Headers_with_several_values_and_a_folded_script_authorization_are_sent()
     {
         await using var receiver = await Receiver.Start();
@@ -37,7 +37,7 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Equal("Bearer acme-token", request.Headers["Authorization"]);
     }
 
-    [Fact(Skip = "#6664: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted).")]
+    [Fact(Skip = "#6339: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted). By the kernel's code it refuses the Authorization the conversion folds into the headers, because that header carries credentials.")]
     public async Task A_script_header_map_with_single_strings_and_an_authorization_variable_are_sent()
     {
         await using var receiver = await Receiver.Start();

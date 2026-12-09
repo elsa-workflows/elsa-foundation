@@ -3,6 +3,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -342,30 +343,34 @@ public sealed class MappingRefusalTests
         Assert.DoesNotContain(ArtifactId, refused.Message, StringComparison.Ordinal);
     }
 
-    // Spec 1248: the native Complete takes one literal outcome; a computed one is refused by name until #6279.
+    // Spec 1248: a computed Complete outcome maps, with the mark that it is bound, since its value may be null; an explicit
+    // null literal binds nothing, as the old core reads it. The host's mark itself is no input a document may set.
     [Fact]
-    public void A_complete_with_a_computed_outcome_is_refused_naming_the_node_and_the_input()
+    public void A_complete_with_a_computed_outcome_maps_marked_as_computed()
     {
-        var descriptor = new
-        {
-            definitionId = "pick-def", definitionVersionId = "pick-v1", version = "1", templateHash = "sha256:pick", entryNodeId = "exit",
-            inputs = Array.Empty<object>(), variables = Array.Empty<object>(), outputs = Array.Empty<object>(), outputMappings = Array.Empty<object>(),
-            requiredInputReferenceKeys = Array.Empty<string>(), requiredOutputReferenceKeys = Array.Empty<string>(),
-            outcomeMappings = Array.Empty<object>(),
-            completeOutcomes = new[] { new { referenceKey = "done", boundaryOutcomeName = "Done" } },
-        };
-        var exit = Node("exit", Types.Complete, [Expression("computedOutcome", "JavaScript", "'done'", "Any")]);
-        var graph = Node("pick", "Acme.Pick", [], slots: [Slot("activity-graph", exit)], descriptorType: "elsa.graph-activity", descriptor: descriptor);
+        var computed = NativeExecutableMapper.Map(Executable(Sequence("root", PickGraph(Expression("computedOutcome", "JavaScript", "'done'", "Any"))))).Nodes["exit"];
+        Assert.IsType<Native.HostExpressionBinding>(computed.Inputs["ComputedOutcome"]);
+        Assert.True(Assert.IsType<Native.LiteralBinding>(computed.Inputs["Computed"]).Value!.GetValue<bool>());
 
-        var refused = Refused(Sequence("root", graph));
+        var nulled = NativeExecutableMapper.Map(Executable(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Literal("computedOutcome", null, "Object"))))).Nodes["exit"];
+        Assert.False(nulled.Inputs.ContainsKey("Computed"));
 
-        AssertBinding(refused, "exit", "computedOutcome");
+        AssertBinding(Refused(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Literal("computed", true, "Boolean")))), "exit", "computed");
     }
 
     // The designer's Complete declares the outcome list and the computed outcome (specs 1208 and 1248), and publishing
-    // writes an absent binding for each one a document leaves unset. An absent binding carries nothing to refuse.
+    // writes an absent binding for each one a document leaves unset. An absent binding carries nothing to map.
     [Fact]
-    public void A_complete_that_leaves_its_other_outcome_inputs_unset_maps()
+    public void A_complete_maps_its_outcome_list_and_leaves_unset_inputs_out()
+    {
+        var single = NativeExecutableMapper.Map(Executable(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Unset("outcomes"), Unset("computedOutcome"))))).Nodes["exit"];
+        Assert.False(single.Inputs.ContainsKey("Outcomes") || single.Inputs.ContainsKey("ComputedOutcome") || single.Inputs.ContainsKey("Computed"));
+
+        var listed = NativeExecutableMapper.Map(Executable(Sequence("root", PickGraph(Literal("outcomes", new[] { "done" }, "List<String>"))))).Nodes["exit"];
+        Assert.Equal("[\"done\"]", Assert.IsType<Native.LiteralBinding>(listed.Inputs["Outcomes"]).Value!.ToJsonString());
+    }
+
+    private static ExecutableNode PickGraph(params RuntimeInputBinding[] exitInputs)
     {
         var descriptor = new
         {
@@ -375,13 +380,7 @@ public sealed class MappingRefusalTests
             outcomeMappings = Array.Empty<object>(),
             completeOutcomes = new[] { new { referenceKey = "done", boundaryOutcomeName = "Done" } },
         };
-        ExecutableNode Graph(params RuntimeInputBinding[] exitInputs) =>
-            Node("pick", "Acme.Pick", [], slots: [Slot("activity-graph", Node("exit", Types.Complete, exitInputs))], descriptorType: "elsa.graph-activity", descriptor: descriptor);
-
-        NativeExecutableMapper.Map(Executable(Sequence("root", Graph(Literal("outcome", "done", "String"), Unset("outcomes"), Unset("computedOutcome")))));
-
-        // A value on the same input is still refused.
-        AssertBinding(Refused(Sequence("root", Graph(Literal("outcomes", new[] { "done" }, "List<String>")))), "exit", "outcomes");
+        return Node("pick", "Acme.Pick", [], slots: [Slot("activity-graph", Node("exit", Types.Complete, exitInputs))], descriptorType: "elsa.graph-activity", descriptor: descriptor);
     }
 
     private static RuntimeInputBinding Unset(string input) =>

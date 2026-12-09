@@ -76,19 +76,71 @@ public sealed class Fault : Activity
 }
 
 /// <summary>
-/// The old core's graph Complete: ends the nearest enclosing GraphActivity with the boundary outcome its
-/// <see cref="Outcome"/> names (a reference key the boundary declares), from any depth in its body. It is unrelated to Break.
+/// The old core's graph Complete: ends the nearest enclosing GraphActivity with the boundary outcomes it names, from any
+/// depth in its body. It is unrelated to Break. It names them in one of three ways, exclusively:
+/// <list type="bullet">
+/// <item><see cref="Outcome"/>: one reference key the boundary declares;</item>
+/// <item><see cref="Outcomes"/>: several literal reference keys, which the boundary all passes on (spec 1208 FR-032);</item>
+/// <item><see cref="ComputedOutcome"/>, when <see cref="Computed"/>: an expression's value (spec 1248): null for done, an outcome's
+/// reference key or name, or a non-empty list of them. Any other value faults this node
+/// (<see cref="ComputedOutcomeInvalidFaultCode"/>); a name the boundary does not declare faults the boundary.</item>
+/// </list>
 /// </summary>
 public sealed class Complete : Activity
 {
     public const string OutcomeRequiredFaultCode = "activity.graph.complete.outcome-required";
+    public const string OutcomeConflictFaultCode = "activity.graph.complete.outcome-conflict";
+    public const string ComputedOutcomeInvalidFaultCode = "activity.graph.complete.computed-outcome-invalid";
+
+    /// <summary>The natural outcome's reference key, which a null computed outcome completes with.</summary>
+    public const string DoneReferenceKey = "done";
 
     [Input] public string? Outcome { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
-        new(string.IsNullOrWhiteSpace(Outcome)
+    /// <summary>Several reference keys, a list of strings.</summary>
+    [Input] public JsonNode? Outcomes { get; set; }
+
+    /// <summary>The computed outcome's value; read only when <see cref="Computed"/>.</summary>
+    [Input] public JsonNode? ComputedOutcome { get; set; }
+
+    /// <summary>Whether <see cref="ComputedOutcome"/> is bound: the host sets it where it maps a bound computed outcome.</summary>
+    [Input] public bool Computed { get; set; }
+
+    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    {
+        if (Outcomes is not (null or JsonArray))
+            return new(Fault(OutcomeRequiredFaultCode, $"Complete node '{context.NodeId}' reads {Outcomes.ToJsonString()} for 'outcomes', which is not a list of boundary outcomes."));
+        var listed = Outcomes as JsonArray;
+        var hasListed = listed is { Count: > 0 };
+        if (Computed)
+        {
+            if (!string.IsNullOrWhiteSpace(Outcome) || hasListed)
+                return new(Fault(OutcomeConflictFaultCode, $"Complete node '{context.NodeId}' sets both 'computedOutcome' and a literal outcome."));
+            var names = ComputedOutcome switch
+            {
+                null => [DoneReferenceKey],
+                JsonValue value when value.GetValueKind() == System.Text.Json.JsonValueKind.String && value.GetValue<string>() is { Length: > 0 } name => [name],
+                JsonArray { Count: > 0 } list when list.All(item => item is JsonValue entry && entry.GetValueKind() == System.Text.Json.JsonValueKind.String && entry.GetValue<string>().Length > 0) =>
+                    list.Select(item => item!.GetValue<string>()).Distinct(StringComparer.Ordinal).ToArray(),
+                _ => (string[]?)null
+            };
+            if (names is null)
+                return new(Fault(ComputedOutcomeInvalidFaultCode,
+                    $"Complete node '{context.NodeId}' computed {ComputedOutcome!.ToJsonString()}, which is not an outcome: it must be an outcome name, a non-empty list of outcome names, or null for done."));
+            return new(Complete().With(new ExitEffect(names, new ComputedExit(ComputedOutcome?.ToJsonString() ?? "null", $"'{context.NodeId}'"))));
+        }
+        if (!string.IsNullOrWhiteSpace(Outcome) && hasListed)
+            return new(Fault(OutcomeConflictFaultCode, $"Complete node '{context.NodeId}' sets both 'outcome' and 'outcomes'."));
+        if (hasListed)
+        {
+            if (listed!.Any(item => item is not JsonValue entry || entry.GetValueKind() != System.Text.Json.JsonValueKind.String || string.IsNullOrWhiteSpace(entry.GetValue<string>())))
+                return new(Fault(OutcomeRequiredFaultCode, $"Complete node '{context.NodeId}' lists a blank boundary outcome in 'outcomes'; every entry must name one."));
+            return new(Complete().With(new ExitEffect([.. listed.Select(item => item!.GetValue<string>()).Distinct(StringComparer.Ordinal)])));
+        }
+        return new(string.IsNullOrWhiteSpace(Outcome)
             ? Fault(OutcomeRequiredFaultCode, $"Complete node '{context.NodeId}' has no boundary outcome.")
-            : Complete().With(new ExitEffect(Outcome)));
+            : Complete().With(new ExitEffect([Outcome])));
+    }
 }
 
 /// <summary>The old core's Inline: its result is its <see cref="Expression"/>'s value, evaluated as any input is.</summary>
@@ -104,20 +156,13 @@ public sealed record RunJavaScriptResult(JsonNode? Value);
 /// <summary>
 /// The old core's RunJavaScript: a program that sees its <see cref="Arguments"/> as <c>args</c>, run in the turn by the
 /// host's engine (<see cref="INativeScripts"/>). Its returned value is the result and never selects an outcome (spec 1208
-/// FR-008). It selects only by returning <c>complete(result, outcomes)</c> (FR-007): one name from <c>Done</c> and
-/// <see cref="PossibleOutcomes"/> is that outcome, and no selection is <c>Done</c> (FR-002), as Elsa 3 completed a script
-/// that called no <c>setOutcome</c>. There is no <c>Unmatched</c> outcome (FR-009). A blank script returns null.
+/// FR-008). It selects only by returning <c>complete(result, outcomes)</c> (FR-007): every name, each <c>Done</c> or one of
+/// <see cref="PossibleOutcomes"/>, is followed, as Elsa 3's <c>setOutcomes</c> fired each; <c>complete(result, [])</c>
+/// follows none; and no selection is <c>Done</c> (FR-002), as Elsa 3 completed a script that called no <c>setOutcome</c>.
+/// There is no <c>Unmatched</c> outcome (FR-009). A blank script returns null.
 /// </summary>
-/// <remarks>
-/// A completion here carries one outcome, so a selection of several names or an explicitly empty one
-/// (<c>complete(result, [])</c>) faults with <see cref="SelectionUnsupportedCode"/> on this host; the default runtime
-/// runs both.
-/// </remarks>
 public sealed class RunJavaScript : Activity<RunJavaScriptResult>
 {
-    /// <summary>The fault of a selection this host cannot route: several names, or an explicitly empty selection.</summary>
-    public const string SelectionUnsupportedCode = "javascript.outcomes.unsupported";
-
     /// <summary>The fault of an invalid selection (spec 1208 FR-007a, FR-007b, FR-016), as on the default runtime.</summary>
     public const string InvalidSelectionCode = "VF-ACT-006";
 
@@ -142,7 +187,7 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
             if (Arguments is not (null or JsonObject))
                 return Fault("javascript.arguments.invalid", "RunJavaScript's arguments must be an object.");
             if (context.Scripts is not { } scripts) return Fault("javascript.unavailable", "The host composes no script engine for RunJavaScript.");
-            try { evaluation = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.CancellationToken); }
+            try { evaluation = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.UndefinedAsNull, context.CancellationToken); }
             // A cancelled turn is abandoned, whatever an engine throws for it (an engine's own cancellation need not be an OperationCanceledException).
             catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
             catch (NativeScriptCompletionException invalid) { return Fault(invalid.Code, invalid.Message); }
@@ -157,18 +202,19 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
         {
             case NativeScriptSelection.Unspecified:
                 return Complete(result);
-            case NativeScriptSelection.Named when evaluation.Outcomes.Count == 1:
-                var selected = evaluation.Outcomes[0];
-                // The node's outcome set is Done plus its possible outcomes (spec 1208 FR-012); a name outside it faults (FR-016).
-                if (selected == "Done" || PossibleOutcomes is JsonArray declared && declared.Any(o => Name(o) == selected))
-                    return Complete(result, selected);
-                return Fault(InvalidSelectionCode, $"The script selected outcome '{selected}', which is not Done or one of this node's possible outcomes.");
-            case NativeScriptSelection.Named:
-                return Fault(SelectionUnsupportedCode,
-                    $"The script selected {evaluation.Outcomes.Count} outcomes ({string.Join(", ", evaluation.Outcomes)}); this host routes one outcome per completion. Select one outcome.");
+            case NativeScriptSelection.Empty:
+                // An explicitly empty selection completes and follows no connection (spec 1208 FR-007).
+                return Transition.Selecting(Values.From(result), []);
             default:
-                return Fault(SelectionUnsupportedCode,
-                    "The script returned an explicitly empty selection (complete(result, [])); this host routes one outcome per completion. Select one outcome, or return the result to complete with Done.");
+                // The node's outcome set is Done plus its possible outcomes (spec 1208 FR-012); a name outside it faults
+                // (FR-016), and so does Done beside another name, as on the default runtime. Every name selected is
+                // followed, as Elsa 3's setOutcomes fired every one.
+                foreach (var selected in evaluation.Outcomes)
+                    if (!(selected == "Done" || PossibleOutcomes is JsonArray declared && declared.Any(o => Name(o) == selected)))
+                        return Fault(InvalidSelectionCode, $"The script selected outcome '{selected}', which is not Done or one of this node's possible outcomes.");
+                if (evaluation.Outcomes.Count > 1 && evaluation.Outcomes.Contains("Done"))
+                    return Fault(InvalidSelectionCode, $"The script selected Done together with other outcomes ({string.Join(", ", evaluation.Outcomes)}); Done stands alone.");
+                return Transition.Selecting(Values.From(result), evaluation.Outcomes);
         }
     }
 

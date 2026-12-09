@@ -17,7 +17,7 @@ converter carries a JavaScript `Outcomes` script over to `computedOutcome`.
 through the workflow execution harness), `Elsa3.Mapping.Tests` (conversion, graph provider validate and compile),
 `Elsa3.Activities.Design.Import.Integration.Tests` (import, publish and run on the real runtime). Studio checked live.
 
-**Constraints**: literal Complete and literal conversions unchanged; classic runtime only (native kernel: #6279);
+**Constraints**: literal Complete and literal conversions unchanged; classic runtime first (native kernel Complete: #6279);
 pre-stable, no shims.
 
 ## Constitution Check
