@@ -517,10 +517,19 @@ public static class NativeExecutableMapper
             var variableNames = variables.ToDictionary(variable => variable.ReferenceKey, variable => variable.Name, StringComparer.Ordinal);
             var mappings = (descriptor.OutputMappings ?? []).ToDictionary(mapping => mapping.OutputReferenceKey, mapping => mapping.Source, StringComparer.Ordinal);
 
+            // Supplied inputs are read where the GraphActivity is placed, in the enclosing scope.
+            foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                if (!inputKeys.Contains(key))
+                    throw NativeMappingRefusedException.Binding(id, key, "The GraphActivity does not declare this input. Clear the input.");
+                if (MapBinding(binding, id, key, scope) is { } mapped) node.Inputs[key] = mapped;
+            }
+
             node.Graph = new Native.GraphBoundary
             {
                 Inputs = [.. inputs.Select((input, index) => new Native.GraphInput(input.ReferenceKey, required.Contains(input.ReferenceKey),
-                    input.Default is { } fallback ? GraphExpression(id, input.ReferenceKey, fallback, variableNames,
+                    input.Default is { } fallback && (!node.Inputs.ContainsKey(input.ReferenceKey) || IsDirectGraphBinding(fallback.Syntax))
+                        ? GraphExpression(id, input.ReferenceKey, fallback, variableNames,
                         outputs: false, input.Type, inputs.Take(index)) : null))],
                 Variables = [.. variables.Select(variable => new Native.GraphVariable(variable.Name,
                     variable.InitialValue is { } initial ? GraphExpression(id, variable.Name, initial, variableNames, outputs: false) : null))],
@@ -532,18 +541,16 @@ public static class NativeExecutableMapper
                 CompleteOutcomes = (descriptor.CompleteOutcomes ?? []).ToDictionary(m => m.ReferenceKey, m => m.BoundaryOutcomeName, StringComparer.Ordinal),
             };
 
-            // The node's input bindings are read where the GraphActivity is placed, so in the enclosing scope.
-            foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-            {
-                if (!inputKeys.Contains(key))
-                    throw NativeMappingRefusedException.Binding(id, key, "The GraphActivity does not declare this input. Clear the input.");
-                if (MapBinding(binding, id, key, scope) is { } mapped) node.Inputs[key] = mapped;
-            }
-
             // The body sees nothing outside its boundary, the loops around the GraphActivity included.
             var body = new Scope(new GraphScope(id, inputKeys, variableNames), []);
             node.Children.Add(MapNode(children.Take(entry), body));
         }
+
+        private static bool IsDirectGraphBinding(string syntax) =>
+            string.Equals(syntax, "Literal", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(syntax, "Object", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(syntax, "Input", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(syntax, "Variable", StringComparison.OrdinalIgnoreCase);
 
         // A boundary's defaults, initial values and output mappings are authored expressions: the descriptor pins their syntax and value.
         private Native.Binding GraphExpression(string node, string member, GraphExpressionPayload expression,
@@ -868,7 +875,7 @@ public static class NativeExecutableMapper
 
         private void EnsureExpressionLanguage(string? language, string node, string member, string kind)
         {
-            if (string.IsNullOrWhiteSpace(language) || capabilities.ExpressionLanguages is { } supported && !supported.Contains(language))
+            if (string.IsNullOrWhiteSpace(language) || capabilities.SupportsExpressionLanguage?.Invoke(language) == false)
                 throw NativeMappingRefusedException.Binding(node, member, $"The host has no portable expression handler for language '{language}' used by {kind} '{member}'.");
         }
 

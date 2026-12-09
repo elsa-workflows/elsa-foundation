@@ -929,7 +929,7 @@ public sealed class ActivityTemplatePlacer(
         else
         {
             foreach (var input in missing)
-                completed.Add(input.ReferenceKey, inputBindingCompiler.CompileUnboundPublishedBoundaryInput(templateRoot.AuthoredActivityId, input));
+                completed.Add(input.ReferenceKey, inputBindingCompiler.CompileUnboundPublishedBoundaryInput(templateRoot.AuthoredActivityId, input, templateRoot.Descriptor));
         }
         return completed;
     }
@@ -940,6 +940,13 @@ public sealed class ActivityTemplatePlacer(
     {
         var overlay = frame.OccurrenceOverlay!;
         var inputStates = RuntimeInputBindingCompiler.ReadOccurrenceInputStates(overlay.InputBindings);
+        if (templateRoot.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.GraphActivity)
+        {
+            var deferred = frame.Publication.Contract.Inputs.Where(input =>
+                RuntimeInputBindingCompiler.UsesReusableExpressionDefault(templateRoot.Descriptor, input))
+                .Select(input => input.ReferenceKey).ToHashSet(StringComparer.Ordinal);
+            inputStates = inputStates.Where(state => !deferred.Contains(state.ReferenceKey) || !RuntimeInputBindingCompiler.IsDefaultRequest(state.Value)).ToArray();
+        }
         if (frame.InClosedScope)
             inputStates = inputStates.Select(ToGraphInputRead).ToArray();
         var contract = templateRoot.ActivityContract;

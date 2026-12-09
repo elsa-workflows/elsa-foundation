@@ -68,11 +68,40 @@ public sealed class MappedRunTests
         await using var provider = services.BuildServiceProvider();
         var executable = ReusableExpressions("boundary-test", "default", "output");
 
-        Assert.Equal("Boundary-Test", Assert.Single(PortableNativeExpressions.Languages(provider)));
         var turn = await RunWithExpressions(executable, provider);
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal(33, turn.Output!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task An_unused_default_does_not_require_its_language_to_be_installed()
+    {
+        var executable = ReusableExpressions("missing-default-language", "unused", "args['computed-key'] ?? 7",
+            supplyNull: true, outputLanguage: "JavaScript");
+        var services = ExpressionServices();
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+
+        var turn = await RunWithExpressions(executable, provider);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(7, turn.Output!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Duplicate_handler_registrations_fail_language_discovery()
+    {
+        var services = ExpressionServices();
+        services.AddScoped<IPortableExpressionHandler, BoundaryTestLanguage>();
+        services.AddScoped<IPortableExpressionHandler, BoundaryTestLanguage>();
+        await using var provider = services.BuildServiceProvider();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            RunWithExpressions(ReusableExpressions("boundary-test", "default", "output"), provider));
+
+        Assert.Contains("More than one portable expression handler is registered", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -81,7 +110,7 @@ public sealed class MappedRunTests
     public void A_missing_handler_refuses_publication_at_the_exact_boundary_member(string defaultLanguage, string outputLanguage, string member)
     {
         var executable = ReusableExpressions(defaultLanguage, "default", "output", outputLanguage: outputLanguage);
-        var capabilities = KernelHostCapabilities.All with { ExpressionLanguages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "boundary-test" } };
+        var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = language => language == "boundary-test" };
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable, capabilities));
 
         Assert.Equal("calculator", refusal.Node);
@@ -113,13 +142,16 @@ public sealed class MappedRunTests
         return services;
     }
 
-    private static Task<NativeTurn> RunWithExpressions(WorkflowExecutable executable, IServiceProvider services)
+    private static async Task<NativeTurn> RunWithExpressions(WorkflowExecutable executable, IServiceProvider services)
     {
-        var capabilities = KernelHostCapabilities.All with { ExpressionLanguages = PortableNativeExpressions.Languages(services) };
-        return NativeTurn.StartAsync(NativeExecutableMapper.Map(executable, capabilities), new()
+        var adapter = new PortableNativeExpressions(() =>
         {
-            Expressions = new PortableNativeExpressions(() => (services, new NoLifetime())),
+            var scope = services.CreateAsyncScope();
+            return (scope.ServiceProvider, scope);
         });
+        await adapter.LoadLanguagesAsync();
+        var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = adapter.SupportsLanguage };
+        return await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable, capabilities), new() { Expressions = adapter });
     }
 
     private static WorkflowExecutable ReusableExpressions(string language, string defaultSource, string outputSource, bool supplyNull = false,
@@ -152,9 +184,11 @@ public sealed class MappedRunTests
             Variable("v-result", "result"), Variable("v-outside", "outside", 99, "Int32"));
     }
 
-    private sealed class BoundaryTestLanguage : IPortableExpressionHandler
+    private sealed class BoundaryTestLanguage : IPortableExpressionHandler, IAsyncDisposable
     {
         public string Language => "Boundary-Test";
+
+        public async ValueTask DisposeAsync() => await Task.Yield();
 
         public ValueTask<JsonElement> EvaluateAsync(ExpressionEvaluationRequest request)
         {

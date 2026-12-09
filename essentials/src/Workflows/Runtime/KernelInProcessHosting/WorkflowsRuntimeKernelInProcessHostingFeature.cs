@@ -193,6 +193,16 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton(sp => new InstalledActivities(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
+        services.AddSingleton(sp =>
+        {
+            var scopes = sp.GetRequiredService<IServiceScopeFactory>();
+            var logger = sp.GetRequiredService<ILogger<PortableNativeExpressions>>();
+            return new PortableNativeExpressions(() =>
+            {
+                var scope = scopes.CreateAsyncScope();
+                return (scope.ServiceProvider, scope);
+            }, new LoggedExecutionWarnings(logger));
+        });
         var httpSelection = new KernelHttpEndpointSelection(AllowsHttp, RequiresHttp);
         services.AddSingleton(httpSelection);
         var schedules = storage.TakesManagedSchedules;
@@ -208,12 +218,13 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     UserTaskWaits = storage.TakesUserTaskWaits,
                     Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions)),
                     HostedActivities = sp.GetRequiredService<InstalledActivities>(),
-                    ExpressionLanguages = PortableNativeExpressions.Languages(sp),
+                    SupportsExpressionLanguage = sp.GetRequiredService<PortableNativeExpressions>().SupportsLanguage,
                     ScriptUsesVariables = ScriptVariableUse(sp)
                 },
                 publicationScope: persistenceScope)
             {
-                ProtectsHttpStarts = storage.TakesPreparedStarts
+                ProtectsHttpStarts = storage.TakesPreparedStarts,
+                PrepareExpressionAdmission = sp.GetRequiredService<PortableNativeExpressions>().LoadLanguagesAsync,
             };
         });
         services.AddSingleton<IScheduleActors>(sp => sp.GetRequiredService<KernelServing>().Capabilities.Schedules
@@ -231,6 +242,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             services.AddSingleton<IKernelEventPublicationRegistration>(sp => sp.GetRequiredService<KernelEventPublicationRelay>());
         }
         services.AddSingleton(sp => new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(),
+            sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, protectChildExecutables, testTenant,
             sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, sp.GetService<KernelUserTaskRuntime>()));

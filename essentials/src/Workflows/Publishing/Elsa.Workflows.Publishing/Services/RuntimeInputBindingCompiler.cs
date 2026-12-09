@@ -464,12 +464,31 @@ public sealed class RuntimeInputBindingCompiler(
     /// <summary>Compiles a published boundary input that has no authored state or declared default.</summary>
     internal RuntimeInputBinding CompileUnboundPublishedBoundaryInput(
         string nodeId,
-        ActivityInputContract contract)
+        ActivityInputContract contract,
+        RuntimeActivityDescriptor boundary)
     {
         ArgumentNullException.ThrowIfNull(contract);
 
-        return CompileUnbound(nodeId, ToInputDefinition(contract), ActivityValuePolicy.Default);
+        var input = ToInputDefinition(contract);
+        if (!UsesReusableExpressionDefault(boundary, contract))
+            return CompileUnbound(nodeId, input, ActivityValuePolicy.Default);
+
+        ValidateDeclaration(input);
+        var type = ToValueTypeDescriptor(input);
+        var policy = ValuePolicyCombiner.ToProtectionPolicy(ActivityValuePolicy.Default);
+        return new RuntimeInputBinding(contract.ReferenceKey, type, policy, RuntimeInputBindingSource.Literal,
+            literal: ValueEnvelope.Absent(type, policy), metadata: BuildInputMetadata(input));
     }
+
+    /// <summary>Raw portable source belongs to the graph boundary. Fully compiled defaults can carry caller bindings.</summary>
+    internal static bool UsesReusableExpressionDefault(RuntimeActivityDescriptor boundary, ActivityInputContract input) =>
+        boundary.ConsumerKey == WellKnownRuntimeActivityConsumers.GraphActivity &&
+        input.Default is { } fallback &&
+        !string.Equals(fallback.Syntax, LiteralExpressionType, StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(fallback.Syntax, ObjectExpressionType, StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(fallback.Syntax, VariableExpressionType, StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(fallback.Syntax, "Input", StringComparison.OrdinalIgnoreCase) &&
+        PortableExpressionSource.TryRead(fallback.Value, allowReferenceKeys: false, out _);
 
     public RuntimeInputBinding Compile(string nodeId, InputDefinition inputDefinition, ArgumentValue value) =>
         CompileBound(nodeId, inputDefinition, value, DeclaredPolicy(inputDefinition), conversion: null);
@@ -532,7 +551,7 @@ public sealed class RuntimeInputBindingCompiler(
             : CompileBound(nodeId, inputDefinition, state.Value, effective, state.Conversion);
     }
 
-    private static bool IsDefaultRequest(ArgumentValue? value) =>
+    internal static bool IsDefaultRequest(ArgumentValue? value) =>
         string.Equals(value?.ExpressionType, DefaultExpressionType, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>

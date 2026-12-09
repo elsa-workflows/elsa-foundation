@@ -73,8 +73,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     [InlineData("Literal", false)]
     [InlineData("Object", false)]
     [InlineData("Literal", true)]
-    [InlineData("JavaScript", false)]
-    public async Task Published_reusable_literal_object_null_and_expression_defaults_remain_supported(string syntax, bool nullValue)
+    public async Task Published_reusable_literal_object_and_null_defaults_remain_supported(string syntax, bool nullValue)
     {
         var fixture = await ReusableDefaultAsync(new(syntax,
             JsonSerializer.SerializeToElement(nullValue ? null : syntax == "Object" ? JsonSerializer.Serialize("hello") : "hello")), nullable: nullValue);
@@ -82,10 +81,28 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var executable = Assert.IsType<WorkflowExecutable>(await _store.FindAsync(publication.ArtifactId));
         var consumer = Assert.Single(executable.RootActivity.DescendantsAndSelf(), node => node.AuthoredActivityId == "consumer");
         var binding = consumer.InputBindings["value"];
-        Assert.Equal(syntax == "JavaScript" ? RuntimeInputBindingSource.Expression : RuntimeInputBindingSource.Literal, binding.Source);
-        if (syntax == "JavaScript") Assert.Equal("hello", binding.Expression!.Expression);
-        else if (nullValue) Assert.Equal(JsonValueKind.Null, binding.LiteralValue!.Value.ValueKind);
+        Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
+        if (nullValue) Assert.Equal(JsonValueKind.Null, binding.LiteralValue!.Value.ValueKind);
         else Assert.Equal("hello", binding.LiteralValue!.Value.GetString());
+    }
+
+    [Theory]
+    [InlineData(null, ValuePresence.Absent)]
+    [InlineData("Default", ValuePresence.Absent)]
+    [InlineData("Literal", ValuePresence.ExplicitNull)]
+    public async Task Published_reusable_expression_defaults_stay_on_the_boundary(string? callerSyntax, ValuePresence presence)
+    {
+        const string source = "'hello'";
+        var supplied = callerSyntax is null ? null : new WorkflowArgumentState("value", ArgumentValue.FromClr(null, callerSyntax), null, null, null, null);
+        var fixture = await ReusableDefaultAsync(new("JavaScript", JsonSerializer.SerializeToElement(source)), supplied, nullable: true);
+        var publication = await fixture.Handler.Handle(new PublishWorkflow(fixture.Version.Id), CancellationToken.None);
+        var executable = Assert.IsType<WorkflowExecutable>(await _store.FindAsync(publication.ArtifactId));
+        var consumer = Assert.Single(executable.RootActivity.DescendantsAndSelf(), node => node.AuthoredActivityId == "consumer");
+
+        Assert.Equal(presence, consumer.InputBindings["value"].Literal!.Presence);
+        var fallback = Assert.Single(consumer.DescriptorPayload.GetProperty("inputs").EnumerateArray()).GetProperty("default");
+        Assert.Equal("JavaScript", fallback.GetProperty("syntax").GetString());
+        Assert.Equal(source, fallback.GetProperty("value").GetString());
     }
 
     [Theory]

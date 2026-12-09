@@ -397,11 +397,14 @@ public sealed class WorkflowExecutableCompiler(
         var inputStates = new List<(Elsa.Activities.Design.Core.Models.ActivityInputContract Input, ArgumentState? State)>();
         foreach (var input in contract.Inputs.OrderBy(x => x.ReferenceKey, StringComparer.Ordinal))
         {
-            ArgumentState? inputState = authoredByKey.TryGetValue(input.ReferenceKey, out var state)
-                ? state
-                : input.Default is not null
+            authoredByKey.TryGetValue(input.ReferenceKey, out var state);
+            var useBoundaryDefault = RuntimeInputBindingCompiler.UsesReusableExpressionDefault(boundaryDescriptor, input) &&
+                                     (state is null || RuntimeInputBindingCompiler.IsDefaultRequest(state.Value));
+            ArgumentState? inputState = useBoundaryDefault
+                ? null
+                : state ?? (input.Default is not null
                     ? new(input.ReferenceKey, ArgumentValue.FromClr(input.Default.Value, input.Default.Syntax), null, null, null, null)
-                    : null;
+                    : null);
             if (inputState is null)
             {
                 if (input.IsRequired)
@@ -421,7 +424,7 @@ public sealed class WorkflowExecutableCompiler(
         var result = new Dictionary<string, RuntimeInputBinding>(StringComparer.OrdinalIgnoreCase);
         foreach (var (input, inputState) in inputStates)
             result[input.ReferenceKey] = inputState is null
-                ? compiler.CompileUnboundPublishedBoundaryInput(activity.NodeId, input)
+                ? compiler.CompileUnboundPublishedBoundaryInput(activity.NodeId, input, boundaryDescriptor)
                 : compiler.CompilePublishedBoundaryInput(activity.NodeId, input, inputState);
         effectiveInputs = [.. inputStates.Where(item => item.State is not null).Select(item => item.State!)];
         return result;

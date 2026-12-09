@@ -28,12 +28,27 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// </summary>
 public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open, IExecutionWarningSink? warnings = null) : INativeExpressions
 {
-    internal static IReadOnlySet<string> Languages(IServiceProvider services)
+    private readonly Lazy<Task<IReadOnlySet<string>>> _languages = new(() => ReadLanguagesAsync(open));
+
+    internal bool SupportsLanguage(string language) =>
+        _languages.IsValueCreated && _languages.Value.IsCompletedSuccessfully && _languages.Value.Result.Contains(language);
+
+    internal Task LoadLanguagesAsync() => _languages.Value;
+
+    private static async Task<IReadOnlySet<string>> ReadLanguagesAsync(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open)
     {
-        using var scope = services.CreateScope();
-        return scope.ServiceProvider.GetServices<IPortableExpressionHandler>()
-            .Select(handler => handler.Language)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var languages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var (services, lifetime) = open();
+        await using (lifetime)
+        {
+            foreach (var handler in services.GetServices<IPortableExpressionHandler>())
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(handler.Language);
+                if (!languages.Add(handler.Language))
+                    throw new InvalidOperationException($"More than one portable expression handler is registered for language '{handler.Language}'.");
+            }
+        }
+        return languages;
     }
 
     /// <inheritdoc />
