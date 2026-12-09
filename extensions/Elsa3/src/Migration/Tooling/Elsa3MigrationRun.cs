@@ -247,7 +247,9 @@ internal static class Elsa3MigrationRun
                 : blockingDependency is not null ? [DependencyNotPublishedFinding()]
                 : PublishFindings(reusableState!.Diagnostics ?? [],
                     graphDiagnostics?.Find(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? [],
-                    graphDiagnostics?.BodySteps(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? [])
+                    // Only steps the Elsa 3 source holds: the conversion adds steps of its own to a body (an output's
+                    // start value), and the author did not write those.
+                    SourceSteps(graphDiagnostics?.BodySteps(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? [], definition))
                     // The Set Output refusal names the output, so the author knows which declared output to change.
                     .Select(finding => finding is { Code: GraphPublishDiagnosticRecorder.SetOutputBindingInvalid, NodeId: { } setOutput }
                                        && MissingTargetDetector.LiteralMember(definition, setOutput, "outputName") is { } output
@@ -694,6 +696,14 @@ internal static class Elsa3MigrationRun
         .Where(field => field is { IsLiteral: true } && field.FieldType == typeof(string))
         .Select(field => (string)field.GetRawConstantValue()!)
         .ToHashSet(StringComparer.Ordinal);
+
+    private static IReadOnlyList<RecordedBodyStep> SourceSteps(IReadOnlyList<RecordedBodyStep> steps, Elsa3WorkflowDefinition definition)
+    {
+        if (steps.Count == 0)
+            return steps;
+        var nodePaths = Elsa3NodePaths.Of(definition);
+        return steps.Where(step => nodePaths.ContainsKey(step.NodeId)).ToArray();
+    }
 
     private static string? NodeId(Elsa3MigrationDiagnostic diagnostic) => diagnostic.Metadata.GetValueOrDefault("ActivityNodeId");
 

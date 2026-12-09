@@ -191,6 +191,9 @@ public sealed class PublishFailureFindingsTests
         "Workflow1:Finish1", "Node 'AcmeFinish' (Workflow1:Finish1), input 'outcome': Finish needs a literal, non-blank 'outcome'. Type the value in.")]
     [InlineData("activity-unsupported: Node 'Workflow1:Bulk1': Bulk Dispatch does not run on this host in release 1. Remove the node.",
         "Workflow1:Bulk1", "Node 'Workflow1:Bulk1': Bulk Dispatch does not run on this host in release 1. Remove the node.")]
+    // The host writes a step's name as it is: a quote in it does not hide the node.
+    [InlineData("binding-unsupported: Node 'Acme's order' (Workflow1:Finish1), input 'outcome': Finish needs a literal 'outcome'.",
+        "Workflow1:Finish1", "Node 'Acme's order' (Workflow1:Finish1), input 'outcome': Finish needs a literal 'outcome'.")]
     // A message in another form keeps its text and names no node.
     [InlineData("The host did not accept the workflow.", null, "The host did not accept the workflow.")]
     public void A_workflow_the_host_refuses_to_serve_is_reported_with_the_hosts_message_at_the_step(string hostMessage, string? nodeId, string text)

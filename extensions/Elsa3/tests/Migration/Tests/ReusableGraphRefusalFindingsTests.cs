@@ -245,6 +245,27 @@ public sealed class ReusableGraphRefusalFindingsTests
         Assert.Equal("none", ReportBuilder.Classify(finding).Remedy);
     }
 
+    // The conversion adds steps of its own to a body (an output's start value is a Set Output the author never wrote).
+    // Such a step is not named: the report names only steps the Elsa 3 source holds.
+    [Fact]
+    public void A_step_the_conversion_added_to_the_body_is_not_named()
+    {
+        var item = Reusable(new Elsa3Activity { Id = "SetVerdict", NodeId = "Workflow1:SetVerdict", Name = "SetVerdict", Type = "Elsa.SetOutput" });
+        var state = Refused(item, ConsumerDiagnostic(RuntimeConsumerRefusal.SchemaUnsupported, "intrinsic", "2"));
+        var recorder = new GraphPublishDiagnosticRecorder();
+        recorder.RecordBodySteps(ReusableActivityImportIdentity.ActivityDraft(item.Definition.Id, 0),
+        [
+            new RecordedBodyStep("acme-initial-output-1", "elsa.intrinsic.set-output@1"),
+            new RecordedBodyStep("Workflow1:SetVerdict", "elsa.intrinsic.set-output@1")
+        ]);
+
+        var definition = Assert.Single(Collect(item, state, recorder).Definitions);
+
+        var finding = Assert.Single(definition.Findings, finding => finding.Code == RuntimeConsumerRefusal.SchemaUnsupported);
+        Assert.Equal("Workflow1:SetVerdict", finding.NodeId);
+        Assert.True(finding.PublishStoppedHere);
+    }
+
     // The words promise nothing about when a host will have the part, and ask for no change in the definition.
     [Fact]
     public void The_guidance_for_a_part_the_host_lacks_asks_no_change_and_promises_no_version_or_date()
