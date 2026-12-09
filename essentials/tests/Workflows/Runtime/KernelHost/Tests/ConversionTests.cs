@@ -129,6 +129,26 @@ public sealed class ConversionTests
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(json, JsonValue.Create("{\"a\":1,\"nested\":{\"b\":1,\"b\":2}}"))).Message);
     }
 
+    [Theory]
+    [InlineData(Native.ConversionKind.Canonical)]
+    [InlineData(Native.ConversionKind.Json)]
+    [InlineData(Native.ConversionKind.JsonText)]
+    public void A_value_that_names_one_member_twice_is_refused_by_every_conversion_that_reads_its_members(Native.ConversionKind kind)
+    {
+        // A value parsed from text reads its members when first asked for them, so a run input can carry such an object.
+        Assert.Equal("malformed JSON content: an object names one member twice",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(kind), JsonNode.Parse("{\"order\":{\"a\":1,\"a\":2}}"))).Message);
+    }
+
+    [Fact]
+    public void A_value_nested_deeper_than_the_writer_goes_is_refused()
+    {
+        var deep = JsonNode.Parse(new string('[', 100) + new string(']', 100), documentOptions: new() { MaxDepth = 128 });
+
+        Assert.Equal("maximum conversion depth '128' was exceeded",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.JsonText) { MaxDepth = 128 }, deep)).Message);
+    }
+
     [Fact]
     public void Json_content_over_a_pinned_limit_is_refused()
     {

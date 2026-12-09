@@ -203,8 +203,9 @@ the key and declaring scope publication bound, so a read of the loop's `index` a
   - The limits of a plan that changes a value (depth, items, payload bytes) are carried and checked. A plan that
     changes none is not checked where the value is read: its limits, and for an identity plan its types, are
     publication's to hold.
-  - Formatted JSON content in which an object names one member twice does not convert on this host ("malformed JSON
-    content: an object names one member twice"); the designer's runtime kept both members.
+  - A value in which an object names one member twice, formatted content or a value read as it arrived, does not
+    convert on this host ("malformed JSON content: an object names one member twice"); the designer's runtime kept
+    both members.
   - An expression with a result conversion is evaluated as the plan's source type, then converted.
   - A value that does not convert faults its node and writes nothing: `input.conversion.failed` for an input or a
     parameter ("Node 'check', input 'Condition': The value does not convert: ..."), `capture.conversion.failed` for a

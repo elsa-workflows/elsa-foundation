@@ -82,17 +82,27 @@ public static class Conversions
     public static JsonNode? Apply(Conversion conversion, JsonNode? value)
     {
         if (value is null) return null;
-        if (Encoding.UTF8.GetByteCount(Text(value)) > conversion.MaxBytes)
+        string text;
+        // The writer stops at its own depth, before the pinned one is counted.
+        try { text = Text(value); }
+        catch (InvalidOperationException) { throw new NativeConversionException($"maximum conversion depth '{conversion.MaxDepth}' was exceeded"); }
+        if (Encoding.UTF8.GetByteCount(text) > conversion.MaxBytes)
             throw new NativeConversionException($"maximum payload size '{conversion.MaxBytes}' bytes was exceeded");
-        return conversion.Kind switch
+        try
         {
-            ConversionKind.NumberToText => NumberToText(value),
-            ConversionKind.Collection => Collection(conversion, value),
-            ConversionKind.Canonical => Canonical(conversion, value, 1),
-            ConversionKind.Json => Json(conversion, value),
-            ConversionKind.JsonText => JsonText(conversion, value),
-            _ => throw new NativeConversionException($"the pinned operation '{conversion.Kind}' is unsupported"),
-        };
+            return conversion.Kind switch
+            {
+                ConversionKind.NumberToText => NumberToText(value),
+                ConversionKind.Collection => Collection(conversion, value),
+                ConversionKind.Canonical => Canonical(conversion, value, 1),
+                ConversionKind.Json => Json(conversion, value),
+                ConversionKind.JsonText => JsonText(conversion, value),
+                _ => throw new NativeConversionException($"the pinned operation '{conversion.Kind}' is unsupported"),
+            };
+        }
+        // A JSON object reads its members when first asked for them, and refuses two of one name there, whichever
+        // conversion asks.
+        catch (ArgumentException) { throw new NativeConversionException("malformed JSON content: an object names one member twice"); }
     }
 
     private static JsonNode NumberToText(JsonNode value)
@@ -147,9 +157,6 @@ public static class Conversions
         }
         else
             root = value;
-        // A JSON object reads its members when first asked for them, and refuses two of one name there.
-        try { _ = Count(conversion, root, 1); }
-        catch (ArgumentException) { throw new NativeConversionException("malformed JSON content: an object names one member twice"); }
         if (Count(conversion, root, 1) > conversion.MaxItems)
             throw new NativeConversionException($"maximum JSON node count '{conversion.MaxItems}' was exceeded");
         switch (conversion.Shape)
