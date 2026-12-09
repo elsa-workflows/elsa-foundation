@@ -3,6 +3,10 @@
 *.css text eol=lf
 /Studio/.stylelintrc*.json text eol=lf
 
+# The Studio hash register (studio/scripts/baselines/json-hash-review.json) hashes these build settings by their exact
+# bytes; LF keeps its source signature the same on Windows and on Linux CI.
+/studio/docker/profiles/*/settings/*.json text eol=lf
+
 # Retained compatibility fixtures are checked by byte length and SHA-256.
 # Preserve their captured bytes on checkouts with core.autocrlf enabled.
 /extensions/Etl/tests/Shared/Fixtures/** -text

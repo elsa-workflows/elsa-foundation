@@ -3,9 +3,10 @@ name: Docker Images
 # Builds and pushes three Elsa 4 host images to Docker Hub:
 #   - elsaworkflows/elsa-workbench       — development and demo host
 #   - elsaworkflows/elsa-foundation-host — minimal Nuplane + CShells server host
-#   - elsaworkflows/elsa-essentials-host — curated workflow profile built from Elsa Foundation
-# A manual profile build produces the matching Foundation host, SDK builder and three package-based
-# server profiles. See docker/profiles/README.md for artifact and publication options.
+#   - elsaworkflows/elsa-essentials-host — the Essentials workflow profile built from Elsa Foundation
+# A manual profile build produces the matching Foundation host, SDK builder and the essentials,
+# elsa3-import and core server profiles. A profile release publishes essentials and elsa3-import;
+# core stays an Actions artifact. See docker/profiles/README.md for artifact and publication options.
 # A manual produce_core_pair dispatch builds the Core Server and Studio pair as Actions artifacts and pushes nothing.
 # The workbench is a development and demo host, not the shipped product; the
 # elsaworkflows/elsa-server name is reserved for the clean host once it exists.
@@ -14,8 +15,8 @@ name: Docker Images
 # That tag is a build number and names no package version. The Elsa assemblies in every image
 # carry the versions the Packages workflow computes for the same commit (the versions job below).
 # Images are built only after a merge into main (once the Packages workflow completes for it) and on
-# manual dispatch for a commit on main (#2751). A separate manual Essentials candidate builds from
-# the selected workflow ref and does not publish. Pull requests build no image; until #2751 a PR that
+# manual dispatch for a commit on main (#2751). A separate manual Image Builder Core candidate builds
+# from the selected workflow ref and does not publish. Pull requests build no image; until #2751 a PR that
 # changed a Dockerfile or another image input built both images without pushing. The cost is known:
 # a change that breaks an image build (a Dockerfile, Directory.Build.props, Directory.Packages.props,
 # the analyzers under essentials/build/Analyzers) is caught only by the post-merge build. #2087 is the
@@ -71,22 +72,24 @@ on:
       commit:
         description: >-
           Exact commit SHA at the selected ref. Standard builds require main and a successful Packages
-          run for that commit. The Image Builder Essentials candidate accepts any selected ref. The Core
+          run for that commit. The Image Builder Core candidate accepts any selected ref. The Core
           pair accepts a main commit with a successful Packages run whose producer files match main.
         required: true
         type: string
       build_profiles:
-        description: Export the profile builder and three verified Dockerfile-based server profiles.
+        description: Export the profile builder and the verified essentials, elsa3-import and core server profiles.
         required: false
         type: boolean
         default: false
       publish_profiles:
-        description: Publish a matching Foundation host, profile builder and three verified multi-platform profiles.
+        description: >-
+          Publish a matching Foundation host, profile builder and the verified essentials and elsa3-import
+          multi-platform profiles. Core is built and verified as an artifact only.
         required: false
         type: boolean
         default: false
-      image_builder_essentials:
-        description: Verify an Essentials candidate with Nuplane Image Builder from this checkout.
+      image_builder_core:
+        description: Verify a Core candidate with Nuplane Image Builder from this checkout.
         required: false
         type: boolean
         default: false
@@ -105,14 +108,14 @@ permissions:
 concurrency:
   # Isolate manual profile releases so a newer main build cannot cancel a partially published release.
   # These runs publish release-specific tags or nothing. Ineligible events also have their own group.
-  group: docker-image-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || (github.event.workflow_run.event != 'push' && github.event.workflow_run.event != 'workflow_dispatch')) && format('ineligible-{0}', github.run_id) || (inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_essentials || inputs.produce_core_pair) && format('profiles-{0}', github.run_id) || github.ref }}
+  group: docker-image-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || (github.event.workflow_run.event != 'push' && github.event.workflow_run.event != 'workflow_dispatch')) && format('ineligible-{0}', github.run_id) || (inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_core || inputs.produce_core_pair) && format('profiles-{0}', github.run_id) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   admission:
     name: Admit source event
     # The two artifact-only modes skip admission, and with it every job that pushes an image.
-    if: github.event_name != 'workflow_dispatch' || !(inputs.image_builder_essentials || inputs.produce_core_pair)
+    if: github.event_name != 'workflow_dispatch' || !(inputs.image_builder_core || inputs.produce_core_pair)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -127,9 +130,10 @@ jobs:
           WORKFLOW_RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: python3 tools/contributor-checkpoints/workflow_guards.py docker-admission
 
-  image-builder-essentials:
-    name: Verify Image Builder Essentials (${{ matrix.arch }})
-    if: github.event_name == 'workflow_dispatch' && inputs.image_builder_essentials && !inputs.produce_core_pair
+  # Core needs no settings/ directory or add-on feed, which Image Builder does not carry. Essentials needs both.
+  image-builder-core:
+    name: Verify Image Builder Core (${{ matrix.arch }})
+    if: github.event_name == 'workflow_dispatch' && inputs.image_builder_core && !inputs.produce_core_pair
     strategy:
       fail-fast: false
       matrix:
@@ -147,7 +151,7 @@ jobs:
           LEGACY_PROFILES: ${{ inputs.build_profiles || inputs.publish_profiles }}
         run: |
           if [[ "$REQUESTED_COMMIT" != "$GITHUB_SHA" || "$LEGACY_PROFILES" == true ]]; then
-            echo "::error::Select the workflow ref's exact commit and use Image Builder Essentials by itself."
+            echo "::error::Select the workflow ref's exact commit and use Image Builder Core by itself."
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -160,23 +164,23 @@ jobs:
       - uses: docker/setup-docker-action@v5
         with:
           version: v28.5.2
-      - name: Build and verify an offline Essentials image
+      - name: Build and verify an offline Core image
         env:
           ELSA_IMAGE_BUILDER_TARGET: linux/${{ matrix.arch }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/profile-build" "$RUNNER_TEMP/profile-evidence"
-          python3 tools/docker-profiles/local-server-profile.py --image-builder --platform "$ELSA_IMAGE_BUILDER_TARGET" \
+          python3 tools/docker-profiles/local-server-profile.py --profile core --image-builder --platform "$ELSA_IMAGE_BUILDER_TARGET" \
             --output-root "$RUNNER_TEMP/profile-build" 2>&1 | tee "$RUNNER_TEMP/profile-evidence/build.log"
           # shellcheck source=/dev/null
           source "$RUNNER_TEMP"/profile-build/elsa-docker-profiles.*/demo.env
           cp "$ELSA_PROFILE_DIR"/{recipe.json,recipe.lock.json,shells.json} "$RUNNER_TEMP/profile-evidence/"
-          python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant essentials --timeout 300 \
+          python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant core --timeout 300 \
             --log "$RUNNER_TEMP/profile-evidence/container.log" 2>&1 | tee "$RUNNER_TEMP/profile-evidence/smoke.jsonl"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: image-builder-essentials-${{ matrix.arch }}
+          name: image-builder-core-${{ matrix.arch }}
           path: ${{ runner.temp }}/profile-evidence/
           if-no-files-found: ignore
           retention-days: 7
@@ -191,7 +195,7 @@ jobs:
       actions: read
     with:
       commit: ${{ inputs.commit }}
-      exclusive: ${{ !(inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_essentials) }}
+      exclusive: ${{ !(inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_core) }}
 
   versions:
     name: Compute package versions
@@ -284,16 +288,16 @@ jobs:
         env:
           RELEASE_ALL_PROFILES: ${{ inputs.build_profiles || inputs.publish_profiles }}
         run: |
-          curated='{"image":"elsa-server-essentials-curated","destination":"elsaworkflows/elsa-essentials-host:profile-"}'
-          profiles='["essentials-curated"]'
-          stage=$(jq -cn --argjson curated "$curated" '[$curated]')
+          essentials='{"image":"elsa-server-essentials","destination":"elsaworkflows/elsa-essentials-host:profile-"}'
+          profiles='["essentials"]'
+          stage=$(jq -cn --argjson essentials "$essentials" '[$essentials]')
           if [ "$RELEASE_ALL_PROFILES" = true ]; then
-            profiles='["essentials","elsa3-import","essentials-curated"]'
-            stage=$(jq -cn --argjson curated "$curated" '[
+            # Core is built, verified and exported, and never staged: it stays artifact-only.
+            profiles='["essentials","elsa3-import","core"]'
+            stage=$(jq -cn --argjson essentials "$essentials" '[
               {"image":"elsa-profile-builder","destination":"elsaworkflows/elsa-foundation-host:builder-"},
-              {"image":"elsa-server-essentials","destination":"elsaworkflows/elsa-foundation-host:essentials-"},
               {"image":"elsa-server-elsa3-import","destination":"elsaworkflows/elsa-foundation-host:elsa3-import-"},
-              $curated
+              $essentials
             ]')
           fi
           echo "profiles=$profiles" >> "$GITHUB_OUTPUT"
@@ -485,7 +489,7 @@ jobs:
           docker save "$IMAGE" | gzip -1 > "$bundle/image.tar.gz"
           archive_digest=$(sha256sum "$bundle/image.tar.gz" | cut -d ' ' -f 1)
           cp "docker/profiles/$PROFILE/"{Dockerfile,packages.txt,packages.lock.json,nuplane.lock.json,shells.json} "$bundle/"
-          if [ "$PROFILE" = essentials-curated ]; then
+          if [ "$PROFILE" = essentials ]; then
             cp -r "docker/profiles/$PROFILE/"{settings,presets} "$bundle/"
             cp "docker/profiles/$PROFILE/shells.Production.json" "$bundle/"
           fi
@@ -519,7 +523,7 @@ jobs:
       IMAGE: ${{ matrix.image }}:4.0.0-preview.${{ github.run_number }}
       TARGET: ${{ matrix.destination }}${{ needs.versions.outputs.profile-version }}
       VERSION: ${{ needs.versions.outputs.profile-version }}
-      RECORD_ESSENTIALS_RECEIPT: ${{ matrix.image == 'elsa-server-essentials-curated' && !(inputs.build_profiles || inputs.publish_profiles) }}
+      RECORD_ESSENTIALS_RECEIPT: ${{ matrix.image == 'elsa-server-essentials' && !(inputs.build_profiles || inputs.publish_profiles) }}
       FOUNDATION_IMAGE: elsaworkflows/elsa-foundation-host@${{ needs.build-and-push-foundation-host.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
@@ -614,10 +618,14 @@ jobs:
           docker buildx imagetools create -t "$FOUNDATION:$VERSION" "$FOUNDATION@$DIGEST"
           actual=$(docker buildx imagetools inspect "$FOUNDATION:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
           test "$actual" = "$DIGEST"
+          essentials="elsaworkflows/elsa-essentials-host:profile-$VERSION"
           for target in "$FOUNDATION:builder-$VERSION" \
             "$FOUNDATION:essentials-$VERSION" "$FOUNDATION:elsa3-import-$VERSION" \
-            "elsaworkflows/elsa-essentials-host:profile-$VERSION"; do
-            docker buildx imagetools create -t "$target" "$target-amd64" "$target-arm64"
+            "$essentials"; do
+            # The Foundation essentials tag joins the same tested native Essentials images, staged once.
+            source="$target"
+            if [ "$target" = "$FOUNDATION:essentials-$VERSION" ]; then source="$essentials"; fi
+            docker buildx imagetools create -t "$target" "$source-amd64" "$source-arm64"
             manifest=$(docker buildx imagetools inspect "$target" --format '{{json .Manifest}}')
             jq -e '([.manifests[].platform | select(.os=="linux") | .architecture] | sort) == ["amd64","arm64"]' <<< "$manifest"
             printf '%s@%s\n' "$target" "$(jq -r .digest <<< "$manifest")" >> "$GITHUB_STEP_SUMMARY"

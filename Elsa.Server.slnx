@@ -260,12 +260,14 @@
     <Project Path="essentials/tests/ActorFoundation/Store/EntityFramework/Elsa.ActorFoundation.Store.EntityFramework.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Activities/">
+    <Project Path="essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
     <Project Path="essentials/src/Activities/Compensation/Elsa.Activities.Compensation.csproj" />
     <Project Path="essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
     <Project Path="essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />
     <Project Path="essentials/src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />
     <Project Path="essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj" />
     <Project Path="essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
+    <Project Path="essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Activities/Primitives/">
     <Project Path="essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj" />
@@ -651,6 +653,9 @@
   </Folder>
   <Folder Name="/essentials/tests/Activities/Design/">
     <Project Path="essentials/tests/Activities/Design/Tests/Elsa.Activities.Design.Tests.csproj" />
+  </Folder>
+  <Folder Name="/essentials/tests/Activities/Contracts/">
+    <Project Path="essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Activities/Design/Api/">
     <Project Path="essentials/tests/Activities/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj" />

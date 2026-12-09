@@ -4,7 +4,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private static async Task<bool> BindSqliteRootRetirementAsync(KernelDb db, RootRetirement retire, CancellationToken token)
+    internal static async Task<bool> BindSqliteRootRetirementAsync(KernelDb db, RootRetirement retire, CancellationToken token)
     {
         var root = retire.Root;
         var current = retire.Current;

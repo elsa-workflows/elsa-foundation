@@ -1,0 +1,33 @@
+namespace Elsa.Activities;
+
+/// <summary>Declares a first-burst activity that performs no external effects, schedules no work and never waits.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class EffectFreeAttribute : Attribute;
+
+/// <summary>Declares an activity whose only wait is a timer belonging to the current run.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class WaitsOnTimerOnlyAttribute : Attribute;
+
+/// <summary>Declares that a leaf runs as background work after the turn that requested it commits.</summary>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class BackgroundAttribute : Attribute
+{
+    /// <summary>The input that may override the background deadline.</summary>
+    public string? TimeoutInput { get; init; }
+
+    /// <summary>The deadline in milliseconds when the input is unbound or nonpositive, or zero for no deadline.</summary>
+    public long DefaultTimeoutMilliseconds { get; init; }
+
+    /// <summary>The outcome selected when the deadline expires; without one, the activity faults.</summary>
+    public string? TimeoutOutcome { get; init; }
+}
+
+/// <summary>Describes whether the activity may be replayed between committed turns.</summary>
+public enum SideEffectProfile
+{
+    /// <summary>The default. A durable run commits the logical attempt before running an external effect.</summary>
+    External,
+
+    /// <summary>Replaying the activity from the same commit produces the same result and no external effect.</summary>
+    ReplaySafe
+}

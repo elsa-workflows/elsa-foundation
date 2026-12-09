@@ -1,7 +1,12 @@
 """Guards for the artifact-only Core pair producer and the Docker Images job that calls it (#6619)."""
 
+import json
+import os
 from pathlib import Path
 import re
+import subprocess
+import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -206,11 +211,58 @@ class CorePairWorkflowTests(unittest.TestCase):
         self.assertRegex(inputs, r"produce_core_pair:\n(?:\s{8}.*\n)*?\s{8}type: boolean\n\s{8}default: false")
         jobs = blocks(self.docker, "jobs", 2)
         self.assertIn("if: github.event_name != 'workflow_dispatch' || "
-                      "!(inputs.image_builder_essentials || inputs.produce_core_pair)", jobs["admission"])
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.image_builder_essentials && "
-                      "!inputs.produce_core_pair", jobs["image-builder-essentials"])
+                      "!(inputs.image_builder_core || inputs.produce_core_pair)", jobs["admission"])
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.image_builder_core && "
+                      "!inputs.produce_core_pair", jobs["image-builder-core"])
         concurrency = blocks(self.docker, "concurrency", 2)["group"]
         self.assertIn("inputs.produce_core_pair", concurrency)
+
+    def test_image_builder_verifies_core(self):
+        """Image Builder carries no settings/ directory or add-on feed, so it builds Core, which needs neither."""
+        inputs = blocks(self.docker, "on", 2)["workflow_dispatch"]
+        self.assertIn("image_builder_core:", inputs)
+        jobs = blocks(self.docker, "jobs", 2)
+        self.assertNotIn("image-builder-essentials", jobs)
+        build = steps(jobs["image-builder-core"])["Build and verify an offline Core image"]
+        self.assertIn("local-server-profile.py --profile core --image-builder", build)
+        self.assertIn('smoke.py "$ELSA_PROFILE_IMAGE" --variant core', build)
+        self.assertNotIn("image_builder_essentials", self.docker)
+
+    def run_profile_selection(self, release):
+        step = steps(blocks(self.docker, "jobs", 2)["versions"])["Select the server profile build and publication matrix"]
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary, "output")
+            subprocess.run(["bash", "-ec", script], check=True, env=os.environ | {
+                "GITHUB_OUTPUT": str(output), "RELEASE_ALL_PROFILES": "true" if release else "false"})
+            return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+    def test_profile_selectors_are_essentials_elsa3_import_and_core(self):
+        """Releases build and verify all three recipes and publish essentials and elsa3-import; Core stays an artifact."""
+        essentials = {"image": "elsa-server-essentials", "destination": "elsaworkflows/elsa-essentials-host:profile-"}
+        main = self.run_profile_selection(release=False)
+        self.assertEqual(json.loads(main["profiles"]), ["essentials"])
+        self.assertEqual(json.loads(main["stage"]), [essentials])
+        release = self.run_profile_selection(release=True)
+        self.assertEqual(json.loads(release["profiles"]), ["essentials", "elsa3-import", "core"])
+        self.assertEqual(json.loads(release["stage"]), [
+            {"image": "elsa-profile-builder", "destination": "elsaworkflows/elsa-foundation-host:builder-"},
+            {"image": "elsa-server-elsa3-import", "destination": "elsaworkflows/elsa-foundation-host:elsa3-import-"},
+            essentials,
+        ])
+        for profile in json.loads(release["profiles"]):
+            self.assertTrue((ROOT / "docker/profiles" / profile / "Dockerfile").is_file(), profile)
+
+        jobs = blocks(self.docker, "jobs", 2)
+        export = steps(jobs["package-profiles"])["Export the tested image and its build inputs"]
+        self.assertIn('if [ "$PROFILE" = essentials ]; then', export)
+        self.assertIn("RECORD_ESSENTIALS_RECEIPT: ${{ matrix.image == 'elsa-server-essentials' && ", jobs["stage-profile-images"])
+        publish = steps(jobs["publish-profile-release"])["Publish Foundation and its builder before exposing profile tags"]
+        self.assertIn('essentials="elsaworkflows/elsa-essentials-host:profile-$VERSION"', publish)
+        self.assertIn('if [ "$target" = "$FOUNDATION:essentials-$VERSION" ]; then source="$essentials"; fi', publish)
+        self.assertIn('docker buildx imagetools create -t "$target" "$source-amd64" "$source-arm64"', publish)
+        self.assertNotIn("core-", publish)
+        self.assertNotIn("essentials-curated", self.docker)
 
 
 if __name__ == "__main__":

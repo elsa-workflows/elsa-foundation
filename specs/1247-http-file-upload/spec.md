@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Implemented (approved by the coordinator 2026-11-29 with the D3 change: a script does not see `content`)
+**Status**: Implemented — approved by the coordinator 2026-11-29 with the D3 change: a script does not see `content`
 
 **Input**: Issue #3194 (Elsa 3 resource variables) and the "HttpEndpoint file upload" row of #1152 (formerly #1116),
 part of initiative #3052. The S-15 JTest run (#5662) cannot pass `http/form-files-tests.json` because the converter

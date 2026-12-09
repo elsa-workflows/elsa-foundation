@@ -284,7 +284,9 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
         // ActivityAuthoringDescriptorView: an input's variable-reference direction and the free-name marker.
         // Archived-only listing adds the optional trailing Boolean parameter while retaining the S7 descriptor fields.
         // Spec 1232 adds TYPE SupportsNull to the read-only type projection; authored nullable flags leave the wire.
-        Assert.Equal("db784d318ad2f2230edd79c43638d961a37b2ae9b98cc1b654d51b6cb173e76e", PublicShapeHash(ContractTypes));
+        // It moved for Result as an additive body init property on ActivityAuthoringDescriptorView (#6707): the type publication
+        // pins for a CLR activity's whole result ($result), reusing ActivityTypeReferenceView; no new contract type.
+        Assert.Equal("6ca6604e4a9d89f53439ba96201bed777b3e80aceb8ceafa57cbd1c8a953083a", PublicShapeHash(ContractTypes));
     }
 
     [Fact]

@@ -1,0 +1,1064 @@
+#nullable enable
+Elsa.Activities.Activity<TResult>
+Elsa.Activities.Activity<TResult>.Activity() -> void
+Elsa.Activities.ActivityAttribute
+Elsa.Activities.ActivityAttribute.ActivityAttribute(string! type) -> void
+Elsa.Activities.ActivityAttribute.Icon.get -> string?
+Elsa.Activities.ActivityAttribute.Icon.init -> void
+Elsa.Activities.ActivityAttribute.IsDiscoverable.get -> bool
+Elsa.Activities.ActivityAttribute.IsDiscoverable.init -> void
+Elsa.Activities.ActivityAttribute.Type.get -> string!
+Elsa.Activities.ActivityChildSlotAttribute
+Elsa.Activities.ActivityChildSlotAttribute.ActivityChildSlotAttribute(string! name, string! property, string! displayName, string! cardinality) -> void
+Elsa.Activities.ActivityChildSlotAttribute.Cardinality.get -> string!
+Elsa.Activities.ActivityChildSlotAttribute.ChildProperty.get -> string?
+Elsa.Activities.ActivityChildSlotAttribute.ChildProperty.init -> void
+Elsa.Activities.ActivityChildSlotAttribute.CollectionProperty.get -> string?
+Elsa.Activities.ActivityChildSlotAttribute.CollectionProperty.init -> void
+Elsa.Activities.ActivityChildSlotAttribute.ConditionProperty.get -> string?
+Elsa.Activities.ActivityChildSlotAttribute.ConditionProperty.init -> void
+Elsa.Activities.ActivityChildSlotAttribute.DisplayName.get -> string!
+Elsa.Activities.ActivityChildSlotAttribute.ItemIdProperty.get -> string?
+Elsa.Activities.ActivityChildSlotAttribute.ItemIdProperty.init -> void
+Elsa.Activities.ActivityChildSlotAttribute.LabelProperty.get -> string?
+Elsa.Activities.ActivityChildSlotAttribute.LabelProperty.init -> void
+Elsa.Activities.ActivityChildSlotAttribute.Name.get -> string!
+Elsa.Activities.ActivityChildSlotAttribute.Property.get -> string!
+Elsa.Activities.ActivityChildSlotAttribute.SlotNameTemplate.get -> string?
+Elsa.Activities.ActivityChildSlotAttribute.SlotNameTemplate.init -> void
+Elsa.Activities.ActivityChildSlotCardinalities
+Elsa.Activities.ActivityConnectionAttribute
+Elsa.Activities.ActivityConnectionAttribute.ActivityConnectionAttribute() -> void
+Elsa.Activities.ActivityConnectionAttribute.ConnectionType.get -> string!
+Elsa.Activities.ActivityConnectionAttribute.ConnectionType.init -> void
+Elsa.Activities.ActivityDescriptor
+Elsa.Activities.ActivityDescriptor.<Clone>$() -> Elsa.Activities.ActivityDescriptor!
+Elsa.Activities.ActivityDescriptor.ActivityDescriptor(string! Type, string! Version, Elsa.Activities.ActivityKind Kind, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputDescriptor!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityOutputDescriptor!>! Outputs, System.Collections.Generic.IReadOnlyList<string!>! Outcomes, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivitySlotDescriptor!>! Slots, Elsa.Activities.ActivityStructureDescriptor? Structure, bool IsTrigger, Elsa.Activities.SideEffectProfile SideEffects, bool EffectFree, bool WaitsOnTimerOnly, Elsa.Activities.BackgroundPlacement? Background, Elsa.Activities.ActivityPresentation! Presentation) -> void
+Elsa.Activities.ActivityDescriptor.Background.get -> Elsa.Activities.BackgroundPlacement?
+Elsa.Activities.ActivityDescriptor.Background.init -> void
+Elsa.Activities.ActivityDescriptor.Deconstruct(out string! Type, out string! Version, out Elsa.Activities.ActivityKind Kind, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputDescriptor!>! Inputs, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityOutputDescriptor!>! Outputs, out System.Collections.Generic.IReadOnlyList<string!>! Outcomes, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivitySlotDescriptor!>! Slots, out Elsa.Activities.ActivityStructureDescriptor? Structure, out bool IsTrigger, out Elsa.Activities.SideEffectProfile SideEffects, out bool EffectFree, out bool WaitsOnTimerOnly, out Elsa.Activities.BackgroundPlacement? Background, out Elsa.Activities.ActivityPresentation! Presentation) -> void
+Elsa.Activities.ActivityDescriptor.EffectFree.get -> bool
+Elsa.Activities.ActivityDescriptor.EffectFree.init -> void
+Elsa.Activities.ActivityDescriptor.Equals(Elsa.Activities.ActivityDescriptor? other) -> bool
+Elsa.Activities.ActivityDescriptor.Inputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputDescriptor!>!
+Elsa.Activities.ActivityDescriptor.Inputs.init -> void
+Elsa.Activities.ActivityDescriptor.IsTrigger.get -> bool
+Elsa.Activities.ActivityDescriptor.IsTrigger.init -> void
+Elsa.Activities.ActivityDescriptor.Kind.get -> Elsa.Activities.ActivityKind
+Elsa.Activities.ActivityDescriptor.Kind.init -> void
+Elsa.Activities.ActivityDescriptor.Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityDescriptor.Outcomes.init -> void
+Elsa.Activities.ActivityDescriptor.Outputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityOutputDescriptor!>!
+Elsa.Activities.ActivityDescriptor.Outputs.init -> void
+Elsa.Activities.ActivityDescriptor.Presentation.get -> Elsa.Activities.ActivityPresentation!
+Elsa.Activities.ActivityDescriptor.Presentation.init -> void
+Elsa.Activities.ActivityDescriptor.Result.get -> Elsa.Activities.ActivityResultDescriptor?
+Elsa.Activities.ActivityDescriptor.Result.init -> void
+Elsa.Activities.ActivityDescriptor.SideEffects.get -> Elsa.Activities.SideEffectProfile
+Elsa.Activities.ActivityDescriptor.SideEffects.init -> void
+Elsa.Activities.ActivityDescriptor.Slots.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivitySlotDescriptor!>!
+Elsa.Activities.ActivityDescriptor.Slots.init -> void
+Elsa.Activities.ActivityDescriptor.Structure.get -> Elsa.Activities.ActivityStructureDescriptor?
+Elsa.Activities.ActivityDescriptor.Structure.init -> void
+Elsa.Activities.ActivityDescriptor.Type.get -> string!
+Elsa.Activities.ActivityDescriptor.Type.init -> void
+Elsa.Activities.ActivityDescriptor.ValueOutcomes.get -> Elsa.Activities.ActivityValueOutcomeDescriptor?
+Elsa.Activities.ActivityDescriptor.ValueOutcomes.init -> void
+Elsa.Activities.ActivityDescriptor.Version.get -> string!
+Elsa.Activities.ActivityDescriptor.Version.init -> void
+Elsa.Activities.ActivityDescriptor.WaitsOnTimerOnly.get -> bool
+Elsa.Activities.ActivityDescriptor.WaitsOnTimerOnly.init -> void
+Elsa.Activities.ActivityExecutionContext
+Elsa.Activities.ActivityExecutionContext.<Clone>$() -> Elsa.Activities.ActivityExecutionContext!
+Elsa.Activities.ActivityExecutionContext.ActivityExecutionContext(string! RunId, string! ActivityId, string! IterationPath, int Attempt, string! EffectKey, System.Threading.CancellationToken CancellationToken = default(System.Threading.CancellationToken)) -> void
+Elsa.Activities.ActivityExecutionContext.ActivityId.get -> string!
+Elsa.Activities.ActivityExecutionContext.ActivityId.init -> void
+Elsa.Activities.ActivityExecutionContext.Attempt.get -> int
+Elsa.Activities.ActivityExecutionContext.Attempt.init -> void
+Elsa.Activities.ActivityExecutionContext.CancellationToken.get -> System.Threading.CancellationToken
+Elsa.Activities.ActivityExecutionContext.CancellationToken.init -> void
+Elsa.Activities.ActivityExecutionContext.Deconstruct(out string! RunId, out string! ActivityId, out string! IterationPath, out int Attempt, out string! EffectKey, out System.Threading.CancellationToken CancellationToken) -> void
+Elsa.Activities.ActivityExecutionContext.EffectKey.get -> string!
+Elsa.Activities.ActivityExecutionContext.EffectKey.init -> void
+Elsa.Activities.ActivityExecutionContext.Equals(Elsa.Activities.ActivityExecutionContext? other) -> bool
+Elsa.Activities.ActivityExecutionContext.IterationPath.get -> string!
+Elsa.Activities.ActivityExecutionContext.IterationPath.init -> void
+Elsa.Activities.ActivityExecutionContext.RunId.get -> string!
+Elsa.Activities.ActivityExecutionContext.RunId.init -> void
+Elsa.Activities.ActivityFault
+Elsa.Activities.ActivityFault.<Clone>$() -> Elsa.Activities.ActivityFault!
+Elsa.Activities.ActivityFault.ActivityFault(string! code, string! message, bool isRetryable = false, string? category = null, string? faultType = null) -> void
+Elsa.Activities.ActivityFault.Category.get -> string?
+Elsa.Activities.ActivityFault.ClassificationMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Activities.ActivityFault.Code.get -> string!
+Elsa.Activities.ActivityFault.Equals(Elsa.Activities.ActivityFault? other) -> bool
+Elsa.Activities.ActivityFault.FaultType.get -> string?
+Elsa.Activities.ActivityFault.IsRetryable.get -> bool
+Elsa.Activities.ActivityFault.Message.get -> string!
+Elsa.Activities.ActivityInputAttribute
+Elsa.Activities.ActivityInputAttribute.ActivityInputAttribute() -> void
+Elsa.Activities.ActivityInputAttribute.Category.get -> string?
+Elsa.Activities.ActivityInputAttribute.Category.init -> void
+Elsa.Activities.ActivityInputAttribute.DefaultSyntax.get -> string?
+Elsa.Activities.ActivityInputAttribute.DefaultSyntax.init -> void
+Elsa.Activities.ActivityInputAttribute.DefaultValue.get -> string?
+Elsa.Activities.ActivityInputAttribute.DefaultValue.init -> void
+Elsa.Activities.ActivityInputAttribute.Description.get -> string?
+Elsa.Activities.ActivityInputAttribute.Description.init -> void
+Elsa.Activities.ActivityInputAttribute.DisplayName.get -> string?
+Elsa.Activities.ActivityInputAttribute.DisplayName.init -> void
+Elsa.Activities.ActivityInputAttribute.IsCredential.get -> bool
+Elsa.Activities.ActivityInputAttribute.IsCredential.init -> void
+Elsa.Activities.ActivityInputAttribute.IsSensitive.get -> bool
+Elsa.Activities.ActivityInputAttribute.IsSensitive.init -> void
+Elsa.Activities.ActivityInputAttribute.Key.get -> string?
+Elsa.Activities.ActivityInputAttribute.Key.init -> void
+Elsa.Activities.ActivityInputAttribute.Options.get -> string![]?
+Elsa.Activities.ActivityInputAttribute.Options.init -> void
+Elsa.Activities.ActivityInputAttribute.OptionsProvider.get -> string?
+Elsa.Activities.ActivityInputAttribute.OptionsProvider.init -> void
+Elsa.Activities.ActivityInputAttribute.OptionsProviderDependencies.get -> string![]?
+Elsa.Activities.ActivityInputAttribute.OptionsProviderDependencies.init -> void
+Elsa.Activities.ActivityInputAttribute.Order.get -> float
+Elsa.Activities.ActivityInputAttribute.Order.init -> void
+Elsa.Activities.ActivityInputAttribute.Tier.get -> Elsa.Activities.InputTier
+Elsa.Activities.ActivityInputAttribute.Tier.init -> void
+Elsa.Activities.ActivityInputAttribute.UIHint.get -> string?
+Elsa.Activities.ActivityInputAttribute.UIHint.init -> void
+Elsa.Activities.ActivityInputAttribute.WorkflowReference.get -> bool
+Elsa.Activities.ActivityInputAttribute.WorkflowReference.init -> void
+Elsa.Activities.ActivityInputDescriptor
+Elsa.Activities.ActivityInputDescriptor.<Clone>$() -> Elsa.Activities.ActivityInputDescriptor!
+Elsa.Activities.ActivityInputDescriptor.ActivityInputDescriptor(string! Key, string! Type, bool Required, bool IsSensitive = false, bool IsCredential = false, bool WorkflowReference = false, string? ConnectionType = null) -> void
+Elsa.Activities.ActivityInputDescriptor.Category.get -> string?
+Elsa.Activities.ActivityInputDescriptor.Category.init -> void
+Elsa.Activities.ActivityInputDescriptor.CollectionKind.get -> string?
+Elsa.Activities.ActivityInputDescriptor.CollectionKind.init -> void
+Elsa.Activities.ActivityInputDescriptor.ConnectionType.get -> string?
+Elsa.Activities.ActivityInputDescriptor.ConnectionType.init -> void
+Elsa.Activities.ActivityInputDescriptor.Deconstruct(out string! Key, out string! Type, out bool Required, out bool IsSensitive, out bool IsCredential, out bool WorkflowReference, out string? ConnectionType) -> void
+Elsa.Activities.ActivityInputDescriptor.DefaultSyntax.get -> string?
+Elsa.Activities.ActivityInputDescriptor.DefaultSyntax.init -> void
+Elsa.Activities.ActivityInputDescriptor.DefaultValue.get -> System.Text.Json.JsonElement?
+Elsa.Activities.ActivityInputDescriptor.DefaultValue.init -> void
+Elsa.Activities.ActivityInputDescriptor.Description.get -> string?
+Elsa.Activities.ActivityInputDescriptor.Description.init -> void
+Elsa.Activities.ActivityInputDescriptor.DisplayName.get -> string?
+Elsa.Activities.ActivityInputDescriptor.DisplayName.init -> void
+Elsa.Activities.ActivityInputDescriptor.Equals(Elsa.Activities.ActivityInputDescriptor? other) -> bool
+Elsa.Activities.ActivityInputDescriptor.IsCredential.get -> bool
+Elsa.Activities.ActivityInputDescriptor.IsCredential.init -> void
+Elsa.Activities.ActivityInputDescriptor.IsNullable.get -> bool
+Elsa.Activities.ActivityInputDescriptor.IsNullable.init -> void
+Elsa.Activities.ActivityInputDescriptor.IsSensitive.get -> bool
+Elsa.Activities.ActivityInputDescriptor.IsSensitive.init -> void
+Elsa.Activities.ActivityInputDescriptor.Key.get -> string!
+Elsa.Activities.ActivityInputDescriptor.Key.init -> void
+Elsa.Activities.ActivityInputDescriptor.Options.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputOptionDescriptor!>!
+Elsa.Activities.ActivityInputDescriptor.Options.init -> void
+Elsa.Activities.ActivityInputDescriptor.OptionsProvider.get -> string?
+Elsa.Activities.ActivityInputDescriptor.OptionsProvider.init -> void
+Elsa.Activities.ActivityInputDescriptor.OptionsProviderDependencies.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityInputDescriptor.OptionsProviderDependencies.init -> void
+Elsa.Activities.ActivityInputDescriptor.Order.get -> float
+Elsa.Activities.ActivityInputDescriptor.Order.init -> void
+Elsa.Activities.ActivityInputDescriptor.Required.get -> bool
+Elsa.Activities.ActivityInputDescriptor.Required.init -> void
+Elsa.Activities.ActivityInputDescriptor.SecretBindingRefusal.get -> Elsa.Activities.SecretBindingRefusalReason?
+Elsa.Activities.ActivityInputDescriptor.SecretBindingRefusal.init -> void
+Elsa.Activities.ActivityInputDescriptor.Tier.get -> Elsa.Activities.InputTier?
+Elsa.Activities.ActivityInputDescriptor.Tier.init -> void
+Elsa.Activities.ActivityInputDescriptor.Type.get -> string!
+Elsa.Activities.ActivityInputDescriptor.Type.init -> void
+Elsa.Activities.ActivityInputDescriptor.UIHint.get -> string?
+Elsa.Activities.ActivityInputDescriptor.UIHint.init -> void
+Elsa.Activities.ActivityInputDescriptor.WorkflowReference.get -> bool
+Elsa.Activities.ActivityInputDescriptor.WorkflowReference.init -> void
+Elsa.Activities.ActivityInputOptionAttribute
+Elsa.Activities.ActivityInputOptionAttribute.ActivityInputOptionAttribute(string! label, object! value) -> void
+Elsa.Activities.ActivityInputOptionAttribute.Label.get -> string!
+Elsa.Activities.ActivityInputOptionAttribute.Value.get -> object!
+Elsa.Activities.ActivityInputOptionDescriptor
+Elsa.Activities.ActivityInputOptionDescriptor.<Clone>$() -> Elsa.Activities.ActivityInputOptionDescriptor!
+Elsa.Activities.ActivityInputOptionDescriptor.ActivityInputOptionDescriptor(string! Label, System.Text.Json.JsonElement Value) -> void
+Elsa.Activities.ActivityInputOptionDescriptor.Deconstruct(out string! Label, out System.Text.Json.JsonElement Value) -> void
+Elsa.Activities.ActivityInputOptionDescriptor.Equals(Elsa.Activities.ActivityInputOptionDescriptor? other) -> bool
+Elsa.Activities.ActivityInputOptionDescriptor.Label.get -> string!
+Elsa.Activities.ActivityInputOptionDescriptor.Label.init -> void
+Elsa.Activities.ActivityInputOptionDescriptor.Value.get -> System.Text.Json.JsonElement
+Elsa.Activities.ActivityInputOptionDescriptor.Value.init -> void
+Elsa.Activities.ActivityKind
+Elsa.Activities.ActivityKind.Composite = 1 -> Elsa.Activities.ActivityKind
+Elsa.Activities.ActivityKind.Leaf = 0 -> Elsa.Activities.ActivityKind
+Elsa.Activities.ActivityKind.Waiting = 2 -> Elsa.Activities.ActivityKind
+Elsa.Activities.ActivityOutcomeAttribute
+Elsa.Activities.ActivityOutcomeAttribute.ActivityOutcomeAttribute(string! key) -> void
+Elsa.Activities.ActivityOutcomeAttribute.Key.get -> string!
+Elsa.Activities.ActivityOutputDescriptor
+Elsa.Activities.ActivityOutputDescriptor.<Clone>$() -> Elsa.Activities.ActivityOutputDescriptor!
+Elsa.Activities.ActivityOutputDescriptor.ActivityOutputDescriptor(string! Key, string! Type, string? Path, bool IsRequired = true, Elsa.Primitives.Models.ValueRepresentation? SourceRepresentation = null) -> void
+Elsa.Activities.ActivityOutputDescriptor.CollectionKind.get -> string?
+Elsa.Activities.ActivityOutputDescriptor.CollectionKind.init -> void
+Elsa.Activities.ActivityOutputDescriptor.Deconstruct(out string! Key, out string! Type, out string? Path, out bool IsRequired, out Elsa.Primitives.Models.ValueRepresentation? SourceRepresentation) -> void
+Elsa.Activities.ActivityOutputDescriptor.Description.get -> string?
+Elsa.Activities.ActivityOutputDescriptor.Description.init -> void
+Elsa.Activities.ActivityOutputDescriptor.DisplayName.get -> string?
+Elsa.Activities.ActivityOutputDescriptor.DisplayName.init -> void
+Elsa.Activities.ActivityOutputDescriptor.Equals(Elsa.Activities.ActivityOutputDescriptor? other) -> bool
+Elsa.Activities.ActivityOutputDescriptor.IsNullable.get -> bool
+Elsa.Activities.ActivityOutputDescriptor.IsNullable.init -> void
+Elsa.Activities.ActivityOutputDescriptor.IsRequired.get -> bool
+Elsa.Activities.ActivityOutputDescriptor.IsRequired.init -> void
+Elsa.Activities.ActivityOutputDescriptor.Key.get -> string!
+Elsa.Activities.ActivityOutputDescriptor.Key.init -> void
+Elsa.Activities.ActivityOutputDescriptor.Path.get -> string?
+Elsa.Activities.ActivityOutputDescriptor.Path.init -> void
+Elsa.Activities.ActivityOutputDescriptor.SourceRepresentation.get -> Elsa.Primitives.Models.ValueRepresentation?
+Elsa.Activities.ActivityOutputDescriptor.SourceRepresentation.init -> void
+Elsa.Activities.ActivityOutputDescriptor.Type.get -> string!
+Elsa.Activities.ActivityOutputDescriptor.Type.init -> void
+Elsa.Activities.ActivityPaletteAttribute
+Elsa.Activities.ActivityPaletteAttribute.ActivityPaletteAttribute() -> void
+Elsa.Activities.ActivityPaletteAttribute.AncestorActivityTypes.get -> string![]!
+Elsa.Activities.ActivityPaletteAttribute.AncestorActivityTypes.init -> void
+Elsa.Activities.ActivityPaletteAttribute.ContainerModes.get -> string![]!
+Elsa.Activities.ActivityPaletteAttribute.ContainerModes.init -> void
+Elsa.Activities.ActivityPaletteAttribute.Description.get -> string?
+Elsa.Activities.ActivityPaletteAttribute.Description.init -> void
+Elsa.Activities.ActivityPaletteAttribute.ResourceKinds.get -> string![]!
+Elsa.Activities.ActivityPaletteAttribute.ResourceKinds.init -> void
+Elsa.Activities.ActivityPaletteAttribute.SlotIds.get -> string![]!
+Elsa.Activities.ActivityPaletteAttribute.SlotIds.init -> void
+Elsa.Activities.ActivityPaletteDescriptor
+Elsa.Activities.ActivityPaletteDescriptor.<Clone>$() -> Elsa.Activities.ActivityPaletteDescriptor!
+Elsa.Activities.ActivityPaletteDescriptor.ActivityPaletteDescriptor(System.Collections.Generic.IReadOnlyList<string!>! ContainerModes, System.Collections.Generic.IReadOnlyList<string!>! SlotIds, System.Collections.Generic.IReadOnlyList<string!>! AncestorActivityTypes, System.Collections.Generic.IReadOnlyList<string!>! ResourceKinds, string? Description = null) -> void
+Elsa.Activities.ActivityPaletteDescriptor.AncestorActivityTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityPaletteDescriptor.AncestorActivityTypes.init -> void
+Elsa.Activities.ActivityPaletteDescriptor.ContainerModes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityPaletteDescriptor.ContainerModes.init -> void
+Elsa.Activities.ActivityPaletteDescriptor.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! ContainerModes, out System.Collections.Generic.IReadOnlyList<string!>! SlotIds, out System.Collections.Generic.IReadOnlyList<string!>! AncestorActivityTypes, out System.Collections.Generic.IReadOnlyList<string!>! ResourceKinds, out string? Description) -> void
+Elsa.Activities.ActivityPaletteDescriptor.Description.get -> string?
+Elsa.Activities.ActivityPaletteDescriptor.Description.init -> void
+Elsa.Activities.ActivityPaletteDescriptor.Equals(Elsa.Activities.ActivityPaletteDescriptor? other) -> bool
+Elsa.Activities.ActivityPaletteDescriptor.ResourceKinds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityPaletteDescriptor.ResourceKinds.init -> void
+Elsa.Activities.ActivityPaletteDescriptor.SlotIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityPaletteDescriptor.SlotIds.init -> void
+Elsa.Activities.ActivityPresentation
+Elsa.Activities.ActivityPresentation.<Clone>$() -> Elsa.Activities.ActivityPresentation!
+Elsa.Activities.ActivityPresentation.ActivityPresentation(string! Name, string? Category = null, string? Description = null, string? Icon = null) -> void
+Elsa.Activities.ActivityPresentation.Category.get -> string?
+Elsa.Activities.ActivityPresentation.Category.init -> void
+Elsa.Activities.ActivityPresentation.Deconstruct(out string! Name, out string? Category, out string? Description, out string? Icon) -> void
+Elsa.Activities.ActivityPresentation.Description.get -> string?
+Elsa.Activities.ActivityPresentation.Description.init -> void
+Elsa.Activities.ActivityPresentation.Equals(Elsa.Activities.ActivityPresentation? other) -> bool
+Elsa.Activities.ActivityPresentation.Icon.get -> string?
+Elsa.Activities.ActivityPresentation.Icon.init -> void
+Elsa.Activities.ActivityPresentation.IsDiscoverable.get -> bool
+Elsa.Activities.ActivityPresentation.IsDiscoverable.init -> void
+Elsa.Activities.ActivityPresentation.Name.get -> string!
+Elsa.Activities.ActivityPresentation.Name.init -> void
+Elsa.Activities.ActivityPresentation.Palette.get -> Elsa.Activities.ActivityPaletteDescriptor?
+Elsa.Activities.ActivityPresentation.Palette.init -> void
+Elsa.Activities.ActivityRegistration
+Elsa.Activities.ActivityRegistration.ActivityRegistration(Elsa.Activities.ActivityDescriptor! descriptor, System.Func<System.IServiceProvider!, Elsa.Activities.IActivityImplementation!>! create, string? unavailable = null, string? keyPrefix = null) -> void
+Elsa.Activities.ActivityRegistration.Create(System.IServiceProvider! services) -> Elsa.Activities.IActivityImplementation!
+Elsa.Activities.ActivityRegistration.Descriptor.get -> Elsa.Activities.ActivityDescriptor!
+Elsa.Activities.ActivityRegistration.KeyPrefix.get -> string?
+Elsa.Activities.ActivityRegistration.Unavailable.get -> string?
+Elsa.Activities.ActivityResultDescriptor
+Elsa.Activities.ActivityResultDescriptor.<Clone>$() -> Elsa.Activities.ActivityResultDescriptor!
+Elsa.Activities.ActivityResultDescriptor.ActivityResultDescriptor(string! Type, string? CollectionKind = null) -> void
+Elsa.Activities.ActivityResultDescriptor.CollectionKind.get -> string?
+Elsa.Activities.ActivityResultDescriptor.CollectionKind.init -> void
+Elsa.Activities.ActivityResultDescriptor.Deconstruct(out string! Type, out string? CollectionKind) -> void
+Elsa.Activities.ActivityResultDescriptor.Equals(Elsa.Activities.ActivityResultDescriptor? other) -> bool
+Elsa.Activities.ActivityResultDescriptor.Type.get -> string!
+Elsa.Activities.ActivityResultDescriptor.Type.init -> void
+Elsa.Activities.ActivitySideEffectProfileAttribute
+Elsa.Activities.ActivitySideEffectProfileAttribute.ActivitySideEffectProfileAttribute(Elsa.Activities.SideEffectProfile profile) -> void
+Elsa.Activities.ActivitySideEffectProfileAttribute.Profile.get -> Elsa.Activities.SideEffectProfile
+Elsa.Activities.ActivitySlotDescriptor
+Elsa.Activities.ActivitySlotDescriptor.<Clone>$() -> Elsa.Activities.ActivitySlotDescriptor!
+Elsa.Activities.ActivitySlotDescriptor.ActivitySlotDescriptor(string! Key, string! Cardinality, string! Property, string! DisplayName) -> void
+Elsa.Activities.ActivitySlotDescriptor.Cardinality.get -> string!
+Elsa.Activities.ActivitySlotDescriptor.Cardinality.init -> void
+Elsa.Activities.ActivitySlotDescriptor.ChildProperty.get -> string?
+Elsa.Activities.ActivitySlotDescriptor.ChildProperty.init -> void
+Elsa.Activities.ActivitySlotDescriptor.CollectionProperty.get -> string?
+Elsa.Activities.ActivitySlotDescriptor.CollectionProperty.init -> void
+Elsa.Activities.ActivitySlotDescriptor.ConditionProperty.get -> string?
+Elsa.Activities.ActivitySlotDescriptor.ConditionProperty.init -> void
+Elsa.Activities.ActivitySlotDescriptor.Deconstruct(out string! Key, out string! Cardinality, out string! Property, out string! DisplayName) -> void
+Elsa.Activities.ActivitySlotDescriptor.DisplayName.get -> string!
+Elsa.Activities.ActivitySlotDescriptor.DisplayName.init -> void
+Elsa.Activities.ActivitySlotDescriptor.Equals(Elsa.Activities.ActivitySlotDescriptor? other) -> bool
+Elsa.Activities.ActivitySlotDescriptor.ItemIdProperty.get -> string?
+Elsa.Activities.ActivitySlotDescriptor.ItemIdProperty.init -> void
+Elsa.Activities.ActivitySlotDescriptor.Key.get -> string!
+Elsa.Activities.ActivitySlotDescriptor.Key.init -> void
+Elsa.Activities.ActivitySlotDescriptor.LabelProperty.get -> string?
+Elsa.Activities.ActivitySlotDescriptor.LabelProperty.init -> void
+Elsa.Activities.ActivitySlotDescriptor.Property.get -> string!
+Elsa.Activities.ActivitySlotDescriptor.Property.init -> void
+Elsa.Activities.ActivitySlotDescriptor.SlotNameTemplate.get -> string?
+Elsa.Activities.ActivitySlotDescriptor.SlotNameTemplate.init -> void
+Elsa.Activities.ActivityStateVersionException
+Elsa.Activities.ActivityStateVersionException.ActivityStateVersionException(int fromVersion, int stateVersion) -> void
+Elsa.Activities.ActivityStateVersionException.Fault.get -> Elsa.Activities.ActivityFault!
+Elsa.Activities.ActivityStructureAttribute
+Elsa.Activities.ActivityStructureAttribute.ActivityStructureAttribute(string! kind, string! schemaVersion) -> void
+Elsa.Activities.ActivityStructureAttribute.Kind.get -> string!
+Elsa.Activities.ActivityStructureAttribute.Mode.get -> string!
+Elsa.Activities.ActivityStructureAttribute.Mode.init -> void
+Elsa.Activities.ActivityStructureAttribute.SchemaVersion.get -> string!
+Elsa.Activities.ActivityStructureAttribute.SupportsScopedVariables.get -> bool
+Elsa.Activities.ActivityStructureAttribute.SupportsScopedVariables.init -> void
+Elsa.Activities.ActivityStructureDescriptor
+Elsa.Activities.ActivityStructureDescriptor.<Clone>$() -> Elsa.Activities.ActivityStructureDescriptor!
+Elsa.Activities.ActivityStructureDescriptor.ActivityStructureDescriptor(string! Kind, string! SchemaVersion, string! Mode = "generic", bool SupportsScopedVariables = false) -> void
+Elsa.Activities.ActivityStructureDescriptor.Deconstruct(out string! Kind, out string! SchemaVersion, out string! Mode, out bool SupportsScopedVariables) -> void
+Elsa.Activities.ActivityStructureDescriptor.Equals(Elsa.Activities.ActivityStructureDescriptor? other) -> bool
+Elsa.Activities.ActivityStructureDescriptor.Kind.get -> string!
+Elsa.Activities.ActivityStructureDescriptor.Kind.init -> void
+Elsa.Activities.ActivityStructureDescriptor.Mode.get -> string!
+Elsa.Activities.ActivityStructureDescriptor.Mode.init -> void
+Elsa.Activities.ActivityStructureDescriptor.SchemaVersion.get -> string!
+Elsa.Activities.ActivityStructureDescriptor.SchemaVersion.init -> void
+Elsa.Activities.ActivityStructureDescriptor.SupportsScopedVariables.get -> bool
+Elsa.Activities.ActivityStructureDescriptor.SupportsScopedVariables.init -> void
+Elsa.Activities.ActivityTransition
+Elsa.Activities.ActivityTransition.<Clone>$() -> Elsa.Activities.ActivityTransition!
+Elsa.Activities.ActivityTransition.ActivityTransition(Elsa.Activities.ActivityTransitionKind Kind, System.Text.Json.JsonElement? Result = null, string? Outcome = null, Elsa.Activities.ActivityFault? Fault = null, System.Text.Json.JsonElement? State = null, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Wait!>? Waits = null, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Effect!>? Effects = null) -> void
+Elsa.Activities.ActivityTransition.Deconstruct(out Elsa.Activities.ActivityTransitionKind Kind, out System.Text.Json.JsonElement? Result, out string? Outcome, out Elsa.Activities.ActivityFault? Fault, out System.Text.Json.JsonElement? State, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Wait!>? Waits, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Effect!>? Effects) -> void
+Elsa.Activities.ActivityTransition.Effects.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Effect!>?
+Elsa.Activities.ActivityTransition.Effects.init -> void
+Elsa.Activities.ActivityTransition.Equals(Elsa.Activities.ActivityTransition? other) -> bool
+Elsa.Activities.ActivityTransition.Fault.get -> Elsa.Activities.ActivityFault?
+Elsa.Activities.ActivityTransition.Fault.init -> void
+Elsa.Activities.ActivityTransition.Kind.get -> Elsa.Activities.ActivityTransitionKind
+Elsa.Activities.ActivityTransition.Kind.init -> void
+Elsa.Activities.ActivityTransition.Outcome.get -> string?
+Elsa.Activities.ActivityTransition.Outcome.init -> void
+Elsa.Activities.ActivityTransition.Result.get -> System.Text.Json.JsonElement?
+Elsa.Activities.ActivityTransition.Result.init -> void
+Elsa.Activities.ActivityTransition.State.get -> System.Text.Json.JsonElement?
+Elsa.Activities.ActivityTransition.State.init -> void
+Elsa.Activities.ActivityTransition.Waits.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Wait!>?
+Elsa.Activities.ActivityTransition.Waits.init -> void
+Elsa.Activities.ActivityTransition.With(params Elsa.Activities.Effect![]! effects) -> Elsa.Activities.ActivityTransition!
+Elsa.Activities.ActivityTransitionKind
+Elsa.Activities.ActivityTransitionKind.Cancel = 3 -> Elsa.Activities.ActivityTransitionKind
+Elsa.Activities.ActivityTransitionKind.Complete = 0 -> Elsa.Activities.ActivityTransitionKind
+Elsa.Activities.ActivityTransitionKind.Fault = 2 -> Elsa.Activities.ActivityTransitionKind
+Elsa.Activities.ActivityTransitionKind.Suspend = 1 -> Elsa.Activities.ActivityTransitionKind
+Elsa.Activities.ActivityValueOutcomeDescriptor
+Elsa.Activities.ActivityValueOutcomeDescriptor.<Clone>$() -> Elsa.Activities.ActivityValueOutcomeDescriptor!
+Elsa.Activities.ActivityValueOutcomeDescriptor.ActivityValueOutcomeDescriptor(string! InputKey, string? UnmatchedOutcome = null) -> void
+Elsa.Activities.ActivityValueOutcomeDescriptor.Deconstruct(out string! InputKey, out string? UnmatchedOutcome) -> void
+Elsa.Activities.ActivityValueOutcomeDescriptor.Equals(Elsa.Activities.ActivityValueOutcomeDescriptor? other) -> bool
+Elsa.Activities.ActivityValueOutcomeDescriptor.InputKey.get -> string!
+Elsa.Activities.ActivityValueOutcomeDescriptor.InputKey.init -> void
+Elsa.Activities.ActivityValueOutcomeDescriptor.UnmatchedOutcome.get -> string?
+Elsa.Activities.ActivityValueOutcomeDescriptor.UnmatchedOutcome.init -> void
+Elsa.Activities.ActivityValueOutcomesAttribute
+Elsa.Activities.ActivityValueOutcomesAttribute.ActivityValueOutcomesAttribute(string! inputKey) -> void
+Elsa.Activities.ActivityValueOutcomesAttribute.InputKey.get -> string!
+Elsa.Activities.ActivityValueOutcomesAttribute.UnmatchedOutcome.get -> string!
+Elsa.Activities.ActivityValueOutcomesAttribute.UnmatchedOutcome.init -> void
+Elsa.Activities.ActivityWorkContext
+Elsa.Activities.ActivityWorkContext.<Clone>$() -> Elsa.Activities.ActivityWorkContext!
+Elsa.Activities.ActivityWorkContext.ActivityId.get -> string!
+Elsa.Activities.ActivityWorkContext.ActivityId.init -> void
+Elsa.Activities.ActivityWorkContext.ActivityWorkContext(System.Text.Json.JsonElement? Arguments, string! RunId, string! ActivityId, string? WaitId, string! EffectKey, int Attempt) -> void
+Elsa.Activities.ActivityWorkContext.Arguments.get -> System.Text.Json.JsonElement?
+Elsa.Activities.ActivityWorkContext.Arguments.init -> void
+Elsa.Activities.ActivityWorkContext.Attempt.get -> int
+Elsa.Activities.ActivityWorkContext.Attempt.init -> void
+Elsa.Activities.ActivityWorkContext.Deconstruct(out System.Text.Json.JsonElement? Arguments, out string! RunId, out string! ActivityId, out string? WaitId, out string! EffectKey, out int Attempt) -> void
+Elsa.Activities.ActivityWorkContext.EffectKey.get -> string!
+Elsa.Activities.ActivityWorkContext.EffectKey.init -> void
+Elsa.Activities.ActivityWorkContext.Equals(Elsa.Activities.ActivityWorkContext? other) -> bool
+Elsa.Activities.ActivityWorkContext.RunId.get -> string!
+Elsa.Activities.ActivityWorkContext.RunId.init -> void
+Elsa.Activities.ActivityWorkContext.WaitId.get -> string?
+Elsa.Activities.ActivityWorkContext.WaitId.init -> void
+Elsa.Activities.BackgroundAttribute
+Elsa.Activities.BackgroundAttribute.BackgroundAttribute() -> void
+Elsa.Activities.BackgroundAttribute.DefaultTimeoutMilliseconds.get -> long
+Elsa.Activities.BackgroundAttribute.DefaultTimeoutMilliseconds.init -> void
+Elsa.Activities.BackgroundAttribute.TimeoutInput.get -> string?
+Elsa.Activities.BackgroundAttribute.TimeoutInput.init -> void
+Elsa.Activities.BackgroundAttribute.TimeoutOutcome.get -> string?
+Elsa.Activities.BackgroundAttribute.TimeoutOutcome.init -> void
+Elsa.Activities.BackgroundPlacement
+Elsa.Activities.BackgroundPlacement.<Clone>$() -> Elsa.Activities.BackgroundPlacement!
+Elsa.Activities.BackgroundPlacement.BackgroundPlacement(string? TimeoutInput, long DefaultTimeoutMilliseconds, string? TimeoutOutcome) -> void
+Elsa.Activities.BackgroundPlacement.Deconstruct(out string? TimeoutInput, out long DefaultTimeoutMilliseconds, out string? TimeoutOutcome) -> void
+Elsa.Activities.BackgroundPlacement.DefaultTimeoutMilliseconds.get -> long
+Elsa.Activities.BackgroundPlacement.DefaultTimeoutMilliseconds.init -> void
+Elsa.Activities.BackgroundPlacement.Equals(Elsa.Activities.BackgroundPlacement? other) -> bool
+Elsa.Activities.BackgroundPlacement.TimeoutInput.get -> string?
+Elsa.Activities.BackgroundPlacement.TimeoutInput.init -> void
+Elsa.Activities.BackgroundPlacement.TimeoutOutcome.get -> string?
+Elsa.Activities.BackgroundPlacement.TimeoutOutcome.init -> void
+Elsa.Activities.ChildActivation
+Elsa.Activities.ChildActivation.<Clone>$() -> Elsa.Activities.ChildActivation!
+Elsa.Activities.ChildActivation.Activation.get -> string!
+Elsa.Activities.ChildActivation.Activation.init -> void
+Elsa.Activities.ChildActivation.Child.get -> string!
+Elsa.Activities.ChildActivation.Child.init -> void
+Elsa.Activities.ChildActivation.ChildActivation(string! Activation, string! Child, string? Tag, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>! Variables) -> void
+Elsa.Activities.ChildActivation.Deconstruct(out string! Activation, out string! Child, out string? Tag, out System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>! Variables) -> void
+Elsa.Activities.ChildActivation.Equals(Elsa.Activities.ChildActivation? other) -> bool
+Elsa.Activities.ChildActivation.Tag.get -> string?
+Elsa.Activities.ChildActivation.Tag.init -> void
+Elsa.Activities.ChildActivation.Variables.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>!
+Elsa.Activities.ChildActivation.Variables.init -> void
+Elsa.Activities.ChildCompleted
+Elsa.Activities.ChildCompleted.<Clone>$() -> Elsa.Activities.ChildCompleted!
+Elsa.Activities.ChildCompleted.Activation.get -> string!
+Elsa.Activities.ChildCompleted.Activation.init -> void
+Elsa.Activities.ChildCompleted.Child.get -> string!
+Elsa.Activities.ChildCompleted.Child.init -> void
+Elsa.Activities.ChildCompleted.ChildCompleted(string! Activation, string! Child, string! Outcome, System.Text.Json.JsonElement? Result, string? Tag) -> void
+Elsa.Activities.ChildCompleted.Deconstruct(out string! Activation, out string! Child, out string! Outcome, out System.Text.Json.JsonElement? Result, out string? Tag) -> void
+Elsa.Activities.ChildCompleted.Equals(Elsa.Activities.ChildCompleted? other) -> bool
+Elsa.Activities.ChildCompleted.Outcome.get -> string!
+Elsa.Activities.ChildCompleted.Outcome.init -> void
+Elsa.Activities.ChildCompleted.Result.get -> System.Text.Json.JsonElement?
+Elsa.Activities.ChildCompleted.Result.init -> void
+Elsa.Activities.ChildCompleted.Tag.get -> string?
+Elsa.Activities.ChildCompleted.Tag.init -> void
+Elsa.Activities.ChildFaulted
+Elsa.Activities.ChildFaulted.<Clone>$() -> Elsa.Activities.ChildFaulted!
+Elsa.Activities.ChildFaulted.Activation.get -> string!
+Elsa.Activities.ChildFaulted.Activation.init -> void
+Elsa.Activities.ChildFaulted.Child.get -> string!
+Elsa.Activities.ChildFaulted.Child.init -> void
+Elsa.Activities.ChildFaulted.ChildFaulted(string! Activation, string! Child, Elsa.Activities.ActivityFault! Fault, string? Tag) -> void
+Elsa.Activities.ChildFaulted.Deconstruct(out string! Activation, out string! Child, out Elsa.Activities.ActivityFault! Fault, out string? Tag) -> void
+Elsa.Activities.ChildFaulted.Equals(Elsa.Activities.ChildFaulted? other) -> bool
+Elsa.Activities.ChildFaulted.Fault.get -> Elsa.Activities.ActivityFault!
+Elsa.Activities.ChildFaulted.Fault.init -> void
+Elsa.Activities.ChildFaulted.Tag.get -> string?
+Elsa.Activities.ChildFaulted.Tag.init -> void
+Elsa.Activities.CompositeActivity
+Elsa.Activities.CompositeActivity.CompositeActivity() -> void
+Elsa.Activities.CompositeContext
+Elsa.Activities.CompositeContext.CompositeContext() -> void
+Elsa.Activities.Effect
+Elsa.Activities.Effect.BackgroundWork
+Elsa.Activities.Effect.BackgroundWork.Arguments.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Effect.BackgroundWork.Arguments.init -> void
+Elsa.Activities.Effect.BackgroundWork.BackgroundWork(string! Name, System.Text.Json.JsonElement? Arguments) -> void
+Elsa.Activities.Effect.BackgroundWork.Deconstruct(out string! Name, out System.Text.Json.JsonElement? Arguments) -> void
+Elsa.Activities.Effect.BackgroundWork.Equals(Elsa.Activities.Effect.BackgroundWork? other) -> bool
+Elsa.Activities.Effect.BackgroundWork.Name.get -> string!
+Elsa.Activities.Effect.BackgroundWork.Name.init -> void
+Elsa.Activities.Effect.BodyExit
+Elsa.Activities.Effect.BodyExit.BodyExit(string! Outcome) -> void
+Elsa.Activities.Effect.BodyExit.Deconstruct(out string! Outcome) -> void
+Elsa.Activities.Effect.BodyExit.Equals(Elsa.Activities.Effect.BodyExit? other) -> bool
+Elsa.Activities.Effect.BodyExit.Outcome.get -> string!
+Elsa.Activities.Effect.BodyExit.Outcome.init -> void
+Elsa.Activities.Effect.DetachedRun
+Elsa.Activities.Effect.DetachedRun.Deconstruct(out Elsa.Activities.RunRequest! Request) -> void
+Elsa.Activities.Effect.DetachedRun.DetachedRun(Elsa.Activities.RunRequest! Request) -> void
+Elsa.Activities.Effect.DetachedRun.Equals(Elsa.Activities.Effect.DetachedRun? other) -> bool
+Elsa.Activities.Effect.DetachedRun.Request.get -> Elsa.Activities.RunRequest!
+Elsa.Activities.Effect.DetachedRun.Request.init -> void
+Elsa.Activities.Effect.Effect(Elsa.Activities.Effect! original) -> void
+Elsa.Activities.Effect.Publication
+Elsa.Activities.Effect.Publication.Deconstruct(out string! Key, out System.Text.Json.JsonElement? Payload) -> void
+Elsa.Activities.Effect.Publication.Equals(Elsa.Activities.Effect.Publication? other) -> bool
+Elsa.Activities.Effect.Publication.Key.get -> string!
+Elsa.Activities.Effect.Publication.Key.init -> void
+Elsa.Activities.Effect.Publication.Payload.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Effect.Publication.Payload.init -> void
+Elsa.Activities.Effect.Publication.Publication(string! Key, System.Text.Json.JsonElement? Payload) -> void
+Elsa.Activities.Effect.Response
+Elsa.Activities.Effect.Response.Deconstruct(out System.Text.Json.JsonElement? Item) -> void
+Elsa.Activities.Effect.Response.Equals(Elsa.Activities.Effect.Response? other) -> bool
+Elsa.Activities.Effect.Response.Item.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Effect.Response.Item.init -> void
+Elsa.Activities.Effect.Response.Response(System.Text.Json.JsonElement? Item) -> void
+Elsa.Activities.EffectFreeAttribute
+Elsa.Activities.EffectFreeAttribute.EffectFreeAttribute() -> void
+Elsa.Activities.EventRefusal
+Elsa.Activities.EventRefusal.Busy = 1 -> Elsa.Activities.EventRefusal
+Elsa.Activities.EventRefusal.InboxFull = 2 -> Elsa.Activities.EventRefusal
+Elsa.Activities.EventRefusal.RateLimited = 0 -> Elsa.Activities.EventRefusal
+Elsa.Activities.EventReply
+Elsa.Activities.EventReply.<Clone>$() -> Elsa.Activities.EventReply!
+Elsa.Activities.EventReply.Deconstruct(out Elsa.Activities.EventReplyStatus Status, out System.Text.Json.JsonElement? Item, out string? RunId, out Elsa.Activities.EventRunStatus? RunStatus, out Elsa.Activities.EventRefusal? Refusal, out System.TimeSpan? RetryAfter) -> void
+Elsa.Activities.EventReply.Equals(Elsa.Activities.EventReply? other) -> bool
+Elsa.Activities.EventReply.EventReply(Elsa.Activities.EventReplyStatus Status, System.Text.Json.JsonElement? Item = null, string? RunId = null, Elsa.Activities.EventRunStatus? RunStatus = null, Elsa.Activities.EventRefusal? Refusal = null, System.TimeSpan? RetryAfter = null) -> void
+Elsa.Activities.EventReply.Item.get -> System.Text.Json.JsonElement?
+Elsa.Activities.EventReply.Item.init -> void
+Elsa.Activities.EventReply.Refusal.get -> Elsa.Activities.EventRefusal?
+Elsa.Activities.EventReply.Refusal.init -> void
+Elsa.Activities.EventReply.RetryAfter.get -> System.TimeSpan?
+Elsa.Activities.EventReply.RetryAfter.init -> void
+Elsa.Activities.EventReply.RunId.get -> string?
+Elsa.Activities.EventReply.RunId.init -> void
+Elsa.Activities.EventReply.RunStatus.get -> Elsa.Activities.EventRunStatus?
+Elsa.Activities.EventReply.RunStatus.init -> void
+Elsa.Activities.EventReply.Status.get -> Elsa.Activities.EventReplyStatus
+Elsa.Activities.EventReply.Status.init -> void
+Elsa.Activities.EventReplyStatus
+Elsa.Activities.EventReplyStatus.Ended = 1 -> Elsa.Activities.EventReplyStatus
+Elsa.Activities.EventReplyStatus.HostLost = 4 -> Elsa.Activities.EventReplyStatus
+Elsa.Activities.EventReplyStatus.NoReceiver = 2 -> Elsa.Activities.EventReplyStatus
+Elsa.Activities.EventReplyStatus.Refused = 5 -> Elsa.Activities.EventReplyStatus
+Elsa.Activities.EventReplyStatus.Replied = 0 -> Elsa.Activities.EventReplyStatus
+Elsa.Activities.EventReplyStatus.TimedOut = 3 -> Elsa.Activities.EventReplyStatus
+Elsa.Activities.EventRunStatus
+Elsa.Activities.EventRunStatus.Cancelled = 2 -> Elsa.Activities.EventRunStatus
+Elsa.Activities.EventRunStatus.Faulted = 1 -> Elsa.Activities.EventRunStatus
+Elsa.Activities.EventRunStatus.Finished = 0 -> Elsa.Activities.EventRunStatus
+Elsa.Activities.IActivity
+Elsa.Activities.IActivity.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+Elsa.Activities.IActivityImplementation
+Elsa.Activities.IActivityRegistry
+Elsa.Activities.IActivityRegistry.All.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityRegistration!>!
+Elsa.Activities.IActivityRegistry.Find(string! type, string! version) -> Elsa.Activities.ActivityRegistration?
+Elsa.Activities.IActivitySource
+Elsa.Activities.IActivitySource.Activities() -> System.Collections.Generic.IEnumerable<Elsa.Activities.ActivityRegistration!>!
+Elsa.Activities.IActivityWork
+Elsa.Activities.IActivityWork.Name.get -> string!
+Elsa.Activities.IActivityWork.RunAsync(Elsa.Activities.ActivityWorkContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement?>
+Elsa.Activities.IRecurringEvents
+Elsa.Activities.IRecurringEvents.RemoveAsync(string! key, long revision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Activities.IRecurringEvents.SetAsync(string! key, Elsa.Activities.Recurrence! recurrence, long revision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Activities.IStatefulActivity
+Elsa.Activities.IStatefulActivity.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context, System.Text.Json.JsonElement? start) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+Elsa.Activities.IStatefulActivity.MigrateState(int fromVersion, System.Text.Json.JsonElement state) -> System.Text.Json.JsonElement
+Elsa.Activities.IStatefulActivity.OnCancelled(Elsa.Activities.ActivityExecutionContext! context, System.Text.Json.JsonElement state) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition?>
+Elsa.Activities.IStatefulActivity.ResumeAsync(Elsa.Activities.ActivityExecutionContext! context, System.Text.Json.JsonElement state, System.Text.Json.JsonElement? payload) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+Elsa.Activities.IStatefulActivity.StateVersion.get -> int
+Elsa.Activities.ITriggerIndex
+Elsa.Activities.ITriggerIndex.ActivityTypes.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa.Activities.ITriggerIndex.ApplyAsync(System.Collections.Generic.IReadOnlyList<Elsa.Activities.ServedTrigger!>! triggers, long generation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Activities.ITriggerIndex.Check(System.Collections.Generic.IReadOnlyList<Elsa.Activities.ServedTrigger!>! candidates, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ServedTrigger!>! served) -> Elsa.Activities.TriggerCheck!
+Elsa.Activities.ITriggerIndex.KeyPrefix.get -> string!
+Elsa.Activities.IWorkflowEvents
+Elsa.Activities.IWorkflowEvents.PublishAsync(string! key, System.Text.Json.JsonElement? payload, Elsa.Activities.PublishOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Activities.IWorkflowEvents.RequestAsync(string! key, System.Text.Json.JsonElement? payload, Elsa.Activities.RequestOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.EventReply!>
+Elsa.Activities.IWorkflowWaits
+Elsa.Activities.IWorkflowWaits.AcknowledgeAsync(string! runId, string! waitId, string! eventId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Activities.IWorkflowWaits.FindAsync(string! runId, string! waitId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.WaitStatus!>
+Elsa.Activities.InputTier
+Elsa.Activities.InputTier.Essential = 1 -> Elsa.Activities.InputTier
+Elsa.Activities.InputTier.Optional = 2 -> Elsa.Activities.InputTier
+Elsa.Activities.InputTier.Setting = 3 -> Elsa.Activities.InputTier
+Elsa.Activities.OutputAttribute
+Elsa.Activities.OutputAttribute.Description.get -> string?
+Elsa.Activities.OutputAttribute.Description.init -> void
+Elsa.Activities.OutputAttribute.DisplayName.get -> string?
+Elsa.Activities.OutputAttribute.DisplayName.init -> void
+Elsa.Activities.OutputAttribute.HasSourceRepresentation.get -> bool
+Elsa.Activities.OutputAttribute.HasSourceRepresentation.init -> void
+Elsa.Activities.OutputAttribute.IsRequired.get -> bool
+Elsa.Activities.OutputAttribute.IsRequired.init -> void
+Elsa.Activities.OutputAttribute.Key.get -> string?
+Elsa.Activities.OutputAttribute.Key.init -> void
+Elsa.Activities.OutputAttribute.OutputAttribute() -> void
+Elsa.Activities.OutputAttribute.Path.get -> string?
+Elsa.Activities.OutputAttribute.Path.init -> void
+Elsa.Activities.OutputAttribute.SourceRepresentation.get -> Elsa.Primitives.Models.ValueRepresentation
+Elsa.Activities.OutputAttribute.SourceRepresentation.init -> void
+Elsa.Activities.PublishOptions
+Elsa.Activities.PublishOptions.<Clone>$() -> Elsa.Activities.PublishOptions!
+Elsa.Activities.PublishOptions.Deconstruct(out string! EventId, out System.TimeSpan? KeepFor) -> void
+Elsa.Activities.PublishOptions.Equals(Elsa.Activities.PublishOptions? other) -> bool
+Elsa.Activities.PublishOptions.EventId.get -> string!
+Elsa.Activities.PublishOptions.EventId.init -> void
+Elsa.Activities.PublishOptions.KeepFor.get -> System.TimeSpan?
+Elsa.Activities.PublishOptions.KeepFor.init -> void
+Elsa.Activities.PublishOptions.PublishOptions(string! EventId, System.TimeSpan? KeepFor = null) -> void
+Elsa.Activities.Recurrence
+Elsa.Activities.Recurrence.Cron
+Elsa.Activities.Recurrence.Cron.Cron(string! Expression) -> void
+Elsa.Activities.Recurrence.Cron.Deconstruct(out string! Expression) -> void
+Elsa.Activities.Recurrence.Cron.Equals(Elsa.Activities.Recurrence.Cron? other) -> bool
+Elsa.Activities.Recurrence.Cron.Expression.get -> string!
+Elsa.Activities.Recurrence.Cron.Expression.init -> void
+Elsa.Activities.Recurrence.Interval
+Elsa.Activities.Recurrence.Interval.Deconstruct(out System.TimeSpan Duration) -> void
+Elsa.Activities.Recurrence.Interval.Duration.get -> System.TimeSpan
+Elsa.Activities.Recurrence.Interval.Duration.init -> void
+Elsa.Activities.Recurrence.Interval.Equals(Elsa.Activities.Recurrence.Interval? other) -> bool
+Elsa.Activities.Recurrence.Interval.Interval(System.TimeSpan Duration) -> void
+Elsa.Activities.Recurrence.Recurrence(Elsa.Activities.Recurrence! original) -> void
+Elsa.Activities.RefusesSecretBindingAttribute
+Elsa.Activities.RefusesSecretBindingAttribute.InputKey.get -> string!
+Elsa.Activities.RefusesSecretBindingAttribute.Reason.get -> Elsa.Activities.SecretBindingRefusalReason
+Elsa.Activities.RefusesSecretBindingAttribute.RefusesSecretBindingAttribute(string! inputKey, Elsa.Activities.SecretBindingRefusalReason reason) -> void
+Elsa.Activities.RequestOptions
+Elsa.Activities.RequestOptions.<Clone>$() -> Elsa.Activities.RequestOptions!
+Elsa.Activities.RequestOptions.Deadline.get -> System.DateTimeOffset
+Elsa.Activities.RequestOptions.Deadline.init -> void
+Elsa.Activities.RequestOptions.Deconstruct(out string! EventId, out System.DateTimeOffset Deadline, out bool ReplyBeforeCommit, out string? ServedStart) -> void
+Elsa.Activities.RequestOptions.Equals(Elsa.Activities.RequestOptions? other) -> bool
+Elsa.Activities.RequestOptions.EventId.get -> string!
+Elsa.Activities.RequestOptions.EventId.init -> void
+Elsa.Activities.RequestOptions.ReplyBeforeCommit.get -> bool
+Elsa.Activities.RequestOptions.ReplyBeforeCommit.init -> void
+Elsa.Activities.RequestOptions.RequestOptions(string! EventId, System.DateTimeOffset Deadline, bool ReplyBeforeCommit = false, string? ServedStart = null) -> void
+Elsa.Activities.RequestOptions.ServedStart.get -> string?
+Elsa.Activities.RequestOptions.ServedStart.init -> void
+Elsa.Activities.RequiredAttribute
+Elsa.Activities.RequiredAttribute.RequiredAttribute() -> void
+Elsa.Activities.RunEnded
+Elsa.Activities.RunEnded.<Clone>$() -> Elsa.Activities.RunEnded!
+Elsa.Activities.RunEnded.Deconstruct(out string! RunId, out string! Status, out System.Text.Json.JsonElement? Output) -> void
+Elsa.Activities.RunEnded.Equals(Elsa.Activities.RunEnded? other) -> bool
+Elsa.Activities.RunEnded.Output.get -> System.Text.Json.JsonElement?
+Elsa.Activities.RunEnded.Output.init -> void
+Elsa.Activities.RunEnded.RunEnded(string! RunId, string! Status, System.Text.Json.JsonElement? Output) -> void
+Elsa.Activities.RunEnded.RunId.get -> string!
+Elsa.Activities.RunEnded.RunId.init -> void
+Elsa.Activities.RunEnded.Status.get -> string!
+Elsa.Activities.RunEnded.Status.init -> void
+Elsa.Activities.RunRequest
+Elsa.Activities.RunRequest.<Clone>$() -> Elsa.Activities.RunRequest!
+Elsa.Activities.RunRequest.CancelWithParent.get -> bool
+Elsa.Activities.RunRequest.CancelWithParent.init -> void
+Elsa.Activities.RunRequest.CorrelationId.get -> string?
+Elsa.Activities.RunRequest.CorrelationId.init -> void
+Elsa.Activities.RunRequest.Deconstruct(out string! Workflow, out System.Text.Json.JsonElement? Input, out string? CorrelationId, out bool CancelWithParent) -> void
+Elsa.Activities.RunRequest.Equals(Elsa.Activities.RunRequest? other) -> bool
+Elsa.Activities.RunRequest.Input.get -> System.Text.Json.JsonElement?
+Elsa.Activities.RunRequest.Input.init -> void
+Elsa.Activities.RunRequest.RunRequest(string! Workflow, System.Text.Json.JsonElement? Input = null, string? CorrelationId = null, bool CancelWithParent = true) -> void
+Elsa.Activities.RunRequest.Workflow.get -> string!
+Elsa.Activities.RunRequest.Workflow.init -> void
+Elsa.Activities.SecretBindingRefusalReason
+Elsa.Activities.SecretBindingRefusalReason.EchoedToOutput = 2 -> Elsa.Activities.SecretBindingRefusalReason
+Elsa.Activities.SecretBindingRefusalReason.FixedAtPublish = 1 -> Elsa.Activities.SecretBindingRefusalReason
+Elsa.Activities.SecretBindingRefusalReason.PersistedByActivity = 0 -> Elsa.Activities.SecretBindingRefusalReason
+Elsa.Activities.ServedTrigger
+Elsa.Activities.ServedTrigger.<Clone>$() -> Elsa.Activities.ServedTrigger!
+Elsa.Activities.ServedTrigger.ActivityId.get -> string!
+Elsa.Activities.ServedTrigger.ActivityId.init -> void
+Elsa.Activities.ServedTrigger.BoundInputs.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa.Activities.ServedTrigger.BoundInputs.init -> void
+Elsa.Activities.ServedTrigger.Deconstruct(out string! Definition, out string! Workflow, out string! ActivityId, out string! Type, out System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>! LiteralInputs, out System.Collections.Generic.IReadOnlySet<string!>! BoundInputs, out bool StartsRun, out Elsa.Activities.TriggerStart? Start, out string? ServedStart) -> void
+Elsa.Activities.ServedTrigger.Definition.get -> string!
+Elsa.Activities.ServedTrigger.Definition.init -> void
+Elsa.Activities.ServedTrigger.Equals(Elsa.Activities.ServedTrigger? other) -> bool
+Elsa.Activities.ServedTrigger.LiteralInputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>!
+Elsa.Activities.ServedTrigger.LiteralInputs.init -> void
+Elsa.Activities.ServedTrigger.ServedStart.get -> string?
+Elsa.Activities.ServedTrigger.ServedStart.init -> void
+Elsa.Activities.ServedTrigger.ServedTrigger(string! Definition, string! Workflow, string! ActivityId, string! Type, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>! LiteralInputs, System.Collections.Generic.IReadOnlySet<string!>! BoundInputs, bool StartsRun, Elsa.Activities.TriggerStart? Start = null, string? ServedStart = null) -> void
+Elsa.Activities.ServedTrigger.Start.get -> Elsa.Activities.TriggerStart?
+Elsa.Activities.ServedTrigger.Start.init -> void
+Elsa.Activities.ServedTrigger.StartsRun.get -> bool
+Elsa.Activities.ServedTrigger.StartsRun.init -> void
+Elsa.Activities.ServedTrigger.Type.get -> string!
+Elsa.Activities.ServedTrigger.Type.init -> void
+Elsa.Activities.ServedTrigger.Workflow.get -> string!
+Elsa.Activities.ServedTrigger.Workflow.init -> void
+Elsa.Activities.SideEffectProfile
+Elsa.Activities.SideEffectProfile.External = 0 -> Elsa.Activities.SideEffectProfile
+Elsa.Activities.SideEffectProfile.ReplaySafe = 1 -> Elsa.Activities.SideEffectProfile
+Elsa.Activities.StatefulActivity<TResult, TState, TEvent>
+Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.StatefulActivity() -> void
+Elsa.Activities.StructureMigration
+Elsa.Activities.StructureMigration.<Clone>$() -> Elsa.Activities.StructureMigration!
+Elsa.Activities.StructureMigration.Deconstruct(out System.Text.Json.JsonElement? State, out Elsa.Activities.ActivityFault? Refusal) -> void
+Elsa.Activities.StructureMigration.Equals(Elsa.Activities.StructureMigration? other) -> bool
+Elsa.Activities.StructureMigration.Refusal.get -> Elsa.Activities.ActivityFault?
+Elsa.Activities.StructureMigration.Refusal.init -> void
+Elsa.Activities.StructureMigration.State.get -> System.Text.Json.JsonElement?
+Elsa.Activities.StructureMigration.State.init -> void
+Elsa.Activities.StructureMigration.StructureMigration(System.Text.Json.JsonElement? State, Elsa.Activities.ActivityFault? Refusal = null) -> void
+Elsa.Activities.StructureMove
+Elsa.Activities.StructureMove.From<T>() -> T?
+Elsa.Activities.StructureMove.State.get -> System.Text.Json.JsonElement?
+Elsa.Activities.StructureMove.StructureMove(System.Text.Json.JsonElement from, System.Text.Json.JsonElement to, System.Text.Json.JsonElement? state) -> void
+Elsa.Activities.StructureMove.To<T>() -> T?
+Elsa.Activities.TriggerActivityAttribute
+Elsa.Activities.TriggerActivityAttribute.TriggerActivityAttribute() -> void
+Elsa.Activities.TriggerCheck
+Elsa.Activities.TriggerCheck.<Clone>$() -> Elsa.Activities.TriggerCheck!
+Elsa.Activities.TriggerCheck.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.TriggerStart!>! Starts, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityFault!>! Refusals) -> void
+Elsa.Activities.TriggerCheck.Equals(Elsa.Activities.TriggerCheck? other) -> bool
+Elsa.Activities.TriggerCheck.Refusals.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityFault!>!
+Elsa.Activities.TriggerCheck.Refusals.init -> void
+Elsa.Activities.TriggerCheck.Starts.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.TriggerStart!>!
+Elsa.Activities.TriggerCheck.Starts.init -> void
+Elsa.Activities.TriggerCheck.TriggerCheck(System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.TriggerStart!>! Starts, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityFault!>! Refusals) -> void
+Elsa.Activities.TriggerReach
+Elsa.Activities.TriggerReach.Publish = 2 -> Elsa.Activities.TriggerReach
+Elsa.Activities.TriggerReach.Recurrence = 1 -> Elsa.Activities.TriggerReach
+Elsa.Activities.TriggerReach.Request = 0 -> Elsa.Activities.TriggerReach
+Elsa.Activities.TriggerStart
+Elsa.Activities.TriggerStart.<Clone>$() -> Elsa.Activities.TriggerStart!
+Elsa.Activities.TriggerStart.Deconstruct(out string! Key, out Elsa.Activities.TriggerReach Reach, out Elsa.Activities.Recurrence? Recurrence) -> void
+Elsa.Activities.TriggerStart.Equals(Elsa.Activities.TriggerStart? other) -> bool
+Elsa.Activities.TriggerStart.Key.get -> string!
+Elsa.Activities.TriggerStart.Key.init -> void
+Elsa.Activities.TriggerStart.Reach.get -> Elsa.Activities.TriggerReach
+Elsa.Activities.TriggerStart.Reach.init -> void
+Elsa.Activities.TriggerStart.Recurrence.get -> Elsa.Activities.Recurrence?
+Elsa.Activities.TriggerStart.Recurrence.init -> void
+Elsa.Activities.TriggerStart.TriggerStart(string! Key, Elsa.Activities.TriggerReach Reach, Elsa.Activities.Recurrence? Recurrence = null) -> void
+Elsa.Activities.VersionAttribute
+Elsa.Activities.VersionAttribute.Version.get -> string!
+Elsa.Activities.VersionAttribute.VersionAttribute(string! version) -> void
+Elsa.Activities.Wait
+Elsa.Activities.Wait.Deadline
+Elsa.Activities.Wait.Deadline.Deadline(System.DateTimeOffset Instant) -> void
+Elsa.Activities.Wait.Deadline.Deconstruct(out System.DateTimeOffset Instant) -> void
+Elsa.Activities.Wait.Deadline.Equals(Elsa.Activities.Wait.Deadline? other) -> bool
+Elsa.Activities.Wait.Deadline.Instant.get -> System.DateTimeOffset
+Elsa.Activities.Wait.Deadline.Instant.init -> void
+Elsa.Activities.Wait.Delay
+Elsa.Activities.Wait.Delay.Deconstruct(out System.TimeSpan Duration) -> void
+Elsa.Activities.Wait.Delay.Delay(System.TimeSpan Duration) -> void
+Elsa.Activities.Wait.Delay.Duration.get -> System.TimeSpan
+Elsa.Activities.Wait.Delay.Duration.init -> void
+Elsa.Activities.Wait.Delay.Equals(Elsa.Activities.Wait.Delay? other) -> bool
+Elsa.Activities.Wait.Event
+Elsa.Activities.Wait.Event.Deconstruct(out string! Key, out string? MatchStamp) -> void
+Elsa.Activities.Wait.Event.Equals(Elsa.Activities.Wait.Event? other) -> bool
+Elsa.Activities.Wait.Event.Event(string! Key, string? MatchStamp) -> void
+Elsa.Activities.Wait.Event.Key.get -> string!
+Elsa.Activities.Wait.Event.Key.init -> void
+Elsa.Activities.Wait.Event.MatchStamp.get -> string?
+Elsa.Activities.Wait.Event.MatchStamp.init -> void
+Elsa.Activities.Wait.Run
+Elsa.Activities.Wait.Run.Deconstruct(out Elsa.Activities.RunRequest! Request) -> void
+Elsa.Activities.Wait.Run.Equals(Elsa.Activities.Wait.Run? other) -> bool
+Elsa.Activities.Wait.Run.Request.get -> Elsa.Activities.RunRequest!
+Elsa.Activities.Wait.Run.Request.init -> void
+Elsa.Activities.Wait.Run.Run(Elsa.Activities.RunRequest! Request) -> void
+Elsa.Activities.Wait.Wait(Elsa.Activities.Wait! original) -> void
+Elsa.Activities.Wait.Work
+Elsa.Activities.Wait.Work.Arguments.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Wait.Work.Arguments.init -> void
+Elsa.Activities.Wait.Work.Deconstruct(out string! Name, out System.Text.Json.JsonElement? Arguments, out System.TimeSpan? Timeout) -> void
+Elsa.Activities.Wait.Work.Equals(Elsa.Activities.Wait.Work? other) -> bool
+Elsa.Activities.Wait.Work.Name.get -> string!
+Elsa.Activities.Wait.Work.Name.init -> void
+Elsa.Activities.Wait.Work.Timeout.get -> System.TimeSpan?
+Elsa.Activities.Wait.Work.Timeout.init -> void
+Elsa.Activities.Wait.Work.Work(string! Name, System.Text.Json.JsonElement? Arguments, System.TimeSpan? Timeout) -> void
+Elsa.Activities.WaitState
+Elsa.Activities.WaitState.Gone = 2 -> Elsa.Activities.WaitState
+Elsa.Activities.WaitState.Live = 0 -> Elsa.Activities.WaitState
+Elsa.Activities.WaitState.Resumed = 1 -> Elsa.Activities.WaitState
+Elsa.Activities.WaitStatus
+Elsa.Activities.WaitStatus.<Clone>$() -> Elsa.Activities.WaitStatus!
+Elsa.Activities.WaitStatus.Deconstruct(out Elsa.Activities.WaitState State, out string? EventId) -> void
+Elsa.Activities.WaitStatus.Equals(Elsa.Activities.WaitStatus? other) -> bool
+Elsa.Activities.WaitStatus.EventId.get -> string?
+Elsa.Activities.WaitStatus.EventId.init -> void
+Elsa.Activities.WaitStatus.State.get -> Elsa.Activities.WaitState
+Elsa.Activities.WaitStatus.State.init -> void
+Elsa.Activities.WaitStatus.WaitStatus(Elsa.Activities.WaitState State, string? EventId = null) -> void
+Elsa.Activities.WaitsOnTimerOnlyAttribute
+Elsa.Activities.WaitsOnTimerOnlyAttribute.WaitsOnTimerOnlyAttribute() -> void
+abstract Elsa.Activities.Activity<TResult>.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+abstract Elsa.Activities.CompositeActivity.Execute(Elsa.Activities.CompositeContext! context) -> void
+abstract Elsa.Activities.CompositeActivity.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+abstract Elsa.Activities.CompositeContext.ActivityId.get -> string!
+abstract Elsa.Activities.CompositeContext.Cancel(string! activation) -> void
+abstract Elsa.Activities.CompositeContext.Children(string! slot) -> System.Collections.Generic.IReadOnlyList<string!>!
+abstract Elsa.Activities.CompositeContext.Complete(string! outcome = "Done", System.Text.Json.JsonElement? result = null) -> void
+abstract Elsa.Activities.CompositeContext.Fault(Elsa.Activities.ActivityFault! fault) -> void
+abstract Elsa.Activities.CompositeContext.GetState<T>() -> T?
+abstract Elsa.Activities.CompositeContext.Input(string! key) -> System.Text.Json.JsonElement?
+abstract Elsa.Activities.CompositeContext.Record(System.Text.Json.JsonElement entry) -> void
+abstract Elsa.Activities.CompositeContext.Running.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ChildActivation!>!
+abstract Elsa.Activities.CompositeContext.Schedule(string! child, string? tag = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? variables = null) -> void
+abstract Elsa.Activities.CompositeContext.SetState<T>(T state) -> void
+abstract Elsa.Activities.CompositeContext.StartAt.get -> string?
+abstract Elsa.Activities.CompositeContext.Structure<T>() -> T?
+abstract Elsa.Activities.Effect.<Clone>$() -> Elsa.Activities.Effect!
+abstract Elsa.Activities.Recurrence.<Clone>$() -> Elsa.Activities.Recurrence!
+abstract Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context, TEvent? start) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+abstract Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.ResumeAsync(Elsa.Activities.ActivityExecutionContext! context, TState state, TEvent? payload) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+abstract Elsa.Activities.Wait.<Clone>$() -> Elsa.Activities.Wait!
+const Elsa.Activities.ActivityChildSlotCardinalities.Many = "many" -> string!
+const Elsa.Activities.ActivityChildSlotCardinalities.Single = "single" -> string!
+const Elsa.Activities.ActivityFault.CategoryMetadataKey = "fault.category" -> string!
+const Elsa.Activities.ActivityFault.FaultTypeMetadataKey = "fault.type" -> string!
+override Elsa.Activities.ActivityDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityExecutionContext.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityExecutionContext.GetHashCode() -> int
+override Elsa.Activities.ActivityExecutionContext.ToString() -> string!
+override Elsa.Activities.ActivityFault.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityFault.GetHashCode() -> int
+override Elsa.Activities.ActivityFault.ToString() -> string!
+override Elsa.Activities.ActivityInputDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityInputDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityInputDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityInputOptionDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityInputOptionDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityInputOptionDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityOutputDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityOutputDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityOutputDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityPaletteDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityPaletteDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityPaletteDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityPresentation.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityPresentation.GetHashCode() -> int
+override Elsa.Activities.ActivityPresentation.ToString() -> string!
+override Elsa.Activities.ActivityResultDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityResultDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityResultDescriptor.ToString() -> string!
+override Elsa.Activities.ActivitySlotDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivitySlotDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivitySlotDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityStructureDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityStructureDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityStructureDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityTransition.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityTransition.GetHashCode() -> int
+override Elsa.Activities.ActivityTransition.ToString() -> string!
+override Elsa.Activities.ActivityValueOutcomeDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityValueOutcomeDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityValueOutcomeDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityWorkContext.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityWorkContext.GetHashCode() -> int
+override Elsa.Activities.ActivityWorkContext.ToString() -> string!
+override Elsa.Activities.BackgroundPlacement.Equals(object? obj) -> bool
+override Elsa.Activities.BackgroundPlacement.GetHashCode() -> int
+override Elsa.Activities.BackgroundPlacement.ToString() -> string!
+override Elsa.Activities.ChildActivation.Equals(object? obj) -> bool
+override Elsa.Activities.ChildActivation.GetHashCode() -> int
+override Elsa.Activities.ChildActivation.ToString() -> string!
+override Elsa.Activities.ChildCompleted.Equals(object? obj) -> bool
+override Elsa.Activities.ChildCompleted.GetHashCode() -> int
+override Elsa.Activities.ChildCompleted.ToString() -> string!
+override Elsa.Activities.ChildFaulted.Equals(object? obj) -> bool
+override Elsa.Activities.ChildFaulted.GetHashCode() -> int
+override Elsa.Activities.ChildFaulted.ToString() -> string!
+override Elsa.Activities.Effect.BackgroundWork.<Clone>$() -> Elsa.Activities.Effect.BackgroundWork!
+override Elsa.Activities.Effect.BackgroundWork.Equals(object? obj) -> bool
+override Elsa.Activities.Effect.BackgroundWork.GetHashCode() -> int
+override Elsa.Activities.Effect.BackgroundWork.ToString() -> string!
+override Elsa.Activities.Effect.BodyExit.<Clone>$() -> Elsa.Activities.Effect.BodyExit!
+override Elsa.Activities.Effect.BodyExit.Equals(object? obj) -> bool
+override Elsa.Activities.Effect.BodyExit.GetHashCode() -> int
+override Elsa.Activities.Effect.BodyExit.ToString() -> string!
+override Elsa.Activities.Effect.DetachedRun.<Clone>$() -> Elsa.Activities.Effect.DetachedRun!
+override Elsa.Activities.Effect.DetachedRun.Equals(object? obj) -> bool
+override Elsa.Activities.Effect.DetachedRun.GetHashCode() -> int
+override Elsa.Activities.Effect.DetachedRun.ToString() -> string!
+override Elsa.Activities.Effect.Equals(object? obj) -> bool
+override Elsa.Activities.Effect.GetHashCode() -> int
+override Elsa.Activities.Effect.Publication.<Clone>$() -> Elsa.Activities.Effect.Publication!
+override Elsa.Activities.Effect.Publication.Equals(object? obj) -> bool
+override Elsa.Activities.Effect.Publication.GetHashCode() -> int
+override Elsa.Activities.Effect.Publication.ToString() -> string!
+override Elsa.Activities.Effect.Response.<Clone>$() -> Elsa.Activities.Effect.Response!
+override Elsa.Activities.Effect.Response.Equals(object? obj) -> bool
+override Elsa.Activities.Effect.Response.GetHashCode() -> int
+override Elsa.Activities.Effect.Response.ToString() -> string!
+override Elsa.Activities.Effect.ToString() -> string!
+override Elsa.Activities.EventReply.Equals(object? obj) -> bool
+override Elsa.Activities.EventReply.GetHashCode() -> int
+override Elsa.Activities.EventReply.ToString() -> string!
+override Elsa.Activities.PublishOptions.Equals(object? obj) -> bool
+override Elsa.Activities.PublishOptions.GetHashCode() -> int
+override Elsa.Activities.PublishOptions.ToString() -> string!
+override Elsa.Activities.Recurrence.Cron.<Clone>$() -> Elsa.Activities.Recurrence.Cron!
+override Elsa.Activities.Recurrence.Cron.Equals(object? obj) -> bool
+override Elsa.Activities.Recurrence.Cron.GetHashCode() -> int
+override Elsa.Activities.Recurrence.Cron.ToString() -> string!
+override Elsa.Activities.Recurrence.Equals(object? obj) -> bool
+override Elsa.Activities.Recurrence.GetHashCode() -> int
+override Elsa.Activities.Recurrence.Interval.<Clone>$() -> Elsa.Activities.Recurrence.Interval!
+override Elsa.Activities.Recurrence.Interval.Equals(object? obj) -> bool
+override Elsa.Activities.Recurrence.Interval.GetHashCode() -> int
+override Elsa.Activities.Recurrence.Interval.ToString() -> string!
+override Elsa.Activities.Recurrence.ToString() -> string!
+override Elsa.Activities.RequestOptions.Equals(object? obj) -> bool
+override Elsa.Activities.RequestOptions.GetHashCode() -> int
+override Elsa.Activities.RequestOptions.ToString() -> string!
+override Elsa.Activities.RunEnded.Equals(object? obj) -> bool
+override Elsa.Activities.RunEnded.GetHashCode() -> int
+override Elsa.Activities.RunEnded.ToString() -> string!
+override Elsa.Activities.RunRequest.Equals(object? obj) -> bool
+override Elsa.Activities.RunRequest.GetHashCode() -> int
+override Elsa.Activities.RunRequest.ToString() -> string!
+override Elsa.Activities.ServedTrigger.Equals(object? obj) -> bool
+override Elsa.Activities.ServedTrigger.GetHashCode() -> int
+override Elsa.Activities.ServedTrigger.ToString() -> string!
+override Elsa.Activities.StructureMigration.Equals(object? obj) -> bool
+override Elsa.Activities.StructureMigration.GetHashCode() -> int
+override Elsa.Activities.StructureMigration.ToString() -> string!
+override Elsa.Activities.TriggerCheck.Equals(object? obj) -> bool
+override Elsa.Activities.TriggerCheck.GetHashCode() -> int
+override Elsa.Activities.TriggerCheck.ToString() -> string!
+override Elsa.Activities.TriggerStart.Equals(object? obj) -> bool
+override Elsa.Activities.TriggerStart.GetHashCode() -> int
+override Elsa.Activities.TriggerStart.ToString() -> string!
+override Elsa.Activities.Wait.Deadline.<Clone>$() -> Elsa.Activities.Wait.Deadline!
+override Elsa.Activities.Wait.Deadline.Equals(object? obj) -> bool
+override Elsa.Activities.Wait.Deadline.GetHashCode() -> int
+override Elsa.Activities.Wait.Deadline.ToString() -> string!
+override Elsa.Activities.Wait.Delay.<Clone>$() -> Elsa.Activities.Wait.Delay!
+override Elsa.Activities.Wait.Delay.Equals(object? obj) -> bool
+override Elsa.Activities.Wait.Delay.GetHashCode() -> int
+override Elsa.Activities.Wait.Delay.ToString() -> string!
+override Elsa.Activities.Wait.Equals(object? obj) -> bool
+override Elsa.Activities.Wait.Event.<Clone>$() -> Elsa.Activities.Wait.Event!
+override Elsa.Activities.Wait.Event.Equals(object? obj) -> bool
+override Elsa.Activities.Wait.Event.GetHashCode() -> int
+override Elsa.Activities.Wait.Event.ToString() -> string!
+override Elsa.Activities.Wait.GetHashCode() -> int
+override Elsa.Activities.Wait.Run.<Clone>$() -> Elsa.Activities.Wait.Run!
+override Elsa.Activities.Wait.Run.Equals(object? obj) -> bool
+override Elsa.Activities.Wait.Run.GetHashCode() -> int
+override Elsa.Activities.Wait.Run.ToString() -> string!
+override Elsa.Activities.Wait.ToString() -> string!
+override Elsa.Activities.Wait.Work.<Clone>$() -> Elsa.Activities.Wait.Work!
+override Elsa.Activities.Wait.Work.Equals(object? obj) -> bool
+override Elsa.Activities.Wait.Work.GetHashCode() -> int
+override Elsa.Activities.Wait.Work.ToString() -> string!
+override Elsa.Activities.WaitStatus.Equals(object? obj) -> bool
+override Elsa.Activities.WaitStatus.GetHashCode() -> int
+override Elsa.Activities.WaitStatus.ToString() -> string!
+override sealed Elsa.Activities.Effect.BackgroundWork.Equals(Elsa.Activities.Effect? other) -> bool
+override sealed Elsa.Activities.Effect.BodyExit.Equals(Elsa.Activities.Effect? other) -> bool
+override sealed Elsa.Activities.Effect.DetachedRun.Equals(Elsa.Activities.Effect? other) -> bool
+override sealed Elsa.Activities.Effect.Publication.Equals(Elsa.Activities.Effect? other) -> bool
+override sealed Elsa.Activities.Effect.Response.Equals(Elsa.Activities.Effect? other) -> bool
+override sealed Elsa.Activities.Recurrence.Cron.Equals(Elsa.Activities.Recurrence? other) -> bool
+override sealed Elsa.Activities.Recurrence.Interval.Equals(Elsa.Activities.Recurrence? other) -> bool
+override sealed Elsa.Activities.Wait.Deadline.Equals(Elsa.Activities.Wait? other) -> bool
+override sealed Elsa.Activities.Wait.Delay.Equals(Elsa.Activities.Wait? other) -> bool
+override sealed Elsa.Activities.Wait.Event.Equals(Elsa.Activities.Wait? other) -> bool
+override sealed Elsa.Activities.Wait.Run.Equals(Elsa.Activities.Wait? other) -> bool
+override sealed Elsa.Activities.Wait.Work.Equals(Elsa.Activities.Wait? other) -> bool
+static Elsa.Activities.Activity<TResult>.Cancel(string! reason) -> Elsa.Activities.ActivityTransition!
+static Elsa.Activities.Activity<TResult>.Complete(TResult result, string! outcome = "Done") -> Elsa.Activities.ActivityTransition!
+static Elsa.Activities.Activity<TResult>.Fault(string! code, string! message) -> Elsa.Activities.ActivityTransition!
+static Elsa.Activities.ActivityDescriptor.operator !=(Elsa.Activities.ActivityDescriptor? left, Elsa.Activities.ActivityDescriptor? right) -> bool
+static Elsa.Activities.ActivityDescriptor.operator ==(Elsa.Activities.ActivityDescriptor? left, Elsa.Activities.ActivityDescriptor? right) -> bool
+static Elsa.Activities.ActivityExecutionContext.operator !=(Elsa.Activities.ActivityExecutionContext? left, Elsa.Activities.ActivityExecutionContext? right) -> bool
+static Elsa.Activities.ActivityExecutionContext.operator ==(Elsa.Activities.ActivityExecutionContext? left, Elsa.Activities.ActivityExecutionContext? right) -> bool
+static Elsa.Activities.ActivityFault.operator !=(Elsa.Activities.ActivityFault? left, Elsa.Activities.ActivityFault? right) -> bool
+static Elsa.Activities.ActivityFault.operator ==(Elsa.Activities.ActivityFault? left, Elsa.Activities.ActivityFault? right) -> bool
+static Elsa.Activities.ActivityInputDescriptor.operator !=(Elsa.Activities.ActivityInputDescriptor? left, Elsa.Activities.ActivityInputDescriptor? right) -> bool
+static Elsa.Activities.ActivityInputDescriptor.operator ==(Elsa.Activities.ActivityInputDescriptor? left, Elsa.Activities.ActivityInputDescriptor? right) -> bool
+static Elsa.Activities.ActivityInputOptionDescriptor.operator !=(Elsa.Activities.ActivityInputOptionDescriptor? left, Elsa.Activities.ActivityInputOptionDescriptor? right) -> bool
+static Elsa.Activities.ActivityInputOptionDescriptor.operator ==(Elsa.Activities.ActivityInputOptionDescriptor? left, Elsa.Activities.ActivityInputOptionDescriptor? right) -> bool
+static Elsa.Activities.ActivityOutputDescriptor.operator !=(Elsa.Activities.ActivityOutputDescriptor? left, Elsa.Activities.ActivityOutputDescriptor? right) -> bool
+static Elsa.Activities.ActivityOutputDescriptor.operator ==(Elsa.Activities.ActivityOutputDescriptor? left, Elsa.Activities.ActivityOutputDescriptor? right) -> bool
+static Elsa.Activities.ActivityPaletteDescriptor.operator !=(Elsa.Activities.ActivityPaletteDescriptor? left, Elsa.Activities.ActivityPaletteDescriptor? right) -> bool
+static Elsa.Activities.ActivityPaletteDescriptor.operator ==(Elsa.Activities.ActivityPaletteDescriptor? left, Elsa.Activities.ActivityPaletteDescriptor? right) -> bool
+static Elsa.Activities.ActivityPresentation.operator !=(Elsa.Activities.ActivityPresentation? left, Elsa.Activities.ActivityPresentation? right) -> bool
+static Elsa.Activities.ActivityPresentation.operator ==(Elsa.Activities.ActivityPresentation? left, Elsa.Activities.ActivityPresentation? right) -> bool
+static Elsa.Activities.ActivityResultDescriptor.operator !=(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
+static Elsa.Activities.ActivityResultDescriptor.operator ==(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
+static Elsa.Activities.ActivitySlotDescriptor.operator !=(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
+static Elsa.Activities.ActivitySlotDescriptor.operator ==(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
+static Elsa.Activities.ActivityStructureDescriptor.operator !=(Elsa.Activities.ActivityStructureDescriptor? left, Elsa.Activities.ActivityStructureDescriptor? right) -> bool
+static Elsa.Activities.ActivityStructureDescriptor.operator ==(Elsa.Activities.ActivityStructureDescriptor? left, Elsa.Activities.ActivityStructureDescriptor? right) -> bool
+static Elsa.Activities.ActivityTransition.operator !=(Elsa.Activities.ActivityTransition? left, Elsa.Activities.ActivityTransition? right) -> bool
+static Elsa.Activities.ActivityTransition.operator ==(Elsa.Activities.ActivityTransition? left, Elsa.Activities.ActivityTransition? right) -> bool
+static Elsa.Activities.ActivityValueOutcomeDescriptor.operator !=(Elsa.Activities.ActivityValueOutcomeDescriptor? left, Elsa.Activities.ActivityValueOutcomeDescriptor? right) -> bool
+static Elsa.Activities.ActivityValueOutcomeDescriptor.operator ==(Elsa.Activities.ActivityValueOutcomeDescriptor? left, Elsa.Activities.ActivityValueOutcomeDescriptor? right) -> bool
+static Elsa.Activities.ActivityWorkContext.operator !=(Elsa.Activities.ActivityWorkContext? left, Elsa.Activities.ActivityWorkContext? right) -> bool
+static Elsa.Activities.ActivityWorkContext.operator ==(Elsa.Activities.ActivityWorkContext? left, Elsa.Activities.ActivityWorkContext? right) -> bool
+static Elsa.Activities.BackgroundPlacement.operator !=(Elsa.Activities.BackgroundPlacement? left, Elsa.Activities.BackgroundPlacement? right) -> bool
+static Elsa.Activities.BackgroundPlacement.operator ==(Elsa.Activities.BackgroundPlacement? left, Elsa.Activities.BackgroundPlacement? right) -> bool
+static Elsa.Activities.ChildActivation.operator !=(Elsa.Activities.ChildActivation? left, Elsa.Activities.ChildActivation? right) -> bool
+static Elsa.Activities.ChildActivation.operator ==(Elsa.Activities.ChildActivation? left, Elsa.Activities.ChildActivation? right) -> bool
+static Elsa.Activities.ChildCompleted.operator !=(Elsa.Activities.ChildCompleted? left, Elsa.Activities.ChildCompleted? right) -> bool
+static Elsa.Activities.ChildCompleted.operator ==(Elsa.Activities.ChildCompleted? left, Elsa.Activities.ChildCompleted? right) -> bool
+static Elsa.Activities.ChildFaulted.operator !=(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
+static Elsa.Activities.ChildFaulted.operator ==(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
+static Elsa.Activities.Effect.BackgroundWork.operator !=(Elsa.Activities.Effect.BackgroundWork? left, Elsa.Activities.Effect.BackgroundWork? right) -> bool
+static Elsa.Activities.Effect.BackgroundWork.operator ==(Elsa.Activities.Effect.BackgroundWork? left, Elsa.Activities.Effect.BackgroundWork? right) -> bool
+static Elsa.Activities.Effect.BodyExit.operator !=(Elsa.Activities.Effect.BodyExit? left, Elsa.Activities.Effect.BodyExit? right) -> bool
+static Elsa.Activities.Effect.BodyExit.operator ==(Elsa.Activities.Effect.BodyExit? left, Elsa.Activities.Effect.BodyExit? right) -> bool
+static Elsa.Activities.Effect.DetachedRun.operator !=(Elsa.Activities.Effect.DetachedRun? left, Elsa.Activities.Effect.DetachedRun? right) -> bool
+static Elsa.Activities.Effect.DetachedRun.operator ==(Elsa.Activities.Effect.DetachedRun? left, Elsa.Activities.Effect.DetachedRun? right) -> bool
+static Elsa.Activities.Effect.Exit(string! outcome) -> Elsa.Activities.Effect!
+static Elsa.Activities.Effect.Publication.operator !=(Elsa.Activities.Effect.Publication? left, Elsa.Activities.Effect.Publication? right) -> bool
+static Elsa.Activities.Effect.Publication.operator ==(Elsa.Activities.Effect.Publication? left, Elsa.Activities.Effect.Publication? right) -> bool
+static Elsa.Activities.Effect.Publish(string! key, System.Text.Json.JsonElement? payload) -> Elsa.Activities.Effect!
+static Elsa.Activities.Effect.Reply(System.Text.Json.JsonElement? item) -> Elsa.Activities.Effect!
+static Elsa.Activities.Effect.Response.operator !=(Elsa.Activities.Effect.Response? left, Elsa.Activities.Effect.Response? right) -> bool
+static Elsa.Activities.Effect.Response.operator ==(Elsa.Activities.Effect.Response? left, Elsa.Activities.Effect.Response? right) -> bool
+static Elsa.Activities.Effect.StartRun(Elsa.Activities.RunRequest! request) -> Elsa.Activities.Effect!
+static Elsa.Activities.Effect.Work(string! name, System.Text.Json.JsonElement? arguments) -> Elsa.Activities.Effect!
+static Elsa.Activities.Effect.operator !=(Elsa.Activities.Effect? left, Elsa.Activities.Effect? right) -> bool
+static Elsa.Activities.Effect.operator ==(Elsa.Activities.Effect? left, Elsa.Activities.Effect? right) -> bool
+static Elsa.Activities.EventReply.operator !=(Elsa.Activities.EventReply? left, Elsa.Activities.EventReply? right) -> bool
+static Elsa.Activities.EventReply.operator ==(Elsa.Activities.EventReply? left, Elsa.Activities.EventReply? right) -> bool
+static Elsa.Activities.PublishOptions.operator !=(Elsa.Activities.PublishOptions? left, Elsa.Activities.PublishOptions? right) -> bool
+static Elsa.Activities.PublishOptions.operator ==(Elsa.Activities.PublishOptions? left, Elsa.Activities.PublishOptions? right) -> bool
+static Elsa.Activities.Recurrence.Cron.operator !=(Elsa.Activities.Recurrence.Cron? left, Elsa.Activities.Recurrence.Cron? right) -> bool
+static Elsa.Activities.Recurrence.Cron.operator ==(Elsa.Activities.Recurrence.Cron? left, Elsa.Activities.Recurrence.Cron? right) -> bool
+static Elsa.Activities.Recurrence.Interval.operator !=(Elsa.Activities.Recurrence.Interval? left, Elsa.Activities.Recurrence.Interval? right) -> bool
+static Elsa.Activities.Recurrence.Interval.operator ==(Elsa.Activities.Recurrence.Interval? left, Elsa.Activities.Recurrence.Interval? right) -> bool
+static Elsa.Activities.Recurrence.operator !=(Elsa.Activities.Recurrence? left, Elsa.Activities.Recurrence? right) -> bool
+static Elsa.Activities.Recurrence.operator ==(Elsa.Activities.Recurrence? left, Elsa.Activities.Recurrence? right) -> bool
+static Elsa.Activities.RequestOptions.operator !=(Elsa.Activities.RequestOptions? left, Elsa.Activities.RequestOptions? right) -> bool
+static Elsa.Activities.RequestOptions.operator ==(Elsa.Activities.RequestOptions? left, Elsa.Activities.RequestOptions? right) -> bool
+static Elsa.Activities.RunEnded.operator !=(Elsa.Activities.RunEnded? left, Elsa.Activities.RunEnded? right) -> bool
+static Elsa.Activities.RunEnded.operator ==(Elsa.Activities.RunEnded? left, Elsa.Activities.RunEnded? right) -> bool
+static Elsa.Activities.RunRequest.operator !=(Elsa.Activities.RunRequest? left, Elsa.Activities.RunRequest? right) -> bool
+static Elsa.Activities.RunRequest.operator ==(Elsa.Activities.RunRequest? left, Elsa.Activities.RunRequest? right) -> bool
+static Elsa.Activities.ServedTrigger.operator !=(Elsa.Activities.ServedTrigger? left, Elsa.Activities.ServedTrigger? right) -> bool
+static Elsa.Activities.ServedTrigger.operator ==(Elsa.Activities.ServedTrigger? left, Elsa.Activities.ServedTrigger? right) -> bool
+static Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.Complete(TResult result, string! outcome = "Done") -> Elsa.Activities.ActivityTransition!
+static Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.Fault(string! code, string! message) -> Elsa.Activities.ActivityTransition!
+static Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.Suspend(TState state, params Elsa.Activities.Wait![]! waits) -> Elsa.Activities.ActivityTransition!
+static Elsa.Activities.StructureMigration.operator !=(Elsa.Activities.StructureMigration? left, Elsa.Activities.StructureMigration? right) -> bool
+static Elsa.Activities.StructureMigration.operator ==(Elsa.Activities.StructureMigration? left, Elsa.Activities.StructureMigration? right) -> bool
+static Elsa.Activities.TriggerCheck.operator !=(Elsa.Activities.TriggerCheck? left, Elsa.Activities.TriggerCheck? right) -> bool
+static Elsa.Activities.TriggerCheck.operator ==(Elsa.Activities.TriggerCheck? left, Elsa.Activities.TriggerCheck? right) -> bool
+static Elsa.Activities.TriggerStart.operator !=(Elsa.Activities.TriggerStart? left, Elsa.Activities.TriggerStart? right) -> bool
+static Elsa.Activities.TriggerStart.operator ==(Elsa.Activities.TriggerStart? left, Elsa.Activities.TriggerStart? right) -> bool
+static Elsa.Activities.Wait.Deadline.operator !=(Elsa.Activities.Wait.Deadline? left, Elsa.Activities.Wait.Deadline? right) -> bool
+static Elsa.Activities.Wait.Deadline.operator ==(Elsa.Activities.Wait.Deadline? left, Elsa.Activities.Wait.Deadline? right) -> bool
+static Elsa.Activities.Wait.Delay.operator !=(Elsa.Activities.Wait.Delay? left, Elsa.Activities.Wait.Delay? right) -> bool
+static Elsa.Activities.Wait.Delay.operator ==(Elsa.Activities.Wait.Delay? left, Elsa.Activities.Wait.Delay? right) -> bool
+static Elsa.Activities.Wait.Event.operator !=(Elsa.Activities.Wait.Event? left, Elsa.Activities.Wait.Event? right) -> bool
+static Elsa.Activities.Wait.Event.operator ==(Elsa.Activities.Wait.Event? left, Elsa.Activities.Wait.Event? right) -> bool
+static Elsa.Activities.Wait.For(System.TimeSpan delay) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.ForRun(Elsa.Activities.RunRequest! request) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.ForWork(string! name, System.Text.Json.JsonElement? arguments, System.TimeSpan? timeout = null) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.On(string! key, string? matchStamp = null) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.Run.operator !=(Elsa.Activities.Wait.Run? left, Elsa.Activities.Wait.Run? right) -> bool
+static Elsa.Activities.Wait.Run.operator ==(Elsa.Activities.Wait.Run? left, Elsa.Activities.Wait.Run? right) -> bool
+static Elsa.Activities.Wait.Until(System.DateTimeOffset instant) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.Work.operator !=(Elsa.Activities.Wait.Work? left, Elsa.Activities.Wait.Work? right) -> bool
+static Elsa.Activities.Wait.Work.operator ==(Elsa.Activities.Wait.Work? left, Elsa.Activities.Wait.Work? right) -> bool
+static Elsa.Activities.Wait.operator !=(Elsa.Activities.Wait? left, Elsa.Activities.Wait? right) -> bool
+static Elsa.Activities.Wait.operator ==(Elsa.Activities.Wait? left, Elsa.Activities.Wait? right) -> bool
+static Elsa.Activities.WaitStatus.operator !=(Elsa.Activities.WaitStatus? left, Elsa.Activities.WaitStatus? right) -> bool
+static Elsa.Activities.WaitStatus.operator ==(Elsa.Activities.WaitStatus? left, Elsa.Activities.WaitStatus? right) -> bool
+virtual Elsa.Activities.CompositeActivity.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
+virtual Elsa.Activities.CompositeActivity.MigrateState(int fromVersion, System.Text.Json.JsonElement state) -> System.Text.Json.JsonElement
+virtual Elsa.Activities.CompositeActivity.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
+virtual Elsa.Activities.CompositeActivity.OnChildFaulted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildFaulted! child) -> void
+virtual Elsa.Activities.CompositeActivity.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+virtual Elsa.Activities.CompositeActivity.StartChildren(System.Text.Json.JsonElement? structure) -> System.Collections.Generic.IReadOnlyList<string!>!
+virtual Elsa.Activities.CompositeActivity.StateVersion.get -> int
+virtual Elsa.Activities.Effect.EqualityContract.get -> System.Type!
+virtual Elsa.Activities.Effect.Equals(Elsa.Activities.Effect? other) -> bool
+virtual Elsa.Activities.Effect.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Activities.Recurrence.EqualityContract.get -> System.Type!
+virtual Elsa.Activities.Recurrence.Equals(Elsa.Activities.Recurrence? other) -> bool
+virtual Elsa.Activities.Recurrence.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.MigrateState(int fromVersion, System.Text.Json.JsonElement state) -> System.Text.Json.JsonElement
+virtual Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.OnCancelled(Elsa.Activities.ActivityExecutionContext! context, TState state) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition?>
+virtual Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.StateVersion.get -> int
+virtual Elsa.Activities.Wait.EqualityContract.get -> System.Type!
+virtual Elsa.Activities.Wait.Equals(Elsa.Activities.Wait? other) -> bool
+virtual Elsa.Activities.Wait.PrintMembers(System.Text.StringBuilder! builder) -> bool

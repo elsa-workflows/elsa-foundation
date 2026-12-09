@@ -169,9 +169,7 @@ public sealed partial class EfStore
         var asciiBytes = framing + Math.Max(0, 2 * units - utf8);
         if (!comparePriorSize && asciiBytes > RootContentBytes)
             return new(asciiBytes);
-        return new(db.Database.SqlQuery<long>($"""
-            SELECT {framing}::bigint + octet_length({state}) + octet_length({header}) + coalesce(octet_length({jobs}::text), 0) AS "Value"
-            """).SingleAsync(cancellationToken));
+        return new(RootCheckpointStatements.For(db).MeasureContentAsync(db, framing, state, header, jobs, cancellationToken));
     }
 
     internal static FormattableString AddRootWire(KernelDb db, FormattableString sql, byte[]? wire) =>

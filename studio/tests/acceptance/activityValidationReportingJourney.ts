@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { blocksMenu } from "./blockCommands";
 
 /** Real HTTP and rendered Studio against the acceptance runner's disposable stores. */
 export async function activityValidationReportingJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
@@ -28,17 +29,22 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   await expect(implementation).toBeVisible();
   await expect(implementation.getByText("No steps yet", { exact: true })).toBeVisible();
   await expect(implementation.getByRole("button", { name: "Add the first step", exact: true })).toBeVisible();
+  // The graph editor is ready once its canvas tools offer the Blocks menu (#5360).
+  await expect(blocksMenu(page)).toBeVisible();
   await capture(page, info, "reference");
 
+  // Validate saved revision sits in Advanced, inside the toolbar's More activity actions menu.
+  const moreActions = page.getByRole("button", { name: "More activity actions", exact: true });
   const validateSaved = async () => {
-    const moreActions = page.getByRole("button", { name: "More activity actions", exact: true });
     await moreActions.click();
     await page.locator(".ad-authoring-advanced > summary").click();
     const validated = page.waitForResponse(item => item.request().method() === "POST" && item.url() === `${draftUrl}/validate`);
-    await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
+    const validate = page.getByRole("button", { name: "Validate saved revision", exact: true });
+    await validate.click();
     expect((await validated).ok()).toBe(true);
-    await page.locator(".ad-authoring-advanced > summary").click();
-    await moreActions.press("Escape");
+    // The menu closes on Escape at every width; on narrow layouts its open panel covers its own trigger.
+    await validate.press("Escape");
+    await expect(page.locator(".ad-authoring-advanced > summary")).toBeHidden();
     await expect(page.getByRole("button", { name: "View 1 draft error", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "View 1 draft error", exact: true }).press("Enter");
     await expect(page.locator('.ad-diagnostics-panel [aria-label="Diagnostic severity counts"]')).toHaveText("1 error");

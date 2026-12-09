@@ -308,7 +308,8 @@ public sealed class DecisionDesignService(IDecisionReader reader, IDecisionWrite
     {
         var prior = await reader.FindOperationAsync(operation, ct);
         if (prior is null) return null;
-        if (prior.Kind != kind || prior.Fingerprint != Fingerprint(new { kind, command })) throw Conflict();
+        // Match the store's explicit object command slot, including its CLR-versus-carried-JSON discriminator.
+        if (prior.Kind != kind || prior.Fingerprint != Fingerprint(new { kind, command = (object)command })) throw Conflict();
         return prior.Confirmation with { Replayed = true };
     }
     private async ValueTask<DecisionVersion> Version(DecisionCaller caller, string id, string versionId, CancellationToken ct) => await reader.FindVersionAsync(caller.TenantId, id, versionId, ct) ?? throw Missing();

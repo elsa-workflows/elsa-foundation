@@ -124,7 +124,12 @@ sequenceDiagram
 **Activity types** resolve through `NativeActivityCatalog.Resolve`, which takes the catalog key and the declared key a
 compiled node carries. A compiled intrinsic node carries `elsa.intrinsic.{kind}` and skips `Resolve`: the mapper maps
 its `IntrinsicKind` (Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and its variable target directly.
-Merge, Reduce, Return and Control intrinsics are refused. One of the hidden activities
+Merge, Reduce, Return and Control intrinsics are refused. A reusable activity's body may hold Set on one of its own
+variables, Correlate (SetCorrelationId), Set Name (SetInstanceName) and the Set Output of a declared output (spec
+1244). The kernel host tells publication it can run these: it registers the `intrinsic` consumer for schema `1` (Set,
+Correlate, Set Name) and schema `2` (Set Output of a declared output). Correlate and Set Name in a body label the
+instance that called the activity, and a run read shows the two labels as the run's correlation ID and instance name.
+One of the hidden activities
 (`NativeActivityCatalog.Unsupported`) is refused with the node named. Any other CLR node whose descriptor, pinned
 contract and activation agree on a type alias that no built-in uses is
 an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). It maps to a Native
@@ -164,7 +169,9 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
 | SecretRead | refused: secrets are outside release 1 |
 
 - **Paths.** `VariableBinding` gains a path, as `ResultBinding` has. A Native path splits on `.`, so a member segment
-  that holds a dot is refused.
+  that holds a dot, or is empty, is refused. The host advertises this as the runtime capability link
+  `member-paths-split-on-dot`, and Studio's data chooser refuses such a member name while authoring, with the same
+  guidance: read the whole value and select the member in an expression (#6692).
 - **Result projections.** A compiled read names the old core's output key. Native results have their own shapes, for
   example `{ "Value": ... }` for RunJavaScript and `{ "Interval": ... }` for Timer. The mapper holds a table, per
   activity, from projection key to Native path. Native keeps one result per node, so a read of a result an iteration

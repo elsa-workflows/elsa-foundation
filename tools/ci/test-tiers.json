@@ -39,6 +39,11 @@
       "medianMinutes": null
     },
     {
+      "project": "essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
       "project": "essentials/tests/Activities/Behavioral/Tests/Elsa.Activities.Behavioral.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.54
@@ -694,6 +699,7 @@
     {
       "project": "extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
       "tier": "pr",
+      "trait": "child-process",
       "medianMinutes": null
     },
     {
@@ -810,6 +816,7 @@
         "name": "pr-1",
         "qualifiedBuildRootsSha256": "080fc7bebab702dfab11b69a562d77a91f53921bcbf13fc0d62e6ed8a6d3dec5",
         "units": [
+          "essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
           "essentials/tests/Activities/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
           "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj",
           "essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",

@@ -8,7 +8,8 @@ namespace Kernel.EntityFramework;
 /// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
 /// and the retained root response with their reads; the source pin, key locks and clock of a public event publication page;
 /// the first root and root turn binders; the inline promotion source and shared inline commit; the settlement of a
-/// turn's due inputs; and the first root image and physical root reads.
+/// turn's due inputs; the first root image and physical root reads; the root content measure; and the terminal output and
+/// value table checks.
 /// A member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootCheckpointStatements
@@ -34,6 +35,16 @@ internal abstract class RootCheckpointStatements
 
     /// <summary>Checks that the retained response relation belongs to the installed root source, on engines that check it at run time.</summary>
     internal abstract Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token);
+
+    /// <summary>Checks that the generated-root value table is installed.</summary>
+    internal abstract Task RequireValuesAsync(KernelDb db, CancellationToken token);
+
+    /// <summary>
+    /// Measures a root row's content in the database encoding: <paramref name="framing"/> bytes plus the stored lengths of
+    /// <paramref name="state"/>, <paramref name="header"/> and <paramref name="jobs"/>.
+    /// </summary>
+    internal abstract Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
+        CancellationToken token);
 
     /// <summary>Whether the root's first birth and its actor checkpoint at <paramref name="revision"/> are in place.</summary>
     internal abstract Task<bool> HasCheckpointedBirthAsync(KernelDb db, EfStore.WorkerRoot root, long revision, bool retired,

@@ -47,6 +47,13 @@ public sealed record ActivityAuthoringDescriptorView(
     /// and write any visible variable by free name, so Studio shows it as possibly writing every visible variable.
     /// </summary>
     public bool AccessesUndeclaredVariables { get; init; }
+
+    /// <summary>
+    /// The type of this CLR activity's whole result (<c>$result</c>), as publication pins it from the activity's single
+    /// <c>IActivityResult&lt;TResult&gt;</c> (for example <c>Any</c> for <c>Activity&lt;object?&gt;</c>). Null when the
+    /// activity declares no such result or its CLR type is unknown here.
+    /// </summary>
+    public ActivityTypeReferenceView? Result { get; init; }
 }
 
 /// <summary>

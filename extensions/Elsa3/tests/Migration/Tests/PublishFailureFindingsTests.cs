@@ -5,6 +5,7 @@ using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Exceptions;
+using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Reconciliation.Models;
@@ -182,6 +183,46 @@ public sealed class PublishFailureFindingsTests
 
     private static WorkflowExecutableCompilationException Compilation(string message, Exception? inner = null) =>
         new("definition", "version", message, inner ?? new ArgumentException(message));
+
+    // The Elsa 4 host refuses to serve a workflow it cannot run (definition_unsupported). Its message names the step and
+    // says why; the report keeps both, where it used to say only that the message was withheld.
+    [Theory]
+    [InlineData("binding-unsupported: Node 'AcmeFinish' (Workflow1:Finish1), input 'outcome': Finish needs a literal, non-blank 'outcome'. Type the value in.",
+        "Workflow1:Finish1", "Node 'AcmeFinish' (Workflow1:Finish1), input 'outcome': Finish needs a literal, non-blank 'outcome'. Type the value in.")]
+    [InlineData("activity-unsupported: Node 'Workflow1:Bulk1': Bulk Dispatch does not run on this host in release 1. Remove the node.",
+        "Workflow1:Bulk1", "Node 'Workflow1:Bulk1': Bulk Dispatch does not run on this host in release 1. Remove the node.")]
+    // The host writes a step's name as it is: a quote in it does not hide the node.
+    [InlineData("binding-unsupported: Node 'Acme's order' (Workflow1:Finish1), input 'outcome': Finish needs a literal 'outcome'.",
+        "Workflow1:Finish1", "Node 'Acme's order' (Workflow1:Finish1), input 'outcome': Finish needs a literal 'outcome'.")]
+    // A step without a name: a quoted word and brackets later in the reason are not the node.
+    [InlineData("activity-unsupported: Node 'Workflow1:Bulk1': the value 'acme' (text): is not a list.",
+        "Workflow1:Bulk1", "Node 'Workflow1:Bulk1': the value 'acme' (text): is not a list.")]
+    // A message in another form keeps its text and names no node.
+    [InlineData("The host did not accept the workflow.", null, "The host did not accept the workflow.")]
+    public void A_workflow_the_host_refuses_to_serve_is_reported_with_the_hosts_message_at_the_step(string hostMessage, string? nodeId, string text)
+    {
+        var failure = new PublicationActivationException(new PublicationFailure(PublicationFailureCodes.DefinitionUnsupported, hostMessage));
+
+        var finding = Assert.Single(Definition(Build(Collect([Workflow("acme-order")], [Failed("acme-order", failure)])), "acme-order").Findings);
+
+        Assert.Equal(("definition_unsupported", nodeId, text), (finding.Code, finding.NodeId, finding.Message));
+        Assert.Equal(HostRefusal.Guidance, finding.Guidance);
+        Assert.Equal("mustFix", finding.Category);
+        Assert.True(finding.PublishStoppedHere);
+        Assert.NotEqual(Elsa3MigrationCodeTable.UnlistedText, finding.Message);
+    }
+
+    // Any other activation failure, and one without a message, is reported by its code as before.
+    [Fact]
+    public void An_activation_failure_that_is_no_host_refusal_is_reported_by_its_code()
+    {
+        var failure = new PublicationActivationException(new PublicationFailure(PublicationFailureCodes.SlotRevisionConflict, "The publication slot revision changed."));
+
+        var finding = Assert.Single(Definition(Build(Collect([Workflow("acme-order")], [Failed("acme-order", failure)])), "acme-order").Findings);
+
+        Assert.Equal(PublicationFailureCodes.SlotRevisionConflict, finding.Code);
+        Assert.Equal(Elsa3MigrationCodeTable.UnlistedText, finding.Message);
+    }
 
     private static Elsa3WorkflowPublication Failed(string id, Exception failure) =>
         new(Version(id), WorkflowPublicationStatus.Failed, null, failure);
