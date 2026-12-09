@@ -112,16 +112,7 @@ public sealed partial class EfStore
 
     private static string MatchesParkProtectionRefusal(KernelDb db, string operation)
     {
-        var fields = db.UsesSqliteShippedInstall
-            ? $$"""
-                json_type(r."Entries", '$.Operation') = 'text'
-                    AND json_extract(r."Entries", '$.Operation') = {{operation}}
-                    AND json_extract(r."Entries", '$.Reason') = 'unavailable'
-                    AND json_remove(r."Entries", '$.Outcome', '$.Operation', '$.Reason') = json_object()
-                """
-            : $$"""
-                r."Entries"::jsonb = pg_catalog.jsonb_build_object('Outcome', 'refused', 'Operation', {{operation}}::text, 'Reason', 'unavailable')
-                """;
+        var fields = RootDefinitionStatements.For(db).RefusalFields(operation);
         return $$$"""
             CASE WHEN r."Entries" LIKE '{{"Outcome":"refused",%' AND {{{ValidParkOutcomeJson(db, "r")}}}
                 THEN {{{fields}}} ELSE false END
@@ -129,9 +120,7 @@ public sealed partial class EfStore
     }
 
     // The outcome prefix indexes a journal entry. Its JSON must also decode before it can count as a refusal.
-    private static string ValidParkOutcomeJson(KernelDb db, string journal) => db.UsesSqliteShippedInstall
-        ? $"""json_valid({journal}."Entries")"""
-        : $"""{journal}."Entries" IS JSON OBJECT WITH UNIQUE KEYS AND pg_catalog.pg_input_is_valid({journal}."Entries", 'jsonb')""";
+    private static string ValidParkOutcomeJson(KernelDb db, string journal) => RootDefinitionStatements.For(db).ValidOutcomeJson(journal);
 
     // The latest Open starts a new retry budget, including when the operation ID has been reused.
     private static string ParkProtectionRefusalsSql(string actor, string partition, string before, string matchesRefusal) => $$$"""
@@ -247,8 +236,7 @@ public sealed partial class EfStore
             .Replace("/*wire*/", db.UsesRootStableBody ? $""", {side}."FoundationStateWire" """ : "", StringComparison.Ordinal);
         static string ParkedRegistry(string column, bool endsAttached) => endsAttached
             ? $"""(CASE WHEN OLD."Parent" IS NOT NULL THEN NULL ELSE OLD."{column}" END)""" : $"OLD.\"{column}\"";
-        var keptScope = db.UsesSqliteShippedInstall ? "" : db.UsesRootChildren
-            ? $"{PostgresKeptParkInput(db, "k")} AND " : """k."InboxScope" = -4 AND """;
+        var keptScope = RootDefinitionStatements.For(db).TerminateKeptScope(db);
         const string pageKind = """ AND NEW."FoundationParkClearingKind" = OLD."FoundationParkClearingKind" """;
         string End(string ended, string kind, string entries) => $$$"""
             ({{{ended}}} AND NOT NEW."Retired"
@@ -287,19 +275,7 @@ public sealed partial class EfStore
     // Select the stop transition before ordinary checkpoint branches can accept the same journal revision.
     private static string ParkClearingStopWrite(KernelDb db)
     {
-        var entry = db.UsesSqliteShippedInstall
-            ? """
-                json_type(j."Entries", '$.Operation') = 'text'
-                    AND json_extract(j."Entries", '$.Operation') = OLD."FoundationParkClearing"
-                    AND json_extract(j."Entries", '$.Reason') = 'unavailable'
-                    AND json_type(j."Entries", '$.Cleared') = 'integer'
-                    AND json_extract(j."Entries", '$.Cleared') = OLD."FoundationParkCleared"
-                    AND json_remove(j."Entries", '$.Outcome', '$.Operation', '$.Reason', '$.Cleared') = json_object()
-                """
-            : """
-                j."Entries"::jsonb = pg_catalog.jsonb_build_object('Outcome', 'clearing-stopped',
-                    'Operation', OLD."FoundationParkClearing", 'Reason', 'unavailable', 'Cleared', OLD."FoundationParkCleared")
-                """;
+        var entry = RootDefinitionStatements.For(db).ClearingStoppedEntry;
         var matchesRefusal = MatchesParkProtectionRefusal(db, """OLD."FoundationParkClearing" """);
         var priorRefusals = ParkProtectionRefusalsSql("""NEW."Id" """, """NEW."Partition" """, """NEW."Revision" """, matchesRefusal);
         const string atRevision = """j."Partition" = NEW."Partition" AND j."Instance" = NEW."Id" AND j."Revision" = NEW."Revision" """;
@@ -325,8 +301,7 @@ public sealed partial class EfStore
     private const string ParkedClearingPinned = """
         AND ROW(NEW."FoundationParkClearing", NEW."FoundationParkCleared") IS NOT DISTINCT FROM ROW(OLD."FoundationParkClearing", OLD."FoundationParkCleared")
         """;
-    private static string ParkedClearingUnchanged(KernelDb db) => ParkedClearingPinned + (db.UsesSqliteShippedInstall ? "" :
-        """ AND NEW."FoundationParkClearingKind" IS NOT DISTINCT FROM OLD."FoundationParkClearingKind" """);
+    private static string ParkedClearingUnchanged(KernelDb db) => ParkedClearingPinned + RootDefinitionStatements.For(db).ClearingKindUnchanged;
     private const string ParkedClearingKeeps = """
         AND (OLD."FoundationParkClearing" IS NULL OR EXISTS (SELECT 1 FROM "Journal" j WHERE j."Partition" = NEW."Partition"
             AND j."Instance" = NEW."Id" AND j."Revision" = NEW."Revision" AND j."Entries" LIKE '{{"Outcome":"refused",%'))

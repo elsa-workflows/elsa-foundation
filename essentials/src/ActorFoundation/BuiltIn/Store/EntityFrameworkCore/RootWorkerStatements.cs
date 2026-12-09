@@ -6,8 +6,9 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The database operations of the root worker for one engine (#6350 step 3): resolving the roots a batch names, marking the
-/// inputs a turn has seen, and reading an ended root's terminal revision. A member owns one operation's statements,
-/// parameters and result reading. The engines share no statement text here.
+/// inputs a turn has seen, reading an ended root's terminal revision and settling its inputs, and reading a root's pending
+/// creator. A member owns one operation's statements, parameters and result reading. The PostgreSQL ended-root settle is the
+/// one every engine takes for a root without children (EfStore.RootWorker.cs).
 /// </summary>
 internal abstract class RootWorkerStatements
 {
@@ -51,6 +52,16 @@ internal abstract class RootWorkerStatements
     /// the inbox table.
     /// </summary>
     internal abstract IQueryable<MessageEntity> TurnInputs(KernelDb db);
+
+    /// <summary>
+    /// Reads the pending creator of the root <paramref name="reference"/> for a worker turn that holds no pinned scope.
+    /// </summary>
+    internal abstract Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token);
+
+    /// <summary>
+    /// Settles an ended root's inputs where the store carries child workflows, and drains its child cascade.
+    /// </summary>
+    internal abstract Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, CancellationToken token);
 }
 
 /// <summary>The PostgreSQL root worker statements: array parameters, the pinned inbox anchor and a share lock.</summary>
@@ -143,6 +154,16 @@ internal sealed class PostgresRootWorkerStatements : RootWorkerStatements
 
     internal override IQueryable<MessageEntity> TurnInputs(KernelDb db) =>
         db.Messages.FromSqlRaw("""SELECT * FROM "FoundationRootMessages" """);
+
+    internal override async Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference,
+        CancellationToken token)
+    {
+        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
+        return await PostgresRootAdmission.ReadPendingCreatorAsync(db, tenant, reference, token);
+    }
+
+    internal override Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, CancellationToken token) =>
+        inputs.SettleAsync(db, token);
 }
 
 /// <summary>The SQLite root worker statements: JSON list parameters and the shipped terminal read without a lock.</summary>
@@ -195,4 +216,13 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
         throw new NotSupportedException("The pinned worker root load requires PostgreSQL.");
 
     internal override IQueryable<MessageEntity> TurnInputs(KernelDb db) => db.Messages;
+
+    internal override Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
+        ReadSqlitePendingCreatorAsync(db, tenant, reference, token);
+
+    internal override async Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs,
+        CancellationToken token) =>
+        await SettleSqliteRootInputsAsync(db, inputs.Root.Reference, new(inputs.Root.Actor, 1), inputs.Keys,
+            inputs.HeldOperator is null ? null : [inputs.HeldOperator], false, token, issue: inputs.Issue, ended: inputs.Root) &&
+            await DrainRootChildCascadeAsync(db, inputs.Root, inputs.Keys, inputs.ChildReference, inputs.ChildHandle, token);
 }

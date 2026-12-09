@@ -65,7 +65,7 @@ public sealed partial class EfStore
             token) == 1;
     }
 
-    private static async Task<bool> DrainRootChildCascadeAsync(KernelDb db, WorkerRoot parent, IReadOnlyList<InboxKey> keys,
+    internal static async Task<bool> DrainRootChildCascadeAsync(KernelDb db, WorkerRoot parent, IReadOnlyList<InboxKey> keys,
         Func<string, CreationAddress, string>? reference, Func<string, string>? handle, CancellationToken token)
     {
         var controls = keys.Where(key => key.Scope == InboxKey.FoundationOccurrenceScope &&
