@@ -163,6 +163,23 @@ internal sealed class GraphPublishDiagnosticRecorder
         : message;
 
     /// <summary>
+    /// What a graph warning means for the migration. A warning refuses nothing, so the words for a refusal do not fit
+    /// it: the reusable workflow converts with it, and a change in Elsa 3 is the author's choice.
+    /// </summary>
+    public static string WarningGuidanceFor(string code) => code switch
+    {
+        "activity.graph.unordered-variable-write" =>
+            "This is a warning, not a refusal; nothing has to change for the migration. The steps the message names write the same variable, and nothing in the workflow fixes which of them runs last. " +
+            "Elsa 4 may run them in another order than Elsa 3 did, so the variable can end with another value. " +
+            "To fix the order in Elsa 3: connect the steps one after the other, or let each write a variable of its own and combine those in one step after the branches join.",
+        "activity.graph.duplicate-capture-target" =>
+            "This is a warning, not a refusal; nothing has to change for the migration. The step this finding names stores several of its outputs in one variable, and the variable keeps only one of them. " +
+            "In Elsa 3, give each output a variable of its own.",
+        _ =>
+            "This is a warning, not a refusal; nothing has to change for the migration. The message says what Elsa 4 noticed at the step this finding names."
+    };
+
+    /// <summary>
     /// What to change in the Elsa 3 source for a graph refusal of a converted reusable workflow. The provider's own
     /// remediation speaks to a Studio author who edits the Elsa 4 graph, which the next migration run overwrites.
     /// </summary>
@@ -174,7 +191,7 @@ internal sealed class GraphPublishDiagnosticRecorder
             "Before: variable 'AcmeResult' of type String captures the result of a Run JavaScript step (type Object). After: variable 'AcmeResult' of type Object captures it. " +
             "Check every reader of that variable: it now always gets the value as the step gave it, never converted (a number stays a number, also after the workflow has suspended and resumed), in Elsa 3 as well. Where a reader needs the old form, convert there, for example 'String(getAcmeResult())'. " +
             "When the variable has a default value and its type was not String: Elsa 3 read the default text as that type (the text 'False' as the Boolean false); in an Object variable the default is the text itself, which a script treats as true. " +
-            "Unless every path writes the variable before it is read, clear the default and give the start value with a Set Variable at the start of the workflow whose JavaScript value is the real value ('return false;').",
+            "Unless every path writes the variable before it is read, clear the default and give the start value with a Set Variable that runs before anything reads the variable: place it before the workflow's first activity, or directly after the trigger when the workflow starts with one (a trigger has to stay first). Its JavaScript value is the real value ('return false;').",
         "activity.graph.set-output-binding-invalid" =>
             "Elsa 3 converted the value of a Set Output to the declared type of the output when it stored it. In a reusable workflow in Elsa 4 a Set Output accepts only a value whose type is known to be the output's type; " +
             "a JavaScript or Liquid value has no known type, and nothing converts it on the write (the message gives the type the output expects and the type the expression declares). " +
@@ -254,7 +271,9 @@ internal sealed class RecordingCompilerRegistry(
             // A body that compiles can still be refused for a part the host lacks; the report then names these steps.
             recorder.RecordBodySteps(request.DraftId, RuntimeConsumerRefusal.BodySteps(request.Provider.Payload));
             var result = await guarded.CompileAsync(request, cancellationToken);
-            if (result.Diagnostics.All(diagnostic => diagnostic.Severity != ActivityDiagnosticSeverity.Error))
+            // Warnings are kept too: a draft refused for another reason (a part the host lacks) still reports them,
+            // and the guarded compiler's copy of a warning has lost its message and its place.
+            if (result.Diagnostics.Count == 0)
                 return result;
 
             try

@@ -41,7 +41,8 @@ internal static class Elsa3ReusableGuidance
         "activity does to its caller is visible in the caller's own graph, through the outcomes the activity completes with, " +
         "so a caller's control flow never ends because of something its graph does not show. To keep the behaviour, make " +
         "these changes in Elsa 3 and run the migration again. " +
-        "(1) In this reusable workflow, replace the Finish with a Complete that names a new outcome (for example 'Finished'; in the JSON, the Complete's 'outcomes' value is the literal [\"Finished\"]), " +
+        "(1) In this reusable workflow, replace the Finish with a Complete that names a new outcome (for example 'Finished'). In the exported JSON the activity's 'type' becomes 'Elsa.Complete', and it gets this member: " +
+        "\"outcomes\": { \"typeName\": \"String\", \"expression\": { \"type\": \"Literal\", \"value\": \"Finished\" } }. The Complete stays " +
         "in the same place: a Complete ends the reusable activity from any depth (inside a For Each body or a branch too), " +
         "in Elsa 3 and after conversion, so it need not move. " +
         "(2) Declare that outcome on the reusable workflow (in its JSON: the top-level 'outcomes' list). When the workflow declared no outcomes until now, declare 'Done' " +

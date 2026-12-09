@@ -245,7 +245,13 @@ public sealed class Elsa3ExpressionRewriterTests
         Assert.Contains("When it is a workflow input or a loop's current value: it is read-only, so work on a copy.", issue.Guidance, StringComparison.Ordinal);
         Assert.Contains("Before: ", issue.Guidance, StringComparison.Ordinal);
         Assert.Contains("After: ", issue.Guidance, StringComparison.Ordinal);
-        Assert.Contains("When the value is a list: Elsa 3 did not keep the change", issue.Guidance, StringComparison.Ordinal);
+        // A changed list gets one answer, in the same words as the finding for an input that changes a variable.
+        Assert.Contains(Elsa3ExpressionRewriter.ListChangeRule, issue.Guidance, StringComparison.Ordinal);
+        Assert.EndsWith(Elsa3ExpressionRewriter.ListChangeRule, Elsa3ExpressionRewriter.InputChangesReadValueIssue.Guidance, StringComparison.Ordinal);
+        // The copy the guidance recommends for a nested change is one the conversion accepts, not a second spread.
+        Assert.Contains("do not put a second '...' inside the first", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("JSON.parse(JSON.stringify(getInput(\"AcmeOrder\")))", issue.Guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain("copy a nested object the same way", issue.Guidance, StringComparison.Ordinal);
         Assert.Contains("Check, for an object, every expression that reads the value after this script", issue.Guidance, StringComparison.Ordinal);
     }
 

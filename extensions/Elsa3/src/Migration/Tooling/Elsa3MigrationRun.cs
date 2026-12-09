@@ -192,6 +192,13 @@ internal static class Elsa3MigrationRun
         var refusedIds = refusals.SelectMany(refusal => refusal.UnappliedSourceVersionIds).ToHashSet(StringComparer.Ordinal);
         var noPublished = selection.NoPublishedVersion.ToHashSet(StringComparer.Ordinal);
 
+        // A reusable of this run that the import left out, or that was imported and not published.
+        var leftOut = skips.Where(group => group.Any(skip => skip.Code != Elsa3ReconciliationDiagnosticCodes.DuplicateInput))
+            .Select(group => group.Key.Item1).ToHashSet(StringComparer.Ordinal);
+        bool refusedOrNotPublished(string used) => reusables.TryGetValue(used, out var state)
+            ? state.Status is not (ReusableActivityPublicationStatus.Published or ReusableActivityPublicationStatus.AlreadyPublished)
+            : leftOut.Contains(used);
+
         var definitions = new List<CollectedDefinition>();
         var occurrences = new Dictionary<(string, string), int>();
         var conversionRefused = new HashSet<string>(StringComparer.Ordinal);
@@ -287,6 +294,20 @@ internal static class Elsa3MigrationRun
                 if (publishSkip)
                     skipFinding = skipFinding with { Stage = FindingStage.Publish, PublishStoppedHere = dependency is null };
                 findings.Add(skipFinding);
+            }
+
+            // A definition with errors of its own is left out for those, and nothing then tests the reusables it uses.
+            // The report names each one of this run that is refused or not published as blocking it too, so that the
+            // first run already shows it and not only the run after its own findings are fixed.
+            foreach (var used in (planItem?.Dependencies ?? []).Select(dependency => dependency.TargetSourceVersionId).Distinct(StringComparer.Ordinal))
+            {
+                if (used == sourceVersionId || blockedBy.Contains(used) || !refusedOrNotPublished(used))
+                    continue;
+                blockedBy.Add(used);
+                // A reusable that was imported and not published for a dependency says so by its own publish finding.
+                if (!findings.Concat(reusablePublishFindings).Any(finding => finding.Code is Elsa3ReconciliationDiagnosticCodes.BlockedByDependency or ReusableActivityImportDiagnosticCodes.DependencyNotPublished))
+                    findings.Add(new(Elsa3ReconciliationDiagnosticCodes.BlockedByDependency, FindingSeverity.Error, Stage(Elsa3ReconciliationDiagnosticCodes.BlockedByDependency), null, null,
+                        $"The definition was left out of the import ({Elsa3ReconciliationDiagnosticCodes.BlockedByDependency}).", null));
             }
 
             var published = false;
@@ -486,7 +507,8 @@ internal static class Elsa3MigrationRun
             var stopsHere = severity == FindingSeverity.Error && !stopped;
             stopped |= stopsHere;
             yield return new(diagnostic.Code, severity, FindingStage.Publish, null, diagnostic.NodeId, GraphPublishDiagnosticRecorder.MessageFor(diagnostic.Code, diagnostic.Message),
-                GraphPublishDiagnosticRecorder.GuidanceFor(diagnostic.Code), PublishStoppedHere: stopsHere, Elsa4Message: true);
+                severity == FindingSeverity.Error ? GraphPublishDiagnosticRecorder.GuidanceFor(diagnostic.Code) : GraphPublishDiagnosticRecorder.WarningGuidanceFor(diagnostic.Code),
+                PublishStoppedHere: stopsHere, Elsa4Message: true);
         }
 
         diagnostics = diagnostics.Where(diagnostic => !located.Contains(diagnostic.Code)).ToArray();
@@ -705,7 +727,7 @@ internal static class Elsa3MigrationRun
         return steps.Where(step => nodePaths.ContainsKey(step.NodeId)).ToArray();
     }
 
-    private static string? NodeId(Elsa3MigrationDiagnostic diagnostic) => diagnostic.Metadata.GetValueOrDefault("ActivityNodeId");
+    private static string? NodeId(Elsa3MigrationDiagnostic diagnostic) => diagnostic.Metadata.GetValueOrDefault("ActivityNodeId") ?? diagnostic.Metadata.GetValueOrDefault("nodeId");
 
     private static string? ComponentName(Elsa3MigrationDiagnostic diagnostic) =>
         diagnostic.Metadata.GetValueOrDefault(Elsa3MigrationDiagnosticMetadataKeys.ComponentName);
