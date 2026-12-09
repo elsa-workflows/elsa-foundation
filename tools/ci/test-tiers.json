@@ -699,6 +699,7 @@
     {
       "project": "extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
       "tier": "pr",
+      "trait": "child-process",
       "medianMinutes": null
     },
     {

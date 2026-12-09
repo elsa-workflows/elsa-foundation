@@ -2,10 +2,10 @@
 
 **Temporary local migration tool. Don't deploy it.** It is removed by the follow-up cleanup on
 [#5800](https://github.com/elsa-workflows/elsa-foundation/issues/5800), once a Docker app profile covers the Elsa 3
-import story. Spec: [1236](../../specs/1236-elsa3-migration-host/spec.md).
+import story. Spec: [1236](../../../specs/1236-elsa3-migration-host/spec.md).
 
 The host runs the Elsa 4 workflows the migration CLI (spec 1237,
-[Elsa 3 workflows migration tooling](../../extensions/Elsa3/src/Migration/Tooling/README.md)) writes to a `migrated/` folder. It composes only the
+[Elsa 3 workflows migration tooling](../../../extensions/Elsa3/src/Migration/Tooling/README.md)) writes to a `migrated/` folder. It composes only the
 features those workflows, the JTest acceptance set and the Studio designer need, plus JSON workflow and activity
 reconciliation. It is a plain CShells host: it finds its features in the projects it references, loads no packages
 at runtime, and has no admin or module-management endpoints. It carries no Elsa 3 code.
@@ -63,7 +63,7 @@ Every definition in the workflows folder is imported and published at startup (`
 activities file, or a file that can't be read, keeps the host from becoming ready and the log names it.
 
 JSON workflow reconciliation also takes a `Files` list instead of `FolderPath` (exactly one of `FilePath`, `Files` or
-`FolderPath`); its [README](../../essentials/src/Workflows/Design/Reconciliation/Json/README.md) has the shape. To
+`FolderPath`); its [README](../../../essentials/src/Workflows/Design/Reconciliation/Json/README.md) has the shape. To
 use `Files`, set `FolderPath` to an empty string in the same source.
 
 ## Add your own activities
