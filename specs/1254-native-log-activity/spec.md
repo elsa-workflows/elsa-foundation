@@ -59,7 +59,7 @@ It is not the host's own logging.
 | The host stops with entries queued | They are lost. The queue is in memory and unbounded. |
 | The level is disabled for a sink | Not written to that sink. |
 
-## Decisions (agreed 2026-12-07, as recommended)
+## Decisions (1 and 2 agreed 2026-12-07, as recommended; 3 changed when every host moved to the kernel)
 
 | # | Question | Recommendation |
 |---|---|---|
