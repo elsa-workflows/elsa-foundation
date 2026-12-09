@@ -102,14 +102,24 @@ public sealed class Inline : Activity<JsonNode?>
 public sealed record RunJavaScriptResult(JsonNode? Value);
 
 /// <summary>
-/// The old core's RunJavaScript: a program that sees only its <see cref="Arguments"/> as <c>args</c>, run in the turn by
-/// the host's engine (<see cref="INativeScripts"/>). Its value is the result. With <see cref="PossibleOutcomes"/> it routes
-/// by returning: a string or number naming one of them is the outcome, anything else <see cref="UnmatchedOutcome"/>. A
-/// blank script returns null.
+/// The old core's RunJavaScript: a program that sees its <see cref="Arguments"/> as <c>args</c>, run in the turn by the
+/// host's engine (<see cref="INativeScripts"/>). Its returned value is the result and never selects an outcome (spec 1208
+/// FR-008). It selects only by returning <c>complete(result, outcomes)</c> (FR-007): one name from <c>Done</c> and
+/// <see cref="PossibleOutcomes"/> is that outcome, and no selection is <c>Done</c> (FR-002), as Elsa 3 completed a script
+/// that called no <c>setOutcome</c>. There is no <c>Unmatched</c> outcome (FR-009). A blank script returns null.
 /// </summary>
+/// <remarks>
+/// A completion here carries one outcome, so a selection of several names or an explicitly empty one
+/// (<c>complete(result, [])</c>) faults with <see cref="SelectionUnsupportedCode"/> on this host; the default runtime
+/// runs both.
+/// </remarks>
 public sealed class RunJavaScript : Activity<RunJavaScriptResult>
 {
-    public const string UnmatchedOutcome = "Unmatched";
+    /// <summary>The fault of a selection this host cannot route: several names, or an explicitly empty selection.</summary>
+    public const string SelectionUnsupportedCode = "javascript.outcomes.unsupported";
+
+    /// <summary>The fault of an invalid selection (spec 1208 FR-007a, FR-007b, FR-016), as on the default runtime.</summary>
+    public const string InvalidSelectionCode = "VF-ACT-006";
 
     /// <summary>The program: a string; null or blank returns null.</summary>
     [Input] public JsonNode? Script { get; set; }
@@ -125,29 +135,44 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
             return Fault("javascript.script.invalid", "RunJavaScript's script must be a string.");
         if (PossibleOutcomes is not (null or JsonArray) || PossibleOutcomes is JsonArray names && names.Any(n => Name(n) is null))
             return Fault("javascript.outcomes.invalid", "RunJavaScript's possible outcomes must be a list of strings or numbers.");
-        JsonNode? value = null;
+        var evaluation = new NativeScriptResult(null);
         if (!string.IsNullOrWhiteSpace(script))
         {
             // As on the old core, the arguments matter only to a program that runs.
             if (Arguments is not (null or JsonObject))
                 return Fault("javascript.arguments.invalid", "RunJavaScript's arguments must be an object.");
             if (context.Scripts is not { } scripts) return Fault("javascript.unavailable", "The host composes no script engine for RunJavaScript.");
-            try { value = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.UndefinedAsNull, context.CancellationToken); }
+            try { evaluation = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.UndefinedAsNull, context.CancellationToken); }
             // A cancelled turn is abandoned, whatever an engine throws for it (an engine's own cancellation need not be an OperationCanceledException).
             catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
+            catch (NativeScriptCompletionException invalid) { return Fault(invalid.Code, invalid.Message); }
             catch (Exception error)
             {
                 var message = error.GetType().Name + ": " + error.Message;
                 return Fault("javascript.failed", message[..Math.Min(message.Length, 2048)]);
             }
         }
-        var result = new RunJavaScriptResult(value);
-        if (PossibleOutcomes is not JsonArray { Count: > 0 } outcomes) return Complete(result);
-        var selected = Name(value);
-        return Complete(result, selected is not null && outcomes.Any(o => Name(o) == selected) ? selected : UnmatchedOutcome);
+        var result = new RunJavaScriptResult(evaluation.Value);
+        switch (evaluation.Selection)
+        {
+            case NativeScriptSelection.Unspecified:
+                return Complete(result);
+            case NativeScriptSelection.Named when evaluation.Outcomes.Count == 1:
+                var selected = evaluation.Outcomes[0];
+                // The node's outcome set is Done plus its possible outcomes (spec 1208 FR-012); a name outside it faults (FR-016).
+                if (selected == "Done" || PossibleOutcomes is JsonArray declared && declared.Any(o => Name(o) == selected))
+                    return Complete(result, selected);
+                return Fault(InvalidSelectionCode, $"The script selected outcome '{selected}', which is not Done or one of this node's possible outcomes.");
+            case NativeScriptSelection.Named:
+                return Fault(SelectionUnsupportedCode,
+                    $"The script selected {evaluation.Outcomes.Count} outcomes ({string.Join(", ", evaluation.Outcomes)}); this host routes one outcome per completion. Select one outcome.");
+            default:
+                return Fault(SelectionUnsupportedCode,
+                    "The script returned an explicitly empty selection (complete(result, [])); this host routes one outcome per completion. Select one outcome, or return the result to complete with Done.");
+        }
     }
 
-    // Only a string or a number names an outcome; a number by its JSON text, as the old core reads it.
+    // A possible outcome is named by a string, or by a number's JSON text, as the old core reads it.
     private static string? Name(JsonNode? node) => node is JsonValue v
         ? v.GetValueKind() switch
         {

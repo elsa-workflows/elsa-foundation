@@ -197,4 +197,24 @@ public sealed class ScriptVariableReadAnalyzerTests
         Assert.Equal(literal is null ? [] : [literal], analysis.LiteralNames);
         Assert.Equal(computed, analysis.HasComputedRead);
     }
+
+    [Theory]
+    [InlineData("return variables.order;", true)]
+    [InlineData("return variables[args.key];", true)]
+    [InlineData("return getVariable(args.key);", true)]
+    [InlineData("setVariable('order', 1);", true)]
+    [InlineData("const roots = [variables]; return roots;", true)]
+    [InlineData("return globalThis.variables;", true)]
+    [InlineData("return this['getVariable'];", true)]
+    [InlineData("const variables = 1; return variables;", true)]
+    [InlineData("let sum = 0; for (let i = 0; i < args.items.length; i++) sum += args.items[i]; return sum;", false)]
+    [InlineData("return args.map[args.key];", false)]
+    [InlineData("return this;", false)]
+    [InlineData("return eval('1');", false)]
+    [InlineData("return { variables: 1 }.variables;", false)]
+    public void A_script_names_a_variable_root_only_where_it_says_one(string source, bool names)
+    {
+        // #5888: the computed flags also cover opaque reaches that name no root; this flag does not.
+        Assert.Equal(names, _javaScript.Analyze(source, scriptBody: true)!.NamesVariableRoot);
+    }
 }

@@ -308,17 +308,45 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
 }
 
 /// <summary>
-/// The host's script engine for <see cref="RunJavaScript"/>: it runs a program that sees only its frozen <c>args</c> and
-/// returns the program's value as JSON. The host bounds its time, statements and recursion, as the old core's evaluator
-/// does, and it reads no workflow state, so a run inside the turn is safe to repeat. While the token is cancelled, any
-/// exception it throws abandons the turn (an engine's own cancellation exception included); otherwise an exception
-/// faults the activity. A number in the value keeps its JSON text, which names an outcome. With
-/// <c>undefinedAsNull</c>, the workflow's policy (<see cref="Workflow.UndefinedAsNull"/>), an <c>undefined</c> member of
-/// the value is null; without it the member is dropped.
+/// The host's script engine for <see cref="RunJavaScript"/>: it runs a program that sees its arguments as <c>args</c>, a
+/// writable local copy (spec 1228), and returns the program's result and its outcome selection on separate channels
+/// (spec 1208 FR-007): only a returned <c>complete(result, outcomes)</c> selects, and any other returned value is the
+/// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does, and it reads no
+/// workflow state, so a run inside the turn is safe to repeat. While the token is cancelled, any exception it throws
+/// abandons the turn (an engine's own cancellation exception included). An invalid completion value throws
+/// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity. With <c>undefinedAsNull</c>,
+/// the workflow's policy (<see cref="Workflow.UndefinedAsNull"/>), an <c>undefined</c> member of the result is null;
+/// without it the member is dropped.
 /// </summary>
 public interface INativeScripts
 {
-    ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken);
+    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken);
+}
+
+/// <summary>How a script selected its outcomes (spec 1208 FR-001, FR-007).</summary>
+public enum NativeScriptSelection
+{
+    /// <summary>The script returned ordinary data, or <c>complete(result)</c> without outcomes: <c>Done</c>.</summary>
+    Unspecified,
+
+    /// <summary>The script returned <c>complete(result, names)</c> with one or more names.</summary>
+    Named,
+
+    /// <summary>The script returned <c>complete(result, [])</c>: no outgoing path.</summary>
+    Empty,
+}
+
+/// <summary>A script's result and its outcome selection; <see cref="Outcomes"/> is empty unless the selection is named.</summary>
+public sealed record NativeScriptResult(JsonNode? Value, NativeScriptSelection Selection = NativeScriptSelection.Unspecified, IReadOnlyList<string>? Outcomes = null)
+{
+    /// <summary>The selected names, distinct and in the order selected.</summary>
+    public IReadOnlyList<string> Outcomes { get; init; } = Outcomes ?? [];
+}
+
+/// <summary>A script returned an invalid completion value (spec 1208 FR-007a, FR-007b); the activity faults with <see cref="Code"/>.</summary>
+public sealed class NativeScriptCompletionException(string code, string message) : InvalidOperationException(message)
+{
+    public string Code { get; } = code;
 }
 
 /// <summary>
