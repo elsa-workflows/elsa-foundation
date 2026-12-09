@@ -33,6 +33,7 @@ CAPTURES = {
     'executable activity bindings fit the inspector': ['reference', 'executable-activity-empty', 'executable-activity-inputs', 'executable-activity-expanded', 'executable-activity-identity'],
     'native child and compensation history navigation': ['reference', 'child-dispatch', 'child-journal', 'child-consumed-bookmark', 'child-settlement', 'child-cause', 'compensation-confirmed', 'compensation-recovery', 'compensation-journal'],
     'durable timer history and bookmark resumption': ['reference', 'timer-waiting-journal', 'timer-active-bookmark', 'timer-dispatched', 'timer-cause', 'timer-consumed-bookmark'],
+    'cancel waiting runs from the run header and the Runs list': ['reference', 'run-cancel-header-menu', 'run-cancel-confirmation', 'run-cancelled', 'run-cancel-row-menu', 'runs-cancelled-filter'],
     'native BPMN workflow blocks preserve reviewed XML bindings': ['reference'] + [f'workflow-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
     'native BPMN reusable blocks preserve reviewed XML bindings': ['reference'] + [f'activity-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
     'native BPMN workflow blocks retain authoring boundaries': ['reference'] + [f'workflow-bpmn-{state}' for state in ('inspector-toolbar', 'empty-preview', 'empty-nested', 'empty-reloaded', 'empty-ungrouped', 'refused', 'captured-input', 'readonly')],
@@ -172,6 +173,7 @@ def configure_activity_data(backend_shells, studio_shells, composition, journeys
 ADDITIONAL_ARTIFACTS = {
     'native child and compensation history navigation': {'native-history-owners-oracle.json'},
     'durable timer history and bookmark resumption': {'timer-history-oracle.json'},
+    'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
     'recorded activity playback transport': {'playback-transport-oracle.json'},
     'recorded activity playback ordinal seeking': {'playback-seeking-oracle.json'},
     'recorded activity playback live bounds and waits': {'playback-live-oracle.json'},

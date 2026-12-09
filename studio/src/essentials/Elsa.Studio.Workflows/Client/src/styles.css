@@ -1062,6 +1062,7 @@
 
 .wf-run-deletion-feedback p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .wf-run-deletion-feedback[role="alert"] {
