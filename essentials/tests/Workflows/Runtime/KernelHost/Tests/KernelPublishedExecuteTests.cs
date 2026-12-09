@@ -969,7 +969,8 @@ public sealed partial class KernelPublishedExecuteTests
                 terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "stale selection")));
                 await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.ChangedDetail, requests: 3);
 
-                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "target")));
+                // The foundation refuses a request it cannot hold a reply for, before admitting it: a definite refusal.
+                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "operator reply capacity")));
                 await ExpectAsync(HttpStatusCode.Conflict, "could not be cancelled yet", requests: 1);
 
                 // The 5 s budget runs on the real clock. Like the rest of the Cancel verification, it runs only in the standard rows.
