@@ -463,8 +463,36 @@ internal sealed class MigrationComposition : IAsyncDisposable
         services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
     }
 
+    /// <summary>How long one shell gets to stop what it runs before the host is disposed anyway.</summary>
+    private static readonly TimeSpan ShellStopBudget = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Stops what the run's shells run. A shell stops its work when it is drained (the kernel runtime through its
+    /// terminator), not when the host is disposed: the tool never starts the host, so nothing stops it either. A run
+    /// that only disposed the host left the kernel runtime running, with its database file in the run folder open.
+    /// </summary>
+    private static async Task StopShellsAsync(IHost host)
+    {
+        try
+        {
+            if (host.Services.GetService<IShellRegistry>() is not { } registry)
+                return;
+            foreach (var shell in registry.GetActiveShells().ToArray())
+            {
+                var drain = await registry.DrainAsync(shell).WaitAsync(ShellStopBudget);
+                await drain.WaitAsync().WaitAsync(ShellStopBudget);
+            }
+        }
+        catch (Exception)
+        {
+            // Best effort, as the disposal below: the run's outcome is already decided.
+        }
+    }
+
     private static async Task DisposeAsync(IHost? host, SqliteConnection? keepAlive, string runFolder)
     {
+        if (host is not null)
+            await StopShellsAsync(host);
         try
         {
             if (host is IAsyncDisposable asyncHost)
