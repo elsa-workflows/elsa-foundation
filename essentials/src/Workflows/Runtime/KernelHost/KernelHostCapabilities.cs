@@ -38,6 +38,9 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// </summary>
     internal InstalledActivities? HostedActivities { get; init; }
 
+    /// <summary>The portable languages installed in this shell. Null permits reconstructing material without admission.</summary>
+    internal IReadOnlySet<string>? ExpressionLanguages { get; init; }
+
     /// <summary>
     /// Whether a Run JavaScript script reads or writes workflow variables. A Native script runs with no variable session, so
     /// one that does is refused (#5888); null where the shell composes no script analyzer, or where mapping only

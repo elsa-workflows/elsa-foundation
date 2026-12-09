@@ -215,14 +215,14 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   only `currentIndex` under a ForEach that hides its index is refused there.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings
   are evaluated synchronously inside a turn. The Workbench adapter calls the default shell's
-  `IPortableExpressionEvaluator`, which applies the purity rules of the binding-pure profile and normalizes the result
-  by its type. That evaluator and its handlers are scoped services of the shell, so the adapter opens a scope of the
-  shell's service provider once per turn that evaluates an expression, and evaluates every expression of that turn in
-  it. It faults when an evaluation does not complete synchronously.
-  - JavaScript runs on the portable Jint evaluator, which completes synchronously, refuses any other profile, and
-    strips the clock, randomness and I/O.
-  - Liquid renders through the registered handler, which completes synchronously with the built-in filters and fixes
-    the clock and time zone.
+  `IPortableExpressionEvaluator` under `binding-readonly-v1`. The available languages come from the shell's
+  `IPortableExpressionHandler` registrations. The adapter opens one service scope per turn that evaluates an
+  expression. An evaluation that does not complete synchronously faults the run.
+- **Reusable activity bindings ([#6710](https://github.com/elsa-workflows/elsa-foundation/issues/6710)).** Defaults and
+  output mappings use the same host expression binding. A default reads earlier resolved inputs when its member is
+  omitted. An output reads the reusable activity's own inputs and variables when it completes. Admission names the
+  member if the shell has no registered handler for its language. Evaluation checks the JSON result against that
+  member's declared type.
 - **Undefined results (spec 1232).** The mapped workflow carries the executable's `UndefinedAsNull` policy. The model
   passes it with each host expression and each RunJavaScript program, and the host sets it on the evaluation request.
   Without the policy an undefined JavaScript binding result fails with `VF-UNDEF-001` and an undefined member of a

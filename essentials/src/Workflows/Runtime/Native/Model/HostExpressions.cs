@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Kernel.Native;
@@ -13,6 +14,8 @@ public sealed record HostExpression(string Language, string Text, string? Result
 
     /// <summary>The binding's <see cref="HostExpressionBinding.VariableReads"/>: what the expression may read by a computed name, or null.</summary>
     public IReadOnlyList<HostVariableRead>? VariableReads { get; init; }
+    public JsonElement? BoundaryResultType { get; init; }
+    public bool DefaultOnNull { get; init; }
 }
 
 /// <summary>
@@ -41,6 +44,8 @@ public sealed class NativeExpressionException(string message, Exception? inner =
 {
     public string? Input { get; init; }
     public NativeExpressionException For(string input) => new(Message, InnerException) { Input = input };
+    internal string MemberKind { get; init; } = "input";
+    internal NativeExpressionException ForBoundaryMember(string kind, string name) => new(Message, InnerException) { Input = name, MemberKind = kind };
 }
 
 /// <summary>
@@ -64,7 +69,13 @@ internal sealed partial class Burst
         try
         {
             _expressions ??= host.Open(cancellationToken);
-            var expression = new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options) { UndefinedAsNull = _wf.UndefinedAsNull, VariableReads = binding.VariableReads };
+            var expression = new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options)
+            {
+                UndefinedAsNull = _wf.UndefinedAsNull,
+                VariableReads = binding.VariableReads,
+                BoundaryResultType = binding.BoundaryResultType,
+                DefaultOnNull = binding.DefaultOnNull,
+            };
             return _expressions.Evaluate(expression, parameters, variables);
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -91,7 +102,7 @@ internal sealed partial class Burst
     }
 
     private static ActivityFault ExpressionFault(Frame frame, NativeExpressionException failed) =>
-        new("expression.failed", failed.Input is { } input ? $"Node '{frame.Node}', input '{input}': {failed.Message}" : $"Node '{frame.Node}': {failed.Message}");
+        new("expression.failed", failed.Input is { } input ? $"Node '{frame.Node}', {failed.MemberKind} '{input}': {failed.Message}" : $"Node '{frame.Node}': {failed.Message}");
 
     /// <summary>The variables visible to a frame, by name, innermost first: what a host expression reads as <c>variables</c>.</summary>
     internal VisibleValues VisibleVariables(Frame? frame) => new([.. VisibleSources(frame)]);

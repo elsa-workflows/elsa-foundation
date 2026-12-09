@@ -208,6 +208,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     UserTaskWaits = storage.TakesUserTaskWaits,
                     Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions)),
                     HostedActivities = sp.GetRequiredService<InstalledActivities>(),
+                    ExpressionLanguages = PortableNativeExpressions.Languages(sp),
                     ScriptUsesVariables = ScriptVariableUse(sp)
                 },
                 publicationScope: persistenceScope)

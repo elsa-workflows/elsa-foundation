@@ -173,7 +173,8 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
         {
             // A bound input is supplied, also when it evaluates to null, as the old core tells a supplied null from absence.
             if (context.Node.Inputs.TryGetValue(input.Name, out var binding)) inputs[input.Name] = context.Evaluate(binding);
-            else if (input.Default is { } fallback) inputs[input.Name] = context.EvaluateOver(fallback, inputs);     // sees the inputs given so far, nothing outside
+            else if (input.Default is { } fallback)
+                inputs[input.Name] = ReadBoundaryMember("input default", input.Name, () => context.EvaluateOver(fallback, inputs));
             else if (input.Required)
             {
                 context.Fault(new ActivityFault(InputRequiredFaultCode, $"Required input '{input.Name}' of GraphActivity '{context.Node.Id}' has no value."));
@@ -249,7 +250,8 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
             // An output is its mapping read in the boundary's scope, or what a Set Output in the body assigned it.
             foreach (var output in graph.Outputs)
             {
-                if (output.Value is { } mapping) outputs[output.Name] = context.EvaluateInScope(mapping, state.Scope, closed: true);
+                if (output.Value is { } mapping)
+                    outputs[output.Name] = ReadBoundaryMember("output", output.Name, () => context.EvaluateInScope(mapping, state.Scope, closed: true));
                 else if (state.Assigned?.TryGetValue(output.Name, out var assigned) == true) outputs[output.Name] = assigned?.DeepClone();
                 else if (output.Required)
                 {
@@ -259,6 +261,12 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
             }
         }
         context.Complete(outcomes, outputs);
+    }
+
+    private static JsonNode? ReadBoundaryMember(string kind, string name, Func<JsonNode?> evaluate)
+    {
+        try { return evaluate(); }
+        catch (NativeExpressionException failed) { throw failed.ForBoundaryMember(kind, name); }
     }
 
     /// <summary>The definition's own rules, checked when it is registered.</summary>

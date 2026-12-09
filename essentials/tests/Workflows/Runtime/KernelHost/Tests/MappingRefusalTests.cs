@@ -154,8 +154,10 @@ public sealed class MappingRefusalTests
     }
 
     [Fact]
-    public void An_expression_language_other_than_javascript_or_liquid_is_refused() =>
-        AssertBinding(Refused(Reading(Expression("text", "CSharp", "1", "String"))), "reader", "text");
+    public void An_expression_language_without_an_installed_handler_is_refused() =>
+        AssertBinding(Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(Reading(Expression("text", "CSharp", "1", "String"))),
+                KernelHostCapabilities.All with { ExpressionLanguages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) })), "reader", "text");
 
     [Fact]
     public void An_input_the_kernel_does_not_model_is_refused_unless_native_behaves_as_it_says()
