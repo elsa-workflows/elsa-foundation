@@ -132,9 +132,22 @@ public static class NativeExecutableMapper
             [typeof(Native.For)] = [Native.For.IndexVariable],
         };
 
-        // Names a workflow variable cannot have on this host: the run's input, the workflow's outputs (Set Output), and the
-        // loops' iteration variables, which a loop body's scope would shadow.
+        // Names Native uses itself: the run's input, the workflow's outputs (Set Output), and the loops' iteration
+        // variables, which a loop body's scope declares.
         private static readonly string[] ReservedNames = [InputVariable, OutputVariable, "currentItem", "currentIndex", Native.For.IndexVariable];
+
+        // What a workflow variable of such a name is kept under (#6797).
+        private const string OwnNamePrefix = "@";
+
+        /// <summary>
+        /// The Native name of a workflow variable. Native reads a variable by its name, innermost scope first, and keeps
+        /// the run's input, the workflow's outputs and its loops' iteration values under names of its own. A workflow
+        /// variable an author gave one of those names is kept under that name with a prefix, so each read, Set, capture
+        /// and script read reaches the variable publication bound it to, by key and declaring scope. A name that starts
+        /// with the prefix gets it too, so no two variables ever share a Native name.
+        /// </summary>
+        private static string NativeName(string name) =>
+            ReservedNames.Contains(name, StringComparer.Ordinal) || name.StartsWith(OwnNamePrefix, StringComparison.Ordinal) ? OwnNamePrefix + name : name;
 
         private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);
 
@@ -157,13 +170,11 @@ public static class NativeExecutableMapper
             var variables = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
             foreach (var declaration in executable.WorkflowVariables)
             {
-                if (ReservedNames.Contains(declaration.Name, StringComparer.Ordinal))
-                    throw NativeMappingRefusedException.Binding(root, declaration.Name,
-                        $"On this host '{declaration.Name}' is a name the workflow's input, outputs or loops use. Rename the variable.");
-                if (!variables.TryAdd(declaration.Name, null))
+                var name = NativeName(declaration.Name);
+                if (!variables.TryAdd(name, null))
                     throw NativeMappingRefusedException.Binding(root, declaration.Name, $"Two workflow variables are named '{declaration.Name}', and this host names variables. Rename one of them.");
                 if (declaration.InitialBinding is not { } initial) continue;
-                variables[declaration.Name] = MapBinding(initial, root, declaration.Name, Scope.Workflow) switch
+                variables[name] = MapBinding(initial, root, declaration.Name, Scope.Workflow) switch
                 {
                     null => null,
                     Native.LiteralBinding literal => literal.Value,
@@ -740,7 +751,7 @@ public static class NativeExecutableMapper
                     variable = graphVariable;
                 else if (capture.ValueId.StartsWith(WorkflowVariableValueIdPrefix, StringComparison.Ordinal) && scope.Graph is null &&
                          executable.WorkflowVariables.Any(declaration => declaration.Name == capture.ValueId[WorkflowVariableValueIdPrefix.Length..]))
-                    variable = capture.ValueId[WorkflowVariableValueIdPrefix.Length..];
+                    variable = NativeName(capture.ValueId[WorkflowVariableValueIdPrefix.Length..]);
                 else
                 {
                     var target = capture.ValueId.StartsWith(GraphVariableValueIdPrefix, StringComparison.Ordinal) ? capture.ValueId[GraphVariableValueIdPrefix.Length..]
@@ -915,7 +926,7 @@ public static class NativeExecutableMapper
             else if (declaration.Policy.Lifecycle == DurableValueLifecycle.None)
                 refusal = $"Variable '{declaration.Name}' is transient, which this host does not keep. Make the variable persistent.";
             else
-                return declaration.Name;
+                return NativeName(declaration.Name);
             return null;
         }
 
@@ -971,8 +982,9 @@ public static class NativeExecutableMapper
             if (scope.Graph is { } graph)
                 foreach (var name in graph.Variables.Values.Order(StringComparer.Ordinal)) Visible(name, name, null);
             else
+                // A workflow variable never shares a Native name with a loop's index (NativeName), so none is hidden.
                 foreach (var (key, declaration) in _variables.OrderBy(variable => variable.Value.Name, StringComparer.Ordinal))
-                    Visible(declaration.Name, ResolveVariable(key, WorkflowScopeId, scope, out var refusal), refusal);
+                    Add(declaration.Name, ResolveVariable(key, WorkflowScopeId, scope, out var refusal), refusal);
             return reads;
         }
 

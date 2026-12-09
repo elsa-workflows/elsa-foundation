@@ -160,6 +160,13 @@ is refused as unknown.
 mapper maps keys to names through the declarations. Workflow variables, with their initial bindings, become the
 workflow's variables. Container-scoped variables are refused until the mapper slice settles their Native form.
 
+Native keeps the run's input under `input`, the workflow's outputs under `output`, and a loop's iteration values
+under `currentItem`, `currentIndex` and `index`. A workflow variable may have any of these names (#6797): the mapper
+keeps it under the name with an `@` in front (`@index`), and a name that starts with `@` gets one more, so no two
+variables share a Native name. Every bound read, Set, capture and script read of the variable maps to that name, by
+the key and declaring scope publication bound, so a read of the loop's `index` and a read of the workflow's variable
+`index` inside the same For each reach their own. A capture fault names the variable as it is kept.
+
 **Inputs** become Native bindings:
 
 | Compiled source | Native binding |
@@ -249,7 +256,8 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   - An expression without the marker gets no lookup, so it cannot read a variable it does not name.
 - **A body's variable named as a loop's own.** A bound read or a Set of a reusable activity's body variable named
   `currentItem` or `currentIndex` inside a ForEach in that body, or `index` inside a For, is refused: Native resolves
-  a name innermost first and would use the loop's value. A workflow variable cannot have these names at all. Under a
+  a name innermost first and would use the loop's value. A workflow variable of such a name is kept apart (see
+  "Variables"), so it is never refused for its name. Under a
   marker without candidates the loop's own is listed and the body's is not, which is how publication resolves the name;
   only `currentIndex` under a ForEach that hides its index is refused there.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings

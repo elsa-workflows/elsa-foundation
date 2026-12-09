@@ -247,18 +247,13 @@ public sealed class MappingRefusalTests
         Assert.NotNull(NativeExecutableMapper.Map(executable, capabilities.Published));
     }
 
-    [Theory]
-    [InlineData("input")]
-    [InlineData("output")]
-    [InlineData("currentItem")]
-    [InlineData("currentIndex")]
-    [InlineData("index")]
-    public void A_workflow_variable_with_a_name_this_host_uses_is_refused(string name)
+    [Fact]
+    public void Two_workflow_variables_of_one_name_are_refused()
     {
-        var refused = Refused(Sequence("root", WriteLine("w", Literal("text", "hi"))), Variable("v-1", name));
+        var refused = Refused(Sequence("root", WriteLine("w", Literal("text", "hi"))), Variable("v-1", "index"), Variable("v-2", "index"));
 
-        AssertBinding(refused, "root", name);
-        Assert.EndsWith("Rename the variable.", refused.Message, StringComparison.Ordinal);
+        AssertBinding(refused, "root", "index");
+        Assert.Contains("Two workflow variables are named 'index', and this host names variables. Rename one of them.", refused.Message, StringComparison.Ordinal);
     }
 
     [Theory]
