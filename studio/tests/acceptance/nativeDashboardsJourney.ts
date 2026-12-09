@@ -545,7 +545,8 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await expect(reader.locator(".named-result")).toHaveCount(0); await expect(reader.locator(".named-query-controls")).toHaveCount(0);
       await capture(reader, info, "question-access-lost");
       await reader.goto(`/dashboards/${dashboardId}`);
-      await expect(reader.getByText("This question is unavailable under your current access. Its reference is preserved during layout saves.", { exact: true })).toHaveCount(4);
+      // The view says the question is unavailable; the layout-save note belongs to the dashboard editor.
+      await expect(reader.getByText("This question is unavailable under your current access.", { exact: true })).toHaveCount(4);
       await expect(reader.locator(".named-result")).toHaveCount(0); await capture(reader, info, "dashboard-unavailable-tiles");
       // A dashboard reference added after the question editor opened must still earn confirmation.
       await page.goto(`/questions/${copied.id}`);
