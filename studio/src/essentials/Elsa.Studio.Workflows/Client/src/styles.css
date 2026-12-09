@@ -1062,6 +1062,7 @@
 
 .wf-run-deletion-feedback p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .wf-run-deletion-feedback[role="alert"] {
@@ -3532,6 +3533,8 @@
 }
 
 .wf-properties-table th {
+  /* Contain the visually hidden "Actions" label, so the scrolling view clips it instead of the page scrolling sideways. */
+  position: relative;
   text-align: left;
   color: var(--wf-muted-text);
   font-size: var(--studio-label-size);

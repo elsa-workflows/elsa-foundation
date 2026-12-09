@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { runStatus } from "./runStatus";
 import type { QuestionDefinition, QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
-import { attachDashboardJson, canonicalDashboardDefinition, dashboardBackend, observeNativeWeaverBoundary, registerDashboardCleanup, seedDashboardRuns, tag, type Capture, type Resource } from "./dashboardJourneySupport";
+import { attachDashboardJson, canonicalDashboardDefinition, dashboardBackend, observeNativeWeaverBoundary, registerDashboardCleanup, openQuerySection, previewQuestion, questionBuild, seedDashboardRuns, tag, type Capture, type Resource } from "./dashboardJourneySupport";
 
 /** Derive period membership from the independent runtime inspection API, never Dashboard results. */
 export async function dashboardComparisonJourney(page: Page, info: TestInfo, capture: Capture) {
@@ -47,7 +48,7 @@ export async function dashboardComparisonJourney(page: Page, info: TestInfo, cap
     const current = [];
     for (let index = 0; index < 4; index++) {
       const run = await backend.api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${seeded.published.artifactId}/execute`, "POST", { sourceReferenceId: seeded.published.sourceReferenceId });
-      await expect.poll(async () => (await backend.api<{ instance: { status: string } }>(`/runtime/workflows/instances/${run.workflowExecutionId}`)).instance.status).toBe("Completed");
+      await expect.poll(() => runStatus(path => backend.response(path), run.workflowExecutionId)).toBe("Completed");
       current.push(await read(run.workflowExecutionId));
     }
     const split = Math.min(...current.map(item => Date.parse(item.startedAt)));
@@ -71,10 +72,12 @@ export async function dashboardComparisonJourney(page: Page, info: TestInfo, cap
     await page.getByRole("group", { name: "Group by", exact: true }).getByLabel("Workflow definition", { exact: true }).check();
     await page.getByRole("combobox", { name: "Metric 1", exact: true }).selectOption("workflow.started-count");
     await page.getByLabel("Result name", { exact: true }).fill("total");
+    await openQuerySection(page, "query.filters");
     const source = page.getByRole("group", { name: "Source filters", exact: true });
     await source.getByRole("button", { name: "Add condition", exact: true }).click();
     await source.getByRole("combobox", { name: "Field", exact: true }).selectOption("definitionId");
     await source.getByLabel("Comparison value", { exact: true }).fill(seeded.definitionId);
+    await openQuerySection(page, "query.time");
     await page.getByRole("combobox", { name: "Time field", exact: true }).selectOption("startedAt");
     await page.getByRole("combobox", { name: "Time range", exact: true }).selectOption("absolute");
     await page.getByLabel("Start time (UTC, inclusive)", { exact: true }).fill(periods.from);
@@ -83,13 +86,14 @@ export async function dashboardComparisonJourney(page: Page, info: TestInfo, cap
     await page.getByRole("combobox", { name: "Compare with", exact: true }).selectOption("absolute");
     await page.getByLabel("Baseline from", { exact: true }).fill(periods.baselineFrom);
     await page.getByLabel("Baseline to", { exact: true }).fill(periods.baselineTo);
+    await openQuerySection(page, "query.having");
     const having = page.getByRole("group", { name: "Result conditions", exact: true });
     await having.getByRole("button", { name: "Add condition", exact: true }).click();
     await having.getByRole("combobox", { name: "Result metric", exact: true }).selectOption("delta.total");
     await having.getByLabel("Comparison value", { exact: true }).fill(String(delta));
     const preview = async () => {
       const pending = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/dashboard-queries/preview"));
-      await page.getByRole("button", { name: "Preview question", exact: true }).click();
+      await previewQuestion(page);
       const response = await pending; expect(response.ok()).toBe(true);
       const result = await response.json() as QueryResult;
       expect(result.outcome).toBe("succeeded"); expect(result.coverage?.status).toBe("unknown");
@@ -98,6 +102,7 @@ export async function dashboardComparisonJourney(page: Page, info: TestInfo, cap
     const excluded = await preview(); expect(excluded.result.rows).toEqual([]);
     await capture(page, info, "comparison-excluded");
     await captureTarget("comparison-excluded-empty", page.getByRole("status").filter({ hasText: "No authorized records matched this question" }));
+    await questionBuild(page);
     await having.getByLabel("Comparison value", { exact: true }).fill("0");
     const included = await preview();
     const check = (result: QueryResult) => {
@@ -112,9 +117,10 @@ export async function dashboardComparisonJourney(page: Page, info: TestInfo, cap
     const savedResponse = await saving; expect(savedResponse.ok()).toBe(true); saved = await savedResponse.json() as Resource;
     expect(canonicalDashboardDefinition(saved.definition)).toEqual(canonicalDashboardDefinition(included.definition));
     await page.reload();
+    await openQuerySection(page, "query.time");
     await expect(page.getByRole("combobox", { name: "Compare with", exact: true })).toHaveValue("absolute");
     const refresh = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith(`/questions/${saved!.id}/execute`));
-    await page.getByRole("button", { name: "Refresh results", exact: true }).click();
+    await previewQuestion(page);
     const refreshed = await refresh; expect(refreshed.ok()).toBe(true); check(await refreshed.json() as QueryResult);
     await capture(page, info, "comparison-saved-reopened");
     await captureValues("comparison-reopened");

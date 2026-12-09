@@ -72,7 +72,7 @@ internal sealed class ImageBuilderProfile(string directory, string contentRoot)
             using var archive = new ZipArchive(stream);
             foreach (var asset in archive.Entries)
             {
-                // Lean Essentials' Elsa assemblies target .NET 10. The CLR scanner consumes a flat folder.
+                // Core's Elsa assemblies target .NET 10. The CLR scanner consumes a flat folder.
                 if (!asset.FullName.Equals($"lib/net10.0/{asset.Name}", StringComparison.OrdinalIgnoreCase) ||
                     !asset.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                     continue;

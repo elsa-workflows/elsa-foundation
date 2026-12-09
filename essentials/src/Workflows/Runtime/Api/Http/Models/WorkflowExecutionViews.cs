@@ -14,6 +14,10 @@ public sealed record WorkflowInstanceListView(
     int Count,
     int TotalCount);
 
+/// <summary>
+/// One run in the Runs list or at the head of its details. <paramref name="ActivityCount"/> and <paramref name="IncidentCount"/>
+/// are null when the host does not count them for its run summaries (a kernel host), so a client never reads a missing count as 0.
+/// </summary>
 public sealed record WorkflowInstanceSummaryView(
     string WorkflowExecutionId,
     string ArtifactId,
@@ -31,8 +35,8 @@ public sealed record WorkflowInstanceSummaryView(
     string? CorrelationId,
     string? ParentWorkflowExecutionId,
     string? TenantId,
-    long ActivityCount,
-    int IncidentCount,
+    long? ActivityCount,
+    int? IncidentCount,
     string? SourceReferenceId = null,
     string? PublicationId = null,
     string? SlotId = null,
@@ -45,15 +49,15 @@ public sealed record WorkflowInstanceSummaryView(
 
     public static WorkflowInstanceSummaryView From(
         WorkflowExecutionState state,
-        long activityCount = 0,
-        int incidentCount = 0,
+        long? activityCount = null,
+        int? incidentCount = null,
         bool canInspectSensitiveValues = false) =>
         From(state, activityCount, incidentCount, canInspectSensitiveValues, incidentHealth: null);
 
     public static WorkflowInstanceSummaryView From(
         WorkflowExecutionState state,
-        long activityCount,
-        int incidentCount,
+        long? activityCount,
+        int? incidentCount,
         bool canInspectSensitiveValues,
         IncidentHealthCounts? incidentHealth) =>
         new(

@@ -5,5 +5,5 @@ namespace Elsa.Expressions.JavaScript.Core.Exceptions;
 /// deterministic binding sandbox withholds. Carries the actionable message; the original evaluator error is the inner
 /// exception.
 /// </summary>
-public sealed class JavaScriptBindingEvaluationException(string message, Exception innerException)
-    : InvalidOperationException(message, innerException);
+public sealed class JavaScriptBindingEvaluationException(string message, int? line, int? column, Exception innerException)
+    : JavaScriptEvaluationException(message, line, column, innerException);

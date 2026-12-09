@@ -2,7 +2,7 @@
 
 Studio's **Operate → User tasks** opens the authorized inbox. **Task forms** supports drafting,
 publishing and reopening immutable reusable forms. Both are included in the default
-[curated Essentials server](../docker/profiles/essentials-curated/README.md) and
+[Essentials server](../docker/profiles/essentials/README.md) and
 [Studio Essentials](../studio/docker/profiles/essentials/README.md) pair and are also available
 in the built-in Actor Workbench.
 
@@ -23,7 +23,7 @@ reassignment journey is available on the host documented in the
 
 ### Upgrading an Actor store
 
-Actor hosts use the same shipped store format on SQLite and PostgreSQL. Curated Essentials,
+Actor hosts use the same shipped store format on SQLite and PostgreSQL. Essentials,
 source Workbench and its PostgreSQL Compose shell enable `ActorUserTaskWaits`, which requires the
 durable task journal and User Tasks API. Use the same task-capable configuration for every
 owner of a task-bearing store. Owners without task support leave newer Native checkpoints

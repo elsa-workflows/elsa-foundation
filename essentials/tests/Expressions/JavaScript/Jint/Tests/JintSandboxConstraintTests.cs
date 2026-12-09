@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Elsa.Expressions.JavaScript.Core.Contracts;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 using Elsa.Expressions.JavaScript.Jint;
+using Elsa.Expressions.JavaScript.Jint.Options;
 using Jint.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -26,7 +28,8 @@ public class JintSandboxConstraintTests
         using var scope = provider.CreateScope();
         var evaluator = scope.ScriptEvaluator();
 
-        await Assert.ThrowsAsync<TimeoutException>(() => EvaluateAsync(evaluator, "while (true) { }").AsTask());
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateAsync(evaluator, "while (true) { }").AsTask());
+        Assert.IsType<TimeoutException>(exception.InnerException);
     }
 
     [Fact]
@@ -41,7 +44,8 @@ public class JintSandboxConstraintTests
         using var scope = provider.CreateScope();
         var evaluator = scope.ScriptEvaluator();
 
-        await Assert.ThrowsAsync<StatementsCountOverflowException>(() => EvaluateAsync(evaluator, "while (true) { }").AsTask());
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateAsync(evaluator, "while (true) { }").AsTask());
+        Assert.IsType<StatementsCountOverflowException>(exception.InnerException);
     }
 
     [Fact]
@@ -56,7 +60,9 @@ public class JintSandboxConstraintTests
         using var scope = provider.CreateScope();
         var evaluator = scope.ScriptEvaluator();
 
-        await Assert.ThrowsAsync<RecursionDepthOverflowException>(() => EvaluateAsync(evaluator, "function f(n) { return f(n + 1); } return f(0);").AsTask());
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() =>
+            EvaluateAsync(evaluator, "function f(n) { return f(n + 1); } return f(0);").AsTask());
+        Assert.IsType<RecursionDepthOverflowException>(exception.InnerException);
     }
 
     [Fact]
@@ -75,6 +81,31 @@ public class JintSandboxConstraintTests
         await cts.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => EvaluateAsync(evaluator, "while (true) { }", cts.Token).AsTask());
+    }
+
+    [Fact]
+    public async Task TokenCancelledWhileRunningSurfacesAsOperationCanceled()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var services = new ServiceCollection();
+        new JintFeature
+        {
+            ExecutionTimeout = null,
+            // Bounds a broken cancellation constraint by work, so the test fails instead of hanging.
+            MaxStatements = 1_000,
+            MaxRecursionDepth = null
+        }.ConfigureServices(services);
+        // Options resolve after the evaluator's entry cancellation check, so the token reaches Jint uncancelled and
+        // Jint's own cancellation is what stops the script.
+        services.Configure<FeatureOptions>(_ => cancellation.Cancel());
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            EvaluateAsync(scope.ScriptEvaluator(), "while (true) { }", cancellation.Token).AsTask());
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.IsType<ExecutionCanceledException>(exception.InnerException);
     }
 
     [Fact]

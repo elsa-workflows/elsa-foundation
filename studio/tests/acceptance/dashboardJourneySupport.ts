@@ -1,6 +1,7 @@
 import * as keyboardUi from "./dashboardKeyboard";
 import { expect, type APIRequestContext, type Page, type Request, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { runStatus } from "./runStatus";
 
 const pendingDashboardCleanup = new WeakMap<Page, () => Promise<void>>();
 
@@ -72,7 +73,7 @@ export async function seedDashboardRuns(backend: Backend, suffix: string) {
     for (let index = 0; index < 3; index++) {
       const run = await backend.api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
       ids.push(run.workflowExecutionId);
-      await expect.poll(async () => (await backend.api<{ instance: { status: string } }>(`/runtime/workflows/instances/${run.workflowExecutionId}`)).instance.status, { timeout: 30_000 }).toBe("Completed");
+      await expect.poll(() => runStatus(path => backend.response(path), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
       observedInstances.push({ workflowExecutionId: run.workflowExecutionId, status: (await backend.api<{ instance: { status: string } }>(`/runtime/workflows/instances/${run.workflowExecutionId}`)).instance.status });
     }
     return { definitionId: submitted.definition.id, executionIds: ids, observedInstances, published };
@@ -110,4 +111,63 @@ export async function signInDashboardReader(page: Page, info: TestInfo) {
   await form.getByLabel(/password/i).fill("Password123!");
   await keyboardUi.click(form.getByRole("button", { name: /sign in/i }));
   await expect(page.getByRole("heading", { name: "Questions", level: 2, exact: true })).toBeVisible({ timeout: 60_000 });
+}
+
+/** Close the Properties side panel when open: on narrow screens it covers the whole workspace. */
+async function closeQuestionProperties(page: Page) {
+  const toggle = page.getByRole("button", { name: "Properties", exact: true });
+  if (await toggle.getAttribute("aria-expanded") === "true") await toggle.click();
+}
+
+/** Select a question workspace view tab (Build or Preview) unless it is already selected. */
+export async function questionTab(page: Page, name: "Build" | "Preview") {
+  await closeQuestionProperties(page);
+  const tab = page.getByRole("tablist", { name: "Question workspace views", exact: true }).getByRole("tab", { name, exact: true });
+  if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** Show the Build view, which holds the dataset, query controls and Validate question. */
+export async function questionBuild(page: Page) { await questionTab(page, "Build"); }
+
+/** Open the Properties side panel when it is closed and return it (Name, Description, Result presentation). */
+export async function questionProperties(page: Page) {
+  const toggle = page.getByRole("button", { name: "Properties", exact: true });
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  const panel = page.getByRole("complementary", { name: "Question properties", exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** Click the header Preview button of the question workspace; it runs the question and shows the Preview view. */
+export async function previewQuestion(page: Page) {
+  await closeQuestionProperties(page);
+  await page.locator(".named-question-workspace").getByRole("button", { name: "Preview", exact: true }).click();
+}
+
+/** Open the More question actions menu and choose one of its items. */
+export async function questionAction(page: Page, name: string) {
+  await page.getByRole("button", { name: "More question actions", exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+/** Reach a query section: Properties for visualization paths, otherwise the Build view and its section navigation. */
+export async function openQuerySection(page: Page, path: string) {
+  if (path === "visualization" || path.startsWith("visualization.")) {
+    const panel = await questionProperties(page);
+    return panel.locator(`[data-query-path="${path}"]`).first();
+  }
+  await questionBuild(page);
+  const section = page.locator(`[data-query-path="${path}"]`).first();
+  const id = await section.getAttribute("id");
+  if (id) {
+    const navLink = page.locator(`.named-query-section-nav a[aria-controls="${id}"]`).first();
+    if (await navLink.count()) {
+      if (await navLink.getAttribute("aria-current") !== "page") await navLink.click();
+      return section;
+    }
+  }
+  const trigger = section.locator("button[aria-expanded]").first();
+  if (await trigger.count() && await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  return section;
 }
