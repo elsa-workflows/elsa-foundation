@@ -124,7 +124,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       if (!await weaverDisclosure.evaluate(element => (element as HTMLDetailsElement).open)) await weaverDisclosure.locator("summary").click();
       // With Weaver's provider disabled, Ask Weaver explains that ordinary editing remains and offers no question to send.
       const askWeaver = page.getByRole("region", { name: "Ask Weaver", exact: true });
-      await expect(askWeaver.getByRole("status")).toContainText("Ordinary editing remains available.");
+      await expect(askWeaver.getByRole("status")).toHaveText("Weaver's provider is unavailable. Ordinary editing, saving and refresh remain available.");
       await expect(askWeaver.getByLabel("Your question", { exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Ask Weaver", exact: true })).toHaveCount(0);
       await capture(page, info, "question-controls");
@@ -221,7 +221,8 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await questionAction(page, "History");
       const history = page.getByRole("dialog", { name: "Definition history", exact: true });
       await expect(history.getByRole("button", { name: /^Inspect revision / })).toHaveCount(2);
-      await expect(history.getByText("Current", { exact: true })).toBeVisible();
+      // The dialog opens on the current revision, so its preview shows the same chip; check the list row.
+      await expect(history.getByRole("button", { name: `Inspect revision ${updatedQuestion.revision}`, exact: true }).getByText("Current", { exact: true })).toBeVisible();
       await expect(history.getByRole("button", { name: `Restore revision ${updatedQuestion.revision}`, exact: true })).toHaveCount(0);
       await history.getByRole("button", { name: `Inspect revision ${saved.revision}`, exact: true }).click();
       await history.getByText("View technical definition", { exact: true }).click();
@@ -544,7 +545,8 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await expect(reader.locator(".named-result")).toHaveCount(0); await expect(reader.locator(".named-query-controls")).toHaveCount(0);
       await capture(reader, info, "question-access-lost");
       await reader.goto(`/dashboards/${dashboardId}`);
-      await expect(reader.getByText("This question is unavailable under your current access. Its reference is preserved during layout saves.", { exact: true })).toHaveCount(4);
+      // The view says the question is unavailable; the layout-save note belongs to the dashboard editor.
+      await expect(reader.getByText("This question is unavailable under your current access.", { exact: true })).toHaveCount(4);
       await expect(reader.locator(".named-result")).toHaveCount(0); await capture(reader, info, "dashboard-unavailable-tiles");
       // A dashboard reference added after the question editor opened must still earn confirmation.
       await page.goto(`/questions/${copied.id}`);

@@ -6,6 +6,7 @@ import { useWorkflowNativeBlockCommit } from "./useWorkflowNativeBlockCommit";
 import type { GraphAuthoringView } from "../graph-authoring/GraphAuthoringView";
 import { presentationScopeFrames } from "../graph-authoring/presentationScopeFrames";
 import { NativeBlockCommands } from "../graph-authoring/NativeBlockCommands";
+import { nativeBlockWorkflowState } from "../graph-authoring/nativeBlockEditorContext";
 import { nextNativeBlockPosition } from "../graph-authoring/nativeBlockPlacement";
 import { composeExpressionScopePreservation } from "../graph-authoring/expressionScopePreservation";
 import { composePromotionExpressionSupport } from "../graph-authoring/promotionExpressionSupport";
@@ -86,6 +87,7 @@ import { ValidationPanel, WorkflowRuntimePanel } from "./editorPanels";
 import { AttachedTestRunControls } from "./AttachedTestRunControls";
 import { useTestRunObservation } from "./useTestRunObservation";
 import { useTestRunRestoration } from "./useTestRunRestoration";
+import { useTestRunExpired } from "./useHasExpired";
 import { usePinnedEditorDocument } from "./usePinnedEditorDocument";
 import { useEditorRunCanvas } from "./useEditorRunCanvas";
 import { useAttachedExecutionSelection } from "./useAttachedExecutionSelection";
@@ -268,6 +270,7 @@ export function WorkflowEditor({
   const { draft: editableDraft, testRun, publishedArtifactId } = editableDoc.state;
   const observation = useTestRunObservation({ context, testRun, onRunViewUpdated: editableDoc.updateTestRunView });
   const restoration = useTestRunRestoration({ context, definitionId, draft: editableDraft, testRun, onRestore: editableDoc.startTestRun });
+  const testRunExpired = useTestRunExpired(testRun?.view, observation.status);
   const [error, setErrorState] = useState<WorkflowEditorError | null>(null);
   const setError = useCallback((value: WorkflowErrorInput) => setErrorState(normalizeWorkflowError(value)), []);
   const [status, setStatus] = useState("");
@@ -619,6 +622,8 @@ export function WorkflowEditor({
     });
   }, [catalogByVersion, runCanvas.nodes, scope?.slot.activities, scopeOwner]);
   const edges = runCanvas.edges;
+  // An expired Test Run cannot be read any more, so the Inspector stops offering its run data.
+  const runDataOffered = runCanvas.eligible && !testRunExpired;
   // Selecting an activity while a run is attached reveals the Inspector and keeps the activity view the
   // author chose (#4845).
   const revealEditorInspector = () => {
@@ -1369,9 +1374,9 @@ export function WorkflowEditor({
       order: 0,
       icon: <ListTree size={15} />,
       render: () => <>
-        {runCanvas.eligible ? <div className="wf-attached-inspector-views"><PanelTabList label="Activity view" activeTabId={inspectorView} onSelect={value => setInspectorView(value as "configuration" | "run-data")}
+        {runDataOffered ? <div className="wf-attached-inspector-views"><PanelTabList label="Activity view" activeTabId={inspectorView} onSelect={value => setInspectorView(value as "configuration" | "run-data")}
           tabs={[{ id: "configuration", title: "Configuration", order: 0, icon: null, render: () => null }, { id: "run-data", title: "Run data", order: 1, icon: null, render: () => null }]} /></div> : null}
-        {inspectorView === "run-data" && runCanvas.eligible ? <div className="wf-inspector-tab-panel">
+        {inspectorView === "run-data" && runDataOffered ? <div className="wf-inspector-tab-panel">
           <React.Suspense fallback={<p role="status">Loading activity inspection…</p>}>
             <AttachedRunActivityInspector observationRevision={observation.revision} backendSession={backendSession} runRelatedLinks={runRelatedLinks} context={context} canvas={runCanvas} selection={runSelection} activityId={inspectedNode?.nodeId ?? null}
               ownerId={scopeOwner?.nodeId ?? null} catalog={catalog} expressionEditors={expressionEditors} onEnter={execution => {
@@ -1452,14 +1457,16 @@ export function WorkflowEditor({
       title: "Runtime",
       order: 5,
       icon: <Play size={15} />,
-      render: () => <WorkflowRuntimePanel testRun={testRun} context={context} observation={observation} currentDraftSignature={draft ? getDraftSignature(draft) : ""} stimulusEditors={testStimulusEditors} publishedEquivalent={publishedEquivalent} onOpenRun={openWorkflowRun} activityLabels={activityLabels} onRunViewUpdated={editorDoc.updateTestRunView} onWaitDraftUpdated={editorDoc.updateTestRunWaitDraft} executionControls={renderedTestRun ? <AttachedTestRunControls canvas={{ ...runCanvas,
+      render: () => <WorkflowRuntimePanel testRun={testRun} context={context} observation={observation} currentDraftSignature={draft ? getDraftSignature(draft) : ""} stimulusEditors={testStimulusEditors} publishedEquivalent={publishedEquivalent} onOpenRun={openWorkflowRun} activityLabels={activityLabels} onRunViewUpdated={editorDoc.updateTestRunView} onWaitDraftUpdated={editorDoc.updateTestRunWaitDraft} executionControls={renderedTestRun ? <AttachedTestRunControls expired={testRunExpired} canvas={{ ...runCanvas,
           attach: () => { if (!runCanvas.stale || editorDoc.showSnapshot()) { runCanvas.attach(); setInspectorView("run-data"); } },
           detach: () => { editorDoc.returnToEditing(); runCanvas.detach(); } }} /> : restoration.receipt ? <div className="wf-attached-test-run" role="group" aria-label="Previous Test Run">
-          <span>Restore the previous Test Run after verifying the saved design and current access.</span>
-          <button type="button" disabled={restoration.pending} onClick={() => void restoration.restore()}>{restoration.pending ? "Verifying Test Run…" : "Restore Test Run"}</button>
-          {restoration.receipt.workflowExecutionId ? <button type="button" onClick={() => openWorkflowRun(restoration.receipt!.workflowExecutionId!)}>Open run</button> : null}
+          {restoration.expired ? <span role="status">The previous Test Run has expired. Start a new Test Run to test this draft.</span> : <>
+            <span>Restore the previous Test Run after verifying the saved design and current access.</span>
+            <button type="button" disabled={restoration.pending} onClick={() => void restoration.restore()}>{restoration.pending ? "Verifying Test Run…" : "Restore Test Run"}</button>
+            {restoration.receipt.workflowExecutionId ? <button type="button" onClick={() => openWorkflowRun(restoration.receipt!.workflowExecutionId!)}>Open run</button> : null}
+          </>}
           <button type="button" onClick={restoration.dismiss}>Dismiss</button>
-          {restoration.message ? <span role="status">{restoration.message}</span> : null}
+          {restoration.message && !restoration.expired ? <span role="status">{restoration.message}</span> : null}
         </div> : null} />
     },
     {
@@ -1787,7 +1794,7 @@ export function WorkflowEditor({
             bpmnImportFile={frames.length === 0 ? bpmnImportFile : null}
             onBpmnImportFileConsumed={() => setBpmnImportFile(null)}
             context={{
-              document: { rootActivity: draft.state.rootActivity, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] },
+              document: { rootActivity: draft.state.rootActivity, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [], workflowVariables: draft.state.variables ?? [] },
               catalog, scope: frames, canEdit: editorDoc.canEdit() && canAddActivitiesToCanvas && !isUnsupportedDesigner && !editorDoc.pinned,
               referenceContext: [Object.fromEntries(Object.entries(draft.state).filter(([key]) => key !== "rootActivity"))],
               sourceKey: JSON.stringify([draft, persistedDraft, selectedCanvasNodeIds, documentAdapter?.weaverResource?.revision(), descriptorStatus]),
@@ -1797,12 +1804,12 @@ export function WorkflowEditor({
             createPosition={nextNativeBlockPosition(authoringNodes, selectedNodeId)}
             validate={async document => {
               if (!editorDoc.canEdit() || editorDoc.pinned || (!documentAdapter && !persistedDraft)) return { state: "unavailable", messages: ["Candidate validation is unavailable for this resource."] };
-              const candidate = { ...draft, state: { ...draft.state, rootActivity: document.rootActivity }, layout: document.layout, activityPresentation: document.activityPresentation };
+              const candidate = { ...draft, state: nativeBlockWorkflowState(draft.state, document), layout: document.layout, activityPresentation: document.activityPresentation };
               if (documentAdapter) return documentAdapter.validateCandidate?.(context, candidate) ?? { state: "unavailable", messages: ["This resource does not provide candidate validation."] };
               return validateWorkflowCandidate(context, persistedDraft!, candidate);
             }}
             apply={async (document, selection, isCurrent) => {
-              const next = { ...draft, state: { ...draft.state, rootActivity: document.rootActivity }, layout: document.layout, activityPresentation: document.activityPresentation };
+              const next = { ...draft, state: nativeBlockWorkflowState(draft.state, document), layout: document.layout, activityPresentation: document.activityPresentation };
               if (!editorDoc.canEdit()) throw new Error("The resource is no longer editable.");
               const applied = await commitNativeBlock(draft, frames, selectedNodeId, next, selection, () => isCurrent() && editorDoc.canEdit());
               if (!applied) throw new Error("The source changed before the edit could be committed.");

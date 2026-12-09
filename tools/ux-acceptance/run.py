@@ -33,6 +33,7 @@ CAPTURES = {
     'executable activity bindings fit the inspector': ['reference', 'executable-activity-empty', 'executable-activity-inputs', 'executable-activity-expanded', 'executable-activity-identity'],
     'native child and compensation history navigation': ['reference', 'child-dispatch', 'child-journal', 'child-consumed-bookmark', 'child-settlement', 'child-cause', 'compensation-confirmed', 'compensation-recovery', 'compensation-journal'],
     'durable timer history and bookmark resumption': ['reference', 'timer-waiting-journal', 'timer-active-bookmark', 'timer-dispatched', 'timer-cause', 'timer-consumed-bookmark'],
+    'cancel waiting runs from the run header and the Runs list': ['reference', 'run-cancel-header-menu', 'run-cancel-confirmation', 'run-cancelled', 'run-cancel-row-menu', 'runs-cancelled-filter'],
     'native BPMN workflow blocks preserve reviewed XML bindings': ['reference'] + [f'workflow-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
     'native BPMN reusable blocks preserve reviewed XML bindings': ['reference'] + [f'activity-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
     'native BPMN workflow blocks retain authoring boundaries': ['reference'] + [f'workflow-bpmn-{state}' for state in ('inspector-toolbar', 'empty-preview', 'empty-nested', 'empty-reloaded', 'empty-ungrouped', 'refused', 'captured-input', 'readonly')],
@@ -66,7 +67,7 @@ CAPTURES = {
     'Object variable default starts as structured data': ['reference', 'object-default-invalid', 'object-default-json', 'object-default-reopened', 'object-input-default', 'object-default-run'],
     'choose data for activity outputs': ['reference', 'choose-data-entry', 'chooser-open', 'output-reference', 'not-selectable', 'replace-chooser', 'chooser-320', 'capability-control', 'capability-reference'],
     'choose nested activity data': ['reference', 'customer-sources', 'customer-members', 'customer-reference', 'customer-code-reopened', 'customer-flowchart', 'customer-sequence-run-list', 'customer-sequence-run', 'customer-flowchart-run-list', 'customer-flowchart-run', 'customer-held', 'customer-loading', 'customer-retry', 'customer-320'],
-    'choose declared and scoped activity data': ['reference', 'source-groups', 'variable-literal', 'variable-empty', 'variable-reference', 'variable-refused', 'outer-variable-reference', 'outer-variable-refused', 'declared-reference', 'declared-refused', 'unsupported-request', 'request-repaired', 'no-request-proposal', 'source-320'],
+    'choose declared and scoped activity data': ['reference', 'source-groups', 'variable-literal-refused', 'variable-literal', 'variable-reference', 'variable-refused', 'outer-variable-reference', 'outer-variable-refused', 'declared-reference', 'declared-refused', 'unsupported-request', 'request-repaired', 'no-request-proposal', 'source-320'],
     'repair scoped JavaScript references': ['reference', 'sum-binding-mode', 'sum-fix', 'sum-picker', 'write-line-fix', 'calculator-direct-repair', 'write-line-picker', 'write-line-result-warning', 'write-line-result-fixed', 'calculator-completed'],
     'insert JavaScript activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-run-list', 'expression-run', 'expression-320'],
     'insert Liquid activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-run-list', 'expression-run', 'expression-320'],
@@ -172,6 +173,7 @@ def configure_activity_data(backend_shells, studio_shells, composition, journeys
 ADDITIONAL_ARTIFACTS = {
     'native child and compensation history navigation': {'native-history-owners-oracle.json'},
     'durable timer history and bookmark resumption': {'timer-history-oracle.json'},
+    'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
     'recorded activity playback transport': {'playback-transport-oracle.json'},
     'recorded activity playback ordinal seeking': {'playback-seeking-oracle.json'},
     'recorded activity playback live bounds and waits': {'playback-live-oracle.json'},
@@ -617,12 +619,14 @@ def activity_data_verdict(title, attachments, composition):
                                 item['producers'][0].get('status') != 'Completed' for item in runs):
             raise ValueError('Customer committed runtime/producer evidence incomplete')
     elif title == 'choose declared and scoped activity data':
-        expected = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['a.b', '']}}
+        # #6692: the kernel host cannot name a dotted or empty member, so the journey checks that Studio refuses one while
+        # authoring and binds ordinary members instead.
+        expected = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['customer', 'id']}}
                     for key, scope in [('inner-payload', 'root'), ('outer-payload', 'workflow')]]
-        expected += [{'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['a.b', '']}}] * 2
+        expected += [{'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['customer', 'id']}}] * 2
         if [item['binding'] for item in selections] != expected:
             raise ValueError('Scoped/declared canonical binding inventory incomplete')
-        # Owner decision (#6692 comment 7528305004): the kernel host refuses these at publish until #6692 and #6684 are
+        # Owner decision (#6692 comment 7528305004, point 1): the kernel host refuses these at publish until #6684 is
         # settled, so the journey records each refusal the author reads instead of a run.
         refusals = proof.get('refusals', [])
         if runs or [item.get('label') for item in refusals] != ['inner', 'outer', 'declared'] or \

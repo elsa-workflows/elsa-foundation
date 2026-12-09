@@ -41,6 +41,13 @@ public sealed record ActivityAuthoringDescriptorView(
     /// declares none, so the node's stamped type equals <see cref="ActivityTypeKey"/>.
     /// </summary>
     public string? RuntimeActivityType { get; init; }
+
+    /// <summary>
+    /// The type of this CLR activity's whole result (<c>$result</c>), as publication pins it from the activity's single
+    /// <c>IActivityResult&lt;TResult&gt;</c> (for example <c>Object</c> for <c>Activity&lt;object?&gt;</c>). Null when the
+    /// activity declares no such result or its CLR type is unknown here.
+    /// </summary>
+    public ActivityTypeReferenceView? Result { get; init; }
 }
 
 /// <summary>

@@ -22,6 +22,7 @@ import { executionNavigationJourney } from "./executionNavigationJourney";
 import { historyOccurrenceQualificationJourney } from "./historyOccurrenceQualificationJourney";
 import { nativeHistoryOwnersJourney } from "./nativeHistoryOwnersJourney";
 import { timerHistoryJourney } from "./timerHistoryJourney";
+import { runCancellationJourney } from "./runCancellationJourney";
 import { timelineSelectionJourney } from "./timelineSelectionJourney";
 import { playbackTransportJourney, playbackSeekingJourney, playbackLiveWaitJourney, playbackCoverageJourney } from "./activityPlaybackJourney";
 import { writeFileSync } from "node:fs";
@@ -100,6 +101,7 @@ const designerDefinitions = new WeakMap<Page, string[]>();
 test("native child and compensation history navigation", async ({ page }, info) => nativeHistoryOwnersJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 
 test("durable timer history and bookmark resumption", async ({ page }, info) => timerHistoryJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
+test("cancel waiting runs from the run header and the Runs list", async ({ page }, info) => runCancellationJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 
 test("recorded activity playback transport", async ({ page }, info) => playbackTransportJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 test("recorded activity playback ordinal seeking", async ({ page }, info) => playbackSeekingJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));

@@ -28,7 +28,7 @@ namespace Elsa.Architecture.Tests;
 public sealed class StudioEssentialsDriftGuardTests
 {
     private const string ServerProject = "server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj";
-    private const string ServerProfile = "docker/profiles/essentials-curated";
+    private const string ServerProfile = "docker/profiles/essentials";
     private const string ServerShells = ServerProfile + "/shells.json";
     private const string StudioProject = "studio/src/apps/Elsa.Studio.Foundation.Host/Elsa.Studio.Foundation.Host.csproj";
     private const string StudioProfile = "studio/docker/profiles/essentials";
@@ -215,7 +215,7 @@ public sealed class StudioEssentialsDriftGuardTests
         var declaredFeatures = projects.Values.SelectMany(project => project.Features).ToHashSet(StringComparer.Ordinal);
         foreach (var (project, selectors) in ServerCapabilitySelectors)
         {
-            Assert.True(projects.TryGetValue(project, out var declared), $"{project} does not appear in the Curated server closure.");
+            Assert.True(projects.TryGetValue(project, out var declared), $"{project} does not appear in the Essentials server closure.");
             Assert.Equal(declared.Capabilities.Order(StringComparer.Ordinal), selectors.Keys.Order(StringComparer.Ordinal));
             Assert.All(selectors.Values.SelectMany(features => features), feature => Assert.Contains(feature, declaredFeatures));
         }

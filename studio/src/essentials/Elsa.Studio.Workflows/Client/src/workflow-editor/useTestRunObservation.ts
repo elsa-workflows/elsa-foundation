@@ -5,6 +5,7 @@ import type { WorkflowInstanceDetails, WorkflowTestRunView, WorkflowTestRunWait 
 import { isRejectedTestRun } from "./editorHelpers";
 import type { WorkflowTestRunState } from "./editorTypes";
 import { ExecutionObservationIdentityError, isTerminalExecution, readObservedExecution, useExecutionObservation } from "./useExecutionObservation";
+import { useHasExpired } from "./useHasExpired";
 export { isTerminalExecution } from "./useExecutionObservation";
 export type { ExecutionObservationStatus as TestRunObservationStatus } from "./useExecutionObservation";
 
@@ -85,6 +86,13 @@ export function useTestRunObservation({ context, testRun, enabled = true, onRunV
       }
     }
   });
+  // A finished run is no longer polled, so its expiry would otherwise surface only on a manual refresh. The read
+  // reports an expired Test Run without a network call, which clears the run data every consumer (canvas, panels) reads.
+  const deadlinePassed = useHasExpired(enabled ? view?.expiresAt : null);
+  const { refresh, status } = observation;
+  useEffect(() => {
+    if (deadlinePassed && status !== "expired" && status !== "loading") refresh();
+  }, [deadlinePassed, refresh, status]);
   const isCurrent = observation.isCurrent;
   const revision = observation.revision;
   const updateValue = observation.updateValue;

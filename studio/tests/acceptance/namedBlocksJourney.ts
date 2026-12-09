@@ -215,7 +215,9 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       item.blockId = blockId; item.saved = persisted;
       if (profile === "expression-results") {
         const draft = persisted as Content;
-        expect(draft.state.rootActivity.structure!.payload.variables).toHaveLength(1);
+        // The kernel maps workflow variables only, so a root block's result is declared on the workflow (#6707).
+        expect(draft.state.variables).toHaveLength(1);
+        expect(draft.state.rootActivity.structure!.payload.variables ?? []).toHaveLength(0);
         const consumer = (draft.state.rootActivity.structure!.payload.activities as Node[]).find(node => node.nodeId === "after")!;
         const expression = (consumer.inputs[0] as { value: { value: { source: string; parameters: { prior: { kind: string } } } } }).value.value;
         expect(expression.source).toBe("args.prior + 1"); expect(expression.parameters.prior.kind).toBe("Variable");
@@ -228,10 +230,13 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
       await expect(row(blockId)).toHaveCount(0);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(false);
+      // Undo takes the workflow-level result variable back with the block, and Redo restores it.
+      if (profile === "expression-results") expect(((await saved()) as Content).state.variables ?? []).toHaveLength(0);
       await expect(page.locator('.wf-sequence-step[aria-pressed="true"], .react-flow__node[aria-pressed="true"]')).toHaveCount(2);
       await page.getByRole("button", { name: host === "workflow" ? "Redo" : "Redo Activity Graph edit", exact: true }).click();
       await expect(page.locator(".wf-breadcrumb")).toContainText(name);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(true);
+      if (profile === "expression-results") expect(((await saved()) as Content).state.variables).toHaveLength(1);
       await page.reload(); await canvas();
       await expect(row(blockId)).toBeVisible();
       await capture(page, info, `${host}-${kind}-reopened`);

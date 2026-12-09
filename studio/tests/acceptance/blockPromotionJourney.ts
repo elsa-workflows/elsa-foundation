@@ -50,16 +50,22 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { inputs, sourceReferenceId: publication.sourceReferenceId });
     runIds.push(started.workflowExecutionId);
     let instance: { instance: { status: string }; incidents?: unknown[] } | undefined;
+    // The last instance the polling read, kept so a later failed read cannot drop it from the proof.
+    let seen: typeof instance;
     try {
-      await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), started.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
+      await expect.poll(() => runStatus(async path => {
+        const response = await page.request.fetch(`${backend}${path}`);
+        if (response.ok()) seen = await response.json().catch(() => seen);
+        return response;
+      }, started.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
       instance = await api<{ instance: { status: string }; incidents?: unknown[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
     } finally {
       // A run that faulted or never finished still leaves its last read, with its incidents, in the proof.
       if (!instance) {
         const last = await page.request.fetch(`${backend}/runtime/workflows/instances/${started.workflowExecutionId}`).catch(() => undefined);
-        if (last?.ok()) instance = await last.json();
+        if (last?.ok()) instance = await last.json().catch(() => undefined);
       }
-      proof[`run-${started.workflowExecutionId}`] = instance;
+      proof[`run-${started.workflowExecutionId}`] = instance ?? seen;
     }
     // A step inside a reusable activity call reports the call's template root as its authored id, and the kernel host
     // serves no layout to name it (#6704). Its parents lead to the call that ran it. The kernel host keeps no activity

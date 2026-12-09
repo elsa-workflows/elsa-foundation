@@ -40,7 +40,8 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await page.goto(route);
   await outputs.click();
   // The output's value source sits in its details, behind Show output details.
-  const details = page.getByRole("button", { name: "Show output details for Sum", exact: true });
+  // The toggle is named Show… while collapsed and Hide… while expanded; open it only when collapsed.
+  const details = page.getByRole("button", { name: /^(Show|Hide) output details for Sum$/ });
   if (await details.getAttribute("aria-expanded") !== "true") await details.click();
   await expect.poll(savedValue).toBe(legacy);
   const switchKeys = source.getByRole("button", { name: "Replace with stable-key expression", exact: true });
