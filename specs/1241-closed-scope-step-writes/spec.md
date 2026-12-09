@@ -60,9 +60,9 @@ kernel (`Kernel.Native`). What this spec defines runs there in part:
 | A C# activity writes a `VariableReference` input bound to the body's variable | Not tried on a kernel host: this amendment does not say whether it publishes or runs. |
 
 FR-003 to FR-008 describe a step's write. Of the two step writes in this table, the Run JavaScript one does not run on
-a kernel host yet and the C# one is not tried, so none of these requirements is shown there. The commit rule, lost-update mode and write history of FR-004
-to FR-007 are rules of the variable rows of the former execution core: the kernel keeps a body's variables in the
-instance's state and commits them with the turn, and has no such rows.
+a kernel host yet and the C# one is not tried, so none of these requirements is shown there. The commit rule,
+lost-update mode and write history of FR-004 to FR-007 are rules of the variable rows of the former execution core:
+the kernel keeps a body's variables in the instance's state and commits them with the turn, and has no such rows.
 
 ## User Scenarios & Testing *(mandatory)*
 
