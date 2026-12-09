@@ -12,10 +12,12 @@ public sealed class KernelPublicationReadinessTests
 {
     [Theory]
     [InlineData(false, "Missing", "Missing", "activity.runtime.consumer-missing", 3)]
-    [InlineData(true, "UnsupportedSchema", "Available", "activity.runtime.consumer-schema-unsupported", 2)]
-    public void Publishing_reports_activity_output_support_only_for_selected_Kernel_Hosting(bool selectKernelHosting,
-        string otherSchemaStatus, string activityOutputStatus, string diagnosticCode, int diagnosticCount)
+    [InlineData(true, "UnsupportedSchema", "Available", "activity.runtime.consumer-schema-unsupported", 1)]
+    public void Publishing_reports_intrinsic_support_only_for_selected_Kernel_Hosting(bool selectKernelHosting,
+        string unknownSchemaStatus, string intrinsicStatus, string diagnosticCode, int diagnosticCount)
     {
+        // A kernel host runs the intrinsics of a reusable activity's body: Set, Correlate and Set Name (schema 1, spec 1244)
+        // and the Set Output of a declared output (the activity-output schema). Any other schema stays refused.
         var services = new ServiceCollection();
         new WorkflowsPublishingFeature().ConfigureServices(services);
         if (selectKernelHosting)
@@ -36,7 +38,7 @@ public sealed class KernelPublicationReadinessTests
 
         var statuses = readiness.RuntimeReadiness(requirements).Select(item => item.Status);
         var diagnostics = readiness.ReadinessDiagnostics(new("ActivityDraft", "draft"), requirements, []);
-        Assert.Equal([otherSchemaStatus, activityOutputStatus, otherSchemaStatus], statuses);
+        Assert.Equal([intrinsicStatus, intrinsicStatus, unknownSchemaStatus], statuses);
         Assert.Equal(Enumerable.Repeat(diagnosticCode, diagnosticCount), diagnostics.Select(diagnostic => diagnostic.Code));
     }
 }

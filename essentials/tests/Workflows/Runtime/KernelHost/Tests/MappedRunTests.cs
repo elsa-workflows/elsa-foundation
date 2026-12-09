@@ -72,6 +72,41 @@ public sealed class MappedRunTests
         Assert.Equal(["VF-READ-001:out"], warnings.Reported.Select(warning => $"{warning.Code}:{warning.Details!["variable"]}"));
     }
 
+    [Fact]
+    public async Task A_placed_body_sets_its_own_variable_and_labels_the_calling_instance()
+    {
+        // Spec 1244 FR-005 and FR-008 (#6737): a body as placement leaves it. The Set's target, the pinned read
+        // and the plain read carry the placed boundary's id as the scope of the body's own variable. The body sets total
+        // from its input (7), doubles it, and correlates and names the instance that called it.
+        var pinned = new Dictionary<string, ExpressionParameterBinding> { ["variables.total"] = new VariableExpressionParameterBinding("approve", "v-total", ExpressionParameterSurfaces.Variables) };
+        var steps = Sequence("steps",
+            Intrinsic("double", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("v-total", "approve"),
+                Expression(WorkflowIntrinsicInputKeys.Value, "JavaScript", "variables.total * 2", "Int32", parameters: pinned)),
+            Intrinsic("correlate", WorkflowIntrinsicKind.SetCorrelationId, null, Literal(WorkflowIntrinsicInputKeys.Value, "order-7", "String")),
+            Intrinsic("name", WorkflowIntrinsicKind.SetInstanceName, null, Literal(WorkflowIntrinsicInputKeys.Value, "Order 7", "String")));
+        var root = Sequence("root",
+            MappingStructureTests.Graph("approve", out _, assigned: VariableRead("value", "v-total", scope: "approve"), inner: steps),
+            SetOutput("approved", "approved", VariableRead("value", "v-out")));
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
+        var services = new ServiceCollection();
+        new ExpressionsFeature().ConfigureServices(services);
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        var validator = new WorkflowExecutableInputValidator(new NumberTypes());
+
+        var turn = await NativeTurn.StartAsync(workflow, new()
+        {
+            ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value),
+            Expressions = new PortableNativeExpressions(() => (provider, new NoLifetime()), new Warnings()),
+        });
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.Equal(14, turn.Output!["approved"]!.GetValue<int>());
+        Assert.Equal("order-7", turn.Labels[Native.NativeLabels.CorrelationId]);
+        Assert.Equal("Order 7", turn.Labels[Native.NativeLabels.InstanceName]);
+    }
+
     private sealed class Warnings : IExecutionWarningSink
     {
         public List<ExecutionWarning> Reported { get; } = [];

@@ -14,7 +14,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class ImportedReusableIntrinsicsTests
 {
-    [Fact(Skip = "#6737: the kernel host does not publish a reusable activity whose body sets its own variable, correlates or sets the name. The receipt reports the activity version Refused with activity.runtime.consumer-schema-unsupported (\"Required Runtime consumer 'intrinsic' schema '1' is unavailable.\").")]
+    [Fact]
     public async Task Enrich_sets_its_variable_and_output_and_the_caller_reads_the_output()
     {
         // US3 AS1, SC-001 (spec 236 SC-006): the body sets its own variable Draft, Set Output 'result' writes the declared
@@ -33,8 +33,31 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.DoesNotContain("on-unchecked", run.ExecutedNodeIds);
         Assert.Equal("order-7", run.Workflow!.CorrelationId);
         Assert.Equal("Order 7", run.Workflow.SystemMetadata[Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.InstanceName]);
-        // An intrinsic Set Variable writes within the graph: it has no activity execution of its own.
-        Assert.DoesNotContain("set-draft", run.ExecutedNodeIds);
+        // The kernel's timeline lists an intrinsic as a step of its own.
+        Assert.Contains("set-draft", run.ExecutedNodeIds);
+    }
+
+    [Fact]
+    public async Task SetDiscount_sets_its_variable_from_that_variable()
+    {
+        // Spec 1244 US1 on a kernel host (#6737): the body sets Total to 100, a second Set Variable writes Total from an
+        // expression that reads Total (100 * 0.9), and the decision after it reads the new value. Only a read of the
+        // first write followed by the second write gives 90.
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (apply, items, caller) = await host.ImportCalledAsync("set-discount", "set-discount-v1", null, "reusable-set-discount");
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
+        AssertPublished(apply.Body);
+        var reusable = Assert.Single(items);
+        var approved = await host.ResolveBodyNodeIdAsync(caller, "approved");
+
+        var run = await host.RunAsync(caller);
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Contains(run.Activities, state =>
+            state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey") && state.Status == ActivityExecutionStatus.Completed);
+        // The decision reads Total == 90, so the one Complete the body reaches is the Approved one.
+        var complete = Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Activities.Graph.Runtime.Activities.Complete");
+        Assert.Equal(approved, complete.ExecutableNodeId);
     }
 
     [Fact]
@@ -84,7 +107,7 @@ public sealed class ImportedReusableIntrinsicsTests
         await host.PublishWorkflowAsync(Elsa3ImportHost.Required(root, "workflowVersionId"));
     }
 
-    [Fact(Skip = "#6737: the kernel host does not publish a reusable activity whose body sets its own variable, correlates or sets the name. The receipt reports the activity version Refused with activity.runtime.consumer-schema-unsupported (\"Required Runtime consumer 'intrinsic' schema '1' is unavailable.\").")]
+    [Fact]
     public async Task The_S15_storage_drivers_definitions_publish()
     {
         // US3 AS5, SC-002: the S-15 JTest sub (Set Variable of its own variables, Set Output) and its root, which starts
