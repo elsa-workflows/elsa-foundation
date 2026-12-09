@@ -40,6 +40,8 @@ as the runtime capability link `workflow-instance-cancel`, beside `workflow-inst
   stays as it is; a faulted run that is parked says to recover or delete it instead. A run with no selected revision to
   terminate also answers `409`. A run that keeps changing, or does not settle within 5 seconds, answers `503`: a
   Terminate may already have been sent, so the outcome is unknown, and the problem detail says to refresh and try again.
+  The same `503` answers when the foundation reports that a Terminate it admitted timed out; a Terminate it refused
+  (wrong target, no reply capacity, missing run) answers `409`.
 
 ## Read boundaries
 
