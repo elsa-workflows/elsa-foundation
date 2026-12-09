@@ -28,7 +28,7 @@ public sealed record ActivityDraftTestRunView(
     long DraftRevision,
     string? ArtifactId,
     string? SourceReferenceId,
-    string WorkflowExecutionId,
+    string? WorkflowExecutionId,
     string? OuterActivityExecutionId,
     string Status,
     string? CommandDispatchStatus,
@@ -40,6 +40,12 @@ public sealed record ActivityDraftTestRunView(
     DateTimeOffset UpdatedAt)
 {
     public string? SourceVersionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResultStatus { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Outputs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Outcome { get; init; }
 }
 
 public sealed record ActivityDraftTestRunFailureView(

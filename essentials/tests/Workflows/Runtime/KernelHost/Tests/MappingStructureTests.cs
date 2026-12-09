@@ -1,4 +1,7 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -79,6 +82,36 @@ public sealed class MappingStructureTests
         Assert.Equal(Native.Switch.DefaultSlot, workflow.Nodes["other"].Slot);
         // The case condition is the case's, not an input of the Switch.
         Assert.Equal(["Value"], workflow.Root.Inputs.Keys);
+    }
+
+    /// <summary>
+    /// Native's Switch takes the first matching case. A MatchAny switch (spec 1208 FR-031) is refused, so it never
+    /// publishes and then runs fewer cases than authored; MatchFirst, the default, maps as before.
+    /// </summary>
+    [Theory]
+    [InlineData("MatchAny", true)]
+    [InlineData("MatchFirst", false)]
+    [InlineData(null, false)]
+    public void A_switch_that_selects_every_matching_case_is_refused(string? mode, bool refused)
+    {
+        var structure = Structure("elsa.switch.structure", new
+        {
+            cases = new object[] { new { match = "a", activity = "a-branch" } },
+            @default = (string?)null,
+            mode,
+        }, "2.0.0");
+        var executable = Executable(Node("switch", Types.Switch, [Literal("Value", "a", "String")], structure,
+            [Slot("Switch.Case[a]", WriteLine("a-branch", Literal("text", "a")))]));
+
+        if (!refused)
+        {
+            Assert.Equal(["a"], NativeExecutableMapper.Map(executable).Root.Cases.Select(c => c.Label));
+            return;
+        }
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
+        Assert.Equal("switch", refusal.Node);
+        Assert.Contains("Switch mode 'MatchAny' does not run on this host", refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -181,11 +214,51 @@ public sealed class MappingStructureTests
         Assert.Equal(new Native.VariableBinding("amount"), workflow.Nodes["body-set"].Inputs["Value"]);
         Assert.Equal("total", Assert.IsType<Native.LiteralBinding>(workflow.Nodes["body-set"].Inputs["Name"]).Value!.GetValue<string>());
         Assert.Equal(new Native.VariableBinding("total"), workflow.Nodes["body-output"].Inputs["Value"]);
+        Assert.Equal("result", Assert.IsType<Native.LiteralBinding>(workflow.Nodes["body-output"].Inputs["Name"]).Value!.GetValue<string>());
         Assert.Equal("result", node.Captures["out"]);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("other-boundary-output")]
+    [InlineData("echo")]
+    public void A_scoped_set_output_requires_a_pinned_unmapped_output_on_its_boundary(string? referenceKey)
+    {
+        var executable = Executable(Sequence("root", Graph("approve", out _, referenceKey)), Variable("v-out", "out"));
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
+        Assert.Equal("body-output", refusal.Node);
+    }
+
+    [Fact]
+    public void A_scoped_set_output_requires_an_enclosing_reusable_activity()
+    {
+        var executable = Executable(ScopedSetOutput("result", Literal(WorkflowIntrinsicInputKeys.Value, 7, "Int32")));
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
+        Assert.Equal("body-output", refusal.Node);
+        Assert.Contains("enclosing reusable activity", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("elsa.other", false, null, null, "storage driver")]
+    [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, true, null, null, "protection policy")]
+    [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, "hidden", null, "protection policy")]
+    [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, null, "retained", "protection policy")]
+    public void A_scoped_set_output_refuses_unsupported_storage_or_protection(string driver, bool sensitive, string? redaction, string? retention, string reason)
+    {
+        var policy = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline,
+            isSensitive: sensitive, redactionMode: redaction, retentionPolicy: retention);
+        var executable = Executable(Sequence("root", Graph("approve", out _, outputDriver: driver, outputPolicy: policy)), Variable("v-out", "out"));
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
+
+        Assert.Equal("body-output", refusal.Node);
+        Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>A placed reusable activity: its boundary declares an input, a variable, two outputs and an outcome mapping.</summary>
-    internal static ExecutableNode Graph(string id, out string body)
+    internal static ExecutableNode Graph(string id, out string body, string? assignedOutputReference = "result", bool isNullable = false,
+        RuntimeInputBinding? amount = null, string outputDriver = WellKnownRuntimeDurableValueStorageDrivers.Json, ValueProtectionPolicy? outputPolicy = null,
+        string outputType = "Int32")
     {
         body = "body";
         var descriptor = new
@@ -193,7 +266,7 @@ public sealed class MappingStructureTests
             definitionId = "approve-def", definitionVersionId = "approve-v1", version = "1", templateHash = "sha256:approve", entryNodeId = "body",
             inputs = new[] { new { referenceKey = "amount", type = new { alias = "Int32" }, storageDriverKey = "json", @default = new { syntax = "Literal", value = (object)5 } } },
             variables = new[] { new { referenceKey = "v-total", name = "total", type = new { alias = "Int32" }, storageDriverKey = "json", initialValue = new { syntax = "Input", value = (object)new { referenceKey = "amount" } } } },
-            outputs = new[] { new { referenceKey = "result", type = new { alias = "Int32" }, storageDriverKey = "json" }, new { referenceKey = "echo", type = new { alias = "Int32" }, storageDriverKey = "json" } },
+            outputs = new[] { new { referenceKey = "result", type = new { alias = outputType }, storageDriverKey = outputDriver }, new { referenceKey = "echo", type = new { alias = "Int32" }, storageDriverKey = "json" } },
             outputMappings = new[] { new { outputReferenceKey = "echo", source = new { syntax = "Variable", value = (object)new { referenceKey = "v-total" } } } },
             requiredInputReferenceKeys = new[] { "amount" },
             requiredOutputReferenceKeys = new[] { "result" },
@@ -202,10 +275,22 @@ public sealed class MappingStructureTests
         };
         var bodyNode = Sequence("body",
             Set("body-set", "v-total", Request("value", "amount")),
-            SetOutput("body-output", "result", VariableRead("value", "v-total")));
-        return Node(id, "Acme.Approve", [Literal("amount", 7, "Int32")], slots: [Slot("activity-graph", bodyNode)],
+            ScopedSetOutput(assignedOutputReference, VariableRead("value", "v-total", policy: outputPolicy), isNullable, outputDriver, outputType));
+        return Node(id, "Acme.Approve", [amount ?? Literal("amount", 7, "Int32")], slots: [Slot("activity-graph", bodyNode)],
             captures: [Capture("result", "out")], descriptorType: "elsa.graph-activity", descriptor: descriptor);
     }
+
+    private static ExecutableNode ScopedSetOutput(string? referenceKey, RuntimeInputBinding value, bool isNullable = false,
+        string storageDriverKey = WellKnownRuntimeDurableValueStorageDrivers.Json, string typeAlias = "Int32") =>
+        new("body-output", "body-output", "elsa.intrinsic.setoutput", "1.0.0", WellKnownRuntimeActivityConsumers.Intrinsic,
+            JsonSerializer.SerializeToElement(new { kind = "SetOutput", referenceKey, storageDriverKey, isNullable, type = new TypeReference(typeAlias) },
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            new Dictionary<string, RuntimeInputBinding>
+            {
+                [WorkflowIntrinsicInputKeys.Name] = Literal(WorkflowIntrinsicInputKeys.Name, "Published Result", "String"),
+                [WorkflowIntrinsicInputKeys.Value] = value
+            }, new Dictionary<string, string>(), intrinsicKind: WorkflowIntrinsicKind.SetOutput,
+            descriptorSchemaVersion: WorkflowIntrinsicDescriptorSchemas.ActivityOutput);
 
     [Fact]
     public void Intrinsics_map_by_their_kind()
@@ -329,13 +414,15 @@ public sealed class MappingStructureTests
     public void Send_http_request_content_goes_as_text_by_default()
     {
         var root = Sequence("root",
-            Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example/a", "Uri"), Literal("Content", "{\"raw\": 1}", "String")]),
+            Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example/a", "Uri"), Literal("Content", "{\"raw\": 1}", "String"),
+                Literal("Connection", new { connection = "partner", type = "http" })]),
             Node("typed", Types.SendHttpRequest, [Literal("Url", "https://partner.example/b", "Uri"), Literal("Content", "x", "String"), Literal("ContentType", "application/json", "String")]),
             Node("empty", Types.SendHttpRequest, [Literal("Url", "https://partner.example/c", "Uri")]));
 
         var workflow = NativeExecutableMapper.Map(Executable(root));
 
         Assert.Equal("text/plain", LiteralOf(workflow.Nodes["send"], "ContentType")!.GetValue<string>());
+        Assert.Equal("partner", LiteralOf(workflow.Nodes["send"], "Connection")!.GetValue<string>());
         Assert.Equal("GET", LiteralOf(workflow.Nodes["send"], "Method")!.GetValue<string>());
         Assert.Equal("application/json", LiteralOf(workflow.Nodes["typed"], "ContentType")!.GetValue<string>());
         Assert.False(workflow.Nodes["empty"].Inputs.ContainsKey("ContentType"));

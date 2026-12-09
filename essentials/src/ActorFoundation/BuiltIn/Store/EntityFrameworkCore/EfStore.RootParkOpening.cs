@@ -1,37 +1,68 @@
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    // Qualified generated roots keep only ordinary direct inputs here. The same fenced
-    // path covers opening and continuing the Park without entering the actor model.
+    internal static long ParkStorageScope(Message input) => input.FoundationJobResult ? RootTimedJobScope :
+        input.InboxKey.Scope == InboxKey.FoundationOccurrenceScope ? InboxKey.FoundationOccurrenceScope : RootSelfScope;
+
+    internal static string ParkStorageId(Message input) => input.FoundationJobResult ? StoredJobId(input.InboxKey) : input.InboxKey.Id;
+
+    // The fenced Park path keeps direct or qualified private inputs and can open on an authenticated timed-job result.
     private async Task<PreparedRoot?> PrepareRootParkOpeningAsync(WorkerRoot root, TurnCommit turn, bool parkedOperators,
         CancellationToken cancellationToken)
     {
         var opening = turn.OpensPark;
-        var reason = turn.Journal is null ? ParkKeepReason.Arrived : ParkKeepReason.Consumed;
+        RootPublicationPark? publication = null;
+        if (turn.FoundationPublicationSequence is { } sequence)
+        {
+            if (!opening || _ordinaryRoots?.PagesPublicEvents != true || turn.Row is not { } author ||
+                turn.FoundationCatchUpFailed is not { } failure || failure.Limit <= 0 || failure.Attempts < failure.Limit || sequence <= 0 ||
+                turn.FoundationRootParkInputs is not [var expectedInput] || expectedInput.FoundationPublish is not { Authored: { } work } issued ||
+                work.Tenant != root.Tenant || !issued.Owns(author, expectedInput) || expectedInput.InboxKey != failure.Key ||
+                failure.Key.Scope != RootPublicEventTicket.Scope || turn.Done is not [var done] || done != failure.Key ||
+                turn.FoundationKept is not { Count: 1 } retained || !retained.TryGetValue(failure.Key, out var keptReason) ||
+                keptReason != ParkKeepReason.Consumed)
+                throw RootShape();
+            publication = new(expectedInput, sequence, failure.Attempts);
+            turn = turn with
+            {
+                Done = [], FoundationKept = new Dictionary<InboxKey, ParkKeepReason>(), FoundationRootParkInputs = [],
+                FoundationPublicationSequence = null, FoundationCatchUpFailed = null
+            };
+        }
+        var retry = _ordinaryRoots?.RecoversInlineInitialRoots == true && RootSelfIssuer is { } inlineIssuer &&
+            turn.Row is { } initial && turn.FoundationRootParkInputs is [var retryInput] && FoundationInlineRetry.Matches(inlineIssuer, initial, retryInput);
+        var reason = turn.Journal is null || retry ? ParkKeepReason.Arrived : ParkKeepReason.Consumed;
         var repark = !opening && reason == ParkKeepReason.Consumed;
         // S5a: a composed Park set opens the Park without the operator command whose own turn failed. The command keeps its
         // row and FIFO place, unmarked, so the owner polls it again on the parked root.
         var split = parkedOperators && opening && turn.Done.Any(PostgresRootAdmission.IsOperatorOccurrence);
         string[] returned = split ? turn.Done.Where(PostgresRootAdmission.IsOperatorOccurrence).Select(key => key.Id).ToArray() : [];
         if (split) turn = WithoutOperators(turn);
+        // A recorded timed result is already durably published. If its actor callback faults,
+        // keep that exact result beside the same job registration in the Park commit.
+        var recorded = opening && RootTimedJobSettlementEnabled && turn.Row is { } resultTarget &&
+            turn.FoundationRootParkInputs is [var result] && RootJobTicket.IsRecordedResult(result, resultTarget);
         // A Park keeps the row's Suspended flag, as the in-memory reference does. Only a composed set with operators can
         // suspend a root, so only there can a Park open or continue on a suspended one.
         if (turn.Row is not { Status: InstanceStatus.Faulted, Fault: { } fault } row || row.Suspended && !parkedOperators ||
-            turn.Expected is not > 0 || opening && reason != ParkKeepReason.Consumed || turn.Done.Count == 0 && !split ||
+            turn.Expected is not > 0 || opening && !retry && reason != ParkKeepReason.Consumed || turn.Done.Count == 0 && !split && publication is null ||
             turn.FoundationKept is not { } kept || kept.Count != turn.Done.Count ||
             turn.FoundationRootParkInputs is not { } envelopes || !SameInputs(envelopes, turn.Done) ||
-            turn.Done.Any(key => key.Scope != InboxKey.FoundationOccurrenceScope || !root.Owns(key) ||
+            (!recorded && envelopes.Any(input => input.InboxKey.Scope != InboxKey.FoundationOccurrenceScope &&
+                (_ordinaryRoots?.KeepsPrivateParkInputs != true || RootSelfIssuer is null ||
+                    !FoundationSelfSend.IsSelfInput(input, root.Actor, 1)))) ||
+            turn.Done.Any(key => !root.Owns(key) ||
                 PostgresRootAdmission.IsOperatorOccurrence(key) || !kept.TryGetValue(key, out var actual) ||
                 actual != reason) || turn.Done.Distinct().Count() != kept.Count ||
             turn.Consumed.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
             turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
             turn != new TurnCommit(root.Actor, row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
                 turn.Unsubscribed, turn.Journal, Unsubscribe: opening || repark, Held: turn.Held)
-                { OpensPark = opening, FoundationKept = kept, FoundationRootParkInputs = envelopes } ||
+                { OpensPark = opening, FoundationKept = kept, FoundationRootParkInputs = envelopes,
+                    FoundationRootChildSends = turn.FoundationRootChildSends } ||
             row.FoundationDispatchHeader is not { } header)
             throw RootShape();
 
@@ -48,9 +79,14 @@ public sealed partial class EfStore
             current.Labels.Any(pair => !header.Header.Labels.TryGetValue(pair.Key, out var value) || pair.Value != value))
             throw RootShape();
 
+        var childEffects = turn.FoundationRootChildSends is null ? null :
+            PrepareRootChildEffects(root, row, turn.FoundationRootChildSends);
+        if (turn.FoundationRootChildSends is not null &&
+            (!opening || childEffects is not { Starts.Length: 0, Inputs.Length: 0, Notice: not null })) throw RootShape();
         var journal = turn.Journal is null ? null : new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal);
         return new(journal, new RootParkOpening(root, current.Revision, opening, reason, DurableKeyJson.Write(fault), envelopes, returned,
-            row.Suspended));
+            row.Suspended, current.Jobs, current.NextJobGeneration, row.Model, RootSelfIssuer)
+            { ChildEffects = childEffects, RetriesInitialTurn = retry, Publication = publication });
     }
 
     private static TurnCommit WithoutOperators(TurnCommit turn)
@@ -73,130 +109,35 @@ public sealed partial class EfStore
     internal static bool RereadsParkFacts(KernelDb db) => db.UsesRootParkedOperators;
 
     // A stored operator header that names a Park.
-    private const string ParkSelectedOperator = "%\"Park\":{%";
+    internal const string ParkSelectedOperator = "%\"Park\":{%";
 
-    private sealed record LockedParkCheckpoint(long At, long? ParkAt, long? OpenRevision, byte[] StateDigest, byte[] HeaderDigest, int StateVersion);
+    internal sealed record LockedParkCheckpoint(long At, long? ParkAt, long? OpenRevision, byte[] StateDigest, byte[] HeaderDigest, int StateVersion);
 
-    private sealed record RootParkOpening(WorkerRoot Root, long Expected, bool Opening, ParkKeepReason Reason, string EncodedFault,
-        IReadOnlyList<Message> Inputs, string[] Returned, bool Suspended)
+    internal sealed record RootParkOpening(WorkerRoot Root, long Expected, bool Opening, ParkKeepReason Reason, string EncodedFault,
+        IReadOnlyList<Message> Inputs, string[] Returned, bool Suspended, string? Jobs, long? NextJobGeneration, string Model,
+        FoundationSelfIssuer? SelfIssuer)
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {
+        internal RootChildEffects? ChildEffects { get; init; }
+        internal bool RetriesInitialTurn { get; init; }
+        internal RootPublicationPark? Publication { get; init; }
+
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
         {
-            if (!db.UsesRootParkOpening || !Opening && !db.UsesRootParkArrivals) return false;
-            var priorStatus = Opening ? InstanceStatus.Running : InstanceStatus.Faulted;
-            FormattableString read = $"""
-                SELECT floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "At", i."FoundationParkAt" AS "ParkAt",
-                    /*open-revision*/ AS "OpenRevision", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
-                    sha256(convert_to(i."FoundationHeader", 'UTF8')) AS "HeaderDigest", i."StateVersion"
-                FROM "Instances" i JOIN "FoundationRootBirths" b
-                    ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                    AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
-                WHERE i."Id" = {Root.Actor} AND i."Partition" = {Root.Partition} AND NOT i."Retired"
-                    AND i."Suspended" = {Suspended} AND i."Status" = {(int)priorStatus} AND i."Revision" = {Expected}
-                    AND (i."FoundationParkAt" IS NULL) = {Opening} /*no-clearing*/
-                    AND ({Opening} OR i."Fault" = {EncodedFault})
-                    AND i."FoundationTenant" = {Root.Tenant} AND i."FoundationReference" = {Root.Reference}
-                FOR UPDATE OF i
-                """;
-            var openRevisionColumn = db.RecordsRootParkRevision ? """i."FoundationParkRevision" """ : "NULL::bigint";
-            var locked = await db.Database.SqlQuery<LockedParkCheckpoint>(FormattableStringFactory.Create(
-                read.Format.Replace("/*open-revision*/", openRevisionColumn, StringComparison.Ordinal)
-                    // S5b-2: nothing is kept while the Park is being cleared.
-                    .Replace("/*no-clearing*/", db.UsesRootParkedOperators ? """AND i."FoundationParkClearing" IS NULL""" : "", StringComparison.Ordinal),
-                read.GetArguments()))
-                .ToListAsync(cancellationToken);
-            if (locked is not [var prior] || db.RecordsRootParkRevision &&
-                (Opening ? prior.OpenRevision is not null : prior.OpenRevision is not > 0 || prior.OpenRevision > Expected)) return false;
-
-            var parkAt = prior.ParkAt ?? prior.At;
-            var openRevision = prior.OpenRevision ?? JournalRevision;
-            FormattableString write = $"""
-                UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {EncodedFault},
-                    "Revision" = {JournalRevision}, "FoundationWriteRevision" = {JournalRevision}, "FoundationParkAt" = {parkAt}
-                    /*open-revision*/
-                WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
-                """;
-            if (db.RecordsRootParkRevision)
-                write = FormattableStringFactory.Create(
-                    write.Format.Replace("/*open-revision*/", $$""", "FoundationParkRevision" = {{{write.ArgumentCount}}}""", StringComparison.Ordinal),
-                    [.. write.GetArguments(), openRevision]);
-            if (await db.Database.ExecuteSqlInterpolatedAsync(write, cancellationToken) != 1) return false;
-
-            var keys = Inputs.Select(input => input.InboxKey.Id).ToArray();
-            // A different input can mature between dispatch and Park. Lock the dispatched identities.
-            var pending = await db.Messages.FromSqlInterpolated($"""
-                SELECT * FROM "Messages" WHERE "Target" = {Root.Actor} AND "Partition" = {Root.Partition}
-                    AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" = ANY({keys})
-                    AND "EventMatch" IS NULL AND NOT "Done" AND "Due" <= {prior.At} ORDER BY "Seq" FOR UPDATE
-                """).AsNoTracking().ToListAsync(cancellationToken);
-            var inputs = pending.Select(row => DecodeRootInput(db, row, Root.Reference, null)).ToArray();
-            if (inputs.Any(input => input.TargetCreation != 1 || input.Operator is not null) ||
-                !inputs.OrderBy(input => input.InboxKey.Id, StringComparer.Ordinal)
-                    .SequenceEqual(Inputs.OrderBy(input => input.InboxKey.Id, StringComparer.Ordinal)))
+            if (!db.UsesRootParkOpening || !Opening && !db.UsesRootParkArrivals || RetriesInitialTurn && !db.UsesRootInlinePromotion)
                 return false;
-
-            var kept = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "Done" = true, "Trial" = 0, "FoundationKeptBy" = {(short)Reason}
-                WHERE "Id" = ANY({keys}) AND "Target" = {Root.Actor} AND "Partition" = {Root.Partition}
-                    AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "EventMatch" IS NULL AND NOT "Done"
-                """, cancellationToken);
-            if (kept != keys.Length || Returned.Length != 0 && await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "Seen" = 0
-                WHERE "Id" = ANY({Returned}) AND "Id" LIKE 'operator/%' AND "Target" = {Root.Actor} AND "Partition" = {Root.Partition}
-                    AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "EventMatch" IS NULL AND NOT "Done"
-                """, cancellationToken) != Returned.Length) return false;
-            // S5b: a keep, of either reason, changes the kept set, so a pending command that carries Park facts (a Recover
-            // or a Terminate that names a Park) is read again with fresh ones. The owner forgets the copy it read ahead of
-            // this keep only where its facts say so, by the same predicate.
-            if (RereadsParkFacts(db))
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Seen" = 0, "Trial" = 0
-                    WHERE "Target" = {Root.Actor} AND "Partition" = {Root.Partition} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                        AND "EventMatch" IS NULL AND NOT "Done" AND "Id" LIKE 'operator/%' AND "Start" LIKE {ParkSelectedOperator}
-                    """, cancellationToken);
-            if (Reason == ParkKeepReason.Consumed)
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "Subscriptions" WHERE "Instance" = {Root.Actor} AND "Partition" = {Root.Partition}
-                    """, cancellationToken);
-
-            var retained = await db.Messages.AsNoTracking()
-                .Where(row => row.Target == Root.Actor && row.Partition == Root.Partition &&
-                    row.InboxScope == InboxKey.FoundationOccurrenceScope && row.EventMatch == null && keys.Contains(row.Id))
-                .OrderBy(row => row.Seq).ToArrayAsync(cancellationToken);
-            var envelope = (MessageEntity row) => new
-            {
-                row.Id, row.Seq, row.Kind, row.Payload, row.Start, row.Sender, row.Due, row.KeepUntil, row.ReplyTo,
-                row.JobGeneration, row.Seen, row.Attempts
-            };
-            if (!retained.Select(envelope).OrderBy(row => row.Id, StringComparer.Ordinal)
-                .SequenceEqual(pending.Select(envelope).OrderBy(row => row.Id, StringComparer.Ordinal))) return false;
-
-            var stored = await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (
-                    SELECT 1 FROM "Instances" WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition}
-                        AND "FoundationTenant" = {Root.Tenant} AND "FoundationReference" = {Root.Reference}
-                        AND "Revision" = {JournalRevision} AND "FoundationWriteRevision" = {JournalRevision}
-                        AND "Status" = {(int)InstanceStatus.Faulted} AND "Fault" = {EncodedFault} AND "FoundationParkAt" = {parkAt}
-                        AND "Suspended" = {Suspended} AND "StateVersion" = {prior.StateVersion} AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
-                        AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest}
-                ) AND (SELECT count(*) FROM "Messages" WHERE "Id" = ANY({keys}) AND "Target" = {Root.Actor}
-                        AND "Partition" = {Root.Partition} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                        AND "EventMatch" IS NULL AND "Done" AND "Trial" = 0 AND "FoundationKeptBy" = {(short)Reason}
-                ) = {keys.Length}
-                AND NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {Root.Actor} AND "Partition" = {Root.Partition})
-                AS "Value"
-                """).SingleAsync(cancellationToken);
-            if (db.RecordsRootParkRevision && !await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition}
-                    AND "Revision" = {JournalRevision} AND "FoundationParkRevision" = {openRevision}) AS "Value"
-                """).SingleAsync(cancellationToken)) return false;
-            return stored && (!db.UsesRootParkInspection || await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationActorList"
-                    WHERE "Tenant" = {Root.Tenant} AND "Reference" = {Root.Reference}
-                        AND "Status" = {(int)InstanceStatus.Faulted} AND "ParkAt" = {parkAt} AND "ParkFault" = {EncodedFault})
-                AS "Value"
-                """).SingleAsync(cancellationToken));
+            return await ParkCheckpointStatements.For(db).BindOpeningAsync(db, this, cancellationToken);
         }
     }
+
+    private static Task<bool> VerifyRootParkProjectionAsync(KernelDb db, string tenant, string reference, long revision,
+        string fault, CancellationToken token) => db.Database.SqlQuery<bool>($"""
+        SELECT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
+            AND "Status" = {(int)InstanceStatus.Faulted} AND "ParkRevision" = {revision} AND "ParkFault" = {fault}
+            AND "ParkAt" > 0 AND "EndedAt" IS NULL AND "TerminalRevision" IS NULL) AS "Value"
+        """).SingleAsync(token);
+
+    internal static bool ParkInputsMatch(IEnumerable<Message> decoded, IEnumerable<Message> expected) =>
+        decoded.OrderBy(input => input.InboxKey.Id, StringComparer.Ordinal)
+            .SequenceEqual(expected.OrderBy(input => input.InboxKey.Id, StringComparer.Ordinal));
 }

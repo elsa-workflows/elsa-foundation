@@ -51,7 +51,10 @@ internal sealed class TestHostFolder : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        // The pools of this folder's own databases only (#2185): a process-wide clear can close another test's connection.
+        if (Directory.Exists(Root))
+            foreach (var database in Directory.EnumerateFiles(Root, "*.db", SearchOption.AllDirectories))
+                Microsoft.Data.Sqlite.SqliteConnection.ClearPool(new($"Data Source={database}"));
         try
         {
             Directory.Delete(Root, recursive: true);

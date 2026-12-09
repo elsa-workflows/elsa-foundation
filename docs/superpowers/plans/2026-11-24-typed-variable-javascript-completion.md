@@ -264,8 +264,8 @@ Push, open a draft PR closing #5676, then follow the `elsa-auto-review-merge` sk
 ### Task 4: Prove typed-variable completion in Studio (#5677)
 
 **Files:**
-- Test: `Studio/src/essentials/Elsa.Studio.CodeEditor/Client/src/__tests__/toolingProjection.test.ts`
-- Modify only if the test fails: `Studio/src/essentials/Elsa.Studio.CodeEditor/Client/src/toolingProjection.ts` (`toDirectCompletion`)
+- Test: `studio/src/essentials/Elsa.Studio.CodeEditor/Client/src/__tests__/toolingProjection.test.ts`
+- Modify only if the test fails: `studio/src/essentials/Elsa.Studio.CodeEditor/Client/src/toolingProjection.ts` (`toDirectCompletion`)
 
 **Interfaces:**
 - Consumes: provider completion items with `label`, `detail` (member type display name) and `documentation` (the label), as produced after task 3.
@@ -288,7 +288,7 @@ Also assert that a provider returning no items for an unknown-shape variable yie
 
 - [ ] **Step 2: Run it**
 
-Run: `pnpm --dir Studio/src/essentials/Elsa.Studio.CodeEditor/Client test -- toolingProjection`
+Run: `pnpm --dir studio/src/essentials/Elsa.Studio.CodeEditor/Client test -- toolingProjection`
 Expected: PASS (this pins existing pass-through). If it fails, fix `toDirectCompletion` and rerun.
 
 - [ ] **Step 3: Prove it in a normally composed host**
@@ -298,7 +298,7 @@ Build Workbench and Studio from the branch (after task 1–3's PR is on `main`).
 - [ ] **Step 4: Commit, open the PR and review**
 
 ```bash
-git -c core.fsmonitor=false add Studio/src/essentials/Elsa.Studio.CodeEditor/Client/src
+git -c core.fsmonitor=false add studio/src/essentials/Elsa.Studio.CodeEditor/Client/src
 git -c core.fsmonitor=false commit -m "Pin typed-variable member completion in the Studio editor (#5677)"
 ```
 

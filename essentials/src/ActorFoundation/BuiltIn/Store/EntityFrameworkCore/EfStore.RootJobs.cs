@@ -6,7 +6,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record RootJobState(string? Jobs, long? NextGeneration);
+    internal sealed record RootJobState(string? Jobs, long? NextGeneration);
 
     internal const long RootJobScope = -6;
     internal const long RootTimedJobScope = -7;
@@ -20,14 +20,23 @@ public sealed partial class EfStore
     internal async Task EnableRootJobsAsync(CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRootJobProtocol || !db.Database.IsNpgsql())
-            throw new StoreFormatException("Generated-root jobs require the PostgreSQL job protocol.");
-        await RequireStoreVersionsAsync(db, token);
-        var key = await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
+        if (!db.UsesRootJobProtocol || !(db.Database.IsNpgsql() || db.UsesSqliteRootRuntime))
+            throw new StoreFormatException("Generated-root jobs require a qualified root runtime and job protocol.");
+        byte[] key;
+        if (db.UsesSqliteRootRuntime)
+        {
+            await RequireSqliteOperationalFormatAsync(db, token);
+            key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+        }
+        else
+        {
+            await RequireStoreVersionsAsync(db, token);
+            key = await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
+        }
         lock (_workerBinding)
         {
             if (_ordinaryRoots is not null)
-                throw new InvalidOperationException("The PostgreSQL owner is already bound.");
+                throw new InvalidOperationException("The root owner is already bound.");
             RootTimedJobIssuanceEnabled = db.UsesRootTimedJobIssuance;
             RootTimedJobSettlementEnabled = db.UsesRootTimedJobSettlement;
             RootTimedJobPreviewEnabled = db.UsesRootTimedJobPreview;
@@ -46,7 +55,7 @@ public sealed partial class EfStore
         return key.Scope == origin.Length + 1 && key.Id.StartsWith(origin + "!", StringComparison.Ordinal) ? actor : null;
     }
 
-    private static string StoredJobId(InboxKey key) =>
+    internal static string StoredJobId(InboxKey key) =>
         Convert.ToHexString(SHA256.HashData(IssuedMailKey.Encode(key.Id)));
 
     private static Message EncodeRootJob(Message message, WorkerRoot root, string model)
@@ -56,7 +65,7 @@ public sealed partial class EfStore
             { JobGeneration = message.JobGeneration }).WithInboxScope(RootJobScope).AsKernelTicket();
     }
 
-    private static Message DecodeRootJob(MessageEntity row, bool timed = false)
+    internal static Message DecodeRootJob(MessageEntity row, bool timed = false)
     {
         if (row.Kind != Kinds.Job || row.Payload is null || row.EventMatch is not null || row.Start is not null ||
             row.Sender != row.Target || row.Due != 0 || row.KeepUntil is not null || row.ReplyTo is not null ||
@@ -66,6 +75,44 @@ public sealed partial class EfStore
         var message = (new Message(key.Id, new InstanceRef(row.Target), row.Kind, row.Payload, row.Sender,
             TargetCreation: 1, SenderCreation: 1) { JobGeneration = row.JobGeneration }).WithInboxScope(key.Scope);
         return row.Id == StoredJobId(key) && RootJobTicket.Read(message, row.Target, ticket.Model, timed) is not null ? message : throw RootShape();
+    }
+
+    private Message[] EncodeRootFirstSends(WorkerRoot root, InstanceRow row, TurnCommit turn, bool promotingInline = false)
+    {
+        if (RootTimedJobPreviewEnabled) RequireRootTimedIssuance(turn, row);
+        if (RootJobsEnabled)
+        {
+            // A volatile Native run has already used its earlier job generations. Keep that history
+            // even though the first stored checkpoint has no physical predecessor.
+            var generation = promotingInline
+                ? (row.NextJobGeneration ?? throw RootShape()) - turn.Sent.Count(message => message.Kind == Kinds.Job)
+                : 0;
+            if (generation < 0) throw RootShape();
+            ValidateRootJobChange(null, row, [], turn.Sent, turn.FoundationRootJobCompletion, RootTimedJobs, generation);
+        }
+        return EncodeRootSends(root, row, turn.Sent, promotingInline);
+    }
+
+    private Message[] EncodeRootSends(WorkerRoot root, InstanceRow row, IReadOnlyList<Message> sends, bool promotingInline = false)
+    {
+        if (!RootTimedJobs)
+            return sends.Select((message, index) => RootJobsEnabled && message.Kind == Kinds.Job
+                ? EncodeRootJob(message, root, row.Model)
+                : EncodeSelf(message, index)).ToArray();
+        if (RootSelfIssuer is null) return EncodeRootTimedSends(sends);
+
+        var timed = EncodeRootTimedSends(sends.Where(RootJobTicket.IsTimedSend).ToArray());
+        var nextTimed = 0;
+        return sends.Select(message => RootJobTicket.IsTimedSend(message)
+            ? timed[nextTimed++]
+            : EncodeSelf(message, null)).ToArray();
+
+        Message EncodeSelf(Message message, int? fallbackOrdinal)
+        {
+            var revision = promotingInline ? FoundationSelfSend.AuthoredRevision(message) ?? throw RootShape() : row.Revision;
+            if (revision < 1 || revision > row.Revision) throw RootShape();
+            return EncodeRootSelf(root.Actor, revision, FoundationSelfSend.AuthoredOrdinal(message) ?? fallbackOrdinal ?? throw RootShape(), message);
+        }
     }
 
     private Message[] EncodeRootTimedSends(IReadOnlyList<Message> sends) =>
@@ -91,33 +138,16 @@ public sealed partial class EfStore
         if (timer.Id != StoredJobId(deadline.InboxKey) || timer.Kind != deadline.Kind || timer.Payload != deadline.Payload ||
             timer.Sender != root.Actor || timer.Due != deadline.Due || timer.JobGeneration != 0 || timer.EventMatch is not null ||
             timer.Start is not null || timer.KeepUntil is not null || timer.ReplyTo is not null) throw RootShape();
-        var now = await db.Database.SqlQueryRaw<long>($"""SELECT {RootClockMilliseconds} AS "Value" """).SingleAsync(token);
+        var now = await RootLiveJobStatements.For(db).ReadIssuanceClockAsync(db, token);
         return (ticket, deadline, now);
     }
 
-    // A job completion takes its original row, independently of the ordinary input FIFO.
-    private static async Task<bool> ConsumeRootJobAsync(KernelDb db, CreationAddress actor, Message original, CancellationToken token)
-    {
-        if (!db.UsesRootJobProtocol || !original.HasIssuedTicket) return false;
-        var id = StoredJobId(original.InboxKey);
-        var home = new InstanceRef(actor.Id).Partition;
-        var rows = await db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "Messages" WHERE "InboxScope" = {RootJobScope} AND "Id" = {id}
-                AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done" FOR UPDATE
-            """).AsNoTracking().ToListAsync(token);
-        if (rows is not [var stored] || DecodeRootJob(stored) != original.WithoutTicketAuthority()) return false;
-        return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "InboxScope" = {RootJobScope} AND "Id" = {id}
-                AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done"
-            """, token) == 1;
-    }
-
     private static void ValidateRootJobChange(RootImage? before, InstanceRow row, Message[] inputs, IReadOnlyList<Message> sends,
-        RootJobCompletion? completion, bool timed = false)
+        RootJobCompletion? completion, bool timed = false, long initialGeneration = 0)
     {
         var previous = JobRegistry.Read(before?.Jobs);
         var current = JobRegistry.Read(row.Jobs);
-        var generation = before?.NextJobGeneration ?? 0;
+        var generation = before?.NextJobGeneration ?? initialGeneration;
         var consumed = inputs.Where(message => message.Kind == Kinds.Job).ToArray();
         var started = sends.Where(message => message.Kind == Kinds.Job).ToArray();
         if (consumed.Length != 0)

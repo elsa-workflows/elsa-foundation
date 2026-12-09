@@ -119,6 +119,28 @@ public sealed class ActivityAuthoringCatalogTests
     }
 
     [Fact]
+    public async Task A_runtime_exclusion_reason_reaches_the_options_and_the_unavailable_catalog_entry()
+    {
+        const string key = "Acme.Activities.WaitForApproval";
+        var services = new ServiceCollection();
+        new ActivitiesDesignApiFeature().ConfigureServices(services);
+        services.AddSingleton(new Elsa.Activities.Runtime.Core.Models.RuntimeActivityExclusion("runtime-waits", [key]) { Reason = "This activity waits." });
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions>>();
+        var definition = new ActivityDefinition { Id = "def-waits", ActivityTypeKey = key, Category = "Acme", DisplayName = "Wait For Approval" };
+        var version = new ActivityDefinitionVersion("1.0.0", definition.Id) { Id = "ver-waits", ConsumerKey = "elsa.clr-activity" };
+
+        var view = await CatalogReaderFixture.ListAsync([definition], [version],
+            availabilityEvaluator: new Elsa.Activities.Design.Core.Services.DefaultActivityAvailabilityEvaluator(options.Value), availability: options,
+            includeUnavailable: true);
+
+        Assert.Equal("This activity waits.", options.Value.SetReasons["runtime-waits"]);
+        var entry = Assert.Single(view.Activities, item => item.ActivityVersionId == "ver-waits");
+        Assert.False(entry.Available);
+        Assert.Equal("This activity waits.", entry.AvailabilityReason);
+    }
+
+    [Fact]
     public async Task Catalog_outputs_expose_their_stable_reference_key()
     {
         var definition = new ActivityDefinition { Id = "def-output", ActivityTypeKey = DeclaredActivityTypeKey, Category = "Acme", DisplayName = "Call Service" };

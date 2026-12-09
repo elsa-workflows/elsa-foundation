@@ -71,7 +71,6 @@ public sealed class RunJavaScriptDefaultArgumentsTests(ITestOutputHelper output)
     private static void AssertCompleted(RunState run)
     {
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        Assert.Empty(run.Incidents);
         Assert.All(run.Activities, state => Assert.Equal(ActivityExecutionStatus.Completed, state.Status));
         Assert.Contains("script", run.ExecutedNodeIds);
     }

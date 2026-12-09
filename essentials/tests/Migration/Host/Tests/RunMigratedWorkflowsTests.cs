@@ -25,9 +25,10 @@ public sealed class RunMigratedWorkflowsTests
         await AssertReady(host);
         using var response = await host.Client.GetAsync("/workflows/http/hello");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
-        Assert.Equal("Hello from the Elsa 3 migration host", (string?)body["message"]);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK,
+            $"Expected 200 from the sample, got {(int)response.StatusCode} '{text}'. Log:{Environment.NewLine}{host.Logs.Text}");
+        Assert.Equal("Hello from the Elsa 3 migration host", (string?)JsonNode.Parse(text)!["message"]);
     }
 
     [Fact]
@@ -53,17 +54,17 @@ public sealed class RunMigratedWorkflowsTests
     [Fact]
     public void An_environment_variable_overrides_a_committed_setting_and_leaves_the_others()
     {
-        const string modeKey = "CShells:Shells:default:Features:WorkflowsRuntimeCheckpointPersistence:Mode";
-        const string variable = "CShells__Shells__default__Features__WorkflowsRuntimeCheckpointPersistence__Mode";
+        const string capacityKey = "CShells:Shells:default:Features:WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence:WorkflowExecutableCacheCapacity";
+        const string variable = "CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__WorkflowExecutableCacheCapacity";
         var root = InProcessRun.NewRoot();
-        Environment.SetEnvironmentVariable(variable, "Balanced");
+        Environment.SetEnvironmentVariable(variable, "64");
         try
         {
             var builder = MigrationHost.CreateBuilder(["--environment=Development", $"--contentRoot={InProcessRun.CommittedContentRoot(root)}"]);
             using var configuration = (IDisposable)builder.Configuration;
 
-            Assert.Equal("Balanced", builder.Configuration[modeKey]);
-            Assert.Equal("50", builder.Configuration["CShells:Shells:default:Features:WorkflowsRuntimeCheckpointPersistence:MaxActivitiesPerCommit"]);
+            Assert.Equal("64", builder.Configuration[capacityKey]);
+            Assert.Equal("SQLite", builder.Configuration["CShells:Shells:default:Features:WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence:Provider"]);
             Assert.Equal("elsa3-migration", builder.Configuration["CShells:Shells:default:Features:JsonWorkflowReconciliation:Options:SourceId"]);
         }
         finally

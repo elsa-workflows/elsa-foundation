@@ -1,4 +1,5 @@
 using Elsa.Expressions.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -61,6 +62,43 @@ public sealed class MappingRefusalTests
 
     [Fact]
     public void A_secret_read_is_refused() => AssertBinding(Refused(Reading(Secret("text", "api-key"))), "reader", "text");
+
+    [Fact]
+    public void A_user_task_requires_the_hosts_task_wait_capability()
+    {
+        var task = Executable(Node("review", Kernel.Native.CreateUserTask.ActivityType,
+            [Literal("Actions", new[] { "Approve", "Reject" }), Literal("Title", "Review purchase")]));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(task));
+        AssertActivity(refused, "review");
+        Assert.Contains("Actor User Tasks", refused.Message, StringComparison.Ordinal);
+
+        var supported = KernelHostCapabilities.All with { UserTaskWaits = true };
+        Assert.Equal(typeof(Kernel.Native.CreateUserTask), NativeExecutableMapper.Map(task, supported).Nodes["review"].Type);
+    }
+
+    [Fact]
+    public void A_user_task_refuses_dynamic_and_protected_task_values()
+    {
+        var supported = KernelHostCapabilities.All with { UserTaskWaits = true };
+        var actions = Literal("Actions", new[] { "Approve" });
+        var title = Literal("Title", "Review purchase");
+        var protectedTitle = new RuntimeInputBinding(title.InputKey, title.TargetType,
+            new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true), title.Source,
+            literal: title.Literal);
+
+        AssertExactRefusal("Actions", Request("Actions", "Actions"));
+        AssertExactRefusal("Title", actions, Secret("Title", "task-title"));
+        AssertExactRefusal("Title", actions, protectedTitle);
+        AssertExactRefusal("Title", actions, Request("Title", "Title"));
+        AssertExactRefusal("Prefill", actions, RequestMember("Prefill", "Order", "Details"));
+
+        void AssertExactRefusal(string input, params RuntimeInputBinding[] bindings)
+        {
+            var workflow = Executable(Node("review", Kernel.Native.CreateUserTask.ActivityType, bindings));
+            var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(workflow, supported));
+            AssertBinding(refused, "review", input);
+        }
+    }
 
     [Fact]
     public void A_member_segment_with_a_dot_is_refused() =>
@@ -180,8 +218,6 @@ public sealed class MappingRefusalTests
     [InlineData("Request", "body")]
     [InlineData("Request", "path")]
     [InlineData("Request", null)]
-    [InlineData("RouteData", null)]
-    [InlineData("RouteData", "id")]
     public void An_http_endpoint_result_whose_shape_differs_is_refused(string projection, string? member)
     {
         var read = member is null ? Result("text", "http", projection) : ResultMember("text", "http", projection, member);
@@ -291,6 +327,31 @@ public sealed class MappingRefusalTests
 
         AssertBinding(refused, "exit", "computedOutcome");
     }
+
+    // The designer's Complete declares the outcome list and the computed outcome (specs 1208 and 1248), and publishing
+    // writes an absent binding for each one a document leaves unset. An absent binding carries nothing to refuse.
+    [Fact]
+    public void A_complete_that_leaves_its_other_outcome_inputs_unset_maps()
+    {
+        var descriptor = new
+        {
+            definitionId = "pick-def", definitionVersionId = "pick-v1", version = "1", templateHash = "sha256:pick", entryNodeId = "exit",
+            inputs = Array.Empty<object>(), variables = Array.Empty<object>(), outputs = Array.Empty<object>(), outputMappings = Array.Empty<object>(),
+            requiredInputReferenceKeys = Array.Empty<string>(), requiredOutputReferenceKeys = Array.Empty<string>(),
+            outcomeMappings = Array.Empty<object>(),
+            completeOutcomes = new[] { new { referenceKey = "done", boundaryOutcomeName = "Done" } },
+        };
+        ExecutableNode Graph(params RuntimeInputBinding[] exitInputs) =>
+            Node("pick", "Acme.Pick", [], slots: [Slot("activity-graph", Node("exit", Types.Complete, exitInputs))], descriptorType: "elsa.graph-activity", descriptor: descriptor);
+
+        NativeExecutableMapper.Map(Executable(Sequence("root", Graph(Literal("outcome", "done", "String"), Unset("outcomes"), Unset("computedOutcome")))));
+
+        // A value on the same input is still refused.
+        AssertBinding(Refused(Sequence("root", Graph(Literal("outcomes", new[] { "done" }, "List<String>")))), "exit", "outcomes");
+    }
+
+    private static RuntimeInputBinding Unset(string input) =>
+        new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Absent(new ValueTypeDescriptor("Object"), Durable));
 
     private static ExecutableNode NestedForEach(RuntimeInputBinding read) =>
         Node("outer", Types.ForEach, [Literal("Collection", new[] { 1, 2 })], Structure("elsa.foreach.structure", new { body = "inner" }),

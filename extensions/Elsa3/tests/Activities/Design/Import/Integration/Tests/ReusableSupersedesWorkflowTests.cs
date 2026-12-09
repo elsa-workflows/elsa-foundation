@@ -15,6 +15,10 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class ReusableSupersedesWorkflowTests : IDisposable
 {
+    // An imported version's id is derived from its Elsa 3 id and the converter revision (spec 235 R-8, #3921).
+    private const int Revision = Elsa3.Mapping.Services.Elsa3ConverterRevision.CurrentRevision;
+    private static readonly string WorkflowV1 = ReusableActivityImportIdentity.WorkflowVersion("script-done-v1", Revision);
+
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("elsa3-folder-");
 
     [Fact]
@@ -26,7 +30,7 @@ public sealed class ReusableSupersedesWorkflowTests : IDisposable
 
         Assert.Null(await host.ActivePublicationAsync("script-done"));
         var activityVersion = await host.ReadAsync(services => services.GetRequiredService<IActivityDefinitionLookup>()
-            .FindVersion(ReusableActivityImportIdentity.Create("activity-version", "script-done-v2")));
+            .FindVersion(ReusableActivityImportIdentity.ActivityVersion("script-done-v2", Revision)));
         Assert.NotNull(activityVersion);
         Assert.Contains(host.Warnings.Entries, entry =>
             entry.Contains("1 reusable activities and 0 workflows in place; 0 workflows published by this start; 0 skipped", StringComparison.Ordinal));
@@ -48,7 +52,7 @@ public sealed class ReusableSupersedesWorkflowTests : IDisposable
 
             var publication = await host.ActivePublicationAsync("script-done");
             Assert.NotNull(publication);
-            Assert.Equal("script-done-v1", publication.Value.Workflow.VersionId);
+            Assert.Equal(WorkflowV1, publication.Value.Workflow.VersionId);
             Assert.Contains(host.Warnings.Entries, entry =>
                 entry.Contains("1 reusable activities and 1 workflows in place; 0 workflows published by this start; 0 skipped", StringComparison.Ordinal));
             Assert.Contains(host.Warnings.Entries, entry =>
@@ -108,7 +112,7 @@ public sealed class ReusableSupersedesWorkflowTests : IDisposable
             Assert.NotNull(await host.ActivePublicationAsync("script-done"));
             Assert.Contains(host.Warnings.Entries, entry =>
                 entry.StartsWith("Warning", StringComparison.Ordinal) &&
-                entry.Contains("serves workflow version 'script-done-v1'", StringComparison.Ordinal) &&
+                entry.Contains($"serves workflow version '{WorkflowV1}'", StringComparison.Ordinal) &&
                 entry.Contains("a start never takes back a slot", StringComparison.Ordinal));
         }
         finally

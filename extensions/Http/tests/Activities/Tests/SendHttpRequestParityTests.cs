@@ -4,6 +4,7 @@ using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Testing;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Activities.Http.Tests.SendHttpRequestTestSupport;
 
@@ -34,12 +35,12 @@ public sealed class SendHttpRequestParityTests
     [Fact]
     public async Task Several_values_of_one_header_are_all_sent()
     {
-        await using var harness = NewHarness();
+        await using var host = NewHost();
 
-        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(NewSendNode(
-            requestHeaders: new Dictionary<string, string[]> { ["Accept"] = ["application/json", "text/plain"], ["X-Acme-Tenant"] = ["north"] })));
+        var completion = await SendAsync(host,
+            requestHeaders: new Dictionary<string, string[]> { ["Accept"] = ["application/json", "text/plain"], ["X-Acme-Tenant"] = ["north"] });
 
-        run.AssertOutcomes(NodeId, ActivityOutcomes.Done);
+        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
         var request = Assert.Single(_requests);
         Assert.Equal(["application/json", "text/plain"], request.Headers["Accept"]);
         Assert.Equal(["north"], request.Headers["X-Acme-Tenant"]);
@@ -48,23 +49,22 @@ public sealed class SendHttpRequestParityTests
     [Fact]
     public async Task A_null_header_value_is_sent_as_an_empty_value_and_does_not_fault()
     {
-        await using var harness = NewHarness();
+        await using var host = NewHost();
 
-        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(NewSendNode(
-            requestHeaders: new Dictionary<string, string[]> { ["X-Acme-Trace"] = null! })));
+        var completion = await SendAsync(host, requestHeaders: new Dictionary<string, string[]> { ["X-Acme-Trace"] = null! });
 
-        run.AssertOutcomes(NodeId, ActivityOutcomes.Done);
+        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
         Assert.Single(_requests);
     }
 
     [Fact]
     public async Task Empty_content_is_sent_as_an_empty_body_with_its_content_type()
     {
-        await using var harness = NewHarness();
+        await using var host = NewHost();
 
-        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(NewSendNode(content: "", contentType: "application/json")));
+        var completion = await SendAsync(host, content: "", contentType: "application/json");
 
-        run.AssertOutcomes(NodeId, ActivityOutcomes.Done);
+        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
         var request = Assert.Single(_requests);
         Assert.Equal("", request.Body);
         Assert.Equal("application/json", request.MediaType);
@@ -73,18 +73,18 @@ public sealed class SendHttpRequestParityTests
     [Fact]
     public async Task Null_content_sends_no_body()
     {
-        await using var harness = NewHarness();
+        await using var host = NewHost();
 
-        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(NewSendNode(contentType: "application/json")));
+        var completion = await SendAsync(host, contentType: "application/json");
 
-        run.AssertOutcomes(NodeId, ActivityOutcomes.Done);
+        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
         var request = Assert.Single(_requests);
         Assert.Null(request.Body);
         Assert.Null(request.MediaType);
     }
 
-    private WorkflowExecutionHarness NewHarness() =>
-        NewStubbedHarness(request =>
+    private ServiceProvider NewHost() =>
+        NewServices(StubTransport(request =>
         {
             lock (_requests)
                 _requests.Add(new SentRequest(
@@ -92,7 +92,7 @@ public sealed class SendHttpRequestParityTests
                     request.Content?.ReadAsStringAsync().GetAwaiter().GetResult(),
                     request.Content?.Headers.ContentType?.MediaType));
             return Respond(HttpStatusCode.OK, "ok");
-        });
+        }));
 
     private sealed record SentRequest(IReadOnlyDictionary<string, string[]> Headers, string? Body, string? MediaType);
 }

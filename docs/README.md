@@ -8,6 +8,7 @@ Start here if you are a developer who wants to run, understand or contribute to 
 
 - [Docker Hub quickstart](docker-hub-quickstart.md): run the prebuilt images with plain `docker run`, supply your own `shells.json`, and see how Studio feature toggles are saved.
 - [Docker and compose](docker.md): the production image for Elsa.Workbench, and the PostgreSQL + Elsa.Workbench + Elsa Studio reference stack.
+- [PostgreSQL tuning](postgresql-tuning.md): one connection string, the defaults it turns on, and the settings that override them.
 
 ## Understand it
 
@@ -27,7 +28,7 @@ Looking ahead: the [kernel walkthrough](https://vowful-mustard-pd8t.here.now/) i
 ## Build human work into a workflow
 
 - [Named blocks](named-blocks.md): group steps into named Sequence, Flowchart and BPMN blocks, extract and ungroup them, and promote a block to a reusable activity.
-- [User Tasks](user-tasks.md): author action paths and reusable forms, work from assigned/group inboxes, and integrate custom task/form clients.
+- [User Tasks](user-tasks.md): browse the task inbox and author reusable forms. Includes the classic workflow-task integration guide.
 
 ## Rules to follow
 

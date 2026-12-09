@@ -1,17 +1,19 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kernel.Durable;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
+using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
 namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresRootAdmission
 {
-    private const string OperatorPrefix = "!kernel-operator/1:";
-    private const string HeldOperatorPrefix = "!kernel-held-operator/1:";
-    private const string TerminateThenDeletePrefix = "!kernel-operator/2:";
-    private const string RetentionDeletePrefix = "!kernel-operator/3:";
+    internal const string OperatorPrefix = "!kernel-operator/1:";
+    internal const string HeldOperatorPrefix = "!kernel-held-operator/1:";
+    internal const string TerminateThenDeletePrefix = "!kernel-operator/2:";
+    internal const string RetentionDeletePrefix = "!kernel-operator/3:";
     private const string RetentionOperationPrefix = "~retention-";
     private sealed record StoredOperator(string Reference, string Operation, long Creation, string Kind,
         [property: JsonRequired] bool ExplicitZeroDue)
@@ -67,19 +69,23 @@ internal sealed partial class PostgresRootAdmission
 
     internal async Task<Receipt?> AdmitRootOperatorAsync(string tenant, string reference, string operation, string kind, long? due,
         TimeSpan? keepFor, CancellationToken token, string? selection = null, bool thenDelete = false, bool retentionDelete = false,
-        OperatorReply? reply = null)
+        OperatorReply? reply = null, bool requireExactTarget = false)
     {
         if (kind is not (Kinds.Suspend or Kinds.Resume or Kinds.Terminate or Kinds.Delete or Kinds.Recover) || !retentionDelete && !FoundationMetadataLimits.IsOutsideMessageId(operation))
             throw new ArgumentException("Expected a one-way exact-root operator command.");
         var window = keepFor is { } keep && keep < deduplicationWindow ? keep : deduplicationWindow;
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
         var windowMs = (long)window.TotalMilliseconds;
+        using var attempt = retentionDelete ? null : pressure?.Begin(tenant, RootAdmissionPressure.Operator(kind));
         await using var db = create();
+        RequirePressureProfile(db);
         if (!db.UsesRootOperatorProtocol || kind == Kinds.Terminate && !db.UsesRootTermination) return null;
-        // The Park recovery profile admits Recover and no other operator command. No other profile admits Recover.
+        var statements = RootAdmissionStatements.For(db);
+        // The standalone recovery profile admits only Recover. The composition also admits the root operator chain.
         var recover = kind == Kinds.Recover;
         // Recover is immediate: a delayed one could mature behind the cohort it releases.
-        if (recover != db.UsesRootParkRecovery || recover && due is not null) return null;
+        if (recover ? !db.UsesRootParkRecovery || due is not null || reply is not null
+            : db.UsesRootParkRecovery && !db.UsesRootComposedParkRecovery) return null;
         var deletion = kind == Kinds.Delete;
         if (deletion && !db.UsesRootRetirement || thenDelete && (kind != Kinds.Terminate || !db.UsesRootTerminateThenDelete) ||
             retentionDelete && (!deletion || !db.UsesRootRetention)) return null;
@@ -93,9 +99,17 @@ internal sealed partial class PostgresRootAdmission
         {
             FoundationTerminalStamp? terminal = null;
             FoundationParkMark? park = null;
+            long? retentionMarker = null;
+            EfStore.RetentionAdmissionPolicy? retentionPolicy = null;
             if (selected)
             {
-                await PinRootNamespaceAsync(db, token);
+                if (retentionDelete && db.UsesRootRetentionPolicy)
+                {
+                    retentionMarker = await PinRootCommitNamespaceAsync(db, writesJournal: false, token);
+                    retentionPolicy = await EfStore.ReadRetentionAdmissionPolicyAsync(db, tenant, retentionMarker, now: null, token);
+                }
+                else
+                    await PinRootNamespaceAsync(db, token);
                 var cursor = await ReadSelectionCursorAsync(db, token);
                 if (deletion)
                 {
@@ -121,11 +135,8 @@ internal sealed partial class PostgresRootAdmission
             else
                 await EfStore.RequireStoreVersionsAsync(db, token);
             // Serialize only held admissions for the same birth. NO KEY UPDATE remains compatible with receipt FKs.
-            var address = reply is null ? await RootAddressAsync(db, tenant, reference, token) :
-                await db.Database.SqlQuery<CreationAddress>($"""
-                    SELECT "Actor" AS "Id", "Creation" FROM "FoundationRootBirths"
-                    WHERE "Tenant" = {tenant} AND "Reference" = {reference} FOR NO KEY UPDATE
-                    """).SingleOrDefaultAsync(token);
+            var address = reply is null || attempt?.IsBusy == true ? await RootAddressAsync(db, tenant, reference, token) :
+                await statements.LockRootAddressAsync(db, tenant, reference, token);
             if (address is null)
             {
                 await tx.RollbackAsync(token);
@@ -133,36 +144,45 @@ internal sealed partial class PostgresRootAdmission
             }
             if (retentionDelete)
             {
-                var identity = DurableKeyJson.Write(new { tenant, reference, address.Creation, Mark = terminal });
-                operation = RetentionOperationPrefix + FoundationRootCreator.OperationDigest(identity);
+                operation = RetentionOperationFor(tenant, reference, address.Creation, terminal!, retentionPolicy?.Policy.Revision);
             }
             var digest = FoundationRootCreator.OperationDigest(operation);
 
+            Task<string?> LiveReceiptAsync() => statements.ReadOperatorReceiptAsync(db, tenant, digest, retentionMarker, liveOnly: true, token);
+
+            async Task<Receipt?> ReplayAsync(string prior)
+            {
+                await tx.CommitAsync(token);
+                return (selected || requireExactTarget) && prior != reference ? null : new(prior, true);
+            }
+            if (attempt?.IsBusy == true)
+            {
+                if (await LiveReceiptAsync() is { } winner) return await ReplayAsync(winner);
+                attempt.RequireCapacity();
+            }
+
             // Lock the selected checkpoint before reading its receipt. If the command already
             // ended this actor, the receipt committed before the owner could consume it.
-            var exactTerminal = terminal is not null && await LocksRootDeleteSelectionAsync(db, address, tenant, reference, terminal, token);
+            var terminalTarget = terminal is null ? null :
+                await statements.LockDeleteSelectionAsync(db, address, tenant, reference, terminal, retentionMarker, token);
+            var exactTerminal = terminalTarget is not null &&
+                (retentionPolicy is null || retentionPolicy.Allows(terminalTarget.Header, terminalTarget.Status, terminal!.At));
             // S5b-2: a Terminate, or a Delete, that names the Park is refused while its Park is being cleared.
-            var exactPark = park is not null && await LocksRootParkSelectionAsync(db, address, tenant, reference, park, token) &&
-                (recover || !await ClearsRootParkAsync(db, address, token));
+            var exactPark = park is not null && address.Creation == 1 &&
+                await statements.LockParkSelectionAsync(db, address, tenant, reference, park, recover, token) &&
+                (recover && !db.UsesRootComposedParkRecovery || !await statements.IsClearingParkAsync(db, address, token));
             var selectedStatus = selected && !deletion && park is null
                 ? await AdmissionStatusAsync(db, address, tenant, reference, token, requireCheckpoint: true)
                 : null;
-            var prior = await db.Database.SqlQuery<string>($"""
-                SELECT "Reference" AS "Value" FROM "FoundationOperatorReceipts"
-                WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND "Until" >= floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-                """).SingleOrDefaultAsync(token);
-            if (prior is not null)
-            {
-                await tx.CommitAsync(token);
-                return selected && prior != reference ? null : new(prior, true);
-            }
+            var prior = await LiveReceiptAsync();
+            if (prior is not null) return await ReplayAsync(prior);
             if (!deletion && park is null)
                 selectedStatus = selected ? selectedStatus : await AdmissionStatusAsync(db, address, tenant, reference, token);
             // S5b: a composed Park set admits a Terminate, or a Terminate and delete, for a parked root, held or not, only with the
             // selection of its Park. A running selection is refused there; a command admitted before the Park opened is refused
             // by the owner, which answers a held caller.
             var parked = selectedStatus == InstanceStatus.Faulted && db.UsesRootParkedOperators && kind == Kinds.Terminate &&
-                await LocksParkedRootAsync(db, address, tenant, reference, token);
+                address.Creation == 1 && await statements.LockParkedRootAsync(db, address, tenant, reference, token);
             var eligible = terminal is not null ? exactTerminal : park is not null ? exactPark
                 : !parked && (thenDelete ? selectedStatus is InstanceStatus.Running or InstanceStatus.Finished or InstanceStatus.Faulted or InstanceStatus.Cancelled
                     : selectedStatus == InstanceStatus.Running);
@@ -173,90 +193,61 @@ internal sealed partial class PostgresRootAdmission
             }
             if (reply is not null)
             {
-                var withinDeadline = await db.Database.SqlQuery<bool>($"""
-                    SELECT ({reply.Deadline} > floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
-                    """).SingleAsync(token);
+                var withinDeadline = await statements.IsBeforeDeadlineAsync(db, reply.Deadline, token);
                 if (!withinDeadline) throw new OperatorReplyExpired();
 
-                var atCapacity = await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "Messages"
-                        WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                            AND "Target" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                            AND NOT "Done" AND "ReplyTo" IS NOT NULL AND "Id" LIKE 'operator/%'
-                        OFFSET {HeldReplyLimit - 1} LIMIT 1) AS "Value"
-                    """).SingleAsync(token);
+                var atCapacity = await statements.IsAtHeldReplyLimitAsync(db, address, HeldReplyLimit, token);
                 if (atCapacity) throw new OperatorReplyCapacity();
             }
 
-            var receipt = await db.Database.SqlQuery<long>($"""
-                INSERT INTO "FoundationOperatorReceipts" AS r ("Tenant","Operation","Reference","Until")
-                VALUES ({tenant},{digest},{reference},floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {windowMs})
-                ON CONFLICT ("Tenant","Operation") DO UPDATE SET "Reference" = EXCLUDED."Reference",
-                    "Until" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {windowMs}
-                WHERE r."Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint RETURNING "Until" AS "Value"
-                """).ToListAsync(token);
-            if (receipt.Count == 0)
+            var actor = new InstanceRef(address.Id);
+            try { attempt?.Require(actor.Partition); }
+            catch (RootAdmissionRefused)
+            {
+                if (await LiveReceiptAsync() is { } winner) return await ReplayAsync(winner);
+                throw;
+            }
+            var until = await statements.ClaimOperatorReceiptAsync(db, tenant, digest, reference, windowMs, retentionMarker, token);
+            if (until is null)
             {
                 // A competing transaction recorded this operation while we qualified the requested root.
-                prior = await db.Database.SqlQuery<string>($"""
-                    SELECT "Reference" AS "Value" FROM "FoundationOperatorReceipts" WHERE "Tenant" = {tenant} AND "Operation" = {digest}
-                    """).SingleAsync(token);
-                await tx.CommitAsync(token);
-                return selected && prior != reference ? null : new(prior, true);
+                prior = await statements.ReadOperatorReceiptAsync(db, tenant, digest, retentionMarker, liveOnly: false, token);
+                return prior is not null ? await ReplayAsync(prior) : null;
             }
-            var actor = new InstanceRef(address.Id);
-            var id = $"{OperatorOccurrencePrefix}{reference}/{digest}/{Guid.NewGuid():N}";
-            var prefix = retentionDelete ? RetentionDeletePrefix : thenDelete ? TerminateThenDeletePrefix : OperatorPrefix;
             var replyAddress = reply?.Address;
-            var header = (replyAddress is null ? "" : HeldOperatorPrefix) + prefix +
-                DurableKeyJson.Write(new StoredOperator(reference, operation, address.Creation, kind, due == 0)
-                {
-                    Terminal = terminal, Park = park, Window = park is not null ? (long)deduplicationWindow.TotalMilliseconds : null
-                });
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial", "ReplyTo")
-                VALUES ({InboxKey.FoundationOccurrenceScope}, {id}, {actor.Partition}, {address.Id}, {kind}, {header}, {due ?? 0}, {receipt.Single()}, false, 0, 0, 0, {replyAddress})
-                """, token);
+            var (id, header) = EncodeOperator(reference, operation, digest, address.Creation, kind, due, terminal, park,
+                park is not null ? (long)deduplicationWindow.TotalMilliseconds : null, thenDelete, retentionDelete, replyAddress);
+            if (await statements.EnqueueOperatorAsync(db, new(id, actor.Partition, address.Id, kind, header, due ?? 0, until.Value, replyAddress),
+                    retentionMarker, token) != 1) return null;
             await tx.CommitAsync(token);
+            attempt?.Committed();
             return new(reference, false);
         }
-        catch (PostgresException error) when (selected && IsUnavailableSelectedSchema(error))
+        catch (Exception error) when (selected && statements.IsUnavailableSource(error))
         {
             throw new StoreFormatException("The qualified root store schema is unreadable.", error);
         }
     }
 
-    private static async Task<bool> LocksRootDeleteSelectionAsync(KernelDb db, CreationAddress address, string tenant,
-        string reference, FoundationTerminalStamp mark, CancellationToken token)
+    internal static (string Id, string Header) EncodeOperator(string reference, string operation, string digest, long creation,
+        string kind, long? due, FoundationTerminalStamp? terminal = null, FoundationParkMark? park = null, long? window = null,
+        bool thenDelete = false, bool retentionDelete = false, string? replyAddress = null)
     {
-        var rows = await db.Database.SqlQuery<long>($"""
-            SELECT "Revision" AS "Value" FROM "Instances"
-            WHERE "Id" = {address.Id} AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference}
-                AND "Status" <> {(int)InstanceStatus.Running} AND NOT "Retired"
-                AND "FoundationTerminalRevision" = {mark.Revision} AND "FoundationTerminalAt" = {mark.At}
-            FOR SHARE
-            """).ToListAsync(token);
-        return rows.Count == 1;
+        var occurrence = $"{OperatorOccurrencePrefix}{reference}/{digest}/{Guid.NewGuid():N}";
+        var prefix = retentionDelete ? RetentionDeletePrefix : thenDelete ? TerminateThenDeletePrefix : OperatorPrefix;
+        var header = (replyAddress is null ? "" : HeldOperatorPrefix) + prefix +
+            DurableKeyJson.Write(new StoredOperator(reference, operation, creation, kind, due == 0)
+            {
+                Terminal = terminal, Park = park, Window = window
+            });
+        return (occurrence, header);
     }
 
-    // The checkpoint stays shared-locked until the receipt and occurrence commit, so the Park cannot move underneath them.
-    // A parked root carries no terminal mark until it ends.
-    private static async Task<bool> LocksRootParkSelectionAsync(KernelDb db, CreationAddress address, string tenant,
-        string reference, FoundationParkMark mark, CancellationToken token) =>
-        address.Creation == 1 && (await db.Database.SqlQuery<long>($"""
-            SELECT "Revision" AS "Value" FROM "Instances"
-            WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference} AND NOT "Retired"
-                AND "Status" = {(int)InstanceStatus.Faulted} AND "FoundationParkAt" = {mark.At} AND "FoundationParkRevision" = {mark.Revision}
-                AND "FoundationTerminalRevision" IS NULL
-            FOR SHARE
-            """).ToListAsync(token)).Count == 1;
-
-    private static async Task<bool> ClearsRootParkAsync(KernelDb db, CreationAddress address, CancellationToken token) =>
-        await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                AND "FoundationParkClearing" IS NOT NULL) AS "Value"
-            """).SingleAsync(token);
+    internal static string RetentionOperationFor(string tenant, string reference, long creation, FoundationTerminalStamp terminal,
+        long? policyRevision = null) =>
+        RetentionOperationPrefix + FoundationRootCreator.OperationDigest(policyRevision is { } revision
+            ? DurableKeyJson.Write(new { tenant, reference, Creation = creation, Mark = terminal, PolicyRevision = revision })
+            : DurableKeyJson.Write(new { tenant, reference, Creation = creation, Mark = terminal }));
 
     // The next control of an open clearing: the Terminate's, or the Delete's, kind, operation and Park mark under a fresh occurrence.
     internal static (string Id, string Header) ClearControl(string reference, string operation, string kind, FoundationParkMark park,
@@ -265,97 +256,55 @@ internal sealed partial class PostgresRootAdmission
             (thenDelete ? TerminateThenDeletePrefix : OperatorPrefix) + DurableKeyJson.Write(new StoredOperator(reference, operation, 1, kind, false)
                 { Park = park, Window = window, Clear = true }));
 
-    // A parked root in a composed Park set, whose running selection admission refuses. A Park keeps the row's Suspended
-    // flag, so a root parked while suspended is found the same way.
-    private static async Task<bool> LocksParkedRootAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        CancellationToken token) =>
-        address.Creation == 1 && (await db.Database.SqlQuery<long>($"""
-            SELECT "Revision" AS "Value" FROM "Instances"
-            WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference} AND NOT "Retired"
-                AND "Status" = {(int)InstanceStatus.Faulted} AND "FoundationParkAt" IS NOT NULL AND "FoundationTerminalRevision" IS NULL
-            FOR SHARE
-            """).ToListAsync(token)).Count == 1;
-
-    private static bool IsUnavailableSelectedSchema(PostgresException error) =>
+    internal static bool IsUnavailableSelectedSchema(PostgresException error) =>
         error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn
             or PostgresErrorCodes.InvalidSchemaName or PostgresErrorCodes.WrongObjectType;
 
-    private const string ParkSources = """
-        LOCK TABLE "FoundationRootIssuer", "FoundationRootBirths", "Instances", "Messages", "Partitions", "Nodes",
-            "Journal", "Subscriptions", "FoundationDirectReceipts", "FoundationActorList", "FoundationRootReceipts", "Events"
-        IN ACCESS SHARE MODE
-        """;
-    private const string ParkRecoverySources = """
-        LOCK TABLE "FoundationRootIssuer", "FoundationRootBirths", "Instances", "Messages", "Partitions", "Nodes",
-            "Journal", "Subscriptions", "FoundationDirectReceipts", "FoundationActorList", "FoundationRootReceipts", "Events",
-            "FoundationOperatorReceipts"
-        IN ACCESS SHARE MODE
-        """;
-
-    internal static async Task PinRootNamespaceAsync(KernelDb db, CancellationToken token)
+    internal static async Task VerifyEstablishedShippedSourceAsync(KernelDb db, CancellationToken token)
     {
-        EfStore.RefuseSqliteShippedRuntime(db);
-        try { await PinRootSourceAsync(db, token); }
-        catch (PostgresException error) when (IsUnavailableSelectedSchema(error))
-        {
-            throw new StoreFormatException("The qualified root store schema is unreadable.", error);
-        }
+        // Pin the physical source. A migration holds the exclusive format lock before this check, which also
+        // binds its subsequent node lease read to the shard's actual namespace.
+        var pin = await PinRootNamespaceAsync(db, loadIssuer: true, token, writesJournal: true, prove: true)
+            ?? throw new StoreFormatException("The task upgrade requires the selected PostgreSQL root source.");
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", token);
+        var bind = await PinAuthoredEventSourceAsync(db, pin.Marker, token);
+        var host = db.PublicEventHost ?? throw new StoreFormatException("The task upgrade requires the configured public Event host.");
+        await RootPublicEventHost.RequireAsync(db, host, bind, token);
+        await RootAuthoredStandaloneEvents.ReadTenantAsync(db, bind, token);
+
+        // Reuse the established installer checks under this exact source and discard the verification DDL. Root
+        // authorities must all exist before verification and their definition twins are temporary to this transaction.
+        var transaction = db.Database.CurrentTransaction!;
+        const string verification = "shipped_root_upgrade_verification";
+        await transaction.CreateSavepointAsync(verification, token);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT pg_catalog.set_config('search_path', pg_catalog.quote_ident(nspname) || ',pg_catalog,pg_temp', true)
+            FROM pg_catalog.pg_namespace WHERE oid::bigint = {(long)pin.Namespace}
+            """, token);
+        var tables = await ReadPersistentTablesAsync();
+        await InstallUnderFormatFenceAsync(db, token, existingAuthoritiesOnly: true);
+        await EfStore.InstallRootWorkflowHistoryUnderFormatFenceAsync(db, token);
+        var verifiedTables = await ReadPersistentTablesAsync();
+        if (!tables.SequenceEqual(verifiedTables))
+            throw new StoreFormatException("The selected PostgreSQL store is missing established root tables.");
+        await transaction.RollbackToSavepointAsync(verification, token);
+
+        Task<long[]> ReadPersistentTablesAsync() => db.Database.SqlQuery<long>($"""
+            SELECT relation.oid::bigint AS "Value"
+            FROM pg_catalog.pg_class relation
+            WHERE relation.relnamespace::bigint = {(long)pin.Namespace}
+                AND relation.relkind IN ('r', 'p') AND relation.relpersistence <> 't'
+            ORDER BY relation.oid
+            """).ToArrayAsync(token);
     }
 
-    private static async Task PinRootSourceAsync(KernelDb db, CancellationToken token)
+    internal sealed record PinnedMarkSource(uint Marker, uint Namespace, uint Messages);
+
+    internal sealed record MarkSourceRead(NpgsqlBatchCommand Bindings, NpgsqlBatchCommand? Fence)
     {
-        var namespaceQuery = new NpgsqlBatchCommand("""
-            SELECT ns.nspname
-            FROM "KernelStoreVersions" v
-            JOIN pg_catalog.pg_class c ON c.oid = v.tableoid
-            JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace
-            WHERE v."Id" = $1
-            """);
-        namespaceQuery.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
-        var source = await ReadGuardedAdmissionAsync(db, namespaceQuery, static reader => reader.GetString(0), token)
-            ?? throw new StoreFormatException("The kernel store version marker schema is unreadable.");
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT pg_catalog.set_config('search_path', 'pg_catalog,' || pg_catalog.quote_ident({source}) || ',pg_temp', true)
-            """, token);
-        if (db.UsesRootParkOpening)
-        {
-            // Every Park set that admits operator commands, Recover or a composed one, pins their receipts too.
-            var receipts = db.UsesRootOperatorProtocol;
-            await db.Database.ExecuteSqlRawAsync(receipts ? ParkRecoverySources : ParkSources, token);
-            var parkSources = await db.Database.SqlQuery<bool>($"""
-                SELECT count(*) = {(receipts ? 14 : 13)} AS "Value"
-                FROM (VALUES ('"KernelStoreVersions"'), ('"FoundationRootIssuer"'), ('"FoundationRootBirths"'),
-                    ('"Instances"'), ('"Messages"'), ('"Partitions"'), ('"Nodes"'), ('"Journal"'), ('"Subscriptions"'),
-                    ('"FoundationDirectReceipts"'), ('"FoundationActorList"'), ('"FoundationRootReceipts"'), ('"Events"'),
-                    ('"FoundationOperatorReceipts"')) required(name)
-                JOIN pg_catalog.pg_class c ON c.oid = pg_catalog.to_regclass(required.name) AND c.relkind = 'r'
-                JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace AND ns.nspname = {source}
-                WHERE {receipts} OR required.name <> '"FoundationOperatorReceipts"'
-                """).SingleAsync(token);
-            if (!parkSources) throw new StoreFormatException("Park requires the source tables in the marker schema.");
-            return;
-        }
-        await db.Database.ExecuteSqlRawAsync("""
-            LOCK TABLE "FoundationRootIssuer", "FoundationRootBirths", "Instances", "FoundationOperatorReceipts", "Messages"
-            IN ACCESS SHARE MODE
-            """, token);
-        if (db.UsesRootRetirement)
-            await db.Database.ExecuteSqlRawAsync("""
-                LOCK TABLE "Partitions", "Nodes", "Journal", "Subscriptions", "FoundationDirectReceipts", "FoundationActorList",
-                    "FoundationRootReceipts" IN ACCESS SHARE MODE
-                """, token);
-        var sameSchema = await db.Database.SqlQuery<bool>($"""
-            SELECT count(*) = {(db.UsesRootRetirement ? 13 : 6)} AS "Value"
-            FROM (VALUES ('"KernelStoreVersions"'), ('"FoundationRootIssuer"'), ('"FoundationRootBirths"'),
-                ('"Instances"'), ('"FoundationOperatorReceipts"'), ('"Messages"'), ('"Partitions"'), ('"Nodes"'), ('"Journal"'), ('"Subscriptions"'),
-                ('"FoundationDirectReceipts"'), ('"FoundationActorList"'), ('"FoundationRootReceipts"')) required(name)
-            JOIN pg_catalog.pg_class c ON c.oid = pg_catalog.to_regclass(required.name)
-            JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace AND ns.nspname = {source}
-            WHERE {db.UsesRootRetirement} OR required.name NOT IN ('"Partitions"', '"Nodes"', '"Journal"', '"Subscriptions"', '"FoundationDirectReceipts"', '"FoundationActorList"', '"FoundationRootReceipts"')
-            """).SingleAsync(token);
-        if (!sameSchema)
-            throw new StoreFormatException("Selected operator admission requires the source relations in one schema.");
+        internal List<EfStore.WorkerRoot> Roots { get; } = [];
+        internal PinnedMarkSource? Source { get; set; }
+        internal long? FenceTime { get; set; }
     }
 
     // A candidate read. A subsequent owner must recheck the command and checkpoint at its fence before applying it.
@@ -365,33 +314,28 @@ internal sealed partial class PostgresRootAdmission
         if (!db.UsesRootOperatorProtocol) return null;
         await using var pinned = await EfStore.BeginPinnedRootOperationAsync(db, token);
         if (pinned is null) await EfStore.RequireStoreVersionsAsync(db, token);
-        var row = await db.Messages.FromSqlInterpolated($"""
-            SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
-            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
-                AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" LIKE 'operator/%' AND NOT m."Done"
-                AND m."Due" <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint ORDER BY m."Seq" LIMIT 1
-            """).AsNoTracking().SingleOrDefaultAsync(token);
+        var row = await RootAdmissionStatements.For(db).ReadDueOperatorAsync(db, tenant, reference, token);
         return row is null ? null : DecodeOperator(db, row, reference);
     }
 
     internal static Message DecodeOperator(KernelDb db, MessageEntity row, string reference) =>
         DecodeOperator(row, reference, db.UsesRootTermination, db.UsesRootRetirement, db.UsesRootTerminateThenDelete,
-            db.UsesRootRetention, db.UsesRootOperatorReplies, db.UsesRootParkRecovery, db.UsesRootParkedOperators);
+            db.UsesRootRetention, db.UsesRootOperatorReplies, db.UsesRootParkRecovery, db.UsesRootParkedOperators, db.UsesRootComposedParkRecovery);
 
     internal static Message DecodeOperator(MessageEntity row, string reference, bool terminations, bool retirements, bool terminateThenDelete,
-        bool retentionDeletes = false, bool operatorReplies = false, bool parkRecovery = false, bool parkedTerminate = false)
+        bool retentionDeletes = false, bool operatorReplies = false, bool parkRecovery = false, bool parkedTerminate = false,
+        bool composedRecovery = false)
     {
-        if (!IsOperatorOccurrence(new(row.Id, row.InboxScope)) || !IsStoredOperator(row.Start) || row.Kind is not (Kinds.Suspend or Kinds.Resume or Kinds.Terminate or Kinds.Delete or Kinds.Recover) ||
-            (row.Kind == Kinds.Recover) != parkRecovery ||
-            row.Kind == Kinds.Terminate && !terminations || row.Kind == Kinds.Delete && !retirements || row.EventMatch is not null || row.Payload is not null || row.Sender is not null ||
-            row.JobGeneration != 0 || row.KeepUntil is not { } until)
+        if (!IsOperatorOccurrence(new(row.Id, row.InboxScope)) || !IsStoredOperator(row.Start) ||
+            !CanReadOperatorKind(row.Kind, terminations, retirements, parkRecovery, parkedTerminate, composedRecovery) ||
+            row.EventMatch is not null || row.Payload is not null || row.Sender is not null || row.JobGeneration != 0 || row.KeepUntil is not { } until)
             throw new StoreException(Failure.Definite, "Unexpected stored one-way operator envelope.");
         var held = row.Start!.StartsWith(HeldOperatorPrefix, StringComparison.Ordinal);
         if (held != (row.ReplyTo is not null) || held && (!operatorReplies || !ValidOperatorReply(row.ReplyTo!) ||
             row.Kind is not (Kinds.Terminate or Kinds.Delete)))
             throw new StoreException(Failure.Definite, "Unexpected stored operator reply route.");
         var (header, thenDelete, retentionDelete) = ReadOperatorHeader(row.Start!, reference, row.Id, row.Kind, row.Due,
-            held, terminateThenDelete, retentionDeletes, parkedTerminate);
+            held, terminateThenDelete, retentionDeletes, parkedTerminate, parkRecovery && !composedRecovery);
         var suffix = row.Id.LastIndexOf('/');
         return FoundationIngressAddress.Occurrence(header.Operation, row.Id[..suffix], row.Id[(suffix + 1)..],
             new(row.Target), header.Creation, row.Kind, null, row.Due != 0 || header.ExplicitZeroDue ? row.Due : null, until, row.ReplyTo, new(null)
@@ -406,21 +350,32 @@ internal sealed partial class PostgresRootAdmission
     internal static (string Id, string Kind, long? Due) InspectOperatorHeader(KernelDb db, string? wire, string reference,
         string occurrence, string kind, long due, bool hasReply)
     {
-        if (!db.UsesRootOperatorProtocol || !IsStoredOperator(wire) || kind is not (Kinds.Suspend or Kinds.Resume or Kinds.Terminate or Kinds.Delete or Kinds.Recover) ||
-            (kind == Kinds.Recover) != db.UsesRootParkRecovery ||
-            kind == Kinds.Terminate && !db.UsesRootTermination || kind == Kinds.Delete && !db.UsesRootRetirement)
+        if (!db.UsesRootOperatorProtocol || !IsStoredOperator(wire) ||
+            !CanReadOperatorKind(kind, db.UsesRootTermination, db.UsesRootRetirement, db.UsesRootParkRecovery, db.UsesRootParkedOperators,
+                db.UsesRootComposedParkRecovery))
             throw new StoreException(Failure.Definite, "Unexpected stored PostgreSQL operator envelope.");
         var held = wire!.StartsWith(HeldOperatorPrefix, StringComparison.Ordinal);
         if (held != hasReply || held && (!db.UsesRootOperatorReplies || kind is not (Kinds.Terminate or Kinds.Delete)))
             throw new StoreException(Failure.Definite, "Unexpected stored operator reply route.");
         var (header, _, _) = ReadOperatorHeader(wire, reference, occurrence, kind, due, held,
-            db.UsesRootTerminateThenDelete, db.UsesRootRetention, db.UsesRootParkedOperators);
+            db.UsesRootTerminateThenDelete, db.UsesRootRetention, db.UsesRootParkedOperators,
+            db.UsesRootParkRecovery && !db.UsesRootComposedParkRecovery);
         return (header.Operation, kind, due != 0 || header.ExplicitZeroDue ? due : null);
     }
 
+    private static bool CanReadOperatorKind(string kind, bool terminations, bool retirements, bool parkRecovery, bool parkedTerminate, bool composedRecovery) =>
+        kind switch
+        {
+            Kinds.Suspend or Kinds.Resume => !parkRecovery || composedRecovery,
+            Kinds.Terminate => terminations && (!parkRecovery || parkedTerminate),
+            Kinds.Delete => retirements && (!parkRecovery || composedRecovery),
+            Kinds.Recover => parkRecovery,
+            _ => false
+        };
+
     private static (StoredOperator Header, bool ThenDelete, bool RetentionDelete) ReadOperatorHeader(string framing,
         string reference, string occurrence, string kind, long due, bool held, bool terminateThenDelete, bool retentionDeletes,
-        bool parkedTerminate)
+        bool parkedTerminate, bool standaloneRecovery)
     {
         var wire = held ? framing[HeldOperatorPrefix.Length..] : framing;
         var thenDelete = wire.StartsWith(TerminateThenDeletePrefix, StringComparison.Ordinal);
@@ -432,6 +387,8 @@ internal sealed partial class PostgresRootAdmission
         try { header = DurableKeyJson.Read<StoredOperator>(wire[prefix.Length..]); }
         catch (JsonException error) { throw new StoreException(Failure.Definite, "Invalid stored operator framing.", error); }
         if (header is null) throw new StoreException(Failure.Definite, "Invalid stored operator framing.");
+        if (standaloneRecovery && kind == Kinds.Terminate && header is not { Park: not null, Clear: null })
+            throw new StoreException(Failure.Definite, "The recovery composition requires a Park-selected Terminate.");
         if (header is not { Operation.Length: > 0 } || header.Reference != reference || header.Creation != 1 || header.Kind != kind ||
             (kind == Kinds.Delete && !(parkedTerminate && header.Park is not null) ? header.Terminal is not { Revision: > 0 } : header.Terminal is not null) ||
             (kind == Kinds.Recover ? header.Park is not { Revision: > 0, At: > 0 } || header.Window is not >= 0 || due != 0 || header.ExplicitZeroDue ||
@@ -448,7 +405,7 @@ internal sealed partial class PostgresRootAdmission
         return (header, thenDelete, retentionDelete);
     }
 
-    private static bool ValidOperatorReply(string address, long? expectedDeadline = null) =>
+    internal static bool ValidOperatorReply(string address, long? expectedDeadline = null) =>
         ReplyTo.Parse(address) is { Node.Length: > 0, Request.Length: > 0, Deadline: > 0, BeforeCommit: false } route &&
         (expectedDeadline is null || route.Deadline == expectedDeadline);
 
@@ -456,12 +413,7 @@ internal sealed partial class PostgresRootAdmission
     {
         await using var db = create();
         await using var pinned = await EfStore.BeginPinnedRootOperationAsync(db, token);
-        return await db.Database.SqlQuery<InstanceStatus?>($"""
-            SELECT i."Status" AS "Value"
-            FROM "Instances" i JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
-                AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-            """).SingleOrDefaultAsync(token);
+        return await RootAdmissionStatements.For(db).ReadRootStatusAsync(db, tenant, reference, token);
     }
 
     internal async Task<int> SweepOperatorReceiptsAsync(CancellationToken token)
@@ -469,8 +421,6 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         if (!db.UsesRootOperatorProtocol) return 0;
         await EfStore.RequireStoreVersionsAsync(db, token);
-        return await db.Database.ExecuteSqlRawAsync("""
-            DELETE FROM "FoundationOperatorReceipts" WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-            """, token);
+        return await RootAdmissionStatements.For(db).SweepOperatorReceiptsAsync(db, token);
     }
 }

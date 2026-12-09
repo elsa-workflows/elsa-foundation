@@ -1,3 +1,4 @@
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 using System.Text;
 using System.Text.Json;
 using Elsa.Expressions.JavaScript.Core.Contracts;
@@ -34,7 +35,8 @@ public sealed partial class ExpressionCapabilityTests
         await using var provider = Build();
         await using var scope = provider.CreateAsyncScope();
 
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => EvaluateBindingAsync(scope, expression));
+        var exceptionFailure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateBindingAsync(scope, expression));
+        var exception = Assert.IsType<JavaScriptException>(exceptionFailure.InnerException);
         Assert.Contains(function, exception.Message, StringComparison.Ordinal);
     }
 
@@ -47,10 +49,12 @@ public sealed partial class ExpressionCapabilityTests
         await using var provider = Build();
         await using var scope = provider.CreateAsyncScope();
 
-        var binding = await Assert.ThrowsAsync<JavaScriptException>(() => EvaluateBindingAsync(scope, expression));
+        var bindingFailure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateBindingAsync(scope, expression));
+        var binding = Assert.IsType<JavaScriptException>(bindingFailure.InnerException);
         Assert.Contains("bytesToBase64", binding.Message, StringComparison.Ordinal);
-        var script = await Assert.ThrowsAsync<JavaScriptException>(async () => await scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>()
+        var scriptFailure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(async () => await scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>()
             .EvaluateAsync(new JavaScriptScriptEvaluationRequest($"return {expression};", JsonSerializer.SerializeToElement(new { }), CancellationToken.None)));
+        var script = Assert.IsType<JavaScriptException>(scriptFailure.InnerException);
         Assert.Contains("bytesToString", script.Message, StringComparison.Ordinal);
     }
 
@@ -61,7 +65,8 @@ public sealed partial class ExpressionCapabilityTests
         await using var provider = Build(services => services.AddSingleton(echo));
         await using var scope = provider.CreateAsyncScope();
 
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => EvaluateBindingAsync(scope, "acme.echo(bytesFromString('x'))"));
+        var exceptionFailure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateBindingAsync(scope, "acme.echo(bytesFromString('x'))"));
+        var exception = Assert.IsType<JavaScriptException>(exceptionFailure.InnerException);
         Assert.Contains("bytesToBase64", exception.Message, StringComparison.Ordinal);
     }
 

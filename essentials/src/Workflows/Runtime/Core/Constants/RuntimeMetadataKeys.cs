@@ -2,6 +2,9 @@ namespace Elsa.Workflows.Runtime.Core.Constants;
 
 public static class RuntimeMetadataKeys
 {
+    internal const string KernelPersistenceOutcome = "elsa.kernel.start.persistence-outcome";
+    internal const string KernelStartActorStatus = "elsa.kernel.start.actor-status";
+
     /// <summary>Synthetic coalescing flush retains original logical owner inputs rather than creating new facts.</summary>
     public const string CoalescedFlush = "runtime.coalescing.flush";
     /// <summary>Explicit authored-control protocol declared by a structural consumer and admitted for one waited dispatch.</summary>
@@ -10,6 +13,10 @@ public static class RuntimeMetadataKeys
     /// <summary>Lookup hint only; a called root must still validate the complete committed dispatch boundary.</summary>
     public const string ChildControlDispatchId = "runtime.childControlDispatchId";
     public const string WorkflowExecutionOrigin = "runtime.workflowExecutionOrigin";
+    /// <summary>Saved stimulus start provenance on the command and envelope.</summary>
+    public const string SavedStimulusStartOrigin = "runtime.savedStimulusStart";
+    /// <summary>Standalone ingress start provenance on the command and envelope.</summary>
+    public const string StandaloneIngressOrigin = "runtime.ingress.origin.v1";
     public const string WorkflowStartedAt = "runtime.workflowStartedAt";
     /// <summary>Monotonic workflow marker indicating that native background work was admitted for this execution.</summary>
     public const string WorkflowHasBackgroundActivityWork = "runtime.hasBackgroundActivityWork";
@@ -143,18 +150,6 @@ public static class RuntimeMetadataKeys
     public const string DispatchShed = "runtime.dispatch.shed";
     /// <summary>Retry-After hint, in whole seconds, accompanying a <see cref="DispatchShed"/> result.</summary>
     public const string DispatchRetryAfterSeconds = "runtime.dispatch.retryAfterSeconds";
-    /// <summary>
-    /// Set to <c>"true"</c> on a <c>Deferred</c> result answered because the execution's mailbox was running another turn
-    /// and the caller asked not to wait (<see cref="Models.WorkflowExecutionCommandDispatchOptions.DeferWhenBusy"/>, #6232).
-    /// Nothing was admitted and no idempotency key was consumed.
-    /// </summary>
-    public const string DispatchMailboxBusy = "runtime.dispatch.mailboxBusy";
-    /// <summary>
-    /// Set to <c>"true"</c> on an <c>Accepted</c> result answered when the execution's mailbox admitted the command, while
-    /// its turn runs on detached from the caller (<see cref="Models.WorkflowExecutionCommandDispatchOptions.DetachAfterAdmission"/>,
-    /// #6232). The turn's own result goes to <see cref="Models.WorkflowExecutionCommandDispatchOptions.DetachedTurnCompleted"/>.
-    /// </summary>
-    public const string DispatchDetached = "runtime.dispatch.detached";
     /// <summary>
     /// Set to <c>"true"</c> on an <c>AcceptedButFaulted</c> dispatch result whose drain had a commit refused by a checkpoint
     /// rule (<see cref="Exceptions.RuntimeCheckpointCommitValidationException"/>). The runtime faults an execution a rule
@@ -461,6 +456,8 @@ public static class RuntimeMetadataKeys
     public const string SchedulerPoisonFailureCount = "runtime.poison.failureCount";
     public const string StartReason = "runtime.startReason";
     public const string StartSchedulerWorkItemId = "runtime.startSchedulerWorkItemId";
+    /// <summary>The exact relative path of a detached standalone HTTP request when the transport can verify its encoding.</summary>
+    public const string StandaloneHttpExactPath = "runtime.standaloneHttpExactPath";
     public const string StimulusHash = "runtime.stimulusHash";
     public const string StimulusType = "runtime.stimulusType";
     public const string SuspendReason = "runtime.suspendReason";

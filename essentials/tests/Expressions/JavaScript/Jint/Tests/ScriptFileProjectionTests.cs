@@ -3,6 +3,7 @@ using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Jint;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 using Jint.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -213,7 +214,7 @@ public sealed class ScriptFileProjectionTests
     {
         const string broken = """{"name":"doc","fileName":"a.txt","contentType":"text/plain","length":1,"content":"not base64!"}""";
 
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => RunAsync("return fileToBytes(variables.upload).length;", value: broken));
+        var exception = await ThrowsEngineFailureAsync<JavaScriptException>(() => RunAsync("return fileToBytes(variables.upload).length;", value: broken));
 
         Assert.Contains("fileToBytes", exception.Message, StringComparison.Ordinal);
     }
@@ -221,7 +222,7 @@ public sealed class ScriptFileProjectionTests
     [Fact]
     public async Task A_sparse_array_with_a_huge_length_fails_without_allocating_it()
     {
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => RunAsync("const a = []; a.length = 4294967295; return bytesToBase64(a);"));
+        var exception = await ThrowsEngineFailureAsync<JavaScriptException>(() => RunAsync("const a = []; a.length = 4294967295; return bytesToBase64(a);"));
 
         Assert.Contains("bytesToBase64", exception.Message, StringComparison.Ordinal);
     }
@@ -257,7 +258,7 @@ public sealed class ScriptFileProjectionTests
     [InlineData("fileToBytes(JSON.parse(JSON.stringify(variables.upload)))")]
     public async Task FileToBytes_refuses_a_file_the_script_did_not_read(string expression)
     {
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => RunAsync($"return {expression}.length;"));
+        var exception = await ThrowsEngineFailureAsync<JavaScriptException>(() => RunAsync($"return {expression}.length;"));
 
         Assert.Contains("fileToBytes", exception.Message, StringComparison.Ordinal);
     }
@@ -306,5 +307,13 @@ public sealed class ScriptFileProjectionTests
             name == variable ? ExpressionVariableRead.Present(JsonSerializer.Deserialize<JsonElement>(value)) : ExpressionVariableRead.Present(JsonSerializer.Deserialize<JsonElement>("null"));
 
         public void Write(string name, JsonElement? written) => Writes.Add((name, written?.Clone()));
+    }
+
+    // An engine failure reaches the caller wrapped; the tests assert on the engine exception inside.
+    private static async Task<T> ThrowsEngineFailureAsync<T>(Func<Task> work)
+        where T : Exception
+    {
+        var failure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(work);
+        return Assert.IsType<T>(failure.InnerException);
     }
 }

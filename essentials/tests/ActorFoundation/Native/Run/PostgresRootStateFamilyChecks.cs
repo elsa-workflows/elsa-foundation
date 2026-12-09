@@ -47,7 +47,7 @@ internal static class PostgresRootStateFamilyChecks
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(240));
         var ct = timeout.Token;
-        var withoutPark = shippedSet ? RootProfiles.Shipped & ~RootProfiles.Formats[StoreFormat.RootParkInspection]
+        var withoutPark = shippedSet ? RootProfiles.ParkCompositionBase & ~RootProfiles.Formats[StoreFormat.RootParkInspection]
             : RootProfiles.Formats[StoreFormat.RootTerminalSelection] | RootProfiles.Formats[StoreFormat.RootTimedJobPreview] |
                 RootCapabilities.ReplyProtocol | RootCapabilities.OperatorReplies;
         var withPark = withoutPark | RootProfiles.Formats[StoreFormat.RootParkInspection];
@@ -100,8 +100,8 @@ internal static class PostgresRootStateFamilyChecks
         var family = db.RootStateFamily;
         Check(family == new RootStateFamily(FamilyPrefix, true, true),
             $"the {set} writes one family that names timed jobs, stable body and replies: {family.Prefix}");
-        // S7: the shipped format 25 writes this family; no qualification profile's prefix matches it in either direction.
-        Check(RootStateFamily.Of(RootProfiles.Shipped) == family, $"the shipped format 25 writes the {set} family");
+        // S7: the shipped format writes this family; no qualification profile's prefix matches it in either direction.
+        Check(RootStateFamily.Of(RootProfiles.Shipped) == family, $"the shipped format writes the {set} family");
         var qualification = RootProfiles.Formats.Where(entry => entry.Key != StoreFormat.RootShipped)
             .Select(entry => RootStateFamily.Of(entry.Value).Prefix).Distinct().ToArray();
         Check(qualification.Length == 6 && qualification.All(prefix => !family.Prefix.StartsWith(prefix, StringComparison.Ordinal) &&
@@ -143,7 +143,7 @@ internal static class PostgresRootStateFamilyChecks
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Accepted,
                 $"the running {name} root of the {set} admits a direct input and keeps its receipt");
             await End(db, root.Actor, status, ct);
-            Check(await EfStore.LockQualifiedTerminalAsync(db, root, ct) is [2], $"the worker's terminal lock finds the {name} root of the {set} at revision 2");
+            Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, root, ct) is [2], $"the worker's terminal lock finds the {name} root of the {set} at revision 2");
             var path = status == InstanceStatus.Faulted && park ? "through Park opening" : "by the family prefix";
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Duplicate,
                 $"admission treats the {name} root of the {set} as terminal {path} and answers its receipt as a duplicate");
@@ -167,7 +167,7 @@ internal static class PostgresRootStateFamilyChecks
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Accepted,
                 $"the running {kind} {status} root of the {set} admits a direct input");
             await End(db, root.Actor, status, ct);
-            Check(await EfStore.LockQualifiedTerminalAsync(db, root, ct) is [],
+            Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, root, ct) is [],
                 $"the worker's terminal lock does not end a {kind} {status} root of the {set} under {prefix}");
             try
             {
@@ -230,6 +230,7 @@ internal static class PostgresRootStateFamilyChecks
         Check(started.Outcome == Contract.AdmissionOutcome.Accepted, "the Park-less set admits a public workflow start");
         var reference = started.Actor!.Value.Id;
         await store.EnableRootJobsAsync(ct);
+        await store.EnableRootChildrenAsync(ct);
         var (roots, count) = await store.BindWorkerPartitionAsync(0, ct);
         var worker = new Worker("family-writer", 0, store, PostgresNativeRootOwner.Adapter(store, roots, registry), new WorkerOptions { Partitions = count });
         var host = new DurableHost([worker]);
@@ -303,6 +304,7 @@ internal static class PostgresRootStateFamilyChecks
         var pads = new Dictionary<string, int>();
         var padded = new HashSet<string>();
         await store.EnableRootJobsAsync(ct);
+        await store.EnableRootChildrenAsync(ct);
         var (roots, count) = await store.BindWorkerPartitionAsync(0, ct);
         var worker = new Worker("family-jobs", 0, store, PostgresNativeRootOwner.Adapter(store, roots, registry),
             new WorkerOptions { Partitions = count, OnPreparedCheckpoint = (turn, _, _) => Pad(turn) });

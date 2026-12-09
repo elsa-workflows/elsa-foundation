@@ -7,29 +7,28 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Activities.Http.Capabilities;
 
 /// <summary>Advertises the workflow HTTP endpoint base path configured for the active shell.</summary>
-internal sealed class HttpWorkflowEndpointsCapabilitySource : IApiCapabilitySource
+internal sealed class HttpWorkflowEndpointsCapabilitySource(
+    IOptions<HttpEndpointOptions> options,
+    ILogger<HttpWorkflowEndpointsCapabilitySource> logger) : IApiCapabilitySource
 {
     private const string CapabilityId = "elsa.http.workflow-endpoints";
-    private const string SourceFeatureId = "ActivitiesHttp";
-    private readonly IOptions<HttpEndpointOptions> _options;
-    private readonly ILogger<HttpWorkflowEndpointsCapabilitySource> _logger;
-
-    public HttpWorkflowEndpointsCapabilitySource(
-        IOptions<HttpEndpointOptions> options,
-        ILogger<HttpWorkflowEndpointsCapabilitySource> logger)
-    {
-        _options = options;
-        _logger = logger;
-    }
 
     public ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(
         CancellationToken cancellationToken = default)
     {
-        if (!TryGetRelativeBasePath(_options.Value.BasePath, out var href))
+        if (!TryGetRelativeBasePath(options.Value.BasePath, out var href))
         {
-            _logger.LogWarning(
+            logger.LogWarning(
                 "Omitting the workflow HTTP base-path capability because HttpEndpointOptions.BasePath is not a usable origin-form path.");
             return ValueTask.FromResult<IReadOnlyCollection<ApiCapabilityDeclaration>>([]);
+        }
+
+        var links = new List<ApiCapabilityLink>();
+        if (href is not null)
+        {
+            links.Add(new("workflow-http-base", href));
+            if (GetPublicBaseUrl(options.Value.PublicBaseUrl) is not null)
+                links.Add(new("workflow-http-address", "_elsa/workflow-http-address"));
         }
 
         IReadOnlyCollection<ApiCapabilityDeclaration> declarations = href is null
@@ -37,10 +36,19 @@ internal sealed class HttpWorkflowEndpointsCapabilitySource : IApiCapabilitySour
             : [new(
                 CapabilityId,
                 1,
-                [new ApiCapabilityLink("workflow-http-base", href)],
-                SourceFeatureId)];
+                links,
+                KernelActivitiesHttpFeature.FeatureName)];
 
         return ValueTask.FromResult(declarations);
+    }
+
+    internal static string? GetPublicBaseUrl(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var url) ||
+            url.Scheme is not ("http" or "https") || string.IsNullOrWhiteSpace(url.Host) ||
+            url.UserInfo.Length != 0 || url.Query.Length != 0 || url.Fragment.Length != 0)
+            return null;
+        return url.AbsoluteUri.TrimEnd('/');
     }
 
     private static bool TryGetRelativeBasePath(string? basePath, out string? href)

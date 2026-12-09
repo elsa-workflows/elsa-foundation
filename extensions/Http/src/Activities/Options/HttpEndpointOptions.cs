@@ -1,7 +1,7 @@
 namespace Elsa.Activities.Http.Options;
 
 /// <summary>
-/// Configuration for the HTTP endpoint request middleware (<c>HttpEndpointMiddleware</c>). Default-constructable
+/// Configuration for workflow HTTP request intake. Default-constructable
 /// so the standard options pipeline can materialize it and hosts can override it via
 /// <c>services.Configure&lt;HttpEndpointOptions&gt;(...)</c>.
 /// </summary>
@@ -17,6 +17,10 @@ public record HttpEndpointOptions
     /// rejects escaped mounts because ASP.NET decodes incoming paths before matching this option.
     /// </summary>
     public string BasePath { get; set; } = "/workflows/http";
+
+    /// <summary>The externally callable workflow HTTP mount, including any gateway or shell path.
+    /// Leave unset when the connected backend address is the only known address.</summary>
+    public string? PublicBaseUrl { get; set; }
 
     private TimeSpan _syncRequestTimeout = TimeSpan.FromSeconds(30);
 

@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
@@ -19,7 +18,6 @@ public sealed class WholeValueBindingHashTests
     internal const string ExpectedNodePayloadHash = "sha256:44e2c240280a2c6ce31c662f54a85311ff7a670d024465994b191c73c9905111";
     internal const string ExpectedExecutableHash = "sha256:ea1846f2f3564128178dc83cdfe3bb69f0c8641ca35b3dffc0571f37d1a7de35";
     internal const string ExpectedTemplateHash = "sha256:ca706207f62664f232d2f6c3f4c1d8d38ba119a3807aa09c73793de5eb390a3e";
-    internal const string ExpectedBindingFingerprint = "sha256:ae671a51c5b7fefe07679c2a5258c4002adcf04eafadecf210c419efc3951589";
 
     [Fact]
     public void Every_whole_value_kind_keeps_its_node_payload_hash() =>
@@ -34,17 +32,8 @@ public sealed class WholeValueBindingHashTests
     public void Every_whole_value_kind_keeps_its_template_behaviour_hash() =>
         AssertHash(ExpectedTemplateHash, ScopedActivityResultHashTests.TemplateHash(Node()));
 
-    [Fact]
-    public void Every_whole_value_kind_keeps_its_input_snapshot_binding_fingerprint() =>
-        AssertHash(ExpectedBindingFingerprint, BindingFingerprint(Node()));
-
     internal static void AssertHash(string expected, string actual) => Assert.True(expected == actual,
         $"JSON hash golden: Expected={expected}; Actual={actual}. From Elsa 4's first stable release, this hash is frozen and changes require an explicit decision.");
-
-    internal static string BindingFingerprint(ExecutableNode node) =>
-        (string)typeof(RuntimeActivityInputMaterializer)
-            .GetMethod("ComputeBindingFingerprint", BindingFlags.NonPublic | BindingFlags.Static)!
-            .Invoke(null, [node])!;
 
     private static readonly ValueTypeDescriptor Text = new("String");
 

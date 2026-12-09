@@ -23,7 +23,12 @@ public sealed class ReusableFlaggedStartTests
         var run = await host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        var activity = Assert.Single(run.Activities, state => state.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
-        Assert.Equal(new[] { "Approved" }, activity.Completion?.OutcomeNames);
+        Assert.Contains(run.Activities, state =>
+            state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey") && state.Status == ActivityExecutionStatus.Completed);
+        var executed = run.Activities.Select(activity => activity.ExecutableNodeId).ToArray();
+        Assert.Contains(await host.ResolveBodyNodeIdAsync(caller, "start"), executed);
+        Assert.Contains(await host.ResolveBodyNodeIdAsync(caller, "approved"), executed);
+        Assert.DoesNotContain(await host.ResolveBodyNodeIdAsync(caller, "other"), executed);
+        Assert.DoesNotContain(await host.ResolveBodyNodeIdAsync(caller, "rejected"), executed);
     }
 }

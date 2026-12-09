@@ -350,7 +350,7 @@ Run, with the counting of FINDINGS section 5: PostgreSQL round trips are command
 sends BEGIN with the first command); SQLite counts are calls into the engine (BEGIN, each command, COMMIT), with the
 commands alone in brackets. Instances are started on their owner and handed over in memory; resumes from outside are
 inserts that the owner finds by one poll, and both inserts and polls are counted. Today's figures are
-the current core's command counts of 11 November, an untracked run of the tool in `Essentials/tests/Activities/Http/CommandCost/Tests/`: round trips on PostgreSQL, commands on SQLite.
+the current core's command counts of 11 November, an untracked run of the tool in `essentials/tests/Activities/Http/CommandCost/Tests/`: round trips on PostgreSQL, commands on SQLite.
 
 PostgreSQL, round trips. Native: the fence as its own statement / the fence as concurrency tokens in the batch.
 

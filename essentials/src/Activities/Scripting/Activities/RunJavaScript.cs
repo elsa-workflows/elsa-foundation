@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.ComponentModel;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -52,6 +53,7 @@ namespace Elsa.Activities.Scripting.Activities;
 /// </remarks>
 // Deliberately not [BackgroundExecutionSafe] (ADR 0093 C9, spec 1230): a script reads variables by name (ADR 0089) and
 // writes them (ADR 0090 decision 3), and a background worker has no access to variables. Marking it needs that access first.
+[DisplayName("Run JavaScript")]
 [ActivityValueOutcomes(RunJavaScript.PossibleOutcomesInputKey, UnmatchedOutcome = null, SelectsOnEveryCompletion = false)]
 [ActivityScriptOutcomes("script")]
 public sealed class RunJavaScript(IJavaScriptScriptEvaluator evaluator) : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer

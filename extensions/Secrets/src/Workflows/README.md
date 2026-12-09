@@ -1,6 +1,6 @@
 # Elsa.Secrets.Workflows
 
-The workflow runtime adapter for the Secrets module. Feature `SecretsWorkflows` resolves an activity input bound to a
+In the classic workflow runtime, the Secrets adapter resolves an activity input bound to a
 `Secret` reference through the Secrets module's `ISecretValueResolver`, each time the activity is activated, for the
 tenant the runtime hands over: the execution partition read at activation. On the background drain path that is the
 host's persistence scope, so the two-tenant scenario is proven with one host per tenant over one secret store; a drain
@@ -9,22 +9,23 @@ and R4, and [the resolution contract](../../../../specs/188-workflow-secret-safe
 
 ## What it registers
 
-`SecretsWorkflowsFeature` (`DependsOn` `Secrets` and `ActivitiesRuntime`, no settings) calls `AddSecretsWorkflows`,
-which registers `SecretValueRuntimeResolver` as the container's `IRuntimeSecretResolver`, scoped like the
-`ISecretValueResolver` it reads through. It registers nothing else: no event handler, no task and no other runtime
-contract.
+`ActorSecretsWorkflows` depends on `Secrets` and `ActivitiesRuntimeHosting`. Stock Workbench
+and its Compose reference shell select this bridge. Its `AddSecretsWorkflows` registration adds
+`SecretValueRuntimeResolver` as the scoped `IRuntimeSecretResolver`.
+
+General secret-bound activity input execution and the classic `SecretsWorkflows` and `ConnectionsWorkflows`
+selectors belong to the [pinned classic Workbench source](../../../../docs/contributing/workbench-compatibility-tests.md).
+Independent HTTP connector hosts can still use the `AddConnectionsWorkflows()` SDK registration.
 
 `IRuntimeSecretResolver` is a replacement contract with at most one implementation per container, and the runtime
 registers none. `AddSecretsWorkflows` refuses to register beside another one, as an early diagnostic: when a different
 `IRuntimeSecretResolver` is already registered it throws an `InvalidOperationException` naming both. Calling it again
 where it already registered the bridge adds nothing. A resolver registered after the bridge is not seen by that
 registration; the activities runtime's startup check refuses it instead: shell activation fails with
-`MultipleRuntimeSecretResolversException`, naming both. A host that supplies its own resolver composes it instead of
-`SecretsWorkflows`, not beside it.
+`MultipleRuntimeSecretResolversException`, naming both. A host supplying its own resolver omits `ActorSecretsWorkflows`.
 
-A shell without `SecretsWorkflows` cannot resolve secrets at all: a secret-bound activity waits with an
-activation-failure incident (`MissingSecretResolver`) until the feature is composed, instead of faulting. The Workbench
-enables it in `shells.json`, `shells.baseline.json` and the compose shells file.
+In a classic shell without a resolver, a secret-bound activity waits with an activation-failure incident
+(`MissingSecretResolver`) until the resolver is composed.
 
 ## What a resolution does
 
@@ -55,7 +56,7 @@ This feature implements a replacement contract from another domain:
   workflow activity's secret reference over the Secrets module's `ISecretValueResolver`. Called by `ActivityActivator`,
   through `ActivitySecretInputResolver`, in `Elsa.Activities.Runtime`.
   - Known impl: `SecretValueRuntimeResolver`.
-  - Catalog: [`Elsa.Workflows.Runtime/EXTENSION_POINTS.md`](../../../../essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md)
+  - Catalog: [Runtime secret resolver contract](../../../../essentials/src/Workflows/Runtime/Core/Contracts/IRuntimeSecretResolver.cs)
 
 ## Why a separate project
 

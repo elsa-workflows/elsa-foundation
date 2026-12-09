@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Elsa.Persistence.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Stores;

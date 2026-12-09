@@ -1,0 +1,658 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
+using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Contract = Kernel.Foundation.Contracts;
+using Native = Kernel.Native;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+/// <summary>
+/// A .NET activity a host or module installs publishes and runs on the kernel: the mapper makes it a hosted node, and the
+/// host creates it from its services, sets its inputs by key and answers with its result as its contract reads it.
+/// </summary>
+public sealed class InstalledActivityTests
+{
+    internal const string Alias = "Tests.Installed.GetCustomer";
+
+    [Fact]
+    public void An_installed_activity_maps_to_a_hosted_node_with_its_inputs_by_key()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "cust-7", "String"))));
+
+        var node = workflow.Nodes["producer"];
+        Assert.Equal(typeof(Native.HostedActivity), node.Type);
+        Assert.Equal(new Native.HostedActivityRef(Alias, External: true) { Outcomes = ["Done", "Found"] }, node.Hosted);
+        Assert.Equal("cust-7", Assert.IsType<Native.LiteralBinding>(node.Inputs["customerId"]).Value!.GetValue<string>());
+    }
+
+    [Fact]
+    public void A_replay_safe_installed_activity_is_not_external()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", sideEffects: SideEffectProfile.ReplaySafe)));
+
+        Assert.False(workflow.Nodes["producer"].Hosted!.External);
+    }
+
+    [Fact]
+    public void A_result_read_uses_the_installed_contract_paths()
+    {
+        var root = Sequence("root", Installed("producer"),
+            WriteLine("whole", Result("text", "producer", "$result")),
+            WriteLine("projection", Result("text", "producer", "Customer")),
+            WriteLine("member", ResultMember("text", "producer", "Customer", "display_name")));
+
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+
+        Assert.Equal(new Native.ResultBinding("producer", ""), Read(workflow, "whole"));
+        Assert.Equal(new Native.ResultBinding("producer", "customer"), Read(workflow, "projection"));
+        Assert.Equal(new Native.ResultBinding("producer", "customer.display_name"), Read(workflow, "member"));
+    }
+
+    [Fact]
+    public void A_read_of_a_result_the_installed_contract_does_not_declare_is_refused()
+    {
+        var root = Sequence("root", Installed("producer"), WriteLine("consumer", Result("text", "producer", "Missing")));
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(root)));
+
+        Assert.Contains("has no result 'Missing'", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Customer", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("background")]
+    [InlineData("credential")]
+    [InlineData("connection")]
+    [InlineData("structure")]
+    public void What_an_installed_activity_cannot_do_on_this_host_yet_is_refused(string kind)
+    {
+        var input = new ActivityInputContract("secret", "Secret", new ValueTypeDescriptor("String"), false, true, false, null,
+            ActivityValuePolicy.Default, isCredential: kind == "credential", connectionType: kind == "connection" ? "http" : null)
+        {
+            IsStructureInput = kind == "structure"
+        };
+        var node = Installed("producer", placement: kind == "background" ? ActivityExecutionPlacement.Background : ActivityExecutionPlacement.Inline,
+            extraInputs: kind == "background" ? [] : [input]);
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(node)));
+
+        Assert.Equal("producer", refused.Node);
+        Assert.Equal(kind == "background" ? NativeMappingRefusedException.ActivityUnsupported : NativeMappingRefusedException.BindingUnsupported, refused.Code);
+        Assert.Equal(kind == "background" ? null : "secret", refused.Input);
+    }
+
+    [Fact]
+    public void A_host_refuses_an_installed_activity_it_does_not_know()
+    {
+        var capabilities = KernelHostCapabilities.All with { HostedActivities = new InstalledActivities(new Registry()) };
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Installed("producer")), capabilities));
+
+        Assert.Equal((NativeMappingRefusedException.ActivityUnsupported, "producer"), (refused.Code, refused.Node));
+        Assert.Equal($"{Alias} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.", refused.Reason);
+    }
+
+    [Fact]
+    public void A_host_refuses_an_installed_activity_that_waits()
+    {
+        var capabilities = KernelHostCapabilities.All with { HostedActivities = new InstalledActivities(new Registry((Alias, typeof(WaitingActivity)))) };
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Installed("producer")), capabilities));
+
+        Assert.Contains("WaitingActivity waits before it finishes", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_installed_activity_runs_with_its_services_and_inputs_and_answers_its_result()
+    {
+        var (runner, services) = Runner();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = "cust-9" }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal("Found", transition.Outcome);
+        Assert.Equal("""{"customer":{"customerId":"cust-9","display_name":"Customer from directory","nickname":null},"attempt":"producer:attempt:0","operationKey":"effect-1"}""",
+            transition.Result!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task An_unbound_input_keeps_the_activity_default()
+    {
+        var (runner, services) = Runner();
+
+        var transition = await runner.RunAsync(services, Call([]), CancellationToken.None);
+
+        Assert.Equal("cust-1042", transition.Result!["customer"]!["customerId"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task An_installed_fault_becomes_the_activity_fault()
+    {
+        var (runner, services) = Runner();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = "missing" }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal(new Native.ActivityFault("customer.missing", "No customer 'missing'."), transition.Fault);
+    }
+
+    [Fact]
+    public async Task An_input_that_does_not_fit_its_property_faults_the_activity()
+    {
+        var (runner, services) = Runner();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = new JsonObject() }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+    }
+
+    /// <summary>
+    /// Publishing keeps the value as it was authored, and the catalog and Studio write an enum by its member's name. The
+    /// number is the form the conversion contract writes.
+    /// </summary>
+    [Theory]
+    [InlineData("\"Express\"")]
+    [InlineData("1")]
+    public async Task An_enum_input_is_read_by_its_member_name_and_by_its_number(string authored)
+    {
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = JsonNode.Parse(authored) }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal("""{"delivery":1,"postalCode":null}""", transition.Result!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task An_enum_input_that_names_no_member_faults_the_activity()
+    {
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = "express" }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+        Assert.Contains("Expected one of: Standard, Express", transition.Fault.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_input_is_read_with_the_conversion_its_property_declares()
+    {
+        var address = new JsonObject { ["street"] = "Dam 1", ["postal_code"] = "1012" };
+
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["address"] = address }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal("""{"delivery":0,"postalCode":"1012"}""", transition.Result!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_mapped_workflow_runs_its_installed_activity_and_reads_its_result()
+    {
+        var root = Sequence("root", Installed("producer", Literal("customerId", "cust-5", "String")),
+            SetOutput("name", "name", ResultMember("value", "producer", "Customer", "display_name")),
+            SetOutput("id", "id", ResultMember("value", "producer", "Customer", "customerId")));
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var (runner, services) = Runner();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal("Customer from directory", turn.Output!["name"]!.GetValue<string>());
+        Assert.Equal("cust-5", turn.Output["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_hosted_node_faults_on_a_host_that_runs_no_installed_activities()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer")));
+
+        var turn = await NativeTurn.StartAsync(workflow);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("hosted.unavailable", turn.Output?["Code"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_throwing_installed_activity_faults_the_activity_and_the_workflow_handles_it()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "throw", "String"))));
+        var (runner, services) = Runner();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("exception", turn.Output?["Code"]?.GetValue<string>());
+        Assert.Contains("System.InvalidOperationException: The directory is down.", turn.Output?["Message"]?.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Found", false, null)]
+    [InlineData("Found", true, null)]
+    [InlineData("Done", false, "hosted.outcome-undeclared")]
+    [InlineData("empty", true, "hosted.result-missing")]
+    public async Task A_completion_must_fit_the_pinned_contract(string customerId, bool resultRequired, string? faultCode)
+    {
+        var outcomes = customerId == "Done" ? new[] { "Done" } : null;
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", customerId == "Done" ? "cust-1" : customerId, "String"),
+            outcomes: outcomes, resultRequired: resultRequired)));
+        var (runner, services) = Runner();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(faultCode is null ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, turn.Status);
+        if (faultCode is not null) Assert.Equal(faultCode, turn.Output?["Code"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_unit_activity_finishes_where_its_contract_requires_a_result()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("notify", alias: "Tests.Installed.Notify", outcomes: ["Done"], resultRequired: true)));
+        var runner = new InstalledActivities(new Registry(("Tests.Installed.Notify", typeof(Notify))));
+        var services = new ServiceCollection().BuildServiceProvider();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+    }
+
+    [Fact]
+    public async Task A_completion_without_a_required_projection_faults()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "no-customer", "String"), projectionRequired: true)));
+        var (runner, services) = Runner();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("hosted.result-missing", turn.Output?["Code"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public void The_toolbox_hides_each_installed_activity_the_host_does_not_run_in_a_set_that_says_why()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingExtractor, KernelTriggerBindingExtractor>();
+        services.AddSingleton(new InstalledActivities(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
+            ("Tests.Installed.Credential", typeof(CredentialInput)))));
+        Elsa.Workflows.Runtime.KernelHosting.KernelToolbox.Register(services);
+        using var provider = services.BuildServiceProvider();
+
+        var sets = provider.GetServices<RuntimeActivityExclusion>().ToDictionary(set => set.SetName);
+
+        Assert.Equal(["Tests.Installed.Waiting"], sets["kernel-installed-waits"].ActivityTypeKeys);
+        Assert.Equal("This activity waits before it finishes, which this host does not run for installed activities yet.", sets["kernel-installed-waits"].Reason);
+        Assert.Equal(["Tests.Installed.Credential"], sets["kernel-installed-credential-input"].ActivityTypeKeys);
+        Assert.Empty(sets["kernel-installed-structure-input"].ActivityTypeKeys);
+        Assert.DoesNotContain(Alias, sets.Values.SelectMany(set => set.ActivityTypeKeys));
+    }
+
+    [Fact]
+    public async Task An_installed_activity_cancels_and_is_disposed_after_its_run()
+    {
+        var runner = new InstalledActivities(new Registry(("Tests.Installed.Cancelling", typeof(Cancelling))));
+        Cancelling.Disposed = 0;
+
+        var transition = await runner.RunAsync(new ServiceCollection().BuildServiceProvider(), Call([]) with { Activity = "Tests.Installed.Cancelling" },
+            CancellationToken.None);
+
+        Assert.Equal((Native.TransitionKind.Cancel, "Cancelled"), (transition.Kind, transition.Outcome));
+        Assert.Equal(new Native.ActivityFault("cancelled", "Nothing to do."), transition.Fault);
+        Assert.Equal(1, Cancelling.Disposed);
+    }
+
+    [Fact]
+    public async Task The_occurrence_ids_an_installed_activity_sees_survive_a_replay()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(GetCustomer))));
+        var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
+
+        var first = await runner.RunAsync(services, Call([]) with { Frame = "f-1", IterationPath = "loop=2", Attempt = 1 }, CancellationToken.None);
+        var replay = await runner.RunAsync(services, Call([]) with { Frame = "f-9", IterationPath = "loop=2", Attempt = 1 }, CancellationToken.None);
+
+        Assert.Equal("producer@loop=2:attempt:1", first.Result!["attempt"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(first.Result, replay.Result));
+    }
+
+    public static TheoryData<string, Native.Transition> InvalidHostAnswers => new()
+    {
+        { "hosted.suspend-unsupported", new Native.Transition(Native.TransitionKind.Suspend) },
+        { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Complete, Outcome: "Found", Effects: [new Native.EmitEffect("response", null)]) },
+        { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Fault) },
+        { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Cancel) },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidHostAnswers))]
+    public async Task A_host_answer_a_hosted_activity_cannot_give_faults_it(string code, Native.Transition answer)
+    {
+        var transition = await Execute(new Answer(answer), CancellationToken.None);
+
+        Assert.Equal((Native.TransitionKind.Fault, code), (transition.Kind, transition.Fault!.Code));
+    }
+
+    [Fact]
+    public async Task A_cancelled_turn_abandons_a_hosted_activity_whatever_its_host_throws()
+    {
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Execute(new Throws(), cancelled.Token).AsTask());
+        Assert.Equal("exception", (await Execute(new Throws(), CancellationToken.None)).Fault!.Code);
+    }
+
+    private static ValueTask<Native.Transition> Execute(Native.INativeHostedActivities host, CancellationToken token) =>
+        ((Native.ILeaf)new Native.HostedActivity { Ref = new(Alias) { Outcomes = ["Found"] } })
+        .ExecuteAsync(new Native.ActivityContext(new Kernel.Foundation.Contracts.ActorRef("instance-1"), "frame-1", "producer", 0, token, "", "effect-1")
+        {
+            Hosted = host
+        });
+
+    private sealed class Answer(Native.Transition transition) : Native.INativeHostedActivities
+    {
+        public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) => new(transition);
+    }
+
+    private sealed class Throws : Native.INativeHostedActivities
+    {
+        public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The host is down.");
+    }
+
+    [Fact]
+    public async Task A_null_input_faults_a_property_that_does_not_accept_null()
+    {
+        var (runner, services) = Runner();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = null }), CancellationToken.None);
+
+        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+    }
+
+    [Fact]
+    public void A_projection_at_the_result_root_reads_the_whole_result()
+    {
+        var root = Sequence("root", Installed("producer", projectionPath: "$"),
+            WriteLine("projection", Result("text", "producer", "Customer")), WriteLine("member", ResultMember("text", "producer", "Customer", "customer")));
+
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+
+        Assert.Equal(new Native.ResultBinding("producer", ""), Read(workflow, "projection"));
+        Assert.Equal(new Native.ResultBinding("producer", "customer"), Read(workflow, "member"));
+    }
+
+    [Fact]
+    public void A_hosted_node_must_name_its_installed_activity()
+    {
+        Assert.Throws<Native.NativeDefinitionException>(() => new Native.Workflow("w", new Native.Node("n", typeof(Native.HostedActivity))));
+        Assert.Throws<Native.NativeDefinitionException>(() =>
+            new Native.Workflow("w", new Native.Node("n", typeof(Native.HostedActivity)) { Hosted = new(" ") }));
+        Assert.Throws<Native.NativeDefinitionException>(() =>
+            new Native.Workflow("w", new Native.Node("n", typeof(Native.WriteLine)) { Hosted = new(Alias) }));
+    }
+
+    [Fact]
+    public void Recovery_material_names_the_installed_activity_of_a_hosted_node()
+    {
+        Native.Workflow Of(string activity) => new("w", new Native.Node("n", typeof(Native.HostedActivity)) { Hosted = new(activity) });
+
+        var material = Native.NativeRecoveryMaterial.Describe(Of(Alias));
+
+        Assert.Equal(Alias, material["nodes"]![0]!["Hosted"]!["Activity"]!.GetValue<string>());
+        Assert.False(JsonNode.DeepEquals(material, Native.NativeRecoveryMaterial.Describe(Of("Tests.Installed.Other"))));
+    }
+
+    [Theory]
+    [InlineData("Elsa.Activities.Primitives.Activities.WriteLine", true)]
+    [InlineData("Elsa.HttpEndpoint", true)]
+    [InlineData("Elsa.SetVariable", true)]
+    [InlineData("Elsa.Activities.Compensation.Activities.CompensationScope", true)]
+    [InlineData(Alias, false)]
+    public void Built_in_keys_are_never_installed_activities(string key, bool builtIn) =>
+        Assert.Equal(builtIn, Native.NativeActivityCatalog.IsBuiltIn(key));
+
+    [Fact]
+    public void Installed_activities_the_host_does_not_run_are_listed_by_what_they_need()
+    {
+        var installed = new InstalledActivities(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
+            ("Tests.Installed.Trigger", typeof(TriggerOnly)), ("Tests.Installed.Credential", typeof(CredentialInput)),
+            ("Tests.Installed.Connection", typeof(ConnectionInput)), ("Tests.Installed.Structure", typeof(StructureActivity)),
+            ("Elsa.Activities.Primitives.Activities.WriteLine", typeof(ShadowsBuiltIn)), ("Tests.Installed.Customer", typeof(Customer))));
+
+        Assert.Equal(
+        [
+            ("Tests.Installed.Connection", InstalledActivityGap.ConnectionInput),
+            ("Tests.Installed.Credential", InstalledActivityGap.CredentialInput),
+            ("Tests.Installed.Structure", InstalledActivityGap.StructureInput),
+            ("Tests.Installed.Trigger", InstalledActivityGap.Waits),
+            ("Tests.Installed.Waiting", InstalledActivityGap.Waits),
+        ], installed.Gaps().ToArray());
+        Assert.Null(installed.Refusal(Alias));
+        Assert.Equal("CredentialInput has a credential input, which this host does not run for installed activities yet. " +
+            "Remove the node, or replace it with an activity this host runs.", installed.Refusal("Tests.Installed.Credential"));
+    }
+
+    [Fact]
+    public async Task An_installed_activity_that_cannot_be_loaded_is_refused_and_left_out_of_the_toolbox_scan()
+    {
+        var installed = new InstalledActivities(new Registry(("Tests.Installed.Unloadable", new Unloadable())));
+
+        Assert.Empty(installed.Gaps());
+        const string refusal = "NeedsMissingDependency cannot be loaded on this host (Could not load file or assembly 'Missing.Dependency'). " +
+            "Deploy what it needs, or remove the node.";
+        Assert.Equal(refusal, installed.Refusal("Tests.Installed.Unloadable"));
+        var transition = await installed.RunAsync(new ServiceCollection().BuildServiceProvider(),
+            Call(new JsonObject()) with { Activity = "Tests.Installed.Unloadable" }, CancellationToken.None);
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal(("hosted.unavailable", refusal), (transition.Fault!.Code, transition.Fault.Message));
+    }
+
+    private static Native.Binding? Read(Native.Workflow workflow, string node) => workflow.Nodes[node].Inputs["Text"];
+
+    private static Native.NativeHostedCall Call(JsonObject inputs) => new(Alias, inputs, "instance-1", "frame-1", "producer", 0, "effect-1");
+
+    private const string ShipAlias = "Tests.Installed.Ship";
+
+    private static IServiceProvider NoServices => new ServiceCollection().BuildServiceProvider();
+
+    private static InstalledActivities ShipRunner() => new(new Registry((ShipAlias, typeof(Ship))));
+
+    private static Native.NativeHostedCall ShipCall(JsonObject inputs) => Call(inputs) with { Activity = ShipAlias };
+
+    private static (InstalledActivities Runner, IServiceProvider Services) Runner()
+    {
+        var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
+        return (new InstalledActivities(new Registry((Alias, typeof(GetCustomer)))), services);
+    }
+
+    internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, SideEffectProfile sideEffects = SideEffectProfile.External,
+        ActivityExecutionPlacement placement = ActivityExecutionPlacement.Inline, ActivityInputContract[]? extraInputs = null,
+        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false, bool projectionRequired = false, string alias = Alias)
+    {
+        var kind = typeof(ClrActivityDescriptor).FullName!;
+        var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = alias });
+        var customerId = new ActivityInputContract("customerId", "CustomerId", new ValueTypeDescriptor("String"), false, true, true,
+            JsonSerializer.SerializeToElement("cust-1042"), ActivityValuePolicy.Default);
+        var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), resultRequired, ActivityValuePolicy.Default,
+            [new ActivityResultProjectionContract("Customer", projectionPath, new ValueTypeDescriptor("Object"), projectionRequired, ActivityValuePolicy.Default)]);
+        var contract = new ActivityContract(alias, "1.0.0", kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
+            new ActivityActivationRequirement(kind, alias), sideEffects);
+        return new(id, id, alias, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
+            input is null ? new Dictionary<string, RuntimeInputBinding>() : new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input },
+            new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), placement, activityContract: contract);
+    }
+
+    private sealed class Hook(InstalledActivities runner, IServiceProvider services) : Native.INativeHostedActivities
+    {
+        public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
+            runner.RunAsync(services, call, cancellationToken);
+    }
+
+    public sealed class CustomerDirectory
+    {
+        public string DisplayName => "Customer from directory";
+    }
+
+    [ActivityOutcome("Found")]
+    public sealed class GetCustomer(CustomerDirectory directory) : Activity<CustomerResult>
+    {
+        [ActivityInput(Key = "customerId")]
+        public string CustomerId { get; set; } = "cust-1042";
+
+        protected override ValueTask<ActivityTransition<CustomerResult>> ExecuteAsync(ActivityExecutionContext context) =>
+            CustomerId switch
+            {
+                "throw" => throw new InvalidOperationException("The directory is down."),
+                "missing" => ValueTask.FromResult(ActivityTransition.Fault<CustomerResult>(new ActivityFault("customer.missing", "No customer 'missing'."))),
+                "empty" => ValueTask.FromResult(ActivityTransition.Complete<CustomerResult>(null!, "Found")),
+                "no-customer" => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(null!, context.AttemptId, context.OperationKey), "Found")),
+                _ => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(new Customer(CustomerId, directory.DisplayName, null), context.AttemptId,
+                    context.OperationKey), "Found")),
+            };
+    }
+
+    public sealed record CustomerResult(Customer Customer, string Attempt, string OperationKey);
+
+    public enum Delivery
+    {
+        Standard,
+        Express,
+    }
+
+    public sealed record Address(string Street, string PostalCode);
+
+    public sealed record ShipResult(Delivery Delivery, string? PostalCode);
+
+    public sealed class Ship : Activity<ShipResult>
+    {
+        [ActivityInput(Key = "delivery")]
+        public Delivery Delivery { get; set; }
+
+        [ActivityInput(Key = "address")]
+        [JsonConversion(NamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+        public Address? Address { get; set; }
+
+        protected override ValueTask<ActivityTransition<ShipResult>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(new ShipResult(Delivery, Address?.PostalCode)));
+    }
+
+    public sealed record Customer(string CustomerId, [property: JsonPropertyName("display_name")] string DisplayName, string? Nickname);
+
+    public sealed class WaitingActivity : IActivity, IStatefulActivity
+    {
+        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+        public ValueTask<ActivityTransition> ResumeAsync(ActivityResumeRequest request) => throw new NotSupportedException();
+    }
+
+    [TriggerActivity]
+    public sealed class TriggerOnly : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class Cancelling : Activity, IDisposable
+    {
+        public static int Disposed;
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Cancel<ActivityUnit>("Nothing to do."));
+
+        public void Dispose() => Interlocked.Increment(ref Disposed);
+    }
+
+    public sealed class Notify : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+    }
+
+    [TriggerActivity]
+    public sealed class ShadowsBuiltIn : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class CredentialInput : Activity
+    {
+        [ActivityInput(Key = "apiKey", IsCredential = true)]
+        public string? ApiKey { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class ConnectionInput : Activity
+    {
+        [ActivityInput(Key = "connection")]
+        [ActivityConnection(ConnectionType = "http")]
+        public ConnectionReference? Connection { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    [ActivityStructure("tests.structure", "1.0.0")]
+    public sealed class StructureActivity : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class NeedsMissingDependency : Activity
+    {
+        [ActivityInput(Key = "value")]
+        public string Value { get; set; } = "";
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    // As a registered type whose input's type lives in an assembly that is not deployed: its properties reflect, and reading
+    // an input's type fails, as the runtime fails it.
+    private sealed class Unloadable() : System.Reflection.TypeDelegator(typeof(NeedsMissingDependency))
+    {
+        public override System.Reflection.PropertyInfo[] GetProperties(System.Reflection.BindingFlags bindingAttr) =>
+            [.. base.GetProperties(bindingAttr).Select(property => new MissingTypeProperty(property))];
+    }
+
+    private sealed class MissingTypeProperty(System.Reflection.PropertyInfo property) : System.Reflection.PropertyInfo
+    {
+        public override Type PropertyType => throw new FileNotFoundException("Could not load file or assembly 'Missing.Dependency'.");
+        public override System.Reflection.PropertyAttributes Attributes => property.Attributes;
+        public override bool CanRead => property.CanRead;
+        public override bool CanWrite => property.CanWrite;
+        public override string Name => property.Name;
+        public override Type? DeclaringType => property.DeclaringType;
+        public override Type? ReflectedType => property.ReflectedType;
+        public override System.Reflection.MethodInfo[] GetAccessors(bool nonPublic) => property.GetAccessors(nonPublic);
+        public override System.Reflection.MethodInfo? GetGetMethod(bool nonPublic) => property.GetGetMethod(nonPublic);
+        public override System.Reflection.MethodInfo? GetSetMethod(bool nonPublic) => property.GetSetMethod(nonPublic);
+        public override System.Reflection.ParameterInfo[] GetIndexParameters() => property.GetIndexParameters();
+        public override object? GetValue(object? obj, System.Reflection.BindingFlags invokeAttr, System.Reflection.Binder? binder, object?[]? index,
+            System.Globalization.CultureInfo? culture) => property.GetValue(obj, invokeAttr, binder, index, culture);
+        public override void SetValue(object? obj, object? value, System.Reflection.BindingFlags invokeAttr, System.Reflection.Binder? binder,
+            object?[]? index, System.Globalization.CultureInfo? culture) => property.SetValue(obj, value, invokeAttr, binder, index, culture);
+        public override object[] GetCustomAttributes(bool inherit) => property.GetCustomAttributes(inherit);
+        public override object[] GetCustomAttributes(Type attributeType, bool inherit) => property.GetCustomAttributes(attributeType, inherit);
+        public override bool IsDefined(Type attributeType, bool inherit) => property.IsDefined(attributeType, inherit);
+    }
+
+    internal sealed class Registry(params (string Alias, Type Type)[] types) : IWellKnownTypeRegistry
+    {
+        private readonly Dictionary<string, Type> _types = types.ToDictionary(item => item.Alias, item => item.Type, StringComparer.Ordinal);
+
+        public void RegisterType(Type type, string alias) => _types[alias] = type;
+        public bool TryGetAlias(Type type, out string alias)
+        {
+            alias = _types.FirstOrDefault(item => item.Value == type).Key;
+            return alias is not null;
+        }
+        public bool TryGetType(string alias, out Type type) => _types.TryGetValue(alias, out type!);
+        public IEnumerable<Type> ListTypes() => _types.Values;
+        public string GetAliasOrDefault(Type type) => TryGetAlias(type, out var alias) ? alias : type.FullName!;
+        public Type GetTypeOrDefault(string alias) => _types.GetValueOrDefault(alias) ?? typeof(object);
+        public bool TryGetTypeOrDefault(string alias, out Type type) => TryGetType(alias, out type);
+    }
+}

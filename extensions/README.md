@@ -1,8 +1,8 @@
 # Extensions
 
 Optional modules live here. Backend essentials are in [`../essentials/src`](../essentials/src),
-deployable backend hosts in [`../apps`](../apps), and the Studio shell in
-[`../Studio`](../Studio).
+deployable backend hosts in [`../server/apps`](../server/apps), and the Studio shell in
+[`../studio`](../studio).
 
 The tooling that enumerates modules was taught about this folder before any module moved into it, so
 that each move is a pure move rather than a move plus a set of silent tooling regressions. See
@@ -65,7 +65,7 @@ site already covers `extensions/`, and this is the complete list:
 |---|---|---|
 | `.github/workflows/packages.yml` | nothing itself: it packs the dependency map's packable projects, which `RepoLayout.cs` below enumerates | the version calculator refuses a map that misses a project, so packing fails |
 | `.github/workflows/ci.yml` | container-free test projects | the module's tests stop running, job still green |
-| `apps/Elsa.Workbench.Host/Dockerfile` | restore inputs and the source copy | image build fails (the one that fails loudly) |
+| `server/apps/Elsa.Workbench.Host/Dockerfile` | restore inputs and the source copy | image build fails (the one that fails loudly) |
 | `.dockerignore` | what reaches the build context | extension tests bloat the context |
 | `tools/ef/generate-module-migrations.sh` | EF modules and model snapshots | finds no module, generates nothing |
 | `tools/maps/Elsa.Maps.Generator/RepoLayout.cs` | projects, sources and catalogs for every map | the module vanishes from every map |

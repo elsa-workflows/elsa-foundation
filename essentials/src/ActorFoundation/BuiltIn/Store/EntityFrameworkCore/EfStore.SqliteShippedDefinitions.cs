@@ -12,12 +12,16 @@ public sealed partial class EfStore
 {
     internal static void RefuseSqliteShippedRuntime(KernelDb db)
     {
-        if (db.UsesSqliteShippedInstall)
-            throw new NotSupportedException("The SQLite shipped format is available for install verification only.");
+        if (db.UsesSqliteShippedInstall && !db.UsesSqliteRootRuntime)
+            throw new NotSupportedException("The staged SQLite context is available for install verification and ingress only.");
     }
 
-    private static Task RequireSqliteOperationalFormatAsync(KernelDb db, CancellationToken token) =>
-        db.Database.IsSqlite() ? RequireStoreVersionsAsync(db, token) : Task.CompletedTask;
+    internal static Task RequireSqliteOperationalFormatAsync(KernelDb db, CancellationToken token) =>
+        db.UsesSqliteRootRuntime ? RequireSqliteWorkerFormatAsync(db, token)
+        : db.Database.IsSqlite() ? RequireStoreVersionsAsync(db, token) : Task.CompletedTask;
+
+    private static Task RequireSqliteWorkerFormatAsync(KernelDb db, CancellationToken token) =>
+        RequireSqliteRootAdmissionAsync(db, db.SqliteRuntimeDefinitions!, token);
 
     private sealed record SqliteDefinition(string Type, string Name, string Table, string Sql);
 
@@ -38,7 +42,8 @@ public sealed partial class EfStore
             await RequireSqliteInstallConnectionAsync(db, token);
             var installed = await ReadSqliteDefinitionsAsync(db, token);
             var expected = SqliteBaseDefinitions(db).Concat(SqliteRootDefinitions(db)).ToArray();
-            if (installed.Count == 0)
+            var create = installed.Count == 0;
+            if (create)
             {
                 foreach (var definition in expected)
                 {
@@ -52,36 +57,100 @@ public sealed partial class EfStore
             }
             await RequireInstalledStoreVersionsAsync(db, FormatLock.None, token);
 
-            var expectedByName = expected.ToDictionary(definition => definition.Name, StringComparer.Ordinal);
-            if (installed.Count != expectedByName.Count ||
-                installed.Any(definition => !expectedByName.TryGetValue(definition.Name, out var match) || definition != match))
-                throw new StoreFormatException("The installed SQLite store definitions differ from this build. Recreate or migrate the database.");
-            if (!await db.Database.SqlQuery<bool>($"""
-                SELECT
-                    (SELECT count(*) FROM "Partitions") = {partitions}
-                    AND (SELECT min("Id") FROM "Partitions") = 0
-                    AND (SELECT max("Id") FROM "Partitions") = {partitions - 1}
-                    AND EXISTS (SELECT 1 FROM "FoundationRootIssuer"
-                        WHERE "Singleton" = 1 AND typeof("Key") = 'blob' AND length("Key") = 32 AND "Partitions" = {partitions}) AS "Value"
-                """).SingleAsync(token))
-                throw new StoreFormatException("The SQLite root issuer and partition count differ from this install. Recreate or migrate the database.");
+            RequireSqliteDefinitions(installed, expected);
+            await RequireSqliteFoundationShapeAsync(db, partitions, create, token);
 
             await transaction.CommitAsync(token);
         }
         finally { await db.Database.CloseConnectionAsync(); }
     }
 
+    private static async Task RequireSqliteFoundationShapeAsync(KernelDb db, int partitions, bool create, CancellationToken token)
+    {
+        if (db.UsesRootPublicEventHost) await RootPublicEventHost.InstallAsync(db, db.PublicEventHost, create, token);
+        if (db.UsesAuthoredStandaloneEvents) await RootAuthoredStandaloneEvents.InstallAsync(db, create, token);
+        if (!await db.Database.SqlQuery<bool>($"""
+            SELECT
+                (SELECT count(*) FROM "Partitions") = {partitions}
+                AND (SELECT min("Id") FROM "Partitions") = 0
+                AND (SELECT max("Id") FROM "Partitions") = {partitions - 1}
+                AND EXISTS (SELECT 1 FROM "FoundationRootIssuer"
+                    WHERE "Singleton" = 1 AND typeof("Key") = 'blob' AND length("Key") = 32 AND "Partitions" = {partitions}) AS "Value"
+            """).SingleAsync(token))
+            throw new StoreFormatException("The SQLite root issuer and partition count differ from this install. Recreate or migrate the database.");
+    }
+
+    private sealed record SqliteOperationalStamp(bool SafeConnection, long SchemaVersion, int? StoreSchema,
+        int? MessageProtocol, int? JournalCodec, string? Definitions);
+
+    private static readonly string SqliteOperationalStampSql = FormattableString.Invariant($"""
+        SELECT ({SqliteConnectionPolicy}) AS "SafeConnection", schema.schema_version AS "SchemaVersion",
+            version."StoreSchema", version."MessageProtocol", version."JournalCodec",
+            definitions."StoreSchema" || '/' || definitions."MessageProtocol" || '/' || definitions."JournalCodec" AS "Definitions"
+        FROM pragma_schema_version AS schema
+        LEFT JOIN main."{StoreVersionEntity.Table}" AS version ON version."Id" = {StoreVersionEntity.MarkerId}
+        LEFT JOIN main."{StoreVersionEntity.Table}" AS definitions ON definitions."Id" = {StoreDefinitionsRevision.MarkerId}
+        """);
+
+    internal static async Task RequireSqliteRootAdmissionAsync(KernelDb db, SqliteAdmissionDefinitions definitions, CancellationToken token)
+    {
+        if (!db.UsesSqliteShippedInstall)
+            throw new NotSupportedException("Root admission requires the SQLite shipped context.");
+
+        // Keep the grouped check and any full catalog reread on the same connection, including outside a transaction.
+        await db.Database.OpenConnectionAsync(token);
+        try
+        {
+            SqliteOperationalStamp stamp;
+            try
+            {
+                stamp = await db.Database.SqlQueryRaw<SqliteOperationalStamp>(SqliteOperationalStampSql).SingleAsync(token);
+            }
+            catch (SqliteException error) when (error.SqliteErrorCode == 1 &&
+                error.Message.Contains("no such table: main." + StoreVersionEntity.Table, StringComparison.Ordinal))
+            {
+                // Preserve the connection-policy refusal even on an invalid database without a marker table.
+                await RequireSqliteInstallConnectionAsync(db, token);
+                throw new StoreFormatException("The kernel store version marker table is missing.", error);
+            }
+
+            if (!stamp.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
+            RequireSnapshotFormat(db, stamp.StoreSchema, stamp.MessageProtocol, stamp.JournalCodec, stamp.Definitions);
+            await definitions.RequireAsync(db, stamp.SchemaVersion, token);
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
+    }
+
+    internal static async Task RequireSqliteRootAdmissionDefinitionsAsync(KernelDb db, CancellationToken token)
+    {
+        var installed = await ReadSqliteDefinitionsAsync(db, token);
+        RequireSqliteDefinitions(installed, SqliteBaseDefinitions(db).Concat(SqliteRootDefinitions(db)));
+    }
+
+    private static void RequireSqliteDefinitions(IReadOnlyList<SqliteDefinition> installed, IEnumerable<SqliteDefinition> expected)
+    {
+        var expectedByName = expected.ToDictionary(definition => definition.Name, StringComparer.Ordinal);
+        if (installed.Count != expectedByName.Count ||
+            installed.Any(definition => !expectedByName.TryGetValue(definition.Name, out var match) || definition != match))
+            throw new StoreFormatException("The installed SQLite store definitions differ from this build. Recreate or migrate the database.");
+    }
+
+    private const string SqliteConnectionPolicy = """
+        (SELECT foreign_keys FROM pragma_foreign_keys) = 1
+            AND (SELECT ignore_check_constraints FROM pragma_ignore_check_constraints) = 0
+            AND (SELECT journal_mode FROM pragma_journal_mode) IN ('delete', 'truncate', 'persist', 'wal')
+            AND (SELECT synchronous FROM pragma_synchronous) >= 2
+            AND NOT EXISTS (SELECT 1 FROM temp.sqlite_schema)
+            AND NOT EXISTS (SELECT 1 FROM pragma_database_list WHERE name NOT IN ('main', 'temp'))
+        """;
+
+    private const string SqliteConnectionRefusal =
+        "The SQLite shipped store requires a durable journal with synchronous FULL or EXTRA, foreign keys and CHECK constraints, and a dedicated database without temporary objects or attachments.";
+
     private static async Task RequireSqliteInstallConnectionAsync(KernelDb db, CancellationToken token)
     {
-        if (!await db.Database.SqlQueryRaw<bool>("""
-            SELECT (SELECT foreign_keys FROM pragma_foreign_keys) = 1
-                AND (SELECT ignore_check_constraints FROM pragma_ignore_check_constraints) = 0
-                AND (SELECT journal_mode FROM pragma_journal_mode) IN ('delete', 'truncate', 'persist', 'wal')
-                AND NOT EXISTS (SELECT 1 FROM temp.sqlite_schema)
-                AND NOT EXISTS (SELECT 1 FROM pragma_database_list WHERE name NOT IN ('main', 'temp'))
-                AS "Value"
-            """).SingleAsync(token))
-            throw new StoreFormatException("The SQLite installer requires a durable journal, foreign keys and CHECK constraints, and a dedicated database without temporary objects or attachments.");
+        if (!await db.Database.SqlQueryRaw<bool>("SELECT " + SqliteConnectionPolicy + """ AS "Value" """).SingleAsync(token))
+            throw new StoreFormatException(SqliteConnectionRefusal);
     }
 
     private static Task<List<SqliteDefinition>> ReadSqliteDefinitionsAsync(KernelDb db, CancellationToken token) =>
@@ -92,7 +161,7 @@ public sealed partial class EfStore
 
     private static async Task SeedSqliteShippedAsync(KernelDb db, int partitions, CancellationToken token)
     {
-        var format = StoreFormat.RootShipped;
+        var format = db.RequiredFormat;
         var definitions = StoreDefinitionsRevision.Seed(db)!;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec")
@@ -107,6 +176,7 @@ public sealed partial class EfStore
             INSERT INTO "FoundationRootIssuer" ("Singleton", "Key", "Partitions")
             VALUES (1, {RandomNumberGenerator.GetBytes(32)}, {partitions})
             """, token);
+        if (RootScheduleOwnerMode.Applies(db)) await RootScheduleOwnerMode.SeedSqliteAsync(db, token);
     }
 
     private static IEnumerable<SqliteDefinition> SqliteBaseDefinitions(KernelDb db)
@@ -119,15 +189,21 @@ public sealed partial class EfStore
             switch (operation)
             {
                 case CreateTableOperation table:
-                    AddSqliteRootColumns(table);
+                    AddSqliteRootColumns(table, db);
                     // The qualified checkpoint's Id is its only row identity, including during SQLite conflict handling.
                     var options = table.Name == "Instances" ? " STRICT, WITHOUT ROWID" : " STRICT";
                     yield return new("table", table.Name, table.Name, Render(table) + options);
                     break;
                 case CreateIndexOperation index:
+                    // The deletion index also bounds each shipped actor's journal continuation.
+                    if (index.Table == "Journal" && index.Columns.SequenceEqual(["Partition", "Instance"], StringComparer.Ordinal))
+                    {
+                        index.Name = "IX_Journal_Partition_Instance_Position";
+                        index.Columns = ["Partition", "Instance", "Position"];
+                    }
                     yield return new("index", index.Name, index.Table, Render(index));
                     break;
-                case InsertDataOperation { Table: StoreVersionEntity.Table }:
+                case InsertDataOperation { Table: StoreVersionEntity.Table or RootScheduleOwnerMode.Table }:
                     break; // Seeding stays in this install transaction with the issuer and partitions.
                 default:
                     throw new InvalidOperationException($"Unsupported SQLite schema operation {operation.GetType().Name}.");
@@ -138,8 +214,10 @@ public sealed partial class EfStore
             .CommandText.TrimEnd().TrimEnd(';').ReplaceLineEndings("\n");
     }
 
-    private static void AddSqliteRootColumns(CreateTableOperation table)
+    private static void AddSqliteRootColumns(CreateTableOperation table, KernelDb db)
     {
+        var parkArrivals = db.UsesRootParkArrivals;
+        var parkRecovery = db.UsesRootParkRecovery;
         if (table.Name == "Instances")
         {
             Add("FoundationReference", "TEXT");
@@ -152,6 +230,7 @@ public sealed partial class EfStore
             Add("FoundationParkAt", "INTEGER");
             Add("FoundationParkRevision", "INTEGER");
             Add("FoundationParkClearing", "TEXT");
+            Add("FoundationParkClearingKind", "TEXT");
             Add("FoundationParkCleared", "INTEGER");
 
             table.ForeignKeys.Add(new AddForeignKeyOperation
@@ -164,15 +243,40 @@ public sealed partial class EfStore
             });
             Check("CK_Instances_FoundationParkRevision", """ "FoundationParkRevision" > 0 """);
             Check("CK_Instances_FoundationBoolean", """ "Retired" IN (0, 1) AND "Suspended" IN (0, 1) """);
-            Check("CK_FoundationParkClearing", """
+            if (parkRecovery)
+            {
+                table.Columns.Add(new AddColumnOperation
+                {
+                    Name = "FoundationParkGeneration", Table = table.Name, ColumnType = "INTEGER",
+                    IsNullable = false, DefaultValueSql = "0", ClrType = typeof(long)
+                });
+                Check("CK_Instances_FoundationParkGeneration", """ "FoundationParkGeneration" >= 0 """);
+            }
+            if (RecordsConsumedRootJob(db))
+            {
+                Add("FoundationParkJobResult", "TEXT");
+                Add("FoundationParkLiveJob", "TEXT");
+            }
+            Check("CK_FoundationParkClearing", $"""
                 ("FoundationParkClearing" IS NULL) = ("FoundationParkCleared" IS NULL)
-                AND ("FoundationParkClearing" IS NULL OR "Status" = 2 AND "FoundationParkAt" IS NOT NULL AND "FoundationParkCleared" > 0)
+                AND ("FoundationParkClearing" IS NULL) = ("FoundationParkClearingKind" IS NULL)
+                AND ("FoundationParkClearing" IS NULL OR "Status" = 2 AND "FoundationParkAt" IS NOT NULL AND "FoundationParkCleared" > 0
+                    AND "FoundationParkClearingKind" IN ('{Kinds.Terminate}', '{Kinds.Delete}'))
                 """);
         }
         if (table.Name == "Messages")
         {
             Add("FoundationKeptBy", "INTEGER");
-            Check("CK_Messages_FoundationKeptBy", """ "FoundationKeptBy" IS NULL OR ("FoundationKeptBy" = 0 AND "Done" = 1) """);
+            if (parkRecovery)
+            {
+                Add("FoundationReleasedBy", "INTEGER");
+                Check("CK_Messages_FoundationReleasedBy", $"""
+                    "FoundationReleasedBy" IS NULL OR ("FoundationReleasedBy" > 0 AND {ParkInputPredicate(db, "\"InboxScope\"")})
+                    """);
+            }
+            Check("CK_Messages_FoundationKeptBy", parkArrivals
+                ? """ "FoundationKeptBy" IS NULL OR ("FoundationKeptBy" IN (0, 1) AND "Done" = 1) """
+                : """ "FoundationKeptBy" IS NULL OR ("FoundationKeptBy" = 0 AND "Done" = 1) """);
             Check("CK_Messages_Done", """ "Done" IN (0, 1) """);
         }
 
@@ -194,6 +298,10 @@ public sealed partial class EfStore
         });
     }
 
+    // The presence read of a root executable (PreparedStartStatements.HasLiveExecutableAsync) seeks births by this index.
+    private const string BirthExecutableIndex = "IX_FoundationRootBirths_Executable";
+    private const string BirthExecutableColumns = """("Tenant", "Executable") WHERE "Executable" IS NOT NULL""";
+
     private static IEnumerable<SqliteDefinition> SqliteRootDefinitions(KernelDb db)
     {
         yield return Table("FoundationRootIssuer", """
@@ -201,7 +309,9 @@ public sealed partial class EfStore
             "Key" BLOB NOT NULL,
             "Partitions" INTEGER NOT NULL CHECK ("Partitions" > 0)
             """);
-        yield return Table("FoundationRootBirths", """
+        if (db.UsesRootRetentionPolicy)
+            yield return Table(RetentionPolicyTable, RetentionPolicyColumns(sqlite: true));
+        const string births = """
             "Reference" TEXT NOT NULL PRIMARY KEY,
             "Tenant" TEXT NOT NULL CHECK (length("Tenant") BETWEEN 1 AND 64 AND instr("Tenant", char(0)) = 0
                 AND "Tenant" NOT GLOB '*[^a-z0-9-]*'),
@@ -210,8 +320,72 @@ public sealed partial class EfStore
             "Creation" INTEGER NOT NULL,
             "Creator" TEXT NOT NULL,
             "Fingerprint" TEXT NOT NULL,
+            "Executable" TEXT,
             UNIQUE ("Actor", "Creation")
-            """);
+            """;
+        yield return Table("FoundationRootBirths", db.UsesRootInlinePromotion
+            ? RootInlineBirthRevision.Columns(births, sqlite: true) : births);
+        yield return Index(BirthExecutableIndex, "FoundationRootBirths", BirthExecutableColumns);
+        if (db.UsesRootKeyedStarts)
+        {
+            yield return Table(RootKeyedAdmission.BindingTable, RootKeyedAdmission.BindingColumns(sqlite: true));
+            yield return Table(RootKeyedAdmission.ReceiptTable, RootKeyedAdmission.ReceiptColumns(sqlite: true));
+        }
+        if (db.UsesRootInlinePromotion)
+            yield return new("trigger", RootInlineBirthRevision.Guard, "FoundationRootBirths", RootInlineBirthRevision.SqliteGuard);
+        if (db.UsesRootScheduleInventory)
+        {
+            yield return Table(RootScheduleInventory.Table, RootScheduleInventory.Columns(sqlite: true));
+            yield return Index(RootScheduleInventory.DefinitionIndex, RootScheduleInventory.Table, RootScheduleInventory.IndexedColumns);
+        }
+        if (db.UsesRootScheduleControls)
+            yield return Table(RootScheduleControls.Table, RootScheduleControls.Columns(sqlite: true));
+        if (db.UsesRootScheduleLineage)
+        {
+            yield return Table(RootScheduleLineage.Table, RootScheduleLineage.Columns(sqlite: true));
+            yield return Index(RootScheduleLineage.CohortIndex, RootScheduleLineage.Table, RootScheduleLineage.IndexedColumns);
+        }
+        if (db.UsesRootPreparedStarts)
+        {
+            yield return Table(RootPreparedStarts.Table, RootPreparedStarts.Columns(sqlite: true, inlinePromotion: db.UsesRootInlinePromotion));
+            yield return Index(RootPreparedStarts.DeadlineIndex, RootPreparedStarts.Table, RootPreparedStarts.DeadlineColumns);
+        }
+        if (db.UsesRootEventStarts)
+        {
+            yield return Table(RootEventStarts.Slots, RootEventStarts.SlotColumns(sqlite: true));
+            yield return Table(RootEventStarts.Registrations, RootEventStarts.RegistrationColumns(sqlite: true));
+            yield return Index(RootEventStarts.MatchIndex, RootEventStarts.Registrations, RootEventStarts.MatchColumns);
+            yield return Table(RootEventStarts.Targets, RootEventStarts.TargetColumns(sqlite: true, db.UsesRootEventStartReceipts, db.UsesRootEventStartScan));
+            if (db.UsesRootEventStartReceipts)
+                yield return Index(RootEventStarts.ReceiptIndex, RootEventStarts.Targets, RootEventStarts.ReceiptColumns);
+            yield return Index(RootEventStarts.PendingIndex, RootEventStarts.Targets, RootEventStarts.PendingColumns);
+            yield return Index(RootEventStarts.SlotPendingIndex, RootEventStarts.Targets, RootEventStarts.SlotPendingColumns);
+            if (db.UsesRootEventStartScan)
+                yield return Index(RootEventStarts.ScanIndex, RootEventStarts.Targets, RootEventStarts.ScanColumns);
+        }
+        if (db.UsesRootPublicEventHost)
+            yield return Table(RootPublicEventHost.Table, RootPublicEventHost.Columns(sqlite: true));
+        if (db.UsesRootPublicEventStarts)
+        {
+            yield return Table(RootPublicEventStarts.Registrations, RootPublicEventStarts.RegistrationColumns(sqlite: true));
+            yield return Index(RootPublicEventStarts.CatchUpIndex, RootPublicEventStarts.Registrations, RootPublicEventStarts.CatchUpColumns);
+            yield return Table(RootPublicEventStarts.Targets, RootPublicEventStarts.TargetColumns(sqlite: true));
+            yield return Table(RootPublicEventPublications.Table, RootPublicEventPublications.Columns(sqlite: true));
+            if (db.UsesRootPagedPublicEvents)
+            {
+                yield return Table(RootPublicEventDispatch.Table, RootPublicEventDispatch.Columns(sqlite: true));
+                yield return Table(RootEventStarts.StagedTargets, RootEventStarts.StagedTargetColumns(sqlite: true));
+                yield return Index(RootEventStarts.StagedSlotIndex, RootEventStarts.StagedTargets, RootEventStarts.StagedSlotColumns);
+                yield return Index(RootPublicEventStarts.PendingTargetIndex, RootPublicEventStarts.Targets, RootPublicEventStarts.PendingTargetColumns);
+            }
+            yield return Table(RootPublicEventLiveWaits.Table, RootPublicEventLiveWaits.Columns(sqlite: true));
+            yield return Index(RootPublicEventLiveWaits.CatchUpIndex, RootPublicEventLiveWaits.Table, RootPublicEventLiveWaits.CatchUpColumns);
+            yield return Table(RootPublicEventLiveWaits.Receipts, RootPublicEventLiveWaits.ReceiptColumns(sqlite: true));
+            yield return Table(RootPublicEventPublications.Horizons, RootPublicEventPublications.HorizonColumns(sqlite: true));
+            yield return Index(RootPublicEventPublications.ReplayIndex, RootPublicEventPublications.Table, RootPublicEventPublications.ReplayColumns, unique: true);
+            yield return Index(RootPublicEventPublications.RetainedIndex, RootPublicEventPublications.Table, RootPublicEventPublications.RetainedColumns);
+            yield return Index(RootPublicEventPublications.CleanupIndex, RootPublicEventPublications.Table, RootPublicEventPublications.CleanupColumns);
+        }
         yield return Table("FoundationRootReceipts", """
             "Tenant" TEXT NOT NULL,
             "Operation" TEXT NOT NULL,
@@ -225,6 +399,13 @@ public sealed partial class EfStore
             "Until" INTEGER NOT NULL,
             PRIMARY KEY ("Reference", "Operation")
             """);
+        if (db.UsesRootChildren)
+            yield return Table("FoundationRootChildCascades", """
+                "Reference" TEXT NOT NULL PRIMARY KEY REFERENCES "FoundationRootBirths" ("Reference"),
+                "Revision" INTEGER NOT NULL CHECK ("Revision" > 0),
+                "Cursor" INTEGER NOT NULL CHECK ("Cursor" > 0),
+                "Children" TEXT NOT NULL CHECK (json_valid("Children") AND "Cursor" < json_array_length("Children"))
+                """);
         yield return Table("FoundationOperatorReceipts", """
             "Tenant" TEXT NOT NULL,
             "Operation" TEXT NOT NULL,
@@ -244,6 +425,7 @@ public sealed partial class EfStore
             "ParkAt" INTEGER,
             "ParkFault" TEXT,
             "ParkRevision" INTEGER,
+            "ParkResolution" TEXT,
             PRIMARY KEY ("Tenant", "Reference")
             """);
         yield return Index("IX_FoundationRootReceipts_Until", "FoundationRootReceipts", """("Until")""");
@@ -253,10 +435,40 @@ public sealed partial class EfStore
             ("Partition", "Target", "Seq", "Id")
             WHERE "InboxScope" = -4 AND "EventMatch" IS NULL AND NOT "Done"
             """);
-        yield return Index("IX_FoundationRootInbox_Inspectable", "Messages", """
+        yield return Index("IX_FoundationRootInbox_Inspectable", "Messages", db.UsesRootParkArrivals ? """
+            ("Partition", "Target", "Seq", "Id")
+            WHERE "InboxScope" = -4 AND "EventMatch" IS NULL AND (NOT "Done" OR "FoundationKeptBy" IN (0, 1))
+            """ : """
             ("Partition", "Target", "Seq", "Id")
             WHERE "InboxScope" = -4 AND "EventMatch" IS NULL AND (NOT "Done" OR "FoundationKeptBy" = 0)
             """);
+        yield return Index("IX_FoundationRootInbox_Kept", "Messages", """
+            ("Partition", "Target", "Seq", "Id", "InboxScope") WHERE "FoundationKeptBy" IS NOT NULL
+            """);
+        if (RecordsConsumedRootJob(db))
+        {
+            yield return Index("IX_FoundationRootInbox_RecordedJobResult", "Messages", RecordedJobResultIndex);
+            yield return Index("IX_FoundationRootInbox_LiveJob", "Messages", LiveRootJobIndex);
+            foreach (var guard in SqliteParkLiveJobGuards()) yield return guard;
+        }
+        if (db.UsesRootParkRecovery)
+        {
+            if (db.UsesRootPrivateParkInputs)
+            {
+                yield return Index("IX_FoundationRootInbox_ParkTimers", "Messages", ParkTimerIndex);
+                yield return Index("IX_FoundationRootInbox_TerminalSelf", "Messages", TerminalRootSelfIndex(db));
+            }
+            yield return Index("IX_FoundationRootInbox_Released", "Messages", $"""
+                ("Partition", "Target", "FoundationReleasedBy", "Seq")
+                WHERE {ParkInputPredicate(db, "\"InboxScope\"")} AND "EventMatch" IS NULL AND NOT "Done" AND "FoundationReleasedBy" IS NOT NULL
+                """);
+            yield return Index("IX_FoundationRootInbox_CohortGroups", "Messages", $"""
+                ("Partition", "Seen", "Due", "Seq", "Target") WHERE {SqliteCohortWaitingWork}
+                """);
+            yield return Index("IX_FoundationRootInbox_CohortSequence", "Messages", $"""
+                ("Partition", "Seq", "Target", "Due", "Seen") WHERE {SqliteCohortWaitingWork}
+                """);
+        }
         yield return Index("IX_FoundationRootOperators_Pending", "Messages", """
             ("Partition", "Target", "Seq", "Due")
             WHERE "InboxScope" = -4 AND "Id" GLOB 'operator/*' AND NOT "Done"
@@ -267,11 +479,44 @@ public sealed partial class EfStore
         yield return new("trigger", "kernel_physical_retirement", "Instances", PhysicalRetirement.SqliteRootGuard(db));
         yield return new("trigger", "kernel_job_generation", "Instances", "CREATE TRIGGER " + SqliteGenerationClause);
         foreach (var guard in SqliteFirstRootGuards(db)) yield return guard;
+        // Where the writer keeps the list and history (EfStore.RootListWriter.cs), no trigger on Instances projects them.
+        if (!WritesRootList(db))
+            foreach (var projector in SqliteRootProjectors()) yield return projector;
+        if (db.UsesAuthoredStandaloneEvents)
+        {
+            yield return Table(RootAuthoredStandaloneEvents.Host,
+                RootAuthoredStandaloneEvents.HostColumns(sqlite: true, db.AllowsDisabledAuthoredStandaloneEvents));
+            yield return Table(RootAuthoredStandaloneEvents.Transfers, RootAuthoredStandaloneEvents.TransferColumns(sqlite: true));
+            yield return Index(RootAuthoredStandaloneEvents.PageIndex, RootAuthoredStandaloneEvents.Transfers, RootAuthoredStandaloneEvents.PageColumns);
+        }
+        foreach (var history in SqliteRootWorkflowHistoryDefinitions(db)) yield return history;
+        if (db.UsesRootSequencedJournal)
+            foreach (var segment in SqliteSequencedJournalDefinitions()) yield return segment;
+        if (db.UsesRootPlayback)
+            foreach (var playback in SqlitePlaybackDefinitions(db.UsesRootPlaybackDescendants)) yield return playback;
+        if (db.UsesRootTerminalOutput) yield return SqliteRootTerminalOutputDefinition();
+        if (db.UsesRetainedRootResponse) yield return SqliteRetainedRootResponseDefinition();
+        if (db.UsesPreparedWaitDelivery)
+            yield return Table(RootEventAdmission.PreparedWaitReceiptTable, RootEventAdmission.PreparedWaitReceiptColumns(sqlite: true));
+        foreach (var outcome in SqliteRootOutcomes(db)) yield return outcome;
     }
 
     private static SqliteDefinition Table(string name, string columns) =>
         new("table", name, name, $"""CREATE TABLE "{name}" ({columns}) STRICT""");
 
-    private static SqliteDefinition Index(string name, string table, string columns) =>
-        new("index", name, table, $"""CREATE INDEX "{name}" ON "{table}" {columns}""");
+    private static SqliteDefinition Index(string name, string table, string columns, bool unique = false) =>
+        new("index", name, table, $"""CREATE {(unique ? "UNIQUE " : "")}INDEX "{name}" ON "{table}" {columns}""");
+}
+
+internal sealed class SqliteAdmissionDefinitions
+{
+    // A validation lives for one file lease interval. SQLite changes this schema version with DDL.
+    private long _verifiedVersion = long.MinValue;
+
+    internal async Task RequireAsync(KernelDb db, long version, CancellationToken token)
+    {
+        if (version == Volatile.Read(ref _verifiedVersion)) return;
+        await EfStore.RequireSqliteRootAdmissionDefinitionsAsync(db, token);
+        Volatile.Write(ref _verifiedVersion, version);
+    }
 }

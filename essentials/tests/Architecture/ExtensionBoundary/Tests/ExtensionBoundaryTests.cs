@@ -40,7 +40,7 @@ public sealed class ExtensionBoundaryTests
     /// module roots, so they fall outside this check by construction; what still needs asserting is that
     /// nothing else hides there, which <see cref="Excluded_hosts_are_deployable_hosts_not_libraries"/> does.
     /// </remarks>
-    private const string HostRoot = "apps";
+    private const string HostRoot = "server/apps";
 
     /// <summary>
     /// Extension-to-extension edges that have been reviewed and accepted, as
@@ -73,7 +73,6 @@ public sealed class ExtensionBoundaryTests
         ("Elsa.Integrations.Sdk", "Elsa.Activities.Http"),
         // These capabilities resolve stored credentials through the Secrets contracts.
         ("Elsa.Agent", "Elsa.Secrets.Core"),
-        ("Elsa.Agent.Review", "Elsa.Secrets.Core"),
         ("Elsa.Connections", "Elsa.Secrets.Core"),
         ("Elsa.Foundation.Identity.ExternalAuthentication.Core", "Elsa.Secrets.Core"),
         ("Elsa.Integrations.Connectors.OAuth2", "Elsa.Secrets.Core"),

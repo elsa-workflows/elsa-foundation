@@ -1,5 +1,6 @@
 using System.Reflection;
 using CShells.Features;
+using Elsa.Api.Capabilities.Contracts;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.SystemText.Services;
 using Elsa.Tasks.Core;
@@ -19,7 +20,7 @@ namespace Elsa3.Mapping.Tests;
 public sealed class ReusableActivityImportRegistrationTests
 {
     [Fact]
-    public void Import_feature_builds_and_resolves_every_owned_service()
+    public async Task Import_feature_builds_and_resolves_every_owned_service_without_advertising_unsupported_drafts()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -44,9 +45,12 @@ public sealed class ReusableActivityImportRegistrationTests
         Assert.IsType<ReusableActivityCollectionImporter>(scope.ServiceProvider.GetRequiredService<IReusableActivityCollectionImporter>());
         Assert.IsType<StubOperationStore>(scope.ServiceProvider.GetRequiredService<IReusableActivityImportOperationStore>());
         Assert.IsType<ReusableActivityImportOperationService>(scope.ServiceProvider.GetRequiredService<IReusableActivityImportOperationService>());
+        var capabilitySource = Assert.Single(scope.ServiceProvider.GetServices<IApiCapabilitySource>());
+        Assert.Empty(await capabilitySource.GetCapabilitiesAsync());
         // The sweep that deletes expired uploads is a recurring task, run by the Tasks feature the import depends on.
         Assert.Single(provider.GetServices<IRecurringTask>().OfType<ExpiredImportCollectionSweepTask>());
         Assert.Contains("Tasks", ImportFeatureDependencies());
+        Assert.Contains("ApiCapabilities", ImportFeatureDependencies());
     }
 
     [Fact]

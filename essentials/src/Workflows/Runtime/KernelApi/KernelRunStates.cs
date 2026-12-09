@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Foundation.Contracts;
 using Kernel.WorkflowActor;
@@ -9,6 +10,10 @@ internal static class KernelRunStates
 {
     /// <summary>The start of a run whose start is unknown.</summary>
     internal static readonly DateTimeOffset UnknownStart = DateTimeOffset.UnixEpoch;
+
+    internal static bool CanReadTenant(PersistenceAccessContext? access, BoundScope tenant) =>
+        access is { AccessPolicy: PersistenceAccessPolicy.Ordinary, AcrossScopes: false, Scope.Value: { } scope } &&
+        string.Equals(scope, tenant.Tenant, StringComparison.Ordinal);
 
     /// <summary>
     /// The execution state of a kernel run: its actor reference as the execution id; the executable it pins, from the
@@ -22,6 +27,8 @@ internal static class KernelRunStates
         // A run whose header holds no start (one started before the actor kept it) has an unknown start: the epoch, which
         // is stable across reads, so the run keeps its place in pages and windows.
         var created = run.StartedAt ?? UnknownStart;
+        var publication = run.PublishedStart;
+        var test = run.TestStart;
         return new WorkflowExecutionState(
             header.Ref.Id,
             // An artifact the store does not hold has no version or hash to show.
@@ -37,9 +44,25 @@ internal static class KernelRunStates
             TenantId: tenant,
             SystemMetadata: new Dictionary<string, string>())
         {
-            RunKind = WorkflowRunKind.PublishedRun
+            RunKind = test is null ? WorkflowRunKind.PublishedRun : WorkflowRunKind.TestRun,
+            PinnedSource = test is not null ? new(test.SourceReferenceId, test.SourceKind, test.SourceId, test.SourceVersion,
+                run.Definition, test.DefinitionVersionId, test.ArtifactVersion, PublicationId: null, SlotId: null)
+                : publication is null ? null : new(publication.SourceReferenceId, publication.SourceKind, publication.SourceId,
+                    publication.SourceVersion, run.Definition, publication.DefinitionVersionId, publication.ArtifactVersion,
+                    publication.ActivationId, publication.SlotId),
+            Partition = test is not null ? new(test.Partition) : publication is null ? null : new(tenant),
+            Authority = test is not null ? Authority("workflow-designer-test-run", test.SubjectId)
+                : publication is null ? null : Authority("runtime-api", publication.SubjectId),
+            TestScope = test is not null ? new(test.ScopeId, test.ExpiresAt, test.Tenant, new(test.Partition)) : null
         };
     }
+
+    private static WorkflowExecutionAuthoritySnapshot Authority(string requestedBy, string? subjectId) =>
+        WorkflowExecutionAuthoritySnapshot.CreateRoot(requestedBy, subjectId is null ? null : new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["elsa.identity.subject-kind"] = "persisted-user",
+            ["elsa.identity.subject-id"] = subjectId
+        });
 
     internal static WorkflowExecutionStatus Status(ActorStatus status, bool suspended) => status switch
     {

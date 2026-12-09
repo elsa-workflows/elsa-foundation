@@ -14,7 +14,7 @@ public sealed class JsonDataBoundaryArchitectureTests
     public void Every_shipping_generated_context_is_loaded_and_every_declared_wire_root_can_be_described()
     {
         var contexts = JsonBoundaryContractGraph.Contexts(RuntimeLibraries.Assemblies);
-        var sourcePaths = ModuleRoots.Resolve(RepoPaths.RepoRoot, [.. ModuleRoots.Production, "Studio/src", "extensions/*/studio"])
+        var sourcePaths = ModuleRoots.Resolve(RepoPaths.RepoRoot, [.. ModuleRoots.Production, "studio/src", "extensions/*/studio"])
             .SelectMany(root => Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
             .Where(path => !RepoPaths.IsBuildOutput(path) && ModuleRoots.IsNotTestFile(path)).Distinct().ToArray();
         var declared = JsonBoundaryContractGraph.DeclaredContexts(sourcePaths.Select(File.ReadAllText));
@@ -66,8 +66,10 @@ public sealed class JsonDataBoundaryArchitectureTests
             "Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDefinitionStateView.inputs|System.Collections.Generic.IEnumerable`1[Elsa.Activities.Design.Core.Models.InputDefinition]|Elsa.Workflows.Design.Api.Models.AuthoredWorkflowMemberListJsonConverter`1[Elsa.Activities.Design.Core.Models.InputDefinition]",
             "Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDefinitionStateView.outputs|System.Collections.Generic.IEnumerable`1[Elsa.Activities.Design.Core.Models.OutputDefinition]|Elsa.Workflows.Design.Api.Models.AuthoredWorkflowMemberListJsonConverter`1[Elsa.Activities.Design.Core.Models.OutputDefinition]",
             // The registered ValueTypeDescriptor adapter (docs/serialization.md): the selected options minus itself.
-            "Elsa.Workflows.Runtime.Api.WorkflowsRuntimeJsonContext|Elsa.Primitives.Models.ValueTypeDescriptor|Elsa.Serialization.Core.ValueTypeDescriptorJsonConverter",
-            "Elsa.Workflows.Runtime.Api.WorkflowsRuntimeJsonContext|Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceDetailsView.outputs|System.Collections.Generic.IReadOnlyDictionary`2[System.String,Elsa.Workflows.Runtime.Api.Models.WorkflowOutputView]|Elsa.Workflows.Runtime.Api.Models.WorkflowOutputsJsonConverter"
+            "Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Primitives.Models.ValueTypeDescriptor|Elsa.Serialization.Core.ValueTypeDescriptorJsonConverter",
+            "Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceDetailsView.outputs|System.Collections.Generic.IReadOnlyDictionary`2[System.String,Elsa.Workflows.Runtime.Api.Models.WorkflowOutputView]|Elsa.Workflows.Runtime.Api.Models.WorkflowOutputsJsonConverter",
+            // A user task record carries its resume recipient: a typed projection that validates what it reads.
+            "Elsa.Workflows.Runtime.Api.UserTasks.UserTaskJsonContext|Elsa.Workflows.Runtime.Core.Models.StimulusResumeRecipient|Elsa.Workflows.Runtime.Core.Models.StimulusResumeRecipientJsonConverter"
         }, snapshot.OpaqueConverters);
     }
 

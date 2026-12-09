@@ -1,0 +1,197 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Serialization.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Native = Kernel.Native;
+
+namespace Elsa.Workflows.Runtime.KernelHost;
+
+/// <summary>
+/// The .NET activities a host or module installs, run on the kernel: each registered <see cref="IActivity"/> that runs
+/// once and finishes, such as an <c>Activity&lt;TResult&gt;</c>. Publishing refuses one this host does not run
+/// (<see cref="Refusal"/>). A run creates the activity from the scope's services, sets its inputs by their keys, runs it
+/// and answers with its result as JSON. Each input is read, and the result written, with the JSON conversion its own
+/// property or type declares (<see cref="JsonConversionContract"/>), as before the kernel, so that an enum authored by
+/// its member's name sets the input and the contract's result paths read the result. A shell that registers no types
+/// installs none.
+/// </summary>
+internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
+{
+    private static readonly ConcurrentDictionary<PropertyInfo, JsonConversionContract> Conversions = new();
+    private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();
+    private static readonly ConcurrentDictionary<PropertyInfo, bool> AcceptsNull = new();
+
+    /// <summary>Why this host does not run the installed activity registered under <paramref name="activity"/>, or null.</summary>
+    public string? Refusal(string activity)
+    {
+        if (types is null || !types.TryGetTypeOrDefault(activity, out var type) || !IsInstalled(type))
+            return $"{activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.";
+        var (gap, unloadable) = Inspect(type);
+        if (unloadable is not null)
+            return $"{type.Name} cannot be loaded on this host ({unloadable.Message.TrimEnd('.')}). Deploy what it needs, or remove the node.";
+        return gap is { } need ? $"{type.Name} {Describe(need)}, which this host does not run for installed activities yet. " +
+            "Remove the node, or replace it with an activity this host runs." : null;
+    }
+
+    /// <summary>
+    /// The registered installed activities this host does not run, by registered key, with what each needs: what a kernel
+    /// shell hides from its toolbox, one set per need.
+    /// </summary>
+    public IEnumerable<(string ActivityTypeKey, InstalledActivityGap Gap)> Gaps() =>
+        types is null ? [] : types.ListTypes()
+            .Where(IsInstalled)
+            .Select(type => (Key: types.GetAliasOrDefault(type), Inspect(type).Gap))
+            .Where(item => item.Gap is not null && !Native.NativeActivityCatalog.IsBuiltIn(item.Key))
+            .Select(item => (item.Key, item.Gap!.Value))
+            .OrderBy(item => item.Key, StringComparer.Ordinal);
+
+    /// <summary>What an installed activity needs that this host does not run yet, in words that fit "{Activity} …".</summary>
+    public static string Describe(InstalledActivityGap gap) => gap switch
+    {
+        InstalledActivityGap.Waits => "waits before it finishes",
+        InstalledActivityGap.StructureInput => "takes child activities (a structure input)",
+        InstalledActivityGap.CredentialInput => "has a credential input",
+        _ => "has a connection input",
+    };
+
+    private static bool IsInstalled(Type type) => typeof(IActivity).IsAssignableFrom(type) && type is { IsAbstract: false, IsInterface: false };
+
+    // A trigger waits for its stimulus; a stateful activity suspends. Structure, credential and connection inputs are read from
+    // the same attributes the CLR scanner reads to build the activity's contract. A type whose members cannot be reflected
+    // (a property type in an assembly that is not deployed) is left out of the toolbox scan, and refused at publish and at run.
+    private static (InstalledActivityGap? Gap, Exception? Unloadable) Inspect(Type type)
+    {
+        try { return (ReadGap(type), null); }
+        catch (Exception error) when (error is TypeLoadException or FileNotFoundException or FileLoadException or ReflectionTypeLoadException or BadImageFormatException)
+        {
+            return (null, error);
+        }
+    }
+
+    private static InstalledActivityGap? ReadGap(Type type) =>
+        typeof(IStatefulActivity).IsAssignableFrom(type) || type.IsDefined(typeof(TriggerActivityAttribute), inherit: false) ? InstalledActivityGap.Waits
+        : type.IsDefined(typeof(ActivityStructureAttribute), inherit: false) || type.IsDefined(typeof(ActivityChildSlotAttribute), inherit: false)
+            ? InstalledActivityGap.StructureInput
+        : InputProperties.GetOrAdd(type, Discover).Values.Any(property => FindAttribute(property)?.IsCredential == true) ? InstalledActivityGap.CredentialInput
+        : InputProperties.GetOrAdd(type, Discover).Values.Any(property => property.IsDefined(typeof(ActivityConnectionAttribute), inherit: true))
+            ? InstalledActivityGap.ConnectionInput
+        : null;
+
+    /// <summary>Runs one activation of an installed activity with services from <paramref name="services"/>.</summary>
+    public async ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken)
+    {
+        if (Refusal(call.Activity) is { } refused) return Fault("hosted.unavailable", refused);
+        types!.TryGetTypeOrDefault(call.Activity, out var type);
+        var activity = (IActivity)ActivatorUtilities.CreateInstance(services, type);
+        try
+        {
+            if (Hydrate(activity, type, call.Inputs) is { } invalid) return invalid;
+            // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
+            // attempt ids are named after it, as before the kernel.
+            var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
+            var context = new ActivityExecutionContext(call.Instance, invocation,
+                $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
+                cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null);
+            return await activity.ExecuteAsync(context) switch
+            {
+                // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no
+                // kernel form yet, so it faults here instead of quietly taking one branch.
+                IActivityCompletionTransition { Selection: var selection } done => selection.ResolveNames() is [var outcome]
+                    ? new Native.Transition(Native.TransitionKind.Complete, Result(done), outcome)
+                    : Fault("hosted.selection-unsupported",
+                        $"{type.Name} finished with {(selection.IsEmpty ? "no outcome" : "outcomes " + string.Join(", ", selection.ResolveNames()))}, and this host routes exactly one outcome per completion."),
+                IActivityFaultTransition { Fault: var fault } => Fault(fault.Code, fault.Message),
+                IActivityCancellationTransition { Reason: var reason } => new Native.Transition(Native.TransitionKind.Cancel, Outcome: "Cancelled",
+                    Fault: new Native.ActivityFault("cancelled", reason)),
+                var other => Fault("hosted.suspend-unsupported",
+                    $"{type.Name} ended in {other.Kind}, which installed activities cannot do on this host yet. Let it finish when it runs."),
+            };
+        }
+        finally
+        {
+            switch (activity)
+            {
+                case IAsyncDisposable disposable: await disposable.DisposeAsync(); break;
+                case IDisposable disposable: disposable.Dispose(); break;
+            }
+        }
+    }
+
+    // A unit result serializes as {}, as it did before the kernel, so a contract that requires a result reads one.
+    private static JsonNode? Result(IActivityCompletionTransition done) =>
+        done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
+
+    private static Native.Transition? Hydrate(IActivity activity, Type type, JsonObject inputs)
+    {
+        var properties = InputProperties.GetOrAdd(type, Discover);
+        foreach (var (key, value) in inputs)
+        {
+            if (!properties.TryGetValue(key, out var property))
+                return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
+            if (value is null && !AcceptsNull.GetOrAdd(property, AcceptsNullValue))
+                return Fault("hosted.input-invalid", $"{type.Name}'s input '{key}' does not accept null, and its value is null.");
+            try
+            {
+                // Publishing keeps the authored value, so an enum arrives as the member name the catalog records and Studio
+                // offers. The input's own contract reads that, and a conversion or converter the property declares.
+                property.SetValue(activity, value is null ? null
+                    : Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
+                        .Read(JsonSerializer.SerializeToElement(value), property.PropertyType));
+            }
+            catch (Exception error) when (error is JsonException or NotSupportedException)
+            {
+                return Fault("hosted.input-invalid", $"{type.Name}'s input '{key}' cannot be read as {property.PropertyType.Name}: {error.Message}");
+            }
+        }
+        return null;
+    }
+
+    // An input is a public settable property with ActivityInputAttribute, on the property or on the same-named declaration of a
+    // base class, keyed by the attribute's Key or else the property name: as the CLR scanner and type registration read it.
+    private static IReadOnlyDictionary<string, PropertyInfo> Discover(Type type)
+    {
+        var inputs = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.SetMethod is not { IsPublic: true } || FindAttribute(property) is not { } attribute) continue;
+            // Reading the input's type loads it, so a type in an assembly that is not deployed fails here, where the activity
+            // is refused, rather than when a run sets the input.
+            _ = property.PropertyType;
+            inputs.TryAdd(attribute.Key ?? property.Name, property);
+        }
+        return inputs;
+    }
+
+    // As the input hydrator before the kernel read it: a nullable value type, or a reference type whose setter is not
+    // annotated non-null. A NullabilityInfoContext is not thread-safe, so each property gets its own.
+    private static bool AcceptsNullValue(PropertyInfo property) =>
+        Nullable.GetUnderlyingType(property.PropertyType) is not null ||
+        !property.PropertyType.IsValueType && new NullabilityInfoContext().Create(property).WriteState is not NullabilityState.NotNull;
+
+    private static ActivityInputAttribute? FindAttribute(PropertyInfo property)
+    {
+        for (var declaring = property.DeclaringType; declaring is not null; declaring = declaring.BaseType)
+            if (declaring.GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                    ?.GetCustomAttribute<ActivityInputAttribute>(inherit: false) is { } attribute)
+                return attribute;
+        return null;
+    }
+
+    private static Native.Transition Fault(string code, string message) =>
+        new(Native.TransitionKind.Fault, Fault: new Native.ActivityFault(code, message));
+}
+
+/// <summary>What an installed activity needs that a kernel host does not run yet.</summary>
+internal enum InstalledActivityGap
+{
+    Waits,
+    StructureInput,
+    CredentialInput,
+    ConnectionInput,
+}

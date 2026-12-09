@@ -4,7 +4,9 @@ using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Capture.Core;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
 using Elsa.Workflows.Runtime.Core.Configuration;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
@@ -282,13 +284,14 @@ public sealed class RuntimeSourceMemberContributorTests
         public Captured Capture(WorkflowExecutable item) => new(Codec.EncodeWorkflow(new(Policy.Current, item)));
         public static async Task<Harness> Create(bool cache = true)
         {
-            var h = new Harness(); var services = new ServiceCollection(); services.AddWorkflowRuntime();
+            var h = new Harness();
+            var services = new ServiceCollection();
+            WorkflowPublicationDefaults.Add(services);
             services.AddSingleton<IPersistenceAccessContextAccessor>(new Accessor());
-            new RuntimeEntityFrameworkCoreFeature
+            new RuntimeArtifactsEntityFrameworkCoreFeature
             {
                 Provider = "Sqlite", ConnectionString = "Data Source=" + h._path + ";Pooling=False", CacheWorkflowExecutables = cache,
-                RecoveryContinuationSigningKey = "source-contributor-recovery-key-32-bytes",
-                HierarchyCursorSigningKey = "source-contributor-hierarchy-key-32-bytes"
+                RecoveryContinuationSigningKey = "source-contributor-recovery-key-32-bytes"
             }.ConfigureServices(services);
             new WorkflowReleaseRuntimeFeature().ConfigureServices(services);
             services.AddSingleton<IReleaseRuntimeSourceContextAccessor>(h.Policy); services.AddSingleton<IReleaseRuntimeSourceAuthorization>(h.Policy);

@@ -55,6 +55,12 @@ public sealed class HttpRoutes
             ? ResolvedKey(method, template.Resolve(values))
             : Key(method, template.Text);
 
+    /// <summary>The opaque wait identity suffix attesting the canonical parameter names of a resolved route.</summary>
+    public static string PreparedWaitSuffix(string canonicalTemplate) => "/http-route/" + Digest(canonicalTemplate);
+
+    private static string Digest(string value) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
+
     private static string Readable(string method, string path) => Readable(method, ':', path);
 
     private static string Readable(string method, char separator, string path)
@@ -63,7 +69,7 @@ public sealed class HttpRoutes
         var key = $"http:{verb}{separator}{path}";
         return System.Text.Encoding.UTF8.GetByteCount(key) <= MaxReadableKeyBytes
             ? key
-            : $"http:{verb}{separator}#{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))}";
+            : $"http:{verb}{separator}#{Digest(path)}";
     }
 
     private static string Normalize(string path) => path.Trim().Trim('/').ToLowerInvariant();
@@ -137,14 +143,15 @@ public sealed class HttpRoutes
     // loop that comes back to it would wait there on the start route's own key, and no request could reach that wait.
     // A graph the engine refuses has no entry; its run faults on its own.
     /// <summary>Where a run begins: the root, the first child of a root Sequence, or an entry of a root Flowchart (<see cref="Flowchart.IsEntry"/>).</summary>
-    internal static IEnumerable<Node> StartsOf(Node root)
+    internal static IEnumerable<Node> StartsOf(Node root, Func<Node, Node, bool>? flowchartEntry = null)
     {
         if (root.Children.Count == 0) return [root];
         if (root.Type == typeof(Sequence)) return [root.Children[0]];
         if (root.Type != typeof(Flowchart)) return [root];
         try { _ = Flowchart.GraphOf(root); }
         catch (Exception refused) when (refused is FlowchartExecutionException or ArgumentException) { return []; }
-        return root.Children.Where(child => Flowchart.IsEntry(root, child));
+        flowchartEntry ??= Flowchart.IsEntry;
+        return root.Children.Where(child => flowchartEntry(root, child));
     }
 
     private static string Method(Node node) => node.Inputs.GetValueOrDefault("Method") is LiteralBinding { Value: { } m } ? m.GetValue<string>() : "POST";

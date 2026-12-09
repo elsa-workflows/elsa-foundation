@@ -30,9 +30,11 @@ internal static class PostgresRootComposedInstallChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        var capabilities = shippedSet ? RootProfiles.Shipped
-            : RootProfiles.Formats[StoreFormat.RootRetirement] | RootProfiles.Formats[StoreFormat.RootParkInspection];
-        KernelDb Open() => KernelDb.ForUnshippedComposition(options, Composed, capabilities);
+        var capabilities = RootProfiles.Formats[StoreFormat.RootRetirement] | RootProfiles.Formats[StoreFormat.RootParkInspection];
+        KernelDb OpenFor(DbContextOptions<KernelDb> configured) => shippedSet
+            ? KernelDb.ForPostgresRootShipped(configured, new(PublicActor.ActorType, false))
+            : KernelDb.ForUnshippedComposition(configured, Composed, capabilities);
+        KernelDb Open() => OpenFor(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var stop = timeout.Token;
@@ -46,10 +48,8 @@ internal static class PostgresRootComposedInstallChecks
         var cold = Store();
         await cold.CreateAsync(1);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await admission.InstallAsync(stop);
-        await cold.InstallRootWorkflowHistoryAsync(stop);
-        await admission.InstallAsync(stop);
-        await cold.InstallRootWorkflowHistoryAsync(stop);
+        await ShippedComposition.InstallHistoryAsync(cold, admission, shippedSet, stop);
+        await ShippedComposition.InstallHistoryAsync(cold, admission, shippedSet, stop);
         Check(true, "a second install over the composed install keeps every definition");
 
         // A root of the real store path: started, finished, then retired by a selected Delete.
@@ -102,16 +102,18 @@ internal static class PostgresRootComposedInstallChecks
             UPDATE "Instances" SET "FoundationReference" = 'ref-parked', "FoundationTenant" = {tenant.Tenant}, "FoundationHeader" = {header},
                 "Revision" = 1, "FoundationWriteRevision" = 1 WHERE "Id" = '0/parked';
             """, stop);
-        await admission.InstallAsync(stop);
-        await cold.InstallRootWorkflowHistoryAsync(stop);
+        // On a profile whose writer keeps the list and history (#6350), the seed's raw update is projected the way a writer does.
+        await EfStore.WriteRootListAsync(db, "0/parked", header, stop);
+        await ShippedComposition.InstallHistoryAsync(cold, admission, shippedSet, stop);
         Check(true, "reinstalling over roots, history and a retired marker keeps every definition");
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write("parked on purpose")},
                 "Revision" = 2, "FoundationWriteRevision" = 2, "FoundationParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/parked'
             """, stop);
+        await EfStore.WriteRootListAsync(db, "0/parked", null, stop);
         Check(await cold.ReadRootActorAsync(tenant.Tenant, "ref-parked", stop) is ({ ParkAt: > 0, ParkFault: "parked on purpose", TerminalRevision: null }, > 0),
-            "the Park metadata trigger projects a Park made after the reinstall");
+            "the Park metadata projection carries a Park made after the reinstall");
         Check((await cold.ReadRootWorkflowHistoryAsync(tenant.Tenant, Model, Definition, null, null, null, null, null, 10, stop)).Items is [{ Reference: "ref-parked" }],
             "workflow history records the parked root through the reinstalled projector");
 
@@ -172,7 +174,7 @@ internal static class PostgresRootComposedInstallChecks
             using var identifiers = new NpgsqlCommandBuilder();
             var shadowed = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(new NpgsqlConnectionStringBuilder(connection)
                 { SearchPath = ShadowSchema + "," + identifiers.QuoteIdentifier(schema) }.ConnectionString).Options;
-            var shadow = new EfStore(() => KernelDb.ForUnshippedComposition(shadowed, Composed, capabilities), postgres: true);
+            var shadow = new EfStore(() => OpenFor(shadowed), postgres: true);
             Check(type != Model && (await Typed(shadow)).Items is [{ Reference: "ref-parked" }],
                 "the history read of the parked root's type lists it alone, beside a kept root of another type");
             // Each shadow filter returns the kept root's type, so a read whose call it captured would list the kept root.
@@ -207,15 +209,17 @@ internal static class PostgresRootComposedInstallChecks
         // and the recovery columns it added roll back. (The narrower set already records the Park revision, S5b-1.)
         async Task NarrowerInstallRefused()
         {
+            var narrowCapabilities = capabilities;
+            var widerCapabilities = narrowCapabilities | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery;
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + NarrowSchema, stop);
             var narrow = new DbContextOptionsBuilder<KernelDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = NarrowSchema }.ConnectionString).Options;
-            await using (var created = KernelDb.ForUnshippedComposition(narrow, Composed, capabilities))
+            await using (var created = KernelDb.ForUnshippedComposition(narrow, Composed, narrowCapabilities))
                 await created.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
-            await new EfStore(() => KernelDb.ForUnshippedComposition(narrow, Composed, capabilities), postgres: true).CreateAsync(1);
-            await new PostgresRootAdmission(() => KernelDb.ForUnshippedComposition(narrow, Composed, capabilities), TimeSpan.FromHours(1)).InstallAsync(stop);
+            await new EfStore(() => KernelDb.ForUnshippedComposition(narrow, Composed, narrowCapabilities), postgres: true).CreateAsync(1);
+            await new PostgresRootAdmission(() => KernelDb.ForUnshippedComposition(narrow, Composed, narrowCapabilities), TimeSpan.FromHours(1)).InstallAsync(stop);
             var wider = new PostgresRootAdmission(() => KernelDb.ForUnshippedComposition(narrow, Composed,
-                capabilities | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery), TimeSpan.FromHours(1));
+                widerCapabilities), TimeSpan.FromHours(1));
             try
             {
                 await wider.InstallAsync(stop);
@@ -228,17 +232,17 @@ internal static class PostgresRootComposedInstallChecks
                 Check(error.Message.Contains("IX_FoundationRootInbox_Inspectable", StringComparison.Ordinal),
                     "a wider install over a narrower one is refused for its inspectable index predicate");
             }
-            await using (var check = KernelDb.ForUnshippedComposition(narrow, Composed, capabilities))
+            await using (var check = KernelDb.ForUnshippedComposition(narrow, Composed, narrowCapabilities))
                 Check(await check.Database.SqlQueryRaw<bool>("""
                     SELECT to_regclass('"Instances"') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
                         WHERE attrelid = to_regclass('"Instances"') AND attname = 'FoundationParkGeneration') AS "Value"
                     """).SingleAsync(stop), "the refused install rolls back the columns it added");
-            await new PostgresRootAdmission(() => KernelDb.ForUnshippedComposition(narrow, Composed, capabilities), TimeSpan.FromHours(1)).InstallAsync(stop);
+            await new PostgresRootAdmission(() => KernelDb.ForUnshippedComposition(narrow, Composed, narrowCapabilities), TimeSpan.FromHours(1)).InstallAsync(stop);
             Check(true, "the narrower set still reinstalls over its own definitions");
 
             // The same set reinstalling over a UNIQUE copy of its inspectable index, then over an invalid one, is refused.
-            var same = new PostgresRootAdmission(() => KernelDb.ForUnshippedComposition(narrow, Composed, capabilities), TimeSpan.FromHours(1));
-            await using var tamper = KernelDb.ForUnshippedComposition(narrow, Composed, capabilities);
+            var same = new PostgresRootAdmission(() => KernelDb.ForUnshippedComposition(narrow, Composed, narrowCapabilities), TimeSpan.FromHours(1));
+            await using var tamper = KernelDb.ForUnshippedComposition(narrow, Composed, narrowCapabilities);
             var definition = await tamper.Database.SqlQueryRaw<string>("""
                 SELECT pg_catalog.pg_get_indexdef(to_regclass('"IX_FoundationRootInbox_Inspectable"')) AS "Value"
                 """).SingleAsync(stop);

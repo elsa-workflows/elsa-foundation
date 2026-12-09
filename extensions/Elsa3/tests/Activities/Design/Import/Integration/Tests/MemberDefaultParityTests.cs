@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Services.Bookmarks;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -77,17 +75,16 @@ public sealed class MemberDefaultParityTests
     [Fact]
     public async Task A_deliberate_null_Delay_schedules_zero_in_the_real_runtime()
     {
-        var timers = new ConcurrentQueue<DurableTimer>();
-        await using var host = await Elsa3ImportHost.StartAsync(withScheduling: true, configureServices: services =>
-            services.AddScoped<IDurableTimerScheduler>(provider => new ObservedScheduler(
-                ActivatorUtilities.CreateInstance<DurableTimerScheduler>(provider), timers)));
+        await using var host = await Elsa3ImportHost.StartAsync();
         var delay = Activity("delay", "Elsa.Delay");
         delay["timeSpan"] = new JsonObject { ["typeName"] = "TimeSpan", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = null } };
         var workflow = await ImportPublish(host, Definition(Sequence(delay, Write("after"))));
         var run = await host.RunAsync(workflow);
         Completed(run);
-        var timer = Assert.Single(timers);
-        Assert.Equal(timer.CreatedAt, timer.DueTime);
+        // A zero delay is due when it starts; any other reading of null would hold the run for its own duration.
+        var timer = Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "delay");
+        Assert.Equal(ActivityExecutionStatus.Completed, timer.Status);
+        Assert.True(timer.CompletedAt - timer.StartedAt < TimeSpan.FromSeconds(5), $"Delay ran from {timer.StartedAt:O} to {timer.CompletedAt:O}.");
         Assert.Contains("after", run.ExecutedNodeIds);
     }
 
@@ -164,7 +161,7 @@ public sealed class MemberDefaultParityTests
             Assert.Contains("after", run.ExecutedNodeIds);
             Assert.Contains(status == 200 ? "matched" : "unmatched", run.ExecutedNodeIds);
             Assert.DoesNotContain(status == 200 ? "unmatched" : "matched", run.ExecutedNodeIds);
-            Assert.Equal([status == 200 ? "200" : "Unmatched status code"], Assert.Single(run.Activities, s => s.Execution.ExecutableNodeId == "call").Completion?.OutcomeNames);
+            Assert.Equal(ActivityExecutionStatus.Completed, Assert.Single(run.Activities, s => s.AuthoredActivityId == "call").Status);
         }
         Assert.Equal(3, receiver.Requests.Count);
     }
@@ -199,7 +196,7 @@ public sealed class MemberDefaultParityTests
     [InlineData("Elsa.Timer", "interval", "-00:00:01")]
     public async Task Invalid_status_or_recurrence_is_refused_before_any_write(string type, string member, string value)
     {
-        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true, withScheduling: true);
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var node = Activity("invalid", type); node[member] = Literal(value);
         if (type == "Elsa.Timer") node["customProperties"] = new JsonObject { ["canStartWorkflow"] = true };
         await RefusedWithoutWrites(host, Definition(Sequence(node)), member);
@@ -244,13 +241,7 @@ public sealed class MemberDefaultParityTests
         ["source"] = new JsonObject { ["activity"] = source, ["port"] = port },
         ["target"] = new JsonObject { ["activity"] = target, ["port"] = "In" }
     };
-    private static void Completed(RunState run) { Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe()); Assert.Empty(run.Incidents); Assert.All(run.Activities, a => Assert.Null(a.Fault)); }
-
-    private sealed class ObservedScheduler(IDurableTimerScheduler inner, ConcurrentQueue<DurableTimer> timers) : IDurableTimerScheduler
-    {
-        public ValueTask<DurableTimer> ScheduleAsync(DurableTimer timer, CancellationToken cancellationToken = default)
-        { timers.Enqueue(timer); return inner.ScheduleAsync(timer, cancellationToken); }
-    }
+    private static void Completed(RunState run) { Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe()); Assert.All(run.Activities, a => Assert.NotEqual(ActivityExecutionStatus.Faulted, a.Status)); }
 
     private sealed record Request(string Method, string? ContentType, string Body);
     private sealed class Receiver(WebApplication app, string url) : IAsyncDisposable

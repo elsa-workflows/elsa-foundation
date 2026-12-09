@@ -55,7 +55,7 @@ public sealed class ScriptValueBridgeBenchmark(ITestOutputHelper output)
         var engine = IsolatedJintEngine.Create(options, CancellationToken.None);
         using var values = bridge.Begin(engine);
         IsolatedJintEngine.SetArgs(engine, values, arguments, options);
-        var result = engine.Evaluate(PreparedJavaScript.Script(Script));
+        var result = engine.Evaluate(PreparedJavaScript.Script(Script).Script);
         JavaScriptValueWrites.Apply(values.Write(result, "result"), "result", policy);
     }
 
@@ -68,7 +68,7 @@ public sealed class ScriptValueBridgeBenchmark(ITestOutputHelper output)
             args.DefineOwnProperty(property.Name, new PropertyDescriptor(Frozen(engine, property.Value), writable: false, enumerable: true, configurable: false));
         args.PreventExtensions();
         engine.Global.DefineOwnProperty("args", new PropertyDescriptor(args, writable: false, enumerable: true, configurable: false));
-        var result = engine.Evaluate(PreparedJavaScript.Script(Script));
+        var result = engine.Evaluate(PreparedJavaScript.Script(Script).Script);
         _ = JintResultMaterializer.ParseResult(JintResultMaterializer.Stringify(engine, result)!, options);
     }
 

@@ -84,7 +84,10 @@
         "type": "Project"
       },
       "elsa.persistence.core": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
+        }
       },
       "elsa.pipelines.core": {
         "type": "Project",

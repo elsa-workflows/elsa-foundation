@@ -623,7 +623,7 @@ public sealed class Elsa3BulkDispatchConversionTests
 
         await ApplyAsync(command, child, caller);
 
-        var stored = command.Mutation!.Workflows.Single(workflow => workflow.Version.Id == "acme.order-received-v1").Version.State;
+        var stored = command.Mutation!.Workflows.Single(workflow => workflow.Version.Id == ReusableActivityImportIdentity.WorkflowVersion("acme.order-received-v1", Elsa3.Mapping.Services.Elsa3ConverterRevision.CurrentRevision)).Version.State;
         var inputs = ReadExpression(Input(Node(stored, "bulk.dispatch"), "Inputs"));
         Assert.Contains("[\"Sku\"]", inputs.Source, StringComparison.Ordinal);
     }

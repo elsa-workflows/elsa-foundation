@@ -8,6 +8,8 @@ using Elsa.Foundation.Identity.ExternalAuthentication.Core;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.ExternalAuthentication.Api;
 using Elsa.Foundation.Identity.Authorization;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
