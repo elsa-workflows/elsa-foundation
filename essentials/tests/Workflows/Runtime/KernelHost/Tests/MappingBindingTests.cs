@@ -277,26 +277,35 @@ public sealed class MappingBindingTests
     }
 
     [Theory]
-    [InlineData("currentIndex", true)]
-    [InlineData("currentItem", true)]
-    [InlineData("index", false)]
-    [InlineData("total", false)]
-    public void A_bodys_variable_named_as_a_loops_own_is_refused_where_that_loop_would_hide_it(string name, bool refused)
+    [InlineData("currentIndex", false, false, true)]
+    [InlineData("currentItem", false, false, true)]
+    [InlineData("index", false, false, false)]
+    [InlineData("total", false, false, false)]
+    [InlineData("index", true, false, true)]
+    [InlineData("currentIndex", true, false, false)]
+    [InlineData("currentItem", false, true, true)]
+    [InlineData("index", true, true, true)]
+    [InlineData("total", false, true, false)]
+    public void A_bodys_variable_named_as_a_loops_own_is_refused_where_that_loop_would_hide_it(string name, bool counted, bool set, bool refused)
     {
-        // Publication binds the read to the body's variable by its key. Native reads by name, innermost first, and its
-        // ForEach always declares currentItem and currentIndex, so inside the loop it would read the loop's value.
-        var line = WriteLine("line", VariableRead("text", "v-total", scope: "approve"));
-        var loop = Node("each", Types.ForEach, [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", false, "Boolean")],
-            Structure("elsa.foreach.structure", new { body = "line" }), [Slot("ForEach.Body", line)]);
+        // Publication binds a read or a Set to the body's variable by its key. Native resolves by name, innermost first.
+        // Its ForEach always declares currentItem and currentIndex, and its For declares index, so inside the loop it
+        // would use the loop's value.
+        var inside = set ? Set("inside", "v-total", Literal("value", 1, "Int32")) : WriteLine("inside", VariableRead("text", "v-total", scope: "approve"));
+        var loop = counted
+            ? Node("loop", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "inside" }), [Slot("For.Body", inside)])
+            : Node("loop", Types.ForEach, [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", false, "Boolean")],
+                Structure("elsa.foreach.structure", new { body = "inside" }), [Slot("ForEach.Body", inside)]);
         Native.Workflow Map() => NativeExecutableMapper.Map(Executable(MappingStructureTests.Graph("approve", out _, variable: name, inner: loop), Variable("v-out", "out")));
 
         if (!refused)
         {
-            Assert.Equal(new Native.VariableBinding(name), Map().Nodes["line"].Inputs["Text"]);
+            var mapped = Map().Nodes["inside"];
+            if (!set) Assert.Equal(new Native.VariableBinding(name), mapped.Inputs["Text"]);
             return;
         }
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => Map());
-        Assert.Contains($"Variable '{name}' of the reusable activity 'approve' is read inside loop 'each'", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains($"Variable '{name}' of the reusable activity 'approve' is used inside loop 'loop'", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
