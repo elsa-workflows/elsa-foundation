@@ -357,6 +357,7 @@ public sealed class KernelRunListTests
         var links = Assert.Single(declared.Capabilities, capability => capability.Id == "elsa.api.runtime").Links;
         Assert.Contains(links, link => link.Rel == "workflow-instances-page");
         Assert.Contains(links, link => link.Rel == "activity-executions");
+        Assert.Contains(links, link => link.Rel == "member-paths-split-on-dot");
         Assert.DoesNotContain(links, link => link.Rel is "runtime-diagnostics" or "workflow-dispatches" or "workflow-instance-delete");
         Assert.Equal(lateExecute, links.Any(link => link.Rel == "workflow-execute"));
         Assert.Equal(publishingPermissions, links.Any(link => link.Rel == "workflow-executable-input-sources"));
@@ -369,9 +370,17 @@ public sealed class KernelRunListTests
         client.DefaultRequestHeaders.Add("X-Fixture-Inspect", "yes");
 
         var list = await client.GetFromJsonAsync<WorkflowInstanceListView>("/runtime/workflows/instances/page");
-        Assert.Equal(Views[0].Header.Ref.Id, Assert.Single(list!.Items).WorkflowExecutionId);
+        var row = Assert.Single(list!.Items);
+        Assert.Equal(Views[0].Header.Ref.Id, row.WorkflowExecutionId);
+        // The kernel does not count a run's activities or incidents, so its rows say so instead of reporting 0 and Healthy.
+        Assert.Equal((null, null, null, null), (row.ActivityCount, row.IncidentCount, row.ActiveIncidentCount, row.BlockingIncidentCount));
+        using var health = await client.GetAsync("/runtime/workflows/instances/page?incidentHealth=none");
+        Assert.Equal(HttpStatusCode.BadRequest, health.StatusCode);
         using var detail = await client.GetAsync("/runtime/workflows/instances/" + Views[0].Header.Ref.Id);
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var instance = (await detail.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("instance");
+        Assert.Equal(JsonValueKind.Null, instance.GetProperty("activityCount").ValueKind);
+        Assert.Equal(JsonValueKind.Null, instance.GetProperty("incidentCount").ValueKind);
         if (separateLegacyReaders)
         {
             client.DefaultRequestHeaders.Add("X-Fixture-Inspect-Values", "yes");

@@ -158,6 +158,9 @@
   color: var(--studio-text);
   background: var(--studio-surface);
   font-size: 13px;
+  /* Run ids are 64 characters with no break opportunity; let them wrap on narrow screens. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .wf-operator-status:empty {

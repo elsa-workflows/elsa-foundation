@@ -217,6 +217,8 @@ export interface ActivityCatalogItem {
   activityTypeKey: string;
   /** The runtime type a compiled node carries when the CLR activity declares one (e.g. `Elsa.HttpEndpoint`); absent otherwise. */
   runtimeActivityType?: string | null;
+  /** The type publication pins for a CLR activity's whole result (`$result`), e.g. `Object` for `Activity<object?>`; absent when it has none. */
+  result?: { alias: string; collectionKind: string } | null;
   version: string;
   category: string;
   displayName: string;
@@ -897,8 +899,10 @@ export interface WorkflowInstanceSummary {
   sourceKind?: string | null;
   sourceId?: string | null;
   sourceVersion?: string | null;
-  activityCount: number;
-  incidentCount: number;
+  /** Null when the host does not count a run's activities (a kernel host); never read that as 0. */
+  activityCount?: number | null;
+  /** Null when the host does not count a run's incidents (a kernel host); never read that as 0. */
+  incidentCount?: number | null;
   /** Current unresolved incidents, excluding Resolved and Suppressed; absent on older Runtime hosts. */
   activeIncidentCount?: number | null;
   /** Current blocking incidents; absent on older Runtime hosts. */

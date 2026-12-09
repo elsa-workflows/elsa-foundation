@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { blocksMenu } from "./blockCommands";
 
 /** Real HTTP and rendered Studio against the acceptance runner's disposable stores. */
 export async function activityValidationReportingJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
@@ -18,7 +19,8 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   const headers: Record<string, string> = authorization ? { Authorization: authorization } : {};
   await expect(page.locator("#activity-draft-title")).toContainText("Validation guidance");
   await expect(page.getByRole("region", { name: "Provider implementation editor", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create Sequence block", exact: true })).toBeVisible();
+  // The graph editor is ready once its canvas tools offer the Blocks menu (#5360).
+  await expect(blocksMenu(page)).toBeVisible();
   await capture(page, info, "reference");
 
   const validateSaved = async () => {

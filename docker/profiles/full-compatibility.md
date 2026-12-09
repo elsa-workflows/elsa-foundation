@@ -26,7 +26,7 @@ Use the image digest already deployed if it differs from the pin above. Keep its
 package versions, volumes, database, executable artifacts, keys and operational configuration together.
 Stop new ingress and recurring producers before draining pending work on the earlier host. Keep that
 environment available for earlier run history and rollback. Start an Actor deployment with a dedicated
-Actor database and follow the [Curated Essentials transition guidance](essentials-curated/README.md#workflow-execution).
+Actor database and follow the [Essentials transition guidance](essentials/README.md#workflow-execution).
 An image change alone does not transfer existing runs between engines.
 
 The default Full shell also uses the following settings with the

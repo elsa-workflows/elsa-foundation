@@ -1,8 +1,8 @@
 # Execution architecture
 
-The published Curated Essentials server defaults to the built-in Actor Foundation for Native and
+The published Essentials server defaults to the built-in Actor Foundation for Native and
 Flowchart workflows on SQLite and PostgreSQL. The default switch (K13) was published in
-`4.0.0-preview.3013`. The shared-format Curated profile was subsequently published in
+`4.0.0-preview.3013`. The shared-format Essentials profile was subsequently published in
 `4.0.0-preview.3019`. K14 removes the earlier engine from the active source tree. See the
 [K13 receipt](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231238178),
 [shared-format receipt](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231935018)
@@ -10,7 +10,7 @@ and [program #4229](https://github.com/elsa-workflows/elsa-foundation/issues/422
 
 Start with the [architecture tour](../architecture-tour.md) and
 [how a workflow executes](../how-a-workflow-executes.md) for the shipped path. Deployment settings
-and data custody are in the [Curated Essentials profile guide](../../docker/profiles/essentials-curated/README.md#workflow-execution).
+and data custody are in the [Essentials profile guide](../../docker/profiles/essentials/README.md#workflow-execution).
 The [pinned earlier Full deployment record](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7232199720)
 covers compatibility workloads still using the earlier runtime.
 

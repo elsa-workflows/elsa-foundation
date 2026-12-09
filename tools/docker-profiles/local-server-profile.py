@@ -221,13 +221,13 @@ def build(repo, profile, platform, output_root, env, image_builder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=("essentials", "essentials-curated"), default="essentials")
+    parser.add_argument("--profile", choices=("essentials", "core"), default="essentials")
     parser.add_argument("--platform", choices=("linux/arm64", "linux/amd64"), default="linux/arm64")
     parser.add_argument("--output-root", type=Path, help="existing directory in which to keep the build inputs")
-    parser.add_argument("--image-builder", action="store_true", help="build lean Essentials with Nuplane Image Builder")
+    parser.add_argument("--image-builder", action="store_true", help="build Core with Nuplane Image Builder")
     args = parser.parse_args()
-    if args.image_builder and args.profile != "essentials":
-        parser.error("--image-builder currently supports the essentials profile")
+    if args.image_builder and args.profile != "core":
+        parser.error("--image-builder currently supports the core profile")
     try:
         env = checkout_environment()
         repo = Path(os.fsdecode(git(Path.cwd(), "rev-parse", "--show-toplevel", env=env).rstrip(b"\n")))
