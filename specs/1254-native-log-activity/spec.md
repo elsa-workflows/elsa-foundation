@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-07
 
-**Status**: Implemented — PR #6636, 2026-12-07; approved by the coordinator the same day, decisions 1 and 2 as recommended. Decision 3 changed when every host moved to the kernel: a kernel host runs Log
+**Status**: Implemented — PR #6636, 2026-12-07; approved by the coordinator the same day, decisions 1 and 2 as recommended
 
 **Initiative**: part of #3052 (Elsa 3 to Elsa 4 conversion).
 
@@ -59,7 +59,7 @@ It is not the host's own logging.
 | The host stops with entries queued | They are lost. The queue is in memory and unbounded. |
 | The level is disabled for a sink | Not written to that sink. |
 
-## Decisions (1 and 2 agreed 2026-12-07, as recommended; 3 changed when every host moved to the kernel)
+## Decisions
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -198,8 +198,8 @@ because a log file is locked.
   runtime re-runs an attempt after a crash, the entry can be written again.
 - **FR-012**: A kernel host runs Log as an installed activity (decision 3). The kernel catalog
   (`NativeActivityCatalog`) neither maps Log to an activity of its own nor lists it as unsupported, so a kernel host
-  shows it in the toolbox and publishes a definition that holds it. On a host that persists every step, the step's
-  attempt is committed before it runs, as for every installed activity that is not declared safe to replay.
+  shows it in the toolbox and publishes a definition that holds it. In Durable mode the step's attempt is
+  committed before it runs, as for every installed activity that is not declared safe to replay.
 
 **The conversion**
 

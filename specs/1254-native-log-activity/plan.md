@@ -48,11 +48,10 @@ checks count the left-out types without it.
 
 | Where | What |
 |---|---|
-| `Elsa.Activities.Runtime.Tests` | `LogActivityTests`: stories 1 and 2, the edge cases, against a real `LoggerFactory` with a capturing provider. |
-| Behavioral tests | a Log drive; side-effect and background sets unchanged (Log is in neither). |
+| Kernel host tests | `LogActivityOnKernelTests`: stories 1 and 2 and the edge cases, with Log run as an installed activity against a real logger factory with a capturing provider. |
 | Activity contract snapshot | regenerated. |
 | Kernel checks | the left-out count, without Log. |
-| Kernel host tests | the catalog leaves Log to the host; Log writes its entry as an installed activity; a mapped workflow runs its Log step and goes on. |
+| Kernel host tests | `LogOnKernelTests`: the catalog leaves Log to the host; Log writes its entry as an installed activity; a mapped workflow runs its Log step and goes on. |
 | Elsa 3 import run test | a definition with Log steps imports, publishes and runs on a kernel host, and its entries reach the host's logging. |
 | `Elsa3.Mapping.Tests` | surface fixture gets `Elsa.Log`; conversion tests per FR-014 row, including the finish-line shape (null sinks, null arguments, script message and attributes). |
 | Elsa 3 import integration tests | an `acme` fixture converts, publishes and runs, and the entries are captured (SC-001, SC-002). |
@@ -61,4 +60,4 @@ checks count the left-out types without it.
 ### Docs
 
 Primitives README, `specs/236-elsa3-activity-map/member-map.md` and `contracts/diagnostic-codes.md`, Mapping README,
-and the Primitives README's line on the kernel.
+the Primitives README's line on the kernel, and the kernel pages that name the left-out activities.
