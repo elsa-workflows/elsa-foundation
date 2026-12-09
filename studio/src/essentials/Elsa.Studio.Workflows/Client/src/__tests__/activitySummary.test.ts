@@ -97,7 +97,7 @@ describe("HTTP endpoint summaries", () => {
   const pathInput = { name: "Path", referenceKey: "Path", typeName: "System.String", order: 10 };
   const startInput = { name: "CanStartWorkflow", referenceKey: "CanStartWorkflow", typeName: "System.Boolean", order: 0 };
   const endpointCatalog = (inputs: unknown[] = [startInput, pathInput]) => ({
-    ...catalog(inputs), activityTypeKey: "Elsa.Activities.Http.Activities.HttpEndpoint"
+    ...catalog(inputs), activityTypeKey: "Elsa.HttpEndpoint"
   });
 
   it.each(["expanded", "wire"])("shows Path instead of CanStartWorkflow on a %s node", shape => {

@@ -33,6 +33,6 @@ describe("authored collection outcome ports", () => {
 });
 
 it("Complete has no authorable continuation even when historical catalog or pinned outcomes advertise Done", () => {
-  const complete = { ...writeLine, activityTypeKey: "Elsa.Activities.Graph.Runtime.Activities.Complete", ports: [{ name: "Done" }] };
+  const complete = { ...writeLine, activityTypeKey: "Elsa.Complete", ports: [{ name: "Done" }] };
   expect(getActivitySourcePorts({ ...node([]), executableOutcomes: ["Done"] }, complete)).toEqual([]);
 });

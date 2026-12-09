@@ -99,7 +99,7 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
     : promotion.capabilitiesState === "failed" ? "Reusable activity authoring is unavailable on this server." : undefined;
   const kind: NativeBlockKind | "bpmn" = bpmnScope ? "bpmn" : action === "flowchart" ? "flowchart" : action === "extract" && scope?.owner.structure?.kind === flowchartStructureKind ? "flowchart" : "sequence";
   const kindLabel = kind === "bpmn" ? "BPMN subprocess" : kind === "sequence" ? "Sequence" : "Flowchart";
-  const typeKey = kind === "bpmn" ? "Elsa.Activities.Bpmn.Activities.BpmnProcess" : `Elsa.Activities.${kindLabel}.Activities.${kindLabel}`;
+  const typeKey = kind === "bpmn" ? "Elsa.BpmnProcess" : `Elsa.Activities.${kindLabel}.Activities.${kindLabel}`;
   const choices = props.context.catalog.filter(item => item.available !== false && item.activityTypeKey === typeKey);
   const begin = (next: Action) => {
     setAction(next); setPlan(null); setMessages([]); setName(""); setDescription(""); setVersion(""); setRetryValidation(false);

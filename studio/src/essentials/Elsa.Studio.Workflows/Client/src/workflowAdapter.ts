@@ -1110,7 +1110,7 @@ export function flowchartEdges(owner: ActivityNode): Edge<WorkflowEdgeData>[] {
 }
 
 /** Complete terminates the nearest reusable graph boundary, regardless of legacy catalog Done metadata. */
-export const graphBoundaryCompleteTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
+export const graphBoundaryCompleteTypeKey = "Elsa.Complete";
 
 export function getActivitySourcePorts(activity: ActivityNode, catalogItem?: ActivityCatalogItem): WorkflowPortDescriptor[] {
   if (catalogItem?.activityTypeKey === graphBoundaryCompleteTypeKey) return [];

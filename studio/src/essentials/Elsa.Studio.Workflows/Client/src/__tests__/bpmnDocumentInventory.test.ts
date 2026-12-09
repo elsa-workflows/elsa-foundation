@@ -12,7 +12,7 @@ const source = `<?xml version="1.0"?>
  <b:process id="Other"><b:task id="OtherTask"/></b:process>
  <b:extensionElements><v:opaque nodeId="native-body">native-body scope-other</v:opaque></b:extensionElements>
 </b:definitions>`;
-const processActivity: ActivityCatalogItem = { ...writeLine, activityVersionId: "exact-process", activityTypeKey: "Elsa.Activities.Bpmn.Activities.BpmnProcess" };
+const processActivity: ActivityCatalogItem = { ...writeLine, activityVersionId: "exact-process", activityTypeKey: "Elsa.BpmnProcess" };
 const catalog = [processActivity, writeLine, sequenceActivity, forEachActivity];
 const leaf = (nodeId: string): ActivityNode => ({ nodeId, activityVersionId: writeLine.activityVersionId, inputs: [], outputs: [] });
 const arg = (expressionType: string, value: unknown, referenceKey = "argument") => ({ referenceKey, value: { expressionType, value }, extra: "keep" });

@@ -3,7 +3,7 @@ import { formatActivityDefinitionDate, humanizeTypeName, resolveActivityDefiniti
 
 describe("workflow formatting helpers", () => {
   it("humanizes the last CLR/type-key segment", () => {
-    expect(humanizeTypeName("Elsa.Activities.Http.Activities.SendHttpRequest")).toBe("Send Http Request");
+    expect(humanizeTypeName("Elsa.SendHttpRequest")).toBe("Send Http Request");
     expect(humanizeTypeName("SendHTTPRequest")).toBe("Send HTTP Request");
     expect(humanizeTypeName("write_line")).toBe("write line");
     expect(humanizeTypeName("")).toBe("");
@@ -12,7 +12,7 @@ describe("workflow formatting helpers", () => {
 
   it("shortens unavailable executable type keys without treating their version as the type name", () => {
     expect(shortTypeName("executable-missing:Elsa.HttpEndpoint@1.1.0")).toBe("HttpEndpoint");
-    expect(shortTypeName("Elsa.Activities.Http.SendHttpRequest")).toBe("SendHttpRequest");
+    expect(shortTypeName("Elsa.SendHttpRequest")).toBe("SendHttpRequest");
   });
 
   it("prefers a distinct backend display name and never double-applies humanization", () => {
@@ -20,7 +20,7 @@ describe("workflow formatting helpers", () => {
   });
 
   it("humanizes the type key when the display name is missing or identical to it", () => {
-    const clr = "Elsa.Activities.Http.Activities.SendHttpRequest";
+    const clr = "Elsa.SendHttpRequest";
     expect(resolveActivityDefinitionTitle(clr, clr)).toBe("Send Http Request");
     expect(resolveActivityDefinitionTitle(null, clr)).toBe("Send Http Request");
     expect(resolveActivityDefinitionTitle("", "WriteLine")).toBe("Write Line");

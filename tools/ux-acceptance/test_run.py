@@ -996,12 +996,15 @@ class ActivityDataCompositionTests(unittest.TestCase):
                 self.assertEqual(({'Keep'} if mode == 'minimal' else studio_keys | {'Keep'}), set(f))
 
 
-    def test_proof_types_are_enabled_only_for_the_typed_collection_journey(self):
+    def test_proof_activities_are_registered_only_for_journeys_that_use_the_fixture(self):
         original = {'CShells': {'Shells': {'default': {'Features': {'Keep': {}}}}}}
         studio = {'CShells': {'Shells': {'Default': {'Features': {'Keep': {}}}}}}
         backend = copy.deepcopy(original)
         acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', {'agent authoring and navigation'})
         self.assertEqual(original, backend)
+        acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', set(acceptance.INSTALLED_ACTIVITY_JOURNEYS))
+        self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
+        backend = copy.deepcopy(original)
         acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', set(acceptance.PROOF_TYPE_JOURNEYS))
         self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
         self.assertTrue(acceptance.PROOF_TYPE_JOURNEYS <= acceptance.NORMAL_JOURNEYS)

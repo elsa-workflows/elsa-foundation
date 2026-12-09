@@ -137,7 +137,7 @@ describe("Activity Definitions experience", () => {
   });
 
   it("humanizes source-owned CLR titles and renders a placeholder for MinValue updated dates", async () => {
-    const clr = "Elsa.Activities.Http.Activities.SendHttpRequest";
+    const clr = "Elsa.SendHttpRequest";
     const sourceOwned: ActivityDefinitionManagementView = {
       ...definition({ definitionId: "definition-http", activityTypeKey: clr, displayName: clr, contentAuthority: { kind: "ProviderSource", authorityKey: "elsa.http", sourceId: "elsa.http" } }),
       updatedAt: "0001-01-01T00:00:00"

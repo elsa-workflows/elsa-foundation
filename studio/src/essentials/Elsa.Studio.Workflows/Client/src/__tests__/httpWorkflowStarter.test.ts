@@ -5,8 +5,8 @@ import { createHttpStarterState, httpStarterActivities } from "../workflow-edito
 import type { ActivityNode, WorkflowDefinitionState } from "../workflowTypes";
 import { flowchartActivity, writeLine } from "./fixtures";
 
-const endpoint = { ...writeLine, activityVersionId: "current-http-endpoint", activityTypeKey: "Elsa.Activities.Http.Activities.HttpEndpoint" };
-const response = { ...writeLine, activityVersionId: "current-http-response", activityTypeKey: "Elsa.Activities.Http.Activities.WriteHttpResponse" };
+const endpoint = { ...writeLine, activityVersionId: "current-http-endpoint", activityTypeKey: "Elsa.HttpEndpoint" };
+const response = { ...writeLine, activityVersionId: "current-http-response", activityTypeKey: "Elsa.WriteHttpResponse" };
 const catalog = [flowchartActivity, endpoint, response];
 
 describe("HTTP workflow starter", () => {

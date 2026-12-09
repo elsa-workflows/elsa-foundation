@@ -37,7 +37,7 @@ public sealed class GraphActivityProvider(
     IEnumerable<IPortableExpressionSourceValidator>? expressionValidators = null) : IActivityProvider, IActivityTemplateProviderCompiler, IActivityTemplateDependencyDiscoverer, IActivityDataSelectionDocumentProjector, IActivityProviderDiagnosticCatalog
 {
     /// <summary>The catalog type key of the activity that ends the nearest graph boundary from any depth (spec 237).</summary>
-    public const string CompleteActivityTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
+    public const string CompleteActivityTypeKey = "Elsa.Complete";
 
     private const string CompleteOutcomeInputKey = "outcome";
     private const string ArgumentMalformedCode = "activity.graph.argument-malformed";

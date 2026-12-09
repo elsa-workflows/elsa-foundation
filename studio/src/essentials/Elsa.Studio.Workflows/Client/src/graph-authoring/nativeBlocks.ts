@@ -69,8 +69,8 @@ interface Region { ordered: ActivityNode[]; internal: Connection[]; incoming: Co
 
 const kinds = { sequence: sequenceStructureKind, flowchart: flowchartStructureKind };
 const typeKeys = {
-  sequence: "Elsa.Activities.Sequence.Activities.Sequence",
-  flowchart: "Elsa.Activities.Flowchart.Activities.Flowchart"
+  sequence: "Elsa.Sequence",
+  flowchart: "Elsa.Flowchart"
 };
 const record = (value: unknown): value is RecordValue => value !== null && typeof value === "object" && !Array.isArray(value);
 const empty = (value: unknown) => value == null || (Array.isArray(value) ? value.length === 0 : record(value) && Object.keys(value).length === 0);

@@ -156,7 +156,7 @@ def selected_journeys(journeys=None, composition='normal'):
 
 def configure_activity_data(backend_shells, studio_shells, composition, journeys):
     """Configure private copies only; default-off observes the committed default without forcing a false flag."""
-    if journeys & PROOF_TYPE_JOURNEYS:
+    if journeys & (DATA_JOURNEYS | PROOF_TYPE_JOURNEYS | INSTALLED_ACTIVITY_JOURNEYS):
         backend_shells['CShells']['Shells']['default']['Features'].setdefault('ActivityDataSelectionProofTypes', {})
     if not journeys & DATA_JOURNEYS:
         return

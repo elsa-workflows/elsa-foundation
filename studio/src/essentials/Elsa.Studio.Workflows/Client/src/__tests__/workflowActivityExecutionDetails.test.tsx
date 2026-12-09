@@ -140,7 +140,7 @@ const activity: ActivityExecutionStateSummary = {
   workflowExecutionId: "wf-1",
   executableNodeId: "node-1",
   authoredActivityId: "write-line",
-  activityType: "Elsa.Activities.Primitives.Activities.WriteLine",
+  activityType: "Elsa.WriteLine",
   activityTypeVersion: "1.0.0",
   status: "Completed",
   subStatus: null,

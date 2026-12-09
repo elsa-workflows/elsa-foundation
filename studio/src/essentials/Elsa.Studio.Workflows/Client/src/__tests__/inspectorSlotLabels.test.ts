@@ -5,7 +5,7 @@ import type { ActivityCatalogItem, ActivityNode } from "../workflowTypes";
 
 const writeLine: ActivityCatalogItem = {
   activityVersionId: "activity-write-line-v1",
-  activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+  activityTypeKey: "Elsa.WriteLine",
   version: "1.0.0",
   category: "Primitives",
   displayName: "Write Line",

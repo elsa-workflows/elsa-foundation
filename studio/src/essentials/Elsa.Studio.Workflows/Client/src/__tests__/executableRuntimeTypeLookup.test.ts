@@ -5,7 +5,7 @@ import type { ActivityCatalogItem } from "../workflowTypes";
 // A CLR activity whose catalog key is its CLR full name but whose compiled nodes carry the declared runtime type.
 const catalogItem = (overrides: Partial<ActivityCatalogItem> = {}): ActivityCatalogItem => ({
   activityVersionId: "httpendpoint-v1",
-  activityTypeKey: "Elsa.Activities.Http.Activities.HttpEndpoint",
+  activityTypeKey: "Elsa.HttpEndpoint",
   version: "1.1.0",
   category: "Http",
   displayName: "Http Endpoint",
@@ -48,7 +48,7 @@ describe("executable lookup by declared runtime type", () => {
 
   it("still resolves a node stamped with the catalog key itself", () => {
     const graph = buildExecutableActivityGraph(
-      endpointNode("Elsa.Activities.Http.Activities.HttpEndpoint") as never,
+      endpointNode("Elsa.HttpEndpoint") as never,
       [catalogItem({ runtimeActivityType: "Elsa.HttpEndpoint" })]
     );
 
