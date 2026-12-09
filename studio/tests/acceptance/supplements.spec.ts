@@ -497,7 +497,11 @@ test("run actions follow the caller's manage permission", async ({ page, browser
 
   const reader = await browser.newPage({ baseURL: required("ELSA_STUDIO_URL"), viewport: page.viewportSize()!, colorScheme: "light" });
   try {
-    await signIn(reader, listPath, required("UX_RESTRICTED_USER"), required("UX_RESTRICTED_PASSWORD"), heading(reader));
+    await signIn(reader, listPath, "history-reader", admin.password, heading(reader));
+    const session = await reader.request.get(`${backend}/_elsa/identity/session`);
+    expect(session.status()).toBe(200);
+    expect(await session.json()).toMatchObject({ status: "authenticated", subject: "history-qa-reader",
+      permissions: expect.arrayContaining(["workflows/runtime:read", "workflows/activity-executions:inspect"]) });
     await expect(row(reader)).toBeVisible();
     await expect(rowAction(reader)).toHaveCount(0);
     await expect(reader.getByRole("checkbox", { name: `Select workflow run ${run}`, exact: true })).toHaveCount(0);

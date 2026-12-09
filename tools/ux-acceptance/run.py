@@ -265,7 +265,6 @@ SUBSET_COMPOSITIONS = {
 }
 IDENTITY_SEED_FEATURE = 'FoundationIdentityAspNetCoreIdentityEntityFrameworkCore'
 RESTRICTED_JOURNEY = 'restricted principal settings access'
-RUN_ACTIONS_JOURNEY = "run actions follow the caller's manage permission"
 RESTRICTED_USER = 'ux-restricted-reader'
 RESTRICTED_SEED_ROLE = 'ux-restricted-seed'
 RESTRICTED_PERMISSIONS = ('api-capabilities:read', 'workflows/execution-evidence:read', 'workflows/runtime:read')
@@ -1173,7 +1172,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
             for item in hosts[1:]:
                 variable = item['name'].split('-')[0].upper()
                 browser_env.update({f'UX_{variable}_STUDIO_URL': item['studioUrl'], f'UX_{variable}_BACKEND_URL': item['backendUrl']})
-            if selected & {RESTRICTED_JOURNEY, RUN_ACTIONS_JOURNEY}:
+            if RESTRICTED_JOURNEY in selected:
                 # Seed only the real reader, stop, narrow its grants, then restore the combined acceptance overlay.
                 report['stage'] = 'restricted-identity'
                 password = f'Ux-{secrets.token_urlsafe(18)}-9a'
