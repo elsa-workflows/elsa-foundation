@@ -108,7 +108,15 @@ public sealed record ActivityFault(string Code, string Message)
 public abstract record Trigger;
 public sealed record EventTrigger(string Name) : Trigger;                                 // a subscription
 public sealed record TimerTrigger(long Milliseconds) : Trigger;                           // a message to self with a due time
-public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger;  // a child start and its child-finished
+/// <summary>
+/// A child start and the message of its end. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.
+/// With <see cref="CancelWithParent"/> off the child runs on when the parent, or the waiting activity, is cancelled.
+/// </summary>
+public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger
+{
+    public string? CorrelationId { get; init; }
+    public bool CancelWithParent { get; init; } = true;
+}
 public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger
 {
     internal string? CanonicalTemplate { get; init; }
@@ -117,7 +125,11 @@ public sealed record HttpTrigger(string Method, string Path, bool Resolved = fal
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
 public sealed record PublishEffect(string Event, JsonNode? Payload) : Effect;             // the kernel's publish
-public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect; // a detached start
+/// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
+public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
+{
+    public string? CorrelationId { get; init; }
+}
 public sealed record EmitEffect(string Channel, JsonNode? Item) : Effect;                 // live, not durable: the kernel's Emit
 
 /// <summary>

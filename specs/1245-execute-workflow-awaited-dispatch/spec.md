@@ -472,11 +472,20 @@ the current core but are refused or behave differently on the kernel:
 2. **Children on PostgreSQL, and `Children: true` on the Workbench Core Preview.** The #5794 description names this
    slice "PostgreSQL child workflows (Dispatch)". It is not filed yet. Until it lands, the Workbench refuses Dispatch at
    publish whenever the Core Preview publications are on.
-3. **`CorrelationId` on kernel dispatch.** The kernel refuses any bound correlation id ("this host starts a child
+3. **`CorrelationId` on kernel dispatch.** Done (#6723): the child starts with the bound correlation id, or with its
+   parent's when none is bound or it is blank, as on the current core. An id over 1,024 UTF-8 bytes faults the Dispatch
+   Workflow with `dispatch.input.invalid`. Before, the kernel refused any bound correlation id ("this host starts a child
    without a correlation id"). Both S-15 roots bind one, as does every converted Elsa 3 dispatch that sets it.
-4. **`CancelChildOnParentCancellation` false on kernel dispatch.** The converter always emits `false`, because Elsa 3 never
-   cancelled a child with its parent (spec 236). The kernel accepts only null or true ("this host always cancels a waited
-   child with its parent"), so it refuses every converted dispatch.
+4. **`CancelChildOnParentCancellation` false on kernel dispatch.** Done (#6723). The converter always emits `false`,
+   because Elsa 3 never cancelled a child with its parent (spec 236), and the kernel refused every value but null or
+   true ("this host always cancels a waited child with its parent"). Now:
+   - A waited child with the policy off starts detached and reports its end to the Dispatch Workflow that waits for it.
+     Cancelling the parent, or the Dispatch Workflow, leaves the child running.
+   - Without a wait the policy has no effect, as on the current core (spec 100 FR-010).
+   - In a Test Run the child stays the parent's own: a Test Run owns every run it starts.
+   - One difference is left. When an operator cancels such a child, the parent is not told: the foundation ends the
+     child in a commit that can publish nothing. The parent keeps waiting until it is cancelled too, which is what
+     Elsa 3 did. A child that completes or faults resumes the parent as usual.
 
 ## Success Criteria *(mandatory)*
 

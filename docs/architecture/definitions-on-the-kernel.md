@@ -183,6 +183,14 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   the definition id as given. When the child starts, the Native model asks the host's
   `NativeExecutionOptions.ServedWorkflow` for the artifact that serves the definition, and starts the id itself when
   the host has none.
+  - The child starts with the Dispatch Workflow's correlation id, or with its parent's when none is set.
+  - A waited child is the parent's own (attached) when Cancel child on parent cancellation is on, the default. The
+    foundation ends it with a cancelled parent, and a cancelled Dispatch Workflow cancels it.
+  - With the policy off, a waited child starts detached. Its start carries a key (`NativeStart.ReportEndTo`), the
+    Dispatch Workflow subscribes to that key, and the child publishes its status and output under it when its model
+    ends. An operator's cancel ends the child in a foundation commit that can publish nothing, so the parent is not
+    told of that end and keeps waiting.
+  - A Test Run owns every run it starts, so there a waited child is attached whatever the policy says.
 
 ## Expressions (decision 2)
 

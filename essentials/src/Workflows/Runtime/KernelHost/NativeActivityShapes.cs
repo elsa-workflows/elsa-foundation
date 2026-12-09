@@ -156,9 +156,8 @@ internal sealed class NativeActivityShape
         // (NativeExecutionOptions.ServedWorkflow).
         dispatch.Rules["WorkflowDefinitionId"] = new InputRule.Pass("Workflow");
         dispatch.Rules["Inputs"] = new InputRule.Pass("Input");
-        dispatch.Rules["CancelChildOnParentCancellation"] = new InputRule.Unmodelled(value => IsNull(value) || IsTrue(value),
-            "this host always cancels a waited child with its parent", "Turn Cancel child on parent cancellation back on.");
-        dispatch.Rules["CorrelationId"] = new InputRule.Unmodelled(IsNull, "this host starts a child without a correlation id", "Clear the correlation id.");
+        // Cancel child on parent cancellation and the correlation id pass by name: Native's Dispatch reads both as the
+        // designer's activity does (a waited child that is not cancelled with its parent runs detached and reports its end).
         dispatch.Results["Result"] = new(null, new Dictionary<string, string>(StringComparer.Ordinal),
             "On this host a Dispatch Workflow's result is the child's output and its status, named otherwise, so the old result reads differently. Remove this read until the shapes match.");
 

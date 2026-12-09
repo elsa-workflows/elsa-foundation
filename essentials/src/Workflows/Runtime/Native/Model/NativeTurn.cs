@@ -6,11 +6,35 @@ namespace Kernel.Native;
 
 internal readonly record struct ChildWorkflowTarget(string Id, Workflow? Selected = null, TestRunChildSelection? TestRunChild = null)
 {
-    internal Models.WorkflowStart Start(string mode, JsonObject? input) => TestRunChild is { } exact
-        ? NativeExecutionModel.Start(exact.ArtifactId, mode, input, definition: exact.Definition) with { ExecutableSelection = exact.ExecutableSelection }
-        : Selected is { } workflow
-        ? NativeExecutionModel.Start(workflow, mode, input)
-        : NativeExecutionModel.Start(Id, mode, input);
+    /// <summary>The correlation id the child starts with; null leaves it without one.</summary>
+    internal string? CorrelationId { get; init; }
+
+    /// <summary>The key the child publishes its end under; see <see cref="NativeStart.ReportEndTo"/>.</summary>
+    internal string? ReportEndTo { get; init; }
+
+    internal Models.WorkflowStart Start(string mode, JsonObject? input)
+    {
+        var start = TestRunChild is { } exact
+            ? NativeExecutionModel.Start(exact.ArtifactId, mode, input, definition: exact.Definition) with { ExecutableSelection = exact.ExecutableSelection }
+            : Selected is { } workflow
+            ? NativeExecutionModel.Start(workflow, mode, input)
+            : NativeExecutionModel.Start(Id, mode, input);
+        return CorrelationId is null && ReportEndTo is null
+            ? start
+            : start with { Input = System.Text.Json.JsonSerializer.Serialize(new NativeStart(mode, input) { CorrelationId = CorrelationId, ReportEndTo = ReportEndTo }) };
+    }
+}
+
+/// <summary>
+/// The end a child reports to a parent that waits on it without owning it: the same members as the payload the model
+/// builds from the foundation's child-finished message, so the waiting activity reads either one.
+/// </summary>
+internal static class IndependentChildReport
+{
+    internal static string Key(string parent, string wait) => $"dispatch-done:{parent}:{wait}";
+
+    internal static string Payload(Contract.ActorStatus status, JsonNode? output, string child) =>
+        new JsonObject { ["Status"] = status.ToString(), ["Output"] = output?.DeepClone(), ["Child"] = child }.ToJsonString();
 }
 
 internal interface INativeTurn

@@ -10,6 +10,9 @@ public static class NativeLabels
 {
     public const string CorrelationId = "correlationId";
     public const string InstanceName = "instanceName";
+
+    /// <summary>The most UTF-8 bytes a host holds in one label value (the workflow actor's limit).</summary>
+    public const int MaxValueBytes = 1_024;
 }
 
 /// <summary>
