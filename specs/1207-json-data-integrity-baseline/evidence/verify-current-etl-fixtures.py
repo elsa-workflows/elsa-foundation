@@ -1,14 +1,16 @@
 """Independent complete-store and real-receiver checks for the S9 current ETL captures."""
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, contextmanager
 import argparse
 import base64
+import gzip
 import hashlib
 import importlib.util
 import json
 from pathlib import Path
 import re
 import sqlite3
+import tempfile
 
 _spec = importlib.util.spec_from_file_location('canonical_fixture', Path(__file__).with_name('generate-variable-hash-vectors.py'))
 canonical = importlib.util.module_from_spec(_spec)
@@ -41,15 +43,39 @@ def writers(rows, source, required):
         require(re.fullmatch('[0-9a-f]{64}', row['sha256']) is not None and row['productVersion'].endswith('+' + source), 'Actual binary source/digest differs')
 
 
+def captured_bytes(folder, name):
+    """Read a captured file. One over the 2 MiB evidence cap is kept as NAME.gz, a lossless gzip copy; the manifest binds the captured bytes."""
+    packed = folder / (name + '.gz')
+    require(not ((folder / name).exists() and packed.exists()), 'Captured file is kept twice: ' + name)
+    path = (packed if packed.exists() else folder / name).resolve(strict=True)
+    require(path.is_relative_to(folder.resolve()), 'Unbounded or duplicate captured file')
+    return gzip.decompress(path.read_bytes()) if packed.exists() else path.read_bytes()
+
+
+def captured_names(folder, pattern='*'):
+    names = {path.relative_to(folder).as_posix() for path in folder.rglob(pattern) if path.is_file()}
+    return names | {path.relative_to(folder).as_posix()[:-3] for path in folder.rglob(pattern + '.gz') if path.is_file()}
+
+
+@contextmanager
+def captured_database(folder, name):
+    if (folder / name).exists():
+        yield folder / name
+        return
+    with tempfile.TemporaryDirectory(prefix='s9-etl-restore-') as temporary:
+        path = Path(temporary) / Path(name).name
+        path.write_bytes(captured_bytes(folder, name))
+        yield path
+
+
 def verify_files(folder, manifest):
     listed = set()
     for item in manifest['files']:
-        path = (folder / item['path']).resolve(strict=True)
-        require(path.is_relative_to(folder.resolve()) and item['path'] not in listed, 'Unbounded or duplicate captured file')
+        require(item['path'] not in listed, 'Unbounded or duplicate captured file')
+        data = captured_bytes(folder, item['path'])
         listed.add(item['path'])
-        data = path.read_bytes()
         require(len(data) == item['byteLength'] and sha(data) == item['sha256'], 'Captured file differs: ' + item['path'])
-    actual = {path.relative_to(folder).as_posix() for path in folder.rglob('*') if path.is_file()}
+    actual = {name for name in captured_names(folder) if not (name.endswith('.gz') and name[:-3] in listed)}
     require(actual == listed | {'manifest.json'}, 'Captured file inventory differs from its manifest')
     return listed
 
@@ -131,7 +157,7 @@ def verify(root):
         listed = verify_files(folder, manifest)
         expected_databases = ({'published/etl-design.db', 'published/workflow.db', 'runtime/runtime.db'}
                               if family == 'current-v1' else {'runtime.db'})
-        databases_on_disk = {path.relative_to(folder).as_posix() for path in folder.rglob('*.db')}
+        databases_on_disk = captured_names(folder, '*.db')
         require(databases_on_disk == expected_databases and expected_databases <= listed,
                 'Missing or unexpected complete-store database: ' + family)
         if family == 'current-v1':
@@ -145,9 +171,10 @@ def verify(root):
             require(manifest['sourceDirty'] is False and manifest['kind'] == 'current-store-continuous-peer-history', 'Continuous writer provenance differs')
             writers(manifest['actualWriters'], source, [*required, 'Elsa.Etl.Tests.dll'])
         databases = {}
-        for path in sorted(folder.rglob('*.db')):
-            counts, checks, batches = inspect_database(path)
-            databases[path.relative_to(folder).as_posix()] = dict(rowCounts=counts, hashes=checks)
+        for name in sorted(databases_on_disk):
+            with captured_database(folder, name) as path:
+                counts, checks, batches = inspect_database(path)
+            databases[name] = dict(rowCounts=counts, hashes=checks)
             if family == 'current-continuous':
                 verify_receiver(batches, json.loads((folder / 'deliveries.json').read_bytes()))
         reports[family] = dict(sourceSha=source, databases=databases)
