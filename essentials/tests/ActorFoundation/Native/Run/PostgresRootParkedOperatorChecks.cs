@@ -3532,9 +3532,9 @@ internal static class PostgresRootParkedOperatorChecks
                 SELECT 0, coalesce(max("Position"), 0) + 1, {root.Actor.Id}, {root.Revision + 1}, {entries} FROM "Journal" WHERE "Partition" = 0
                 """, stop);
             if (db.UsesRootSequencedJournal)
-                await db.Database.ExecuteSqlRawAsync(EfStore.SequencedJournalRanges("""
+                await db.Database.ExecuteSqlRawAsync(WorkflowHistoryStatements.For(db).JournalRanges("""
                     (SELECT 0 AS "vPartition", (SELECT max("Position") FROM "Journal" WHERE "Partition" = 0) AS "vPosition", {0} AS "vCount") r
-                    """, sqlite: false), [EfStore.SequencedJournalEntryCount(entries)], stop);
+                    """), [EfStore.SequencedJournalEntryCount(entries)], stop);
         }
 
         // Since #6350 a second range at one revision breaks the sequenced journal's unique key; the trigger that refused it is gone.

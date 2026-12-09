@@ -30,7 +30,10 @@ internal abstract class WorkflowHistoryStatements
     /// <summary>A derived table <paramref name="alias"/> over the JSON array of row arrays in parameter {0}, its columns named.</summary>
     internal abstract string JsonRows(string alias, (string Name, string Type)[] columns);
 
-    /// <summary>The sequenced journal ranges of the rows in <paramref name="rows"/> (<see cref="EfStore.SequencedJournalRanges"/>).</summary>
+    /// <summary>
+    /// The sequenced journal ranges of the rows in <paramref name="rows"/>, recorded at this engine's millisecond clock
+    /// (<see cref="EfStore.SequencedJournalRanges"/>).
+    /// </summary>
     internal abstract string JournalRanges(string rows);
 
     /// <summary>A journal row's Playback facts by this engine's JSON rules (<see cref="EfStore.ClassifyPlayback"/>).</summary>
@@ -144,7 +147,7 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
     internal override string JsonRows(string alias, (string Name, string Type)[] columns) =>
         $"(SELECT {string.Join(", ", columns.Select((column, i) => $"(j.value ->> {i})::{column.Type} AS \"{column.Name}\""))} FROM json_array_elements({{0}}::json) AS j(value)) {alias}";
 
-    internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, sqlite: false);
+    internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, PostgresJournalClock);
 
     internal override (List<PlaybackCandidate> Candidates, PlaybackInvalidSlot? Invalid) ClassifyPlayback(int partition, long position,
         string entries) => EfStore.ClassifyPlayback(partition, position, entries, sqlite: false);
@@ -221,7 +224,7 @@ internal sealed class SqliteWorkflowHistoryStatements : WorkflowHistoryStatement
     internal override string JsonRows(string alias, (string Name, string Type)[] columns) =>
         $"(SELECT {string.Join(", ", columns.Select((column, i) => $"json_extract(j.value, '$[{i}]') AS \"{column.Name}\""))} FROM json_each({{0}}) AS j) {alias}";
 
-    internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, sqlite: true);
+    internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, SqliteCommitDialect.MillisecondClock);
 
     internal override (List<PlaybackCandidate> Candidates, PlaybackInvalidSlot? Invalid) ClassifyPlayback(int partition, long position,
         string entries) => EfStore.ClassifyPlayback(partition, position, entries, sqlite: true);

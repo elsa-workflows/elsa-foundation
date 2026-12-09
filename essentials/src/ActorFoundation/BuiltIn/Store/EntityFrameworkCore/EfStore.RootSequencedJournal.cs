@@ -47,13 +47,14 @@ public sealed partial class EfStore
     /// <summary>
     /// The ranges of the journal rows a writer has just appended: <paramref name="rows"/> is a derived table <c>r</c> with
     /// columns <c>"vPartition"</c>, <c>"vPosition"</c> and <c>"vCount"</c>, the entry count the host counted
-    /// (<see cref="SequencedJournalEntryCount"/>). Rows that do not qualify are skipped.
+    /// (<see cref="SequencedJournalEntryCount"/>). Rows that do not qualify are skipped. <paramref name="clock"/> is the engine's
+    /// millisecond clock (<see cref="WorkflowHistoryStatements.JournalRanges"/> supplies it).
     /// </summary>
-    internal static string SequencedJournalRanges(string rows, bool sqlite) => $"""
+    internal static string SequencedJournalRanges(string rows, string clock) => $"""
         INSERT INTO "{SequencedJournalName}" (
             "Partition", "Position", "Actor", "Revision", "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
         SELECT a."Partition", a."Position", a."Instance", a."Revision", a."Last" + 1, a."Last" + a."Count", a."Bytes",
-            {(sqlite ? SqliteCommitDialect.MillisecondClock : PostgresJournalClock)}
+            {clock}
         FROM (
             SELECT j."Partition", j."Position", j."Instance", j."Revision", r."vCount" AS "Count", octet_length(j."Entries") AS "Bytes",
                 coalesce((SELECT s."LastSequence" FROM "{SequencedJournalName}" s
