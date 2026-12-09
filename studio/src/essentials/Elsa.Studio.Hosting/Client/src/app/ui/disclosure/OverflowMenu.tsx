@@ -70,6 +70,7 @@ function ActionMenu({
   const primaryRef = useRef<HTMLButtonElement>(null);
   const previousDisabled = useRef(disabled);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const focusedItem = useRef<{ id: string; index: number } | null>(null);
   const [open, setOpen] = useState(defaultOpen);
   const [activeIndex, setActiveIndex] = useState(0);
   const ordered = useMemo(() => orderOverflowMenuItems(items), [items]);
@@ -100,6 +101,34 @@ function ActionMenu({
     });
     return () => cancelAnimationFrame(frame);
   }, [disabled, open]);
+
+  // The items can change while the menu is open, for example when a poll removes an action. Keep the roving index on the
+  // focused item. When that item is gone and focus fell to the page, move focus to the nearest enabled item, or close the
+  // menu and return focus to the trigger when none is left. Focus the user already moved elsewhere stays where it is.
+  useLayoutEffect(() => {
+    const focused = focusedItem.current;
+    if (!open) focusedItem.current = null;
+    if (!open || !focused) return;
+    const index = ordered.findIndex(item => isAction(item) && item.id === focused.id);
+    if (index >= 0) {
+      if (index === focused.index) return;
+      focusedItem.current = { id: focused.id, index };
+      setActiveIndex(index);
+      return;
+    }
+    focusedItem.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const enabled = enabledMenuIndexes(ordered.map(item => !isAction(item) || Boolean(item.disabled)));
+    const target = enabled.find(candidate => candidate >= focused.index) ?? enabled.at(-1);
+    if (target === undefined) {
+      setOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
+    setActiveIndex(target);
+    focusIndexedItem(menuId, target);
+  }, [menuId, open, ordered]);
 
   function close(restoreFocus = true) {
     setOpen(false);
@@ -139,7 +168,10 @@ function ActionMenu({
         aria-checked={item.selection ? item.selection.checked : checkable ? item.checked : undefined} className="studio-overflow-menu-item"
         data-checkable={checkable || undefined}
         aria-describedby={item.describedBy} data-destructive={item.destructive || undefined} disabled={item.disabled} title={item.title}
-        tabIndex={index === activeIndex ? 0 : -1} onFocus={() => setActiveIndex(index)}
+        tabIndex={index === activeIndex ? 0 : -1} onFocus={() => {
+          focusedItem.current = { id: item.id, index };
+          setActiveIndex(index);
+        }}
         onClick={event => activate(item, event.currentTarget)}>
         {checkable ? <>
           <span className="studio-overflow-menu-check" aria-hidden="true">{item.checked ? "✓" : ""}</span>
@@ -186,6 +218,10 @@ function ActionMenu({
         minWidth={minWidth} maxHeight={maxHeight ?? 240} onDismiss={() => close(false)}
         onPositioned={() => focusIndexedItem(menuId, activeIndex)}>
         <div id={menuId} className="studio-overflow-menu-list" role="menu" aria-label={menuLabel}
+          onBlur={event => {
+            // Focus that moves to another control leaves the menu; a removed item's blur has no related target.
+            if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) focusedItem.current = null;
+          }}
           onKeyDown={event => {
             if (event.key === "Escape" || event.key === "Tab") {
               if (event.key === "Escape") event.preventDefault();
