@@ -25,8 +25,9 @@ internal sealed class RecordingCompositeContext(
     public override JsonElement? Input(string key) => inputs.Inputs.TryGetValue(key, out var value) ? value : null;
     public override T? GetState<T>() where T : default
     {
+        var value = ActivityValues.FromJson<T>(State);
         ReadState |= !ReplacedState;
-        return ActivityValues.FromJson<T>(State);
+        return value;
     }
 
     public override void SetState<T>(T value)

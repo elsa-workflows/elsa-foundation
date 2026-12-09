@@ -158,6 +158,43 @@ public sealed class ActivityConformanceTests
     }
 
     [Fact]
+    public async Task A_caught_decode_failure_does_not_prove_a_migration()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<UnreadableMigration>(() => new(), run =>
+            {
+                run.MigrateState(1, JsonSerializer.SerializeToElement("incompatible"));
+                run.StartComposite(Context, Children);
+                return Task.CompletedTask;
+            })));
+        Assert.Contains("Exercise state migrated from version 1", error.Message);
+    }
+
+    [Fact]
+    public async Task Replay_captures_effect_payloads_before_the_next_activation()
+    {
+        JsonDocument? document = null;
+        try
+        {
+            await ActivityConformance.Check(new ActivityScenario<BorrowedReply>(() => new(() =>
+            {
+                document?.Dispose();
+                document = JsonDocument.Parse("42");
+                return document.RootElement;
+            }), async run =>
+            {
+                var transition = await run.ExecuteAsync(Context);
+                var reply = Assert.IsType<Effect.Response>(Assert.Single(transition.Effects!));
+                Assert.Equal(42, reply.Item!.Value.GetInt32());
+            }));
+        }
+        finally
+        {
+            document?.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task A_running_child_retains_its_original_iteration_path()
     {
         var inputs = new CompositeInputs(
@@ -322,6 +359,32 @@ public sealed class ActivityConformanceTests
             context.SetState("1");
             context.Schedule(context.Children("body")[0]);
         }
+    }
+
+    private sealed class UnreadableMigration : SampleComposite
+    {
+        public override int StateVersion => 2;
+
+        public override JsonElement MigrateState(int fromVersion, JsonElement state) => state;
+
+        public override void Execute(CompositeContext context)
+        {
+            try
+            {
+                context.GetState<int>();
+            }
+            catch (JsonException)
+            {
+                // A fallback path must not count as a successful read of the migrated state.
+            }
+            base.Execute(context);
+        }
+    }
+
+    private sealed class BorrowedReply(Func<JsonElement> read) : IActivity
+    {
+        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(new ActivityTransition(ActivityTransitionKind.Complete).With(Effect.Reply(read())));
     }
 
     private sealed class ChangingPathComposite : SampleComposite

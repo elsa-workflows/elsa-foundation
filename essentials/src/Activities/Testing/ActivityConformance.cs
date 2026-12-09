@@ -259,9 +259,25 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         {
             State = Copy(transition.State),
             Result = Copy(transition.Result),
-            Waits = transition.Waits?.ToArray(),
-            Effects = transition.Effects?.ToArray()
+            Waits = transition.Waits?.Select(CaptureWait).ToArray(),
+            Effects = transition.Effects?.Select(CaptureEffect).ToArray()
         };
+
+    private static Wait CaptureWait(Wait wait) => wait switch
+    {
+        Wait.Run run => run with { Request = run.Request with { Input = run.Request.Input?.Clone() } },
+        Wait.Work work => work with { Arguments = work.Arguments?.Clone() },
+        _ => wait
+    };
+
+    private static Effect CaptureEffect(Effect effect) => effect switch
+    {
+        Effect.Publication publication => publication with { Payload = publication.Payload?.Clone() },
+        Effect.DetachedRun run => run with { Request = run.Request with { Input = run.Request.Input?.Clone() } },
+        Effect.Response response => response with { Item = response.Item?.Clone() },
+        Effect.BackgroundWork work => work with { Arguments = work.Arguments?.Clone() },
+        _ => effect
+    };
 
     private static void Compare<TValue>(TValue actual, TValue replayed, string description)
     {

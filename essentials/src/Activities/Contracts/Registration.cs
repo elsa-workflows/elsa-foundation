@@ -12,10 +12,34 @@ public enum ActivityKind
 
 public sealed record ActivityInputDescriptor(
     string Key, string Type, bool Required, bool IsSensitive = false, bool IsCredential = false,
-    bool WorkflowReference = false, string? ConnectionType = null);
+    bool WorkflowReference = false, string? ConnectionType = null)
+{
+    public bool IsNullable { get; init; }
+    public string? CollectionKind { get; init; }
+    public SecretBindingRefusalReason? SecretBindingRefusal { get; init; }
+    public string? DisplayName { get; init; }
+    public string? Description { get; init; }
+    public string? Category { get; init; }
+    public float Order { get; init; }
+    public InputTier? Tier { get; init; }
+    public JsonElement? DefaultValue { get; init; }
+    public string? DefaultSyntax { get; init; }
+    public string? UIHint { get; init; }
+    public IReadOnlyList<ActivityInputOptionDescriptor> Options { get; init; } = [];
+    public string? OptionsProvider { get; init; }
+    public IReadOnlyList<string> OptionsProviderDependencies { get; init; } = [];
+}
+
+public sealed record ActivityInputOptionDescriptor(string Label, JsonElement Value);
 
 public sealed record ActivityOutputDescriptor(
-    string Key, string Type, string? Path, bool IsRequired = true, ValueRepresentation? SourceRepresentation = null);
+    string Key, string Type, string? Path, bool IsRequired = true, ValueRepresentation? SourceRepresentation = null)
+{
+    public bool IsNullable { get; init; }
+    public string? CollectionKind { get; init; }
+    public string? DisplayName { get; init; }
+    public string? Description { get; init; }
+}
 
 public sealed record ActivitySlotDescriptor(string Key, string Cardinality, string Property, string DisplayName)
 {
@@ -27,13 +51,27 @@ public sealed record ActivitySlotDescriptor(string Key, string Cardinality, stri
     public string? ConditionProperty { get; init; }
 }
 
-public sealed record ActivityStructureDescriptor(string Kind, int SchemaVersion);
+public sealed record ActivityStructureDescriptor(
+    string Kind, string SchemaVersion, string Mode = "generic", bool SupportsScopedVariables = false);
 
-public sealed record ActivityPresentation(string Name, string? Category = null, string? Description = null, string? Icon = null);
+public sealed record ActivityPresentation(string Name, string? Category = null, string? Description = null, string? Icon = null)
+{
+    public bool IsDiscoverable { get; init; } = true;
+    public ActivityPaletteDescriptor? Palette { get; init; }
+}
+
+public sealed record ActivityPaletteDescriptor(
+    IReadOnlyList<string> ContainerModes,
+    IReadOnlyList<string> SlotIds,
+    IReadOnlyList<string> AncestorActivityTypes,
+    IReadOnlyList<string> ResourceKinds,
+    string? Description = null);
 
 public sealed record BackgroundPlacement(string? TimeoutInput, long DefaultTimeoutMilliseconds, string? TimeoutOutcome);
 
 public sealed record ActivityValueOutcomeDescriptor(string InputKey, string? UnmatchedOutcome = null);
+
+public sealed record ActivityResultDescriptor(string Type, string? CollectionKind = null);
 
 /// <summary>The common description used by the toolbox, publication and execution.</summary>
 public sealed record ActivityDescriptor(
@@ -53,6 +91,7 @@ public sealed record ActivityDescriptor(
     ActivityPresentation Presentation)
 {
     public ActivityValueOutcomeDescriptor? ValueOutcomes { get; init; }
+    public ActivityResultDescriptor? Result { get; init; }
 }
 
 /// <summary>An activity descriptor and the factory called in the current turn's service scope.</summary>

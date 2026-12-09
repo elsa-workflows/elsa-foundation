@@ -52,6 +52,8 @@ Elsa.Activities.ActivityDescriptor.Outputs.get -> System.Collections.Generic.IRe
 Elsa.Activities.ActivityDescriptor.Outputs.init -> void
 Elsa.Activities.ActivityDescriptor.Presentation.get -> Elsa.Activities.ActivityPresentation!
 Elsa.Activities.ActivityDescriptor.Presentation.init -> void
+Elsa.Activities.ActivityDescriptor.Result.get -> Elsa.Activities.ActivityResultDescriptor?
+Elsa.Activities.ActivityDescriptor.Result.init -> void
 Elsa.Activities.ActivityDescriptor.SideEffects.get -> Elsa.Activities.SideEffectProfile
 Elsa.Activities.ActivityDescriptor.SideEffects.init -> void
 Elsa.Activities.ActivityDescriptor.Slots.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivitySlotDescriptor!>!
@@ -128,26 +130,63 @@ Elsa.Activities.ActivityInputAttribute.WorkflowReference.init -> void
 Elsa.Activities.ActivityInputDescriptor
 Elsa.Activities.ActivityInputDescriptor.<Clone>$() -> Elsa.Activities.ActivityInputDescriptor!
 Elsa.Activities.ActivityInputDescriptor.ActivityInputDescriptor(string! Key, string! Type, bool Required, bool IsSensitive = false, bool IsCredential = false, bool WorkflowReference = false, string? ConnectionType = null) -> void
+Elsa.Activities.ActivityInputDescriptor.Category.get -> string?
+Elsa.Activities.ActivityInputDescriptor.Category.init -> void
+Elsa.Activities.ActivityInputDescriptor.CollectionKind.get -> string?
+Elsa.Activities.ActivityInputDescriptor.CollectionKind.init -> void
 Elsa.Activities.ActivityInputDescriptor.ConnectionType.get -> string?
 Elsa.Activities.ActivityInputDescriptor.ConnectionType.init -> void
 Elsa.Activities.ActivityInputDescriptor.Deconstruct(out string! Key, out string! Type, out bool Required, out bool IsSensitive, out bool IsCredential, out bool WorkflowReference, out string? ConnectionType) -> void
+Elsa.Activities.ActivityInputDescriptor.DefaultSyntax.get -> string?
+Elsa.Activities.ActivityInputDescriptor.DefaultSyntax.init -> void
+Elsa.Activities.ActivityInputDescriptor.DefaultValue.get -> System.Text.Json.JsonElement?
+Elsa.Activities.ActivityInputDescriptor.DefaultValue.init -> void
+Elsa.Activities.ActivityInputDescriptor.Description.get -> string?
+Elsa.Activities.ActivityInputDescriptor.Description.init -> void
+Elsa.Activities.ActivityInputDescriptor.DisplayName.get -> string?
+Elsa.Activities.ActivityInputDescriptor.DisplayName.init -> void
 Elsa.Activities.ActivityInputDescriptor.Equals(Elsa.Activities.ActivityInputDescriptor? other) -> bool
 Elsa.Activities.ActivityInputDescriptor.IsCredential.get -> bool
 Elsa.Activities.ActivityInputDescriptor.IsCredential.init -> void
+Elsa.Activities.ActivityInputDescriptor.IsNullable.get -> bool
+Elsa.Activities.ActivityInputDescriptor.IsNullable.init -> void
 Elsa.Activities.ActivityInputDescriptor.IsSensitive.get -> bool
 Elsa.Activities.ActivityInputDescriptor.IsSensitive.init -> void
 Elsa.Activities.ActivityInputDescriptor.Key.get -> string!
 Elsa.Activities.ActivityInputDescriptor.Key.init -> void
+Elsa.Activities.ActivityInputDescriptor.Options.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputOptionDescriptor!>!
+Elsa.Activities.ActivityInputDescriptor.Options.init -> void
+Elsa.Activities.ActivityInputDescriptor.OptionsProvider.get -> string?
+Elsa.Activities.ActivityInputDescriptor.OptionsProvider.init -> void
+Elsa.Activities.ActivityInputDescriptor.OptionsProviderDependencies.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityInputDescriptor.OptionsProviderDependencies.init -> void
+Elsa.Activities.ActivityInputDescriptor.Order.get -> float
+Elsa.Activities.ActivityInputDescriptor.Order.init -> void
 Elsa.Activities.ActivityInputDescriptor.Required.get -> bool
 Elsa.Activities.ActivityInputDescriptor.Required.init -> void
+Elsa.Activities.ActivityInputDescriptor.SecretBindingRefusal.get -> Elsa.Activities.SecretBindingRefusalReason?
+Elsa.Activities.ActivityInputDescriptor.SecretBindingRefusal.init -> void
+Elsa.Activities.ActivityInputDescriptor.Tier.get -> Elsa.Activities.InputTier?
+Elsa.Activities.ActivityInputDescriptor.Tier.init -> void
 Elsa.Activities.ActivityInputDescriptor.Type.get -> string!
 Elsa.Activities.ActivityInputDescriptor.Type.init -> void
+Elsa.Activities.ActivityInputDescriptor.UIHint.get -> string?
+Elsa.Activities.ActivityInputDescriptor.UIHint.init -> void
 Elsa.Activities.ActivityInputDescriptor.WorkflowReference.get -> bool
 Elsa.Activities.ActivityInputDescriptor.WorkflowReference.init -> void
 Elsa.Activities.ActivityInputOptionAttribute
 Elsa.Activities.ActivityInputOptionAttribute.ActivityInputOptionAttribute(string! label, object! value) -> void
 Elsa.Activities.ActivityInputOptionAttribute.Label.get -> string!
 Elsa.Activities.ActivityInputOptionAttribute.Value.get -> object!
+Elsa.Activities.ActivityInputOptionDescriptor
+Elsa.Activities.ActivityInputOptionDescriptor.<Clone>$() -> Elsa.Activities.ActivityInputOptionDescriptor!
+Elsa.Activities.ActivityInputOptionDescriptor.ActivityInputOptionDescriptor(string! Label, System.Text.Json.JsonElement Value) -> void
+Elsa.Activities.ActivityInputOptionDescriptor.Deconstruct(out string! Label, out System.Text.Json.JsonElement Value) -> void
+Elsa.Activities.ActivityInputOptionDescriptor.Equals(Elsa.Activities.ActivityInputOptionDescriptor? other) -> bool
+Elsa.Activities.ActivityInputOptionDescriptor.Label.get -> string!
+Elsa.Activities.ActivityInputOptionDescriptor.Label.init -> void
+Elsa.Activities.ActivityInputOptionDescriptor.Value.get -> System.Text.Json.JsonElement
+Elsa.Activities.ActivityInputOptionDescriptor.Value.init -> void
 Elsa.Activities.ActivityKind
 Elsa.Activities.ActivityKind.Composite = 1 -> Elsa.Activities.ActivityKind
 Elsa.Activities.ActivityKind.Leaf = 0 -> Elsa.Activities.ActivityKind
@@ -158,8 +197,16 @@ Elsa.Activities.ActivityOutcomeAttribute.Key.get -> string!
 Elsa.Activities.ActivityOutputDescriptor
 Elsa.Activities.ActivityOutputDescriptor.<Clone>$() -> Elsa.Activities.ActivityOutputDescriptor!
 Elsa.Activities.ActivityOutputDescriptor.ActivityOutputDescriptor(string! Key, string! Type, string? Path, bool IsRequired = true, Elsa.Primitives.Models.ValueRepresentation? SourceRepresentation = null) -> void
+Elsa.Activities.ActivityOutputDescriptor.CollectionKind.get -> string?
+Elsa.Activities.ActivityOutputDescriptor.CollectionKind.init -> void
 Elsa.Activities.ActivityOutputDescriptor.Deconstruct(out string! Key, out string! Type, out string? Path, out bool IsRequired, out Elsa.Primitives.Models.ValueRepresentation? SourceRepresentation) -> void
+Elsa.Activities.ActivityOutputDescriptor.Description.get -> string?
+Elsa.Activities.ActivityOutputDescriptor.Description.init -> void
+Elsa.Activities.ActivityOutputDescriptor.DisplayName.get -> string?
+Elsa.Activities.ActivityOutputDescriptor.DisplayName.init -> void
 Elsa.Activities.ActivityOutputDescriptor.Equals(Elsa.Activities.ActivityOutputDescriptor? other) -> bool
+Elsa.Activities.ActivityOutputDescriptor.IsNullable.get -> bool
+Elsa.Activities.ActivityOutputDescriptor.IsNullable.init -> void
 Elsa.Activities.ActivityOutputDescriptor.IsRequired.get -> bool
 Elsa.Activities.ActivityOutputDescriptor.IsRequired.init -> void
 Elsa.Activities.ActivityOutputDescriptor.Key.get -> string!
@@ -182,6 +229,21 @@ Elsa.Activities.ActivityPaletteAttribute.ResourceKinds.get -> string![]!
 Elsa.Activities.ActivityPaletteAttribute.ResourceKinds.init -> void
 Elsa.Activities.ActivityPaletteAttribute.SlotIds.get -> string![]!
 Elsa.Activities.ActivityPaletteAttribute.SlotIds.init -> void
+Elsa.Activities.ActivityPaletteDescriptor
+Elsa.Activities.ActivityPaletteDescriptor.<Clone>$() -> Elsa.Activities.ActivityPaletteDescriptor!
+Elsa.Activities.ActivityPaletteDescriptor.ActivityPaletteDescriptor(System.Collections.Generic.IReadOnlyList<string!>! ContainerModes, System.Collections.Generic.IReadOnlyList<string!>! SlotIds, System.Collections.Generic.IReadOnlyList<string!>! AncestorActivityTypes, System.Collections.Generic.IReadOnlyList<string!>! ResourceKinds, string? Description = null) -> void
+Elsa.Activities.ActivityPaletteDescriptor.AncestorActivityTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityPaletteDescriptor.AncestorActivityTypes.init -> void
+Elsa.Activities.ActivityPaletteDescriptor.ContainerModes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityPaletteDescriptor.ContainerModes.init -> void
+Elsa.Activities.ActivityPaletteDescriptor.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! ContainerModes, out System.Collections.Generic.IReadOnlyList<string!>! SlotIds, out System.Collections.Generic.IReadOnlyList<string!>! AncestorActivityTypes, out System.Collections.Generic.IReadOnlyList<string!>! ResourceKinds, out string? Description) -> void
+Elsa.Activities.ActivityPaletteDescriptor.Description.get -> string?
+Elsa.Activities.ActivityPaletteDescriptor.Description.init -> void
+Elsa.Activities.ActivityPaletteDescriptor.Equals(Elsa.Activities.ActivityPaletteDescriptor? other) -> bool
+Elsa.Activities.ActivityPaletteDescriptor.ResourceKinds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityPaletteDescriptor.ResourceKinds.init -> void
+Elsa.Activities.ActivityPaletteDescriptor.SlotIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityPaletteDescriptor.SlotIds.init -> void
 Elsa.Activities.ActivityPresentation
 Elsa.Activities.ActivityPresentation.<Clone>$() -> Elsa.Activities.ActivityPresentation!
 Elsa.Activities.ActivityPresentation.ActivityPresentation(string! Name, string? Category = null, string? Description = null, string? Icon = null) -> void
@@ -193,14 +255,27 @@ Elsa.Activities.ActivityPresentation.Description.init -> void
 Elsa.Activities.ActivityPresentation.Equals(Elsa.Activities.ActivityPresentation? other) -> bool
 Elsa.Activities.ActivityPresentation.Icon.get -> string?
 Elsa.Activities.ActivityPresentation.Icon.init -> void
+Elsa.Activities.ActivityPresentation.IsDiscoverable.get -> bool
+Elsa.Activities.ActivityPresentation.IsDiscoverable.init -> void
 Elsa.Activities.ActivityPresentation.Name.get -> string!
 Elsa.Activities.ActivityPresentation.Name.init -> void
+Elsa.Activities.ActivityPresentation.Palette.get -> Elsa.Activities.ActivityPaletteDescriptor?
+Elsa.Activities.ActivityPresentation.Palette.init -> void
 Elsa.Activities.ActivityRegistration
 Elsa.Activities.ActivityRegistration.ActivityRegistration(Elsa.Activities.ActivityDescriptor! descriptor, System.Func<System.IServiceProvider!, Elsa.Activities.IActivityImplementation!>! create, string? unavailable = null, string? keyPrefix = null) -> void
 Elsa.Activities.ActivityRegistration.Create(System.IServiceProvider! services) -> Elsa.Activities.IActivityImplementation!
 Elsa.Activities.ActivityRegistration.Descriptor.get -> Elsa.Activities.ActivityDescriptor!
 Elsa.Activities.ActivityRegistration.KeyPrefix.get -> string?
 Elsa.Activities.ActivityRegistration.Unavailable.get -> string?
+Elsa.Activities.ActivityResultDescriptor
+Elsa.Activities.ActivityResultDescriptor.<Clone>$() -> Elsa.Activities.ActivityResultDescriptor!
+Elsa.Activities.ActivityResultDescriptor.ActivityResultDescriptor(string! Type, string? CollectionKind = null) -> void
+Elsa.Activities.ActivityResultDescriptor.CollectionKind.get -> string?
+Elsa.Activities.ActivityResultDescriptor.CollectionKind.init -> void
+Elsa.Activities.ActivityResultDescriptor.Deconstruct(out string! Type, out string? CollectionKind) -> void
+Elsa.Activities.ActivityResultDescriptor.Equals(Elsa.Activities.ActivityResultDescriptor? other) -> bool
+Elsa.Activities.ActivityResultDescriptor.Type.get -> string!
+Elsa.Activities.ActivityResultDescriptor.Type.init -> void
 Elsa.Activities.ActivitySideEffectProfileAttribute
 Elsa.Activities.ActivitySideEffectProfileAttribute.ActivitySideEffectProfileAttribute(Elsa.Activities.SideEffectProfile profile) -> void
 Elsa.Activities.ActivitySideEffectProfileAttribute.Profile.get -> Elsa.Activities.SideEffectProfile
@@ -242,13 +317,17 @@ Elsa.Activities.ActivityStructureAttribute.SupportsScopedVariables.get -> bool
 Elsa.Activities.ActivityStructureAttribute.SupportsScopedVariables.init -> void
 Elsa.Activities.ActivityStructureDescriptor
 Elsa.Activities.ActivityStructureDescriptor.<Clone>$() -> Elsa.Activities.ActivityStructureDescriptor!
-Elsa.Activities.ActivityStructureDescriptor.ActivityStructureDescriptor(string! Kind, int SchemaVersion) -> void
-Elsa.Activities.ActivityStructureDescriptor.Deconstruct(out string! Kind, out int SchemaVersion) -> void
+Elsa.Activities.ActivityStructureDescriptor.ActivityStructureDescriptor(string! Kind, string! SchemaVersion, string! Mode = "generic", bool SupportsScopedVariables = false) -> void
+Elsa.Activities.ActivityStructureDescriptor.Deconstruct(out string! Kind, out string! SchemaVersion, out string! Mode, out bool SupportsScopedVariables) -> void
 Elsa.Activities.ActivityStructureDescriptor.Equals(Elsa.Activities.ActivityStructureDescriptor? other) -> bool
 Elsa.Activities.ActivityStructureDescriptor.Kind.get -> string!
 Elsa.Activities.ActivityStructureDescriptor.Kind.init -> void
-Elsa.Activities.ActivityStructureDescriptor.SchemaVersion.get -> int
+Elsa.Activities.ActivityStructureDescriptor.Mode.get -> string!
+Elsa.Activities.ActivityStructureDescriptor.Mode.init -> void
+Elsa.Activities.ActivityStructureDescriptor.SchemaVersion.get -> string!
 Elsa.Activities.ActivityStructureDescriptor.SchemaVersion.init -> void
+Elsa.Activities.ActivityStructureDescriptor.SupportsScopedVariables.get -> bool
+Elsa.Activities.ActivityStructureDescriptor.SupportsScopedVariables.init -> void
 Elsa.Activities.ActivityTransition
 Elsa.Activities.ActivityTransition.<Clone>$() -> Elsa.Activities.ActivityTransition!
 Elsa.Activities.ActivityTransition.ActivityTransition(Elsa.Activities.ActivityTransitionKind Kind, System.Text.Json.JsonElement? Result = null, string? Outcome = null, Elsa.Activities.ActivityFault? Fault = null, System.Text.Json.JsonElement? State = null, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Wait!>? Waits = null, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Effect!>? Effects = null) -> void
@@ -721,12 +800,21 @@ override Elsa.Activities.ActivityFault.ToString() -> string!
 override Elsa.Activities.ActivityInputDescriptor.Equals(object? obj) -> bool
 override Elsa.Activities.ActivityInputDescriptor.GetHashCode() -> int
 override Elsa.Activities.ActivityInputDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityInputOptionDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityInputOptionDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityInputOptionDescriptor.ToString() -> string!
 override Elsa.Activities.ActivityOutputDescriptor.Equals(object? obj) -> bool
 override Elsa.Activities.ActivityOutputDescriptor.GetHashCode() -> int
 override Elsa.Activities.ActivityOutputDescriptor.ToString() -> string!
+override Elsa.Activities.ActivityPaletteDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityPaletteDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityPaletteDescriptor.ToString() -> string!
 override Elsa.Activities.ActivityPresentation.Equals(object? obj) -> bool
 override Elsa.Activities.ActivityPresentation.GetHashCode() -> int
 override Elsa.Activities.ActivityPresentation.ToString() -> string!
+override Elsa.Activities.ActivityResultDescriptor.Equals(object? obj) -> bool
+override Elsa.Activities.ActivityResultDescriptor.GetHashCode() -> int
+override Elsa.Activities.ActivityResultDescriptor.ToString() -> string!
 override Elsa.Activities.ActivitySlotDescriptor.Equals(object? obj) -> bool
 override Elsa.Activities.ActivitySlotDescriptor.GetHashCode() -> int
 override Elsa.Activities.ActivitySlotDescriptor.ToString() -> string!
@@ -864,10 +952,16 @@ static Elsa.Activities.ActivityFault.operator !=(Elsa.Activities.ActivityFault? 
 static Elsa.Activities.ActivityFault.operator ==(Elsa.Activities.ActivityFault? left, Elsa.Activities.ActivityFault? right) -> bool
 static Elsa.Activities.ActivityInputDescriptor.operator !=(Elsa.Activities.ActivityInputDescriptor? left, Elsa.Activities.ActivityInputDescriptor? right) -> bool
 static Elsa.Activities.ActivityInputDescriptor.operator ==(Elsa.Activities.ActivityInputDescriptor? left, Elsa.Activities.ActivityInputDescriptor? right) -> bool
+static Elsa.Activities.ActivityInputOptionDescriptor.operator !=(Elsa.Activities.ActivityInputOptionDescriptor? left, Elsa.Activities.ActivityInputOptionDescriptor? right) -> bool
+static Elsa.Activities.ActivityInputOptionDescriptor.operator ==(Elsa.Activities.ActivityInputOptionDescriptor? left, Elsa.Activities.ActivityInputOptionDescriptor? right) -> bool
 static Elsa.Activities.ActivityOutputDescriptor.operator !=(Elsa.Activities.ActivityOutputDescriptor? left, Elsa.Activities.ActivityOutputDescriptor? right) -> bool
 static Elsa.Activities.ActivityOutputDescriptor.operator ==(Elsa.Activities.ActivityOutputDescriptor? left, Elsa.Activities.ActivityOutputDescriptor? right) -> bool
+static Elsa.Activities.ActivityPaletteDescriptor.operator !=(Elsa.Activities.ActivityPaletteDescriptor? left, Elsa.Activities.ActivityPaletteDescriptor? right) -> bool
+static Elsa.Activities.ActivityPaletteDescriptor.operator ==(Elsa.Activities.ActivityPaletteDescriptor? left, Elsa.Activities.ActivityPaletteDescriptor? right) -> bool
 static Elsa.Activities.ActivityPresentation.operator !=(Elsa.Activities.ActivityPresentation? left, Elsa.Activities.ActivityPresentation? right) -> bool
 static Elsa.Activities.ActivityPresentation.operator ==(Elsa.Activities.ActivityPresentation? left, Elsa.Activities.ActivityPresentation? right) -> bool
+static Elsa.Activities.ActivityResultDescriptor.operator !=(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
+static Elsa.Activities.ActivityResultDescriptor.operator ==(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
 static Elsa.Activities.ActivitySlotDescriptor.operator !=(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivitySlotDescriptor.operator ==(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivityStructureDescriptor.operator !=(Elsa.Activities.ActivityStructureDescriptor? left, Elsa.Activities.ActivityStructureDescriptor? right) -> bool
