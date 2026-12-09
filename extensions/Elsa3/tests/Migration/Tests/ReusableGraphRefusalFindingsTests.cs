@@ -156,8 +156,51 @@ public sealed class ReusableGraphRefusalFindingsTests
         Assert.Equal(new RecordedGraphDiagnostic(Code, ActivityDiagnosticSeverity.Error, Own, "Workflow1:Script"), recorded);
     }
 
+    // A draft that compiles with a warning can still be refused for another reason; the report then needs the
+    // warning as the graph provider wrote it, because publishing passes on a copy without its message and its place.
     [Fact]
-    public async Task A_graph_compilation_without_an_error_records_nothing_and_does_not_compile_again()
+    public async Task A_graph_compilation_with_only_a_warning_records_it_as_the_graph_provider_wrote_it()
+    {
+        const string code = "activity.graph.unordered-variable-write";
+        const string own = "Variable 'Total' in scope 'workflow' is written by 2 nodes whose order the definition does not fix: 'Workflow1:Start', 'Workflow1:Script'.";
+        var recorder = new GraphPublishDiagnosticRecorder();
+        var raw = new Compiler(ReusableActivityImportDrafts.GraphProviderKey,
+            new ActivityDiagnostic(code, ActivityDiagnosticSeverity.Warning, own, Subject, new ActivityDiagnosticLocation(JsonPointer: "/body/nodes/1")));
+        var guarded = new Compiler(ReusableActivityImportDrafts.GraphProviderKey, new ActivityDiagnostic(code, ActivityDiagnosticSeverity.Warning, Sanitized, Subject));
+        var registry = new RecordingCompilerRegistry(new Registry(guarded), [raw], recorder);
+
+        await registry.Resolve(ReusableActivityImportDrafts.GraphProviderKey, "1").CompileAsync(Request("draft-1"));
+
+        Assert.Equal(new RecordedGraphDiagnostic(code, ActivityDiagnosticSeverity.Warning, own, "Workflow1:Script"), Assert.Single(recorder.Find("draft-1")));
+    }
+
+    // The warning of a reusable that is refused for a part the host lacks: reported at its step with the provider's
+    // message, and with guidance that says it is no refusal.
+    [Fact]
+    public void A_warning_on_a_refused_reusable_keeps_its_message_and_its_step()
+    {
+        const string code = "activity.graph.unordered-variable-write";
+        const string own = "Variable 'Total' in scope 'workflow' is written by 2 nodes whose order the definition does not fix: 'Workflow1:Start', 'Workflow1:Script'.";
+        var item = Reusable();
+        var state = new ReusableActivityPublicationState("acme-activity", item.Definition.Id, ReusableActivityPublicationStatus.Refused, RuntimeConsumerRefusal.Missing,
+        [
+            ConsumerDiagnostic(RuntimeConsumerRefusal.Missing, "acme.consumer", "1"),
+            new ActivityDiagnostic(code, ActivityDiagnosticSeverity.Warning, Sanitized, Subject)
+        ]);
+        var recorder = new GraphPublishDiagnosticRecorder();
+        recorder.Record(ReusableActivityImportIdentity.ActivityDraft(item.Definition.Id, 0),
+            [new RecordedGraphDiagnostic(code, ActivityDiagnosticSeverity.Warning, own, "Workflow1:Script")]);
+
+        var definition = Assert.Single(Collect(item, state, recorder).Definitions);
+
+        var warning = Assert.Single(definition.Findings, finding => finding.Code == code);
+        Assert.Equal((FindingSeverity.Warning, "Workflow1:Script", "$.root.activities[1]", own), (warning.Severity, warning.NodeId, warning.Path, warning.Message));
+        Assert.StartsWith("This is a warning, not a refusal", warning.Guidance, StringComparison.Ordinal);
+        Assert.False(warning.PublishStoppedHere);
+    }
+
+    [Fact]
+    public async Task A_graph_compilation_without_a_diagnostic_records_nothing_and_does_not_compile_again()
     {
         var recorder = new GraphPublishDiagnosticRecorder();
         var raw = new Compiler(ReusableActivityImportDrafts.GraphProviderKey);
