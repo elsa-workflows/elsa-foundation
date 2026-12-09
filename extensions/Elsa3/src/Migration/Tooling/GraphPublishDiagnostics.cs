@@ -163,10 +163,6 @@ internal sealed class GraphPublishDiagnosticRecorder
         : message;
 
     /// <summary>
-    /// What to change in the Elsa 3 source for a graph refusal of a converted reusable workflow. The provider's own
-    /// remediation speaks to a Studio author who edits the Elsa 4 graph, which the next migration run overwrites.
-    /// </summary>
-    /// <summary>
     /// What a graph warning means for the migration. A warning refuses nothing, so the words for a refusal do not fit
     /// it: the reusable workflow converts with it, and a change in Elsa 3 is the author's choice.
     /// </summary>
@@ -183,6 +179,10 @@ internal sealed class GraphPublishDiagnosticRecorder
             "This is a warning, not a refusal; nothing has to change for the migration. The message says what Elsa 4 noticed at the step this finding names."
     };
 
+    /// <summary>
+    /// What to change in the Elsa 3 source for a graph refusal of a converted reusable workflow. The provider's own
+    /// remediation speaks to a Studio author who edits the Elsa 4 graph, which the next migration run overwrites.
+    /// </summary>
     public static string GuidanceFor(string code) => code switch
     {
         "activity.graph.body-capture-type-incompatible" =>
