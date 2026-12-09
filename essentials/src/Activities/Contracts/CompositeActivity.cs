@@ -1,0 +1,76 @@
+using System.Text.Json;
+
+namespace Elsa.Activities;
+
+/// <summary>A composite decides which children to schedule and what to do on each child transition.</summary>
+public abstract class CompositeActivity : IActivity
+{
+    public virtual int StateVersion => 1;
+
+    public abstract void Execute(CompositeContext context);
+    public abstract void OnChildCompleted(CompositeContext context, ChildCompleted child);
+
+    public virtual void OnChildFaulted(CompositeContext context, ChildFaulted child) => context.Fault(child.Fault);
+
+    /// <summary>Returns the stable occurrence of this child within the composite, or null when it runs once.</summary>
+    public virtual string? IterationOf(JsonElement? state, ChildActivation child) => null;
+
+    /// <summary>Returns the child nodes from which a workflow may start for this compiled structure.</summary>
+    public virtual IReadOnlyList<string> StartChildren(JsonElement? structure) => [];
+
+    /// <summary>Returns the state from which a faulted child may run again, or null when retry is unavailable.</summary>
+    public virtual JsonElement? PrepareRetry(JsonElement? state, ChildActivation child) => null;
+
+    public virtual JsonElement MigrateState(int fromVersion, JsonElement state) =>
+        fromVersion == StateVersion ? state : throw new ActivityStateVersionException(fromVersion, StateVersion);
+
+    public virtual StructureMigration MigrateStructure(StructureMove move) =>
+        new(null, new ActivityFault("activity.structure.migration.unsupported", "This composite cannot move live state to a different structure."));
+}
+
+/// <summary>Raised when the activity cannot read the recorded state version.</summary>
+public sealed class ActivityStateVersionException(int fromVersion, int stateVersion)
+    : InvalidOperationException($"State version {fromVersion} cannot be read as version {stateVersion}.")
+{
+    public ActivityFault Fault { get; } = new("activity.state.version.unsupported", $"State version {fromVersion} cannot be read as version {stateVersion}.");
+}
+
+/// <summary>The callbacks and data the engine exposes to one composite activation.</summary>
+public abstract class CompositeContext
+{
+    public abstract string ActivityId { get; }
+    public abstract IReadOnlyList<ChildActivation> Running { get; }
+    public abstract string? StartAt { get; }
+
+    public abstract IReadOnlyList<string> Children(string slot);
+    public abstract T? Structure<T>();
+    public abstract JsonElement? Input(string key);
+    public abstract T? GetState<T>();
+    public abstract void SetState<T>(T state);
+    public abstract void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null);
+    public abstract void Cancel(string activation);
+    public abstract void Complete(string outcome = "Done", JsonElement? result = null);
+    public abstract void Fault(ActivityFault fault);
+    public abstract void Record(JsonElement entry);
+}
+
+/// <summary>One live occurrence of a child, identified independently of the child node.</summary>
+public sealed record ChildActivation(
+    string Activation, string Child, string? Tag, IReadOnlyDictionary<string, JsonElement> Variables);
+
+public sealed record ChildCompleted(string Activation, string Child, string Outcome, JsonElement? Result, string? Tag);
+
+public sealed record ChildFaulted(string Activation, string Child, ActivityFault Fault, string? Tag);
+
+/// <summary>Supplies the compiled structures and state when moving a live composite to another executable.</summary>
+public sealed class StructureMove(JsonElement from, JsonElement to, JsonElement? state)
+{
+    public JsonElement? State { get; } = state;
+
+    public T? From<T>() => ActivityValues.FromJson<T>(from);
+
+    public T? To<T>() => ActivityValues.FromJson<T>(to);
+}
+
+/// <summary>Either the migrated state or the activity's reason the move is refused.</summary>
+public sealed record StructureMigration(JsonElement? State, ActivityFault? Refusal = null);

@@ -275,6 +275,10 @@
     <Project Path="essentials/src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
     <Project Path="essentials/src/Activities/DispatchWorkflow/Runtime/Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
   </Folder>
+  <Folder Name="/essentials/src/Activities/Contracts/">
+    <Project Path="essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <Project Path="essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj" />
+  </Folder>
   <Folder Name="/essentials/src/Activities/Design/">
     <Project Path="essentials/src/Activities/Design/Api/Elsa.Activities.Design.Api.csproj" />
     <Project Path="essentials/src/Activities/Design/Core/Elsa.Activities.Design.Core.csproj" />
@@ -639,6 +643,9 @@
   </Folder>
   <Folder Name="/essentials/tests/Activities/Design/">
     <Project Path="essentials/tests/Activities/Design/Tests/Elsa.Activities.Design.Tests.csproj" />
+  </Folder>
+  <Folder Name="/essentials/tests/Activities/Contracts/">
+    <Project Path="essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Activities/Design/Api/">
     <Project Path="essentials/tests/Activities/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj" />

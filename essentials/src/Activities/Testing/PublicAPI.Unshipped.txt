@@ -1,0 +1,45 @@
+#nullable enable
+Elsa.Activities.Testing.ActivityConformance
+Elsa.Activities.Testing.ActivityScenario<T>
+Elsa.Activities.Testing.ActivityScenario<T>.ActivityScenario(System.Func<T!>! Create, System.Func<Elsa.Activities.Testing.ActivityScenarioRun<T!>!, System.Threading.Tasks.Task!>! Run) -> void
+Elsa.Activities.Testing.ActivityScenario<T>.Create.get -> System.Func<T!>!
+Elsa.Activities.Testing.ActivityScenario<T>.Create.init -> void
+Elsa.Activities.Testing.ActivityScenario<T>.Deconstruct(out System.Func<T!>! Create, out System.Func<Elsa.Activities.Testing.ActivityScenarioRun<T!>!, System.Threading.Tasks.Task!>! Run) -> void
+Elsa.Activities.Testing.ActivityScenario<T>.Run.get -> System.Func<Elsa.Activities.Testing.ActivityScenarioRun<T!>!, System.Threading.Tasks.Task!>!
+Elsa.Activities.Testing.ActivityScenario<T>.Run.init -> void
+Elsa.Activities.Testing.ActivityScenarioRun<T>
+Elsa.Activities.Testing.ActivityScenarioRun<T>.CancelAsync(Elsa.Activities.ActivityExecutionContext! context) -> System.Threading.Tasks.Task<Elsa.Activities.ActivityTransition?>!
+Elsa.Activities.Testing.ActivityScenarioRun<T>.CompleteChild(Elsa.Activities.ActivityExecutionContext! context, Elsa.Activities.Testing.CompositeInputs! inputs, Elsa.Activities.ChildCompleted! child) -> Elsa.Activities.ActivityTransition?
+Elsa.Activities.Testing.ActivityScenarioRun<T>.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context, System.Text.Json.JsonElement? start = null) -> System.Threading.Tasks.Task<Elsa.Activities.ActivityTransition!>!
+Elsa.Activities.Testing.ActivityScenarioRun<T>.FaultChild(Elsa.Activities.ActivityExecutionContext! context, Elsa.Activities.Testing.CompositeInputs! inputs, Elsa.Activities.ChildFaulted! child) -> Elsa.Activities.ActivityTransition?
+Elsa.Activities.Testing.ActivityScenarioRun<T>.MigrateState(int fromVersion, System.Text.Json.JsonElement from) -> void
+Elsa.Activities.Testing.ActivityScenarioRun<T>.ResumeAsync(Elsa.Activities.ActivityExecutionContext! context, System.Text.Json.JsonElement? payload = null) -> System.Threading.Tasks.Task<Elsa.Activities.ActivityTransition!>!
+Elsa.Activities.Testing.ActivityScenarioRun<T>.Running.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ChildActivation!>!
+Elsa.Activities.Testing.ActivityScenarioRun<T>.StartComposite(Elsa.Activities.ActivityExecutionContext! context, Elsa.Activities.Testing.CompositeInputs! inputs) -> Elsa.Activities.ActivityTransition?
+Elsa.Activities.Testing.ActivityScenarioRun<T>.State.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Testing.CompositeInputs
+Elsa.Activities.Testing.CompositeInputs.<Clone>$() -> Elsa.Activities.Testing.CompositeInputs!
+Elsa.Activities.Testing.CompositeInputs.CompositeInputs(System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>! Slots, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>! Inputs, System.Text.Json.JsonElement? Structure = null, string? StartAt = null) -> void
+Elsa.Activities.Testing.CompositeInputs.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>! Slots, out System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>! Inputs, out System.Text.Json.JsonElement? Structure, out string? StartAt) -> void
+Elsa.Activities.Testing.CompositeInputs.Equals(Elsa.Activities.Testing.CompositeInputs? other) -> bool
+Elsa.Activities.Testing.CompositeInputs.Inputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>!
+Elsa.Activities.Testing.CompositeInputs.Inputs.init -> void
+Elsa.Activities.Testing.CompositeInputs.Slots.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+Elsa.Activities.Testing.CompositeInputs.Slots.init -> void
+Elsa.Activities.Testing.CompositeInputs.StartAt.get -> string?
+Elsa.Activities.Testing.CompositeInputs.StartAt.init -> void
+Elsa.Activities.Testing.CompositeInputs.Structure.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Testing.CompositeInputs.Structure.init -> void
+override Elsa.Activities.Testing.ActivityScenario<T>.Equals(object? obj) -> bool
+override Elsa.Activities.Testing.ActivityScenario<T>.GetHashCode() -> int
+override Elsa.Activities.Testing.ActivityScenario<T>.ToString() -> string!
+override Elsa.Activities.Testing.CompositeInputs.Equals(object? obj) -> bool
+override Elsa.Activities.Testing.CompositeInputs.GetHashCode() -> int
+override Elsa.Activities.Testing.CompositeInputs.ToString() -> string!
+static Elsa.Activities.Testing.ActivityConformance.Check<T>(Elsa.Activities.Testing.ActivityScenario<T!>! scenario) -> System.Threading.Tasks.Task!
+static Elsa.Activities.Testing.CompositeInputs.operator !=(Elsa.Activities.Testing.CompositeInputs? left, Elsa.Activities.Testing.CompositeInputs? right) -> bool
+static Elsa.Activities.Testing.CompositeInputs.operator ==(Elsa.Activities.Testing.CompositeInputs? left, Elsa.Activities.Testing.CompositeInputs? right) -> bool
+~Elsa.Activities.Testing.ActivityScenario<T>.<Clone>$() -> Elsa.Activities.Testing.ActivityScenario<T>!
+~Elsa.Activities.Testing.ActivityScenario<T>.Equals(Elsa.Activities.Testing.ActivityScenario<T>? other) -> bool
+~static Elsa.Activities.Testing.ActivityScenario<T>.operator !=(Elsa.Activities.Testing.ActivityScenario<T>? left, Elsa.Activities.Testing.ActivityScenario<T>? right) -> bool
+~static Elsa.Activities.Testing.ActivityScenario<T>.operator ==(Elsa.Activities.Testing.ActivityScenario<T>? left, Elsa.Activities.Testing.ActivityScenario<T>? right) -> bool

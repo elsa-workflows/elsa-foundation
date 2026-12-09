@@ -1,0 +1,156 @@
+using System.Text.Json;
+using Elsa.Activities.Testing;
+using Xunit;
+
+namespace Elsa.Activities.Contracts.Tests;
+
+public sealed class ActivityConformanceTests
+{
+    private static readonly ActivityExecutionContext Context = new("run", "node", "", 0, "effect");
+    private static readonly CompositeInputs Children = new(
+        new Dictionary<string, IReadOnlyList<string>> { ["body"] = ["child"] }, new Dictionary<string, JsonElement>());
+
+    [Fact]
+    public Task Leaf_replays_from_a_fresh_instance() =>
+        ActivityConformance.Check(new ActivityScenario<SampleLeaf>(() => new(), async run =>
+        {
+            var transition = await run.ExecuteAsync(Context);
+            Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
+            Assert.Equal(42, transition.Result!.Value.GetInt32());
+            var reply = Assert.IsType<Effect.Response>(Assert.Single(transition.Effects!));
+            Assert.Equal(42, reply.Item!.Value.GetInt32());
+        }));
+
+    [Fact]
+    public Task Waiting_activity_round_trips_and_migrates_state() =>
+        ActivityConformance.Check(new ActivityScenario<SampleWait>(() => new(), async run =>
+        {
+            var start = await run.ExecuteAsync(Context, JsonSerializer.SerializeToElement("first"));
+            Assert.Equal(new Wait.Event("sample:resume", "stamp"), Assert.Single(start.Waits!));
+
+            var next = await run.ResumeAsync(Context, JsonSerializer.SerializeToElement("second"));
+            Assert.Equal("first:second", next.Result!.Value.GetString());
+
+            run.MigrateState(1, JsonSerializer.SerializeToElement("previous"));
+            var migrated = await run.ResumeAsync(Context, JsonSerializer.SerializeToElement("next"));
+            Assert.Equal("previous:next", migrated.Result!.Value.GetString());
+        }));
+
+    [Fact]
+    public Task Composite_replays_children_with_distinct_iteration_paths() =>
+        ActivityConformance.Check(new ActivityScenario<SampleComposite>(() => new(), run =>
+        {
+            Assert.Null(run.StartComposite(Context, Children));
+            Assert.Null(run.CompleteChild(Context, Children, Complete(Assert.Single(run.Running))));
+            var completed = run.CompleteChild(Context, Children, Complete(Assert.Single(run.Running)));
+            Assert.Equal("Done", completed?.Outcome);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
+    [Fact]
+    public async Task Reused_activations_and_iteration_paths_are_refused()
+    {
+        var retained = new SampleLeaf();
+        var reused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<SampleLeaf>(() => retained, async run =>
+                await run.ExecuteAsync(Context))));
+        Assert.Contains("fresh activity", reused.Message);
+
+        var repeated = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<RepeatedComposite>(() => new(), run =>
+            {
+                run.StartComposite(Context, Children);
+                run.CompleteChild(Context, Children, Complete(Assert.Single(run.Running)));
+                return Task.CompletedTask;
+            })));
+        Assert.Contains("reused an iteration path", repeated.Message);
+    }
+
+    [Fact]
+    public async Task Conformance_compares_the_contents_of_waits()
+    {
+        var count = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<ChangingWait>(() => new(++count), async run =>
+                await run.ExecuteAsync(Context))));
+        Assert.Contains("transition changed during replay", error.Message);
+    }
+
+    [Fact]
+    public void Contract_assembly_depends_only_on_system_and_primitives()
+    {
+        var dependencies = typeof(IActivity).Assembly.GetReferencedAssemblies();
+        Assert.All(dependencies, dependency =>
+            Assert.True(dependency.Name is "Elsa.Primitives" or "netstandard" ||
+                        dependency.Name?.StartsWith("System.", StringComparison.Ordinal) == true,
+                $"The activity contract depends on {dependency.Name}."));
+    }
+
+    private static ChildCompleted Complete(ChildActivation child) => new(child.Activation, child.Child, "Done", null, child.Tag);
+
+    [Activity("Acme.SampleLeaf")]
+    private sealed class SampleLeaf : Activity<int>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(42).With(Effect.Reply(JsonSerializer.SerializeToElement(42))));
+    }
+
+    [Activity("Acme.SampleWait")]
+    private sealed class SampleWait : StatefulActivity<string, ResumeState, string>
+    {
+        public override int StateVersion => 2;
+
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, string? start) =>
+            ValueTask.FromResult(Suspend(new ResumeState(start ?? ""), Wait.On("sample:resume", "stamp")));
+
+        protected override ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, ResumeState state, string? payload) =>
+            ValueTask.FromResult(Complete($"{state.Prefix}:{payload}"));
+
+        public override JsonElement MigrateState(int fromVersion, JsonElement state) =>
+            fromVersion == 1
+                ? JsonSerializer.SerializeToElement(new ResumeState(state.GetString()!))
+                : base.MigrateState(fromVersion, state);
+    }
+
+    private sealed record ResumeState(string Prefix);
+
+    [Activity("Acme.ChangingWait")]
+    private sealed class ChangingWait(int number) : StatefulActivity<int, int, int>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, int start) =>
+            ValueTask.FromResult(Suspend(0, Wait.On($"sample:{number}")));
+
+        protected override ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, int state, int payload) =>
+            ValueTask.FromResult(Complete(state));
+    }
+
+    [Activity("Acme.SampleComposite")]
+    private class SampleComposite : CompositeActivity
+    {
+        public override void Execute(CompositeContext context)
+        {
+            context.SetState(1);
+            context.Schedule(context.Children("body")[0], "first");
+        }
+
+        public override void OnChildCompleted(CompositeContext context, ChildCompleted child)
+        {
+            if (context.GetState<int>() == 1)
+            {
+                context.SetState(2);
+                context.Schedule(child.Child, "second");
+                return;
+            }
+
+            context.Complete();
+        }
+
+        public override string? IterationOf(JsonElement? state, ChildActivation child) => state?.GetRawText();
+    }
+
+    private sealed class RepeatedComposite : SampleComposite
+    {
+        public override string IterationOf(JsonElement? state, ChildActivation child) => "once";
+    }
+}
