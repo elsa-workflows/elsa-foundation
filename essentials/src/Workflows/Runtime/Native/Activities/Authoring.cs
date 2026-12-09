@@ -171,8 +171,12 @@ public sealed record Transition(
     public IReadOnlyList<string> Selection => Outcomes ?? [Outcome];
 
     /// <summary>A completion that selects <paramref name="outcomes"/>: one, several, or none.</summary>
-    public static Transition Selecting(JsonNode? result, IReadOnlyList<string> outcomes) =>
-        new(TransitionKind.Complete, result, outcomes.Count > 0 ? outcomes[0] : "Done", Outcomes: outcomes.Count == 1 ? null : [.. outcomes]);
+    public static Transition Selecting(JsonNode? result, IReadOnlyList<string> outcomes)
+    {
+        // A name selected twice is followed once; the flowchart refuses a duplicate.
+        string[] distinct = [.. outcomes.Distinct(StringComparer.Ordinal)];
+        return new(TransitionKind.Complete, result, distinct.Length > 0 ? distinct[0] : "Done", Outcomes: distinct.Length == 1 ? null : distinct);
+    }
 }
 
 public readonly record struct Unit;
@@ -304,9 +308,9 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)
             return Fault("hosted.transition-invalid", $"The host answered '{activity}' with a {transition.Kind} that names no fault.");
         if (transition.Kind != TransitionKind.Complete) return transition;
-        if (Ref.Outcomes.Count > 0 && !Ref.Outcomes.Contains(transition.Outcome, StringComparer.Ordinal))
+        if (Ref.Outcomes.Count > 0 && transition.Selection.FirstOrDefault(outcome => !Ref.Outcomes.Contains(outcome, StringComparer.Ordinal)) is { } undeclared)
             return Fault("hosted.outcome-undeclared",
-                $"'{activity}' finished on outcome '{transition.Outcome}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
+                $"'{activity}' finished on outcome '{undeclared}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
         if (Ref.ResultRequired && transition.Result is null)
             return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
         if (Ref.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)

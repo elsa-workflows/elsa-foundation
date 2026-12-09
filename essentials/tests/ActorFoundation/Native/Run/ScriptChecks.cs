@@ -101,6 +101,20 @@ internal static class ScriptChecks
                 Set("out", "output", Expr("approved + ' ' + rejected + ' ' + done + ' ' + noneRan + ' ' + noneDone + ' ' + noneApproved")), Hold()),
             ("approved", "no"), ("rejected", "no"), ("done", "no"), ("noneRan", null), ("noneDone", "no"), ("noneApproved", "no"), ("output", null));
 
+        // An empty selection on a gateway node routes its edges dead too, so a join behind it is released.
+        yield return Workflow("script-selects-join", Sequence("root",
+                Flowchart("gated",
+                    [
+                        Set("split", "started", "yes"),
+                        RunJavaScript("none", "empty", null, Literal(new JsonArray("approve"))),
+                        Set("other", "otherRan", "yes"),
+                        Set("j", "joined", "yes"),
+                    ],
+                    [new("split", "none"), new("split", "other"), new("none", "j", "approve"), new("other", "j")],
+                    ("split", Gateway.ParallelFork), ("none", Gateway.Decision), ("j", Gateway.InclusiveJoin)),
+                Set("out", "output", Expr("started + ' ' + otherRan + ' ' + joined")), Hold()),
+            ("started", "no"), ("otherRan", "no"), ("joined", "no"), ("output", null));
+
         // The program's copy of its arguments is its own.
         yield return Workflow("script-frozen", Sequence("root",
                 Set("args", "args", Literal(new JsonObject { ["a"] = 1 })),
@@ -184,6 +198,8 @@ internal static class ScriptChecks
                 $"{mode}: a selected name that is not Done or a possible outcome, and an invalid completion value, fault with VF-ACT-006 ({undeclared}, {invalid})");
             var selects = Output(await Run(owner, "script-selects"));
             var donePlus = await Code(owner, "script-done-plus");
+            var gated = Output(await Run(owner, "script-selects-join"));
+            check(gated == "yes yes yes", $"{mode}: an empty selection on a gateway node routes its edges dead, and the join behind it is released ('{gated}')");
             check(selects == "yes yes no 1 no no" && donePlus == RunJavaScript.InvalidSelectionCode,
                 $"{mode}: every selected outcome is followed, an empty selection follows none, and Done beside another name faults ('{selects}', {donePlus})");
         }

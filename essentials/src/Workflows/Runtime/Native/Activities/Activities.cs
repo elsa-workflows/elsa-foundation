@@ -108,12 +108,14 @@ public sealed class Complete : Activity
 
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
+        if (Outcomes is not (null or JsonArray))
+            return new(Fault(OutcomeRequiredFaultCode, $"Complete node '{context.NodeId}' reads {Outcomes.ToJsonString()} for 'outcomes', which is not a list of boundary outcomes."));
         var listed = Outcomes as JsonArray;
         var hasListed = listed is { Count: > 0 };
         if (Computed)
         {
             if (!string.IsNullOrWhiteSpace(Outcome) || hasListed)
-                return new(Fault(OutcomeConflictFaultCode, $"Complete node '{context.NodeId}' sets both a computed outcome and a literal outcome."));
+                return new(Fault(OutcomeConflictFaultCode, $"Complete node '{context.NodeId}' sets both 'computedOutcome' and a literal outcome."));
             var names = ComputedOutcome switch
             {
                 null => [DoneReferenceKey],

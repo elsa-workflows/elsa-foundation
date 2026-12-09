@@ -103,7 +103,9 @@ public sealed class FlowchartExecutionEngine(
         var continuationScope = ResolveContinuationScope(state, scope);
 
         var sourceMetadata = graph.GetNodeMetadata(completionContext.CompletedChildExecutableNodeId);
-        if (sourceMetadata.PolicyKind is { } policyKind && !IsJoinPolicy(policyKind))
+        // An explicit empty selection follows no connection whatever the node's policy, so its untaken edges are routed
+        // dead and waiting joins released below, as for a node with no matching connection.
+        if (sourceMetadata.PolicyKind is { } policyKind && !IsJoinPolicy(policyKind) && !completionContext.SelectsNone)
         {
             var policy = policyRegistry.GetRequired(policyKind);
             var policyContext = new FlowchartPolicyContext(
@@ -115,7 +117,7 @@ public sealed class FlowchartExecutionEngine(
             FlowchartPolicyDecision decision;
             try
             {
-                decision = completionContext.SelectsNone ? new FlowchartPolicyDecision() : policy.Execute(policyContext);
+                decision = policy.Execute(policyContext);
                 var defaultScheduleScopeId = StringComparer.Ordinal.Equals(continuationScope.ExecutionScopeId, path.ExecutionScopeId) ? null : continuationScope.ExecutionScopeId;
                 state = policyApplier.ApplyDecision(context, state, graph, decision, path, completionContext.CompletedChildActivityExecutionId, policyKind, defaultScheduleScopeId);
             }
