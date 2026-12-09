@@ -57,7 +57,6 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal static async Task<PinnedRootSource?> PinRootNamespaceAsync(KernelDb db, bool loadIssuer, CancellationToken token,
         bool writesJournal = false, bool genericPlans = false, bool prove = false)
     {
-        EfStore.RefuseSqliteShippedRuntime(db);
         try
         {
             if (db.UsesRootParkOpening)

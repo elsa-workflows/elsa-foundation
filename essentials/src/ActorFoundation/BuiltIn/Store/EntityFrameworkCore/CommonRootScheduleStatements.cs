@@ -236,10 +236,7 @@ internal sealed class SqliteRootScheduleStatements : CommonRootScheduleStatement
             WHERE source."Ready"
             """), token);
 
-    // Only the shipped root runtime owns schedule lineage on SQLite; outside it the store has no commit source to prove.
     private protected override FormattableString BindLineageSource(KernelDb db, string format, FormattableString query) =>
-        db.UsesSqliteRootRuntime
-            ? FormattableStringFactory.Create(format.Replace("/*lineage-source*/", """SELECT true AS "Ready" """,
-                StringComparison.Ordinal), query.GetArguments())
-            : throw new StoreFormatException("The SQLite lineage owner has no shipped root runtime.");
+        FormattableStringFactory.Create(format.Replace("/*lineage-source*/", """SELECT true AS "Ready" """,
+            StringComparison.Ordinal), query.GetArguments());
 }

@@ -147,6 +147,7 @@ internal sealed partial class PostgresRootAdmission
     internal static async Task<(byte[] Key, Func<FormattableString, FormattableString> BindSource)> PinRootPreparedStartProofAsync(
         KernelDb db, CancellationToken token)
     {
+        EfStore.RefuseSqliteShippedRuntime(db);
         var (pin, source) = await PinPreparedStartSourceAsync(db, loadIssuer: true, token);
         var issuer = pin.Issuer ?? throw new StoreFormatException(RootIssuerMissing);
         return (issuer.Key, query => BindPreparedStart(query, pin, source.Table, deadline: null));
