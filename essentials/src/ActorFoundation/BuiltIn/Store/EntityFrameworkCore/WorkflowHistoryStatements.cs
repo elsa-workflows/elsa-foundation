@@ -161,7 +161,22 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
         await readOnly.ExecuteNonQueryAsync(token);
     }
 
-    internal override string AuditObservations => PostgresPlaybackObservations;
+    // Keep the JSON number lexemes on PostgreSQL. jsonb would normalize exponent notation before
+    // validating At, making records playable that Native's integral JSON decoder refuses.
+    internal override string AuditObservations { get; } = PlaybackObservations($"""
+        SELECT slot - 1 AS "Slot", cell
+        FROM "Journal" j CROSS JOIN LATERAL json_array_elements(
+            CASE WHEN json_typeof(j."Entries"::json) = 'array'
+                THEN j."Entries"::json ELSE json_build_array(j."Entries"::json) END
+        ) WITH ORDINALITY item(cell, slot)
+        WHERE {PlaybackRawRow}
+        """, key => $"json_typeof(cell->'{key}')", key => $"(cell->>'{key}') COLLATE \"C\"", "number", "string", $"""
+        (CASE WHEN json_typeof(cell->'At') = 'number' AND length(cell->>'At') <= 16
+            AND cell->>'At' ~ '^-?(0|[1-9][0-9]*)$' THEN (cell->>'At')::bigint {TimestampRange} ELSE false END)
+        """, "json_each(CASE WHEN json_typeof(cell) = 'object' THEN cell ELSE json_build_object() END)", """
+        json_build_object('NativeStructure', 1, 'Kind', cell->'Kind', 'At', cell->'At',
+            'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
+        """);
 
     internal override string AuditScopeRows => PostgresPlaybackScopeRows;
 
@@ -235,7 +250,17 @@ internal sealed class SqliteWorkflowHistoryStatements : WorkflowHistoryStatement
 
     internal override Task SetAuditReadOnlyAsync(KernelDb db, DbTransaction own, CancellationToken token) => Task.CompletedTask;
 
-    internal override string AuditObservations => SqlitePlaybackObservations;
+    internal override string AuditObservations { get; } = PlaybackObservations($"""
+        SELECT CAST(item.key AS INTEGER) AS "Slot", CASE WHEN item.type = 'object' THEN item.value ELSE json_object() END AS cell
+        FROM "Journal" j, json_each(CASE WHEN json_type(j."Entries") = 'array' THEN j."Entries"
+            ELSE json_array(json(j."Entries")) END) item
+        WHERE {PlaybackRawRow}
+        """, key => $"json_type(cell, '$.{key}')", key => $"CAST(json_extract(cell, '$.{key}') AS TEXT) COLLATE BINARY",
+        "integer", "text", $"(typeof(json_extract(cell, '$.At')) = 'integer' AND json_extract(cell, '$.At') {TimestampRange})",
+        "json_each(cell)", """
+        json_object('NativeStructure', 1, 'Kind', json_extract(cell, '$.Kind'), 'At', json_extract(cell, '$.At'),
+            'Frame', json_extract(cell, '$.Frame'), 'Node', json_extract(cell, '$.Node'), 'Parent', json_extract(cell, '$.Parent'))
+        """);
 
     internal override string AuditScopeRows => SqlitePlaybackScopeRows;
 

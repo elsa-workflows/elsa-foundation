@@ -9,7 +9,7 @@ public sealed partial class EfStore
     internal const string PlaybackName = "FoundationJournalPlayback";
     private const string PlaybackInvalidName = "FoundationJournalPlaybackInvalid";
 
-    private static readonly string TimestampRange = FormattableString.Invariant(
+    internal static readonly string TimestampRange = FormattableString.Invariant(
         $"BETWEEN {DateTimeOffset.MinValue.ToUnixTimeMilliseconds()} AND {DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()}");
     private const string PlaybackFields = "'NativeStructure', 'Kind', 'At', 'Frame', 'Node', 'Parent'";
 
@@ -59,12 +59,12 @@ public sealed partial class EfStore
         HAVING COUNT(*) > 0
         """;
 
-    private const string PlaybackRawRow = """
+    internal const string PlaybackRawRow = """
         j."Partition" = NEW."Partition" AND j."Position" = NEW."Position"
             AND j."Instance" = NEW."Actor" AND j."Revision" = NEW."Revision"
         """;
 
-    private static string PlaybackObservations(string cells, Func<string, string> type, Func<string, string> value,
+    internal static string PlaybackObservations(string cells, Func<string, string> type, Func<string, string> value,
         string number, string text, string timestamp, string objectFields, string projection)
     {
         var markerType = type("NativeStructure");
@@ -89,35 +89,6 @@ public sealed partial class EfStore
             FROM ({cells}) parsed
             """;
     }
-
-    // Keep the JSON number lexemes on PostgreSQL. jsonb would normalize exponent notation before
-    // validating At, making records playable that Native's integral JSON decoder refuses.
-    internal static readonly string PostgresPlaybackObservations = PlaybackObservations($"""
-        SELECT slot - 1 AS "Slot", cell
-        FROM "Journal" j CROSS JOIN LATERAL json_array_elements(
-            CASE WHEN json_typeof(j."Entries"::json) = 'array'
-                THEN j."Entries"::json ELSE json_build_array(j."Entries"::json) END
-        ) WITH ORDINALITY item(cell, slot)
-        WHERE {PlaybackRawRow}
-        """, key => $"json_typeof(cell->'{key}')", key => $"(cell->>'{key}') COLLATE \"C\"", "number", "string", $"""
-        (CASE WHEN json_typeof(cell->'At') = 'number' AND length(cell->>'At') <= 16
-            AND cell->>'At' ~ '^-?(0|[1-9][0-9]*)$' THEN (cell->>'At')::bigint {TimestampRange} ELSE false END)
-        """, "json_each(CASE WHEN json_typeof(cell) = 'object' THEN cell ELSE json_build_object() END)", """
-        json_build_object('NativeStructure', 1, 'Kind', cell->'Kind', 'At', cell->'At',
-            'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
-        """);
-
-    internal static readonly string SqlitePlaybackObservations = PlaybackObservations($"""
-        SELECT CAST(item.key AS INTEGER) AS "Slot", CASE WHEN item.type = 'object' THEN item.value ELSE json_object() END AS cell
-        FROM "Journal" j, json_each(CASE WHEN json_type(j."Entries") = 'array' THEN j."Entries"
-            ELSE json_array(json(j."Entries")) END) item
-        WHERE {PlaybackRawRow}
-        """, key => $"json_type(cell, '$.{key}')", key => $"CAST(json_extract(cell, '$.{key}') AS TEXT) COLLATE BINARY",
-        "integer", "text", $"(typeof(json_extract(cell, '$.At')) = 'integer' AND json_extract(cell, '$.At') {TimestampRange})",
-        "json_each(cell)", """
-        json_object('NativeStructure', 1, 'Kind', json_extract(cell, '$.Kind'), 'At', json_extract(cell, '$.At'),
-            'Frame', json_extract(cell, '$.Frame'), 'Node', json_extract(cell, '$.Node'), 'Parent', json_extract(cell, '$.Parent'))
-        """);
 
     // The writer writes the Playback rows (EfStore.RootHistoryWriter.cs, #6350); the definitions are tables and indexes only.
     private static string PostgresPlaybackDefinitions(bool descendants) => $"""
