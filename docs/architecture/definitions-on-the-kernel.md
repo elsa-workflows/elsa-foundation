@@ -124,6 +124,9 @@ sequenceDiagram
 **Activity types** resolve through `NativeActivityCatalog.Resolve`, which takes the catalog key and the declared key a
 compiled node carries. A compiled intrinsic node carries `elsa.intrinsic.{kind}` and skips `Resolve`: the mapper maps
 its `IntrinsicKind` (Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and its variable target directly.
+A Finish names its outcome or computes it (spec 1248 FR-006, #6798): a literal must be a non-blank name, checked by
+the mapper; an expression's value is read where the Finish runs, and a value that is not one outcome name (a
+non-empty name, a list of one such name, or null for Done) faults the Finish with `finish.outcome.invalid`.
 Merge, Reduce, Return and Control intrinsics are refused. A reusable activity's body may hold Set on one of its own
 variables, Correlate (SetCorrelationId), Set Name (SetInstanceName) and the Set Output of a declared output (spec
 1244). The kernel host tells publication it can run these: it registers the `intrinsic` consumer for schema `1` (Set,

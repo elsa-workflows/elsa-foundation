@@ -139,9 +139,10 @@ is accepted.
 - **The expression throws.** Elsa 4 handles it as it handles any input expression that throws: the run stops at a
   retryable input-failure incident.
 - **Native kernel host** (Actor Foundation, the Workbench's opt-in Core Preview). Since #6279 its Complete takes one
-  outcome, a literal list, or a computed outcome, with the faults above. A `finish` with an outcome expression is still
-  refused there ("needs a literal, non-blank 'outcome'"). The Migration host and the default Workbench run the classic
-  runtime.
+  outcome, a literal list, or a computed outcome, with the faults above. Since #6798 its `finish` takes an outcome
+  expression too, with the values of FR-006. One difference: the kernel has no retryable incident, so a value that is
+  not one outcome name faults the finish node (`finish.outcome.invalid`, with FR-006's message) and the run with it,
+  as any failing input does there.
 - **Elsa 3 Liquid or C# outcome expressions.** They stay refused, as every non-JavaScript expression is.
 
 ## Requirements *(mandatory)*
@@ -234,5 +235,5 @@ is accepted.
   flowchart's ordinal port match (`Flowchart.Tokens`, `ConnectionsExtensions.OutboundConnections`).
 - The reusable activity's contract outcomes are authored (by the author or the converter); publish checks Complete nodes
   against them. The boundary already faults an unknown reference key at run time (`activity.graph.complete.outcome-unknown`).
-- The classic runtime is in scope; the native kernel host refuses the new shape (edge case above).
+- The classic runtime is in scope; the native kernel host followed (Complete: #6279, `finish`: #6798; edge case above).
 - Pre-stable: no compatibility shim; affected fixtures are regenerated.

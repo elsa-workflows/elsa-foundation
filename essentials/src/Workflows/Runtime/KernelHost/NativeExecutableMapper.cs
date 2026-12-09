@@ -600,7 +600,8 @@ public static class NativeExecutableMapper
                     node.Inputs["Value"] = Input(WorkflowIntrinsicInputKeys.Value);
                     break;
                 case WorkflowIntrinsicKind.Finish:
-                    node.Inputs["Outcome"] = LiteralText(WorkflowIntrinsicInputKeys.Outcome);
+                    // A literal outcome is checked here; a computed one (spec 1248 FR-006) is read, and checked, where it runs.
+                    node.Inputs["Outcome"] = Input(WorkflowIntrinsicInputKeys.Outcome) is Native.LiteralBinding ? LiteralText(WorkflowIntrinsicInputKeys.Outcome) : Input(WorkflowIntrinsicInputKeys.Outcome);
                     break;
             }
         }

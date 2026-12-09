@@ -201,8 +201,10 @@ public sealed class Workflow
             }
             else if (node.OutputAssignment is not null)
                 throw new InvalidOperationException($"Node '{node.Id}' in '{id}' declares an output assignment and is no Set Output.");
-            if (node.Type == typeof(Finish) && !(node.Inputs.GetValueOrDefault("Outcome") is LiteralBinding { Value: JsonValue outcome } && outcome.TryGetValue<string>(out var named) && !string.IsNullOrWhiteSpace(named)))
-                throw new InvalidOperationException($"Finish '{node.Id}' in '{id}' needs a literal outcome.");
+            // A Finish names its outcome, or computes it (spec 1248 FR-006): a literal is checked here, a computed one where it runs.
+            if (node.Type == typeof(Finish) && node.Inputs.GetValueOrDefault("Outcome") is var finish &&
+                (finish is null || finish is LiteralBinding literal && !(literal.Value is JsonValue outcome && outcome.TryGetValue<string>(out var named) && !string.IsNullOrWhiteSpace(named))))
+                throw new InvalidOperationException($"Finish '{node.Id}' in '{id}' needs an outcome: a non-blank name, or an expression.");
         }
         Index(root, null);
 
