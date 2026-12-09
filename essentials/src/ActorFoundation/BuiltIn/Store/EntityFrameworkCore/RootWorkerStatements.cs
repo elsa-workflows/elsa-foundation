@@ -90,10 +90,13 @@ internal abstract class RootWorkerStatements
     internal abstract string SetPoll(string clock, string messages, string inputs, string columns, string pageColumns);
 
     /// <summary>
-    /// The poll's flag that a self-issued event row keeps its payload apart, where the engine can split it: only a store
-    /// without ordinary roots (<paramref name="split"/>) can. Otherwise the engine's false literal.
+    /// The poll's flag that a self-issued event row keeps its payload apart, for a store without ordinary roots. An engine
+    /// that cannot split payloads returns its false literal.
     /// </summary>
-    internal abstract string SplitEventPayload(bool split);
+    internal abstract string SplitEventPayload { get; }
+
+    /// <summary>The poll's split event payload flag for a store with ordinary roots: the engine's false literal.</summary>
+    internal abstract string NoSplitEventPayload { get; }
 
     /// <summary>A predicate that <c>p."Id"</c> is one of the partition ids in the parameter <paramref name="ids"/>.</summary>
     internal abstract string PartitionIn(string ids);
@@ -298,7 +301,9 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
         throw new NotSupportedException("The set poll requires PostgreSQL.");
 
     // SQLite has no private body column, so no split event payload.
-    internal override string SplitEventPayload(bool split) => "0";
+    internal override string SplitEventPayload => "0";
+
+    internal override string NoSplitEventPayload => "0";
 
     internal override string PartitionIn(string ids) => $"""p."Id" IN (SELECT value FROM json_each({ids}))""";
 

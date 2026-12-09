@@ -6,9 +6,10 @@ internal sealed partial class PostgresRootWorkerStatements
 {
     // Only PostgreSQL profiles with the private body column can have split historical event payloads.
     // CASE avoids inspecting row content except for the single shared numeric event slot.
-    internal override string SplitEventPayload(bool split) => split
-        ? $"""CASE WHEN m."InboxScope" = {RootSelfScope} AND m."EventMatch" IS NOT NULL THEN to_jsonb(m)->>'FoundationSelfContent' IS NOT NULL ELSE FALSE END"""
-        : "false";
+    internal override string SplitEventPayload =>
+        $"""CASE WHEN m."InboxScope" = {RootSelfScope} AND m."EventMatch" IS NOT NULL THEN to_jsonb(m)->>'FoundationSelfContent' IS NOT NULL ELSE FALSE END""";
+
+    internal override string NoSplitEventPayload => "false";
 
     // The owned partitions of the PostgreSQL poll and their epochs, two array parameters ({0} and {1}) for one partition
     // as for an owned set. So every owner's poll is one statement text, which Npgsql prepares once per connection: with

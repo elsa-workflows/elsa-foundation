@@ -1297,7 +1297,11 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     }
     internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
     // Only a store without ordinary roots can have split historical event payloads (RootWorkerStatements.SplitEventPayload).
-    private string PollSplitEventPayload(KernelDb db) => RootWorkerStatements.For(db).SplitEventPayload(_ordinaryRoots is null);
+    private string PollSplitEventPayload(KernelDb db)
+    {
+        var statements = RootWorkerStatements.For(db);
+        return _ordinaryRoots is null ? statements.SplitEventPayload : statements.NoSplitEventPayload;
+    }
     // The poll's clock (RootWorkerStatements.PollClock): in whole milliseconds where the store compares it with
     // whole-millisecond times.
     private string PollClock(KernelDb db) =>
