@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-07
 
-**Status**: Implemented — PR #6636, 2026-12-07; approved by the coordinator the same day, decisions 1 to 3 as recommended
+**Status**: Implemented — PR #6636, 2026-12-07, approved by the coordinator the same day with decisions 1 and 2 as recommended; decision 3 implemented by PR #6756
 
 **Initiative**: part of #3052 (Elsa 3 to Elsa 4 conversion).
 
@@ -59,13 +59,13 @@ It is not the host's own logging.
 | The host stops with entries queued | They are lost. The queue is in memory and unbounded. |
 | The level is disabled for a sink | Not written to that sink. |
 
-## Decisions (agreed 2026-12-07, as recommended)
+## Decisions
 
 | # | Question | Recommendation |
 |---|---|---|
 | 1 | Named sinks. Elsa 4 has no sink catalogue. | **Refuse with guidance** when `SinkNames` holds a value. Elsa 4 writes to the host's logging and the operator routes by category there. Honouring names would need a sink registry, console and file sink factories and their configuration: a logging framework of its own beside the host's. No fallback: a definition that names sinks does not convert until the names are cleared. |
 | 2 | Elsa 3's four automatic attributes. An Elsa 4 step knows its workflow execution id, not the definition id, version id or version. | **Reported difference.** Elsa 4 adds `WorkflowInstanceId` (the execution id). The other three are not added. Giving every step the definition's identity is a runtime change outside this spec. |
-| 3 | The kernel preview engine (`Kernel.Native`), which runs 26 of the 34 designer activities. It has no logging contract. | **Left out in this spec**: Log joins the `kernel-unsupported` set, so a kernel host hides it and refuses a definition that holds it, as it does for the other eight. The migration host does not run on the kernel. |
+| 3 | The kernel (`Kernel.Native`), which every host runs on. It has no logging contract. | **Run it as an installed activity.** Log needs nothing from the kernel: no wait, no structure, no credential and no connection. The kernel catalog does not list Log, so the mapping onto the kernel places it as a hosted node and the host runs this one activity, which writes to the host's logging. No second Log is written for the kernel, and the kernel gets no logging contract. |
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -196,8 +196,10 @@ because a log file is locked.
 - **FR-011**: The activity is NOT marked background-safe and keeps the default side-effect profile (External). An
   author cannot place it in the background. Nothing has to be declared to be safe. Consequence, stated: when the
   runtime re-runs an attempt after a crash, the entry can be written again.
-- **FR-012**: The kernel preview engine does not run Log in this spec: its type key joins
-  `NativeActivityCatalog.Unsupported` (decision 3).
+- **FR-012**: A kernel host runs Log as an installed activity (decision 3). The kernel catalog
+  (`NativeActivityCatalog`) neither maps Log to an activity of its own nor lists it as unsupported, so a kernel host
+  shows it in the toolbox and publishes a definition that holds it. In Durable mode the step's attempt is
+  committed before it runs, as for every installed activity that is not declared safe to replay.
 
 **The conversion**
 
@@ -258,15 +260,15 @@ because a log file is locked.
 5. The write happens in the step, not on a queue. An entry is not lost at shutdown; it can be written twice on a
    retry.
 6. A sink failure in Elsa 3 was reported by the worker; in Elsa 4 by the activity. Neither fails the step.
-7. The kernel preview engine does not run Log.
-8. A message expression that gives null at run time faulted the Elsa 3 step (`Message is required.`); the Elsa 4 step
+7. A message expression that gives null at run time faulted the Elsa 3 step (`Message is required.`); the Elsa 4 step
    writes an empty message. A message input that is null in the definition is refused at conversion.
 
 ## Out of scope
 
 - A sink catalogue, sink factories or a `LoggingFramework` configuration section in Elsa 4.
 - Definition identity on the activity execution context.
-- A kernel (`Kernel.Native`) Log.
+- A Log activity of the kernel's own (`Kernel.Native`), and a kernel logging contract. A kernel host runs the one
+  activity of this spec (decision 3).
 - Studio screens: the catalog is reconciled from the package, and Studio shows built-ins from the catalog. The one
   change is that Log joins the activities a block may hold when it is promoted to a reusable activity, as Write Line
   does.
