@@ -49,7 +49,8 @@ Five rules follow:
 6. Use the results of the task in the steps after it: the chosen action, the entered data and the id of the task.
 7. For four eyes, add a second Create User Task after the first approval, for a different group or person. Do not write the check that the two persons differ as a script; use the rule or the check that the .NET engineer provides.
 8. Record the decision in the business record when it must be explained later. See [Leave a business audit trail](audit-trail.md).
-9. When the task must not stay open for ever, give the wait a deadline. See [Act when something takes too long](deadlines.md).
+9. When the task must not stay open for ever, give the wait a deadline. When the task is overdue, escalate before you end it. See [Act when something takes too long](deadlines.md).
+10. Send the case that nobody modelled to a person. Connect **NoMatch** of Evaluate Decision and the **Default** case of a Switch to a Create User Task that says what was not covered and carries the facts. Do not let such a case fault, and do not send it down the nearest path. A technical failure stays a fault. See [Tell failure from rejection](fail-and-reject.md).
 
 Do not hold a reservation on an entity while a task is open. See [Protect an entity from concurrent change](protect-an-entity.md).
 
@@ -84,6 +85,7 @@ A task holds up to 20 actions. One run can have up to 64 open tasks, and the pre
 - A process that ends with "ticket created" and a second process that starts with "ticket approved".
 - The original request is stored so that it can be sent in again after approval.
 - A case that needs a person is reported to the caller as a server error.
+- A case that no rule covers is treated as the most common case, because that was the default branch.
 - A task with the title "Approval" and no facts, so the person has to search for the case.
 - A four-eyes rule that can be switched off in a script.
 - The whole case, with all documents, copied into the task.
@@ -97,3 +99,4 @@ A task holds up to 20 actions. One run can have up to 64 open tasks, and the pre
 - [ ] Every four-eyes approval is two tasks, and the rule that the persons differ is not a script.
 - [ ] No task carries a document or a file by value.
 - [ ] The decision whether a person is needed is a decision in the diagram or a decision table.
+- [ ] Every decision and every Switch has a connected path for the case that no rule covers, and that path leads to a task for a person or to a business result.

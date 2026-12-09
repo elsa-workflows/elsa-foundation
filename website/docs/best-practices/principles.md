@@ -67,13 +67,22 @@ A workflow refers to a connection, a setting, a product or a decision by its nam
 
 Pages: [Use configuration, constants and feature flags](configuration.md), [Call another system](call-a-system.md).
 
-## 7. Work that holds no process does not belong in a workflow
+## 7. Keep work that holds no process apart from processes
 
 `no-process-no-workflow`
 
-A workflow earns its place when there is a procedure: steps in an order, decisions, waiting, things that can go wrong halfway. A query that reads data and returns it has none of these. Neither does a page of API documentation. Build those as ordinary services.
+A workflow earns its place when there is a procedure: steps in an order, decisions, waiting, things that can go wrong halfway. A query that reads data and returns it has none of these. Neither does a page of API documentation.
 
-Test and mock workflows do not belong in the production set either.
+The first choice for such work is an ordinary service. It is simpler to build, test and run.
+
+You can also build it as a workflow, for example to compose an answer from a few calls without writing a service. Then keep it apart:
+
+- Put it in its own folder and give it a name that says it is a query or a composition, not a process.
+- Do not count it as a process, give it no process owner, and do not measure it as one.
+- The pages on calling systems, transforming data, access and configuration still apply. The pages on rejection, undo, waiting, deadlines and people do not.
+- Keep it short. When it gains a decision the business cares about, or a step that can fail halfway with something to undo, it has become a process and all pages apply.
+
+Test and mock workflows are kept apart in the same way, and do not go to production.
 
 Pages: [Offer a process over HTTP](expose-http-api.md), [Test a workflow and stand in for its surroundings](test-and-mock.md).
 

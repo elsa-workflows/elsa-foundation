@@ -27,6 +27,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "website", "docs", 
 MIGRATION = "migrating-from-elsa-3"
 
 GROUPS = [
+    ("Before you draw", ["scope-a-process", "readable-diagram"]),
     ("Entering and leaving", ["expose-http-api", "validate-input", "notify-the-caller"]),
     ("Access", ["control-access", "caller-identity"]),
     ("Working with other systems", ["call-a-system", "transform-data", "hand-off-between-domains"]),
@@ -34,7 +35,8 @@ GROUPS = [
     ("Structure", ["compose", "carry-context", "configuration", "payloads"]),
     ("When things go wrong", ["fail-and-reject", "undo-partial-work", "protect-an-entity", "repeat-safely"]),
     ("Volume and people", ["process-many-items", "people-in-the-process"]),
-    ("Keeping track", ["audit-trail", "test-and-mock"]),
+    ("Keeping track", ["audit-trail", "measure-the-process", "test-and-mock"]),
+    ("Running and changing", ["operate-and-recover", "change-a-running-process"]),
     ("Waiting, time and parallel work", ["wait-for-an-event", "deadlines", "parallel-work", "long-running-process"]),
 ]
 
@@ -115,6 +117,16 @@ def build():
         "- [Review checklist](review-checklist.md)\n\n"
         "## Coming from Elsa 3\n\n"
         f"- [Migrating from Elsa 3]({MIGRATION}/README.md)\n\n"
+        "## Further reading\n\n"
+        "The guide stands on established practice in business process automation. These sources go deeper:\n\n"
+        "- Jan Mendling, Hajo Reijers and Wil van der Aalst, *Seven Process Modeling Guidelines*: rules for a model people can read.\n"
+        "- Bruce Silver, *BPMN Method and Style*: labels, hierarchy and named end states.\n"
+        "- Jakob Freund and Bernd Ruecker, *Real-Life BPMN*: executable models, and business against technical errors.\n"
+        "- The Workflow Patterns initiative: patterns for control flow, data, people and exceptions.\n"
+        "- The Decision Model and Notation (DMN) standard: decisions apart from the process flow.\n"
+        "- Gregor Hohpe and Bobby Woolf, *Enterprise Integration Patterns*: correlation, repeat-safe receivers, claim check.\n"
+        "- Hector Garcia-Molina and Kenneth Salem, *Sagas*: undoing completed steps.\n"
+        "- Marlon Dumas, Marcello La Rosa, Jan Mendling and Hajo Reijers, *Fundamentals of Business Process Management*: the lifecycle from discovery to monitoring.\n\n"
         "## For tools\n\n"
         "`catalogue.json` in this folder lists every page with its id, principles, capabilities and checks. "
         "It is generated from the pages, as are the review checklist and the tables on the capabilities page. "

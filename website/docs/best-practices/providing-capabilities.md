@@ -47,6 +47,29 @@ Review the workflows for these signs regularly. Each one you remove takes boxes 
 
 The tables below are taken from the pages of this guide. Each links to the page that explains why.
 
+## Before you draw
+
+### [Scope a process before you draw it](scope-a-process.md)
+
+| What | Why |
+|---|---|
+| The triggers the start events need, with the standalone trigger features in the host | So the process starts at the business event and not at a technical one |
+| Services for queries and calculations that hold no procedure | So these do not become workflows |
+| Activities for the technical steps the main path uses | So the first diagram can be the main path and nothing else |
+| The user task features, with forms that show a proposal and take a correction | So a step can be assisted before it is automatic |
+| A controlled tag for the owner, such as an owning team, with the agreed values | So every workflow has an owner that can be filtered on |
+| Figures per step: how often a person changed the proposal, and why | So the owner can decide what to automate next |
+
+### [Draw a diagram people can read](readable-diagram.md)
+
+| What | Why |
+|---|---|
+| Activities with a business display name and a short description | So a step reads well before the process engineer renames it |
+| Activities that return a result in the shape the next step needs, and connector activities that do their own lookup, token and mapping | So no box is needed to prepare a call or to move a value |
+| Activities with declared outcomes that carry business names | So branches are answers and not codes |
+| A check that runs the rules of "Checks a tool can apply" over the exported definitions, in the delivery pipeline | So size, names and depth are tested on every change and not only in a review |
+| A short list of agreed terms and step names for the domain | So the same thing has the same name in every diagram |
+
 ## Entering and leaving
 
 ### [Offer a process over HTTP](expose-http-api.md)
@@ -290,6 +313,18 @@ The tables below are taken from the pages of this guide. Each links to the page 
 | Capture and retention settings for run history that match the data rules of the organisation | So the technical history does not keep personal data longer than allowed |
 | A way to get from a business record to the run, for example the run id or the correlation id stored with the record | So a question about a case leads to the technical history while it exists |
 
+### [Measure the process](measure-the-process.md)
+
+| What | Why |
+|---|---|
+| The dashboard features in the host, with the workflow questions and the permission to read them for the owners | So run counts, failure rate and duration can be read without an engineer |
+| A recording activity that stores the business result, its reason, the milestone times and the correlation id | So business results can be counted long after the run is gone |
+| A dataset for the dashboards over those business records, with result, reason and product as fields | So the owner can ask for straight-through share and rejection reasons per product |
+| Figures per milestone over many runs: an export of the run history to the reporting store, or times written by the recording activity | So cycle time and waiting time per phase can be reported and analysed |
+| Retention of runs and of telemetry that matches the period the owner reports on | So last year's figures are still there |
+| The telemetry of the host sent to the built-in receiver or to the organisation's own monitoring, with the logging routed by category | So technical speed and load are watched apart from business measures |
+| Fixed lists for reasons, as outcomes or as values of a decision table | So reasons can be counted and are not free text |
+
 ### [Test a workflow and stand in for its surroundings](test-and-mock.md)
 
 | What | Why |
@@ -299,7 +334,40 @@ The tables below are taken from the pages of this guide. Each links to the page 
 | A stand-in service for each system that has no test instance, reached through the test connection | So a missing system is replaced outside the workflow set |
 | A test environment that the process engineers' Studio connects to | So a Test Run never touches production systems |
 | A release step that selects what goes to production | So test workflows and stand-ins stay behind |
-| A runner that starts the listed cases through the runtime API and reads the result and history of each run, when cases must run automatically | So a regression is found before publication |
+| A scenario runner for the pipeline. It starts each scenario through the runtime API, delivers what the run waits for, reads the status and the history of the run, and compares them with the expectation | So every path is tried again after every change, and a regression is found before publication |
+| Stand-ins whose answer is chosen by the test data, including a rejection, a slow answer and a failure | So each path can be reached without a change in the workflow |
+| A coverage report: the steps and outcomes of the published workflow that are in no scenario's history | So path coverage is a number, and a path without a test is visible |
+| Deadline periods as named settings, with short values in the test environment | So a deadline path is tested in seconds |
+
+## Running and changing
+
+### [Operate and recover runs](operate-and-recover.md)
+
+| What | Why |
+|---|---|
+| Retry with back-off inside every connector activity, for failures that can pass: a time-out, a refused connection, a "try again later" answer | So the diagram has no retry loop and every call to a system behaves the same |
+| The number of attempts, the waiting time and the time-out as host settings per connection or per system | So operations can change them without a new version of a workflow |
+| A fault with a stable code, a category and "can be retried", raised only when the attempts are used up | So the operator knows whether a retry after repair makes sense |
+| Operation keys passed to the receiving system on every write | So a retried step does not write twice. See [Repeat safely](repeat-safely.md) |
+| An alert when a run faults, an incident stays open or a run is parked, built on the runs API and on the host's logs and telemetry | So the owning team is told and does not have to look |
+| A runbook per fault code: what it means, who repairs it, whether to retry | So recovery does not depend on one person |
+| A custom incident strategy, when certain fault categories need other handling | The two built-in ones cover stop and continue |
+| Host settings for the reply deadline of HTTP endpoints and for how long finished, cancelled and faulted runs are kept | So callers get an answer in time and old runs are removed by rule, not by hand |
+| Roles that give operations `workflows/runtime:manage` without the right to change or publish workflows | So recovering a run and changing a process stay apart |
+
+### [Change a process that has runs in flight](change-a-running-process.md)
+
+| What | Why |
+|---|---|
+| Activities that stay compatible within a major version: no removed input, no changed meaning, no new outcome | So older published workflows and their open runs keep working after a deployment |
+| A new version of an activity next to the old one for a breaking change, with the old one kept installed while runs use it | A run started months ago still calls the old one |
+| A release pipeline that takes workflows, reusable activities and decision tables from source control and brings them to each environment in a fixed order: tables, then reusable activities, then workflows | So no environment gets half a change |
+| Reconciliation of workflow definitions from a folder of files or from a Git repository at start-up, with publication switched on where the environment must follow the source | So production holds what was reviewed, not what was clicked |
+| The step that carries reusable activities and decision tables to the next environment and publishes them | A table exports as a file through the API; the pipeline does the rest |
+| Connections, settings and secrets with the same names in every environment and different values | So a definition is promoted unchanged |
+| A report of open runs per workflow version, by age and by step | So "may they finish" is answered with numbers |
+| An agreed, tested procedure for a case that must move to new rules and cannot start again | Moving a run is an operations task with its own controls, not a modelling step |
+| Separate rights for changing and for publishing, for workflows and for decision tables | So a release is a decision. See [Control who may start, act, see and change](control-access.md) |
 
 ## Waiting, time and parallel work
 
@@ -307,26 +375,29 @@ The tables below are taken from the pages of this guide. Each links to the page 
 
 | What | Why |
 |---|---|
-| A published list of event names: the fixed part, the key that follows it, and the payload | So the publisher and the waiting workflow build the same name without reading each other's diagram |
-| An adapter for every outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database | So the signal reaches the host as a call-back on a waiting HTTP Endpoint, or as a delivery to a trigger. The workflow never polls |
+| A published list of events: the name, which business key is the correlation id, and the payload | So the publisher and the waiting workflow agree without reading each other's diagram |
+| An adapter for every outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database | So the signal reaches the host as a call-back on a waiting HTTP Endpoint, or as a delivery to a trigger whose workflow publishes the event with its key. The workflow never polls |
 | An application-owned event producer for a standalone Event trigger, with its own authorisation | So an event that starts work comes from a trusted source and can be paused, inspected and retried by operations |
 | A stable identifier on every delivery | So a signal that is sent twice is taken once |
-| A "get state" operation on every connector activity that starts work elsewhere | So a missed or late answer can be looked up at the deadline. See [Call another system](call-a-system.md) |
+| A "get state" operation on every connector activity that starts work elsewhere, and a way to have an answer sent again | So a missed or late answer can be recovered. See [Call another system](call-a-system.md) |
 
 ### [Act when something takes too long](deadlines.md)
 
 | What | Why |
 |---|---|
+| Operations that refuse a change that comes too late, with an outcome: "Already paid", "Offer cancelled" | So the system that owns the entity decides when both paths act at the same moment. See [Protect an entity from concurrent change](protect-an-entity.md) |
+| An "escalate" activity that informs the responsible person of a team, with the case, the step and the reason | So escalation is one step with a business name, and not a mail composed in a script |
 | Connector activities that set their own timeout from the connection and report "no answer in time" in one agreed way | So the process engineer does not tune seconds per call. See [Call another system](call-a-system.md) |
 | A "get state" operation for every operation that starts work elsewhere | So the deadline path can ask once before it declares the answer missing |
 | An undo for every operation the "too late" path must take back | So "cancel the offer" is a step and not a note for operations. See [Undo partial work](undo-partial-work.md) |
-| The agreed periods as named settings, when the business changes them without a new version of the process | So "30 days" is not typed in twelve diagrams. See [Configuration](configuration.md) |
+| The agreed periods as named settings, when the business changes them without a new version of the process | So "30 days" is not typed in twelve diagrams. See [Use configuration, constants and feature flags](configuration.md) |
 
 ### [Do work in parallel](parallel-work.md)
 
 | What | Why |
 |---|---|
 | Connector activities that are safe to run next to each other: no shared state, one result per call | So three calls to three systems can overlap |
+| Connector activities that declare they are safe to run in the background (`[BackgroundExecutionSafe]`), with that placement set on the steps whose calls must overlap | So a slow call in one branch does not hold up the other branches |
 | Activities that return their result and do not write workflow variables themselves | So the process engineer decides where each result goes, and the validation sees every write |
 | A limit per connection on calls at the same time, where the other system needs one | So parallel branches and parallel runs do not overload it |
 | For a counter or a balance that several branches must update: one activity that does the update in the owning system | So no update is lost. A workflow variable is not the place for a shared total |
@@ -335,8 +406,8 @@ The tables below are taken from the pages of this guide. Each links to the page 
 
 | What | Why |
 |---|---|
-| Activities that stay compatible with earlier versions of themselves: no removed input, no changed meaning | So runs that started months ago still work after a deployment |
+| Activities that stay compatible with earlier versions of themselves: no removed input, no changed meaning | So runs that started months ago still work after a deployment. See [Change a process that has runs in flight](change-a-running-process.md) |
 | Activities that use the operation key the engine gives them for every write to another system | So a step that runs again after a crash does not write twice. See [Undo partial work](undo-partial-work.md) |
 | A host default for the persistence mode that fits the organisation | So a process engineer who chooses nothing gets a sound default |
 | A view or report of open runs by age and by step | So old runs are seen before a customer calls |
-| A store for large content, with activities that take and return references | So the run stays small. See [Payloads](payloads.md) |
+| A store for large content, with activities that take and return references | So the run stays small. See [Handle large or sensitive values](payloads.md) |

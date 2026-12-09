@@ -29,6 +29,31 @@ Some checks need no judgement. A script over the definitions can find:
 - the same script, or the same call with the same settings, in more than one workflow;
 - a reusable activity that contains one call and no decision.
 
+## Before you draw
+
+### [Scope a process before you draw it](scope-a-process.md)
+
+- [ ] The description names the start event, the business result, the other ends and what is outside.
+- [ ] The workflow has one owner, recorded as a tag and in the description.
+- [ ] The main path can be pointed out in the diagram, from the start to the result.
+- [ ] Every exception in the diagram is on the list agreed with the owner.
+- [ ] Every step of the main path is marked automatic, assisted or by a person.
+- [ ] A case the rules do not cover goes to a person and does not fail.
+- [ ] Work that passes to another owner is another process.
+- [ ] The workflow holds a procedure: an order of steps with a decision, a wait or a result that can fail halfway.
+
+### [Draw a diagram people can read](readable-diagram.md)
+
+- [ ] Every step is named as a verb and an object, in the words of the business.
+- [ ] Every decision is named as a question and every branch as an answer.
+- [ ] The diagram has one start, and every end is named after a business result.
+- [ ] The main path can be followed in one direction without turning back.
+- [ ] The diagram has at most 50 boxes, and a reason is recorded when it has more than 15.
+- [ ] No box only moves data.
+- [ ] Blocks are at most two deep, and reusable activities at most three deep.
+- [ ] One thing has one name across the diagrams of the process.
+- [ ] A domain expert has read the diagram and confirmed that it is the procedure.
+
 ## Entering and leaving
 
 ### [Offer a process over HTTP](expose-http-api.md)
@@ -246,6 +271,7 @@ Some checks need no judgement. A script over the definitions can find:
 - [ ] Every four-eyes approval is two tasks, and the rule that the persons differ is not a script.
 - [ ] No task carries a document or a file by value.
 - [ ] The decision whether a person is needed is a decision in the diagram or a decision table.
+- [ ] Every decision and every Switch has a connected path for the case that no rule covers, and that path leads to a task for a person or to a business result.
 
 ## Keeping track
 
@@ -259,6 +285,17 @@ Some checks need no judgement. A script over the definitions can find:
 - [ ] No fact that must be kept is recorded only with Log.
 - [ ] Every recording activity uses the operation key.
 
+### [Measure the process](measure-the-process.md)
+
+- [ ] Every measure is written down with the question it answers and its owner.
+- [ ] Every milestone the owner wants timed is one named step, block or reusable activity.
+- [ ] Every wait is a step of its own.
+- [ ] Every path ends with a recording step that writes the business result and, for a rejection, a reason from a fixed list.
+- [ ] The run carries the business key as its correlation id.
+- [ ] No variable holds a counter or a timestamp that exists only for reporting.
+- [ ] Business measures are counted from business records, not from run status.
+- [ ] The period the owner reports on is covered by the retention of the data behind it.
+
 ### [Test a workflow and stand in for its surroundings](test-and-mock.md)
 
 - [ ] No workflow in the production set has a name or a route that marks it as a test or a mock.
@@ -266,27 +303,61 @@ Some checks need no judgement. A script over the definitions can find:
 - [ ] Every system a workflow calls is reached through a named connection that exists in the test environment.
 - [ ] Every decision table has saved test cases.
 - [ ] Every connector activity has unit tests.
-- [ ] Every process has a list of test cases that covers each business path.
+- [ ] Every process has a scenario for the main path, for each rejection, for each deadline and for each failure a step can report.
+- [ ] Every end and every connected outcome of the workflow is reached by at least one scenario.
+- [ ] The scenarios run in the pipeline before a version is published to production.
+- [ ] No scenario waits for a real deadline period, and none calls a production system.
 - [ ] No endpoint runs a part of a process outside the normal entry.
+
+## Running and changing
+
+### [Operate and recover runs](operate-and-recover.md)
+
+- [ ] No loop in the diagram exists only to try a failed call again.
+- [ ] No path in the diagram exists only to report a technical failure to operations.
+- [ ] The incident strategy is chosen on purpose and the reason is in the description.
+- [ ] Every Send HTTP Request has a Timeout that the business agreed, or uses the default on purpose.
+- [ ] Timeout and Failed outcomes lead to a business path or to a Fault, never to a normal end.
+- [ ] Every step that writes to another system is safe to repeat.
+- [ ] The description names the team that owns the workflow's incidents.
+- [ ] Every fault code the workflow can raise has a runbook entry.
+- [ ] An alert exists for faulted runs, open incidents and parked runs.
+- [ ] Operations holds `workflows/runtime:manage` and does not hold the right to publish.
+
+### [Change a process that has runs in flight](change-a-running-process.md)
+
+- [ ] Every change in the release is marked compatible or breaking.
+- [ ] The release note says what happens to runs in flight and who decided it.
+- [ ] Every workflow that uses a changed reusable activity or decision table is either published again or left on the old version on purpose.
+- [ ] No Evaluate Decision is expected to follow a new table version without a new publication of its workflow.
+- [ ] Every workflow started by a computed Dispatch Workflow target keeps its inputs compatible.
+- [ ] No input, output or outcome is removed or renamed without a new major version.
+- [ ] New fields in an HTTP request are optional, or the change has its own route.
+- [ ] Everything an older published version uses stays available while runs of that version exist.
+- [ ] Definitions and decision tables in production come from source control through the pipeline.
+- [ ] Connections and settings have the same names in every environment.
 
 ## Waiting, time and parallel work
 
 ### [Wait for something outside the workflow](wait-for-an-event.md)
 
 - [ ] No loop exists whose body is a delay followed by a check on another system.
-- [ ] Every Event that waits has a name that contains a business key, and Start new workflows is off.
+- [ ] Every Event that waits has a fixed name and a correlation id, and Start new workflows is off.
+- [ ] Every Publish Event that answers one case has the same correlation id as the wait for that case.
+- [ ] No event name contains a business key.
 - [ ] Every waiting HTTP Endpoint has a path parameter that is filled from Route values.
-- [ ] The publisher and the waiting workflow build the event name from the same published definition.
-- [ ] Every wait has a deadline path.
+- [ ] Every wait has a deadline path, and that path asks for the state before it treats the answer as missing.
 - [ ] Where the other party can answer at once, the wait starts on a path beside the request, not after it.
 - [ ] Event payloads carry identifiers and results, not documents.
 
 ### [Act when something takes too long](deadlines.md)
 
 - [ ] Every wait for an event, a call-back or a person has a deadline path with a Delay.
-- [ ] Every deadline path ends in a business result, not in a fault and not in "notify operations".
+- [ ] Every deadline path reminds, escalates or ends in a business result. None ends in a fault or in "notify operations".
 - [ ] The path after the wait checks whether the deadline has passed, and the path after the Delay checks whether the answer arrived.
 - [ ] Each of the two paths writes its own variable.
+- [ ] The steps that change the entity on either path have a connected outcome for "the other side was first".
+- [ ] An escalation leaves the wait or the task open.
 - [ ] Every Send HTTP Request has a Timeout and a connected Timeout outcome.
 - [ ] No loop counts time.
 - [ ] The duration of every deadline is named in the description of the step, with the business rule it comes from.
@@ -294,7 +365,7 @@ Some checks need no judgement. A script over the definitions can find:
 ### [Do work in parallel](parallel-work.md)
 
 - [ ] No branch reads a variable that another branch of the same split writes.
-- [ ] No two branches write the same variable; the draft shows no warning about writes without a defined order.
+- [ ] No two branches write the same variable; the draft shows no warning about writes without a defined order, and a run shows no overwritten write.
 - [ ] Every branch of a split reaches the same join, or ends on purpose.
 - [ ] The results are combined in one step after the join.
 - [ ] A business answer of a branch is an outcome or a result, not a fault.
@@ -307,5 +378,5 @@ Some checks need no judgement. A script over the definitions can find:
 - [ ] No variable holds a document, a file or a complete record of another system.
 - [ ] Values that can change are read again after every wait.
 - [ ] Nothing is reserved while the run waits.
-- [ ] The description says how runs in flight are treated when the process changes.
-- [ ] Every activity, connection and decision used by a published version stays available while runs of that version exist.
+- [ ] The description says why the persistence mode was chosen.
+- [ ] For every change of the process, the treatment of runs in flight is decided before publication.

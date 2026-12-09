@@ -2,6 +2,86 @@
   "guide": "elsa-4-best-practices",
   "pages": [
     {
+      "id": "scope-a-process",
+      "title": "Scope a process before you draw it",
+      "group": "Before you draw",
+      "path": "scope-a-process.md",
+      "migrationPath": null,
+      "evidence": "none",
+      "principles": [
+        "diagram-is-the-procedure",
+        "no-process-no-workflow",
+        "activity-is-a-technical-capability"
+      ],
+      "capabilities": [
+        "triggers",
+        "standalone-triggers",
+        "workflow-inputs",
+        "outcomes",
+        "create-user-task",
+        "evaluate-decision",
+        "dispatch-workflow",
+        "folders-and-tags"
+      ],
+      "signsCapabilityMissing": [
+        "The process starts with steps that fetch what the trigger should have delivered.",
+        "A third of the workflows return data and have no decision and no wait.",
+        "Every case goes to a person because there is no way to show a proposal.",
+        "Nobody can list the workflows of one owner."
+      ],
+      "checks": [
+        "The description names the start event, the business result, the other ends and what is outside.",
+        "The workflow has one owner, recorded as a tag and in the description.",
+        "The main path can be pointed out in the diagram, from the start to the result.",
+        "Every exception in the diagram is on the list agreed with the owner.",
+        "Every step of the main path is marked automatic, assisted or by a person.",
+        "A case the rules do not cover goes to a person and does not fail.",
+        "Work that passes to another owner is another process.",
+        "The workflow holds a procedure: an order of steps with a decision, a wait or a result that can fail halfway."
+      ]
+    },
+    {
+      "id": "readable-diagram",
+      "title": "Draw a diagram people can read",
+      "group": "Before you draw",
+      "path": "readable-diagram.md",
+      "migrationPath": null,
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "routing-and-criteria-together",
+        "activity-is-a-technical-capability"
+      ],
+      "capabilities": [
+        "flowchart",
+        "step-names",
+        "if",
+        "switch",
+        "outcomes",
+        "complete",
+        "named-blocks",
+        "activity-definitions",
+        "folders"
+      ],
+      "signsCapabilityMissing": [
+        "More than one box in ten sets a variable or runs a script.",
+        "The same three boxes stand in front of every call to a system.",
+        "Branches are named after status codes because the activity returns a code.",
+        "Diagrams grow past the limit and nobody notices until a review."
+      ],
+      "checks": [
+        "Every step is named as a verb and an object, in the words of the business.",
+        "Every decision is named as a question and every branch as an answer.",
+        "The diagram has one start, and every end is named after a business result.",
+        "The main path can be followed in one direction without turning back.",
+        "The diagram has at most 50 boxes, and a reason is recorded when it has more than 15.",
+        "No box only moves data.",
+        "Blocks are at most two deep, and reusable activities at most three deep.",
+        "One thing has one name across the diagrams of the process.",
+        "A domain expert has read the diagram and confirmed that it is the procedure."
+      ]
+    },
+    {
       "id": "expose-http-api",
       "title": "Offer a process over HTTP",
       "group": "Entering and leaving",
@@ -708,7 +788,8 @@
         "No process ends where it waits for a person and continues as a new request.",
         "Every four-eyes approval is two tasks, and the rule that the persons differ is not a script.",
         "No task carries a document or a file by value.",
-        "The decision whether a person is needed is a decision in the diagram or a decision table."
+        "The decision whether a person is needed is a decision in the diagram or a decision table.",
+        "Every decision and every Switch has a connected path for the case that no rule covers, and that path leads to a task for a person or to a business result."
       ]
     },
     {
@@ -748,6 +829,47 @@
       ]
     },
     {
+      "id": "measure-the-process",
+      "title": "Measure the process",
+      "group": "Keeping track",
+      "path": "measure-the-process.md",
+      "migrationPath": null,
+      "evidence": "none",
+      "principles": [
+        "diagram-is-the-procedure",
+        "failure-and-rejection-differ",
+        "pass-data-narrowly"
+      ],
+      "capabilities": [
+        "run-status",
+        "runs-list",
+        "run-timeline",
+        "activity-inspection",
+        "workflow-run-health",
+        "dashboards-and-questions",
+        "user-task-history",
+        "correlation",
+        "log",
+        "telemetry-collection"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow builds counters or timestamps in variables and sends them somewhere at the end.",
+        "Someone opens runs one by one to work out an average.",
+        "The owner's report is made from log lines.",
+        "Rejections are counted by searching for a word in a message."
+      ],
+      "checks": [
+        "Every measure is written down with the question it answers and its owner.",
+        "Every milestone the owner wants timed is one named step, block or reusable activity.",
+        "Every wait is a step of its own.",
+        "Every path ends with a recording step that writes the business result and, for a rejection, a reason from a fixed list.",
+        "The run carries the business key as its correlation id.",
+        "No variable holds a counter or a timestamp that exists only for reporting.",
+        "Business measures are counted from business records, not from run status.",
+        "The period the owner reports on is covered by the retention of the data behind it."
+      ]
+    },
+    {
       "id": "test-and-mock",
       "title": "Test a workflow and stand in for its surroundings",
       "group": "Keeping track",
@@ -763,16 +885,20 @@
       "capabilities": [
         "test-run",
         "test-http-request",
+        "runtime-api",
         "decision-test-cases",
         "connections",
         "connector-harness",
-        "run-history"
+        "run-history",
+        "user-task-api"
       ],
       "signsCapabilityMissing": [
         "A workflow with \"Mock\" or \"Test\" in its name is published in production.",
         "A production workflow has an input that is used only in tests.",
         "Process engineers test by publishing to production and watching.",
-        "An endpoint exists that runs part of a process \"without consequences\"."
+        "An endpoint exists that runs part of a process \"without consequences\".",
+        "A change is tested by one person who runs the main path once.",
+        "A rejection path fails in production and nobody can say when it last worked."
       ],
       "checks": [
         "No workflow in the production set has a name or a route that marks it as a test or a mock.",
@@ -780,8 +906,93 @@
         "Every system a workflow calls is reached through a named connection that exists in the test environment.",
         "Every decision table has saved test cases.",
         "Every connector activity has unit tests.",
-        "Every process has a list of test cases that covers each business path.",
+        "Every process has a scenario for the main path, for each rejection, for each deadline and for each failure a step can report.",
+        "Every end and every connected outcome of the workflow is reached by at least one scenario.",
+        "The scenarios run in the pipeline before a version is published to production.",
+        "No scenario waits for a real deadline period, and none calls a production system.",
         "No endpoint runs a part of a process outside the normal entry."
+      ]
+    },
+    {
+      "id": "operate-and-recover",
+      "title": "Operate and recover runs",
+      "group": "Running and changing",
+      "path": "operate-and-recover.md",
+      "migrationPath": null,
+      "evidence": "field",
+      "principles": [
+        "failure-and-rejection-differ",
+        "diagram-is-the-procedure"
+      ],
+      "capabilities": [
+        "incident-strategies",
+        "incidents",
+        "run-statuses",
+        "run-filters",
+        "operator-actions",
+        "park-recovery",
+        "send-http-request-timeout",
+        "run-retention",
+        "runtime-permissions"
+      ],
+      "signsCapabilityMissing": [
+        "A process engineer asks how many times a call is tried, and nobody can say.",
+        "An operator retries a run and the customer gets two letters.",
+        "Operations hears about a faulted run from the customer.",
+        "Every incident has the same code and the message of an exception."
+      ],
+      "checks": [
+        "No loop in the diagram exists only to try a failed call again.",
+        "No path in the diagram exists only to report a technical failure to operations.",
+        "The incident strategy is chosen on purpose and the reason is in the description.",
+        "Every Send HTTP Request has a Timeout that the business agreed, or uses the default on purpose.",
+        "Timeout and Failed outcomes lead to a business path or to a Fault, never to a normal end.",
+        "Every step that writes to another system is safe to repeat.",
+        "The description names the team that owns the workflow's incidents.",
+        "Every fault code the workflow can raise has a runbook entry.",
+        "An alert exists for faulted runs, open incidents and parked runs.",
+        "Operations holds `workflows/runtime:manage` and does not hold the right to publish."
+      ]
+    },
+    {
+      "id": "change-a-running-process",
+      "title": "Change a process that has runs in flight",
+      "group": "Running and changing",
+      "path": "change-a-running-process.md",
+      "migrationPath": null,
+      "evidence": "none",
+      "principles": [
+        "diagram-is-the-procedure",
+        "configuration-is-named"
+      ],
+      "capabilities": [
+        "workflow-versions",
+        "publish-unpublish-restore",
+        "pinned-versions",
+        "reusable-activity-versions",
+        "upgrade-plans",
+        "dispatch-target-pinning",
+        "decision-table-versions",
+        "definition-reconciliation",
+        "export"
+      ],
+      "signsCapabilityMissing": [
+        "A definition is changed by hand in production because the pipeline cannot bring it there.",
+        "Old runs fault after a deployment with an unknown activity or input.",
+        "Nobody can say which version of a decision table a published workflow uses.",
+        "A release waits until \"all running instances are finished\"."
+      ],
+      "checks": [
+        "Every change in the release is marked compatible or breaking.",
+        "The release note says what happens to runs in flight and who decided it.",
+        "Every workflow that uses a changed reusable activity or decision table is either published again or left on the old version on purpose.",
+        "No Evaluate Decision is expected to follow a new table version without a new publication of its workflow.",
+        "Every workflow started by a computed Dispatch Workflow target keeps its inputs compatible.",
+        "No input, output or outcome is removed or renamed without a new major version.",
+        "New fields in an HTTP request are optional, or the change has its own route.",
+        "Everything an older published version uses stays available while runs of that version exist.",
+        "Definitions and decision tables in production come from source control through the pipeline.",
+        "Connections and settings have the same names in every environment."
       ]
     },
     {
@@ -798,6 +1009,7 @@
       "capabilities": [
         "event",
         "publish-event",
+        "correlation",
         "http-endpoint-wait",
         "standalone-triggers",
         "delay"
@@ -805,15 +1017,17 @@
       "signsCapabilityMissing": [
         "A workflow contains a loop of \"wait five minutes, ask, check\".",
         "A workflow runs on a timer only to look whether something arrived.",
-        "Two workflows use event names that differ by a hyphen or a capital letter.",
+        "Event names contain a policy number or another key.",
+        "Two workflows write the same business key in different ways, for example with and without leading zeros.",
         "A run is resumed by an operator each time a message from a certain system comes in."
       ],
       "checks": [
         "No loop exists whose body is a delay followed by a check on another system.",
-        "Every Event that waits has a name that contains a business key, and Start new workflows is off.",
+        "Every Event that waits has a fixed name and a correlation id, and Start new workflows is off.",
+        "Every Publish Event that answers one case has the same correlation id as the wait for that case.",
+        "No event name contains a business key.",
         "Every waiting HTTP Endpoint has a path parameter that is filled from Route values.",
-        "The publisher and the waiting workflow build the event name from the same published definition.",
-        "Every wait has a deadline path.",
+        "Every wait has a deadline path, and that path asks for the state before it treats the answer as missing.",
         "Where the other party can answer at once, the wait starts on a path beside the request, not after it.",
         "Event payloads carry identifiers and results, not documents."
       ]
@@ -835,18 +1049,24 @@
         "finish",
         "send-http-request-timeout",
         "event",
-        "http-endpoint-wait"
+        "http-endpoint-wait",
+        "create-user-task",
+        "user-task-inbox"
       ],
       "signsCapabilityMissing": [
         "The \"too late\" path ends in a step called \"notify operations\".",
+        "An offer is cancelled and activated in the same minute, and nobody was told.",
         "The same period appears as a literal in many workflows and is changed in some of them.",
-        "A deadline path cannot find out whether the other system did the work after all."
+        "A deadline path cannot find out whether the other system did the work after all.",
+        "An overdue task is found by a manager who scrolls through the group queue."
       ],
       "checks": [
         "Every wait for an event, a call-back or a person has a deadline path with a Delay.",
-        "Every deadline path ends in a business result, not in a fault and not in \"notify operations\".",
+        "Every deadline path reminds, escalates or ends in a business result. None ends in a fault or in \"notify operations\".",
         "The path after the wait checks whether the deadline has passed, and the path after the Delay checks whether the answer arrived.",
         "Each of the two paths writes its own variable.",
+        "The steps that change the entity on either path have a connected outcome for \"the other side was first\".",
+        "An escalation leaves the wait or the task open.",
         "Every Send HTTP Request has a Timeout and a connected Timeout outcome.",
         "No loop counts time.",
         "The duration of every deadline is named in the description of the step, with the business rule it comes from."
@@ -868,6 +1088,7 @@
         "flowchart-paths",
         "implicit-join",
         "variable-write-order",
+        "variable-write-history",
         "bulk-dispatch"
       ],
       "signsCapabilityMissing": [
@@ -877,7 +1098,7 @@
       ],
       "checks": [
         "No branch reads a variable that another branch of the same split writes.",
-        "No two branches write the same variable; the draft shows no warning about writes without a defined order.",
+        "No two branches write the same variable; the draft shows no warning about writes without a defined order, and a run shows no overwritten write.",
         "Every branch of a split reaches the same join, or ends on purpose.",
         "The results are combined in one step after the join.",
         "A business answer of a branch is an outcome or a result, not a fault.",
@@ -904,9 +1125,10 @@
         "run-history"
       ],
       "signsCapabilityMissing": [
-        "A deployment is postponed because nobody knows which runs it will break.",
+        "Nobody can say how many runs are open, or how old the oldest is.",
         "Old runs fault after a release with \"unknown input\" or \"unknown activity\".",
-        "A run's state grows with every step."
+        "A run's state grows with every step.",
+        "After a crash, a letter is sent twice."
       ],
       "checks": [
         "Every wait has a deadline path.",
@@ -914,8 +1136,8 @@
         "No variable holds a document, a file or a complete record of another system.",
         "Values that can change are read again after every wait.",
         "Nothing is reserved while the run waits.",
-        "The description says how runs in flight are treated when the process changes.",
-        "Every activity, connection and decision used by a published version stays available while runs of that version exist."
+        "The description says why the persistence mode was chosen.",
+        "For every change of the process, the treatment of runs in flight is decided before publication."
       ]
     }
   ]

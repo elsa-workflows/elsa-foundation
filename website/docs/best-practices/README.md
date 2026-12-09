@@ -8,6 +8,11 @@ Every problem page has the same parts: the problem, the practice, what to do in 
 
 Start with the [principles](principles.md). Then read the pages for the problems your process has.
 
+## Before you draw
+
+- [Scope a process before you draw it](scope-a-process.md)
+- [Draw a diagram people can read](readable-diagram.md)
+
 ## Entering and leaving
 
 - [Offer a process over HTTP](expose-http-api.md)
@@ -52,7 +57,13 @@ Start with the [principles](principles.md). Then read the pages for the problems
 ## Keeping track
 
 - [Leave a business audit trail](audit-trail.md)
+- [Measure the process](measure-the-process.md)
 - [Test a workflow and stand in for its surroundings](test-and-mock.md)
+
+## Running and changing
+
+- [Operate and recover runs](operate-and-recover.md)
+- [Change a process that has runs in flight](change-a-running-process.md)
 
 ## Waiting, time and parallel work
 
@@ -72,6 +83,19 @@ Start with the [principles](principles.md). Then read the pages for the problems
 ## Coming from Elsa 3
 
 - [Migrating from Elsa 3](migrating-from-elsa-3/README.md)
+
+## Further reading
+
+The guide stands on established practice in business process automation. These sources go deeper:
+
+- Jan Mendling, Hajo Reijers and Wil van der Aalst, *Seven Process Modeling Guidelines*: rules for a model people can read.
+- Bruce Silver, *BPMN Method and Style*: labels, hierarchy and named end states.
+- Jakob Freund and Bernd Ruecker, *Real-Life BPMN*: executable models, and business against technical errors.
+- The Workflow Patterns initiative: patterns for control flow, data, people and exceptions.
+- The Decision Model and Notation (DMN) standard: decisions apart from the process flow.
+- Gregor Hohpe and Bobby Woolf, *Enterprise Integration Patterns*: correlation, repeat-safe receivers, claim check.
+- Hector Garcia-Molina and Kenneth Salem, *Sagas*: undoing completed steps.
+- Marlon Dumas, Marcello La Rosa, Jan Mendling and Hajo Reijers, *Fundamentals of Business Process Management*: the lifecycle from discovery to monitoring.
 
 ## For tools
 

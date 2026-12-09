@@ -32,7 +32,7 @@ Five rules follow:
 2. **Decide when the caller gets the answer.** Answer when done if the work is short and never waits. Accept and continue for everything else: start the process, answer 202 with a reference, and report the result later. See [Report the result to the caller](notify-the-caller.md).
 3. **The workflow writes business answers. The endpoint answers for failures.** "Accepted", "not valid" and "rejected" are written by the workflow. "The workflow faulted" is not. See [Tell failure from rejection](fail-and-reject.md).
 4. **One way in per workflow.** A workflow that must run on a schedule and on a request has no trigger in its diagram. It declares inputs, and each way in is a standalone trigger that fills them.
-5. **A question that holds no process is not a workflow.** "Give me the policy overview" reads data and returns it. It belongs in a plain API next to the engine.
+5. **A question that holds no process is kept apart from processes.** "Give me the policy overview" reads data and returns it. Its first home is a plain API next to the engine. If you build it as a workflow, keep it apart as the [principles](principles.md) describe.
 
 ## In the workflow
 
