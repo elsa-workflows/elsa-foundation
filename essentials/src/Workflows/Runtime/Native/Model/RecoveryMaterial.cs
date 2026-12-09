@@ -7,12 +7,18 @@ namespace Kernel.Native;
 // executable dependency-closure identity, a product fingerprint or cross-binary rollout qualification.
 internal static class NativeRecoveryMaterial
 {
-    internal static JsonObject Describe(Workflow workflow) => new()
+    internal static JsonObject Describe(Workflow workflow)
     {
-        ["workflow"] = workflow.Id, ["root"] = workflow.Root.Id, ["variables"] = Values.From(workflow.Variables),
-        ["parents"] = Values.From(workflow.Parents.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new { p.Key, Parent = p.Value.Id })),
-        ["nodes"] = new JsonArray(workflow.Nodes.Values.OrderBy(n => n.Id, StringComparer.Ordinal).Select(DescribeNode).ToArray())
-    };
+        var material = new JsonObject
+        {
+            ["workflow"] = workflow.Id, ["root"] = workflow.Root.Id, ["variables"] = Values.From(workflow.Variables),
+            ["parents"] = Values.From(workflow.Parents.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new { p.Key, Parent = p.Value.Id })),
+            ["nodes"] = new JsonArray(workflow.Nodes.Values.OrderBy(n => n.Id, StringComparer.Ordinal).Select(DescribeNode).ToArray())
+        };
+        // The policy changes what an expression or a script yields; a workflow without it describes as before.
+        if (workflow.UndefinedAsNull) material["undefinedAsNull"] = true;
+        return material;
+    }
 
     /// <summary>A Switch's cases in order: each label and its condition's binding.</summary>
     internal static JsonArray DescribeCases(Node n) => new(n.Cases.Select(c => (JsonNode?)new JsonObject

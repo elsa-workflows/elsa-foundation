@@ -457,6 +457,23 @@ public sealed class InstalledActivityTests
 
     private static Native.NativeHostedCall Call(JsonObject inputs) => new(Alias, inputs, "instance-1", "frame-1", "producer", 0, "effect-1");
 
+    [Theory]
+    [InlineData(false, "off")]
+    [InlineData(true, "on")]
+    public async Task An_installed_activity_sees_the_workflows_UndefinedAsNull_policy(bool undefinedAsNull, string seen)
+    {
+        // Spec 1232: an installed activity that evaluates a script itself passes the workflow's policy to its evaluator.
+        var root = Sequence("root", Installed("producer", Literal("customerId", "policy", "String")),
+            SetOutput("name", "name", ResultMember("value", "producer", "Customer", "display_name")));
+        var workflow = NativeExecutableMapper.Map(WithUndefinedAsNull(Executable(root), undefinedAsNull));
+        var (runner, services) = Runner();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(seen, turn.Output!["name"]!.GetValue<string>());
+    }
+
     private const string ShipAlias = "Tests.Installed.Ship";
 
     private static IServiceProvider NoServices => new ServiceCollection().BuildServiceProvider();
@@ -512,6 +529,8 @@ public sealed class InstalledActivityTests
                 "missing" => ValueTask.FromResult(ActivityTransition.Fault<CustomerResult>(new ActivityFault("customer.missing", "No customer 'missing'."))),
                 "empty" => ValueTask.FromResult(ActivityTransition.Complete<CustomerResult>(null!, "Found")),
                 "no-customer" => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(null!, context.AttemptId, context.OperationKey), "Found")),
+                "policy" => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(
+                    new Customer(CustomerId, context.UndefinedAsNull ? "on" : "off", null), context.AttemptId, context.OperationKey), "Found")),
                 _ => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(new Customer(CustomerId, directory.DisplayName, null), context.AttemptId,
                     context.OperationKey), "Found")),
             };

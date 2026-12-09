@@ -43,6 +43,17 @@ public sealed class MappingBindingTests
         Assert.Equal(new Native.VariableBinding("n"), Read(workflow, 6));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_executables_UndefinedAsNull_policy_maps_onto_the_workflow(bool undefinedAsNull)
+    {
+        // Spec 1232: the kernel's expression and script requests read the policy from the workflow.
+        var executable = WithUndefinedAsNull(Executable(Sequence("root", WriteLine("w", Literal("text", "plain", "String")))), undefinedAsNull);
+
+        Assert.Equal(undefinedAsNull, NativeExecutableMapper.Map(executable).UndefinedAsNull);
+    }
+
     [Fact]
     public void Result_reads_map_through_each_activity_projection()
     {

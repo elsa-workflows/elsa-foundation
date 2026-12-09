@@ -45,6 +45,12 @@ internal static class Compiled
     public static WorkflowExecutable Executable(ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         ExecutableOf(ArtifactId, DefinitionId, root, variables);
 
+    /// <summary>The same executable with the UndefinedAsNull policy (spec 1232) set.</summary>
+    public static WorkflowExecutable WithUndefinedAsNull(WorkflowExecutable model, bool undefinedAsNull) =>
+        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
+            model.WorkflowVariables, new WorkflowValuePolicies(UndefinedAsNull: undefinedAsNull));
+
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,
             new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
