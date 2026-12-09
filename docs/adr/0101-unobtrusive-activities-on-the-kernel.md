@@ -172,7 +172,9 @@ reason an author can act on:
 
 ```csharp
 services.AddActivity<RunEtl>(activity => activity.UnavailableWhen(services =>
-    services.GetService<IEtlRunner>() is null ? "ETL runs need the ETL runtime, which this host does not compose." : null));
+    services.GetService<IEtlRunner>() is null
+        ? "ETL runs need the ETL runtime, which this host does not compose."
+        : null));
 ```
 
 The registry answers the registration with its reason. The toolbox lists the activity as unavailable with that
@@ -181,8 +183,8 @@ with the same reason. BPMN, Compensation, ReadLine, HumanReview, RunEtl and RunR
 they run. A host capability a module needs (recurring events for Timer and Cron, an HTTP edge for HttpEndpoint, a
 task journal for CreateUserTask) is checked the same way by the module that needs it. A capability that only a
 starting trigger needs (stored event starts for an Event that starts runs) is refused in the trigger index's
-check, since availability covers the whole activity. `KernelUnsupportedSet`, the four `kernel-installed-*` sets and the activity checks in
-`KernelHostCapabilities` are removed.
+check, since availability covers the whole activity. `KernelUnsupportedSet`, the four `kernel-installed-*` sets
+and the activity checks in `KernelHostCapabilities` are removed.
 
 ### 3. A generic wait and trigger contract
 
@@ -191,7 +193,7 @@ about who uses them:
 
 | Wait | Means | Used by (examples) |
 |---|---|---|
-| `Wait.On(key)` | An event published on a key | Event, HttpEndpoint, CreateUserTask, any module |
+| `Wait.On(key, matchStamp = null)` | An event published on a key, with an optional stamp for prepared delivery | Event, HttpEndpoint, CreateUserTask, any module |
 | `Wait.For(delay)` / `Wait.Until(instant)` | Time passing | Delay |
 | `Wait.ForRun(request)` | The end of a run this activity starts | DispatchWorkflow, a bulk dispatch composite |
 | `Wait.ForWork(name, arguments, timeout)` | The result of background work a module handles | CreateUserTask's task journal, any module |
@@ -220,21 +222,27 @@ Examples of what moves to the owner of the prefix:
 - The event activities own the key of an event name with or without a correlation id (#6728).
 - The UserTasks module owns the task key and the open, accept and settle steps of its journal.
 
+**Prepared waits.** The wait registration retains an optional opaque match stamp. A module that handles prepared
+ingress supplies its bounded candidate keys, detached inputs and required stamps to the existing prepared-delivery
+path. It may probe a key without delivering. Admission checks every matched wait against the required stamp in the
+same transaction that records the selected cohort. An unstamped probe requires an empty match set. An incompatible
+wait refuses the whole admission, and replay uses the committed receipt. HTTP computes the stamp from its canonical
+template and supplies its own literal and resolved candidates. The kernel compares stamps and knows no route rules.
+
 **Publishing.** A module's edge reaches runs through one service, `IWorkflowEvents`:
 
 - `PublishAsync(key, payload, options)` delivers to every wait on the key and starts a run for every start
-  registered on it by publish. Options: an event id, which makes a repeated publish harmless, and how long the event is kept for a wait
-  that arrives late.
+  registered on it by publish. An event id makes repeated publishes harmless. The retention option specifies how
+  long the event is kept for a wait that arrives late.
 - `RequestAsync(key, payload, options)` reaches the one receiver of the key, a start reached by request or a
-  wait, and returns the run's first reply. Options: an event id, a deadline, and whether the reply may be released before the turn that
-  wrote it is committed. The answer (`EventReply`) says what happened in the words the HTTP edge needs today: the
-  reply item, the run's id, how the run ended when it ended without replying (finished, faulted, cancelled), that
-  no receiver exists, that the deadline passed, that the host serving the run was lost before it answered, or that
-  the host refused the request for now, with the reason (rate limited, busy or inbox full) and a time to retry
-  after.
+  wait, and returns the run's first reply. Options include an event id, a deadline, and whether the reply may be
+  released before the turn that wrote it is committed. The answer (`EventReply`) carries the reply item, run ID
+  and terminal status for runs that end without a reply (finished, faulted, cancelled). It also reports a missing
+  receiver, elapsed deadline, a lost host, or a retryable refusal (rate limited, busy or inbox full) with the
+  time to retry.
 
 Both sit on the kernel's existing mechanism: the turn's subscribe, unsubscribe and publish, and the ingress's
-event target, start and request. Publishing adds no stored data.
+event target, start and request. They reuse the existing event and start persistence model.
 
 **Effects.** Besides its result, a transition may carry effects. The set is closed and names no activity:
 `Effect.Publish(key, payload)`, `Effect.StartRun(request)` for a detached run, `Effect.Reply(item)` to the caller
@@ -253,8 +261,9 @@ starts runs; anywhere else it waits. The module that owns a trigger owns its key
 **trigger index** (`ITriggerIndex`), one per module:
 
 1. **At publication** the kernel collects every activity of the index's activity types in the workflow, wherever
-   it sits, with its literal inputs, for every other input whether it is bound, and whether it starts a run. It
-   hands the index the candidates and the triggers already served, without those of the slot being replaced, and
+   it sits, with its literal input values, the keys of every bound input (including literal null and expression
+   bindings), and whether it starts a run. It hands the index the candidates and the triggers already served,
+   without those of the slot being replaced, and
    the index alone decides what conflicts: an unreadable cron expression, two starts
    on one route, a start and a wait on one route shape, two waits whose templates overlap and read differently.
    The kernel enforces no uniqueness of keys and records nothing to detect conflicts. It runs the check twice:
@@ -263,12 +272,13 @@ starts runs; anywhere else it waits. The module that owns a trigger owns its key
    state (`KernelPeerRouteGuard`, `EfWorkflowActivationSwitch`). So two such hosts cannot both commit publications
    that conflict.
 2. **For each trigger that starts a run** the index also answers its **start key** and how the key is reached,
-   one of three ways (below), with the recurrence for a key reached by recurrence. A trigger that only waits gets no start key; its activity builds its wait key when
-   it runs.
+   one of three ways (below), with the recurrence for a key reached by recurrence. A trigger that only waits gets
+   no start key. Its activity builds its wait key when it runs.
 3. **When the served set changes**, and on every host start, the kernel hands the index the served triggers of its
-   activity types with the revision of the served set. The index rebuilds what it needs and ignores a revision
-   older than the one it has: the HTTP module its route table, the Scheduling module its recurring events, the
-   event activities nothing.
+   activity types, their start descriptions, and an opaque binding for each request start. The index builds its
+   projection from this snapshot. A host-local generation orders applications on that host. The HTTP module
+   rebuilds its route table, the Scheduling module updates its own index, and the event activities need no
+   projection. The generation does not establish a start's identity.
 4. **When the outside world calls**, the module matches the call in its index and requests or publishes on the key.
 
 The index says how each start key is reached, so the kernel sets up only what that way needs. Each way exists
@@ -276,11 +286,12 @@ today:
 
 - **By request** (an HTTP route). The kernel resolves the key in its served set, in memory, and starts the run
   directly with the payload as its trigger, as an HTTP start does today (`KernelHttpRequestHandler`: a start with
-  the definition and executable labels from birth, the prepared-start protection, the served slot the request was
-  matched against, and the run's id in the reply). The module passes the revision of the served set it matched
-  in, and the kernel answers "no receiver" when the key's start is no longer served at that revision, which is
-  today's refusal of a request matched against a replaced slot. Nothing is registered for such a key or looked up
-  in a store per request, and no host capability is needed.
+  the definition and executable labels from birth, prepared-start protection and the run's id in the reply).
+  The module passes the opaque binding it matched from its index. The kernel checks the exact tenant, key, slot,
+  activation, slot revision, executable and trigger node represented by that binding. Replacing the matched
+  start returns "no receiver"; changing an unrelated slot leaves that binding valid. A host with persisted
+  publication fencing applies the existing slot and source checks at admission as well. Route lookup stays
+  in memory and needs no stored event-start registration. Host-installed starts carry their own exact binding.
 - **By recurrence** (Timer, Cron). The occurrence starts the run on the path managed schedules use today: the
   schedule actor offers the occurrence, the runtime accepts it in its own transaction and starts the run, under
   the publication's claims (`ScheduleActor`, `KernelScheduleAuthority`, `RuntimeManagedScheduleActors`). The
@@ -290,13 +301,14 @@ today:
 - **By publish** (an Event, or any module's own `PublishAsync`). The kernel registers the start with the stored
   start registration that event starts use today (`KernelEventPublication`, `KernelEventPublicationRelay`); every
   workflow registered on the key starts. It needs a host whose store takes event starts; on a host without it
-  the module refuses, in `Check`, a trigger that starts a run, and an Event that only waits still runs.
+  the module refuses, in `Check`, a trigger that starts a run, and an Event that only waits still runs. This
+  check uses fixed capability flags from host composition without reading a store or changing state.
 
 **Recurring events.** For a key that belongs to no publication, a module asks the kernel to publish on it on a
 recurrence through `IRecurringEvents`: `SetAsync(key, recurrence, revision)` and `RemoveAsync(key, revision)`,
-where a recurrence is an interval or a cron expression. A publication's recurring start keys never go through
-this service; the kernel stages them with the publication. This is the kernel's existing schedule actor (`WorkflowActor/ScheduleActor.cs`,
-`KernelScheduleAuthority.cs`) behind a service that names no activity. The Scheduling module owns Timer and Cron,
+where a recurrence is an interval or a cron expression. Publication-owned recurring starts use their own path.
+The kernel stages their controls and claims with the slot. Both paths use the existing schedule actor
+(`WorkflowActor/ScheduleActor.cs`, `KernelScheduleAuthority.cs`). The Scheduling module owns Timer and Cron,
 their validation, and a start key per definition and trigger, so a definition published again keeps its schedule
 (`Schedules.cs` moves to the module). A third-party module can use the same service.
 
@@ -311,9 +323,10 @@ is opt-in per key prefix (`AddActivityKeys(prefix, tracksResumption: true)`); fo
 once it resumes. For a tracked prefix the engine keeps the answer until the module calls
 `AcknowledgeAsync(runId, waitId, eventId)`, keeps the run from deletion until then, as it does for user tasks
 today, and faults a new wait on that prefix when the run's live waits and unacknowledged answers on it together
-number 64. An acknowledgement that names another event id than the one that resumed the wait changes nothing. A wait id stays the same while
-its activity suspends again on background work, and a second, different event for a resumed wait is ignored. A module uses this to reconcile its own
-records with the run after a crash; the UserTasks journal needs it to tell a completed task from an orphaned one.
+number 64. An acknowledgement that names another event id than the one that resumed the wait changes nothing.
+A wait id stays the same while its activity suspends again on background work. A second, different event for
+a resumed wait is ignored. A module uses this to reconcile its records with the run after a crash. The UserTasks
+journal needs it to tell a completed task from an orphaned one.
 Test runs list a run's live waits and deliver a payload to one by id, for waits whose prefix was declared with
 `AllowsTestDelivery`. That replaces the Event-only knowledge of `TestRunWaits.cs`.
 
@@ -386,15 +399,15 @@ structural protocol (`IRuntimeStructuralActivity` and its companions in `Elsa.Wo
 | `ChildCompleted`: `Activation`, `Child`, `Outcome`, `Result`, `Tag`; `ChildFaulted`: `Activation`, `Child`, `Fault`, `Tag`; `ChildActivation` (new): `Child`, `Tag`, `Variables` | What a callback is told about a child. The first two exist today in `Authoring.cs`; `Activation` is today's `Frame` and tells two live activations of one child apart. `ChildActivation` replaces the three loose parameters of `IterationOf`. |
 | `StructureMove`: `From<T>()`, `To<T>()`, `State` | What `MigrateStructure` receives: the composite's compiled structure before and after, and its state. It answers the new state or a refusal. |
 | `StatefulActivity` additions: `StateVersion`, `MigrateState(fromVersion, state)`, `OnCancelled(context, state)` | Rule 4 for waiting activities, and the cancellation notice of section 3. `Suspend(state, waits)` already takes the state. |
-| `Wait`: `On(key)`, `For(delay)`, `Until(instant)`, `ForRun(request)`, `ForWork(name, arguments, timeout)` | The four things an activity can wait for. Replaces five trigger records that name HTTP and user tasks. |
+| `Wait`: `On(key, matchStamp = null)`, `For(delay)`, `Until(instant)`, `ForRun(request)`, `ForWork(name, arguments, timeout)` | The four things an activity can wait for. The stamp is opaque to the engine and checked on prepared delivery. Replaces five trigger records that name HTTP and user tasks. |
 | `Effect`: `Publish(key, payload)`, `StartRun(request)`, `Reply(item)`, `Work(name, arguments)`, `Exit(outcome)` | What a transition can ask besides its result. Replaces six effect records that name HTTP and email. |
 | `RunRequest`: `Workflow` (the value of a workflow-reference input), `Input`, `CorrelationId`, `CancelWithParent` | A run to start. The last two members are what #6723 needs. |
 | `RunEnded`: `RunId`, `Status`, `Output` | The payload of `Wait.ForRun`. The three members are what #6722 reads. |
 | `IActivityWork`: `Name`, `RunAsync(context, cancellationToken)`; `ActivityWorkContext`: `Arguments`, `RunId`, `ActivityId`, `WaitId`, `EffectKey`, `Attempt` | Background work a module handles: it runs after the turn that asked for it is committed, at least once, and for `Wait.ForWork` its answer resumes the activity. This is how a module does durable work between two waits. |
-| `IWorkflowEvents`: `PublishAsync(key, payload, options)`, `RequestAsync(key, payload, options)`; `PublishOptions`: `EventId`, `KeepFor`; `RequestOptions`: `EventId`, `Deadline`, `ReplyBeforeCommit`, `ServedRevision`; `EventReply`: `Status` (replied, ended, no receiver, timed out, host lost, refused), `Item`, `RunId`, `RunStatus`, `Refusal` (rate limited, busy, inbox full), `RetryAfter` | How a module's edge resumes waits and starts runs, and how it answers a caller synchronously with everything the HTTP edge maps to a response today (`KernelHttpEdge.Answer`). |
+| `IWorkflowEvents`: `PublishAsync(key, payload, options)`, `RequestAsync(key, payload, options)`; `PublishOptions`: `EventId`, `KeepFor`; `RequestOptions`: `EventId`, `Deadline`, `ReplyBeforeCommit`, `ServedStart` (optional opaque binding for a request start); `EventReply`: `Status` (replied, ended, no receiver, timed out, host lost, refused), `Item`, `RunId`, `RunStatus`, `Refusal` (rate limited, busy, inbox full), `RetryAfter` | How a module's edge resumes waits and starts runs, and how it answers a caller synchronously with everything the HTTP edge maps to a response today (`KernelHttpEdge.Answer`). |
 | `IWorkflowWaits`: `FindAsync(runId, waitId)`, `AcknowledgeAsync(runId, waitId, eventId)`; `WaitStatus`: `State` (live, resumed, gone), `EventId` | Lets a module reconcile its own records with a run. |
 | `IRecurringEvents`: `SetAsync(key, recurrence, revision)`, `RemoveAsync(key, revision)`; `Recurrence`: `Interval` or `Cron` | A recurring publish on a key outside any publication, for any module. A publication's recurring starts are staged by the kernel from `TriggerCheck`. |
-| `ITriggerIndex`: `KeyPrefix`, `ActivityTypes`, `Check(candidates, served)`, `ApplyAsync(triggers, revision, cancellationToken)`; `ServedTrigger`: `Definition`, `Workflow`, `ActivityId`, `Type`, `Inputs`, `StartsRun`; `TriggerCheck`: `Starts` (per trigger that starts a run: its start key, how it is reached: request, recurrence or publish, and the recurrence when it has one), `Refusals` | Lets a module own the indexing and the conflicts of its triggers and waits. Waiting triggers reach `Check` with `StartsRun` false. `Check(candidates, served)` has no effect and decides only from its arguments, so the kernel can run it inside the transaction that moves the slot; `ApplyAsync` is idempotent, ordered by revision, and runs on every host. |
+| `ITriggerIndex`: `KeyPrefix`, `ActivityTypes`, `Check(candidates, served)`, `ApplyAsync(triggers, generation, cancellationToken)`; `ServedTrigger`: `Definition`, `Workflow`, `ActivityId`, `Type`, `LiteralInputs`, `BoundInputs`, `StartsRun`, `Start` (the resolved start description when served), `ServedStart` (the binding when reached by request); `TriggerCheck`: `Starts` (per trigger that starts a run: its start key, how it is reached: request, recurrence or publish, and the recurrence when it has one), `Refusals` | Lets a module own the indexing and conflicts of its triggers and waits. Waiting triggers reach `Check` with `StartsRun` false. The check is pure given its arguments and fixed host configuration, so it can run inside the slot transaction. `ApplyAsync` is idempotent and ordered by the host's snapshot generation. |
 
 **Left out on purpose.** Composite signals (`ISignalledComposite`) and the input inbox (`InvocationInbox`) stay
 internal surfaces of the engine that only the statechart tests use. StateMachine is cut from release 1; when it
@@ -466,15 +479,21 @@ of a built-in may name its Native twin as its implementation; that bridge is int
 | 2 | **Registry, type keys, versions, availability.** The registration calls, `IActivityRegistry`, `IActivitySource`; every built-in and module activity declares a type key; the toolbox and publication read the registry; the version rule of section 1; modules declare themselves unavailable. The Elsa 3 converter is rekeyed in the initiative's main sync that takes this slice. | `NativeActivityCatalog.Unsupported` and the toolbox sets are gone; a module's declaration hides its activity and refuses its publication with the module's reason; a node pinned to an earlier minor version runs and one pinned to an unregistered major is refused; fixtures use declared keys. Closes #6757. | — |
 | 3 | **Leaves run from the registry.** The engine creates registered leaves itself, with credential and connection inputs, background placement and the descriptor traits. Built-in leaves that send no effect (WriteLine, WriteLines, Fault, Inline, Break, RunJavaScript, EvaluateDecision, SendHttpRequest) merge into their module classes. `HostedActivity` and `InstalledActivities` are deleted. | A third-party leaf with a credential input and one with background placement and a timeout outcome run with tests; the first-burst check reads traits and its tests pass; no twin of these eight remains. | #6725 (Send HTTP Request body and headers read in the class's shape) |
 | 4 | **Composites through the contract.** `CompositeActivity` is public; the compiled node carries slots, declared variables and opaque structure; Sequence, If, Switch, For, ForEach, While, Do and Parallel are one class each; `StartChildren`, `PrepareRetry` and the state rules are live. | A third-party composite registers and runs with tests; the mapper, `StructuredMigration.cs` and `Incidents.cs` name none of these eight; each passes the kit; Parallel's mutation-test flag reaches it on a test-only path outside the public contract. | #6726 (Switch in MatchAny mode and a mode chosen by an expression); #6727 (incident strategy at the child-fault boundary, as decision 3 maps it) |
-| 5 | **Flowchart through the contract; the reusable-activity boundary as engine vocabulary.** Flowchart runs on the graph engine from its own package; Complete is a registered leaf with `Effect.Exit`. | The graph corpus passes unchanged; the mapper holds no Flowchart rule; the kernel's only named constructs are the intrinsics and the boundary; Flowchart's mutation-test flags (`CompositeContext.Flawed`) reach it on a test-only path outside the public contract. | #6726 (FlowSwitch in MatchAny mode) |
+| 5 | **Flowchart through the contract; the reusable-activity boundary as engine vocabulary.** Flowchart uses slice 4's composite engine contract from its own package. Complete is a registered leaf. The existing exit effect executes `Effect.Exit` in this slice. | The graph corpus passes unchanged; the mapper holds no Flowchart rule; the kernel's only named constructs are the intrinsics and the boundary; Flowchart's mutation-test flags (`CompositeContext.Flawed`) reach it on a test-only path outside the public contract. | #6726 (FlowSwitch in MatchAny mode) |
 | 6 | **Generic waits and effects.** `Wait`, `Effect`, `IWorkflowEvents`, `IWorkflowWaits`, `IActivityWork`, key prefixes, workflow-reference inputs; Event, PublishEvent, Delay and DispatchWorkflow are one class each with module-owned keys; event start keys reached by publish through a trigger index; test runs deliver to waits generically (`TestRunWaits.cs` leaves). | A third-party waiting activity registers, waits on its own key, is resumed through `IWorkflowEvents`, is refused on another module's prefix and survives a restart, with tests; the engine's trigger and effect switches hold only the four waits and five effects; the event start checks pass. | #6728 (event correlation id in the key); #6722 (Dispatch Output, Status and child id); #6723 (child not cancelled with its parent; correlation id on the child); #6721 (Bulk Dispatch Workflows as a module composite over `Wait.ForRun`) |
 | 7 | **HTTP owned by its module.** Start keys reached by request; routes, templates, matching, fields, the edge and the request handler move to `extensions/Http`; HttpEndpoint and WriteHttpResponse are one class each. Uploaded files reach the workflow as File values whose bytes stay in the module's store. | The kernel packages contain no HTTP type; the HTTP route, overlap, template, wait, prepared-start and owner-loss checks pass from the module with the same responses, including the three retryable refusals with their bodies (rate limited 429; busy and inbox full 503); a request matched against a served slot the kernel no longer serves is still refused as today; `served` in `Check` includes the workflows a host installs itself (revision 0), and the check also runs when a slot is reverted. | #6729 (whole Request, headers and query); #6724 (form files and the four upload checks at the module's edge) |
-| 8 | **Schedules owned by the Scheduling module.** `IRecurringEvents`; Timer and Cron are one class each; the schedule table and its validation move behind the module's trigger index; managed schedules and their publication claims (`RuntimeManagedScheduleActors`, `RequiresPublicationClaims`) keep their path behind `IRecurringEvents`. | The kernel packages name no Timer or Cron; the schedule authority, reconciliation and managed-schedule tests pass, including a republish that keeps its schedule, and controls and claims staged in the slot's transaction. | — |
+| 8 | **Schedules owned by the Scheduling module.** Timer and Cron are one class each. The module's trigger index provides the recurrence for a publication start. The kernel's managed schedule path stages its control and claim with the slot. `IRecurringEvents` serves only recurring keys outside a publication. | The kernel packages name no Timer or Cron. Schedule authority, reconciliation and managed-schedule tests pass. A republish keeps its schedule. A rolled-back replacement leaves the old control and claim in force and arms no candidate start. | — |
 | 9 | **User tasks owned by the UserTasks module.** CreateUserTask is one class on `Wait.On`, `Wait.ForWork`, `OnCancelled` and `IWorkflowWaits`. | Every scenario of `NativeUserTaskWaitChecks` passes in its ported form; a finished run is kept from deletion until the task journal confirms; the wait id stays the same across the open-work resume; a second, different completion is ignored; the limit of 64 counts live waits plus unacknowledged answers; a stale acknowledgement changes nothing; the kernel packages contain no user-task type. If the slice misses GA, decision 5's fallback applies. | — |
 | 10 | **Delete and close.** The twin bridge, `NativeActivityCatalog`, `NativeActivityShapes`, the classes left in `Native/Activities`, the remaining mapper rules and `Elsa.Activities.Runtime.Core` are deleted; an architecture test holds that no kernel package references an activity package or contains an activity type key; docs are rewritten. | #6760's done-when list holds, each line with a test. | Every gap above passes on the final model |
 
-Order: 1, then 2. Slices 3, 4 and 5 can run in parallel after 2. Slice 6 needs 3 and 4. Slices 7, 8 and 9 need 6
-and can run in parallel.
+Order: 1, then 2. Slices 3 and 4 can run in parallel after 2. Slice 5 needs 4. Slice 6 needs 3 and 4 and preserves
+the exit effect whichever lands first. Slices 7, 8 and 9 need 6 and can run in parallel.
+
+Slice 6 proves that a host without stored event starts still runs an Event used as a wait and refuses the same
+activity when it starts a run. Slice 7 proves that a stale request cannot start a replaced binding, including a
+replacement at the same numeric revision in a different slot, and that unrelated slot changes preserve the
+matched start. The same slice proves that the HTTP index distinguishes missing, computed and literal-null
+bindings. A prepared cohort with any incompatible match stamp is refused in full, with no sibling delivery.
 
 ## Consequences
 
