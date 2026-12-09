@@ -195,6 +195,30 @@ public sealed class ActivityConformanceTests
     }
 
     [Fact]
+    public async Task Replay_captures_composite_results_before_the_next_activation()
+    {
+        JsonDocument? document = null;
+        try
+        {
+            await ActivityConformance.Check(new ActivityScenario<BorrowedCompositeResult>(() => new(() =>
+            {
+                document?.Dispose();
+                document = JsonDocument.Parse("42");
+                return document.RootElement;
+            }), run =>
+            {
+                var transition = run.StartComposite(Context, Children);
+                Assert.Equal(42, transition!.Result!.Value.GetInt32());
+                return Task.CompletedTask;
+            }));
+        }
+        finally
+        {
+            document?.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task A_running_child_retains_its_original_iteration_path()
     {
         var inputs = new CompositeInputs(
@@ -385,6 +409,11 @@ public sealed class ActivityConformanceTests
     {
         public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
             ValueTask.FromResult(new ActivityTransition(ActivityTransitionKind.Complete).With(Effect.Reply(read())));
+    }
+
+    private sealed class BorrowedCompositeResult(Func<JsonElement> read) : SampleComposite
+    {
+        public override void Execute(CompositeContext context) => context.Complete(result: read());
     }
 
     private sealed class ChangingPathComposite : SampleComposite

@@ -58,7 +58,7 @@ internal sealed class RecordingCompositeContext(
     public override void Complete(string outcome = "Done", JsonElement? result = null)
     {
         _running.Clear();
-        Transition = new(ActivityTransitionKind.Complete, result, outcome);
+        Transition = new(ActivityTransitionKind.Complete, result?.Clone(), outcome);
         Commands.Add(JsonSerializer.SerializeToElement(Transition));
     }
 
