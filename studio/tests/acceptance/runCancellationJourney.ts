@@ -4,7 +4,10 @@ import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.W
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
-/** #6212: an operator cancels waiting runs of a published Delay from the run header and from its Runs row. */
+/**
+ * #6212: an operator cancels waiting runs of a published Delay from the run header and from its Runs row.
+ * #6745: a run cancelled elsewhere while its header menu is open keeps keyboard focus inside the menu.
+ */
 export async function runCancellationJourney(page: Page, info: TestInfo, capture: Capture,
   registerCleanup: (cleanup: () => Promise<void>) => void) {
   const backend = process.env.ELSA_WORKBENCH_URL;
@@ -124,12 +127,37 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await expect(row(keptRun)).toHaveCount(0);
   await capture(page, info, "runs-cancelled-filter");
 
+  // #6745: another operator cancels the run while this page's header menu is open with Cancel focused. The live poll
+  // removes Cancel; focus moves to Explain, so the open menu still answers the keyboard.
+  const polledRun = await start();
+  await expect.poll(() => readStatus(polledRun), { timeout: 30_000 }).toBe("Running");
+  await page.goto(`/workflows/instances/${encodeURIComponent(polledRun)}`);
+  await expect(header.locator(".wf-detail-header__identity")).toContainText("Running");
+  await more.click();
+  const polledCancel = headerMenu.getByRole("menuitem", { name: "Cancel run", exact: true });
+  await expect(headerMenu.getByRole("menuitem").first()).toBeFocused();
+  // The stock Workbench offers Explain, which keeps the menu mounted once Cancel goes away.
+  await expect(headerMenu.getByRole("menuitem", { name: "Explain", exact: true }), "Explain keeps the menu open").toBeVisible();
+  await page.keyboard.press("End");
+  await expect(polledCancel).toBeFocused();
+  await capture(page, info, "run-menu-cancel-focused");
+  const elsewhere = await page.request.post(`${backend}${runPath(polledRun)}/cancel`, { timeout: 15_000 });
+  expect(elsewhere.status(), `Cancel ${polledRun} through the API`).toBe(200);
+  await expect(header.locator(".wf-detail-header__identity")).toContainText("Cancelled", { timeout: 30_000 });
+  await expect(polledCancel).toHaveCount(0);
+  await expect(headerMenu).toBeVisible();
+  await expect(headerMenu.getByRole("menuitem", { name: "Explain", exact: true })).toBeFocused();
+  await capture(page, info, "run-menu-focus-after-cancel-elsewhere");
+  await page.keyboard.press("Escape");
+  await expect(headerMenu).toBeHidden();
+  await expect(more).toBeFocused();
+
   const settled = Object.fromEntries(await Promise.all(runs.map(async id =>
     [id, (await api<WorkflowInstanceDetails>(runPath(id))).instance.status] as const)));
-  expect(settled).toEqual({ [headerRun]: "Cancelled", [rowRun]: "Cancelled", [keptRun]: "Running" });
+  expect(settled).toEqual({ [headerRun]: "Cancelled", [rowRun]: "Cancelled", [keptRun]: "Running", [polledRun]: "Cancelled" });
   const oraclePath = info.outputPath("run-cancellation.json");
   writeFileSync(oraclePath, JSON.stringify({ sourceSha: process.env.UX_SOURCE_SHA, definitionId, published,
-    cancelledFromHeader: headerRun, cancelledFromRow: rowRun, keptWaiting: keptRun, settled }, null, 2));
+    cancelledFromHeader: headerRun, cancelledFromRow: rowRun, keptWaiting: keptRun, cancelledElsewhere: polledRun, settled }, null, 2));
   await info.attach("run-cancellation.json", { path: oraclePath, contentType: "application/json" });
 }
 
