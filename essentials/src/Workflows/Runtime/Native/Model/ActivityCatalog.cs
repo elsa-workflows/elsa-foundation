@@ -80,7 +80,10 @@ public static class NativeActivityCatalog
         [CreateUserTask.ActivityType] = "Elsa.Activities.Primitives.Activities.CreateUserTask",
     };
 
-    /// <summary>Recognized classic-only Designer activity keys. Log is one of them (spec 1254: the kernel has no logging contract).</summary>
+    /// <summary>
+    /// Recognized classic-only Designer activity keys. Log is not one of them: a kernel host runs it as an installed .NET
+    /// activity, which writes to the host's logging (spec 1254).
+    /// </summary>
     public static IReadOnlyList<string> Unsupported { get; } =
     [
         "Elsa.Activities.Compensation.Activities.CompensationScope",
@@ -90,7 +93,6 @@ public static class NativeActivityCatalog
         "Elsa.Activities.Bpmn.Activities.BpmnDecision",
         "Elsa.Activities.Bpmn.Activities.RunBpmn",
         "Elsa.Activities.Primitives.Activities.ReadLine",
-        "Elsa.Activities.Primitives.Activities.Log",
         "Elsa.Agent.Review.Activities.HumanReview",
         "Elsa.Etl.Workflows.Runtime.Activities.RunEtl",
         "Elsa.Rules.Workflows.Runtime.Activities.RunRules",

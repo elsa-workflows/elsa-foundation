@@ -7,8 +7,8 @@ internal static class CatalogChecks
     {
         Console.WriteLine("activity catalog");
         var supported = NativeActivityCatalog.Supported;
-        check(supported.Count == 28 && NativeActivityCatalog.Unsupported.Count == 11 && supported.Keys.Concat(NativeActivityCatalog.Unsupported).Distinct().Count() == 39,
-            $"28 activities map to Native and 11 classic-only types are refused, none in both ({supported.Count}, {NativeActivityCatalog.Unsupported.Count})");
+        check(supported.Count == 28 && NativeActivityCatalog.Unsupported.Count == 10 && supported.Keys.Concat(NativeActivityCatalog.Unsupported).Distinct().Count() == 38,
+            $"28 activities map to Native and 10 classic-only types are refused, none in both ({supported.Count}, {NativeActivityCatalog.Unsupported.Count})");
         check(supported.Values.Distinct().Count() == supported.Count && supported.Values.All(t => typeof(ActivityBase).IsAssignableFrom(t)) &&
               supported.All(p => p.Key.EndsWith("." + p.Value.Name, StringComparison.Ordinal)),
             "each runs on its own Native activity type, named as the designer's");
