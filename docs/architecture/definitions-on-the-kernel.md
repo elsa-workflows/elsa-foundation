@@ -200,7 +200,8 @@ the key and declaring scope publication bound, so a read of the loop's `index` a
     parsed into a boolean or a number (FR-025). A Send HTTP Request `ResponseBody` captured into an Object variable
     plans this conversion.
   - `elsa.json-string@1`: the value as the text of its JSON.
-  - The limits of a plan that changes a value (depth, items, payload bytes) are carried and checked. A plan that
+  - The limits of a plan that changes a value (depth, items, payload bytes) are carried and checked as the designer's
+    runtime checked them: a collection conversion counts the items of its own array and does not walk into them. A plan that
     changes none is not checked where the value is read: its limits, and for an identity plan its types, are
     publication's to hold.
   - A value in which an object names one member twice, formatted content or a value read as it arrived, does not
