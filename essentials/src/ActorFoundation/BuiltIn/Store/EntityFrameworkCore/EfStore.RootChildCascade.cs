@@ -7,7 +7,7 @@ public sealed partial class EfStore
     internal const string RootChildCascadeWire = "!kernel-child-cascade/1";
     internal static readonly string RootChildCascadeRow =
         FormattableString.Invariant($"""(m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Start" = '{RootChildCascadeWire}')""");
-    private static readonly string RootChildCascadePollFilter = $"""
+    internal static readonly string RootChildCascadePollFilter = $"""
         AND ({RootChildCascadeRow} OR NOT EXISTS (
             SELECT 1 FROM "FoundationRootChildCascades" children WHERE children."Reference" = b."Reference"))
         """;
@@ -65,7 +65,7 @@ public sealed partial class EfStore
             token) == 1;
     }
 
-    private static async Task<bool> DrainRootChildCascadeAsync(KernelDb db, WorkerRoot parent, IReadOnlyList<InboxKey> keys,
+    internal static async Task<bool> DrainRootChildCascadeAsync(KernelDb db, WorkerRoot parent, IReadOnlyList<InboxKey> keys,
         Func<string, CreationAddress, string>? reference, Func<string, string>? handle, CancellationToken token)
     {
         var controls = keys.Where(key => key.Scope == InboxKey.FoundationOccurrenceScope &&

@@ -560,7 +560,7 @@ public sealed partial class EfStore
         if (SamplesAuthoredCohortWithholding(db))
         {
             var (actors, revisions) = await ReadWithheldCohortsAsync(db, owned, limit, cancellationToken);
-            args = db.UsesSqliteRootRuntime ? [.. args, SqliteCohortDecisions(actors, revisions)] : [.. args, actors, revisions];
+            args = RootCohortStatements.For(db).WithDecisions(args, actors, revisions);
         }
         var sql = set
             ? string.Format(System.Globalization.CultureInfo.InvariantCulture, poll, "{0}", "{1}", (long)horizon.TotalMilliseconds, limit, "{2}", "{3}")

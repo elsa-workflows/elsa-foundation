@@ -107,10 +107,11 @@ public sealed partial class EfStore
         return MaterializeWorkerRoots(db, scope, rows, actors.Length);
     }
 
-    private async Task<Message?> ReadSqlitePendingCreatorAsync(string tenant, string reference, CancellationToken token)
+    // The worker's pending creator read, on a context of its own (RootWorkerStatements).
+    private async Task<Message?> ReadWorkerPendingCreatorAsync(string tenant, string reference, CancellationToken token)
     {
         await using var db = create();
-        return await ReadSqlitePendingCreatorAsync(db, tenant, reference, token);
+        return await RootWorkerStatements.For(db).ReadPendingCreatorAsync(db, tenant, reference, token);
     }
 
     internal static async Task<Message?> ReadSqlitePendingCreatorAsync(KernelDb db, string tenant, string reference,
