@@ -4002,6 +4002,7 @@ describe("workflows module", () => {
     ["a running run", "Running", true, true, true],
     ["a suspended run", "Suspended", true, true, true],
     ["a running run whose caller cannot manage it", "Running", false, true, false],
+    ["an older host without the evaluated hint", "Running", undefined, true, true],
     ["a completed run", "Completed", true, true, false],
     ["a host without the Cancel route", "Running", true, false, false]
   ])("checks Cancel availability in the run header for %s (#6730)", async (_case, status, canManage, advertised, offered) => {
@@ -4013,7 +4014,8 @@ describe("workflows module", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
-        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage, canInspectValues: false } }));
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null, canManage }),
+          permissions: { canManage: canManage ?? false, canInspectValues: false } }));
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
       if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
       if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
@@ -4045,7 +4047,7 @@ describe("workflows module", () => {
       const url = String(input);
       if (url.endsWith("/wfexec-1/recovery")) return response({ status: "Available", parkedAt: "2026-07-01T00:00:00Z", token: "fixture" });
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
-        return response(workflowInstanceDetails({ instance: workflowInstance({ status: "Faulted" }), permissions: { canManage, canInspectValues: false } }));
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status: "Faulted", canManage }), permissions: { canManage, canInspectValues: false } }));
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
       if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
       if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });

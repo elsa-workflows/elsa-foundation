@@ -537,6 +537,23 @@ describe("workflow run history", () => {
     expect(container.querySelector(".wf-run-deletion-toolbar")).toBeNull();
   });
 
+  it("keeps the deletion result when no manageable rows remain", async () => {
+    const initial = page("last-run");
+    let remaining = { ...initial, items: initial.items.map(row => ({ ...row, canManage: true })) };
+    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? deletionCapabilities : remaining);
+    const deleteJson = vi.fn(async () => {
+      remaining = { ...remaining, items: [], count: 0, totalCount: 0 };
+      return { workflowExecutionId: "last-run", status: "Deleted" };
+    });
+    const container = render(context(getJson, deleteJson), vi.fn());
+    confirmRuns.mockResolvedValue(true);
+    await waitFor(() => expect(button(container, "Actions for workflow run last-run")).not.toBeNull());
+    click(button(container, "Actions for workflow run last-run"));
+    click(buttonByText(document.body, "Delete"));
+    await waitFor(() => expect(container.textContent).toContain("No workflow runs yet"));
+    expect(container.querySelector(".wf-run-deletion-feedback")?.textContent).toContain("1 workflow run deleted.");
+  });
+
   it("drops selections that disappear when refreshing the visible page", async () => {
     let ids = ["execution-1", "execution-2"];
     const getJson = vi.fn(async (url: string) => url === "/capabilities" ? deletionCapabilities : pageWithRuns(...ids));

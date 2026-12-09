@@ -32,7 +32,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             await management.GetCallerAsync(cancellationToken), state, cancellationToken);
         var mode = run.Header.Ephemeral ? Ephemeral : Balanced;
         return new WorkflowInstanceDetailsView(
-            WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive),
+            WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive) with { CanManage = canManage },
             [],
             [],
             run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 namespace Elsa.Workflows.Runtime.KernelApi;
 
 /// <summary>Projects the existing kernel operator permissions onto run reads for Studio.</summary>
+/// <remarks>The general management grant and selected run policy are display hints. The action endpoint also applies its own request checks.</remarks>
 internal sealed class KernelRunManagementAccess(IHttpContextAccessor http, NormalizedPrincipalValidator principals,
     IPermissionAuthorizationService authorization, KernelRuns runs)
 {

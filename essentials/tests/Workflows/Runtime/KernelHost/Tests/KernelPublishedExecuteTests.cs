@@ -954,6 +954,7 @@ public sealed partial class KernelPublishedExecuteTests
                 using var details = await ReadAsync($"/runtime/workflows/instances/{run}");
                 using var list = await ReadAsync($"/runtime/workflows/instances/page?workflowExecutionId={run}");
                 Assert.Equal(expected, details.RootElement.GetProperty("permissions").GetProperty("canManage").GetBoolean());
+                Assert.Equal(expected, details.RootElement.GetProperty("instance").GetProperty("canManage").GetBoolean());
                 var row = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray());
                 Assert.Equal(run, row.GetProperty("workflowExecutionId").GetString());
                 Assert.Equal(expected, row.GetProperty("canManage").GetBoolean());

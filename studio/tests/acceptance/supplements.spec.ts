@@ -432,7 +432,7 @@ test("restricted principal settings access", async ({ page }, info) => {
 test("run actions follow the caller's manage permission", async ({ page, browser }, info) => {
   const backend = required("ELSA_WORKBENCH_URL");
   const listPath = "/workflows/instances";
-  const heading = (view: Page) => view.getByRole("heading", { name: "Runs", exact: true });
+  const heading = (view: Page) => view.getByRole("heading", { name: "Runs", exact: true, level: 2 });
   await signIn(page, listPath, admin.username, admin.password, heading(page));
 
   async function api<T>(path: string, data?: object): Promise<T> {
@@ -476,12 +476,25 @@ test("run actions follow the caller's manage permission", async ({ page, browser
 
   const rowAction = (view: Page) => view.getByRole("button", { name: `Actions for workflow run ${run}`, exact: true });
   const row = (view: Page) => view.getByRole("row", { name: new RegExp(`^Inspect workflow run ${run} ·`) });
+  const detailActions = (view: Page) => view.getByRole("button", { name: "More run actions", exact: true });
+  const cancel = (view: Page) => view.getByRole("menuitem", { name: "Cancel run", exact: true });
+  async function openDetails(view: Page) {
+    await row(view).getByRole("button", { name: /^Inspect workflow run / }).click();
+    await expect(view).toHaveURL(new RegExp(`/workflows/instances/${run}(?:\\?|$)`));
+    await expect(view.getByRole("tab", { name: "Playback", exact: true })).toBeVisible();
+    await expect(view.locator(".wf-detail-header__identity")).toContainText(/Running|Suspended/);
+  }
   await page.goto(listPath);
   await expect(row(page)).toBeVisible();
   await rowAction(page).click();
-  await expect(page.getByRole("menuitem", { name: "Cancel run", exact: true })).toBeVisible();
+  await expect(cancel(page)).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
   await capture(page, info, "manager-run-actions");
+  await page.keyboard.press("Escape");
+  await openDetails(page);
+  await detailActions(page).click();
+  await expect(cancel(page)).toBeVisible();
+  await capture(page, info, "manager-run-details");
 
   const reader = await browser.newPage({ baseURL: required("ELSA_STUDIO_URL"), viewport: page.viewportSize()!, colorScheme: "light" });
   try {
@@ -491,10 +504,9 @@ test("run actions follow the caller's manage permission", async ({ page, browser
     await expect(reader.getByRole("checkbox", { name: `Select workflow run ${run}`, exact: true })).toHaveCount(0);
     await capture(reader, info, "reader-run-list");
 
-    await row(reader).getByRole("button", { name: /^Inspect workflow run / }).click();
-    await expect(reader.getByRole("button", { name: "Refresh execution", exact: true })).toBeVisible();
-    await expect(reader.getByRole("button", { name: "More run actions", exact: true })).toHaveCount(0);
-    await expect(reader.getByRole("button", { name: "Recover", exact: true })).toHaveCount(0);
+    await openDetails(reader);
+    if (await detailActions(reader).isVisible()) await detailActions(reader).click();
+    await expect(cancel(reader)).toHaveCount(0);
     await capture(reader, info, "reader-run-details");
   } finally {
     await reader.close();

@@ -72,7 +72,6 @@ import { compensationStepsSlotId } from "../compensationScope";
 import { deriveCompensationRuntime, type CompensationJournalSource, type CompensationScopeRuntime } from "../compensationRuntime";
 import { useCompensationJournals, useOperatorActions, type CompensationJournals, type OperatorActionsApi } from "./useOperatorActions";
 import { RunParkRecovery } from "./RunParkRecovery";
-import { readWorkflowInstancePermissions } from "../operatorActions";
 import { useRunCancellation, type RunCancellationFeedback } from "./useRunCancellation";
 import { RunParkEvidence } from "./RunParkEvidence";
 import { canReviewDefinition, IncidentNextStep, useDefinitionReviewAccess, type DefinitionAccessObservation } from "./IncidentNextStep";
@@ -582,7 +581,7 @@ export function WorkflowInstances({ context, navigate }: {
           </StudioButton>
         </div>
       ) : null}
-      {canDeleteRuns && deleteFeedback ? (
+      {canDeleteOnHost && deleteFeedback ? (
         <div className="wf-run-deletion-feedback" role={deleteFeedback.failures.length ? "alert" : "status"}>
           <p>{deleteFeedback.message}</p>
           {deleteFeedback.failures.length ? (
@@ -2201,7 +2200,8 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     reloadDetailsRequested.current = true; refreshObservation();
   };
 
-  const canManageRun = observation.canInteract && readWorkflowInstancePermissions(currentData?.details).canManage;
+  // An older host omitted the evaluated summary hint. Its action endpoint remains the authority.
+  const canManageRun = observation.canInteract && !!currentData && currentData.details.instance.canManage !== false;
   const cancellableRun = currentDataForCancellation(currentData, canManageRun && cancellation.supported);
   const cancelRun = async () => {
     if (!cancellableRun || cancellation.pending) return;
