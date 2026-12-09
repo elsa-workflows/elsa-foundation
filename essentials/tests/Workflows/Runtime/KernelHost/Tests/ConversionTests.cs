@@ -151,6 +151,8 @@ public sealed class ConversionTests
         Assert.Equal(Nested(100), Native.Conversions.Text(Native.Conversions.Apply(new(Native.ConversionKind.Canonical) { MaxDepth = 128 }, within)));
         Assert.Equal("maximum conversion depth '64' was exceeded",
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.Canonical), within)).Message);
+        Assert.Equal("typed JSON conversion failed at '$': a JSON array is not a Double",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.Json) { Shape = Native.JsonShape.Scalar, Scalar = "Double", MaxDepth = 128 }, within)).Message);
         Assert.Equal("the value is nested deeper than the 1000 levels this host writes",
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.JsonText) { MaxDepth = 2_000 }, beyond)).Message);
         Assert.Equal("the value holds a number that JSON does not write",
@@ -255,6 +257,19 @@ public sealed class ConversionTests
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Shape = Native.JsonShape.Scalar, Scalar = "String", Nullable = true }, Mapped(JsonPlan("String")));
         Assert.Equal(new Native.Conversion(Native.ConversionKind.JsonText),
             Mapped(Plan("AcmeOrder", "String", ValueConversionOperation.Profile, ValueRepresentation.StructuredValue, "elsa.json-string")));
+    }
+
+    [Fact]
+    public void A_plan_that_pins_a_depth_this_host_does_not_walk_is_refused()
+    {
+        var deepest = NativeExecutableMapper.Map(Executable(Reading(VariableRead("text", "v-n", plan: Plan("Double", "String", ValueConversionOperation.NumericToString, limits: new(256, 20, 512)))), Variable("v-n", "n")));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(Reading(VariableRead("text", "v-n", plan: Plan("Double", "String", ValueConversionOperation.NumericToString, limits: new(257, 20, 512)))), Variable("v-n", "n"))));
+
+        Assert.Equal(256, Assert.IsType<Native.ConvertedBinding>(deepest.Nodes["reader"].Inputs["Text"]).Conversion.MaxDepth);
+        Assert.Equal((NativeMappingRefusedException.BindingUnsupported, "reader", "text"), (refused.Code, refused.Node, refused.Input));
+        Assert.Contains("This host applies no NumericToString conversion from Double to String: it pins a depth of 257, and this host converts values up to 256 levels deep. Remove the conversion, or read a value of the input's type.",
+            refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

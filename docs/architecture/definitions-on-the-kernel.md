@@ -211,7 +211,7 @@ the key and declaring scope publication bound, so a read of the loop's `index` a
     parameter ("Node 'check', input 'Condition': The value does not convert: ..."), `capture.conversion.failed` for a
     capture ("The value captured into variable 'reply' does not convert: ...").
   - Refused at publication, naming the conversion, its types and the input or capture: `elsa.xml@1` and any profile
-    this host does not know, `elsa.json@1` into a registered type or a collection, a transient resource or a durable
+    this host does not know, `elsa.json@1` into a registered type or a collection, a pinned depth above 256, a transient resource or a durable
     reference under any plan that changes a value, and a plan whose parts do not fit together. The message reads
     "This host applies no elsa.xml@1 conversion from String to Any: this host does not know the conversion. Remove the
     conversion, or read a value of the input's type."

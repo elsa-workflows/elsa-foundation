@@ -89,6 +89,9 @@ public static class Conversions
 
     private const int WriterDepth = 1000;
 
+    /// <summary>The deepest value a plan may pin on this host: every conversion walks a value level by level, on the stack.</summary>
+    public const int MaxPinnedDepth = 256;
+
     /// <exception cref="NativeConversionException">The value does not convert.</exception>
     public static JsonNode? Apply(Conversion conversion, JsonNode? value)
     {
@@ -193,6 +196,9 @@ public static class Conversions
             if (conversion.Nullable) return;
             throw new NativeConversionException($"typed JSON conversion failed at '$': null is not a {kind}");
         }
+        // Only a scalar is read as an element, so its depth never counts there.
+        if (root is not JsonValue)
+            throw new NativeConversionException($"typed JSON conversion failed at '$': a JSON {(root is JsonObject ? "object" : "array")} is not a {kind}");
         var element = Element(root);
         var fits = kind switch
         {

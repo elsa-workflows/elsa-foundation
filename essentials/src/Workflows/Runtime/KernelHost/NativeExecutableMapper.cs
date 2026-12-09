@@ -1097,6 +1097,8 @@ public static class NativeExecutableMapper
             Native.Conversion Limited(Native.Conversion conversion) =>
                 conversion with { MaxDepth = plan.Limits.MaxDepth, MaxItems = plan.Limits.MaxCollectionItems, MaxBytes = plan.Limits.MaxPayloadBytes };
 
+            if (plan.Limits.MaxDepth > Native.Conversions.MaxPinnedDepth && plan.Operation is not (ValueConversionOperation.Identity or ValueConversionOperation.NullableCompatibility or ValueConversionOperation.NumericWidening))
+                throw Refuse($"it pins a depth of {plan.Limits.MaxDepth}, and this host converts values up to {Native.Conversions.MaxPinnedDepth} levels deep");
             if (representation is ValueRepresentation.TransientResource or ValueRepresentation.DurableReference &&
                 plan.Operation is not (ValueConversionOperation.Identity or ValueConversionOperation.NullableCompatibility))
                 throw Refuse($"a {representation} value is not converted");
