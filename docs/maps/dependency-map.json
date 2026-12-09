@@ -746,6 +746,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Design.Core",
+          "path": "essentials/src/Activities/Design/Core/Elsa.Activities.Design.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.DispatchWorkflow.Runtime",
           "path": "essentials/src/Activities/DispatchWorkflow/Runtime/Elsa.Activities.DispatchWorkflow.Runtime.csproj"
         },
@@ -758,6 +763,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Design.Persistence.Core",
           "path": "essentials/src/Workflows/Design/Persistence/Core/Elsa.Workflows.Design.Persistence.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Validations.Core",
+          "path": "essentials/src/Workflows/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj"
         },
         {
           "type": "internal",
@@ -2180,6 +2190,11 @@
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
           "type": "external",
           "id": "ValenceWorks.MinimalEndpoints",
           "version": "1.0.0"
@@ -2241,6 +2256,11 @@
           "type": "internal",
           "id": "Elsa.Foundation.Identity",
           "path": "essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "external",
@@ -2414,6 +2434,11 @@
         },
         {
           "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Primitives",
           "version": "10.0.12"
         }
@@ -2431,6 +2456,11 @@
       "package_id": null,
       "line": null,
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
         {
           "type": "external",
           "id": "Microsoft.Extensions.Configuration",
@@ -2941,6 +2971,16 @@
           "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
         }
       ]
     },
@@ -3034,6 +3074,11 @@
           "type": "internal",
           "id": "Elsa.Expressions.Core",
           "path": "essentials/src/Expressions/Core/Elsa.Expressions.Core.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
         }
       ]
     },
@@ -3140,6 +3185,11 @@
         },
         {
           "type": "external",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "external",
           "id": "Microsoft.Extensions.Options",
           "version": "10.0.10"
         },
@@ -3235,6 +3285,11 @@
           "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "external",
@@ -3541,6 +3596,11 @@
           "type": "internal",
           "id": "Elsa.Foundation.Identity",
           "path": "essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "external",
@@ -4471,6 +4531,11 @@
           "path": "essentials/src/Modularity/Nuplane/Elsa.Modularity.Nuplane.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
           "type": "external",
           "id": "CShells.Abstractions",
           "version": "0.0.31"
@@ -4672,6 +4737,11 @@
           "path": "essentials/src/Modularity/Core/Elsa.Modularity.Core.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
           "type": "external",
           "id": "CShells",
           "version": "0.0.31"
@@ -4774,7 +4844,18 @@
       "packable": true,
       "package_id": "Elsa.Modularity.Planning",
       "line": "B",
-      "edges": []
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        }
+      ]
     },
     {
       "path": "essentials/src/Persistence/Core/Elsa.Persistence.Core.csproj",
@@ -4821,6 +4902,11 @@
           "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "external",
@@ -4980,6 +5066,11 @@
           "path": "essentials/src/Preferences/Core/Elsa.Studio.Preferences.Core.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
           "type": "external",
           "id": "CShells.Abstractions",
           "version": "0.0.31"
@@ -5052,7 +5143,18 @@
       "packable": true,
       "package_id": "Elsa.Studio.Preferences.Core",
       "line": "B",
-      "edges": []
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        }
+      ]
     },
     {
       "path": "essentials/src/Preferences/Persistence/EntityFrameworkCore/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.csproj",
@@ -5810,6 +5912,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Runtime.Core",
+          "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Events.Core",
           "path": "essentials/src/Events/Core/Elsa.Events.Core.csproj"
         },
@@ -5822,6 +5929,11 @@
           "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "external",
@@ -6313,6 +6425,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Expressions.JavaScript.Core",
+          "path": "essentials/src/Expressions/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Design.Validations.Core",
           "path": "essentials/src/Workflows/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj"
         },
@@ -6674,6 +6791,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Design.Core",
           "path": "essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj"
         },
@@ -7001,6 +7123,11 @@
       "package_id": "Elsa.Workflows.Publishing.Releases",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Workflows.Publishing.Releases.Core",
@@ -7747,6 +7874,11 @@
           "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "internal",
@@ -8921,6 +9053,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Expressions.JavaScript",
+          "path": "essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Publishing",
           "path": "essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj"
         },
@@ -9123,8 +9260,28 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Sequence",
+          "path": "essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.JavaScript",
+          "path": "essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.Liquid",
+          "path": "essentials/src/Expressions/Liquid/Elsa.Expressions.Liquid.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Design.Core",
           "path": "essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Validations",
+          "path": "essentials/src/Workflows/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj"
         },
         {
           "type": "internal",
@@ -9641,6 +9798,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Sequence",
+          "path": "essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Events",
           "path": "essentials/src/Events/Elsa.Events/Elsa.Events.csproj"
         },
@@ -9804,6 +9966,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Design.Validations",
+          "path": "essentials/src/Workflows/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Publishing.Core",
           "path": "essentials/src/Workflows/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj"
         },
@@ -9870,6 +10037,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
           "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Runtime.Hosting",
+          "path": "essentials/src/Activities/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj"
         },
         {
           "type": "internal",
@@ -10594,6 +10766,19 @@
       ]
     },
     {
+      "path": "essentials/tests/Architecture/Fixtures/JsonHostOptionsProbe/JsonHostOptionsProbe.csproj",
+      "name": "JsonHostOptionsProbe",
+      "kind": "test",
+      "domain": "Other",
+      "sub_domain": "-",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": []
+    },
+    {
       "path": "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj",
       "name": "Elsa.Architecture.Tests",
       "kind": "test",
@@ -11087,6 +11272,11 @@
         },
         {
           "type": "internal",
+          "id": "JsonHostOptionsProbe",
+          "path": "essentials/tests/Architecture/Fixtures/JsonHostOptionsProbe/JsonHostOptionsProbe.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Agent.Anthropic",
           "path": "extensions/Agent/src/Anthropic/Elsa.Agent.Anthropic.csproj"
         },
@@ -11312,6 +11502,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa3.Migration.Cli",
+          "path": "extensions/Elsa3/src/Migration/Cli/Elsa3.Migration.Cli.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa3.Models",
           "path": "extensions/Elsa3/src/Models/Elsa3.Models.csproj"
         },
@@ -11472,6 +11667,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Studio.Samples.WeatherForecast",
+          "path": "extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Elsa.Studio.Samples.WeatherForecast.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Secrets.Api",
           "path": "extensions/Secrets/src/Api/Elsa.Secrets.Api.csproj"
         },
@@ -11552,8 +11752,18 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Migration.Host",
+          "path": "server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workbench.Host",
           "path": "server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Studio.Workbench.Host",
+          "path": "studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"
         },
         {
           "type": "internal",
@@ -11609,6 +11819,11 @@
           "type": "external",
           "id": "OpenIddict.EntityFrameworkCore",
           "version": "7.5.0"
+        },
+        {
+          "type": "external",
+          "id": "System.IO.Hashing",
+          "version": "10.0.8"
         },
         {
           "type": "external",
@@ -13891,6 +14106,50 @@
       ]
     },
     {
+      "path": "essentials/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj",
+      "name": "Elsa.Migration.Host.Tests",
+      "kind": "test",
+      "domain": "Elsa.Migration",
+      "sub_domain": "Host.Tests",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Migration.Host",
+          "path": "server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.AspNetCore.TestHost",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.NET.Test.Sdk",
+          "version": "18.0.0"
+        },
+        {
+          "type": "external",
+          "id": "coverlet.collector",
+          "version": "6.0.2"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        },
+        {
+          "type": "external",
+          "id": "xunit.runner.visualstudio",
+          "version": "3.1.5"
+        }
+      ]
+    },
+    {
       "path": "essentials/tests/Modularity/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj",
       "name": "Elsa.Modularity.EntityFramework.Tests",
       "kind": "test",
@@ -14423,6 +14682,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Decisions.Persistence.EntityFrameworkCore",
+          "path": "extensions/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore",
           "path": "extensions/Diagnostics.OpenTelemetry/src/Persistence/EntityFrameworkCore/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.csproj"
         },
@@ -14614,6 +14878,16 @@
           "type": "internal",
           "id": "Elsa.Agent.Persistence.EntityFrameworkCore",
           "path": "extensions/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Decisions.Persistence.EntityFrameworkCore",
+          "path": "extensions/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Decisions.Tooling",
+          "path": "extensions/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj"
         },
         {
           "type": "internal",
@@ -15944,6 +16218,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Serialization.Testing",
+          "path": "essentials/tests/Serialization/Testing/Elsa.Serialization.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Agent.Persistence.EntityFrameworkCore",
           "path": "extensions/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj"
         },
@@ -16037,6 +16316,11 @@
           "path": "essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Serialization.Testing",
+          "path": "essentials/tests/Serialization/Testing/Elsa.Serialization.Testing.csproj"
+        },
+        {
           "type": "external",
           "id": "Microsoft.EntityFrameworkCore.Sqlite",
           "version": "10.0.10"
@@ -16094,6 +16378,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Design.Reconciliation",
           "path": "essentials/src/Activities/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/Elsa.Activities.Design.Reconciliation.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.DispatchWorkflow.Design",
+          "path": "essentials/src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj"
         },
         {
           "type": "internal",
@@ -16407,6 +16696,11 @@
           "type": "internal",
           "id": "Elsa.Events",
           "path": "essentials/src/Events/Elsa.Events/Elsa.Events.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.JavaScript",
+          "path": "essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj"
         },
         {
           "type": "internal",
@@ -16824,6 +17118,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Design.Persistence.EntityFrameworkCore",
           "path": "essentials/src/Activities/Design/Persistence/EntityFrameworkCore/Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Design.Reconciliation.Clr",
+          "path": "essentials/src/Activities/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj"
         },
         {
           "type": "internal",
@@ -17280,6 +17579,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Api.Http",
+          "path": "essentials/src/Workflows/Runtime/Api/Http/Elsa.Workflows.Runtime.Api.Http.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Api.StandaloneTriggers",
           "path": "essentials/src/Workflows/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj"
         },
@@ -17414,6 +17718,11 @@
           "type": "internal",
           "id": "Elsa.Expressions",
           "path": "essentials/src/Expressions/Elsa.Expressions/Elsa.Expressions.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.JavaScript",
+          "path": "essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj"
         },
         {
           "type": "internal",
@@ -18193,6 +18502,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Serialization.SystemText",
+          "path": "essentials/src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Api.StandaloneTriggers",
           "path": "essentials/src/Workflows/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj"
         },
@@ -18545,6 +18859,11 @@
           "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "external",
@@ -20887,6 +21206,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Studio.Dashboard.Core",
           "path": "extensions/Dashboard/src/Core/Elsa.Studio.Dashboard.Core.csproj"
         },
@@ -21451,7 +21775,18 @@
       "packable": true,
       "package_id": "Elsa.Decisions.Core",
       "line": "B",
-      "edges": []
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        }
+      ]
     },
     {
       "path": "extensions/Decisions/src/Design/Elsa.Decisions.Design.csproj",
@@ -21465,6 +21800,11 @@
       "package_id": "Elsa.Decisions.Design",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Decisions.Core",
@@ -21531,6 +21871,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Decisions.Core",
           "path": "extensions/Decisions/src/Core/Elsa.Decisions.Core.csproj"
         },
@@ -21587,6 +21932,11 @@
           "type": "internal",
           "id": "Elsa.Decisions.Core",
           "path": "extensions/Decisions/src/Core/Elsa.Decisions.Core.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
         }
       ]
     },
@@ -23490,6 +23840,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Expressions.JavaScript.Core",
+          "path": "essentials/src/Expressions/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Serialization.Core",
           "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
@@ -23502,6 +23857,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Design.Persistence.Core",
           "path": "essentials/src/Workflows/Design/Persistence/Core/Elsa.Workflows.Design.Persistence.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Core",
+          "path": "essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
         },
         {
           "type": "internal",
@@ -23577,6 +23937,99 @@
           "type": "pinned-transitive",
           "id": "ValenceWorks.MinimalEndpoints",
           "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "path": "extensions/Elsa3/src/Migration/Cli/Elsa3.Migration.Cli.csproj",
+      "name": "Elsa3.Migration.Cli",
+      "kind": "source",
+      "domain": "Elsa3",
+      "sub_domain": "-",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa3.Migration.Tooling",
+          "path": "extensions/Elsa3/src/Migration/Tooling/Elsa3.Migration.Tooling.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Migration.Host",
+          "path": "server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj"
+        },
+        {
+          "type": "external",
+          "id": "System.CommandLine",
+          "version": "2.0.8"
+        }
+      ]
+    },
+    {
+      "path": "extensions/Elsa3/src/Migration/Tooling/Elsa3.Migration.Tooling.csproj",
+      "name": "Elsa3.Migration.Tooling",
+      "kind": "source",
+      "domain": "Elsa3",
+      "sub_domain": "-",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Design.Reconciliation.Json",
+          "path": "essentials/src/Activities/Design/Reconciliation/Json/Elsa.Activities.Design.Reconciliation.Json.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Reconciliation.Json",
+          "path": "essentials/src/Workflows/Design/Reconciliation/Json/Elsa.Workflows.Design.Reconciliation.Json.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Activities.Design.Import",
+          "path": "extensions/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/Elsa3.Activities.Design.Import.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore",
+          "path": "extensions/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Activities.Design.Import.Publishing",
+          "path": "extensions/Elsa3/src/Activities/Design/Import/Publishing/Elsa3.Activities.Design.Import.Publishing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Activities.Design.Import.Reconciliation",
+          "path": "extensions/Elsa3/src/Activities/Design/Import/Reconciliation/Elsa3.Activities.Design.Import.Reconciliation.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Mapping",
+          "path": "extensions/Elsa3/src/Mapping/Elsa3.Mapping.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Models",
+          "path": "extensions/Elsa3/src/Models/Elsa3.Models.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Data.Sqlite",
+          "version": "10.0.10"
         }
       ]
     },
@@ -23876,6 +24329,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Expressions.JavaScript",
+          "path": "essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Serialization.SystemText",
           "path": "essentials/src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj"
         },
@@ -23965,6 +24423,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Expressions.JavaScript",
+          "path": "essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Serialization.SystemText",
           "path": "essentials/src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj"
         },
@@ -24036,6 +24499,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Design.Reconciliation.Clr",
           "path": "essentials/src/Activities/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.DispatchWorkflow.Design",
+          "path": "essentials/src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj"
         },
         {
           "type": "internal",
@@ -24145,6 +24613,114 @@
       ]
     },
     {
+      "path": "extensions/Elsa3/tests/Migration/Fixtures/AcmeFeature/Acme.Elsa3MigrationFixture.csproj",
+      "name": "Acme.Elsa3MigrationFixture",
+      "kind": "test",
+      "domain": "Other",
+      "sub_domain": "-",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Design.Core",
+          "path": "essentials/src/Activities/Design/Core/Elsa.Activities.Design.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Runtime.Core",
+          "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.Core",
+          "path": "essentials/src/Expressions/Core/Elsa.Expressions.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.JavaScript.Core",
+          "path": "essentials/src/Expressions/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Primitives",
+          "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Publishing.Core",
+          "path": "essentials/src/Workflows/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "CShells.Abstractions",
+          "version": "0.0.31"
+        }
+      ]
+    },
+    {
+      "path": "extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
+      "name": "Elsa3.Migration.Tests",
+      "kind": "test",
+      "domain": "Elsa3",
+      "sub_domain": "-",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa3.Migration.Cli",
+          "path": "extensions/Elsa3/src/Migration/Cli/Elsa3.Migration.Cli.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Migration.Tooling",
+          "path": "extensions/Elsa3/src/Migration/Tooling/Elsa3.Migration.Tooling.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Acme.Elsa3MigrationFixture",
+          "path": "extensions/Elsa3/tests/Migration/Fixtures/AcmeFeature/Acme.Elsa3MigrationFixture.csproj"
+        },
+        {
+          "type": "external",
+          "id": "JsonSchema.Net",
+          "version": "9.2.0"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.NET.Test.Sdk",
+          "version": "18.0.0"
+        },
+        {
+          "type": "external",
+          "id": "Xunit.SkippableFact",
+          "version": "1.5.23"
+        },
+        {
+          "type": "external",
+          "id": "coverlet.collector",
+          "version": "6.0.2"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        },
+        {
+          "type": "external",
+          "id": "xunit.runner.visualstudio",
+          "version": "3.1.5"
+        }
+      ]
+    },
+    {
       "path": "extensions/Etl/src/Api/Elsa.Etl.Api.csproj",
       "name": "Elsa.Etl.Api",
       "kind": "source",
@@ -24209,7 +24785,18 @@
       "packable": true,
       "package_id": "Elsa.Etl.Core",
       "line": "B",
-      "edges": []
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        }
+      ]
     },
     {
       "path": "extensions/Etl/src/Design/Api/Elsa.Etl.Design.Api.csproj",
@@ -25249,6 +25836,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Studio.Dashboard.Core",
           "path": "extensions/Dashboard/src/Core/Elsa.Studio.Dashboard.Core.csproj"
         },
@@ -25379,6 +25971,11 @@
           "type": "internal",
           "id": "Elsa.Modularity.Core",
           "path": "essentials/src/Modularity/Core/Elsa.Modularity.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "internal",
@@ -25694,7 +26291,13 @@
       "packable": true,
       "package_id": "Elsa.Http.Core",
       "line": "B",
-      "edges": []
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        }
+      ]
     },
     {
       "path": "extensions/Http/src/Elsa.Http/Elsa.Http.csproj",
@@ -26028,6 +26631,11 @@
           "type": "internal",
           "id": "Elsa.Http",
           "path": "extensions/Http/src/Elsa.Http/Elsa.Http.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.AspNetCore.TestHost",
+          "version": "10.0.10"
         },
         {
           "type": "external",
@@ -27286,8 +27894,18 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Rules.Core",
           "path": "extensions/Rules/src/Core/Elsa.Rules.Core.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
         }
       ]
     },
@@ -29205,6 +29823,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Weaver.Core",
           "path": "extensions/Weaver/src/Core/Elsa.Weaver.Core.csproj"
         },
@@ -30191,6 +30814,350 @@
       ]
     },
     {
+      "path": "server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj",
+      "name": "Elsa.Migration.Host",
+      "kind": "source",
+      "domain": "Elsa.Migration",
+      "sub_domain": "Host",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.ControlFlow",
+          "path": "essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Design.Api",
+          "path": "essentials/src/Activities/Design/Api/Elsa.Activities.Design.Api.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Design.Persistence.EntityFrameworkCore",
+          "path": "essentials/src/Activities/Design/Persistence/EntityFrameworkCore/Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Design.Reconciliation.Clr",
+          "path": "essentials/src/Activities/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Design.Reconciliation",
+          "path": "essentials/src/Activities/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/Elsa.Activities.Design.Reconciliation.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Design.Reconciliation.Json",
+          "path": "essentials/src/Activities/Design/Reconciliation/Json/Elsa.Activities.Design.Reconciliation.Json.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.DispatchWorkflow.Design",
+          "path": "essentials/src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.DispatchWorkflow.Runtime",
+          "path": "essentials/src/Activities/DispatchWorkflow/Runtime/Elsa.Activities.DispatchWorkflow.Runtime.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Flowchart",
+          "path": "essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Graph.Design",
+          "path": "essentials/src/Activities/Graph/Design/Elsa.Activities.Graph.Design.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Graph.Runtime",
+          "path": "essentials/src/Activities/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Primitives",
+          "path": "essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Runtime.Hosting",
+          "path": "essentials/src/Activities/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Scheduling",
+          "path": "essentials/src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Scripting",
+          "path": "essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Sequence",
+          "path": "essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.ActorFoundation.BuiltIn.Sqlite",
+          "path": "essentials/src/ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.ActorFoundation.Hosting",
+          "path": "essentials/src/ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Api.AspNetCore",
+          "path": "essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Api.Capabilities",
+          "path": "essentials/src/Api/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Caching.Memory",
+          "path": "essentials/src/Caching/Memory/Elsa.Caching.Memory.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Cluster.Readability",
+          "path": "essentials/src/Cluster/Readability/Elsa.Cluster.Readability.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Events",
+          "path": "essentials/src/Events/Elsa.Events/Elsa.Events.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.Api",
+          "path": "essentials/src/Expressions/Api/Elsa.Expressions.Api.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions",
+          "path": "essentials/src/Expressions/Elsa.Expressions/Elsa.Expressions.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.JavaScript",
+          "path": "essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.JavaScript.Jint",
+          "path": "essentials/src/Expressions/JavaScript/Jint/Elsa.Expressions.JavaScript.Jint.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.DataProtection.EntityFrameworkCore",
+          "path": "essentials/src/Foundation/DataProtection/EntityFrameworkCore/Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Hosting",
+          "path": "essentials/src/Foundation/Hosting/Elsa.Foundation.Hosting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.Api",
+          "path": "essentials/src/Foundation/Identity/Api/Elsa.Foundation.Identity.Api.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.AspNetCoreIdentity",
+          "path": "essentials/src/Foundation/Identity/AspNetCoreIdentity/Elsa.Foundation.Identity.AspNetCoreIdentity/Elsa.Foundation.Identity.AspNetCoreIdentity.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore",
+          "path": "essentials/src/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity",
+          "path": "essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.OpenIddict",
+          "path": "essentials/src/Foundation/Identity/OpenIddict/Elsa.Foundation.Identity.OpenIddict/Elsa.Foundation.Identity.OpenIddict.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore",
+          "path": "essentials/src/Foundation/Identity/OpenIddict/EntityFrameworkCore/Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.Persistence.EntityFrameworkCore",
+          "path": "essentials/src/Foundation/Identity/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Locking.FileSystem",
+          "path": "essentials/src/Locking/FileSystem/Elsa.Locking.FileSystem.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Mediator",
+          "path": "essentials/src/Mediator/Elsa.Mediator/Elsa.Mediator.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Primitives.Hosting",
+          "path": "essentials/src/Primitives/Hosting/Elsa.Primitives.Hosting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.SystemText",
+          "path": "essentials/src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Api",
+          "path": "essentials/src/Workflows/Design/Api/Elsa.Workflows.Design.Api.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.JavaScript",
+          "path": "essentials/src/Workflows/Design/JavaScript/Elsa.Workflows.Design.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
+          "path": "essentials/src/Workflows/Design/Persistence/EntityFrameworkCore/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Reconciliation.Json",
+          "path": "essentials/src/Workflows/Design/Reconciliation/Json/Elsa.Workflows.Design.Reconciliation.Json.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Validations",
+          "path": "essentials/src/Workflows/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Publishing.Api",
+          "path": "essentials/src/Workflows/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Publishing",
+          "path": "essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore",
+          "path": "essentials/src/Workflows/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Api.StandaloneTriggers",
+          "path": "essentials/src/Workflows/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.JavaScript",
+          "path": "essentials/src/Workflows/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.KernelApi",
+          "path": "essentials/src/Workflows/Runtime/KernelApi/Elsa.Workflows.Runtime.KernelApi.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.KernelHost",
+          "path": "essentials/src/Workflows/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.KernelHosting",
+          "path": "essentials/src/Workflows/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Native.Model",
+          "path": "essentials/src/Workflows/Runtime/Native/Model/Elsa.Workflows.Runtime.Native.Model.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore",
+          "path": "essentials/src/Workflows/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore",
+          "path": "essentials/src/Workflows/Runtime/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore",
+          "path": "essentials/src/Workflows/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
+          "path": "essentials/src/Workflows/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.WorkflowActor",
+          "path": "essentials/src/Workflows/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Http",
+          "path": "extensions/Http/src/Activities/Elsa.Activities.Http.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Http",
+          "path": "extensions/Http/src/Elsa.Http/Elsa.Http.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Http.JavaScript",
+          "path": "extensions/Http/src/JavaScript/Elsa.Http.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Http",
+          "path": "extensions/Http/src/Workflows/Runtime/Elsa.Workflows.Runtime.Http.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Tasks",
+          "path": "extensions/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj"
+        },
+        {
+          "type": "external",
+          "id": "CShells.AspNetCore",
+          "version": "0.0.31"
+        }
+      ]
+    },
+    {
       "path": "server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj",
       "name": "Elsa.Workbench.Host",
       "kind": "source",
@@ -30786,6 +31753,11 @@
           "type": "internal",
           "id": "Elsa3.Activities.Design.Import.Publishing",
           "path": "extensions/Elsa3/src/Activities/Design/Import/Publishing/Elsa3.Activities.Design.Import.Publishing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Activities.Design.Import.Reconciliation",
+          "path": "extensions/Elsa3/src/Activities/Design/Import/Reconciliation/Elsa3.Activities.Design.Import.Reconciliation.csproj"
         },
         {
           "type": "internal",
