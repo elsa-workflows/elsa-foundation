@@ -39,11 +39,25 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     internal InstalledActivities? HostedActivities { get; init; }
 
     /// <summary>
-    /// These capabilities for a slot that is already published: without the installed-activity check, which ran when it was
-    /// published. A shell restores its publications before its startup tasks fill the type registry that check reads, so the
-    /// check would refuse them all after a restart. An installed activity that has gone since faults when it runs.
+    /// Whether a Run JavaScript script reads or writes workflow variables. A Native script runs with no variable session, so
+    /// one that does is refused (#5888); null where the shell composes no script analyzer, or where mapping only
+    /// reconstructs a workflow published before.
     /// </summary>
-    internal KernelHostCapabilities Published => HostedActivities is null ? this : this with { HostedActivities = null };
+    internal Func<string, bool>? ScriptUsesVariables { get; init; }
+
+    /// <summary>
+    /// These capabilities for a slot that is already published: without the installed-activity and script checks, which ran
+    /// when it was published. A shell restores its publications before its startup tasks fill the type registry the
+    /// installed-activity check reads, so that check would refuse them all after a restart. An installed activity that has
+    /// gone since faults when it runs.
+    /// </summary>
+    internal KernelHostCapabilities Published => HostedActivities is null && ScriptUsesVariables is null
+        ? this
+        : this with { HostedActivities = null, ScriptUsesVariables = null };
+
+    /// <summary>Why a Run JavaScript whose script reads or writes workflow variables is refused.</summary>
+    public const string ScriptVariablesUnavailable =
+        "Run JavaScript can't read or write workflow variables on this host yet. Pass the values the script needs through its Arguments (args), and use its Result instead of writing a variable.";
 
     /// <summary>Why a Timer or Cron is refused on a host without schedule actors.</summary>
     public const string SchedulesUnavailable =
@@ -73,6 +87,10 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
         {
             var activity = node.Type;
             if (node.Hosted is { } hosted && HostedActivities?.Refusal(hosted.Activity) is { } refused) return (node.Id, refused);
+            if (activity == typeof(Kernel.Native.RunJavaScript) && ScriptUsesVariables is { } usesVariables &&
+                node.Inputs.GetValueOrDefault("Script") is Kernel.Native.LiteralBinding { Value: System.Text.Json.Nodes.JsonValue script } &&
+                script.TryGetValue<string>(out var source) && usesVariables(source))
+                return (node.Id, ScriptVariablesUnavailable);
             var reason = !Schedules && (activity == typeof(Kernel.Native.Timer) || activity == typeof(Kernel.Native.Cron)) ? SchedulesUnavailable :
                 !Timers && activity == typeof(Kernel.Native.Delay) ? DelayUnavailable :
                 !Children && activity == typeof(Kernel.Native.DispatchWorkflow) ? DispatchUnavailable :
