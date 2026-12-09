@@ -249,12 +249,6 @@ public sealed class Elsa3ExpressionRewriter(
         "When nothing reads the variable after this point, delete the assignment instead.";
 
     /// <summary>
-    /// #5894: an input expression changes a value it read from a variable. Elsa 3 handed scripts an object variable live,
-    /// so the change reached the variable, and an array variable as a copy, so it did not; both are usually declared
-    /// <c>Object</c>, so the converter cannot tell them apart, and Elsa 4 faults on either (VF-BIND-001). The guidance
-    /// therefore names both cases.
-    /// </summary>
-    /// <summary>
     /// What Elsa 3 did with a change to a list, and the change that keeps it. Every finding about a changed value
     /// says this in the same words, so two findings on one script never give two answers.
     /// </summary>
@@ -266,6 +260,12 @@ public sealed class Elsa3ExpressionRewriter(
         "Elsa 3 handed the member as a new copy on every read, so not even that script saw the push, and the returned order came without it: remove that push, because on a copy of the object it would take effect. " +
         "A member that is assigned ('getAcmeOrder().errors = [...]') is a change to the object, which Elsa 3 kept.";
 
+    /// <summary>
+    /// #5894: an input expression changes a value it read from a variable. Elsa 3 handed scripts an object variable live,
+    /// so the change reached the variable, and an array variable as a copy, so it did not; both are usually declared
+    /// <c>Object</c>, so the converter cannot tell them apart, and Elsa 4 faults on either (VF-BIND-001). The guidance
+    /// therefore names both cases.
+    /// </summary>
     internal static readonly Elsa3ExpressionRewriteIssue InputChangesReadValueIssue = new(
         Elsa3ImportDiagnosticCodes.InputChangesVariable,
         "JavaScript in an input changes a value it read from a variable (for example 'var order = getOrder(); order.status = ...', " +
@@ -3928,7 +3928,7 @@ public sealed class Elsa3ExpressionRewriter(
             "Before: 'getInput(\"AcmeOrder\").status = \"Paid\";' in a Run JavaScript activity, and a later activity reads 'getInput(\"AcmeOrder\").status'. " +
             "After: 'setVariable(\"AcmeOrderWork\", { ...getInput(\"AcmeOrder\"), status: \"Paid\" });', and the later activity reads 'getAcmeOrderWork().status'. " +
             "When only this script needs the changed value, a local copy is enough: 'const order = { ...getInput(\"AcmeOrder\") }; order.status = \"Paid\";' ('...' copies one level only). " +
-            "When the change reaches a nested member, do not put a second '...' inside the first: the conversion does not follow that form and refuses it with ELS3-INPUT-CHANGES-VARIABLE. " +
+            "When the change reaches a nested member, do not put a second '...' inside the first: the conversion does not follow that form, and for a workflow input it refuses it with ELS3-INPUT-CHANGES-VARIABLE. " +
             "Copy the whole value: 'const order = JSON.parse(JSON.stringify(getInput(\"AcmeOrder\"))); order.customer.name = \"Acme\";'. " +
             ListChangeRule + " " +
             "Check, for an object, every expression that reads the value after this script: in Elsa 3 it saw the change, so each must read the variable that now holds the changed copy.");

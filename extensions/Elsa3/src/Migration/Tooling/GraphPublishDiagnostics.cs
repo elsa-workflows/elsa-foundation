@@ -166,6 +166,23 @@ internal sealed class GraphPublishDiagnosticRecorder
     /// What to change in the Elsa 3 source for a graph refusal of a converted reusable workflow. The provider's own
     /// remediation speaks to a Studio author who edits the Elsa 4 graph, which the next migration run overwrites.
     /// </summary>
+    /// <summary>
+    /// What a graph warning means for the migration. A warning refuses nothing, so the words for a refusal do not fit
+    /// it: the reusable workflow converts with it, and a change in Elsa 3 is the author's choice.
+    /// </summary>
+    public static string WarningGuidanceFor(string code) => code switch
+    {
+        "activity.graph.unordered-variable-write" =>
+            "This is a warning, not a refusal; nothing has to change for the migration. The steps the message names write the same variable, and nothing in the workflow fixes which of them runs last. " +
+            "Elsa 4 may run them in another order than Elsa 3 did, so the variable can end with another value. " +
+            "To fix the order in Elsa 3: connect the steps one after the other, or let each write a variable of its own and combine those in one step after the branches join.",
+        "activity.graph.duplicate-capture-target" =>
+            "This is a warning, not a refusal; nothing has to change for the migration. The step this finding names stores several of its outputs in one variable, and the variable keeps only one of them. " +
+            "In Elsa 3, give each output a variable of its own.",
+        _ =>
+            "This is a warning, not a refusal; nothing has to change for the migration. The message says what Elsa 4 noticed at the step this finding names."
+    };
+
     public static string GuidanceFor(string code) => code switch
     {
         "activity.graph.body-capture-type-incompatible" =>
@@ -202,13 +219,6 @@ internal sealed class GraphPublishDiagnosticRecorder
             "In Elsa 3, at the step this finding names, read the output of a step inside this reusable workflow, or capture that output into a variable and read the variable, and run the migration again. " +
             "Before: a script reads 'getOutputFrom('AcmeLookup')' and no activity of this workflow is named 'AcmeLookup'. After: the script reads the output of the activity as it is named in this workflow. " +
             "When the step already reads a step of this workflow, the converter produced this: report a converter gap with this definition.",
-        "activity.graph.unordered-variable-write" =>
-            "This is a warning, not a refusal; nothing has to change for the migration. The steps the message names write the same variable, and nothing in the workflow fixes which of them runs last. " +
-            "Elsa 4 may run them in another order than Elsa 3 did, so the variable can end with another value. " +
-            "To fix the order in Elsa 3: connect the steps one after the other, or let each write a variable of its own and combine those in one step after the branches join.",
-        "activity.graph.duplicate-capture-target" =>
-            "This is a warning, not a refusal; nothing has to change for the migration. The step this finding names stores several of its outputs in one variable, and the variable keeps only one of them. " +
-            "In Elsa 3, give each output a variable of its own.",
         _ =>
             "This is Elsa 4's refusal of the reusable workflow as the converter produced it; the message says which rule the step breaks. " +
             "In Elsa 3, change the step this finding names so the rule holds, and run the migration again. " +

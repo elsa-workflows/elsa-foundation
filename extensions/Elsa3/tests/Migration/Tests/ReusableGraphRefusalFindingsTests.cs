@@ -176,10 +176,12 @@ public sealed class ReusableGraphRefusalFindingsTests
 
     // The warning of a reusable that is refused for a part the host lacks: reported at its step with the provider's
     // message, and with guidance that says it is no refusal.
-    [Fact]
-    public void A_warning_on_a_refused_reusable_keeps_its_message_and_its_step()
+    [Theory]
+    [InlineData("activity.graph.unordered-variable-write")]
+    // A warning without words of its own still is no refusal.
+    [InlineData("activity.graph.script-computed-write")]
+    public void A_warning_on_a_refused_reusable_keeps_its_message_and_its_step(string code)
     {
-        const string code = "activity.graph.unordered-variable-write";
         const string own = "Variable 'Total' in scope 'workflow' is written by 2 nodes whose order the definition does not fix: 'Workflow1:Start', 'Workflow1:Script'.";
         var item = Reusable();
         var state = new ReusableActivityPublicationState("acme-activity", item.Definition.Id, ReusableActivityPublicationStatus.Refused, RuntimeConsumerRefusal.Missing,
@@ -196,6 +198,7 @@ public sealed class ReusableGraphRefusalFindingsTests
         var warning = Assert.Single(definition.Findings, finding => finding.Code == code);
         Assert.Equal((FindingSeverity.Warning, "Workflow1:Script", "$.root.activities[1]", own), (warning.Severity, warning.NodeId, warning.Path, warning.Message));
         Assert.StartsWith("This is a warning, not a refusal", warning.Guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain("run the migration again", warning.Guidance, StringComparison.Ordinal);
         Assert.False(warning.PublishStoppedHere);
     }
 

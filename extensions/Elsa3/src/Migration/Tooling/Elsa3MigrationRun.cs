@@ -304,7 +304,8 @@ internal static class Elsa3MigrationRun
                 if (used == sourceVersionId || blockedBy.Contains(used) || !refusedOrNotPublished(used))
                     continue;
                 blockedBy.Add(used);
-                if (!findings.Any(finding => finding.Code is Elsa3ReconciliationDiagnosticCodes.BlockedByDependency or ReusableActivityImportDiagnosticCodes.DependencyNotPublished))
+                // A reusable that was imported and not published for a dependency says so by its own publish finding.
+                if (!findings.Concat(reusablePublishFindings).Any(finding => finding.Code is Elsa3ReconciliationDiagnosticCodes.BlockedByDependency or ReusableActivityImportDiagnosticCodes.DependencyNotPublished))
                     findings.Add(new(Elsa3ReconciliationDiagnosticCodes.BlockedByDependency, FindingSeverity.Error, Stage(Elsa3ReconciliationDiagnosticCodes.BlockedByDependency), null, null,
                         $"The definition was left out of the import ({Elsa3ReconciliationDiagnosticCodes.BlockedByDependency}).", null));
             }
@@ -506,7 +507,8 @@ internal static class Elsa3MigrationRun
             var stopsHere = severity == FindingSeverity.Error && !stopped;
             stopped |= stopsHere;
             yield return new(diagnostic.Code, severity, FindingStage.Publish, null, diagnostic.NodeId, GraphPublishDiagnosticRecorder.MessageFor(diagnostic.Code, diagnostic.Message),
-                GraphPublishDiagnosticRecorder.GuidanceFor(diagnostic.Code), PublishStoppedHere: stopsHere, Elsa4Message: true);
+                severity == FindingSeverity.Error ? GraphPublishDiagnosticRecorder.GuidanceFor(diagnostic.Code) : GraphPublishDiagnosticRecorder.WarningGuidanceFor(diagnostic.Code),
+                PublishStoppedHere: stopsHere, Elsa4Message: true);
         }
 
         diagnostics = diagnostics.Where(diagnostic => !located.Contains(diagnostic.Code)).ToArray();

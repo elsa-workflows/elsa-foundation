@@ -40,6 +40,39 @@ public sealed class OwnErrorCallerBlockedTests
         Assert.DoesNotContain(caller.Findings, finding => finding.Code == Blocked);
     }
 
+    // A reusable that was imported and not published because a reusable it uses was not: its own publish finding says
+    // so. A second refused reusable it uses is named under blockedBy, without a second finding for the same cause.
+    [Fact]
+    public void A_reusable_not_published_for_one_dependency_names_the_other_without_a_second_finding()
+    {
+        var first = Item("acme-first", usableAsActivity: true);
+        var second = Item("acme-second", usableAsActivity: true);
+        var outer = Item("acme-outer", usableAsActivity: true);
+        var plan = new[]
+        {
+            Plan(first, true, []), Plan(second, true, []),
+            Plan(outer, true,
+            [
+                new ReusableActivityDependency(outer.Definition.Id, "acme-first", first.Definition.Id, "acme-first-activity-v1", "Workflow1:UseFirst"),
+                new ReusableActivityDependency(outer.Definition.Id, "acme-second", second.Definition.Id, "acme-second-activity-v1", "Workflow1:UseSecond")
+            ])
+        };
+        var states = new[]
+        {
+            new ReusableActivityPublicationState("acme-first-activity-v1", first.Definition.Id, ReusableActivityPublicationStatus.Refused, OwnError, []),
+            new ReusableActivityPublicationState("acme-second-activity-v1", second.Definition.Id, ReusableActivityPublicationStatus.Refused, OwnError, []),
+            new ReusableActivityPublicationState("acme-outer-activity-v1", outer.Definition.Id, ReusableActivityPublicationStatus.NotPublishedDependency, null, [])
+                { BlockedBy = "acme-first-activity-v1" }
+        };
+        var result = new Elsa3ImportRunResult(new PersistenceScope(PersistenceScope.DefaultValue), plan, [], states, [], [], null, [], []);
+
+        var run = Elsa3MigrationRun.Collect(new VersionSelectionResult([first, second, outer], [], []), [result], new GraphPublishDiagnosticRecorder());
+
+        var definition = run.Definitions.Single(item => item.DefinitionId == "acme-outer");
+        Assert.Equal(["acme-first-v1", "acme-second-v1"], definition.BlockedBy);
+        Assert.Single(definition.Findings, finding => finding.Code == Blocked || finding.Code == ReusableActivityImportDiagnosticCodes.DependencyNotPublished);
+    }
+
     private static CollectedRun Collect(bool reusableSkipped)
     {
         var reusable = Item("acme-check", usableAsActivity: true);

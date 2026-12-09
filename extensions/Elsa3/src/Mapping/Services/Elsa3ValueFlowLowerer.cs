@@ -2253,13 +2253,13 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             TypedDefaultCheck(name, type));
     }
 
+    /// <summary>How many checks the guidance lists: the default-value check is the third, and a String variable has none.</summary>
+    private static string CheckCount(string type) => TypedDefaultCheck(string.Empty, type).Length == 0 ? "two" : "three";
+
     /// <summary>
     /// What a variable's default value becomes when its type changes to Object: Elsa 3 read the default text as the
     /// declared type, and an Object variable keeps the text. A String variable's default is text either way.
     /// </summary>
-    /// <summary>How many checks the guidance lists: the default-value check is the third, and a String variable has none.</summary>
-    private static string CheckCount(string type) => TypedDefaultCheck(string.Empty, type).Length == 0 ? "two" : "three";
-
     private static string TypedDefaultCheck(string name, string type) => StringComparer.OrdinalIgnoreCase.Equals(type, "String")
         ? string.Empty
         : $" Third, the default value of '{name}', when it has one: Elsa 3 read the default text as a {type} value (the text 'False' as the Boolean false, the text '0' as the number 0). " +
