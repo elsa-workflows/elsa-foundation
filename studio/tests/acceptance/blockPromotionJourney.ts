@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
+import { blockCommand, blocksMenu, chooseBlockCommand } from "./blockCommands";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } | null };
@@ -49,39 +50,48 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { inputs, sourceReferenceId: publication.sourceReferenceId });
     runIds.push(started.workflowExecutionId);
     let instance: { instance: { status: string }; incidents?: unknown[] } | undefined;
+    // The last instance the polling read, kept so a later failed read cannot drop it from the proof.
+    let seen: typeof instance;
     try {
-      await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), started.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
+      await expect.poll(() => runStatus(async path => {
+        const response = await page.request.fetch(`${backend}${path}`);
+        if (response.ok()) seen = await response.json().catch(() => seen);
+        return response;
+      }, started.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
       instance = await api<{ instance: { status: string }; incidents?: unknown[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
     } finally {
       // A run that faulted or never finished still leaves its last read, with its incidents, in the proof.
       if (!instance) {
         const last = await page.request.fetch(`${backend}/runtime/workflows/instances/${started.workflowExecutionId}`).catch(() => undefined);
-        if (last?.ok()) instance = await last.json();
+        if (last?.ok()) instance = await last.json().catch(() => undefined);
       }
-      proof[`run-${started.workflowExecutionId}`] = instance;
+      proof[`run-${started.workflowExecutionId}`] = instance ?? seen;
     }
-    const executions = await api<{ items: { execution: { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string } }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`);
-    // Placed template nodes carry template-relative authored ids; the layout's boundary origin names the workflow call
-    // (its first authored-node segment) and the occurrence path inside the reusable body.
-    const inside: { call: string; text: string; origin: { kind: string; id: string }[] }[] = [];
-    for (const { execution } of executions.items.filter(item => item.execution.status === "Completed" && item.execution.activityType === "Elsa.Activities.Primitives.Activities.WriteLine"
-      && item.execution.executableNodeId !== item.execution.authoredActivityId)) {
-      const resource = `/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions/${execution.activityExecutionId}`;
-      const layout = await api<{ boundaryOrigin: { kind: string; id: string }[] }>(`${resource}/layout`);
-      const call = layout.boundaryOrigin.find(segment => segment.kind === "AuthoredNode")?.id ?? execution.executableNodeId;
-      const detail = await api<{ valueSnapshots: { inputKey: string; evidenceId: string }[] }>(resource);
-      const evidence = detail.valueSnapshots.find(value => value.inputKey === "text");
-      expect(evidence).toBeTruthy();
-      const payload = await api<{ payload: { preview?: string } }>(`${resource}/value-evidence/${evidence!.evidenceId}/payload`);
-      inside.push({ call, text: payload.payload.preview ?? "", origin: layout.boundaryOrigin });
+    // A step inside a reusable activity call reports the call's template root as its authored id, and the kernel host
+    // serves no layout to name it (#6704). Its parents lead to the call that ran it. The kernel host keeps no activity
+    // input values (#5647), so the text each call passed to its body is not read back here.
+    type Execution = { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string; provenance: { parentActivityExecutionId: string | null } };
+    const executions = (await api<{ items: { execution: Execution }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`)).items.map(item => item.execution);
+    const byId = new Map(executions.map(execution => [execution.activityExecutionId, execution]));
+    const inside: { call: string; status: string; path: string[] }[] = [];
+    for (const execution of executions.filter(item => item.activityType === "Elsa.Activities.Primitives.Activities.WriteLine" && item.authoredActivityId === "root" && item.executableNodeId !== "root")) {
+      const path: string[] = [];
+      let parent = execution.provenance.parentActivityExecutionId ? byId.get(execution.provenance.parentActivityExecutionId) : undefined;
+      while (parent && parent.authoredActivityId === "root" && parent.executableNodeId !== "root") {
+        path.push(parent.executableNodeId);
+        parent = parent.provenance.parentActivityExecutionId ? byId.get(parent.provenance.parentActivityExecutionId) : undefined;
+      }
+      expect(parent, `The call that ran ${execution.activityExecutionId}`).toBeTruthy();
+      inside.push({ call: parent!.authoredActivityId, status: execution.status, path });
     }
     return { runId: started.workflowExecutionId, inside: inside.sort((left, right) => left.call.localeCompare(right.call)) };
   }
 
   async function promote(host: "workflow" | "activity", name: string) {
     const dialog = page.getByRole("dialog", { name: "Promote to reusable activity", exact: true });
-    const trigger = page.getByRole("button", { name: "Promote to reusable activity…", exact: true });
+    const command = "Promote to reusable activity…";
     await row("block").click();
+    const trigger = await blockCommand(page, command);
     await expect(trigger).toBeEnabled();
     // Cancel first: nothing is created and the source stays as it was.
     await trigger.click();
@@ -90,15 +100,16 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     await capture(page, info, `${host}-promotion-review`);
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(dialog).toBeHidden();
-    await expect(trigger).toBeFocused();
+    await expect(blocksMenu(page)).toBeFocused();
     expect((await api<{ items: unknown[] }>(`/design/activities/definitions?search=${encodeURIComponent(name)}`)).items).toHaveLength(0);
 
     // The completing pass activates everything from the keyboard: the block is selected with Enter on its focused row,
-    // fields are typed and each command is focused and pressed with Enter. No pointer is used in this pass.
+    // the Blocks menu opens with Enter, fields are typed and each command is focused and pressed with Enter. No pointer
+    // is used in this pass.
     const press = async (locator: ReturnType<Page["getByRole"]>) => { await locator.focus(); await locator.press("Enter"); };
     await row("block").focus(); await row("block").press("Enter");
     await expect(row("block")).toHaveAttribute("aria-pressed", "true");
-    await press(trigger);
+    await press(await blockCommand(page, command, { keyboard: true }));
     await dialog.getByRole("textbox", { name: "Name", exact: true }).focus();
     await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.type(name);
@@ -147,7 +158,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     await expect.poll(async () => (await calls())[0]?.activityVersionId).toBe(reusable.headVersionId);
     expect((await calls())[0]).toMatchObject({ nodeId: "block", inputs: [{ value: { expressionType: "Input", value: { referenceKey: "greeting" } } }] });
     const replaced = await runWorkflow(draftId, { Greeting: "hello" });
-    expect(replaced.inside.map(item => item.text)).toEqual(["hello"]);
+    expect(replaced.inside.map(({ call, status }) => ({ call, status }))).toEqual([{ call: "block", status: "Completed" }]);
     proof.workflowReplacement = { definitionId: workflow.definition.id, reusable, run: replaced };
 
     // Two independently bound calls of the exact published version.
@@ -159,7 +170,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     });
     workflowIds.push(callers.definition.id);
     const twoCalls = await runWorkflow(callers.draft.id);
-    expect(twoCalls.inside.map(({ call, text }) => ({ call, text }))).toEqual([{ call: "call-one", text: "one" }, { call: "call-two", text: "two" }]);
+    expect(twoCalls.inside.map(({ call, status }) => ({ call, status }))).toEqual([{ call: "call-one", status: "Completed" }, { call: "call-two", status: "Completed" }]);
     proof.twoCalls = twoCalls;
 
     // One Undo restores the block; the reusable activity stays published.
@@ -180,11 +191,13 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     // Open the review on the settled, saved document, as an author would after the Undo.
     await expect(page.locator(".wf-editor-save-status")).toHaveText(/^(Saved|Autosaved)$/);
     await row("block").click();
-    await page.getByRole("button", { name: "Promote to reusable activity…", exact: true }).click();
+    await chooseBlockCommand(page, "Promote to reusable activity…");
     const resume = page.getByRole("dialog", { name: "Promote to reusable activity", exact: true });
     await expect(resume).toContainText("Proposed reusable activity");
     const existing = resume.getByRole("radio", { name: "Use a published version", exact: true });
     // The choice must stay under the pointer while it is pressed: a radio whose size followed focus slid away on desktop.
+    // The shared dialog scales in as it opens, so the choice is measured once that animation has finished.
+    await resume.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)));
     await existing.scrollIntoViewIfNeeded();
     const pressedAt = (await existing.boundingBox())!;
     await page.mouse.move(pressedAt.x + 2, pressedAt.y + pressedAt.height / 2);
@@ -215,7 +228,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     const opaqueBefore = await api(`/design/workflows/drafts/${opaque.draft.id}`);
     await expect(row("block")).toBeVisible();
     await row("block").click();
-    await page.getByRole("button", { name: "Promote to reusable activity…", exact: true }).click();
+    await chooseBlockCommand(page, "Promote to reusable activity…");
     const refused = page.getByRole("dialog", { name: "Promote to reusable activity", exact: true });
     await expect(refused.getByRole("alert")).toContainText("This block cannot become a reusable activity");
     await expect(refused.getByRole("alert")).toContainText("This expression has no language-owned proof of closed explicit parameter reads.");
@@ -265,14 +278,15 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
   async function recordMaterial(host: string, name: string, dialog: ReturnType<Page["getByRole"]>) {
     const definition = (await api<{ items: { definition: { headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(name)}`)).items[0]?.definition;
     const published = definition ? await api<unknown>(`/design/activities/versions/${definition.headVersionId}`) : null;
-    const candidate = await dialog.locator("details").filter({ hasText: "Reusable activity material" }).locator("pre").textContent();
+    // The shared disclosure keeps its body in the page while folded.
+    const candidate = await dialog.locator(".studio-disclosure-fold").filter({ has: page.getByRole("button", { name: "Reusable activity material", exact: true }) }).locator("pre").textContent();
     proof[`${host}Material`] = { candidate: candidate ? JSON.parse(candidate) : null, published };
   }
 
   async function promoteWithoutInputs(name: string) {
     const dialog = page.getByRole("dialog", { name: "Promote to reusable activity", exact: true });
     await row("block").click();
-    await page.getByRole("button", { name: "Promote to reusable activity…", exact: true }).click();
+    await chooseBlockCommand(page, "Promote to reusable activity…");
     await expect(dialog).toContainText("0 inputs");
     await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await capture(page, info, "activity-promotion-review");
