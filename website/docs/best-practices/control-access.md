@@ -1,0 +1,131 @@
+---
+id: control-access
+title: Control who may start, act, see and change
+principles: [diagram-is-the-procedure, configuration-is-named, routing-and-criteria-together]
+capabilities: [http-endpoint-authorization, permission-policies, roles, permissions, claim-mapping, standalone-http-trigger, invocation-grants, user-tasks, run-inspection-tiers]
+evidence: field
+---
+
+# Control who may start, act, see and change
+
+## Problem
+
+A process is not open to everyone. An intermediary may submit an application and may not start a batch run. An assessor may approve a claim. Operations may see that a run failed and may not see the medical details inside it.
+
+Most of this is decided at one place: the HTTP endpoint that starts the process. That setting is usually made last and copied from the nearest endpoint. A policy name is made up per operation, and the list of names grows with the list of endpoints. A name that was right for "read a policy overview" ends up guarding "start a cancellation run". One endpoint has authorization switched on and no policy, so every caller that can sign in gets through. After a year nobody can say who may do what.
+
+## Practice
+
+**An endpoint is closed unless it is listed as public. Its policy is a business permission, named after what the caller may do to what. The business agrees the list of permissions; roles hold them; the workflow contains no access checks.**
+
+```mermaid
+flowchart LR
+    T[Caller's token:<br/>roles, scopes] --> M[Mapped to roles]
+    M --> P[Roles hold permissions:<br/>policies:read, policies:submit]
+    P --> E{Endpoint policy:<br/>policies:submit}
+    E -->|Has it| W[Workflow starts]
+    E -->|Has it not| D[Refused before<br/>any workflow runs]
+```
+
+Five rules:
+
+1. **Name a permission `resource:verb`, in business words.** `policies:read`, `policies:submit`, `claims:submit`, `documents:download`, `batch-jobs:start`. Not the name of the operation, the customer, the channel or the team.
+2. **Keep the list short and agreed.** Endpoints that read the same kind of thing share one permission. A new endpoint picks from the list. A new permission is a decision of the process owner, not a by-product of building an endpoint.
+3. **Every endpoint has Authorize on and a policy.** Authorize on without a policy admits every caller that can sign in. That is almost never what the business means.
+4. **Public endpoints are few and listed**, each with the reason it is public.
+5. **The policy says what the caller may do. It does not say to which item.** "May this intermediary see this policy" depends on data the endpoint does not have. That is a business decision inside the process. See [Use the caller's identity in the process](caller-identity.md).
+
+The business records all of this in an **access matrix**, one sheet per process:
+
+| Question | Example answer |
+|---|---|
+| Which permission does each endpoint need? | Submit application: `applications:submit`. Read status: `applications:read` |
+| Which business roles hold each permission? | Intermediary: both. Customer portal: both. Auditor: `applications:read` |
+| Which endpoints are public, and why? | None |
+| Who acts at each human step? | "Assess application": the Underwriting group |
+| Which steps must be done by different people? | Assessment and exception approval |
+| Who may see runs, and who may see the values in them? | Operations sees progress and failures. Underwriting sees values |
+| Who may change the process, and who may publish it? | Process engineers change. The process owner publishes |
+
+## In the workflow
+
+1. Before you draw the endpoint, find its row in the access matrix. If there is none, ask the process owner. Do not copy the setting of another endpoint.
+2. On the **HTTP Endpoint**, in the advanced settings:
+   - switch **Authorize** on;
+   - set **Policy** to the permission from the matrix, written as `Elsa.Permission:` followed by the permission, for example `Elsa.Permission:applications:submit`.
+3. If the .NET engineer has given a policy its own name because it needs more than a permission, use that name exactly as given.
+4. For a public endpoint, leave Authorize off, leave Policy empty, and check that the matrix lists it as public. A policy on an endpoint with Authorize off is not applied.
+5. Give the documentation or schema endpoint of an API the `read` permission of that API. Do not leave it without a policy.
+6. Keep test, mock and tooling endpoints in workflows that are not deployed to production.
+7. On every **Create User Task**, set the group from the matrix. See [Hand a case to a person and continue](people-in-the-process.md).
+8. Do not test a role, a group or a permission in a condition or a script.
+9. Before publishing, run the checks under "Checks a tool can apply" below, or have the pipeline run them.
+
+A caller without the permission is refused before any workflow runs. You do not draw that path.
+
+### Checks a tool can apply
+
+These need no judgement and can run over the definitions in review and in the pipeline:
+
+- an endpoint with Authorize on and an empty Policy;
+- an endpoint with a Policy and Authorize off;
+- an endpoint with Authorize off that is not on the list of public endpoints;
+- a Policy that is not on the agreed list of permissions and named policies.
+
+## Provided by the .NET engineer
+
+| What | Why |
+|---|---|
+| The list of business permissions from the matrix, registered with the host | So a policy name on an endpoint resolves, and so the list is one place |
+| Roles that match the business roles, each holding its permissions | So granting access is a change of data |
+| The mapping from the identity provider to roles: claim mapping rules for callers that present a token, provisioning for people who sign in | So group and scope names of the identity provider stay out of the workflows |
+| A named policy in host code, only where a permission is not enough (for example a required client certificate) | So the exception is visible and rare |
+| A host that authenticates callers before the endpoint is reached | The endpoint checks the caller the host has established |
+| The mechanical checks in the pipeline, with the list of public endpoints | So a wrong setting does not depend on a reviewer seeing it |
+| Separate tenants where two parties must not see each other's workflows, runs or connections | Permissions apply to a kind of resource within a tenant |
+| A published copy of what is in force: permissions, roles, who holds what | So the business can compare it with the matrix |
+
+Give each caller the least it needs. A machine caller that only reads gets a role with `read` permissions only.
+
+Signs that something is missing:
+
+- A process engineer asks which policy name to type, and the answer is "copy it from that other endpoint".
+- A new endpoint needs a change in host code before it can be secured.
+- A call to an endpoint answers with a server error because its policy is unknown.
+- A role exists that matches no row of any matrix.
+
+## Elsa 4 capabilities used
+
+- **HTTP Endpoint: Authorize and Policy.** With Authorize off the endpoint is open. With Authorize on and no policy any authenticated caller is admitted. With a policy the caller must satisfy it. A caller that fails gets 401.
+- **Permission policies.** A policy name that starts with `Elsa.Permission:` is checked against the caller's permissions, with no policy written in host code.
+- **Roles and permissions.** A permission names a resource and a verb. Roles hold permissions; a wildcard covers an area.
+- **Claim mapping and provisioning.** What an external identity provider says about a caller becomes Elsa roles.
+- **Standalone HTTP trigger.** An entry point managed apart from the workflow, with source access Authenticated or Anonymous and an invocation grant per workflow.
+- **Create User Task.** One assignee or one group.
+- **Run inspection in tiers.** Reading runs, inspecting activities and inspecting values are separate permissions.
+- **Design and publishing as separate permissions**, for workflows and for decision tables.
+
+A policy the host cannot resolve makes the endpoint answer 500, with the policy name in the log.
+
+## Signs it is going wrong
+
+- Policy names that contain the name of an operation, a customer or an environment.
+- About as many policies as endpoints.
+- One policy on endpoints that have nothing in common.
+- An endpoint that starts work guarded by a permission that is about reading.
+- Authorize on and Policy empty.
+- A Policy filled in and Authorize off.
+- A condition or script that compares a role or group name.
+- Nobody on the business side has seen the list of permissions.
+
+## Checks
+
+- [ ] Every endpoint has Authorize on and a policy, or is on the list of public endpoints with a reason.
+- [ ] No endpoint has a policy while Authorize is off.
+- [ ] Every policy is a permission from the agreed list or a named policy the .NET engineer provided.
+- [ ] Every permission is named `resource:verb` in business words, with no operation, customer or environment in it.
+- [ ] An endpoint that starts or changes something does not share a permission with endpoints that only read.
+- [ ] No test, mock or tooling endpoint is in a workflow that goes to production.
+- [ ] Every user task has a group or an assignee from the access matrix.
+- [ ] No condition or script tests a role, a group or a permission.
+- [ ] The right to publish is held by fewer people than the right to change.

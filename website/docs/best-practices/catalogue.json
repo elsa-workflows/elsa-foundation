@@ -1,0 +1,922 @@
+{
+  "guide": "elsa-4-best-practices",
+  "pages": [
+    {
+      "id": "expose-http-api",
+      "title": "Offer a process over HTTP",
+      "group": "Entering and leaving",
+      "path": "expose-http-api.md",
+      "migrationPath": "migrating-from-elsa-3/expose-http-api.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "failure-and-rejection-differ",
+        "no-process-no-workflow"
+      ],
+      "capabilities": [
+        "http-endpoint",
+        "write-http-response",
+        "http-endpoint-fault-mapping",
+        "standalone-triggers",
+        "dispatch-workflow"
+      ],
+      "signsCapabilityMissing": [
+        "Every endpoint workflow starts with the same steps that read the caller from a token.",
+        "Every response carries the same script that builds headers.",
+        "Endpoint workflows exist that read data and return it, with no decision and no write.",
+        "Two shapes of error body are in use."
+      ],
+      "checks": [
+        "The endpoint workflow contains no business decision other than \"is the request valid\".",
+        "The process behind the endpoint can be started without HTTP.",
+        "A workflow has at most one trigger in its diagram.",
+        "Every Write HTTP Response is a business answer; none answers for a technical failure.",
+        "No response has a status that disagrees with its body.",
+        "A process that waits or runs long is dispatched and answered with 202.",
+        "No workflow reads a token to find out who calls.",
+        "No endpoint workflow only reads data and returns it."
+      ]
+    },
+    {
+      "id": "validate-input",
+      "title": "Validate input and report errors",
+      "group": "Entering and leaving",
+      "path": "validate-input.md",
+      "migrationPath": "migrating-from-elsa-3/validate-input.md",
+      "evidence": "field",
+      "principles": [
+        "failure-and-rejection-differ",
+        "activity-is-a-technical-capability",
+        "configuration-is-named"
+      ],
+      "capabilities": [
+        "validation-activity",
+        "outcomes",
+        "typed-inputs",
+        "write-http-response",
+        "input-options"
+      ],
+      "signsCapabilityMissing": [
+        "Each validation takes three steps: fetch the schema, handle \"schema not found\", validate.",
+        "A script maps validation errors to the error body, and that script is copied.",
+        "A schema is pasted into an activity input or a variable default.",
+        "A long script checks fields one by one.",
+        "A validation result is a text that callers search for a status code."
+      ],
+      "checks": [
+        "Data that enters from outside passes one validation activity before any other step uses it.",
+        "The validation activity has the outcomes Valid and Invalid, and both are connected.",
+        "Invalid is answered with a business answer that carries all findings.",
+        "No schema text is in an activity input or a variable.",
+        "No workflow behind the edge validates the same data again.",
+        "Inputs of workflows and reusable activities are typed, and Required where needed.",
+        "No script builds or rewrites the list of findings."
+      ]
+    },
+    {
+      "id": "notify-the-caller",
+      "title": "Report the result to whoever started the process",
+      "group": "Entering and leaving",
+      "path": "notify-the-caller.md",
+      "migrationPath": "migrating-from-elsa-3/notify-the-caller.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "failure-and-rejection-differ",
+        "activity-is-a-technical-capability"
+      ],
+      "capabilities": [
+        "dispatch-workflow",
+        "publish-event",
+        "event",
+        "connector-activity",
+        "compensation-scope",
+        "incidents",
+        "run-history"
+      ],
+      "signsCapabilityMissing": [
+        "The report is built in the workflow from a mapping, a token step and an HTTP call.",
+        "A script selects the recipient's address or message format.",
+        "Nobody can say whether a given caller was told a given result."
+      ],
+      "checks": [
+        "Every process that answers \"accepted\" has a report step.",
+        "Every business ending of the process leads to the report step.",
+        "The Faulted, Cancelled and DispatchFailed outcomes of the dispatched process lead to the report step.",
+        "No step that can fail or reject comes after the report step.",
+        "Every outcome of the report step is connected, and \"Not delivered\" has an owner.",
+        "The acceptance and the result carry the same reference.",
+        "Every call-back leaves a delivery record."
+      ]
+    },
+    {
+      "id": "control-access",
+      "title": "Control who may start, act, see and change",
+      "group": "Access",
+      "path": "control-access.md",
+      "migrationPath": "migrating-from-elsa-3/control-access.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "configuration-is-named",
+        "routing-and-criteria-together"
+      ],
+      "capabilities": [
+        "http-endpoint-authorization",
+        "permission-policies",
+        "roles",
+        "permissions",
+        "claim-mapping",
+        "standalone-http-trigger",
+        "invocation-grants",
+        "user-tasks",
+        "run-inspection-tiers"
+      ],
+      "signsCapabilityMissing": [
+        "A process engineer asks which policy name to type, and the answer is \"copy it from that other endpoint\".",
+        "A new endpoint needs a change in host code before it can be secured.",
+        "A call to an endpoint answers with a server error because its policy is unknown.",
+        "A role exists that matches no row of any matrix."
+      ],
+      "checks": [
+        "Every endpoint has Authorize on and a policy, or is on the list of public endpoints with a reason.",
+        "No endpoint has a policy while Authorize is off.",
+        "Every policy is a permission from the agreed list or a named policy the .NET engineer provided.",
+        "Every permission is named `resource:verb` in business words, with no operation, customer or environment in it.",
+        "An endpoint that starts or changes something does not share a permission with endpoints that only read.",
+        "No test, mock or tooling endpoint is in a workflow that goes to production.",
+        "Every user task has a group or an assignee from the access matrix.",
+        "No condition or script tests a role, a group or a permission.",
+        "The right to publish is held by fewer people than the right to change."
+      ]
+    },
+    {
+      "id": "caller-identity",
+      "title": "Use the caller's identity in the process",
+      "group": "Access",
+      "path": "caller-identity.md",
+      "migrationPath": "migrating-from-elsa-3/caller-identity.md",
+      "evidence": "field",
+      "principles": [
+        "routing-and-criteria-together",
+        "pass-data-narrowly",
+        "configuration-is-named",
+        "failure-and-rejection-differ"
+      ],
+      "capabilities": [
+        "workflow-inputs",
+        "standalone-http-trigger",
+        "decisions",
+        "evaluate-decision",
+        "connections",
+        "outcomes"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow input is called token, claims, user or headers.",
+        "A process engineer asks how to read a claim in an expression.",
+        "The same lookup \"which partner is this\" is done at the start of several workflows.",
+        "A request contains a field that states the caller's own identity or role, and a workflow trusts it."
+      ],
+      "checks": [
+        "The workflow declares each caller fact it uses as a typed input with a business name.",
+        "No input, variable or expression holds a token, a claim set or request headers.",
+        "No workflow branches on a role, a scope or a group; those are checked by the endpoint's policy.",
+        "Every caller fact is set by the entry point and cannot be set from the request body.",
+        "Every rule that depends on the caller is an If or a decision table labelled as a question.",
+        "A caller who is not allowed gets a business answer through a declared outcome.",
+        "No condition contains the name of a calling party.",
+        "Calls to other systems use the process's connection, not the caller's credentials.",
+        "A process that a schedule or an event starts has a named party of its own."
+      ]
+    },
+    {
+      "id": "call-a-system",
+      "title": "Call another system",
+      "group": "Working with other systems",
+      "path": "call-a-system.md",
+      "migrationPath": "migrating-from-elsa-3/call-a-system.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "activity-is-a-technical-capability",
+        "configuration-is-named"
+      ],
+      "capabilities": [
+        "connections",
+        "secrets",
+        "send-http-request",
+        "connector-activity"
+      ],
+      "signsCapabilityMissing": [],
+      "checks": [
+        "No credential, token or key is in a variable, an input, a header or an address.",
+        "Every Send HTTP Request has a connection, a timeout and connected failure outcomes.",
+        "No reusable workflow exists only to wrap one call.",
+        "No script builds an address from configuration.",
+        "Every call to another system that occurs twice is an activity."
+      ]
+    },
+    {
+      "id": "transform-data",
+      "title": "Map data between shapes",
+      "group": "Working with other systems",
+      "path": "transform-data.md",
+      "migrationPath": "migrating-from-elsa-3/transform-data.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "activity-is-a-technical-capability",
+        "pass-data-narrowly"
+      ],
+      "capabilities": [
+        "typed-inputs-and-outputs",
+        "expressions",
+        "mapping-activity",
+        "javascript-libraries",
+        "host-functions"
+      ],
+      "signsCapabilityMissing": [
+        "Steps named \"Fix …\", \"Convert …\" or \"Temp …\" follow a call or a mapping.",
+        "The same function body appears in more than one script.",
+        "Most variables have a free-form type.",
+        "A script is fetched from a store and run in place.",
+        "A mapping of a hundred lines is written inside an activity input."
+      ],
+      "checks": [
+        "Inputs and outputs of workflows and reusable activities are typed; free-form types are the exception and have a reason.",
+        "No step exists only to copy a field into a variable.",
+        "No script serializes and parses a value to copy it.",
+        "No loop exists only to build a list.",
+        "No function body occurs in more than one script.",
+        "A mapping between two messages is one activity, and the mapping is referenced by name.",
+        "No step repairs the result of the step before it.",
+        "Every Run JavaScript step has a name that says what it produces."
+      ]
+    },
+    {
+      "id": "hand-off-between-domains",
+      "title": "Start work in another domain and learn the result",
+      "group": "Working with other systems",
+      "path": "hand-off-between-domains.md",
+      "migrationPath": "migrating-from-elsa-3/hand-off-between-domains.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "pass-data-narrowly",
+        "failure-and-rejection-differ",
+        "activity-is-a-technical-capability"
+      ],
+      "capabilities": [
+        "dispatch-workflow",
+        "event",
+        "publish-event",
+        "correlation",
+        "connector-activity"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow builds another domain's query or message by hand.",
+        "A workflow selects a connection or a path with a string to reach another domain.",
+        "A workflow calls an address of its own host.",
+        "One generic \"call other domain\" step is used for every request, and the request kind is an input."
+      ],
+      "checks": [
+        "Every hand-off has a named request with typed inputs and outputs, owned by the receiving domain.",
+        "Every hand-off has a path for each answer, and the caller cannot end before it has the answer.",
+        "Every Dispatch Workflow that does not wait is followed by a wait for the result, or has a stated reason why the result does not matter.",
+        "Every Event that waits for a result has a correlation id.",
+        "No workflow calls an address of its own host.",
+        "No correlation id is passed as an input.",
+        "No workflow builds the internal message of another domain."
+      ]
+    },
+    {
+      "id": "decide",
+      "title": "Make a business decision",
+      "group": "Deciding",
+      "path": "decide.md",
+      "migrationPath": "migrating-from-elsa-3/decide.md",
+      "evidence": "field",
+      "principles": [
+        "routing-and-criteria-together",
+        "diagram-is-the-procedure",
+        "vary-by-data"
+      ],
+      "capabilities": [
+        "if",
+        "switch",
+        "decisions",
+        "evaluate-decision",
+        "outcomes",
+        "complete"
+      ],
+      "signsCapabilityMissing": [
+        "A script or a mapping returns a flag, and a decision in the diagram reads only that flag.",
+        "An activity returns a numeric status and every workflow that uses it has the same switch on the same numbers.",
+        "A domain expert asks an engineer what the rule is.",
+        "A rule is changed by editing a workflow."
+      ],
+      "checks": [
+        "Every decision is labelled as a question and every branch as an answer.",
+        "No branch condition tests a raw code where a named answer exists.",
+        "No script returns only true or false to feed a decision.",
+        "Every rule set with more than one input is a decision table or a decision activity.",
+        "Every decision table has saved test cases that include its boundary values.",
+        "Every Evaluate Decision has its NoMatch and Refused outcomes connected.",
+        "The same business question is answered in one place."
+      ]
+    },
+    {
+      "id": "vary-per-product",
+      "title": "Vary behaviour per product or party",
+      "group": "Deciding",
+      "path": "vary-per-product.md",
+      "migrationPath": "migrating-from-elsa-3/vary-per-product.md",
+      "evidence": "field",
+      "principles": [
+        "vary-by-data",
+        "diagram-is-the-procedure",
+        "routing-and-criteria-together",
+        "configuration-is-named"
+      ],
+      "capabilities": [
+        "decisions",
+        "evaluate-decision",
+        "activity-inputs",
+        "input-options",
+        "dispatch-workflow-computed-target",
+        "activity-definitions"
+      ],
+      "signsCapabilityMissing": [
+        "A script holds a list of product names or maps a product name to a key.",
+        "Product names are typed into conditions.",
+        "A workflow exists per product and each one only sets two constants and calls a shared workflow."
+      ],
+      "checks": [
+        "Every product has one identifier, and no condition or script contains a product name as text.",
+        "The product is looked up in one step per process, and an unknown product has its own path.",
+        "No two workflows differ only in constants.",
+        "Every workflow that exists per product has a note that states how its procedure differs.",
+        "Every Dispatch Workflow with a computed target takes the id from the product table and not from the request.",
+        "All variants that one computed target can start have the same inputs and outputs.",
+        "Every workflow id in the product table is published in every environment that uses the table."
+      ]
+    },
+    {
+      "id": "compose",
+      "title": "Build a process from sub-processes",
+      "group": "Structure",
+      "path": "compose.md",
+      "migrationPath": "migrating-from-elsa-3/compose.md",
+      "evidence": "field",
+      "principles": [
+        "activity-is-a-technical-capability",
+        "diagram-is-the-procedure",
+        "pass-data-narrowly"
+      ],
+      "capabilities": [
+        "activity-definitions",
+        "outcomes",
+        "complete",
+        "set-output",
+        "dispatch-workflow",
+        "activity-versions",
+        "upgrade-plans"
+      ],
+      "signsCapabilityMissing": [
+        "A reusable activity has a technical name, a fixed technical input and output, no business decision and many callers.",
+        "Callers pass the same constant into a reusable activity every time.",
+        "Inputs and outputs are typed as \"object\" because no named type exists."
+      ],
+      "checks": [
+        "Every reusable activity has a business name, typed inputs and outputs, and declared outcomes.",
+        "No reusable activity exists only to wrap one technical step.",
+        "No input or output of a reusable activity carries the whole request where a few values are used.",
+        "Every declared output is set on every path that completes, in one way.",
+        "Every outcome of every reusable activity and every Dispatch Workflow is connected.",
+        "Every Dispatch Workflow has a stated reason for a separate run: own trigger, own life, other owner or one run per item.",
+        "Every level of nesting has a name a domain expert recognises.",
+        "Callers are moved to a new version through an upgrade plan, and the changed workflows are published."
+      ]
+    },
+    {
+      "id": "carry-context",
+      "title": "Keep process context through the steps",
+      "group": "Structure",
+      "path": "carry-context.md",
+      "migrationPath": "migrating-from-elsa-3/carry-context.md",
+      "evidence": "field",
+      "principles": [
+        "pass-data-narrowly",
+        "diagram-is-the-procedure"
+      ],
+      "capabilities": [
+        "correlation",
+        "workflow-instance-parameters",
+        "variables",
+        "variable-scopes",
+        "activity-definitions",
+        "run-history"
+      ],
+      "signsCapabilityMissing": [
+        "A script at the start of every workflow builds the correlation id.",
+        "Variables are typed \"object\" because the right type is not offered.",
+        "An activity has one input called \"context\", \"data\" or \"request\"."
+      ],
+      "checks": [
+        "No input or output of a reusable activity is a context object that the body only partly uses.",
+        "No correlation id or run id is stored in a variable or passed as an input.",
+        "Every variable has a type more specific than a generic object, or a stated reason.",
+        "Every variable is read by at least one step after the step that writes it.",
+        "No two parallel branches write the same variable.",
+        "No step exists only to update a status or progress value.",
+        "No script merges a returned object into a larger one."
+      ]
+    },
+    {
+      "id": "configuration",
+      "title": "Use configuration, constants and feature flags",
+      "group": "Structure",
+      "path": "configuration.md",
+      "migrationPath": "migrating-from-elsa-3/configuration.md",
+      "evidence": "field",
+      "principles": [
+        "configuration-is-named",
+        "routing-and-criteria-together",
+        "diagram-is-the-procedure"
+      ],
+      "capabilities": [
+        "host-functions",
+        "javascript-libraries",
+        "workflow-inputs",
+        "input-options",
+        "connections",
+        "standalone-triggers",
+        "decision-tables"
+      ],
+      "signsCapabilityMissing": [
+        "A script reads a whole settings object to use one field of it.",
+        "The same lines that find an entry by key appear in many scripts.",
+        "Workflow variables have defaults such as a schema key, a connector key or a product code.",
+        "A version number is written as a literal inside a look-up script.",
+        "A workflow has a variable whose default is the id of another workflow, a tenant or a party."
+      ],
+      "checks": [
+        "No script parses a settings object or searches a list for a key.",
+        "Every setting a workflow uses is read through a named function or declared as an input.",
+        "No variable default holds an address, an id of another workflow, a tenant id or a party id.",
+        "Values with a fixed set of choices are chosen from a pick list.",
+        "Every feature flag that changes the process is a branch with a business question as its label.",
+        "No setting that a script can read holds a secret.",
+        "The workflow can move to another environment without a change to its definition."
+      ]
+    },
+    {
+      "id": "payloads",
+      "title": "Handle large or sensitive values",
+      "group": "Structure",
+      "path": "payloads.md",
+      "migrationPath": "migrating-from-elsa-3/payloads.md",
+      "evidence": "field",
+      "principles": [
+        "pass-data-narrowly",
+        "activity-is-a-technical-capability",
+        "configuration-is-named"
+      ],
+      "capabilities": [
+        "secrets",
+        "secret-binding",
+        "sensitive-inputs",
+        "store-activity",
+        "run-history",
+        "http-endpoint-limits"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow calls a store with Send HTTP Request and an access token in the address.",
+        "Variables hold whole messages that only one later step reads.",
+        "A variable is named after a token, a key or a connection description.",
+        "A script builds a header from a credential.",
+        "The same document is saved at several points \"to be sure\"."
+      ],
+      "checks": [
+        "No variable holds a document, a file or a full answer that only one step uses.",
+        "Documents are passed between workflows as references.",
+        "No variable, input, header, address or script holds a credential, a token or a key.",
+        "Every credential is a secret binding or comes from a connection.",
+        "Inputs that take personal data are marked sensitive by their activity.",
+        "Personal data in variables is limited to what a later decision or step reads.",
+        "Upload limits are set on every endpoint that takes files."
+      ]
+    },
+    {
+      "id": "fail-and-reject",
+      "title": "Tell failure from rejection",
+      "group": "When things go wrong",
+      "path": "fail-and-reject.md",
+      "migrationPath": "migrating-from-elsa-3/fail-and-reject.md",
+      "evidence": "field",
+      "principles": [
+        "failure-and-rejection-differ",
+        "diagram-is-the-procedure"
+      ],
+      "capabilities": [
+        "outcomes",
+        "complete",
+        "fault",
+        "incident-strategies",
+        "incidents",
+        "compensation-scope",
+        "http-endpoint-fault-mapping"
+      ],
+      "signsCapabilityMissing": [
+        "Reusable activities have an outcome called \"Fail\" or \"Error\" next to their business outcomes.",
+        "A sub-process returns an object with a success flag, a status code and a list of errors.",
+        "The same block of \"build error, report it, end\" is copied after every step."
+      ],
+      "checks": [
+        "No outcome is named Fail, Failed or Error next to business outcomes.",
+        "Every declared outcome is reached by at least one Complete, and every outcome is connected by the caller.",
+        "Every Fault has a code and a category from the published list.",
+        "No decision tests a success flag or a status code that an activity returned.",
+        "The workflow's incident strategy is chosen on purpose and the reason is in its description.",
+        "Writes to other systems that a later failure must undo are in a compensation scope.",
+        "No response is written by hand for a technical failure."
+      ]
+    },
+    {
+      "id": "undo-partial-work",
+      "title": "Undo partial work",
+      "group": "When things go wrong",
+      "path": "undo-partial-work.md",
+      "migrationPath": "migrating-from-elsa-3/undo-partial-work.md",
+      "evidence": "field",
+      "principles": [
+        "failure-and-rejection-differ",
+        "diagram-is-the-procedure"
+      ],
+      "capabilities": [
+        "compensation-scope",
+        "compensate",
+        "confirm",
+        "operation-key",
+        "incidents"
+      ],
+      "signsCapabilityMissing": [
+        "A write activity exists without an undo activity.",
+        "A failure message asks for manual intervention.",
+        "An undo activity fails when there is nothing to undo."
+      ],
+      "checks": [
+        "Every group of writes that must succeed or fail together is in one compensation scope.",
+        "Every step except the last has a compensation, or a stated reason why it has none.",
+        "Both outcomes of every scope are connected.",
+        "No undo is drawn by hand outside a scope.",
+        "Every reusable activity that writes has its own scope.",
+        "Steps that cannot be undone come last."
+      ]
+    },
+    {
+      "id": "protect-an-entity",
+      "title": "Protect an entity from concurrent change",
+      "group": "When things go wrong",
+      "path": "protect-an-entity.md",
+      "migrationPath": "migrating-from-elsa-3/protect-an-entity.md",
+      "evidence": "field",
+      "principles": [
+        "failure-and-rejection-differ",
+        "activity-is-a-technical-capability"
+      ],
+      "capabilities": [
+        "compensation-scope",
+        "outcomes",
+        "start-idempotency-key"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow passes an expiry far in the future because the activity demands one and no default exists.",
+        "Release is drawn in several places in one process.",
+        "A conflict surfaces as a failure with an incident, and someone closes these incidents every day."
+      ],
+      "checks": [
+        "A reservation is used only where a check on write is not enough.",
+        "Every Reserve has both outcomes connected.",
+        "Every reservation has an expiry that matches the duration of the work.",
+        "The work between reserve and release is in a compensation scope, with Release as the undo of the first step and as the last step.",
+        "Release appears nowhere outside that scope.",
+        "Nothing waits for a person or another party while a reservation is held."
+      ]
+    },
+    {
+      "id": "repeat-safely",
+      "title": "Survive a repeated request",
+      "group": "When things go wrong",
+      "path": "repeat-safely.md",
+      "migrationPath": "migrating-from-elsa-3/repeat-safely.md",
+      "evidence": "field",
+      "principles": [
+        "failure-and-rejection-differ",
+        "diagram-is-the-procedure",
+        "activity-is-a-technical-capability"
+      ],
+      "capabilities": [
+        "start-idempotency-key",
+        "set-correlation-id",
+        "operation-key",
+        "outcomes",
+        "standalone-triggers"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow generates its own identifier for a request at the start, so two arrivals of one request can never be matched.",
+        "A script searches earlier records to find out whether a request is new.",
+        "A write activity has no key that the other system can recognise."
+      ],
+      "checks": [
+        "Every start by another system or application carries an idempotency key, and the caller repeats the key on a retry.",
+        "Every process that creates something has a business check with a drawn path for \"already registered\".",
+        "No \"already done\" situation ends in a fault.",
+        "Every activity that writes to another system uses the operation key.",
+        "Every import step checks what was imported before and has an outcome for it.",
+        "No workflow that is started with a key has the persistence mode Ephemeral."
+      ]
+    },
+    {
+      "id": "process-many-items",
+      "title": "Run a job over many items",
+      "group": "Volume and people",
+      "path": "process-many-items.md",
+      "migrationPath": "migrating-from-elsa-3/process-many-items.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "vary-by-data",
+        "no-process-no-workflow",
+        "pass-data-narrowly"
+      ],
+      "capabilities": [
+        "standalone-triggers",
+        "cron",
+        "timer",
+        "bulk-dispatch-workflows",
+        "dispatch-workflow",
+        "for-each",
+        "incident-strategies",
+        "start-idempotency-key"
+      ],
+      "signsCapabilityMissing": [
+        "A script in the job workflow advances a page number or a cursor.",
+        "A script reads a schedule or an \"enabled\" flag from configuration.",
+        "The job workflow pushes results into a list variable after every item."
+      ],
+      "checks": [
+        "The per-item workflow can be started for one item without the job.",
+        "No two job workflows differ only in a name, a key or a schedule.",
+        "No schedule and no enabled flag is read in a script or a condition.",
+        "No schedule lies in the far future to keep a job off.",
+        "No script in a job workflow handles paging.",
+        "Every Bulk Dispatch Workflows receives at most 1,000 items.",
+        "No slot of a Bulk Dispatch Workflows writes a variable that is declared outside it.",
+        "Every job workflow ends with a summary step and reports it.",
+        "A second start of a job that is still running ends on a drawn path."
+      ]
+    },
+    {
+      "id": "people-in-the-process",
+      "title": "Hand a case to a person and continue",
+      "group": "Volume and people",
+      "path": "people-in-the-process.md",
+      "migrationPath": "migrating-from-elsa-3/people-in-the-process.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "routing-and-criteria-together",
+        "pass-data-narrowly"
+      ],
+      "capabilities": [
+        "create-user-task",
+        "user-task-inbox",
+        "user-task-forms",
+        "outcomes",
+        "decisions"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow creates a ticket in another system through a call and then ends.",
+        "A workflow starts with \"is this a re-submit?\" and looks up an earlier decision.",
+        "A script compares two user ids."
+      ],
+      "checks": [
+        "Every point where a person decides is a Create User Task in the process that needs the decision.",
+        "Every action of every task is connected to a path.",
+        "Every task title names the case.",
+        "No process ends where it waits for a person and continues as a new request.",
+        "Every four-eyes approval is two tasks, and the rule that the persons differ is not a script.",
+        "No task carries a document or a file by value.",
+        "The decision whether a person is needed is a decision in the diagram or a decision table."
+      ]
+    },
+    {
+      "id": "audit-trail",
+      "title": "Leave a business audit trail",
+      "group": "Keeping track",
+      "path": "audit-trail.md",
+      "migrationPath": "migrating-from-elsa-3/audit-trail.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "activity-is-a-technical-capability",
+        "pass-data-narrowly"
+      ],
+      "capabilities": [
+        "run-timeline",
+        "run-history",
+        "incidents",
+        "variable-write-history",
+        "user-task-history",
+        "evaluate-decision",
+        "log"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow builds a \"history\" or \"timeline\" object in a script and sends it somewhere at the end.",
+        "A decision is made by a service and the workflow receives only yes or no.",
+        "A Log step is used to keep something that must be shown to a regulator."
+      ],
+      "checks": [
+        "Every business event on the organisation's list has a recording step on every path where it can happen.",
+        "Every recorded decision includes the rule set, its version and the reasons.",
+        "No step exists only to note that another step ran.",
+        "No variable holds a status object that is updated by more than one step.",
+        "No Log message contains personal data, a secret or a whole request.",
+        "No fact that must be kept is recorded only with Log.",
+        "Every recording activity uses the operation key."
+      ]
+    },
+    {
+      "id": "test-and-mock",
+      "title": "Test a workflow and stand in for its surroundings",
+      "group": "Keeping track",
+      "path": "test-and-mock.md",
+      "migrationPath": "migrating-from-elsa-3/test-and-mock.md",
+      "evidence": "field",
+      "principles": [
+        "diagram-is-the-procedure",
+        "configuration-is-named",
+        "no-process-no-workflow",
+        "activity-is-a-technical-capability"
+      ],
+      "capabilities": [
+        "test-run",
+        "test-http-request",
+        "decision-test-cases",
+        "connections",
+        "connector-harness",
+        "run-history"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow with \"Mock\" or \"Test\" in its name is published in production.",
+        "A production workflow has an input that is used only in tests.",
+        "Process engineers test by publishing to production and watching.",
+        "An endpoint exists that runs part of a process \"without consequences\"."
+      ],
+      "checks": [
+        "No workflow in the production set has a name or a route that marks it as a test or a mock.",
+        "No production workflow has an input, variable or branch that exists for testing.",
+        "Every system a workflow calls is reached through a named connection that exists in the test environment.",
+        "Every decision table has saved test cases.",
+        "Every connector activity has unit tests.",
+        "Every process has a list of test cases that covers each business path.",
+        "No endpoint runs a part of a process outside the normal entry."
+      ]
+    },
+    {
+      "id": "wait-for-an-event",
+      "title": "Wait for something outside the workflow",
+      "group": "Waiting, time and parallel work",
+      "path": "wait-for-an-event.md",
+      "migrationPath": null,
+      "evidence": "none",
+      "principles": [
+        "diagram-is-the-procedure",
+        "activity-is-a-technical-capability"
+      ],
+      "capabilities": [
+        "event",
+        "publish-event",
+        "http-endpoint-wait",
+        "standalone-triggers",
+        "delay"
+      ],
+      "signsCapabilityMissing": [
+        "A workflow contains a loop of \"wait five minutes, ask, check\".",
+        "A workflow runs on a timer only to look whether something arrived.",
+        "Two workflows use event names that differ by a hyphen or a capital letter.",
+        "A run is resumed by an operator each time a message from a certain system comes in."
+      ],
+      "checks": [
+        "No loop exists whose body is a delay followed by a check on another system.",
+        "Every Event that waits has a name that contains a business key, and Start new workflows is off.",
+        "Every waiting HTTP Endpoint has a path parameter that is filled from Route values.",
+        "The publisher and the waiting workflow build the event name from the same published definition.",
+        "Every wait has a deadline path.",
+        "Where the other party can answer at once, the wait starts on a path beside the request, not after it.",
+        "Event payloads carry identifiers and results, not documents."
+      ]
+    },
+    {
+      "id": "deadlines",
+      "title": "Act when something takes too long",
+      "group": "Waiting, time and parallel work",
+      "path": "deadlines.md",
+      "migrationPath": null,
+      "evidence": "none",
+      "principles": [
+        "diagram-is-the-procedure",
+        "failure-and-rejection-differ"
+      ],
+      "capabilities": [
+        "delay",
+        "flowchart-paths",
+        "finish",
+        "send-http-request-timeout",
+        "event",
+        "http-endpoint-wait"
+      ],
+      "signsCapabilityMissing": [
+        "The \"too late\" path ends in a step called \"notify operations\".",
+        "The same period appears as a literal in many workflows and is changed in some of them.",
+        "A deadline path cannot find out whether the other system did the work after all."
+      ],
+      "checks": [
+        "Every wait for an event, a call-back or a person has a deadline path with a Delay.",
+        "Every deadline path ends in a business result, not in a fault and not in \"notify operations\".",
+        "The path after the wait checks whether the deadline has passed, and the path after the Delay checks whether the answer arrived.",
+        "Each of the two paths writes its own variable.",
+        "Every Send HTTP Request has a Timeout and a connected Timeout outcome.",
+        "No loop counts time.",
+        "The duration of every deadline is named in the description of the step, with the business rule it comes from."
+      ]
+    },
+    {
+      "id": "parallel-work",
+      "title": "Do work in parallel",
+      "group": "Waiting, time and parallel work",
+      "path": "parallel-work.md",
+      "migrationPath": null,
+      "evidence": "none",
+      "principles": [
+        "diagram-is-the-procedure",
+        "pass-data-narrowly"
+      ],
+      "capabilities": [
+        "parallel",
+        "flowchart-paths",
+        "implicit-join",
+        "variable-write-order",
+        "bulk-dispatch"
+      ],
+      "signsCapabilityMissing": [
+        "A branch calls an activity only to wait for another branch.",
+        "A script after the join repairs a variable that two branches wrote.",
+        "Parallel branches are drawn and the calls still take the sum of their durations."
+      ],
+      "checks": [
+        "No branch reads a variable that another branch of the same split writes.",
+        "No two branches write the same variable; the draft shows no warning about writes without a defined order.",
+        "Every branch of a split reaches the same join, or ends on purpose.",
+        "The results are combined in one step after the join.",
+        "A business answer of a branch is an outcome or a result, not a fault.",
+        "No split has one branch per item of a list."
+      ]
+    },
+    {
+      "id": "long-running-process",
+      "title": "Keep a process alive for days or months",
+      "group": "Waiting, time and parallel work",
+      "path": "long-running-process.md",
+      "migrationPath": null,
+      "evidence": "none",
+      "principles": [
+        "diagram-is-the-procedure",
+        "pass-data-narrowly"
+      ],
+      "capabilities": [
+        "durable-runs",
+        "persistence-modes",
+        "pinned-versions",
+        "delay",
+        "incidents",
+        "run-history"
+      ],
+      "signsCapabilityMissing": [
+        "A deployment is postponed because nobody knows which runs it will break.",
+        "Old runs fault after a release with \"unknown input\" or \"unknown activity\".",
+        "A run's state grows with every step."
+      ],
+      "checks": [
+        "Every wait has a deadline path.",
+        "The persistence mode is chosen on purpose and is not Ephemeral.",
+        "No variable holds a document, a file or a complete record of another system.",
+        "Values that can change are read again after every wait.",
+        "Nothing is reserved while the run waits.",
+        "The description says how runs in flight are treated when the process changes.",
+        "Every activity, connection and decision used by a published version stays available while runs of that version exist."
+      ]
+    }
+  ]
+}
