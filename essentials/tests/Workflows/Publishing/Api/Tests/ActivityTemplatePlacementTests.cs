@@ -719,6 +719,49 @@ public sealed partial class ActivityTemplatePlacementTests
         Assert.Contains(error.Findings, finding => finding.Type == "VF-STATE-002");
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Default")]
+    [InlineData("Literal")]
+    public async Task Nested_graph_keeps_its_portable_default_unbound_until_boundary_execution(string? callerSyntax)
+    {
+        const string key = "amount";
+        const string consumer = "elsa.graph-activity";
+        var defaultSource = JsonSerializer.SerializeToElement("42");
+        var payload = Json("""
+            {"inputs":[{"referenceKey":"amount","name":"Amount","type":{"alias":"Int32"},
+              "default":{"syntax":"JavaScript","value":"42"}}]}
+            """);
+        var input = new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+            key, "Amount", new("Int32"), isRequired: false, isNullable: false, hasDefault: true,
+            defaultValue: defaultSource, policy: ActivityValuePolicy.Default);
+        var result = new ActivityResultContract(new ValueTypeDescriptor(TypeAliasConvention.AnyAlias), isRequired: true,
+            ActivityValuePolicy.Default with { Lifecycle = ActivityValueLifecycle.Result }, projections: []);
+        var pinned = new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+            "type.compute", "1", consumer, payload, [input], result, [ActivityOutcomes.Done], new(consumer, consumer));
+        var node = new ExecutableNode("nested-graph", "nested-graph", "type.compute", "1", new(consumer, "1", payload),
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(),
+            activityContract: pinned);
+        var contract = new Elsa.Activities.Design.Core.Models.ActivityContract("1",
+            [new(key, "Amount", new("Int32"), false, false, new("JavaScript", defaultSource), "elsa.json")], [], []);
+        var authored = callerSyntax is null ? "[]" : JsonSerializer.Serialize(new[]
+        {
+            new { referenceKey = key, value = new { value = 17, expressionType = callerSyntax } },
+        });
+        var (placer, request) = ClosedScopeGraph("closed", formatInputs: "[]", computeRoot: node,
+            computeInputs: authored, computeContract: contract);
+
+        var placement = await placer.PlaceAsync(request);
+        var nested = Assert.Single(placement.Root.DescendantsAndSelf(), node => node.ActivityType == "type.compute");
+
+        if (callerSyntax == "Literal")
+            Assert.Equal(17, nested.InputBindings[key].LiteralValue!.Value.GetInt32());
+        else
+            Assert.False(nested.InputBindings.ContainsKey(key));
+        Assert.Equal("42", Assert.Single(nested.DescriptorPayload.GetProperty("inputs").EnumerateArray())
+            .GetProperty("default").GetProperty("value").GetString());
+    }
+
     private static (ActivityTemplatePlacer Placer, ActivityTemplatePlacementRequest Request) ClosedScopeGraph(
         string? scopeModel,
         string? formatInputs = null,
@@ -727,7 +770,8 @@ public sealed partial class ActivityTemplatePlacementTests
         ExecutableNode? computeRoot = null,
         string? computeInputs = null,
         Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? readResolver = null,
-        Elsa.Serialization.Core.IWellKnownTypeRegistry? registry = null)
+        Elsa.Serialization.Core.IWellKnownTypeRegistry? registry = null,
+        Elsa.Activities.Design.Core.Models.ActivityContract? computeContract = null)
     {
         var formatOverlay = new ExecutableActivityTemplateOccurrenceOverlay(
             "1",
@@ -760,7 +804,7 @@ public sealed partial class ActivityTemplatePlacementTests
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: RuntimeContractWithInputs(["condition", "total"], [])));
         var graphPublication = Publication("definition-graph", "version-graph", "type.graph", graphTemplate);
-        var computePublication = Publication("definition-compute", "version-compute", "type.compute", computeTemplate);
+        var computePublication = Publication("definition-compute", "version-compute", "type.compute", computeTemplate, computeContract);
         var formatPublication = Publication("definition-format", "version-format", "type.format", formatTemplate);
         var references = new[]
         {
@@ -985,14 +1029,15 @@ public sealed partial class ActivityTemplatePlacementTests
         string definitionId,
         string versionId,
         string activityTypeKey,
-        ExecutableActivityTemplate template) => new()
+        ExecutableActivityTemplate template,
+        Elsa.Activities.Design.Core.Models.ActivityContract? contract = null) => new()
     {
         Id = versionId,
         DefinitionId = definitionId,
         DefinitionVersionId = versionId,
         Version = "1.0.0",
         ActivityTypeKey = activityTypeKey,
-        Contract = new("1", [], [], []),
+        Contract = contract ?? new("1", [], [], []),
         Provider = new("test", "1", Json("{}")),
         TemplateId = template.TemplateId,
         TemplateHash = template.TemplateHash,

@@ -940,12 +940,14 @@ public sealed class ActivityTemplatePlacer(
     {
         var overlay = frame.OccurrenceOverlay!;
         var inputStates = RuntimeInputBindingCompiler.ReadOccurrenceInputStates(overlay.InputBindings);
+        HashSet<string>? deferred = null;
         if (templateRoot.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.GraphActivity)
         {
-            var deferred = frame.Publication.Contract.Inputs.Where(input =>
+            deferred = frame.Publication.Contract.Inputs.Where(input =>
                 RuntimeInputBindingCompiler.UsesReusableExpressionDefault(templateRoot.Descriptor, input))
                 .Select(input => input.ReferenceKey).ToHashSet(StringComparer.Ordinal);
             inputStates = inputStates.Where(state => !deferred.Contains(state.ReferenceKey) || !RuntimeInputBindingCompiler.IsDefaultRequest(state.Value)).ToArray();
+            deferred.ExceptWith(inputStates.Select(state => state.ReferenceKey));
         }
         if (frame.InClosedScope)
             inputStates = inputStates.Select(ToGraphInputRead).ToArray();
@@ -962,7 +964,10 @@ public sealed class ActivityTemplatePlacer(
         // An occurrence inside a reusable activity is authored like any node, so the same secret refusals apply
         // to it against its template root's activity kind and type.
         inputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot.Descriptor, inputStates);
-        return MarkScriptReads(inputBindingCompiler.CompileAll(frame.OccurrenceId!, overlay.InputContracts ?? contract.Inputs.Values.ToArray(), inputStates));
+        IEnumerable<ActivityInputContract> inputContracts = overlay.InputContracts ?? contract.Inputs.Values.ToArray();
+        if (deferred is { Count: > 0 })
+            inputContracts = inputContracts.Where(input => !deferred.Contains(input.Key));
+        return MarkScriptReads(inputBindingCompiler.CompileAll(frame.OccurrenceId!, inputContracts, inputStates));
     }
 
     /// <summary>

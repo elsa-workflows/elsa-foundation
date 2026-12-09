@@ -480,14 +480,18 @@ public sealed class RuntimeInputBindingCompiler(
             literal: ValueEnvelope.Absent(type, policy), metadata: BuildInputMetadata(input));
     }
 
+    private static readonly HashSet<string> CallerBindingSyntaxes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        LiteralExpressionType, ObjectExpressionType, "Input", VariableExpressionType, DefaultExpressionType,
+        SecretExpressionType, ConnectionExpressionType, WorkflowRequestExpressionType, ActivityResultExpressionType,
+        ActivityDataReadRoles.VariableMember, ActivityDataReadRoles.WorkflowRequestMember, ActivityDataReadRoles.ActivityResultMember,
+    };
+
     /// <summary>Raw portable source belongs to the graph boundary. Fully compiled defaults can carry caller bindings.</summary>
     internal static bool UsesReusableExpressionDefault(RuntimeActivityDescriptor boundary, ActivityInputContract input) =>
         boundary.ConsumerKey == WellKnownRuntimeActivityConsumers.GraphActivity &&
         input.Default is { } fallback &&
-        !string.Equals(fallback.Syntax, LiteralExpressionType, StringComparison.OrdinalIgnoreCase) &&
-        !string.Equals(fallback.Syntax, ObjectExpressionType, StringComparison.OrdinalIgnoreCase) &&
-        !string.Equals(fallback.Syntax, VariableExpressionType, StringComparison.OrdinalIgnoreCase) &&
-        !string.Equals(fallback.Syntax, "Input", StringComparison.OrdinalIgnoreCase) &&
+        !CallerBindingSyntaxes.Contains(fallback.Syntax) &&
         PortableExpressionSource.TryRead(fallback.Value, allowReferenceKeys: false, out _);
 
     public RuntimeInputBinding Compile(string nodeId, InputDefinition inputDefinition, ArgumentValue value) =>

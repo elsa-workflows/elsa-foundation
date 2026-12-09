@@ -144,10 +144,13 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         Assert.Equal(authoredBefore, JsonSerializer.Serialize(fixture.Version.State));
     }
 
-    [Fact]
-    public async Task Reusable_defaults_still_participate_in_whole_node_binding_admission()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Reusable_defaults_still_participate_in_whole_node_binding_admission(bool scalarSecret)
     {
-        var fixture = await ReusableDefaultAsync(new("Secret", JsonSerializer.SerializeToElement(new { name = "example" })));
+        var fixture = await ReusableDefaultAsync(new("Secret", JsonSerializer.SerializeToElement<object>(
+            scalarSecret ? "example" : new { name = "example" })));
         var before = await CountPublishWritesAsync();
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
             fixture.Handler.Handle(new PublishWorkflow(fixture.Version.Id), CancellationToken.None));
