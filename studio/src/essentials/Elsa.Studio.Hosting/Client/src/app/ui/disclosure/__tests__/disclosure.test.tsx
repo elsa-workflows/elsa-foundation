@@ -674,6 +674,38 @@ describe("OverflowMenu", () => {
       expect(document.activeElement).toBe(outside);
     });
 
+    it("moves focus on when the focused item stays but is disabled", () => {
+      const menu = openWith([explain, { id: "export", label: "Export", onSelect: () => undefined }, cancel]);
+      menu.press("Home");
+      expect(document.activeElement).toBe(menu.item("Explain"));
+
+      menu.change([{ ...explain, disabled: true }, { id: "export", label: "Export", onSelect: () => undefined }, cancel]);
+      expect(document.activeElement).toBe(menu.item("Export"));
+    });
+
+    it("refocuses the item when an earlier group goes away and remounts it", () => {
+      const grouped = (id: string, group: string): OverflowMenuItem => ({ id, label: id, group, onSelect: () => undefined });
+      const menu = openWith([grouped("Draft", "Edit"), grouped("History", "View")]);
+      menu.press("End");
+      const before = menu.item("History");
+      expect(document.activeElement).toBe(before);
+
+      menu.change([grouped("History", "View")]);
+      expect(menu.item("History")).not.toBe(before);
+      expect(document.activeElement).toBe(menu.item("History"));
+    });
+
+    it("prefers an item that is not destructive over a destructive neighbour", () => {
+      const remove: OverflowMenuItem = { id: "delete", label: "Delete", destructive: true, onSelect: () => undefined };
+      const menu = openWith([explain, cancel, remove]);
+      menu.press("End");
+      menu.press("ArrowUp");
+      expect(document.activeElement).toBe(menu.item("Cancel run"));
+
+      menu.change([explain, remove]);
+      expect(document.activeElement).toBe(menu.item("Explain"));
+    });
+
     it("keeps keyboard movement on the focused item when an earlier item is removed", () => {
       const retry: OverflowMenuItem = { id: "retry", label: "Retry", onSelect: () => undefined };
       const menu = openWith([retry, explain, { id: "export", label: "Export", onSelect: () => undefined }]);

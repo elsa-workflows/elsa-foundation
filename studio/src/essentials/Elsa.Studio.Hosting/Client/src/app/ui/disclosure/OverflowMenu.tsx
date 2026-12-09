@@ -48,6 +48,19 @@ export function orderOverflowMenuItems(items: OverflowMenuItem[]): OverflowMenuI
   return [...ordinary, { type: "separator" }, ...destructive];
 }
 
+/**
+ * The enabled item to focus after the focused one went away: the next survivor in the previous order, then the previous
+ * ones going back, preferring an item that is not destructive so focus never lands on one unasked.
+ */
+function nearestSurvivor(before: OverflowMenuItem[], after: OverflowMenuItem[], focused: { id: string; index: number }) {
+  const enabled = new Map(after.flatMap((item, index) => isAction(item) && !item.disabled ? [[item.id, index] as const] : []));
+  const at = before.findIndex(item => isAction(item) && item.id === focused.id);
+  const neighbours = at < 0 ? [] : [...before.slice(at + 1), ...before.slice(0, at).reverse()];
+  const survivors = neighbours.filter(isAction).flatMap(item => enabled.has(item.id) ? [enabled.get(item.id)!] : []);
+  const candidates = survivors.length ? survivors : [...enabled.values()];
+  return candidates.find(index => !(after[index] as OverflowMenuAction).destructive) ?? candidates[0];
+}
+
 export function OverflowMenu(props: OverflowMenuProps) {
   return <ActionMenu {...props} />;
 }
@@ -71,6 +84,7 @@ function ActionMenu({
   const previousDisabled = useRef(disabled);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const focusedItem = useRef<{ id: string; index: number } | null>(null);
+  const previousItems = useRef<OverflowMenuItem[]>([]);
   const [open, setOpen] = useState(defaultOpen);
   const [activeIndex, setActiveIndex] = useState(0);
   const ordered = useMemo(() => orderOverflowMenuItems(items), [items]);
@@ -103,24 +117,30 @@ function ActionMenu({
   }, [disabled, open]);
 
   // The items can change while the menu is open, for example when a poll removes an action. Keep the roving index on the
-  // focused item. When that item is gone and focus fell to the page, move focus to the nearest enabled item, or close the
-  // menu and return focus to the trigger when none is left. Focus the user already moved elsewhere stays where it is.
+  // focused item. When focus fell to the page (the item was removed, disabled or remounted), return it to that item if it
+  // can still take focus; otherwise move it to the nearest item that survived, preferring one that is not destructive, or
+  // close the menu and focus the trigger when none is left. Focus the user already moved elsewhere stays where it is.
   useLayoutEffect(() => {
+    const before = previousItems.current;
+    previousItems.current = ordered;
     const focused = focusedItem.current;
     if (!open) focusedItem.current = null;
     if (!open || !focused) return;
     const index = ordered.findIndex(item => isAction(item) && item.id === focused.id);
-    if (index >= 0) {
-      if (index === focused.index) return;
-      focusedItem.current = { id: focused.id, index };
-      setActiveIndex(index);
+    const current = index >= 0 ? ordered[index] as OverflowMenuAction : null;
+    const active = document.activeElement;
+    const element = index >= 0 ? document.getElementById(`${menuId}-item-${index}`) : null;
+    const lost = !active || active === document.body || (Boolean(current?.disabled) && active === element);
+    if (!lost) {
+      if (index < 0) focusedItem.current = null;
+      else if (index !== focused.index) {
+        focusedItem.current = { id: focused.id, index };
+        setActiveIndex(index);
+      }
       return;
     }
     focusedItem.current = null;
-    const active = document.activeElement;
-    if (active && active !== document.body) return;
-    const enabled = enabledMenuIndexes(ordered.map(item => !isAction(item) || Boolean(item.disabled)));
-    const target = enabled.find(candidate => candidate >= focused.index) ?? enabled.at(-1);
+    const target = current && !current.disabled ? index : nearestSurvivor(before, ordered, focused);
     if (target === undefined) {
       setOpen(false);
       triggerRef.current?.focus();

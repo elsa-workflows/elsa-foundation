@@ -136,6 +136,8 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await more.click();
   const polledCancel = headerMenu.getByRole("menuitem", { name: "Cancel run", exact: true });
   await expect(headerMenu.getByRole("menuitem").first()).toBeFocused();
+  // The stock Workbench offers Explain, which keeps the menu mounted once Cancel goes away.
+  await expect(headerMenu.getByRole("menuitem", { name: "Explain", exact: true }), "Explain keeps the menu open").toBeVisible();
   await page.keyboard.press("End");
   await expect(polledCancel).toBeFocused();
   await capture(page, info, "run-menu-cancel-focused");
