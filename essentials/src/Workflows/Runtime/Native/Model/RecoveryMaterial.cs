@@ -42,7 +42,7 @@ internal static class NativeRecoveryMaterial
     {
         null => null,
         HostExpressionBinding h => DescribeHost(h),
-        ConvertedBinding c => new JsonObject { ["Kind"] = c.GetType().FullName, ["Source"] = DescribeBinding(c.Source), ["Conversion"] = Values.From(c.Conversion) },
+        ConvertedBinding c => new JsonObject { ["Kind"] = c.GetType().FullName, ["Source"] = DescribeBinding(c.Source), ["Conversion"] = Values.From(c.Conversion), ["Part"] = c.Part },
         _ => new JsonObject { ["Kind"] = b.GetType().FullName, ["Value"] = JsonSerializer.SerializeToNode(b, b.GetType()) },
     };
 

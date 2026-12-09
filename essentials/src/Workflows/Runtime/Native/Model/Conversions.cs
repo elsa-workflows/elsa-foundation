@@ -51,7 +51,11 @@ public sealed record Conversion(ConversionKind Kind)
 }
 
 /// <summary>An input whose value is converted after it is read (<see cref="Conversion"/>).</summary>
-public sealed record ConvertedBinding(Binding Source, Conversion Conversion) : Binding;
+public sealed record ConvertedBinding(Binding Source, Conversion Conversion) : Binding
+{
+    /// <summary>What of the input the value is, where it is not the input itself ("parameter 'amount'"); a fault names it.</summary>
+    public string? Part { get; init; }
+}
 
 /// <summary>A value that a pinned conversion does not accept.</summary>
 public sealed class NativeConversionException(string message) : Exception(message);
@@ -143,6 +147,9 @@ public static class Conversions
         }
         else
             root = value;
+        // A JSON object reads its members when first asked for them, and refuses two of one name there.
+        try { _ = Count(conversion, root, 1); }
+        catch (ArgumentException) { throw new NativeConversionException("malformed JSON content: an object names one member twice"); }
         if (Count(conversion, root, 1) > conversion.MaxItems)
             throw new NativeConversionException($"maximum JSON node count '{conversion.MaxItems}' was exceeded");
         switch (conversion.Shape)

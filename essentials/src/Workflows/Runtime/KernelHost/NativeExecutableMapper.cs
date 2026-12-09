@@ -612,7 +612,10 @@ public static class NativeExecutableMapper
                     break;
                 case WorkflowIntrinsicKind.Finish:
                     // A literal outcome is checked here; a computed one (spec 1248 FR-006) is read, and checked, where it runs.
-                    node.Inputs["Outcome"] = Input(WorkflowIntrinsicInputKeys.Outcome) is Native.LiteralBinding ? LiteralText(WorkflowIntrinsicInputKeys.Outcome) : Input(WorkflowIntrinsicInputKeys.Outcome);
+                    var outcome = Input(WorkflowIntrinsicInputKeys.Outcome);
+                    node.Inputs["Outcome"] = outcome is not Native.LiteralBinding { Value: var named } || named is JsonValue name && name.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text)
+                        ? outcome
+                        : throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Outcome, "Finish needs an outcome. Type a non-blank name, or bind an expression that gives one.");
                     break;
             }
         }
@@ -777,14 +780,14 @@ public static class NativeExecutableMapper
         /// A binding with its pinned conversion. A literal is converted here, so that what the mapper reads as a literal
         /// stays one, and a literal that does not convert is refused. Any other source converts where the node reads it.
         /// </summary>
-        private static Native.Binding? Converted(Native.Binding? source, Native.Conversion? conversion, string node, string input)
+        private static Native.Binding? Converted(Native.Binding? source, Native.Conversion? conversion, string node, string input, string? part = null)
         {
             if (source is null || conversion is null) return source;
-            if (source is not Native.LiteralBinding literal) return new Native.ConvertedBinding(source, conversion);
+            if (source is not Native.LiteralBinding literal) return new Native.ConvertedBinding(source, conversion) { Part = part };
             try { return new Native.LiteralBinding(Native.Conversions.Apply(conversion, literal.Value)); }
             catch (Native.NativeConversionException refused)
             {
-                throw NativeMappingRefusedException.Binding(node, input, $"The literal does not convert: {refused.Message}. Type a value of the input's type.");
+                throw NativeMappingRefusedException.Binding(node, input, $"The literal{(part is null ? "" : $" of {part}")} does not convert: {refused.Message}. Type a value of the input's type.");
             }
         }
 
@@ -847,7 +850,7 @@ public static class NativeExecutableMapper
                 };
                 // A parameter's own conversion is applied to the value the expression is given.
                 parameters.Add(new Native.HostParameter(name,
-                    Converted(value, ConversionOf(expression.ParameterConversionPlans.GetValueOrDefault(name), node, input, $"parameter '{name}'"), node, input)!));
+                    Converted(value, ConversionOf(expression.ParameterConversionPlans.GetValueOrDefault(name), node, input, $"parameter '{name}'"), node, input, $"parameter '{name}'")!));
             }
             var options = ToNode(expression.Options) as JsonObject;
             // The result type is required: the host's evaluator normalizes the result by the type the reading input expects.

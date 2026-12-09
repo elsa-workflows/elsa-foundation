@@ -160,7 +160,7 @@ internal static class StructuredMigration
             (InstanceBinding left, InstanceBinding right) => left == right,
             (HostExpressionBinding left, HostExpressionBinding right) => JsonNode.DeepEquals(
                 NativeRecoveryMaterial.DescribeBinding(left), NativeRecoveryMaterial.DescribeBinding(right)),
-            (ConvertedBinding left, ConvertedBinding right) => left.Conversion == right.Conversion && SameBinding(left.Source, right.Source),
+            (ConvertedBinding left, ConvertedBinding right) => left.Conversion == right.Conversion && left.Part == right.Part && SameBinding(left.Source, right.Source),
             _ => false,
         };
 

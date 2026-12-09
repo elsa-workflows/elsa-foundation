@@ -119,6 +119,17 @@ public sealed class ConversionTests
     }
 
     [Fact]
+    public void Json_content_that_names_one_member_twice_is_refused()
+    {
+        // The designer's runtime kept both members. This host's JSON model holds one member of a name, so it refuses the
+        // content where it reads it, and the node faults as for any content that does not convert.
+        var json = new Native.Conversion(Native.ConversionKind.Json) { Formatted = true };
+
+        Assert.Equal("malformed JSON content: an object names one member twice",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(json, JsonValue.Create("{\"a\":1,\"nested\":{\"b\":1,\"b\":2}}"))).Message);
+    }
+
+    [Fact]
     public void Json_content_over_a_pinned_limit_is_refused()
     {
         var formatted = new Native.Conversion(Native.ConversionKind.Json) { Formatted = true };
@@ -374,6 +385,14 @@ public sealed class ConversionTests
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal("{\"seen\":\"string:10.5\"}", Native.Conversions.Text(turn.Output));
+        var parameter = Assert.Single(Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["write"].Inputs["Value"]).Parameters);
+        Assert.Equal(new Native.ConvertedBinding(new Native.VariableBinding("input", "amount"), new(Native.ConversionKind.NumberToText)) { Part = "parameter 'amount'" }, parameter.Value);
+
+        // A parameter that does not convert faults the node, and the fault names the parameter.
+        var faulted = await NativeTurn.StartAsync(workflow, new() { Expressions = new PortableNativeExpressions(() => (provider, new MappedRunTests.NoLifetime()), new MappedRunTests.Warnings()) },
+            input: new JsonObject { ["amount"] = "ten" });
+        Assert.Equal((Contract.ActorStatus.Faulted, "input.conversion.failed"), (faulted.Status, faulted.SubStatus));
+        Assert.Equal("Node 'write', input 'Value': The value of parameter 'amount' does not convert: numeric text formatting requires a finite Double.", faulted.Output!["Message"]!.GetValue<string>());
     }
 
     private static ExecutableNode Reading(RuntimeInputBinding read) => Sequence("root", WriteLine("reader", read));

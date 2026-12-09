@@ -1133,7 +1133,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         try { return Conversions.Apply(binding.Conversion, value); }
         catch (NativeConversionException refused)
         {
-            throw new NativeExpressionException($"The value does not convert: {refused.Message}.", refused) { Code = Conversions.InputFaultCode };
+            throw new NativeExpressionException($"The value{(binding.Part is null ? "" : $" of {binding.Part}")} does not convert: {refused.Message}.", refused) { Code = Conversions.InputFaultCode };
         }
     }
 

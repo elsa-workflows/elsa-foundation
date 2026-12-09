@@ -65,7 +65,7 @@ public sealed class ComputedFinishTests
         Assert.All(new[] { blank, missing }, refused =>
         {
             Assert.Equal((NativeMappingRefusedException.BindingUnsupported, "finish", WorkflowIntrinsicInputKeys.Outcome), (refused.Code, refused.Node, refused.Input));
-            Assert.Contains($"needs a literal, non-blank '{WorkflowIntrinsicInputKeys.Outcome}'. Type the value in.", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("Finish needs an outcome. Type a non-blank name, or bind an expression that gives one.", refused.Message, StringComparison.Ordinal);
         });
     }
 

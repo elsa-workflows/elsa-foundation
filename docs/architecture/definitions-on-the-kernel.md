@@ -200,16 +200,20 @@ the key and declaring scope publication bound, so a read of the loop's `index` a
     parsed into a boolean or a number (FR-025). A Send HTTP Request `ResponseBody` captured into an Object variable
     plans this conversion.
   - `elsa.json-string@1`: the value as the text of its JSON.
-  - The plan's limits (depth, items, payload bytes) are carried and checked.
+  - The limits of a plan that changes a value (depth, items, payload bytes) are carried and checked. A plan that
+    changes none is not checked where the value is read: its limits, and for an identity plan its types, are
+    publication's to hold.
+  - Formatted JSON content in which an object names one member twice does not convert on this host ("malformed JSON
+    content: an object names one member twice"); the designer's runtime kept both members.
   - An expression with a result conversion is evaluated as the plan's source type, then converted.
   - A value that does not convert faults its node and writes nothing: `input.conversion.failed` for an input or a
     parameter ("Node 'check', input 'Condition': The value does not convert: ..."), `capture.conversion.failed` for a
     capture ("The value captured into variable 'reply' does not convert: ...").
   - Refused at publication, naming the conversion, its types and the input or capture: `elsa.xml@1` and any profile
     this host does not know, `elsa.json@1` into a registered type or a collection, a transient resource or a durable
-    reference as source or target, and a plan whose parts do not fit together. The message reads "This host applies
-    no elsa.xml@1 conversion from String to Any: this host does not know the conversion. Remove the conversion, or
-    read a value of the input's type."
+    reference under any plan that changes a value, and a plan whose parts do not fit together. The message reads
+    "This host applies no elsa.xml@1 conversion from String to Any: this host does not know the conversion. Remove the
+    conversion, or read a value of the input's type."
 - **Send HTTP Request.** The mapper sets `DesignerResult` on every published node, so the Native activity returns what
   the designer's activity returns (spec 1250): `ResponseBody` is the body as text, empty for an empty body and never
   parsed, and `ResponseHeaders` holds each header's values as an array under the name the server sent. A response that
