@@ -29,7 +29,7 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
     await expect(openMember()).toBeDisabled();
     await s.memberName().fill("a.b");
     await expect(s.memberName()).toHaveAttribute("aria-invalid", "true");
-    await expect(s.chooser().getByRole("status").filter({ hasText: guidance })).toBeVisible();
+    await expect(s.chooser().getByRole("status").filter({ hasText: guidance })).toBeInViewport();
     await expect(openMember()).toBeDisabled();
     if (captures) await capture(page, info, "variable-literal-refused");
     // Requests are counted as the browser sends them: the refused Enter sends none, so the next accepted name is the only one.

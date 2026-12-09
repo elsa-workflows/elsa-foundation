@@ -32,6 +32,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   const [literal, setLiteral] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const literalGuidanceId = useId();
+  const literalGuidanceRef = useRef<HTMLParagraphElement>(null);
   const latest = useRef({ host, target, current, onSelect, onRefusal, onRefresh });
   latest.current = { host, target, current, onSelect, onRefusal, onRefresh };
   const expressionRef = useRef(expression); expressionRef.current = expression;
@@ -136,6 +137,8 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   // A host that splits member paths on '.' cannot name a dotted member; an empty name just leaves the button off (#6692).
   const literalRefused = plainMemberNames && literal.includes(".");
   const literalPath = shown && (!plainMemberNames || isPlainMemberName(literal)) ? appendActivityDataMember(shown.path, literal) : null;
+  // The chooser scrolls inside its popover; keep the reason in view next to the input it explains.
+  useEffect(() => { if (literalRefused) literalGuidanceRef.current?.scrollIntoView?.({ block: "nearest" }); }, [literalRefused]);
   const canonicalRoot = packet?.selection.path.length === 0 && packet.source.binding ? packet.source.binding : selection?.source;
   const canonicalParameter = packet?.source.parameterSource ?? selection?.parameterSource;
   const selectedId = packet?.source.id ?? selection?.sourceId;
@@ -182,11 +185,11 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
             onChange={event => setLiteral(event.target.value)} onKeyDown={event => {
               if (event.key === "Enter") { event.preventDefault(); if (ready && literalPath) changePath(literalPath); }
             }} /></StudioField>
+          {literalRefused ? <p ref={literalGuidanceRef} id={literalGuidanceId} className="wf-data-chooser-note" role="status">{plainMemberNameGuidance}</p> : null}
           <StudioButton type="button" disabled={!ready || !literalPath}
             onClick={() => { if (literalPath) changePath(literalPath); }}>
             {literal === "" && !plainMemberNames ? "Open empty member" : "Open member"}
           </StudioButton>
-          {literalRefused ? <p id={literalGuidanceId} className="wf-data-chooser-note" role="status">{plainMemberNameGuidance}</p> : null}
         </div> : null}
       </> : null}
     </> : <>
