@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-07
 
-**Status**: Implemented — PR #6636, 2026-12-07; approved by the coordinator the same day, decisions 1 and 2 as recommended
+**Status**: Implemented — PR #6636, 2026-12-07, approved by the coordinator the same day with decisions 1 and 2 as recommended; PR #6756 for decision 3
 
 **Initiative**: part of #3052 (Elsa 3 to Elsa 4 conversion).
 
