@@ -49,9 +49,9 @@ checks count the left-out types without it.
 | Where | What |
 |---|---|
 | Kernel host tests | `LogActivityOnKernelTests`: stories 1 and 2 and the edge cases, with Log run as an installed activity against a real logger factory with a capturing provider. |
+| Kernel host tests | `LogOnKernelTests`: the catalog leaves Log to the host; Log writes its entry as an installed activity; a mapped workflow runs its Log step and goes on. |
 | Activity contract snapshot | regenerated. |
 | Kernel checks | the left-out count, without Log. |
-| Kernel host tests | `LogOnKernelTests`: the catalog leaves Log to the host; Log writes its entry as an installed activity; a mapped workflow runs its Log step and goes on. |
 | `Elsa3.Mapping.Tests` | surface fixture gets `Elsa.Log`; conversion tests per FR-014 row, including the finish-line shape (null sinks, null arguments, script message and attributes). |
 | Elsa 3 import integration tests | `LogRunTests`: an `acme` fixture converts, publishes and runs on a kernel host, and the entries are captured (SC-001, SC-002). |
 | `Elsa3.Migration.Tests` | code table; golden report only if it changes. |
