@@ -107,13 +107,13 @@ public sealed class MappedRunTests
         Assert.Equal("Order 7", turn.Labels[Native.NativeLabels.InstanceName]);
     }
 
-    private sealed class Warnings : IExecutionWarningSink
+    internal sealed class Warnings : IExecutionWarningSink
     {
         public List<ExecutionWarning> Reported { get; } = [];
         public void Report(ExecutionWarning warning) => Reported.Add(warning);
     }
 
-    private sealed class NoLifetime : IAsyncDisposable
+    internal sealed class NoLifetime : IAsyncDisposable
     {
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -188,7 +188,7 @@ public sealed class MappedRunTests
 
     private static ExecutableNode StructureTestsGraph() => MappingStructureTests.Graph("approve", out _);
 
-    private static Native.NativeExecutionOptions GraphOutputOptions()
+    internal static Native.NativeExecutionOptions GraphOutputOptions()
     {
         var validator = new WorkflowExecutableInputValidator(new NumberTypes());
         return new() { ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value) };

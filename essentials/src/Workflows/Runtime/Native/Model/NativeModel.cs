@@ -932,19 +932,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
     {
-        // A capture that parses its text is converted before anything is written, so a text that is not JSON faults
-        // the activity whole: no capture of it is written and nothing follows it.
+        // A capture's conversion is applied before anything is written, so a value that does not convert faults the
+        // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
+        // request that timed out) captures nothing to convert: null stays null.
         Dictionary<string, JsonNode?>? parsed = null;
-        foreach (var variable in _wf.Nodes[frame.Node].JsonCaptures)
+        foreach (var (variable, conversion) in _wf.Nodes[frame.Node].CaptureConversions.OrderBy(capture => capture.Key, StringComparer.Ordinal))
         {
             if (!_wf.Nodes[frame.Node].Captures.TryGetValue(variable, out var from)) continue;
-            if (!TryParseCapturedJson(Values.Path(result, from), out var value))
+            try { (parsed ??= new(StringComparer.Ordinal))[variable] = Conversions.Apply(conversion, Values.Path(result, from)); }
+            catch (NativeConversionException refused)
             {
                 Fail(frame, new ActivityFault(CaptureConversionFaultCode,
-                    $"The value captured into variable '{variable}' is not JSON text, so it cannot be read as JSON."));
+                    $"The value captured into variable '{variable}' does not convert: {refused.Message}."));
                 return;
             }
-            (parsed ??= new(StringComparer.Ordinal))[variable] = value;
         }
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
@@ -961,16 +962,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         NotifyParent(frame, outcome, result, outcomes);
-    }
-
-    // An activity that produced nothing (a request that timed out) captures nothing to convert: null stays null.
-    private static bool TryParseCapturedJson(JsonNode? captured, out JsonNode? value)
-    {
-        value = null;
-        if (captured is null) return true;
-        if (captured is not JsonValue scalar || !scalar.TryGetValue<string>(out var text) || string.IsNullOrWhiteSpace(text)) return false;
-        try { value = JsonNode.Parse(text); return true; }
-        catch (System.Text.Json.JsonException) { return false; }
     }
 
     private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
@@ -1131,8 +1122,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         HostExpressionBinding h => EvaluateHost(h, scope),
         ResultBinding r => Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path)?.DeepClone(),
         ExpressionBinding e => Expression.Evaluate(e.Text, scope),
+        ConvertedBinding c => Converted(c, scope),
         _ => throw new InvalidOperationException(binding.ToString()),
     };
+
+    // An input's pinned conversion, applied where the input is read. A value that does not convert faults the node.
+    private JsonNode? Converted(ConvertedBinding binding, IScope scope)
+    {
+        var value = Evaluate(binding.Source, scope);
+        try { return Conversions.Apply(binding.Conversion, value); }
+        catch (NativeConversionException refused)
+        {
+            throw new NativeExpressionException($"The value does not convert: {refused.Message}.", refused) { Code = Conversions.InputFaultCode };
+        }
+    }
 
     private Frame? ParentOf(Frame frame) => frame.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null;
 

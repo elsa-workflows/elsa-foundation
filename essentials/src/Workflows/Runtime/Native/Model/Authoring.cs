@@ -141,10 +141,10 @@ public sealed class Node(string id, Type type)
     /// <summary>Output captures: variable name to a path in the result ("" is the whole result).</summary>
     public Dictionary<string, string> Captures { get; } = new(StringComparer.Ordinal);
     /// <summary>
-    /// The captures, by variable name, whose captured value is JSON text that is parsed before it is written (the
-    /// designer's <c>elsa.json</c> conversion of formatted content). Text that is empty or not JSON faults the activity.
+    /// The captures, by variable name, whose captured value is converted before it is written (<see cref="Conversion"/>).
+    /// A value that does not convert faults the activity, and none of its captures is written.
     /// </summary>
-    public HashSet<string> JsonCaptures { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, Conversion> CaptureConversions { get; } = new(StringComparer.Ordinal);
     /// <summary>The named child slot this node fills in its parent, where the parent has slots (If: Then, Else).</summary>
     public string? Slot { get; set; }
     /// <summary>The time allowed for a background activity's job.</summary>

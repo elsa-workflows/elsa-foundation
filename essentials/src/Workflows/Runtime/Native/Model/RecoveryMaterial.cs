@@ -42,6 +42,7 @@ internal static class NativeRecoveryMaterial
     {
         null => null,
         HostExpressionBinding h => DescribeHost(h),
+        ConvertedBinding c => new JsonObject { ["Kind"] = c.GetType().FullName, ["Source"] = DescribeBinding(c.Source), ["Conversion"] = Values.From(c.Conversion) },
         _ => new JsonObject { ["Kind"] = b.GetType().FullName, ["Value"] = JsonSerializer.SerializeToNode(b, b.GetType()) },
     };
 
@@ -68,11 +69,12 @@ internal static class NativeRecoveryMaterial
             Children = n.Children.Select(c => c.Id).ToArray(), n.Connections,
             Gateways = n.Gateways.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(), Captures = n.Captures.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
             Inputs = n.Inputs.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new
-                { p.Key, Kind = p.Value.GetType().FullName, Value = p.Value is HostExpressionBinding ? DescribeBinding(p.Value) : JsonSerializer.SerializeToNode(p.Value, p.Value.GetType()) }).ToArray()
+                { p.Key, Kind = p.Value.GetType().FullName, Value = p.Value is HostExpressionBinding or ConvertedBinding ? DescribeBinding(p.Value) : JsonSerializer.SerializeToNode(p.Value, p.Value.GetType()) }).ToArray()
         })!.AsObject();
         if (n.JobTimeout is { } timeout) material["JobTimeoutTicks"] = timeout.Ticks;
         // A capture's conversion is part of what the capture writes; a node without any describes as before.
-        if (n.JsonCaptures.Count != 0) material["JsonCaptures"] = new JsonArray(n.JsonCaptures.Order(StringComparer.Ordinal).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
+        if (n.CaptureConversions.Count != 0)
+            material["CaptureConversions"] = new JsonObject(n.CaptureConversions.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Values.From(p.Value))));
         // A Switch's cases are part of what it is; a node without any describes as before.
         if (n.Cases.Count != 0) material["Cases"] = DescribeCases(n);
         if (n.Graph is not null) material["Graph"] = DescribeGraph(n);

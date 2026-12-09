@@ -1,0 +1,224 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Kernel.Native;
+
+/// <summary>What a <see cref="Conversion"/> does to a value.</summary>
+public enum ConversionKind
+{
+    /// <summary>A finite number becomes its shortest round-trip text, in the invariant culture.</summary>
+    NumberToText,
+    /// <summary>A list or an array is carried element by element; with <see cref="Conversion.NumericElements"/>, every element must be a number.</summary>
+    Collection,
+    /// <summary>A value becomes dynamic JSON: the same value, with every object's members in ordinal order.</summary>
+    Canonical,
+    /// <summary>JSON is read into <see cref="Conversion.Shape"/>: from text that holds it (<see cref="Conversion.Formatted"/>), or from a JSON value.</summary>
+    Json,
+    /// <summary>A value becomes the text of its JSON.</summary>
+    JsonText,
+}
+
+/// <summary>What a <see cref="ConversionKind.Json"/> conversion accepts.</summary>
+public enum JsonShape
+{
+    /// <summary>Any JSON value.</summary>
+    Any,
+    /// <summary>A JSON object only.</summary>
+    Object,
+    /// <summary>A JSON value whose kind is the scalar <see cref="Conversion.Scalar"/>'s. Text is never parsed into a boolean or a number.</summary>
+    Scalar,
+}
+
+/// <summary>
+/// A conversion publication pinned for an input binding or an output capture, with the limits it pinned. A value that is
+/// null converts to null. A value that does not convert faults the activity that reads or captures it.
+/// </summary>
+public sealed record Conversion(ConversionKind Kind)
+{
+    public bool NumericElements { get; init; }
+    public bool Formatted { get; init; }
+    public JsonShape Shape { get; init; }
+    /// <summary>For <see cref="JsonShape.Scalar"/>: Boolean, String, or a number kind (Int32, Double, Decimal and so on).</summary>
+    public string? Scalar { get; init; }
+    /// <summary>For <see cref="JsonShape.Scalar"/>: whether JSON null is accepted (a nullable kind, or String).</summary>
+    public bool Nullable { get; init; }
+    public int MaxDepth { get; init; } = 64;
+    public int MaxItems { get; init; } = 10_000;
+    public long MaxBytes { get; init; } = 1_048_576;
+}
+
+/// <summary>An input whose value is converted after it is read (<see cref="Conversion"/>).</summary>
+public sealed record ConvertedBinding(Binding Source, Conversion Conversion) : Binding;
+
+/// <summary>A value that a pinned conversion does not accept.</summary>
+public sealed class NativeConversionException(string message) : Exception(message);
+
+/// <summary>Applies pinned conversions to values, as the designer's run time states them (spec 1228).</summary>
+public static class Conversions
+{
+    /// <summary>The fault code of an input whose value did not convert.</summary>
+    public const string InputFaultCode = "input.conversion.failed";
+
+    /// <summary>The scalar kinds a <see cref="JsonShape.Scalar"/> conversion checks.</summary>
+    public static readonly IReadOnlySet<string> Scalars = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Boolean", "String", "Byte", "SByte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64", "Single", "Double", "Decimal",
+    };
+
+    // The designer's JSON baseline writes text with this encoder, so converted text reads the same on both hosts.
+    private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>The JSON text of a value, as the designer's baseline writes it.</summary>
+    public static string Text(JsonNode? value) => value is null ? "null" : value.ToJsonString(Relaxed);
+
+    /// <exception cref="NativeConversionException">The value does not convert.</exception>
+    public static JsonNode? Apply(Conversion conversion, JsonNode? value)
+    {
+        if (value is null) return null;
+        if (Encoding.UTF8.GetByteCount(Text(value)) > conversion.MaxBytes)
+            throw new NativeConversionException($"maximum payload size '{conversion.MaxBytes}' bytes was exceeded");
+        return conversion.Kind switch
+        {
+            ConversionKind.NumberToText => NumberToText(value),
+            ConversionKind.Collection => Collection(conversion, value),
+            ConversionKind.Canonical => Canonical(conversion, value, 1),
+            ConversionKind.Json => Json(conversion, value),
+            ConversionKind.JsonText => JsonText(conversion, value),
+            _ => throw new NativeConversionException($"the pinned operation '{conversion.Kind}' is unsupported"),
+        };
+    }
+
+    private static JsonNode NumberToText(JsonNode value)
+    {
+        if (value.GetValueKind() != JsonValueKind.Number || !Element(value).TryGetDouble(out var number) || !double.IsFinite(number))
+            throw new NativeConversionException("numeric text formatting requires a finite Double");
+        return JsonValue.Create(number.ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    private static JsonNode Collection(Conversion conversion, JsonNode value)
+    {
+        if (value is not JsonArray items)
+            throw new NativeConversionException("recursive collection conversion requires a JSON array source value");
+        if (items.Count > conversion.MaxItems)
+            throw new NativeConversionException($"maximum collection size '{conversion.MaxItems}' was exceeded");
+        if (conversion.NumericElements && items.Any(item => item?.GetValueKind() != JsonValueKind.Number))
+            throw new NativeConversionException("recursive numeric widening requires every collection element to be a JSON number");
+        return value.DeepClone();
+    }
+
+    private static JsonNode? Canonical(Conversion conversion, JsonNode? value, int depth)
+    {
+        if (depth > conversion.MaxDepth)
+            throw new NativeConversionException($"maximum conversion depth '{conversion.MaxDepth}' was exceeded");
+        switch (value)
+        {
+            case JsonObject members:
+                if (members.Count > conversion.MaxItems)
+                    throw new NativeConversionException($"maximum collection size '{conversion.MaxItems}' was exceeded");
+                var sorted = new JsonObject();
+                foreach (var (name, member) in members.OrderBy(member => member.Key, StringComparer.Ordinal))
+                    sorted[name] = Canonical(conversion, member, depth + 1);
+                return sorted;
+            case JsonArray items:
+                if (items.Count > conversion.MaxItems)
+                    throw new NativeConversionException($"maximum collection size '{conversion.MaxItems}' was exceeded");
+                return new JsonArray([.. items.Select(item => Canonical(conversion, item, depth + 1))]);
+            default:
+                return value?.DeepClone();
+        }
+    }
+
+    private static JsonNode? Json(Conversion conversion, JsonNode value)
+    {
+        JsonNode? root;
+        if (conversion.Formatted && value is JsonValue scalar && scalar.TryGetValue<string>(out var text))
+        {
+            if (Encoding.UTF8.GetByteCount(text) > conversion.MaxBytes)
+                throw new NativeConversionException($"maximum payload size '{conversion.MaxBytes}' bytes was exceeded");
+            try { root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { MaxDepth = conversion.MaxDepth }); }
+            catch (JsonException malformed) { throw new NativeConversionException($"malformed JSON content: {malformed.Message}"); }
+        }
+        else
+            root = value;
+        if (Count(conversion, root, 1) > conversion.MaxItems)
+            throw new NativeConversionException($"maximum JSON node count '{conversion.MaxItems}' was exceeded");
+        switch (conversion.Shape)
+        {
+            case JsonShape.Object when root is not JsonObject:
+                throw new NativeConversionException("JSON object conversion requires a JSON object root value");
+            case JsonShape.Any or JsonShape.Object:
+                return Canonical(conversion, root, 1);
+            default:
+                RequireScalar(conversion, root);
+                return root?.DeepClone();
+        }
+    }
+
+    // What the designer's typed read accepts for a scalar, with strict number handling: the JSON kind must be the
+    // target's, and a number must be one the target holds.
+    private static void RequireScalar(Conversion conversion, JsonNode? root)
+    {
+        var kind = conversion.Scalar ?? "";
+        if (root is null)
+        {
+            if (conversion.Nullable) return;
+            throw new NativeConversionException($"typed JSON conversion failed at '$': null is not a {kind}");
+        }
+        var element = Element(root);
+        var fits = kind switch
+        {
+            "Boolean" => element.ValueKind is JsonValueKind.True or JsonValueKind.False,
+            "String" => element.ValueKind == JsonValueKind.String,
+            _ when element.ValueKind != JsonValueKind.Number => false,
+            "Byte" => element.TryGetByte(out _),
+            "SByte" => element.TryGetSByte(out _),
+            "Int16" => element.TryGetInt16(out _),
+            "UInt16" => element.TryGetUInt16(out _),
+            "Int32" => element.TryGetInt32(out _),
+            "UInt32" => element.TryGetUInt32(out _),
+            "Int64" => element.TryGetInt64(out _),
+            "UInt64" => element.TryGetUInt64(out _),
+            "Single" => element.TryGetSingle(out _),
+            "Double" => element.TryGetDouble(out _),
+            "Decimal" => element.TryGetDecimal(out _),
+            _ => false,
+        };
+        if (!fits)
+            throw new NativeConversionException($"typed JSON conversion failed at '$': a JSON {Describe(element.ValueKind)} is not a {kind}");
+    }
+
+    private static string Describe(JsonValueKind kind) => kind switch
+    {
+        JsonValueKind.True or JsonValueKind.False => "boolean",
+        JsonValueKind.Number => "number of that value",
+        JsonValueKind.String => "string",
+        JsonValueKind.Array => "array",
+        JsonValueKind.Object => "object",
+        _ => "null",
+    };
+
+    private static JsonNode JsonText(Conversion conversion, JsonNode value)
+    {
+        if (Count(conversion, value, 1) > conversion.MaxItems)
+            throw new NativeConversionException($"maximum JSON node count '{conversion.MaxItems}' was exceeded");
+        return JsonValue.Create(Text(value));
+    }
+
+    private static int Count(Conversion conversion, JsonNode? value, int depth)
+    {
+        if (depth > conversion.MaxDepth)
+            throw new NativeConversionException($"maximum conversion depth '{conversion.MaxDepth}' was exceeded");
+        return value switch
+        {
+            JsonObject members => 1 + members.Sum(member => Count(conversion, member.Value, depth + 1)),
+            JsonArray items => 1 + items.Sum(item => Count(conversion, item, depth + 1)),
+            _ => 1,
+        };
+    }
+
+    // A value's JSON as an element, whatever backs the node (a parsed element, or a CLR number).
+    private static JsonElement Element(JsonNode value) => JsonSerializer.SerializeToElement(value, Relaxed);
+}

@@ -40,7 +40,9 @@ public interface INativeExpressionSession : IAsyncDisposable
 public sealed class NativeExpressionException(string message, Exception? inner = null) : Exception(message, inner)
 {
     public string? Input { get; init; }
-    public NativeExpressionException For(string input) => new(Message, InnerException) { Input = input };
+    /// <summary>The fault code, where it is not a failed expression's: an input whose value did not convert.</summary>
+    public string? Code { get; init; }
+    public NativeExpressionException For(string input) => new(Message, InnerException) { Input = input, Code = Code };
 }
 
 /// <summary>
@@ -91,7 +93,7 @@ internal sealed partial class Burst
     }
 
     private static ActivityFault ExpressionFault(Frame frame, NativeExpressionException failed) =>
-        new("expression.failed", failed.Input is { } input ? $"Node '{frame.Node}', input '{input}': {failed.Message}" : $"Node '{frame.Node}': {failed.Message}");
+        new(failed.Code ?? "expression.failed", failed.Input is { } input ? $"Node '{frame.Node}', input '{input}': {failed.Message}" : $"Node '{frame.Node}': {failed.Message}");
 
     /// <summary>The variables visible to a frame, by name, innermost first: what a host expression reads as <c>variables</c>.</summary>
     internal VisibleValues VisibleVariables(Frame? frame) => new([.. VisibleSources(frame)]);

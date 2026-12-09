@@ -110,12 +110,24 @@ public sealed class MappingRefusalTests
         AssertBinding(Refused(Reading(Request("text", "order.id"))), "reader", "text");
 
     [Fact]
-    public void A_conversion_other_than_identity_or_numeric_widening_is_refused()
+    public void A_conversion_this_host_cannot_apply_as_the_designer_does_is_refused_naming_it()
     {
-        var refused = Refused(Reading(VariableRead("text", "v-n", plan: NumericToString())), Variable("v-n", "n", 1, "Int32"));
+        // #6694: the host applies the plans publication pins. What it cannot apply faithfully stays refused, by name: the XML
+        // profile and JSON into a registered type (both need the host's type registry), and a plan whose types are not the
+        // ones its operation converts.
+        var xml = Refused(Reading(VariableRead("text", "v-n", plan: Plan("String", "AcmeOrder", ValueConversionOperation.Profile, ValueRepresentation.FormattedContent, "elsa.xml"))), Variable("v-n", "n"));
+        var typed = Refused(Reading(VariableRead("text", "v-n", plan: JsonPlan("AcmeOrder"))), Variable("v-n", "n"));
+        var list = Refused(Reading(VariableRead("text", "v-n", plan: Plan("Any", "String", ValueConversionOperation.Profile, ValueRepresentation.StructuredValue, "elsa.json", targetKind: CollectionKind.List))), Variable("v-n", "n"));
+        var whole = Refused(Reading(VariableRead("text", "v-n", plan: Plan("Int32", "String", ValueConversionOperation.NumericToString))), Variable("v-n", "n", 1, "Int32"));
 
-        AssertBinding(refused, "reader", "text");
-        Assert.Contains("NumericToString", refused.Message, StringComparison.Ordinal);
+        AssertBinding(xml, "reader", "text");
+        Assert.Contains("This host applies no elsa.xml@1 conversion from String to AcmeOrder: this host does not know the conversion. Remove the conversion, or read a value of the input's type.", xml.Message, StringComparison.Ordinal);
+        AssertBinding(typed, "reader", "text");
+        Assert.Contains("This host applies no elsa.json@1 conversion from Any to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
+        AssertBinding(list, "reader", "text");
+        Assert.Contains("This host applies no elsa.json@1 conversion from Any to List of String:", list.Message, StringComparison.Ordinal);
+        AssertBinding(whole, "reader", "text");
+        Assert.Contains("This host applies no NumericToString conversion from Int32 to String: only a Double is written as text, into a String.", whole.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -141,12 +153,14 @@ public sealed class MappingRefusalTests
         AssertBinding(Refused(Reading(VariableRead("text", "v-missing"))), "reader", "text");
 
     [Fact]
-    public void An_expression_parameter_that_converts_or_reads_a_container_variable_is_refused()
+    public void An_expression_parameter_with_a_conversion_this_host_cannot_apply_or_that_reads_a_container_variable_is_refused()
     {
         var converting = Expression("text", "JavaScript", "n", "String",
             new Dictionary<string, ExpressionParameterBinding> { ["n"] = new VariableExpressionParameterBinding(WorkflowScope, "v-n") },
-            new Dictionary<string, ValueConversionPlan> { ["n"] = NumericToString() });
-        AssertBinding(Refused(Reading(converting), Variable("v-n", "n", 1, "Int32")), "reader", "text");
+            new Dictionary<string, ValueConversionPlan> { ["n"] = JsonPlan("AcmeOrder") });
+        var refused = Refused(Reading(converting), Variable("v-n", "n", 1, "Int32"));
+        AssertBinding(refused, "reader", "text");
+        Assert.Contains("This host applies no elsa.json@1 conversion for parameter 'n' from Any to AcmeOrder:", refused.Message, StringComparison.Ordinal);
 
         var local = Expression("text", "JavaScript", "n", "String",
             new Dictionary<string, ExpressionParameterBinding> { ["n"] = new VariableExpressionParameterBinding("root", "v-n") });
@@ -264,16 +278,17 @@ public sealed class MappingRefusalTests
     [Fact]
     public void A_capture_with_a_conversion_the_host_does_not_apply_is_refused()
     {
-        // JSON text into an untyped variable is parsed (#6725); a typed target, and any other conversion, wait for #6694.
+        // #6694: a capture's conversion is applied when it is written. JSON into a registered type needs the host's type
+        // registry, and formatted content is converted by a profile only, so both stay refused, by name.
         var typed = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
             captures: [Capture("ResponseBody", "order", JsonText("AcmeOrder"))])), Variable("v-o", "order"));
         var formatted = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
-            captures: [Capture("StatusCode", "status", NumericToString())])), Variable("v-s", "status"));
+            captures: [Capture("ResponseBody", "status", Plan("String", "Any", ValueConversionOperation.CanonicalAny, ValueRepresentation.FormattedContent))])), Variable("v-s", "status"));
 
         AssertBinding(typed, "send", "ResponseBody");
-        Assert.Contains("This host applies no Profile conversion", typed.Message, StringComparison.Ordinal);
-        AssertBinding(formatted, "send", "StatusCode");
-        Assert.Contains("This host applies no NumericToString conversion", formatted.Message, StringComparison.Ordinal);
+        Assert.Contains("This host applies no elsa.json@1 conversion from String to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
+        AssertBinding(formatted, "send", "ResponseBody");
+        Assert.Contains("This host applies no CanonicalAny conversion from String to Any: formatted content is converted by a profile only.", formatted.Message, StringComparison.Ordinal);
     }
 
     [Theory]

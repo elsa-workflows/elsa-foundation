@@ -144,7 +144,7 @@ internal static class StructuredMigration
         before.OutputAssignment == after.OutputAssignment &&
         SameEntries(before.Inputs, after.Inputs, SameBinding) &&
         SameEntries(before.Captures, after.Captures, StringComparer.Ordinal.Equals) &&
-        before.JsonCaptures.SetEquals(after.JsonCaptures) &&
+        SameEntries(before.CaptureConversions, after.CaptureConversions, (left, right) => left == right) &&
         before.Connections.SequenceEqual(after.Connections) &&
         SameEntries(before.Gateways, after.Gateways, (left, right) => left == right) &&
         JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeCases(before), NativeRecoveryMaterial.DescribeCases(after)) &&
@@ -160,6 +160,7 @@ internal static class StructuredMigration
             (InstanceBinding left, InstanceBinding right) => left == right,
             (HostExpressionBinding left, HostExpressionBinding right) => JsonNode.DeepEquals(
                 NativeRecoveryMaterial.DescribeBinding(left), NativeRecoveryMaterial.DescribeBinding(right)),
+            (ConvertedBinding left, ConvertedBinding right) => left.Conversion == right.Conversion && SameBinding(left.Source, right.Source),
             _ => false,
         };
 

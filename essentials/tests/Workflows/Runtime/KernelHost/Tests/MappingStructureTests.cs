@@ -258,7 +258,7 @@ public sealed class MappingStructureTests
     /// <summary>A placed reusable activity: its boundary declares an input, a variable, two outputs and an outcome mapping.</summary>
     internal static ExecutableNode Graph(string id, out string body, string? assignedOutputReference = "result", bool isNullable = false,
         RuntimeInputBinding? amount = null, string outputDriver = WellKnownRuntimeDurableValueStorageDrivers.Json, ValueProtectionPolicy? outputPolicy = null,
-        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total")
+        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total", ValueConversionPlan? capturePlan = null)
     {
         body = "body";
         var descriptor = new
@@ -278,7 +278,7 @@ public sealed class MappingStructureTests
             [Set("body-set", "v-total", Request("value", "amount")), .. before,
             ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), isNullable, outputDriver, outputType)]);
         return Node(id, "Acme.Approve", [amount ?? Literal("amount", 7, "Int32")], slots: [Slot("activity-graph", bodyNode)],
-            captures: [Capture("result", "out")], descriptorType: "elsa.graph-activity", descriptor: descriptor);
+            captures: [Capture("result", "out", capturePlan)], descriptorType: "elsa.graph-activity", descriptor: descriptor);
     }
 
     private static ExecutableNode ScopedSetOutput(string? referenceKey, RuntimeInputBinding value, bool isNullable = false,
@@ -462,9 +462,9 @@ public sealed class MappingStructureTests
         Assert.True(LiteralOf(send, "DesignerResult")!.GetValue<bool>());
         Assert.Equal("Body", send.Captures["order"]);
         Assert.Equal("Headers", send.Captures["headers"]);
-        Assert.Equal(["order"], send.JsonCaptures);
+        Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Formatted = true }, Assert.Single(send.CaptureConversions, capture => capture.Key == "order").Value);
         Assert.Equal("Body", workflow.Nodes["plain"].Captures["text"]);
-        Assert.Empty(workflow.Nodes["plain"].JsonCaptures);
+        Assert.Empty(workflow.Nodes["plain"].CaptureConversions);
         Assert.Equal(new Native.ResultBinding("send", "Headers.Content-Type"), workflow.Nodes["reader"].Inputs["Text"]);
     }
 
@@ -478,7 +478,7 @@ public sealed class MappingStructureTests
         var send = NativeExecutableMapper.Map(Executable(root, Variable("v-s", "seen"))).Nodes["send"];
 
         Assert.Equal("StatusCode", send.Captures["seen"]);
-        Assert.Empty(send.JsonCaptures);
+        Assert.Empty(send.CaptureConversions);
     }
 
     [Fact]

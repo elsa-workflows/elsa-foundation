@@ -54,6 +54,8 @@ internal sealed class NativeTurn : Models.ITurn
 
     public Contract.ActorStatus Status { get; private set; } = Contract.ActorStatus.Running;
     public JsonNode? Output { get; private set; }
+    /// <summary>The status detail the model set: a fault's code when the instance faulted.</summary>
+    public string? SubStatus { get; private set; }
     public Dictionary<string, string?> Labels { get; } = new(StringComparer.Ordinal);
     public List<(Models.WorkflowStart Start, bool Detached)> Children { get; } = [];
     public List<(Contract.ActorRef Target, Contract.Message Message)> Sent { get; } = [];
@@ -95,6 +97,7 @@ internal sealed class NativeTurn : Models.ITurn
     public void SetStatus(Contract.ActorStatus status, string? subStatus = null, object? output = null)
     {
         Status = status;
+        SubStatus = subStatus;
         Output = output as JsonNode;
     }
 }

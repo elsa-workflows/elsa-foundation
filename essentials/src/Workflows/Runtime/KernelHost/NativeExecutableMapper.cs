@@ -732,8 +732,7 @@ public static class NativeExecutableMapper
             var id = source.ExecutableNodeId;
             foreach (var capture in source.OutputCaptures.Values.OrderBy(capture => capture.OutputName, StringComparer.Ordinal))
             {
-                var parsesJson = ParsesJsonText(capture.ConversionPlan);
-                if (!parsesJson) RequireConversion(capture.ConversionPlan, id, capture.OutputName);
+                var conversion = ConversionOf(capture.ConversionPlan, id, capture.OutputName);
                 string variable;
                 if (capture.ValueId.StartsWith(GraphVariableValueIdPrefix, StringComparison.Ordinal) && scope.Graph is { } graph &&
                     graph.Variables.TryGetValue(capture.ValueId[GraphVariableValueIdPrefix.Length..], out var graphVariable))
@@ -751,17 +750,34 @@ public static class NativeExecutableMapper
                 }
                 node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName);
                 // The last capture into a variable is the one that writes it, and its plan the one that applies.
-                if (parsesJson) node.JsonCaptures.Add(variable);
-                else node.JsonCaptures.Remove(variable);
+                if (conversion is not null) node.CaptureConversions[variable] = conversion;
+                else node.CaptureConversions.Remove(variable);
             }
         }
 
         // ---- bindings --------------------------------------------------------------------------------------------
 
         /// <summary>The Native binding for a compiled one, or null for an absent literal, which leaves the Native input unbound.</summary>
-        private Native.Binding? MapBinding(RuntimeInputBinding binding, string node, string input, Scope scope)
+        private Native.Binding? MapBinding(RuntimeInputBinding binding, string node, string input, Scope scope) =>
+            Converted(MapSource(binding, node, input, scope), ConversionOf(binding.ConversionPlan, node, input), node, input);
+
+        /// <summary>
+        /// A binding with its pinned conversion. A literal is converted here, so that what the mapper reads as a literal
+        /// stays one, and a literal that does not convert is refused. Any other source converts where the node reads it.
+        /// </summary>
+        private static Native.Binding? Converted(Native.Binding? source, Native.Conversion? conversion, string node, string input)
         {
-            RequireConversion(binding.ConversionPlan, node, input);
+            if (source is null || conversion is null) return source;
+            if (source is not Native.LiteralBinding literal) return new Native.ConvertedBinding(source, conversion);
+            try { return new Native.LiteralBinding(Native.Conversions.Apply(conversion, literal.Value)); }
+            catch (Native.NativeConversionException refused)
+            {
+                throw NativeMappingRefusedException.Binding(node, input, $"The literal does not convert: {refused.Message}. Type a value of the input's type.");
+            }
+        }
+
+        private Native.Binding? MapSource(RuntimeInputBinding binding, string node, string input, Scope scope)
+        {
             if (binding.ConversionPlan is null && binding.ConversionRequest is { Mode: not (ValueConversionMode.Auto or ValueConversionMode.None) } request)
                 throw NativeMappingRefusedException.Binding(node, input, $"This host applies no {request.Mode} conversion. Remove the conversion.");
             var segments = Segments(binding.Selection, node, input);
@@ -807,8 +823,6 @@ public static class NativeExecutableMapper
             var parameters = new List<Native.HostParameter>();
             foreach (var (name, parameter) in expression.Parameters)
             {
-                if (expression.ParameterConversionPlans.TryGetValue(name, out var plan) && plan.Operation != ValueConversionOperation.Identity)
-                    throw NativeMappingRefusedException.Binding(node, input, $"Parameter '{name}' converts its value ({plan.Operation}), which this host does not. Remove the conversion.");
                 Native.Binding value = parameter switch
                 {
                     LiteralExpressionParameterBinding literal => new Native.LiteralBinding(ToNode(literal.Value)),
@@ -819,11 +833,15 @@ public static class NativeExecutableMapper
                     WorkflowInstanceExpressionParameterBinding => new Native.InstanceBinding(Native.InstanceField.CorrelationId),
                     _ => throw NativeMappingRefusedException.Binding(node, input, $"Parameter '{name}' reads its value in a way this host does not support. Remove the parameter."),
                 };
-                parameters.Add(new Native.HostParameter(name, value));
+                // A parameter's own conversion is applied to the value the expression is given.
+                parameters.Add(new Native.HostParameter(name,
+                    Converted(value, ConversionOf(expression.ParameterConversionPlans.GetValueOrDefault(name), node, input, $"parameter '{name}'"), node, input)!));
             }
             var options = ToNode(expression.Options) as JsonObject;
             // The result type is required: the host's evaluator normalizes the result by the type the reading input expects.
-            return new Native.HostExpressionBinding(expression.Language, expression.Expression, parameters, binding.TargetType.Alias, options is { Count: > 0 } ? options : null)
+            // A result that is converted afterwards is evaluated as the type the conversion reads, as the designer's run time does.
+            var resultType = ConversionOf(binding.ConversionPlan, node, input) is null ? binding.TargetType.Alias : binding.ConversionPlan!.SourceType.Alias;
+            return new Native.HostExpressionBinding(expression.Language, expression.Expression, parameters, resultType, options is { Count: > 0 } ? options : null)
             {
                 VariableReads = VariableReads(expression.VariableReadFallback, scope),
             };
@@ -1045,18 +1063,67 @@ public static class NativeExecutableMapper
         }
 
         /// <summary>
-        /// Whether a capture's plan reads formatted content as JSON into an untyped or JSON object variable (the
-        /// <c>elsa.json</c> profile, which a Send HTTP Request body captured into an Object variable plans). The Native
-        /// model parses that text when it captures it. Any other profile, and a typed target, stay refused.
+        /// The Native conversion of a plan publication pinned (spec 1228), with the plan's limits; null for a plan that
+        /// changes no value (identity, a nullable target of the same type, a numeric widening, which JSON carries as it
+        /// is). The Native model applies it where the input is read or the capture is written. A plan this host cannot
+        /// apply as the designer's run time does is refused, naming the operation: a profile other than
+        /// <c>elsa.json</c> and <c>elsa.json-string</c> (so <c>elsa.xml</c>), <c>elsa.json</c> into a type other than
+        /// Any, JsonObject, Boolean, String or a number, which needs the host's type registry, and a plan whose source
+        /// and target are not the ones its operation converts.
         /// </summary>
-        private static bool ParsesJsonText(ValueConversionPlan? plan) =>
-            plan is { Operation: ValueConversionOperation.Profile, Profile: { Id: "elsa.json", Version: "1" }, SourceRepresentation: ValueRepresentation.FormattedContent } &&
-            (ValueConversionCompatibility.IsCanonicalAnyTarget(plan.TargetType) || ValueConversionCompatibility.IsJsonObjectTarget(plan.TargetType));
-
-        private static void RequireConversion(ValueConversionPlan? plan, string node, string input)
+        private static Native.Conversion? ConversionOf(ValueConversionPlan? plan, string node, string input, string? part = null)
         {
-            if (plan is not null && plan.Operation is not (ValueConversionOperation.Identity or ValueConversionOperation.NumericWidening))
-                throw NativeMappingRefusedException.Binding(node, input, $"This host applies no {plan.Operation} conversion; only identity and numeric widening. Remove the conversion, or read a value of the input's type.");
+            if (plan is null) return null;
+            var (source, target, representation) = (plan.SourceType, plan.TargetType, plan.SourceRepresentation);
+            var name = plan.Profile is { } profile ? $"{profile.Id}@{profile.Version}" : plan.Operation.ToString();
+            NativeMappingRefusedException Refuse(string why) => NativeMappingRefusedException.Binding(node, input,
+                $"This host applies no {name} conversion{(part is null ? "" : $" for {part}")} from {Describe(source)} to {Describe(target)}: {why}. Remove the conversion, or read a value of the input's type.");
+            Native.Conversion Limited(Native.Conversion conversion) =>
+                conversion with { MaxDepth = plan.Limits.MaxDepth, MaxItems = plan.Limits.MaxCollectionItems, MaxBytes = plan.Limits.MaxPayloadBytes };
+
+            if (representation is ValueRepresentation.TransientResource or ValueRepresentation.DurableReference &&
+                plan.Operation is not (ValueConversionOperation.Identity or ValueConversionOperation.NullableCompatibility))
+                throw Refuse($"a {representation} value is not converted");
+            if (representation == ValueRepresentation.FormattedContent &&
+                plan.Operation is not (ValueConversionOperation.Identity or ValueConversionOperation.NullableCompatibility or ValueConversionOperation.Profile))
+                throw Refuse("formatted content is converted by a profile only");
+            switch (plan.Operation)
+            {
+                case ValueConversionOperation.Identity:
+                    return null;
+                case ValueConversionOperation.NullableCompatibility:
+                    return ValueConversionCompatibility.IsNullableCompatibility(source, target) ? null : throw Refuse("the target is not the nullable form of the source");
+                case ValueConversionOperation.NumericWidening:
+                    return ValueConversionCompatibility.IsSafeNumericWidening(source, target) ? null : throw Refuse("the target does not hold every value of the source");
+                case ValueConversionOperation.NumericToString:
+                    return ValueConversionCompatibility.CanFormatNumericAsString(source, representation, target)
+                        ? Limited(new(Native.ConversionKind.NumberToText))
+                        : throw Refuse("only a Double is written as text, into a String");
+                case ValueConversionOperation.RecursiveCollection:
+                    return ValueConversionCompatibility.CanRecursivelyWidenCollection(source, target)
+                        ? Limited(new(Native.ConversionKind.Collection) { NumericElements = ValueConversionCompatibility.CanSafelyWidenElement(source, target) })
+                        : throw Refuse("the target's elements do not hold every element of the source");
+                case ValueConversionOperation.CanonicalAny:
+                    return ValueConversionCompatibility.IsCanonicalAnyTarget(target) ? Limited(new(Native.ConversionKind.Canonical)) : throw Refuse("the target is not Any");
+                case ValueConversionOperation.Profile when plan.Profile is { Id: "elsa.json-string", Version: "1" }:
+                    return representation is ValueRepresentation.TypedValue or ValueRepresentation.StructuredValue && ValueConversionCompatibility.IsPlainString(target)
+                        ? Limited(new(Native.ConversionKind.JsonText))
+                        : throw Refuse("JSON text is written from a typed or structured value, into a String");
+                case ValueConversionOperation.Profile when plan.Profile is { Id: "elsa.json", Version: "1" }:
+                    if (representation is not (ValueRepresentation.FormattedContent or ValueRepresentation.StructuredValue))
+                        throw Refuse("JSON is read from formatted content or a structured value");
+                    var json = new Native.Conversion(Native.ConversionKind.Json) { Formatted = representation == ValueRepresentation.FormattedContent };
+                    if (ValueConversionCompatibility.IsCanonicalAnyTarget(target)) return Limited(json);
+                    if (ValueConversionCompatibility.IsJsonObjectTarget(target)) return Limited(json with { Shape = Native.JsonShape.Object });
+                    var scalar = ValueConversionCompatibility.NormalizeAlias(target.Alias);
+                    if (target.CollectionKind == CollectionKind.Single && target.Schema is null && Native.Conversions.Scalars.Contains(scalar))
+                        return Limited(json with { Shape = Native.JsonShape.Scalar, Scalar = scalar, Nullable = scalar == "String" || ValueConversionCompatibility.IsNullable(target.Alias) });
+                    throw Refuse("this host reads JSON into Any, JsonObject, Boolean, String or a number only");
+                default:
+                    throw Refuse("this host does not know the conversion");
+            }
+
+            static string Describe(ValueTypeDescriptor type) => type.CollectionKind == CollectionKind.Single ? type.Alias : $"{type.CollectionKind} of {type.Alias}";
         }
 
         private static IReadOnlyList<string>? Segments(RuntimeReadSelection? selection, string node, string input)

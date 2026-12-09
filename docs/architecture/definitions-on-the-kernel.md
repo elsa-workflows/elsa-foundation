@@ -176,12 +176,30 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   example `{ "Value": ... }` for RunJavaScript and `{ "Interval": ... }` for Timer. The mapper holds a table, per
   activity, from projection key to Native path. Native keeps one result per node, so a read of a result an iteration
   scoped (`ProducerScopeId`) reads the latest.
-- **Conversions.** A binding's conversion plan is applied by the mapper when it is identity or numeric widening; any
-  other plan refuses the binding, because Native has no conversions and its hydrator throws on a type mismatch.
-  - One capture conversion is carried: formatted content read as JSON into an untyped or JSON object variable (the
-    `elsa.json` profile, which a Send HTTP Request `ResponseBody` captured into an Object variable plans). The mapper
-    lists the variable in `Node.JsonCaptures`, and the model parses the text when it captures it. Text that is empty
-    or not JSON faults the activity with `capture.conversion.failed`, and nothing is captured.
+- **Conversions.** The kernel applies the conversion plan publication pins (spec 1228), with the values the designer's
+  runtime gave, at three places: where an input binding is read, where an expression parameter is read, and where a
+  capture is written (#6694). The mapper turns a plan into a `Conversion` of the Native model, which does not know the
+  designer's plan types: a binding becomes a `ConvertedBinding` around its source, a capture an entry of
+  `Node.CaptureConversions`. A literal is converted where it is mapped. Null converts to null.
+  - Identity, nullable compatibility and numeric widening change no value and map to the plain binding.
+  - `NumericToString`: a Double as its round-trip text (`10.50` gives `"10.5"`).
+  - `RecursiveCollection`: an array, each element kept; under a numeric element plan every element must be a number.
+  - `CanonicalAny`: the value as canonical JSON, object members in ordinal order at every depth. Text stays text.
+  - `elsa.json@1` into Any, JsonObject, Boolean, String or a number: formatted content is parsed as JSON, and a JSON
+    value is checked against the target. A scalar target takes a JSON value of its own kind only; text is never
+    parsed into a boolean or a number (FR-025). A Send HTTP Request `ResponseBody` captured into an Object variable
+    plans this conversion.
+  - `elsa.json-string@1`: the value as the text of its JSON.
+  - The plan's limits (depth, items, payload bytes) are carried and checked.
+  - An expression with a result conversion is evaluated as the plan's source type, then converted.
+  - A value that does not convert faults its node and writes nothing: `input.conversion.failed` for an input or a
+    parameter ("Node 'check', input 'Condition': The value does not convert: ..."), `capture.conversion.failed` for a
+    capture ("The value captured into variable 'reply' does not convert: ...").
+  - Refused at publication, naming the conversion, its types and the input or capture: `elsa.xml@1` and any profile
+    this host does not know, `elsa.json@1` into a registered type or a collection, a transient resource or a durable
+    reference as source or target, and a plan whose parts do not fit together. The message reads "This host applies
+    no elsa.xml@1 conversion from String to Any: this host does not know the conversion. Remove the conversion, or
+    read a value of the input's type."
 - **Send HTTP Request.** The mapper sets `DesignerResult` on every published node, so the Native activity returns what
   the designer's activity returns (spec 1250): `ResponseBody` is the body as text, empty for an empty body and never
   parsed, and `ResponseHeaders` holds each header's values as an array under the name the server sent. A response that
@@ -277,7 +295,7 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 ## Outside this path
 
-- Secrets and Connections in bindings (refused, as above), and the old core's other binding conversions.
+- Secrets and Connections in bindings (refused, as above), and the conversions listed as refused under "Conversions".
 - Container-scoped variables, beyond what the mapper slice settles.
 - The `DefaultOnNull` policy and the null contract of writes (spec 1232, `VF-ACT-004` and `VF-NULL-001`): the kernel
   host checks neither on an activity input, a Set or an output capture.

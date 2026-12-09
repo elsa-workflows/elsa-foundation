@@ -99,9 +99,10 @@ internal static class Compiled
 
     // ---- bindings ------------------------------------------------------------------------------------------------------
 
-    public static RuntimeInputBinding Literal(string input, object? value, string alias = "Object") =>
+    public static RuntimeInputBinding Literal(string input, object? value, string alias = "Object", ValueConversionPlan? plan = null) =>
         new(input, new ValueTypeDescriptor(alias), Durable, RuntimeInputBindingSource.Literal,
-            literal: value is null ? ValueEnvelope.Null(new ValueTypeDescriptor(alias), Durable) : ValueEnvelope.Inline(new ValueTypeDescriptor(alias), JsonSerializer.SerializeToElement(value), Durable));
+            literal: value is null ? ValueEnvelope.Null(new ValueTypeDescriptor(alias), Durable) : ValueEnvelope.Inline(new ValueTypeDescriptor(alias), JsonSerializer.SerializeToElement(value), Durable),
+            conversionPlan: plan);
 
     public static RuntimeInputBinding VariableRead(string input, string variableKey, string scope = WorkflowScope, ValueProtectionPolicy? policy = null,
         ValueConversionPlan? plan = null) =>
@@ -112,16 +113,17 @@ internal static class Compiled
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.VariableMember, Selection(segments),
             variable: new RuntimeVariableReference(variableKey, WorkflowScope));
 
-    public static RuntimeInputBinding Request(string input, string member) =>
-        new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.WorkflowRequest, workflowRequest: new RuntimeWorkflowRequestReference(member));
+    public static RuntimeInputBinding Request(string input, string member, ValueConversionPlan? plan = null) =>
+        new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.WorkflowRequest, workflowRequest: new RuntimeWorkflowRequestReference(member),
+            conversionPlan: plan);
 
     public static RuntimeInputBinding RequestMember(string input, string member, params string[] segments) =>
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.WorkflowRequestMember, Selection(segments),
             workflowRequest: new RuntimeWorkflowRequestReference(member));
 
-    public static RuntimeInputBinding Result(string input, string producer, string projection) =>
+    public static RuntimeInputBinding Result(string input, string producer, string projection, ValueConversionPlan? plan = null) =>
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.ActivityResult,
-            activityResult: new RuntimeActivityResultReference(producer, projection, null));
+            activityResult: new RuntimeActivityResultReference(producer, projection, null), conversionPlan: plan);
 
     public static RuntimeInputBinding ResultMember(string input, string producer, string projection, params string[] segments) =>
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.ActivityResultMember, Selection(segments),
@@ -129,10 +131,10 @@ internal static class Compiled
 
     public static RuntimeInputBinding Expression(string input, string language, string text, string alias,
         IReadOnlyDictionary<string, ExpressionParameterBinding>? parameters = null, IReadOnlyDictionary<string, ValueConversionPlan>? plans = null,
-        object? options = null, VariableReadFallback? fallback = null) =>
+        object? options = null, VariableReadFallback? fallback = null, ValueConversionPlan? plan = null) =>
         new(input, new ValueTypeDescriptor(alias), Durable, RuntimeInputBindingSource.Expression,
             expression: new RuntimeExpressionBinding(language, text, parameters: parameters, parameterConversionPlans: plans,
-                options: options is null ? null : JsonSerializer.SerializeToElement(options), variableReadFallback: fallback));
+                options: options is null ? null : JsonSerializer.SerializeToElement(options), variableReadFallback: fallback), conversionPlan: plan);
 
     public static RuntimeInputBinding Secret(string input, string name) =>
         new(input, new ValueTypeDescriptor("String"), Durable, RuntimeInputBindingSource.SecretRead, secret: new RuntimeSecretReference(name));
@@ -141,9 +143,20 @@ internal static class Compiled
         new(input, binding.TargetType, binding.EffectivePolicy, binding.Source, binding.Selection, binding.Literal, binding.WorkflowRequest,
             binding.Variable, binding.ActivityResult, binding.Expression, binding.Metadata, binding.ConversionPlan, binding.ConversionRequest, binding.Secret);
 
+    /// <summary>The plan publication pins for a Double bound to a String (Studio's "Double → String · automatic").</summary>
     public static ValueConversionPlan NumericToString() =>
-        new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.TypedValue, new ValueTypeDescriptor("Int32"), new ValueTypeDescriptor("String"),
-            ValueConversionMode.Auto, ValueConversionOperation.NumericToString, null, null, null);
+        Plan("Double", "String", ValueConversionOperation.NumericToString);
+
+    /// <summary>A plan as publication pins it: an operation, or a profile under the Profile operation.</summary>
+    public static ValueConversionPlan Plan(string source, string target, ValueConversionOperation operation,
+        ValueRepresentation representation = ValueRepresentation.TypedValue, string? profile = null, ValueConversionLimits? limits = null,
+        CollectionKind sourceKind = CollectionKind.Single, CollectionKind targetKind = CollectionKind.Single) =>
+        new(ValueConversionPlan.CurrentSchemaVersion, representation, new ValueTypeDescriptor(source, sourceKind), new ValueTypeDescriptor(target, targetKind),
+            ValueConversionMode.Auto, operation, profile is null ? null : new ValueConversionProfileReference(profile, "1"), limits, null);
+
+    /// <summary>The plan publication pins for a JSON value, such as a script result, read into <paramref name="target"/>.</summary>
+    public static ValueConversionPlan JsonPlan(string target, string source = "Any") =>
+        Plan(source, target, ValueConversionOperation.Profile, ValueRepresentation.StructuredValue, "elsa.json");
 
     /// <summary>The plan publication pins for formatted content, such as a response body, captured as JSON into <paramref name="target"/>.</summary>
     public static ValueConversionPlan JsonText(string target = "Object") =>
