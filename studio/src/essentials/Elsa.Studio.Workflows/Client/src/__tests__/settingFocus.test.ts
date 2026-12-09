@@ -33,7 +33,7 @@ describe("keepSettingFocus", () => {
     const other = make("button", "other");
     target.focus();
     setTimeout(() => other.focus(), 1);
-    await expect(keepSettingFocus(target, () => target, trigger, () => true, { ...fast, settleTicks: 20 })).resolves.toBe(false);
+    await expect(keepSettingFocus(target, () => target, trigger, () => true, { ...fast, settleTicks: 20 })).resolves.toBe(true);
     expect(document.activeElement).toBe(other);
   });
 
@@ -42,7 +42,7 @@ describe("keepSettingFocus", () => {
     const target = make("section", "target");
     target.focus();
     setTimeout(() => target.blur(), 1);
-    await expect(keepSettingFocus(target, () => target, trigger, () => true, { ...fast, settleTicks: 20 })).resolves.toBe(false);
+    await expect(keepSettingFocus(target, () => target, trigger, () => true, { ...fast, settleTicks: 20 })).resolves.toBe(true);
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -53,6 +53,17 @@ describe("keepSettingFocus", () => {
     target.focus = () => undefined;
     await expect(keepSettingFocus(target, () => target, trigger, () => true, fast)).resolves.toBe(false);
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("reports false when the user moves before focus lands", async () => {
+    const trigger = make("button", "trigger");
+    const target = make("section", "target");
+    const other = make("button", "other");
+    trigger.focus();
+    target.focus = () => undefined;
+    setTimeout(() => other.focus(), 1);
+    await expect(keepSettingFocus(target, () => target, trigger, () => true, fast)).resolves.toBe(false);
+    expect(document.activeElement).toBe(other);
   });
 
   it("reports false once the request is superseded", async () => {

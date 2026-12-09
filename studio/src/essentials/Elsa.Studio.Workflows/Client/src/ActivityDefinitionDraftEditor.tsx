@@ -708,6 +708,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
 
   const focusDiagnostic = async (diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement): Promise<StudioActivityDiagnosticFocusResult> => {
     const request = ++diagnosticFocusRequestRef.current;
+    const focusAtRequest = document.activeElement;
     diagnosticReturnRef.current = trigger;
     const location = diagnostic.location;
     let result: StudioActivityDiagnosticFocusResult;
@@ -753,9 +754,13 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
           ? await waitForSettingTarget(findSource, () => request === diagnosticFocusRequestRef.current)
           : contractEditorRef.current;
         if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
+        if (key && document.activeElement !== focusAtRequest) {
+          diagnosticReturnRef.current = null;
+          return unsupportedDiagnosticFocus();
+        }
         if (target) { target.tabIndex = -1; target.focus(); target.scrollIntoView?.({ block: "center" });
           // The revealed output's details can re-render and replace the section just after it is focused; keep focus on its replacement.
-          const kept = key ? await keepSettingFocus(target, findSource, trigger, () => request === diagnosticFocusRequestRef.current) : true;
+          const kept = key ? await keepSettingFocus(target, findSource, focusAtRequest, () => request === diagnosticFocusRequestRef.current) : true;
           if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
           result = !kept ? unsupportedDiagnosticFocus() : { kind: "focused", announcement: key ? "Focused the output value source." : "Focused Outputs. Select an output to review its value source; this diagnostic does not identify a single output." }; }
         else result = unsupportedDiagnosticFocus();
