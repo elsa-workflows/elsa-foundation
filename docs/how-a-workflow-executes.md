@@ -1,7 +1,7 @@
 # How a workflow executes
 
 This walkthrough follows a published Native or Flowchart workflow from a Runtime API request to
-a committed activity in History. It covers the built-in Actor Foundation in Curated Essentials
+a committed activity in History. It covers the built-in Actor Foundation in Essentials
 and the stock Workbench source configuration. See the
 [published K13 default switch](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231238178).
 
@@ -102,10 +102,10 @@ records this path.
 
 | Host configuration | Workflow execution storage |
 | --- | --- |
-| Curated Essentials SQLite and local Workbench | Embedded Actor Foundation with one process per database file. Persist the Actor and platform database files together when replacing a container. |
-| Curated Essentials PostgreSQL and Workbench Compose from source | A dedicated PostgreSQL Actor database, with separate module storage for definitions, publication material and identity. |
+| Essentials SQLite and local Workbench | Embedded Actor Foundation with one process per database file. Persist the Actor and platform database files together when replacing a container. |
+| Essentials PostgreSQL and Workbench Compose from source | A dedicated PostgreSQL Actor database, with separate module storage for definitions, publication material and identity. |
 
-Use the [Curated Essentials workflow execution settings](../docker/profiles/essentials-curated/README.md#workflow-execution)
+Use the [Essentials workflow execution settings](../docker/profiles/essentials/README.md#workflow-execution)
 or [Workbench Compose persistence guide](../docker/compose/README.md#5-verify-postgres-persistence).
 The [installed production journeys](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231333589)
 cover both providers.

@@ -169,7 +169,9 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
 | SecretRead | refused: secrets are outside release 1 |
 
 - **Paths.** `VariableBinding` gains a path, as `ResultBinding` has. A Native path splits on `.`, so a member segment
-  that holds a dot is refused.
+  that holds a dot, or is empty, is refused. The host advertises this as the runtime capability link
+  `member-paths-split-on-dot`, and Studio's data chooser refuses such a member name while authoring, with the same
+  guidance: read the whole value and select the member in an expression (#6692).
 - **Result projections.** A compiled read names the old core's output key. Native results have their own shapes, for
   example `{ "Value": ... }` for RunJavaScript and `{ "Interval": ... }` for Timer. The mapper holds a table, per
   activity, from projection key to Native path. Native keeps one result per node, so a read of a result an iteration

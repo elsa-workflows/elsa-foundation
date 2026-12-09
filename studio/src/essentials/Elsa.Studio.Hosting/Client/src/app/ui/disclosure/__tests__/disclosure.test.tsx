@@ -10,7 +10,7 @@ import { OverflowMenu, orderOverflowMenuItems } from "../OverflowMenu";
 import { PeerViewSwitch } from "../PeerViewSwitch";
 import { RevealToggle } from "../RevealToggle";
 import { TechnicalDetails } from "../TechnicalDetails";
-import { shouldForceReveal } from "../types";
+import { shouldForceReveal, type OverflowMenuItem } from "../types";
 import { disclosureStorageKey, isDisclosureBoolean, readDisclosureState, writeDisclosureState } from "../useDisclosureState";
 
 let cleanup: (() => void) | null = null;
@@ -617,6 +617,106 @@ describe("OverflowMenu", () => {
     cleanup = null;
     expect(firstItem.isConnected).toBe(false);
     expect(document.activeElement).not.toBe(firstItem);
+  });
+
+  describe("when its items change while open", () => {
+    const explain: OverflowMenuItem = { id: "explain", label: "Explain", onSelect: () => undefined };
+    const cancel: OverflowMenuItem = { id: "cancel", label: "Cancel run", destructive: true, onSelect: () => undefined };
+
+    function openWith(initial: OverflowMenuItem[]) {
+      let setItems: (items: OverflowMenuItem[]) => void = () => undefined;
+      function Harness() {
+        const [items, update] = useState(initial);
+        setItems = update;
+        return <><OverflowMenu ariaLabel="More run actions" items={items} /><button type="button">Outside</button></>;
+      }
+      const host = mount(<Harness />);
+      const trigger = host.querySelector<HTMLButtonElement>(".studio-overflow-menu-trigger")!;
+      giveElementLayout(trigger);
+      trigger.focus();
+      flushSync(() => trigger.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+      const menu = () => document.body.querySelector<HTMLElement>("[role='menu']")!;
+      const item = (label: string) => Array.from(menu().querySelectorAll<HTMLButtonElement>("[role='menuitem']"))
+        .find(candidate => candidate.textContent === label)!;
+      const press = (key: string) => flushSync(() => menu().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+      return { host, trigger, item, press, change: (items: OverflowMenuItem[]) => flushSync(() => setItems(items)) };
+    }
+
+    it("moves focus to the nearest remaining item when the focused item is removed", () => {
+      const menu = openWith([explain, cancel]);
+      menu.press("End");
+      expect(document.activeElement).toBe(menu.item("Cancel run"));
+
+      menu.change([explain]);
+      expect(menu.trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(menu.item("Explain"));
+      menu.press("Escape");
+      expect(menu.trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(menu.trigger);
+    });
+
+    it("closes and returns focus to the trigger when no enabled item is left", () => {
+      const menu = openWith([explain, cancel]);
+      menu.press("End");
+
+      menu.change([{ ...explain, disabled: true }]);
+      expect(menu.trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(menu.trigger);
+    });
+
+    it("leaves focus where the user moved it", () => {
+      const menu = openWith([explain, cancel]);
+      menu.press("End");
+      const outside = Array.from(menu.host.querySelectorAll("button")).find(button => button.textContent === "Outside")!;
+      outside.focus();
+
+      menu.change([explain]);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("moves focus on when the focused item stays but is disabled", () => {
+      const menu = openWith([explain, { id: "export", label: "Export", onSelect: () => undefined }, cancel]);
+      menu.press("Home");
+      expect(document.activeElement).toBe(menu.item("Explain"));
+
+      menu.change([{ ...explain, disabled: true }, { id: "export", label: "Export", onSelect: () => undefined }, cancel]);
+      expect(document.activeElement).toBe(menu.item("Export"));
+    });
+
+    it("refocuses the item when an earlier group goes away and remounts it", () => {
+      const grouped = (id: string, group: string): OverflowMenuItem => ({ id, label: id, group, onSelect: () => undefined });
+      const menu = openWith([grouped("Draft", "Edit"), grouped("History", "View")]);
+      menu.press("End");
+      const before = menu.item("History");
+      expect(document.activeElement).toBe(before);
+
+      menu.change([grouped("History", "View")]);
+      expect(menu.item("History")).not.toBe(before);
+      expect(document.activeElement).toBe(menu.item("History"));
+    });
+
+    it("prefers an item that is not destructive over a destructive neighbour", () => {
+      const remove: OverflowMenuItem = { id: "delete", label: "Delete", destructive: true, onSelect: () => undefined };
+      const menu = openWith([explain, cancel, remove]);
+      menu.press("End");
+      menu.press("ArrowUp");
+      expect(document.activeElement).toBe(menu.item("Cancel run"));
+
+      menu.change([explain, remove]);
+      expect(document.activeElement).toBe(menu.item("Explain"));
+    });
+
+    it("keeps keyboard movement on the focused item when an earlier item is removed", () => {
+      const retry: OverflowMenuItem = { id: "retry", label: "Retry", onSelect: () => undefined };
+      const menu = openWith([retry, explain, { id: "export", label: "Export", onSelect: () => undefined }]);
+      menu.press("End");
+      expect(document.activeElement).toBe(menu.item("Export"));
+
+      menu.change([explain, { id: "export", label: "Export", onSelect: () => undefined }]);
+      expect(document.activeElement).toBe(menu.item("Export"));
+      menu.press("ArrowUp");
+      expect(document.activeElement).toBe(menu.item("Explain"));
+    });
   });
 });
 

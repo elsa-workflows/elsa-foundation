@@ -6,6 +6,7 @@ import { useWorkflowNativeBlockCommit } from "./useWorkflowNativeBlockCommit";
 import type { GraphAuthoringView } from "../graph-authoring/GraphAuthoringView";
 import { presentationScopeFrames } from "../graph-authoring/presentationScopeFrames";
 import { NativeBlockCommands } from "../graph-authoring/NativeBlockCommands";
+import { nativeBlockWorkflowState } from "../graph-authoring/nativeBlockEditorContext";
 import { nextNativeBlockPosition } from "../graph-authoring/nativeBlockPlacement";
 import { composeExpressionScopePreservation } from "../graph-authoring/expressionScopePreservation";
 import { composePromotionExpressionSupport } from "../graph-authoring/promotionExpressionSupport";
@@ -1851,7 +1852,7 @@ export function WorkflowEditor({
             bpmnImportFile={frames.length === 0 ? bpmnImportFile : null}
             onBpmnImportFileConsumed={() => setBpmnImportFile(null)}
             context={{
-              document: { rootActivity: draft.state.rootActivity, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] },
+              document: { rootActivity: draft.state.rootActivity, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [], workflowVariables: draft.state.variables ?? [] },
               catalog, scope: frames, canEdit: editorDoc.canEdit() && canAddActivitiesToCanvas && !isUnsupportedDesigner && !editorDoc.pinned,
               referenceContext: [Object.fromEntries(Object.entries(draft.state).filter(([key]) => key !== "rootActivity"))],
               sourceKey: JSON.stringify([draft, persistedDraft, selectedCanvasNodeIds, documentAdapter?.weaverResource?.revision(), descriptorStatus]),
@@ -1861,12 +1862,12 @@ export function WorkflowEditor({
             createPosition={nextNativeBlockPosition(authoringNodes, selectedNodeId)}
             validate={async document => {
               if (!editorDoc.canEdit() || editorDoc.pinned || (!documentAdapter && !persistedDraft)) return { state: "unavailable", messages: ["Candidate validation is unavailable for this resource."] };
-              const candidate = { ...draft, state: { ...draft.state, rootActivity: document.rootActivity }, layout: document.layout, activityPresentation: document.activityPresentation };
+              const candidate = { ...draft, state: nativeBlockWorkflowState(draft.state, document), layout: document.layout, activityPresentation: document.activityPresentation };
               if (documentAdapter) return documentAdapter.validateCandidate?.(context, candidate) ?? { state: "unavailable", messages: ["This resource does not provide candidate validation."] };
               return validateWorkflowCandidate(context, persistedDraft!, candidate);
             }}
             apply={async (document, selection, isCurrent) => {
-              const next = { ...draft, state: { ...draft.state, rootActivity: document.rootActivity }, layout: document.layout, activityPresentation: document.activityPresentation };
+              const next = { ...draft, state: nativeBlockWorkflowState(draft.state, document), layout: document.layout, activityPresentation: document.activityPresentation };
               if (!editorDoc.canEdit()) throw new Error("The resource is no longer editable.");
               const applied = await commitNativeBlock(draft, frames, selectedNodeId, next, selection, () => isCurrent() && editorDoc.canEdit());
               if (!applied) throw new Error("The source changed before the edit could be committed.");

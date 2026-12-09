@@ -90,6 +90,7 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0097 | [Elsa 4 multi-tenancy: contract-level scope and shared-store isolation](0097-elsa-4-multi-tenancy-contract-level-scope.md) | Accepted |
 | 0099 | [Clean-slate execution kernel: actor runtime, durable actors, execution models](0099-clean-slate-execution-kernel.md) | Accepted with conditions |
 | 0100 | [Kernel execution variable value capture](0100-kernel-execution-variable-value-capture.md) | Accepted |
+| 0101 | [Unobtrusive activities on the kernel: one class per activity, one registration contract, module-owned waits](0101-unobtrusive-activities-on-the-kernel.md) | Proposed |
 | EB-0001 | [Extension Builder Git identity](EB-0001-extension-builder-git-identity.md) | Accepted |
 | EB-0002 | [Extension Builder managed repository remotes](EB-0002-extension-builder-managed-repository-remotes.md) | Accepted |
 | EB-0003 | [Extension Builder build and promotion source](EB-0003-extension-builder-build-and-promotion-source.md) | Accepted |

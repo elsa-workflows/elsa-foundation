@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-07
 
-**Status**: Implemented (2026-12-07). Approved by the #3052 coordinator on 2026-12-07, with the architect's answers under *Clarifications*. The architect approved the amendments to ADR 0043 and ADR 0040 that FR-007 is built on, on 2026-12-08 ([approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155)).
+**Status**: Implemented — 2026-12-07. Approved by the #3052 coordinator on 2026-12-07, with the architect's answers under *Clarifications*. The architect approved the amendments to ADR 0043 and ADR 0040 that FR-007 is built on, on 2026-12-08 ([approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155)).
 
 **Initiative**: part of #3052 (Elsa 3 to Elsa 4 conversion).
 

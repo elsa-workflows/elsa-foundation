@@ -140,9 +140,9 @@ class VerdictTests(unittest.TestCase):
                     next(item for item in test['results'][0]['attachments'] if item['name'] == 'activity-data-proof.json')['path'] = str(observed)
                 continue
             member = {'expressionType': 'ActivityResultMember', 'value': {'producerNodeId': 'producer', 'projectionKey': 'Customer', 'isOptional': False, 'memberPath': ['customerId']}}
-            scoped = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['a.b', '']}}
+            scoped = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['customer', 'id']}}
                       for key, scope in [('inner-payload', 'root'), ('outer-payload', 'workflow')]]
-            declared = {'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['a.b', '']}}
+            declared = {'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['customer', 'id']}}
             bindings = [member, member] if title == 'choose nested activity data' else scoped + [declared, declared] if title == 'choose declared and scoped activity data' else []
             values = ['cust-1042', 'cust-1042'] if title == 'choose nested activity data' else []
             explanation = ("Couldn’t publish\nVersion 1.0.0 was retained. Channel default was not activated.\nactivity-unsupported: Node 'root': "

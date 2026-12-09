@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using static Kernel.EntityFramework.EfStore;
@@ -5,8 +7,8 @@ using static Kernel.EntityFramework.EfStore;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The root journal page read for one engine (#6350 step 3). Each member reads the page, its head and the clock in one
-/// snapshot and owns its engine's format checks, as the caller ran them before.
+/// The root journal reads for one engine (#6350 step 3): the journal page and the sequenced journal page. Each member reads
+/// the page, its head and the clock in one snapshot and owns its engine's format checks, as the caller ran them before.
 /// </summary>
 internal abstract class RootJournalStatements
 {
@@ -21,9 +23,16 @@ internal abstract class RootJournalStatements
     /// </summary>
     internal abstract Task<RootJournalPage> ReadPageAsync(KernelDb db, string tenant, string reference, long fromPosition,
         int limit, CancellationToken token);
+
+    /// <summary>
+    /// The sequenced journal page of the shared page query <paramref name="sql"/> with its <paramref name="arguments"/>: the
+    /// engine fills in its clock, marker identity, source readiness and definitions stamp. Null when the root is not found.
+    /// </summary>
+    internal abstract Task<ActorSequencedJournalPage?> ReadSequencedPageAsync(KernelDb db, string sql, object?[] arguments,
+        long after, long? upper, int limit, CancellationToken token);
 }
 
-/// <summary>The PostgreSQL journal page: one statement with the store marker and definitions stamp.</summary>
+/// <summary>The PostgreSQL journal pages: one statement each with the store marker and definitions stamp.</summary>
 internal sealed class PostgresRootJournalStatements : RootJournalStatements
 {
     internal static readonly PostgresRootJournalStatements Instance = new();
@@ -79,9 +88,32 @@ internal sealed class PostgresRootJournalStatements : RootJournalStatements
         RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
         return BuildRootJournalPage(sampled);
     }
+
+    internal override async Task<ActorSequencedJournalPage?> ReadSequencedPageAsync(KernelDb db, string sql, object?[] arguments,
+        long after, long? upper, int limit, CancellationToken token)
+    {
+        sql = sql
+            .Replace("/* journal-clock */", "floor(extract(epoch from statement_timestamp()) * 1000)::bigint", StringComparison.Ordinal)
+            .Replace("/* marker-identity */", """, tableoid AS "PhysicalMarker" """, StringComparison.Ordinal)
+            .Replace("/* journal-ready */", PostgresSequencedJournalReady("""marker."PhysicalMarker" """), StringComparison.Ordinal);
+        List<SequencedJournalRow> rows;
+        try
+        {
+            rows = await db.Database.SqlQuery<SequencedJournalRow>(StoreDefinitionsRevision.AddPostgresStamp(
+                FormattableStringFactory.Create(sql, arguments))).ToListAsync(token);
+        }
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
+        {
+            throw new StoreFormatException("The sequenced journal has an unreadable schema.", error);
+        }
+        var format = rows[0];
+        RequireSnapshotFormat(db, format.StoreSchema, format.MessageProtocol, format.JournalCodec, format.DefinitionStamp);
+        if (!format.SourceReady) throw new StoreFormatException("The installed sequenced journal projection is incomplete.");
+        return BuildSequencedJournalPage(rows, after, upper, limit, format.AsOf);
+    }
 }
 
-/// <summary>The SQLite journal page: one pinned WAL snapshot whose clock is the page's time.</summary>
+/// <summary>The SQLite journal pages: one pinned WAL snapshot each whose clock is the page's time.</summary>
 internal sealed class SqliteRootJournalStatements : RootJournalStatements
 {
     internal static readonly SqliteRootJournalStatements Instance = new();
@@ -116,4 +148,19 @@ internal sealed class SqliteRootJournalStatements : RootJournalStatements
             """).ToListAsync(token);
         return BuildRootJournalPage(rows);
     }, token);
+
+    internal override async Task<ActorSequencedJournalPage?> ReadSequencedPageAsync(KernelDb db, string sql, object?[] arguments,
+        long after, long? upper, int limit, CancellationToken token)
+    {
+        sql = sql
+            .Replace("/* journal-clock */", SqliteCommitDialect.MillisecondClock, StringComparison.Ordinal)
+            .Replace("/* marker-identity */", "", StringComparison.Ordinal)
+            .Replace("/* journal-ready */", "true", StringComparison.Ordinal);
+        // The admission policy, install stamp, actor head and page are pinned to one read snapshot.
+        var sqliteQuery = FormattableStringFactory.Create(sql.Replace("/*definitions-stamp*/", "NULL", StringComparison.Ordinal),
+            arguments);
+        return await ReadSqliteRootSnapshotAsync(db, async at =>
+            BuildSequencedJournalPage(await db.Database.SqlQuery<SequencedJournalRow>(sqliteQuery).ToListAsync(token),
+                after, upper, limit, at), token);
+    }
 }

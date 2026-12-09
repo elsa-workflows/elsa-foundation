@@ -8,7 +8,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private static string ParkInputScopes(KernelDb db) => db.UsesRootPrivateParkInputs
+    internal static string ParkInputScopes(KernelDb db) => db.UsesRootPrivateParkInputs
         ? $"{InboxKey.FoundationOccurrenceScope}, {RootSelfScope}" : $"{InboxKey.FoundationOccurrenceScope}";
 
     internal static string ParkInputPredicate(KernelDb db, string column) => db.UsesRootPrivateParkInputs
@@ -98,7 +98,7 @@ public sealed partial class EfStore
     private bool SamplesAuthoredCohortWithholding(KernelDb db) => db.UsesRootComposedParkRecovery &&
         _ordinaryRoots is { Discover: true, AuthoredWithholds: not null };
 
-    private string RootPollCohortFilter(KernelDb db)
+    internal string RootPollCohortFilter(KernelDb db)
     {
         if (!db.UsesRootParkRecovery) return "";
         if (!db.UsesRootComposedParkRecovery) return RootReleasedCohortFilter(db);

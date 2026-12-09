@@ -2,6 +2,8 @@ using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.Testing;
 using Xunit;
@@ -41,6 +43,44 @@ public sealed class ActivityAuthoringCatalogRuntimeTypeTests
 
         var descriptor = Assert.Single(view.Activities, activity => activity.ActivityTypeKey == ClrFullName);
         Assert.Null(descriptor.RuntimeActivityType);
+    }
+
+    // #6707: a client typing a value read from an activity's whole result (`$result`) needs the type publication pins for it.
+    [Theory]
+    // An object result is pinned as Any: Object reads as Any (spec 1228 FR-018).
+    [InlineData(typeof(ObjectResultActivity), "Any", "Single")]
+    [InlineData(typeof(ListResultActivity), "Int32", "List")]
+    public async Task Catalog_exposes_the_whole_result_type_publication_pins(Type activityType, string alias, string collectionKind)
+    {
+        var view = await ListAsync(activityType.FullName!, RegistryWith(activityType));
+
+        var descriptor = Assert.Single(view.Activities, activity => activity.ActivityTypeKey == activityType.FullName);
+        Assert.Equal(new ActivityTypeReferenceView(alias, collectionKind), descriptor.Result);
+    }
+
+    [Fact]
+    public async Task Catalog_leaves_the_result_type_null_for_an_activity_without_a_result_or_a_registry()
+    {
+        var withoutResult = await ListAsync(typeof(NoResultActivity).FullName!, RegistryWith(typeof(NoResultActivity)));
+        Assert.Null(Assert.Single(withoutResult.Activities, activity => activity.ActivityTypeKey == typeof(NoResultActivity).FullName).Result);
+
+        var unknown = await ListAsync(typeof(ObjectResultActivity).FullName!, typeRegistry: null);
+        Assert.Null(Assert.Single(unknown.Activities, activity => activity.ActivityTypeKey == typeof(ObjectResultActivity).FullName).Result);
+    }
+
+    public sealed class ObjectResultActivity : Activity<object?>
+    {
+        protected override ValueTask<ActivityTransition<object?>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class ListResultActivity : Activity<List<int>>
+    {
+        protected override ValueTask<ActivityTransition<List<int>>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class NoResultActivity : IActivity
+    {
+        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
     // Production seeds each CLR activity under its canonical alias (the CLR full name); mirror that for the types under test.

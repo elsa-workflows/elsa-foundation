@@ -36,8 +36,9 @@ public sealed partial class EfStore
         await using var db = create();
         if (Engine is not null || !db.UsesRootTerminalSelection || !db.UsesRootParkInspection)
             throw new NotSupportedException("Retention planning requires a qualified terminal and Park projection.");
-        if (!db.UsesSqliteRootRuntime && !postgres)
-            throw new NotSupportedException("Retention planning requires the PostgreSQL or SQLite root actor projection.");
+        if (db.UsesSqliteRootRuntime)
+            return await RetentionStatements.For(db).ReadQuoteAsync(db, tenant, type, encodedLabel, before, after, asOf, token);
+        if (!postgres) throw new NotSupportedException("Retention planning requires the PostgreSQL or SQLite root actor projection.");
         return await RetentionStatements.For(db).ReadQuoteAsync(db, tenant, type, encodedLabel, before, after, asOf, token);
     }
 
