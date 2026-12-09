@@ -1,4 +1,4 @@
-# Curated Essentials server profile
+# Essentials server profile
 
 This profile carries the features of the existing `elsaworkflows/elsa-essentials-host` image. It starts
 `Elsa.Foundation.Host.dll` with a curated NuGet package set, the shared OpenIddict token store, and module
@@ -44,7 +44,7 @@ PostgreSQL requires a separate data migration. Keep the same preset and database
 For Production, supply the existing recovery continuation signing key under
 `CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey`.
 Move the value from `WorkflowsRuntimeEntityFrameworkCore__RecoveryContinuationSigningKey` when updating an
-existing Curated deployment. Use at least 32 UTF-8 bytes and the same value on every node. The other Docker profiles
+existing Essentials deployment. Use at least 32 UTF-8 bytes and the same value on every node. The other Docker profiles
 have their own [feature settings](../README.md#configure-a-deployment).
 
 ## Workflow execution
