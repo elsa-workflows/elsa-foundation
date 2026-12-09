@@ -85,14 +85,13 @@ public sealed class ExecutableNodeCompiler(
                 inputDefinitions,
                 clrActivityType,
                 activityType,
-                structure: null,
-                contractVersion: activityVersion.ConsumerSchemaVersion);
+                structure: null);
 
         return new ExecutableNode(
             executableNodeId: activity.NodeId,
             authoredActivityId: activity.NodeId,
             activityType: activityType,
-            activityTypeVersion: activityVersion.ConsumerSchemaVersion,
+            activityTypeVersion: activityVersion.Version,
             descriptor: descriptor,
             inputBindings: new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal),
             outputCaptures: new Dictionary<string, RuntimeOutputCapture>(StringComparer.Ordinal),
@@ -503,7 +502,6 @@ public sealed class ExecutableNodeCompiler(
         Type activityType,
         string activityTypeKey,
         ExecutableActivityStructure? structure,
-        string? contractVersion = null,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings = null,
         ActivityChildOutcomeProjection? outcomeProjection = null,
         IReadOnlySet<string>? structureInputKeys = null)
@@ -571,7 +569,7 @@ public sealed class ExecutableNodeCompiler(
 
         return new Elsa.Activities.Runtime.Core.Models.ActivityContract(
             activityTypeKey,
-            contractVersion ?? activityVersion.Version,
+            activityVersion.Version,
             typeof(ClrActivityDescriptor).FullName!,
             activityVersion.DescriptorPayload,
             inputs,

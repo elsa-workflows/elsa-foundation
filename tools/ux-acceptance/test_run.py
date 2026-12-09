@@ -988,6 +988,7 @@ class ActivityDataCompositionTests(unittest.TestCase):
             backend, studio = copy.deepcopy(original_backend), copy.deepcopy(original_studio)
             acceptance.configure_activity_data(backend, studio, mode, {'choose data for activity outputs'})
             b = backend['CShells']['Shells']['default']['Features']; f = studio['CShells']['Shells']['Default']['Features']
+            self.assertEqual({}, b.pop('ActivityDataSelectionProofTypes'))
             if mode == 'default-off':
                 self.assertEqual(original_backend, backend); self.assertEqual(original_studio, studio)
             else:

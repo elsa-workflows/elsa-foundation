@@ -16,10 +16,10 @@ try {
   const { preservesJavaScriptWithAddedVariable } = await server.ssrLoadModule(resolve(repository, "extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/variableAdditionPreservation.ts"));
   const expressionScopePreservation = { revision: "javascript-variable-addition-v1", allowsVariableAddition: preservesJavaScriptWithAddedVariable };
   const fixtures = await server.ssrLoadModule(resolve(client, "src/__tests__/fixtures.ts"));
-  const whileActivity = { ...fixtures.whileActivity, activityTypeKey: "Elsa.Activities.While.Activities.While" };
+  const whileActivity = { ...fixtures.whileActivity, activityTypeKey: "Elsa.While" };
   const catalog = [fixtures.sequenceActivity, fixtures.flowchartActivity].map(item => ({ ...item,
     ports: [{ name: "Done" }, { name: "Break" }], designFacets: [...item.designFacets ?? [], { kind: "elsa.outcomes", schemaVersion: "1", payload: { ports: [{ name: "Done" }, { name: "Break" }] } }] }));
-  catalog.push(whileActivity, { ...fixtures.writeLine, activityVersionId: "inline-version", activityTypeKey: "Elsa.Activities.Primitives.Activities.Inline", ports: [{ name: "Done" }],
+  catalog.push(whileActivity, { ...fixtures.writeLine, activityVersionId: "inline-version", activityTypeKey: "Elsa.Inline", ports: [{ name: "Done" }],
     inputs: [{ name: "Expression", referenceKey: "Expression", typeName: "Object", collectionKind: "Single", isNullable: true, isRequired: false }], outputs: [] }, fixtures.setVariableActivity);
   const cases = [];
   for (const kind of ["sequence", "flowchart"]) for (const profile of ["direct", "parameter", "loop"]) {
@@ -80,10 +80,10 @@ try {
   }
   const output = resolve(repository, "specs/1204-named-embedded-blocks/contracts/native-result-transfer-cases.json");
   const bytes = JSON.stringify({ formatVersion: 1, kind: "pure-planner-golden-documents-not-runtime-evidence", catalog, versions: {
-    [fixtures.sequenceActivity.activityVersionId]: "Elsa.Activities.Sequence.Activities.Sequence",
-    [fixtures.flowchartActivity.activityVersionId]: "Elsa.Activities.Flowchart.Activities.Flowchart",
+    [fixtures.sequenceActivity.activityVersionId]: "Elsa.Sequence",
+    [fixtures.flowchartActivity.activityVersionId]: "Elsa.Flowchart",
     [whileActivity.activityVersionId]: whileActivity.activityTypeKey,
-    "inline-version": "Elsa.Activities.Primitives.Activities.Inline"
+    "inline-version": "Elsa.Inline"
   }, cases }, null, 2) + "\n";
   if (process.argv.includes("--check")) {
     if (await readFile(output, "utf8") !== bytes) throw new Error("Native result-transfer fixtures are stale. Regenerate and review them.");

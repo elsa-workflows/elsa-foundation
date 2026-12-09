@@ -99,7 +99,7 @@ export async function kernelHttpJourney(page: Page, request: APIRequestContext, 
     "/runtime/workflows/instances/page?status=Completed&take=10&definitionId=" + encodeURIComponent(order.definition.id));
   expect(list.items.map(item => item.workflowExecutionId)).toContain(run);
 
-  const readLine = await activity("console-input", "Elsa.Activities.Primitives.Activities.ReadLine");
+  const readLine = await activity("console-input", "Elsa.ReadLine");
   const unsupported = await draft("Kernel HTTP unsupported console input", [readLine]);
   const refusal = await reviewAndPublish(unsupported.definition.id);
   expect(refusal.status()).toBe(409);

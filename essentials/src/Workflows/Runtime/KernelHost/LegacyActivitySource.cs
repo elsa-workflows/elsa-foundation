@@ -27,11 +27,11 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     private static Contracts.ActivityRegistration Registration(RuntimeActivityRegistration declaration, IServiceProvider services)
     {
         var type = declaration.ActivityType;
-        var key = ActivityTypeMetadata.GetDeclaredActivityType(type) ??
+        var activity = type.GetCustomAttribute<ActivityAttribute>(inherit: false);
+        var key = activity?.Type ??
             throw new InvalidOperationException($"Activity class '{type.FullName}' must declare an activity key.");
         var version = VersionOf(type);
         var result = ActivityTypeMetadata.GetAtomicResultType(type);
-        var activity = type.GetCustomAttribute<ActivityAttribute>(inherit: false);
         var structure = type.GetCustomAttribute<ActivityStructureAttribute>();
         var slots = type.GetCustomAttributes<ActivityChildSlotAttribute>().Select(slot =>
             new Contracts.ActivitySlotDescriptor(slot.Name, slot.Cardinality, slot.Property, slot.DisplayName)

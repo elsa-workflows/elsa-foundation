@@ -68,7 +68,7 @@ interface Connection extends RecordValue { id?: string; source: Endpoint; target
 interface Region { ordered: ActivityNode[]; internal: Connection[]; incoming: Connection[]; outgoing: Connection[] }
 
 const kinds = { sequence: sequenceStructureKind, flowchart: flowchartStructureKind };
-const typeKeys = {
+export const nativeBlockTypeKeys = {
   sequence: "Elsa.Sequence",
   flowchart: "Elsa.Flowchart"
 };
@@ -182,7 +182,7 @@ function prepare(context: NativeBlockContext) {
 function nativeCatalog(context: NativeBlockContext, kind: NativeBlockKind, versionId: string) {
   const matches = context.catalog.filter(item => item.activityVersionId === versionId);
   const item = matches[0];
-  if (matches.length !== 1 || item.available === false || item.activityTypeKey !== typeKeys[kind])
+  if (matches.length !== 1 || item.available === false || item.activityTypeKey !== nativeBlockTypeKeys[kind])
     refuse("unavailable-composite", "activityVersionId", "Choose an exact available native composite version from the current catalog.");
   const template = createActivityNode(item, "new-block");
   if (template.structure?.kind !== kinds[kind] || template.structure.schemaVersion !== "1.0.0")
