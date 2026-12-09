@@ -611,7 +611,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {
-        public async ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
+        public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
             CancellationToken cancellationToken)
         {
             await using var scope = scopes.CreateAsyncScope();

@@ -69,6 +69,15 @@ public sealed record ScriptVariableReadAnalysis
     /// </summary>
     public bool HasComputedWrite { get; init; }
 
+    /// <summary>
+    /// Whether the source names a variable root itself: <c>variables</c>, <c>getVariable</c>, <c>setVariable</c> (in a
+    /// script body) or a host function that reads variables, directly or through <c>globalThis</c> or <c>this</c>, or
+    /// declares one of those names. The computed flags are also set by opaque reaches that name no root (a computed
+    /// member key, <c>this</c>, <c>eval</c>, <c>globalThis</c>); this flag is not, so a host that gives a script no
+    /// variables can refuse exactly the scripts that ask for them (#5888).
+    /// </summary>
+    public bool NamesVariableRoot { get; init; }
+
     /// <summary>The variables the source may write by name: each written or escaped literal name, once, in source order.</summary>
     public IReadOnlyList<string> MayWriteNames => Writes.Select(write => write.Name).Concat(Escapes).Distinct(StringComparer.Ordinal).ToArray();
 

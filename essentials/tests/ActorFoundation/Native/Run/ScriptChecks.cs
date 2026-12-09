@@ -15,14 +15,22 @@ internal static class ScriptChecks
     {
         public int Calls;
 
-        public ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken)
+        public ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken)
         {
             Calls++;
             return script switch
             {
-                "policy" => new(JsonValue.Create(undefinedAsNull ? "null" : "dropped")),
-                "sum" => new(JsonValue.Create(arguments["a"]!.GetValue<int>() + arguments["b"]!.GetValue<int>())),
-                "pick" => new(arguments["choice"]?.DeepClone()),
+                "policy" => Value(JsonValue.Create(undefinedAsNull ? "null" : "dropped")),
+                "sum" => Value(JsonValue.Create(arguments["a"]!.GetValue<int>() + arguments["b"]!.GetValue<int>())),
+                // `return args.choice`: ordinary data, which never selects (spec 1208 FR-008).
+                "pick" => Value(arguments["choice"]?.DeepClone()),
+                // `return complete(args.choice, args.choice)`: selects the one name.
+                "choose" => new(new NativeScriptResult(arguments["choice"]?.DeepClone(), NativeScriptSelection.Named, [arguments["choice"]!.GetValue<string>()])),
+                // `return complete(1, ['approve', 'reject'])` and `return complete(1, [])`.
+                "several" => new(new NativeScriptResult(JsonValue.Create(1), NativeScriptSelection.Named, ["approve", "reject"])),
+                "empty" => new(new NativeScriptResult(JsonValue.Create(1), NativeScriptSelection.Empty)),
+                // `return complete(1, null)`: the engine refuses the completion value (FR-007b).
+                "invalid" => throw new NativeScriptCompletionException("VF-ACT-006", "complete() outcomes must be a string or a list of strings."),
                 "touch" => Touch(arguments),
                 "throw" => throw new InvalidOperationException("the script threw"),
                 "timeout" => throw new OperationCanceledException("engine timeout"),
@@ -30,11 +38,13 @@ internal static class ScriptChecks
             };
         }
 
-        // A program that changes its args changes nothing of the workflow's (the old core's engine freezes them).
-        private static ValueTask<JsonNode?> Touch(JsonObject arguments)
+        private static ValueTask<NativeScriptResult> Value(JsonNode? value) => new(new NativeScriptResult(value));
+
+        // A program that changes its args changes nothing of the workflow's: args is the program's own copy (spec 1228).
+        private static ValueTask<NativeScriptResult> Touch(JsonObject arguments)
         {
             arguments["a"] = 99;
-            return new(JsonValue.Create("touched"));
+            return Value(JsonValue.Create("touched"));
         }
     }
 
@@ -47,23 +57,28 @@ internal static class ScriptChecks
                 Set("out", "output", Expr("doubled + ' ' + sum + ' ' + blank")), Hold()),
             ("x", 3), ("doubled", null), ("sum", null), ("blank", "unset"), ("output", null));
 
-        // With possible outcomes the program routes by returning: a string or a number naming one, else Unmatched.
+        // Spec 1208: a returned value never selects, even one that names a possible outcome, so the step completes Done
+        // (FR-008, FR-002); only a returned complete(result, outcomes) selects (FR-007): a declared name, a number's text
+        // naming a numeric possible outcome, or Done itself.
         yield return Workflow("script-routes", Sequence("root",
                 Flowchart("flow",
                     [
-                        RunJavaScript("approve", "pick", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
-                        Set("a", "first", "approve"),
-                        RunJavaScript("maybe", "pick", Literal(new JsonObject { ["choice"] = "maybe" }), Literal(new JsonArray("approve", "reject"))),
-                        Set("u", "second", "unmatched"),
-                        RunJavaScript("number", "pick", Literal(new JsonObject { ["choice"] = 7 }), Literal(new JsonArray(7, "eight"))),
+                        RunJavaScript("plain", "pick", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
+                        Set("p", "first", "done"),
+                        Set("wrong", "first", "approve"),
+                        RunJavaScript("choose", "choose", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
+                        Set("c", "second", "approve"),
+                        RunJavaScript("number", "choose", Literal(new JsonObject { ["choice"] = "7" }), Literal(new JsonArray(7, "eight"))),
                         Set("n", "third", "7"),
+                        RunJavaScript("done", "choose", Literal(new JsonObject { ["choice"] = "Done" }), Literal(new JsonArray("approve"))),
+                        Set("d", "fourth", "done"),
                     ],
                     [
-                        new("approve", "a", "approve"), new("a", "maybe"), new("maybe", "u", RunJavaScript.UnmatchedOutcome),
-                        new("u", "number"), new("number", "n", "7"),
+                        new("plain", "p"), new("plain", "wrong", "approve"), new("p", "choose"), new("choose", "c", "approve"),
+                        new("c", "number"), new("number", "n", "7"), new("n", "done"), new("done", "d"),
                     ]),
-                Set("out", "output", Expr("first + ' ' + second + ' ' + third")), Hold()),
-            ("first", null), ("second", null), ("third", null), ("output", null));
+                Set("out", "output", Expr("first + ' ' + second + ' ' + third + ' ' + fourth")), Hold()),
+            ("first", null), ("second", null), ("third", null), ("fourth", null), ("output", null));
 
         // The program's copy of its arguments is its own.
         yield return Workflow("script-frozen", Sequence("root",
@@ -87,7 +102,15 @@ internal static class ScriptChecks
         yield return Workflow("script-blank-arguments", Sequence("root", RunJavaScript("js", " ", Literal(new JsonArray(1))).Capture("v", "Value"), Set("o", "output", "ran"), Hold()), ("output", null));
         yield return Workflow("script-arguments", RunJavaScript("js", "sum", Literal(new JsonArray(1, 2))));
         yield return Workflow("script-outcomes", RunJavaScript("js", "sum", Literal(new JsonObject { ["a"] = 1, ["b"] = 2 }), Literal(new JsonArray(new JsonObject()))));
-        foreach (var child in new[] { "script-throws", "script-timeout", "script-number", "script-arguments", "script-outcomes" })
+        Binding Possible() => Literal(new JsonArray("approve", "reject"));
+        // A name outside Done and the possible outcomes, and an invalid completion value, fault as on the default runtime.
+        yield return Workflow("script-undeclared", RunJavaScript("js", "choose", Literal(new JsonObject { ["choice"] = "maybe" }), Possible()));
+        yield return Workflow("script-invalid", RunJavaScript("js", "invalid", null, Possible()));
+        // This host routes one outcome per completion: several names, or an explicitly empty selection, fault.
+        yield return Workflow("script-several", RunJavaScript("js", "several", null, Possible()));
+        yield return Workflow("script-empty", RunJavaScript("js", "empty", null, Possible()));
+        foreach (var child in new[] { "script-throws", "script-timeout", "script-number", "script-arguments", "script-outcomes",
+                     "script-undeclared", "script-invalid", "script-several", "script-empty" })
             yield return Workflow("script-parent-" + child, Sequence("root", Dispatch("child", child, wait: true).Capture("result"), Hold()), ("result", null));
     }
 
@@ -122,7 +145,8 @@ internal static class ScriptChecks
             check(Output(values) == "6 7 " && values!.Variables["blank"] is null && engine.Calls == 1,
                 $"{mode}: Inline's result is its expression; RunJavaScript's Value is the program's; a blank script returns null and runs nothing ('{Output(values)}', {engine.Calls} call)");
             var routes = Output(await Run(owner, "script-routes"));
-            check(routes == "approve unmatched 7", $"{mode}: with possible outcomes the program routes by its value, a number by its text, else Unmatched ('{routes}')");
+            check(routes == "done approve 7 done",
+                $"{mode}: a returned value never selects (Done), and a returned completion selects its outcome, a number's text, or Done ('{routes}')");
             var policies = (Output(await Run(owner, "script-policy-False")), Output(await Run(owner, "script-policy-True")));
             check(policies == ("dropped", "null"), $"{mode}: RunJavaScript passes the workflow's UndefinedAsNull policy to the engine ({policies})");
             var frozen = Output(await Run(owner, "script-frozen"));
@@ -143,6 +167,14 @@ internal static class ScriptChecks
             var outcomes = await Code(owner, "script-outcomes");
             check(arguments == "javascript.arguments.invalid" && outcomes == "javascript.outcomes.invalid",
                 $"{mode}: arguments that are no object, and possible outcomes that are no strings or numbers, fault ({arguments}, {outcomes})");
+            var undeclared = await Code(owner, "script-undeclared");
+            var invalid = await Code(owner, "script-invalid");
+            check(undeclared == RunJavaScript.InvalidSelectionCode && invalid == RunJavaScript.InvalidSelectionCode,
+                $"{mode}: a selected name that is not Done or a possible outcome, and an invalid completion value, fault with VF-ACT-006 ({undeclared}, {invalid})");
+            var several = await Code(owner, "script-several");
+            var empty = await Code(owner, "script-empty");
+            check(several == RunJavaScript.SelectionUnsupportedCode && empty == RunJavaScript.SelectionUnsupportedCode,
+                $"{mode}: several outcomes, and an explicitly empty selection, fault on this host ({several}, {empty})");
         }
     }
 }
