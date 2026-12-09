@@ -160,8 +160,24 @@ describe("Extract block result variable types (#6707)", () => {
       .toEqual(["new-block-result-2", "new-block-result-2", "new-block-result-3"]);
   });
 
+  it("types a whole $result from the producer's advertised result type, as the journey's Inline producer (Object)", () => {
+    const root = container("sequence", "root", [node("a"), { ...node("b"), activityVersionId: typedProducer.activityVersionId },
+      { ...node("c"), inputs: reader("scope:root") }]);
+    const ctx = context(root);
+    ctx.catalog.push({ ...typedProducer, result: { alias: "Object", collectionKind: "Single" } });
+    const result = accepted(planExtractNativeBlock(ctx, { ...request, activityVersionId: sequenceActivity.activityVersionId, selectedNodeIds: ["b"] }));
+    // The direct read and the JavaScript parameter share the one Object variable the Set writes.
+    expect(result.document.workflowVariables!.slice(1)).toEqual([expect.objectContaining({ referenceKey: "new-block-result-2", type: { alias: "Object", collectionKind: "Single" } })]);
+    expect(captures(result).map(item => item.intrinsic?.valueType)).toEqual([{ alias: "Object", collectionKind: "Single" }]);
+    const consumer = children(result.document.rootActivity).find(item => item.nodeId === "c")!;
+    expect(consumer.inputs[0]).toMatchObject({ value: { expressionType: "Variable", value: { referenceKey: "new-block-result-2" } } });
+    expect((consumer.inputs[1] as { value: { value: { parameters: unknown } } }).value.value.parameters)
+      .toEqual({ prior: { kind: "Variable", declaringScopeNodeId: WORKFLOW_SCOPE_ID, variableKey: "new-block-result-2" } });
+  });
+
   it.each([
-    ["the whole $result, which the catalog does not type", "$result", (item: ActivityCatalogItem) => item],
+    ["a whole $result without an advertised result type", "$result", (item: ActivityCatalogItem) => item],
+    ["a malformed advertised result type", "$result", (item: ActivityCatalogItem) => ({ ...item, result: { alias: " ", collectionKind: "Single" } })],
     ["no available catalog version", "total", (item: ActivityCatalogItem) => ({ ...item, available: false })],
     ["an untyped declaration", "total", (item: ActivityCatalogItem) => ({ ...item, outputs: [{ name: "Total", referenceKey: "total" }] })]
   ])("keeps Elsa.Any for %s", (_label, projection, adjust) => {

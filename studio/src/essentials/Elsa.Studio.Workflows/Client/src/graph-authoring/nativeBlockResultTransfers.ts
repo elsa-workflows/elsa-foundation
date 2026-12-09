@@ -16,15 +16,21 @@ export interface NativeBlockResultRouting {
 }
 
 /**
- * The type a transferred result variable and its capture Set take: the producer's advertised output declaration for the
- * projection, found like promotion's `descriptorType`, so the Set reads the result without a conversion (the kernel host
- * applies only identity and numeric widening). Without one exact typed declaration (a whole `$result`, which the
- * authoring catalog does not type, or no single available catalog version) the result stays `Elsa.Any`.
+ * The type a transferred result variable and its capture Set take, so the Set reads the result without a conversion (the
+ * kernel host applies only identity and numeric widening): the producer's advertised whole-result type for `$result`, or
+ * its advertised output declaration for a named projection, found like promotion's `descriptorType`. Without one exact
+ * typed declaration (no advertised result type, or no single available catalog version) the result stays `Elsa.Any`.
  */
 function advertisedResultType(catalog: NativeBlockContext["catalog"], producer: ActivityNode, projection: string): ArgumentType {
   const fallback: ArgumentType = { alias: "Elsa.Any", collectionKind: "Single" };
   const descriptors = catalog.filter(item => item.activityVersionId === producer.activityVersionId && item.available !== false);
-  if (descriptors.length !== 1 || !Array.isArray(descriptors[0].outputs)) return fallback;
+  if (descriptors.length !== 1) return fallback;
+  if (projection === "$result") {
+    const result = descriptors[0].result;
+    return record(result) && typeof result.alias === "string" && result.alias.trim() && typeof result.collectionKind === "string"
+      ? { alias: result.alias.trim(), collectionKind: normalizeCollectionKind(result.collectionKind) } : fallback;
+  }
+  if (!Array.isArray(descriptors[0].outputs)) return fallback;
   const declarations = descriptors[0].outputs.filter((item): item is Fields => record(item) && item.referenceKey === projection);
   if (declarations.length !== 1) return fallback;
   const declared = declarations[0];

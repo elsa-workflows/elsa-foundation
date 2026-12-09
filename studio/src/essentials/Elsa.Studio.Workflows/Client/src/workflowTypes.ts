@@ -217,6 +217,8 @@ export interface ActivityCatalogItem {
   activityTypeKey: string;
   /** The runtime type a compiled node carries when the CLR activity declares one (e.g. `Elsa.HttpEndpoint`); absent otherwise. */
   runtimeActivityType?: string | null;
+  /** The type publication pins for a CLR activity's whole result (`$result`), e.g. `Object` for `Activity<object?>`; absent when it has none. */
+  result?: { alias: string; collectionKind: string } | null;
   version: string;
   category: string;
   displayName: string;
