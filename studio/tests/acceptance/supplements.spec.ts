@@ -94,7 +94,7 @@ async function keyboardTo(page: Page, target: Locator, limit = 150) {
 
 // Settings uses links on desktop and a native section selector on compact layouts.
 // Keyboard journeys reach the real control with Tab; no direct route or scripted focus substitutes for it.
-async function activateSettingsSection(page: Page, label: "Appearance" | "Activity availability" | "Runtime diagnostics", touch?: (target: Locator, label: string, changed?: boolean) => Promise<void>) {
+async function activateSettingsSection(page: Page, label: "Appearance" | "Activity availability", touch?: (target: Locator, label: string, changed?: boolean) => Promise<void>) {
   const select = page.getByRole("combobox", { name: "Settings section", exact: true });
   if ((page.viewportSize()?.width ?? 0) <= 800) {
     await expect(select).toBeVisible();

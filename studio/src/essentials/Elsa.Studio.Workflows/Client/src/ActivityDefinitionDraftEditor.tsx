@@ -1,4 +1,5 @@
 import { activityDiagnosticSeverity } from "./activityDiagnosticSeverity";
+import { keepSettingFocus } from "./settingFocus";
 import { getActivityGraphOutputSetters } from "./activityGraphOutputSources";
 import { activityGraphDocumentAdapter } from "./activityGraphDocumentAdapter";
 import { NativeBlockAuthorityProvider } from "./graph-authoring/nativeBlockAuthority";
@@ -754,7 +755,9 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
         if (target) { target.tabIndex = -1; target.focus(); target.scrollIntoView?.({ block: "center" });
           // The revealed output's details can re-render and replace the section just after it is focused; keep focus on its replacement.
-          if (key) await keepSettingFocus(target, findSource, trigger, () => request === diagnosticFocusRequestRef.current); result = { kind: "focused", announcement: key ? "Focused the output value source." : "Focused Outputs. Select an output to review its value source; this diagnostic does not identify a single output." }; }
+          const kept = key ? await keepSettingFocus(target, findSource, trigger, () => request === diagnosticFocusRequestRef.current) : true;
+          if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
+          result = !kept ? unsupportedDiagnosticFocus() : { kind: "focused", announcement: key ? "Focused the output value source." : "Focused Outputs. Select an output to review its value source; this diagnostic does not identify a single output." }; }
         else result = unsupportedDiagnosticFocus();
       } else {
         await waitForSettingTarget(() => providerPublicInterfaceRef.current?.querySelector<HTMLElement>("[data-output-source], .ad-graph-outcome-mappings") ?? null, () => request === diagnosticFocusRequestRef.current);
@@ -1498,23 +1501,6 @@ async function waitForSettingTarget(read: () => HTMLElement | null, isCurrent: (
     await new Promise<void>(resolve => window.setTimeout(resolve, 25));
   }
   return null;
-}
-
-/**
- * Moves focus onto a target that could not take it yet (still hidden while its pane renders) or that was replaced just after
- * focusing. It stops as soon as focus rests on the target or the user moves focus anywhere other than the diagnostic's trigger.
- */
-async function keepSettingFocus(initial: HTMLElement, read: () => HTMLElement | null, trigger: HTMLElement, isCurrent: () => boolean) {
-  let focused = initial;
-  for (let attempt = 0; attempt < 80 && isCurrent(); attempt++) {
-    const active = document.activeElement;
-    if (focused.isConnected && active === focused) return;
-    const waiting = !focused.isConnected || active === null || active === document.body || active === trigger;
-    if (!waiting) return;
-    const next = read();
-    if (next) { next.tabIndex = -1; next.focus(); focused = next; if (document.activeElement === next) { next.scrollIntoView?.({ block: "center" }); return; } }
-    await new Promise<void>(resolve => window.setTimeout(resolve, 25));
-  }
 }
 
 function focusSettingControl(target: HTMLElement | null, label: string): StudioActivityDiagnosticFocusResult {
