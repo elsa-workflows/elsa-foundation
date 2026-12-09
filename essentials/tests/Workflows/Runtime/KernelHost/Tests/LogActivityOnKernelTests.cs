@@ -115,6 +115,8 @@ public sealed class LogActivityOnKernelTests
     public async Task Without_arguments_the_message_is_written_as_it_is(string? arguments)
     {
         const string message = """Acme payload {"id":42} for {Customer}""";
+        // A JSON null reaches the activity as no value, so on a kernel host the "null" row takes the same path as the
+        // row without arguments.
         var inputs = new JsonObject { ["message"] = message };
         if (arguments is not null)
             inputs["arguments"] = Json(arguments);
@@ -221,6 +223,7 @@ public sealed class LogActivityOnKernelTests
             ["message"] = "Acme secret order {OrderId}",
             ["category"] = "Acme.Orders",
             ["arguments"] = Json("""{ "OrderId": 42 }"""),
+            ["attributes"] = new JsonObject { ["AcmeTenant"] = "north" },
         });
 
         Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
@@ -228,6 +231,7 @@ public sealed class LogActivityOnKernelTests
         Assert.Equal((LogLevel.Error, typeof(Log).FullName), (report.Level, report.Category));
         Assert.DoesNotContain("Acme", report.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("42", report.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("AcmeTenant", report.Scope.Keys);
     }
 
     [Fact]
@@ -257,7 +261,10 @@ public sealed class LogActivityOnKernelTests
     {
         await using var services = LogEntries.Services(provider, logging);
         var call = new Native.NativeHostedCall(LogEntries.LogKey, inputs, Instance, "frame-1", "log", 0, "effect-1");
-        return await LogEntries.Runner().RunAsync(services, call, CancellationToken.None);
+        var transition = await LogEntries.Runner().RunAsync(services, call, CancellationToken.None);
+        // Whatever happens to the entry, the step completes with its one outcome.
+        Assert.Equal((Native.TransitionKind.Complete, "Done"), (transition.Kind, transition.Outcome));
+        return transition;
     }
 }
 

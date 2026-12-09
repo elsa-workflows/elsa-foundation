@@ -114,8 +114,8 @@ public static class NativeActivityCatalog
     public static IReadOnlyDictionary<string, Type> Intrinsics => IntrinsicTypes;
 
     /// <summary>
-    /// Whether a key names one of the activities or intrinsics this catalog lists, run or hidden. Any other key the host
-    /// runs as an installed .NET activity (<see cref="HostedActivity"/>): one of its own, or Log.
+    /// Whether a key names one of the activities or intrinsics this catalog lists, run or hidden. Any other key names an
+    /// installed .NET activity (<see cref="HostedActivity"/>), Log included.
     /// </summary>
     internal static bool IsBuiltIn(string activityType) =>
         Runs.ContainsKey(activityType) || Declared.ContainsKey(activityType) || IntrinsicTypes.ContainsKey(activityType) ||
