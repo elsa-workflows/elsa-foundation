@@ -232,11 +232,11 @@ gh() { echo "$MAIN_COMMIT"; }
             publish_log = directory / "publication.log"
             repository = "elsaworkflows/elsa-essentials-host"
             version = "4.0.0-preview.10.1"
-            image = "elsa-server-essentials-curated:4.0.0-preview.10"
+            image = "elsa-server-essentials:4.0.0-preview.10"
             base = "elsaworkflows/elsa-foundation-host@sha256:" + "1" * 64
             amd64, arm64, local_id, index, previous, retag = ("sha256:" + value * 64 for value in "234567")
             env = {
-                "RUNNER_TEMP": temporary, "ARTIFACT": "elsa-server-essentials-curated", "IMAGE": image,
+                "RUNNER_TEMP": temporary, "ARTIFACT": "elsa-server-essentials", "IMAGE": image,
                 "TARGET": f"{repository}:profile-{version}", "VERSION": version, "REPOSITORY": repository,
                 "RECORD_ESSENTIALS_RECEIPT": "true", "FOUNDATION_IMAGE": base, "GITHUB_SHA": SHA,
                 "GITHUB_REPOSITORY": "elsa-workflows/elsa-foundation", "GITHUB_RUN_NUMBER": "10",
@@ -291,7 +291,7 @@ gh() { echo "$MAIN_COMMIT"; }
 class ServerProfileArchiveTests(unittest.TestCase):
     def test_index_id_matches_only_the_verified_runtime_image_config(self) -> None:
         verifier = SCRIPT.parents[1] / "docker-profiles" / "archive_identity.py"
-        image = "elsa-server-essentials-curated:qualification"
+        image = "elsa-server-essentials:qualification"
         config = b'{"architecture":"arm64","os":"linux"}'
         config_id = "sha256:" + hashlib.sha256(config).hexdigest()
         files = {
