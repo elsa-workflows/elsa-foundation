@@ -221,7 +221,8 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await questionAction(page, "History");
       const history = page.getByRole("dialog", { name: "Definition history", exact: true });
       await expect(history.getByRole("button", { name: /^Inspect revision / })).toHaveCount(2);
-      await expect(history.getByText("Current", { exact: true })).toBeVisible();
+      // The dialog opens on the current revision, so its preview shows the same chip; check the list row.
+      await expect(history.getByRole("button", { name: `Inspect revision ${updatedQuestion.revision}`, exact: true }).getByText("Current", { exact: true })).toBeVisible();
       await expect(history.getByRole("button", { name: `Restore revision ${updatedQuestion.revision}`, exact: true })).toHaveCount(0);
       await history.getByRole("button", { name: `Inspect revision ${saved.revision}`, exact: true }).click();
       await history.getByText("View technical definition", { exact: true }).click();
