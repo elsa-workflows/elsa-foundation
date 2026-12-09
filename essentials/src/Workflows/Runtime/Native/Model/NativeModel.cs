@@ -926,8 +926,24 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         Guard(boundary, () => ((IExitBoundary)RestoreActivity(boundary, node)).OnExit(new CompositeContext(this, boundary, node), exit));
     }
 
+    internal const string CaptureConversionFaultCode = "capture.conversion.failed";
+
     internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
     {
+        // A capture that parses its text is converted before anything is written, so a text that is not JSON faults
+        // the activity whole: no capture of it is written and nothing follows it.
+        Dictionary<string, JsonNode?>? parsed = null;
+        foreach (var variable in _wf.Nodes[frame.Node].JsonCaptures)
+        {
+            if (!_wf.Nodes[frame.Node].Captures.TryGetValue(variable, out var from)) continue;
+            if (!TryParseCapturedJson(Values.Path(result, from), out var value))
+            {
+                Fail(frame, new ActivityFault(CaptureConversionFaultCode,
+                    $"The value captured into variable '{variable}' is not JSON text, so it cannot be read as JSON."));
+                return;
+            }
+            (parsed ??= new(StringComparer.Ordinal))[variable] = value;
+        }
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
@@ -938,10 +954,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             // A Dispatch Workflow that did not wait has no Output; its capture leaves the variable as it is (spec 1245 FR-002).
             if (node.Type == typeof(DispatchWorkflow) && result is JsonObject produced && !produced.ContainsKey(path)) continue;
-            Assign(frame, variable, Values.Path(result, path)?.DeepClone());
+            Assign(frame, variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone());
         }
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         NotifyParent(frame, outcome, result, outcomes);
+    }
+
+    // An activity that produced nothing (a request that timed out) captures nothing to convert: null stays null.
+    private static bool TryParseCapturedJson(JsonNode? captured, out JsonNode? value)
+    {
+        value = null;
+        if (captured is null) return true;
+        if (captured is not JsonValue scalar || !scalar.TryGetValue<string>(out var text) || string.IsNullOrWhiteSpace(text)) return false;
+        try { value = JsonNode.Parse(text); return true; }
+        catch (System.Text.Json.JsonException) { return false; }
     }
 
     private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)

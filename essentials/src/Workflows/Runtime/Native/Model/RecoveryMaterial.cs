@@ -71,6 +71,8 @@ internal static class NativeRecoveryMaterial
                 { p.Key, Kind = p.Value.GetType().FullName, Value = p.Value is HostExpressionBinding ? DescribeBinding(p.Value) : JsonSerializer.SerializeToNode(p.Value, p.Value.GetType()) }).ToArray()
         })!.AsObject();
         if (n.JobTimeout is { } timeout) material["JobTimeoutTicks"] = timeout.Ticks;
+        // A capture's conversion is part of what the capture writes; a node without any describes as before.
+        if (n.JsonCaptures.Count != 0) material["JsonCaptures"] = new JsonArray(n.JsonCaptures.Order(StringComparer.Ordinal).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
         // A Switch's cases are part of what it is; a node without any describes as before.
         if (n.Cases.Count != 0) material["Cases"] = DescribeCases(n);
         if (n.Graph is not null) material["Graph"] = DescribeGraph(n);

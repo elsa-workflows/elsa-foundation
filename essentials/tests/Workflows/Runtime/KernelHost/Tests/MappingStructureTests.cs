@@ -447,6 +447,28 @@ public sealed class MappingStructureTests
     }
 
     [Fact]
+    public void A_send_http_request_reads_its_response_as_the_designer_returns_it()
+    {
+        // Spec 1250: the body as text, parsed only by a capture that plans it, and each header's values as an array.
+        var root = Sequence("root",
+            Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+                captures: [Capture("ResponseBody", "order", JsonText()), Capture("ResponseHeaders", "headers")]),
+            Node("plain", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")], captures: [Capture("ResponseBody", "text")]),
+            WriteLine("reader", ResultMember("text", "send", "ResponseHeaders", "Content-Type")));
+
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-o", "order"), Variable("v-h", "headers"), Variable("v-t", "text")));
+
+        var send = workflow.Nodes["send"];
+        Assert.True(LiteralOf(send, "DesignerResult")!.GetValue<bool>());
+        Assert.Equal("Body", send.Captures["order"]);
+        Assert.Equal("Headers", send.Captures["headers"]);
+        Assert.Equal(["order"], send.JsonCaptures);
+        Assert.Equal("Body", workflow.Nodes["plain"].Captures["text"]);
+        Assert.Empty(workflow.Nodes["plain"].JsonCaptures);
+        Assert.Equal(new Native.ResultBinding("send", "Headers.Content-Type"), workflow.Nodes["reader"].Inputs["Text"]);
+    }
+
+    [Fact]
     public void A_loop_body_reads_its_loops_item_and_index()
     {
         var root = Sequence("root",

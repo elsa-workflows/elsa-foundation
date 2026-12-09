@@ -261,15 +261,19 @@ public sealed class MappingRefusalTests
         AssertBinding(refused, "reader", "text");
     }
 
-    [Theory]
-    [InlineData("ResponseBody", null)]
-    [InlineData("ResponseHeaders", null)]
-    [InlineData("ResponseHeaders", "content-type")]
-    public void A_send_http_request_result_whose_shape_differs_is_refused(string projection, string? member)
+    [Fact]
+    public void A_capture_with_a_conversion_the_host_does_not_apply_is_refused()
     {
-        var read = member is null ? Result("text", "send", projection) : ResultMember("text", "send", projection, member);
-        AssertBinding(Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")]), WriteLine("reader", read))),
-            "reader", "text");
+        // JSON text into an untyped variable is parsed (#6725); a typed target, and any other conversion, wait for #6694.
+        var typed = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+            captures: [Capture("ResponseBody", "order", JsonText("AcmeOrder"))])), Variable("v-o", "order"));
+        var formatted = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+            captures: [Capture("StatusCode", "status", NumericToString())])), Variable("v-s", "status"));
+
+        AssertBinding(typed, "send", "ResponseBody");
+        Assert.Contains("This host applies no Profile conversion", typed.Message, StringComparison.Ordinal);
+        AssertBinding(formatted, "send", "StatusCode");
+        Assert.Contains("This host applies no NumericToString conversion", formatted.Message, StringComparison.Ordinal);
     }
 
     [Theory]

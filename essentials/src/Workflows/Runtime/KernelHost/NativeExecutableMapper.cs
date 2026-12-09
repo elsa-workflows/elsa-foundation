@@ -732,7 +732,8 @@ public static class NativeExecutableMapper
             var id = source.ExecutableNodeId;
             foreach (var capture in source.OutputCaptures.Values.OrderBy(capture => capture.OutputName, StringComparer.Ordinal))
             {
-                RequireConversion(capture.ConversionPlan, id, capture.OutputName);
+                var parsesJson = ParsesJsonText(capture.ConversionPlan);
+                if (!parsesJson) RequireConversion(capture.ConversionPlan, id, capture.OutputName);
                 string variable;
                 if (capture.ValueId.StartsWith(GraphVariableValueIdPrefix, StringComparison.Ordinal) && scope.Graph is { } graph &&
                     graph.Variables.TryGetValue(capture.ValueId[GraphVariableValueIdPrefix.Length..], out var graphVariable))
@@ -749,6 +750,7 @@ public static class NativeExecutableMapper
                         $"The output is captured into variable '{target}', which is neither a workflow variable nor a variable of the reusable activity this node is in. Capture it into a workflow variable.");
                 }
                 node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName);
+                if (parsesJson) node.JsonCaptures.Add(variable);
             }
         }
 
@@ -1039,6 +1041,15 @@ public static class NativeExecutableMapper
             }
             throw NativeMappingRefusedException.Binding(node, input, $"{type.Name} '{producer}' has no result '{projection}' on this host. Read another of its results, or remove this read.");
         }
+
+        /// <summary>
+        /// Whether a capture's plan reads formatted content as JSON into an untyped or JSON object variable (the
+        /// <c>elsa.json</c> profile, which a Send HTTP Request body captured into an Object variable plans). The Native
+        /// model parses that text when it captures it. Any other profile, and a typed target, stay refused.
+        /// </summary>
+        private static bool ParsesJsonText(ValueConversionPlan? plan) =>
+            plan is { Operation: ValueConversionOperation.Profile, Profile: { Id: "elsa.json", Version: "1" }, SourceRepresentation: ValueRepresentation.FormattedContent } &&
+            (ValueConversionCompatibility.IsCanonicalAnyTarget(plan.TargetType) || ValueConversionCompatibility.IsJsonObjectTarget(plan.TargetType));
 
         private static void RequireConversion(ValueConversionPlan? plan, string node, string input)
         {

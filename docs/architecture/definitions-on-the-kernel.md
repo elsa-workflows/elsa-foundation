@@ -178,6 +178,15 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   scoped (`ProducerScopeId`) reads the latest.
 - **Conversions.** A binding's conversion plan is applied by the mapper when it is identity or numeric widening; any
   other plan refuses the binding, because Native has no conversions and its hydrator throws on a type mismatch.
+  - One capture conversion is carried: formatted content read as JSON into an untyped or JSON object variable (the
+    `elsa.json` profile, which a Send HTTP Request `ResponseBody` captured into an Object variable plans). The mapper
+    lists the variable in `Node.JsonCaptures`, and the model parses the text when it captures it. Text that is empty
+    or not JSON faults the activity with `capture.conversion.failed`, and nothing is captured.
+- **Send HTTP Request.** The mapper sets `DesignerResult` on every published node, so the Native activity returns what
+  the designer's activity returns (spec 1250): `ResponseBody` is the body as text, empty for an empty body and never
+  parsed, and `ResponseHeaders` holds each header's values as an array under the name the server sent. A response that
+  names a charset the host does not know faults the activity with `http.response.invalid`. Headers that carry
+  credentials back (`Set-Cookie` and the like) are still left out, as for any Native request.
 - **Captures and input.** Output captures become `Node.Captures`, and the input contract becomes the run's input.
 - **Dispatch.** A Dispatch Workflow names a definition, and the Native child start takes a workflow id. The mapper keeps
   the definition id as given. When the child starts, the Native model asks the host's

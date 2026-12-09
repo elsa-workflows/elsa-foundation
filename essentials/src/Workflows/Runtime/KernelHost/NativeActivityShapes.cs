@@ -57,8 +57,7 @@ internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string
 /// <item>SendHttpRequest sends no content for an empty Content, as the old core does.</item>
 /// <item>SendHttpRequest sends its Content as text, text/plain unless its ContentType says otherwise, as the old core does.</item>
 /// <item>Result reads whose shapes differ on this host are refused until the shapes match: an HttpEndpoint request's
-/// path, headers, query and body,
-/// and SendHttpRequest's ResponseHeaders and ResponseBody (Native parses the body). An HttpEndpoint's ParsedContent reads the same for a JSON
+/// path, headers, query and body. An HttpEndpoint's ParsedContent reads the same for a JSON
 /// or text body; for a body with no content type the old core reads null and Native the body.</item>
 /// </list>
 /// </remarks>
@@ -192,10 +191,11 @@ internal sealed class NativeActivityShape
         // The old Content is text, sent as it is with its ContentType, text/plain by default.
         send.AbsentDefaults.Add(new("ContentType", bound => bound("Content") && !bound("ContentType"), JsonValue.Create("text/plain")));
         send.Results["StatusCode"] = new("StatusCode");
-        send.Results["ResponseBody"] = new(null, Refused:
-            "On this host the response body is parsed, so it reads differently. Remove this read until this host reads it as text.");
-        send.Results["ResponseHeaders"] = new(null, Refused:
-            "On this host response headers have one joined value each, so they read differently. Remove this read until the shapes match.");
+        // Every published node asks for the designer's result (spec 1250): the body as text, and each header's values as
+        // an array under the name the server sent.
+        send.AbsentDefaults.Add(new(nameof(Native.SendHttpRequest.DesignerResult), _ => true, JsonValue.Create(true)));
+        send.Results["ResponseBody"] = new(nameof(Native.HttpResponseResult.Body));
+        send.Results["ResponseHeaders"] = new(nameof(Native.HttpResponseResult.Headers));
 
         // A GraphActivity's inputs and results are its boundary's own (NativeExecutableMapper.MapGraph).
         Add(typeof(Native.GraphActivity)).Results["$result"] = new("");

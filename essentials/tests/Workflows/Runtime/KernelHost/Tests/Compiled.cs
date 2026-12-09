@@ -93,8 +93,9 @@ internal static class Compiled
 
     public static ExecutableChildSlot Slot(string name, params ExecutableNode[] children) => new(name, children);
 
-    public static RuntimeOutputCapture Capture(string output, string variableName) =>
-        new(output, $"variable:{variableName}", new RuntimeValueTypeDescriptor("Object", null, null), DurableValueLifecycle.Instance, DurableValueStorage.Inline, true);
+    public static RuntimeOutputCapture Capture(string output, string variableName, ValueConversionPlan? plan = null) =>
+        new(output, $"variable:{variableName}", new RuntimeValueTypeDescriptor("Object", null, null), DurableValueLifecycle.Instance, DurableValueStorage.Inline, true,
+            conversionPlan: plan);
 
     // ---- bindings ------------------------------------------------------------------------------------------------------
 
@@ -143,6 +144,11 @@ internal static class Compiled
     public static ValueConversionPlan NumericToString() =>
         new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.TypedValue, new ValueTypeDescriptor("Int32"), new ValueTypeDescriptor("String"),
             ValueConversionMode.Auto, ValueConversionOperation.NumericToString, null, null, null);
+
+    /// <summary>The plan publication pins for formatted content, such as a response body, captured as JSON into <paramref name="target"/>.</summary>
+    public static ValueConversionPlan JsonText(string target = "Object") =>
+        new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.FormattedContent, new ValueTypeDescriptor("String"), new ValueTypeDescriptor(target),
+            ValueConversionMode.Auto, ValueConversionOperation.Profile, new ValueConversionProfileReference("elsa.json", "1"), null, null);
 
     public static ValueConversionPlan NumericWidening() =>
         new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.TypedValue, new ValueTypeDescriptor("Int32"), new ValueTypeDescriptor("Int64"),
