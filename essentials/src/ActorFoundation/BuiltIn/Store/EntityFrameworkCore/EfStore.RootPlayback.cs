@@ -302,7 +302,8 @@ public sealed partial class EfStore
             {
                 return await statements.ReadRowsAsync<T>(db, query, source, token);
             }
-            catch (Exception error) when (statements.IsChangedSource(error))
+            // Only the read guarded by the pinned source maps a changed source; a read without one keeps its own error.
+            catch (Exception error) when (source is not null && statements.IsChangedSource(error))
             {
                 throw new StoreFormatException("The playback read changed its physical source.", error);
             }

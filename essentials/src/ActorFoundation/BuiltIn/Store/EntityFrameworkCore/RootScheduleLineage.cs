@@ -100,7 +100,6 @@ internal static class RootScheduleLineage
         if (parent is null) return true;
         if (parent.Retired != false) return false;
 
-        RequireSqliteLineageOwner(db);
         return await RootScheduleStatements.For(db).InsertLineageChildrenAsync(db, tenant, parent.RootReference!, childReferences, token) ==
             childReferences.Length;
     }
@@ -112,25 +111,16 @@ internal static class RootScheduleLineage
         if (member is null) return true;
         if (member.Retired != false) return false;
 
-        RequireSqliteLineageOwner(db);
         return await RootScheduleStatements.For(db).RetireLineageMemberAsync(db, tenant, reference, actor, partition, position, token) == 1;
     }
 
     private static async Task<RootScheduleStatements.LineageMember?> ReadMemberAsync(KernelDb db, string tenant, string reference,
         CancellationToken token)
     {
-        RequireSqliteLineageOwner(db);
         var member = await RootScheduleStatements.For(db).ReadLineageMemberAsync(db, reference, token);
         if (!member.SourceReady || member.RootReference is not null && member.Tenant != tenant)
             throw new StoreFormatException("The owned schedule lineage source does not match its actor.");
         return member.RootReference is null ? null : member;
-    }
-
-    // Only the shipped root runtime owns schedule lineage on SQLite; outside it the store has no commit source to prove.
-    private static void RequireSqliteLineageOwner(KernelDb db)
-    {
-        if (db.Database.IsSqlite() && !db.UsesSqliteRootRuntime)
-            throw new StoreFormatException("The SQLite lineage owner has no shipped root runtime.");
     }
 
     internal const string RootMembershipProof = """
