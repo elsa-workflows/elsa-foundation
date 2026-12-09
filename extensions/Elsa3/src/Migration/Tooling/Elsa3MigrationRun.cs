@@ -246,7 +246,10 @@ internal static class Elsa3MigrationRun
             var reusablePublishFindings = !notPublished ? []
                 : blockingDependency is not null ? [DependencyNotPublishedFinding()]
                 : PublishFindings(reusableState!.Diagnostics ?? [],
-                    graphDiagnostics?.Find(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? [])
+                    graphDiagnostics?.Find(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? [],
+                    // Only steps the Elsa 3 source holds: the conversion adds steps of its own to a body (an output's
+                    // start value), and the author did not write those.
+                    SourceSteps(graphDiagnostics?.BodySteps(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? [], definition))
                     // The Set Output refusal names the output, so the author knows which declared output to change.
                     .Select(finding => finding is { Code: GraphPublishDiagnosticRecorder.SetOutputBindingInvalid, NodeId: { } setOutput }
                                        && MissingTargetDetector.LiteralMember(definition, setOutput, "outputName") is { } output
@@ -463,7 +466,12 @@ internal static class Elsa3MigrationRun
     /// diagnostic by its code and declared static text only; the provider's own says which step and why, so it replaces
     /// the diagnostics of the same code, with guidance that names the change in the Elsa 3 source.
     /// </param>
-    private static IEnumerable<CollectedFinding> PublishFindings(IReadOnlyList<ActivityDiagnostic> diagnostics, IReadOnlyList<RecordedGraphDiagnostic> graph)
+    /// <param name="bodySteps">
+    /// The built-in steps of the converted body, when the run kept them. A refusal for a part the host lacks names no
+    /// step; the ones that need the part are reported in its place, one finding each.
+    /// </param>
+    private static IEnumerable<CollectedFinding> PublishFindings(IReadOnlyList<ActivityDiagnostic> diagnostics, IReadOnlyList<RecordedGraphDiagnostic> graph,
+        IReadOnlyList<RecordedBodyStep> bodySteps)
     {
         var stopped = false;
         var located = graph.Select(diagnostic => diagnostic.Code).ToHashSet(StringComparer.Ordinal);
@@ -492,6 +500,22 @@ internal static class Elsa3MigrationRun
             };
             var stopsHere = severity == FindingSeverity.Error && !stopped;
             stopped |= stopsHere;
+            // The host lacks the part that runs a step: nothing in the Elsa 3 definition lifts it, and Elsa 4's own
+            // remediation speaks to the operator of the host. The finding names the steps that need the part.
+            if (RuntimeConsumerRefusal.Is(diagnostic.Code))
+            {
+                var needing = RuntimeConsumerRefusal.StepsNeeding(diagnostic, bodySteps).ToArray();
+                if (needing.Length == 0)
+                    yield return new(diagnostic.Code, severity, FindingStage.Publish, null, null, RuntimeConsumerRefusal.GeneralTextWith(diagnostic.Message),
+                        RuntimeConsumerRefusal.Guidance, PublishStoppedHere: stopsHere, Elsa4Message: true);
+                foreach (var (step, does) in needing)
+                {
+                    yield return new(diagnostic.Code, severity, FindingStage.Publish, null, step.NodeId, RuntimeConsumerRefusal.StepText(does, diagnostic.Message),
+                        RuntimeConsumerRefusal.Guidance, PublishStoppedHere: stopsHere, Elsa4Message: true);
+                    stopsHere = false;
+                }
+                continue;
+            }
             // An Elsa 4 diagnostic keeps its message and its remediation, except where the import rewrote the remediation
             // for the upload API (a new idempotency key, one apply); the code table's guidance speaks to the CLI there.
             var elsa4 = IsElsa4Code(diagnostic.Code);
@@ -574,6 +598,12 @@ internal static class Elsa3MigrationRun
                 break;
             case ExpressionPublicationValidationException validation:
                 yield return PublishFailed(validation.Code);
+                break;
+            // The host refused to serve the workflow: its message names the step and says why (Q14).
+            case PublicationActivationException { Code: HostRefusal.Code } activation when !string.IsNullOrWhiteSpace(activation.Message):
+                var (refusedNode, refusal) = HostRefusal.Read(activation.Message);
+                yield return new(activation.Code, FindingSeverity.Error, FindingStage.Publish, null, refusedNode, refusal, HostRefusal.Guidance,
+                    PublishStoppedHere: true, Elsa4Message: true);
                 break;
             case PublicationActivationException activation:
                 yield return PublishFailed(activation.Code);
@@ -666,6 +696,14 @@ internal static class Elsa3MigrationRun
         .Where(field => field is { IsLiteral: true } && field.FieldType == typeof(string))
         .Select(field => (string)field.GetRawConstantValue()!)
         .ToHashSet(StringComparer.Ordinal);
+
+    private static IReadOnlyList<RecordedBodyStep> SourceSteps(IReadOnlyList<RecordedBodyStep> steps, Elsa3WorkflowDefinition definition)
+    {
+        if (steps.Count == 0)
+            return steps;
+        var nodePaths = Elsa3NodePaths.Of(definition);
+        return steps.Where(step => nodePaths.ContainsKey(step.NodeId)).ToArray();
+    }
 
     private static string? NodeId(Elsa3MigrationDiagnostic diagnostic) => diagnostic.Metadata.GetValueOrDefault("ActivityNodeId") ?? diagnostic.Metadata.GetValueOrDefault("nodeId");
 
