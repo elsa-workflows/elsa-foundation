@@ -761,7 +761,7 @@
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Models.ActivityAuthoringCapabilitiesSnapshot": "54343dcc9ce6684c49c770d26c0f96065715ee7b47ecf3b69d5f13ad5d2afc86",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Models.ActivityAuthoringCapabilitiesView": "1809cf8ac8597226c1cd925aed695b48bf7f9ee65a8a58f3b13554368df5cb57",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView": "fb311f0330050085427e0d41537e315b5a27a028c95bfe929e033d9eed186769",
-  "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView": "b18b2c1ab248ee2ad604ad045b10ad58e0e029f97ff9a1b6371a378ebe46bc82",
+  "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView": "8d00638b6ed24d7e779f01e8b59cf0231c33ccc9288d81ac25cae45d708be993",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView": "f2ed2ab0774fd78df86c57ca81bbad8fcb78eced9349882e3ec0abf1cb4aeb4b",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView": "e871a84c62e329430b445efb6ab4d5a05d7e7b1d12dda3b4d36ce3b1c6171e58",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView": "59c8a6510debf9c61a8c4d57d6ee96f9511a5aa36bcb7cc1a315f0e8af6843a3",
