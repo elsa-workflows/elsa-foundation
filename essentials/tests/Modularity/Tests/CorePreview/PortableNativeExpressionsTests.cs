@@ -43,6 +43,22 @@ public sealed class PortableNativeExpressionsTests
         Assert.ThrowsAny<Exception>(() => session.Evaluate(named, None, visible));
     }
 
+    /// <summary>
+    /// Publishing pins a literal variable read as a parameter keyed <c>variables.&lt;name&gt;</c> (spec 1222 FR-003), and
+    /// Native resolves it like every other parameter. The script reads it under the variables root, not under args.
+    /// </summary>
+    [Fact]
+    public async Task A_pinned_variable_read_is_served_under_the_variables_root()
+    {
+        await using var session = Open(out _);
+        var pinned = new Dictionary<string, JsonNode?> { ["variables.count"] = 5, ["step"] = 2 };
+        Assert.Equal("7", session.Evaluate(new HostExpression("JavaScript", "variables.count + args.step", "Int32", null), pinned, None)?.ToJsonString());
+        Assert.Equal("7", session.Evaluate(new HostExpression("JavaScript", "getVariable('count') + args.step", "Int32", null), pinned, None)?.ToJsonString());
+        Assert.Equal("true", session.Evaluate(new HostExpression("JavaScript", "args.count === undefined", "Boolean", null), pinned, None)?.ToJsonString());
+        Assert.Equal("Hello Ada", session.Evaluate(new HostExpression("Liquid", "Hello {{ variables.name }}", "String", null),
+            new Dictionary<string, JsonNode?> { ["variables.name"] = "Ada" }, None)?.GetValue<string>());
+    }
+
     [Fact]
     public async Task Only_a_marked_expression_gets_the_lookup()
     {

@@ -14,7 +14,8 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// Host-evaluated expressions on the kernel host (owner decision of 25 November): each one runs on the shell's
 /// <see cref="IPortableExpressionEvaluator"/>, which applies the binding-readonly-v1 profile (spec 1223) and normalizes the result by its type,
 /// in one service scope a turn opens the first time it evaluates one. The resolved parameters become the definition's
-/// parameters. One keyed <c>variables.&lt;name&gt;</c> carries a variable the source names, pinned at publication.
+/// parameters. A variable read that publishing pinned arrives as a parameter keyed <c>variables.&lt;name&gt;</c>
+/// (spec 1222 FR-003) and stays under the variables root, for JavaScript and for Liquid.
 /// An expression publication marked with a computed or opaque variable read also gets a lookup over the variables it
 /// may read (spec 1222 FR-008); a name that matches none is reported to <paramref name="warnings"/> as VF-READ-001.
 /// An evaluation that does not complete synchronously faults, since a turn evaluates bindings synchronously. A shell that is
@@ -50,7 +51,7 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 expression.Language,
                 expression.Text,
                 new TypeReference(resultType),
-                values.ToDictionary(p => p.Key, p => Declared(p.Key, p.Value), StringComparer.Ordinal),
+                values.ToDictionary(p => p.Key, p => Binding(p.Key, p.Value), StringComparer.Ordinal),
                 expression.Options is { } options ? JsonSerializer.SerializeToElement(options) : NoOptions,
                 ExpressionCapabilityProfiles.BindingReadonlyV1);
             // Only an expression publication marked gets the lookup; any other reads its parameters alone (FR-013).
@@ -80,16 +81,15 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
 
         private static JsonElement Element(JsonNode? value) => value is null ? Null : JsonSerializer.SerializeToElement(value);
 
-        // The model has resolved every parameter, so each is declared by its value. A definition accepts a parameter
-        // keyed variables.<name> only as a variable on the variables surface (spec 1222 FR-003), which is how a script
-        // reads it: variables.<name>, not args.
-        private static ExpressionParameterBinding Declared(string key, JsonElement value) =>
+        // A parameter keyed variables.<name> is a variable read that publishing pinned (spec 1222 FR-003): the script reads
+        // it under the variables root, where every other parameter is an argument. Native has resolved its value from the
+        // variable's declaring scope already, so the scope this binding names is never read.
+        private static ExpressionParameterBinding Binding(string key, JsonElement value) =>
             ExpressionParameterSurfaces.TryGetVariableName(key, out var name)
-                ? new VariableExpressionParameterBinding(PinnedScope, name, ExpressionParameterSurfaces.Variables)
+                ? new VariableExpressionParameterBinding(ResolvedScope, name, ExpressionParameterSurfaces.Variables)
                 : new LiteralExpressionParameterBinding(value);
 
-        // The declaring scope of a pinned variable is not carried into the Native model, and no evaluator reads it.
-        private const string PinnedScope = "kernel";
+        private const string ResolvedScope = "resolved";
     }
 }
 
