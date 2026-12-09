@@ -183,6 +183,150 @@ public sealed class ReusableGraphRefusalFindingsTests
         Assert.Equal(0, raw.Calls);
     }
 
+    // The host lacks the part that runs a step of the body: Elsa 4's diagnostic names a consumer and a schema, no step,
+    // and its remediation speaks to the operator. The report names the steps that need the part and says that no
+    // change in Elsa 3 lifts it.
+    [Fact]
+    public void A_refusal_for_a_part_the_host_lacks_names_the_body_steps_that_need_it_and_asks_no_change_in_Elsa_3()
+    {
+        var item = Reusable(
+            new Elsa3Activity { Id = "Correlate", NodeId = "Workflow1:Correlate", Name = "Correlate", Type = "Elsa.Correlate" },
+            new Elsa3Activity { Id = "SetVerdict", NodeId = "Workflow1:SetVerdict", Name = "SetVerdict", Type = "Elsa.SetOutput" },
+            new Elsa3Activity { Id = "SetName", NodeId = "Workflow1:SetName", Name = "SetName", Type = "Elsa.SetName" });
+        var state = Refused(item, ConsumerDiagnostic(RuntimeConsumerRefusal.SchemaUnsupported, "intrinsic", "1"));
+        var recorder = new GraphPublishDiagnosticRecorder();
+        recorder.RecordBodySteps(ReusableActivityImportIdentity.ActivityDraft(item.Definition.Id, 0),
+        [
+            new RecordedBodyStep("Workflow1:Correlate", "elsa.intrinsic.set-correlation-id@1"),
+            new RecordedBodyStep("Workflow1:SetVerdict", "elsa.intrinsic.set-output@1"),
+            new RecordedBodyStep("Workflow1:SetName", "elsa.intrinsic.set-instance-name@1")
+        ]);
+
+        var definition = Assert.Single(Collect(item, state, recorder).Definitions);
+
+        var findings = definition.Findings.Where(finding => finding.Code == RuntimeConsumerRefusal.SchemaUnsupported).ToArray();
+        Assert.Equal(["Workflow1:Correlate", "Workflow1:SetName"], findings.Select(finding => finding.NodeId));
+        Assert.Equal(["$.root.activities[2]", "$.root.activities[4]"], findings.Select(finding => finding.Path));
+        Assert.Contains("cannot run this step inside a reusable workflow: it sets the correlation id (Correlate).", findings[0].Message, StringComparison.Ordinal);
+        Assert.Contains("it sets the instance name (Set Name).", findings[1].Message, StringComparison.Ordinal);
+        Assert.All(findings, finding =>
+        {
+            Assert.EndsWith(ConsumerMessage, finding.Message, StringComparison.Ordinal);
+            Assert.Equal(RuntimeConsumerRefusal.Guidance, finding.Guidance);
+            Assert.Equal("none", ReportBuilder.Classify(finding).Remedy);
+        });
+        // Publishing stopped once.
+        Assert.Equal([true, false], findings.Select(finding => finding.PublishStoppedHere));
+    }
+
+    [Theory]
+    // The steps are not known.
+    [InlineData("intrinsic", "1", false)]
+    // Another schema, or another consumer, than the recorded step needs: no step is named for it.
+    [InlineData("intrinsic", "3", true)]
+    [InlineData("acme.consumer", "1", true)]
+    public void A_refusal_for_a_part_the_host_lacks_says_so_in_general_when_no_step_can_be_named(string consumer, string schema, bool recorded)
+    {
+        var item = Reusable(new Elsa3Activity { Id = "Correlate", NodeId = "Workflow1:Correlate", Name = "Correlate", Type = "Elsa.Correlate" });
+        var state = Refused(item, ConsumerDiagnostic(RuntimeConsumerRefusal.Missing, consumer, schema));
+        var recorder = new GraphPublishDiagnosticRecorder();
+        if (recorded)
+            recorder.RecordBodySteps(ReusableActivityImportIdentity.ActivityDraft(item.Definition.Id, 0),
+                [new RecordedBodyStep("Workflow1:Correlate", "elsa.intrinsic.set-correlation-id@1")]);
+
+        var definition = Assert.Single(Collect(item, state, recorder).Definitions);
+
+        var finding = Assert.Single(definition.Findings, finding => finding.Code == RuntimeConsumerRefusal.Missing);
+        Assert.Null(finding.NodeId);
+        Assert.StartsWith(RuntimeConsumerRefusal.GeneralText, finding.Message, StringComparison.Ordinal);
+        Assert.EndsWith(ConsumerMessage, finding.Message, StringComparison.Ordinal);
+        Assert.Equal(RuntimeConsumerRefusal.Guidance, finding.Guidance);
+        Assert.True(finding.PublishStoppedHere);
+        Assert.Equal("none", ReportBuilder.Classify(finding).Remedy);
+    }
+
+    // The conversion adds steps of its own to a body (an output's start value is a Set Output the author never wrote).
+    // Such a step is not named: the report names only steps the Elsa 3 source holds.
+    [Fact]
+    public void A_step_the_conversion_added_to_the_body_is_not_named()
+    {
+        var item = Reusable(new Elsa3Activity { Id = "SetVerdict", NodeId = "Workflow1:SetVerdict", Name = "SetVerdict", Type = "Elsa.SetOutput" });
+        var state = Refused(item, ConsumerDiagnostic(RuntimeConsumerRefusal.SchemaUnsupported, "intrinsic", "2"));
+        var recorder = new GraphPublishDiagnosticRecorder();
+        recorder.RecordBodySteps(ReusableActivityImportIdentity.ActivityDraft(item.Definition.Id, 0),
+        [
+            new RecordedBodyStep("acme-initial-output-1", "elsa.intrinsic.set-output@1"),
+            new RecordedBodyStep("Workflow1:SetVerdict", "elsa.intrinsic.set-output@1")
+        ]);
+
+        var definition = Assert.Single(Collect(item, state, recorder).Definitions);
+
+        var finding = Assert.Single(definition.Findings, finding => finding.Code == RuntimeConsumerRefusal.SchemaUnsupported);
+        Assert.Equal("Workflow1:SetVerdict", finding.NodeId);
+        Assert.True(finding.PublishStoppedHere);
+    }
+
+    // The words promise nothing about when a host will have the part, and ask for no change in the definition.
+    [Fact]
+    public void The_guidance_for_a_part_the_host_lacks_asks_no_change_and_promises_no_version_or_date()
+    {
+        var text = RuntimeConsumerRefusal.Guidance + RuntimeConsumerRefusal.GeneralText + RuntimeConsumerRefusal.StepText("sets a variable (Set Variable)", "");
+
+        Assert.Contains("No change in the Elsa 3 workflow lifts this", text, StringComparison.Ordinal);
+        Assert.Contains("Leave the definition as it is", text, StringComparison.Ordinal);
+        Assert.Contains("stays blocked", text, StringComparison.Ordinal);
+        foreach (var promise in new[] { "version", "release", "soon", "yet", "next", "later", "will " })
+            Assert.DoesNotContain(promise, text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The table carries the same words for a path that reports the code without its message.
+    [Theory]
+    [InlineData(RuntimeConsumerRefusal.SchemaUnsupported)]
+    [InlineData(RuntimeConsumerRefusal.Missing)]
+    public void A_part_the_host_lacks_is_listed_with_no_remedy_in_the_definition(string code)
+    {
+        var finding = ReportBuilder.Classify(new CollectedFinding(code, FindingSeverity.Error, FindingStage.Publish, null, null, "any", null));
+
+        Assert.Equal("none", finding.Remedy);
+        Assert.Equal(RuntimeConsumerRefusal.GeneralText, finding.Message);
+        Assert.Equal(RuntimeConsumerRefusal.Guidance, finding.Guidance);
+    }
+
+    [Fact]
+    public async Task A_graph_compilation_records_the_built_in_steps_of_the_body_also_when_it_succeeds()
+    {
+        var recorder = new GraphPublishDiagnosticRecorder();
+        var registry = new RecordingCompilerRegistry(new Registry(new Compiler(ReusableActivityImportDrafts.GraphProviderKey)),
+            [new Compiler(ReusableActivityImportDrafts.GraphProviderKey)], recorder);
+        using var payload = JsonDocument.Parse("""
+            { "body": { "nodes": [
+              { "nodeId": "Workflow1:Script", "activityVersionId": "acme.script@1" },
+              { "nodeId": "Workflow1:Loop", "activityVersionId": "acme.loop@1", "structure": { "body": [
+                { "nodeId": "Workflow1:Correlate", "activityVersionId": "elsa.intrinsic.set-correlation-id@1" } ] } },
+              { "nodeId": "Workflow1:SetVerdict", "activityVersionId": "elsa.intrinsic.set-output@1" } ] } }
+            """);
+        var request = new ActivityTemplateCompilationRequest("acme-activity", "acme.activity", "draft-1", 1, "1.0.0", null!,
+            new ActivityProviderManifest(ReusableActivityImportDrafts.GraphProviderKey, "1", payload.RootElement.Clone()), [], "fingerprint");
+
+        await registry.Resolve(ReusableActivityImportDrafts.GraphProviderKey, "1").CompileAsync(request);
+
+        Assert.Equal(
+        [
+            new RecordedBodyStep("Workflow1:Correlate", "elsa.intrinsic.set-correlation-id@1"),
+            new RecordedBodyStep("Workflow1:SetVerdict", "elsa.intrinsic.set-output@1")
+        ], recorder.BodySteps("draft-1"));
+    }
+
+    private const string ConsumerMessage = "Required Runtime consumer 'intrinsic' schema '1' is unavailable.";
+
+    private static ActivityDiagnostic ConsumerDiagnostic(string code, string consumer, string schema) =>
+        new(code, ActivityDiagnosticSeverity.Error, ConsumerMessage, new ActivityDiagnosticSubject("ActivityVersion", "version"),
+            Remediation: "Deploy and register a Runtime consumer that supports the exact schema before publication.",
+            Metadata: new Dictionary<string, string>(StringComparer.Ordinal) { ["consumerKey"] = consumer, ["schemaVersion"] = schema });
+
+    private static ReusableActivityPublicationState Refused(ExportItem item, ActivityDiagnostic diagnostic) =>
+        new("acme-activity", item.Definition.Id, ReusableActivityPublicationStatus.Refused, diagnostic.Code, [diagnostic]);
+
     private static ActivityDiagnosticSubject Subject => new("ActivityDraft", "draft-1");
 
     private static ActivityTemplateCompilationRequest Request(string draftId)
