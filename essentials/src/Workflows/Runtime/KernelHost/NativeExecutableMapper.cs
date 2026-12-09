@@ -693,7 +693,11 @@ public static class NativeExecutableMapper
                 switch (shape.RuleFor(key))
                 {
                     case InputRule.Pass pass:
-                        if (mapped is not null) node.Inputs[pass.Native] = mapped;
+                        if (mapped is null) break;
+                        node.Inputs[pass.Native] = mapped;
+                        // As the old core reads it, an explicit null literal binds nothing.
+                        if (shape.BoundMarkers.TryGetValue(key, out var marker) && mapped is not Native.LiteralBinding { Value: null })
+                            node.Inputs[marker] = new Native.LiteralBinding(JsonValue.Create(true));
                         break;
                     case InputRule.Literal literal:
                         if (mapped is null) break;

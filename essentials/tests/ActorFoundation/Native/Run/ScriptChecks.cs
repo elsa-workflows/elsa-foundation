@@ -28,6 +28,7 @@ internal static class ScriptChecks
                 // `return complete(1, ['approve', 'reject'])` and `return complete(1, [])`.
                 "several" => new(new NativeScriptResult(JsonValue.Create(1), NativeScriptSelection.Named, ["approve", "reject"])),
                 "empty" => new(new NativeScriptResult(JsonValue.Create(1), NativeScriptSelection.Empty)),
+                "doneplus" => new(new NativeScriptResult(JsonValue.Create(1), NativeScriptSelection.Named, ["Done", "approve"])),
                 // `return complete(1, null)`: the engine refuses the completion value (FR-007b).
                 "invalid" => throw new NativeScriptCompletionException("VF-ACT-006", "complete() outcomes must be a string or a list of strings."),
                 "touch" => Touch(arguments),
@@ -79,6 +80,26 @@ internal static class ScriptChecks
                 Set("out", "output", Expr("first + ' ' + second + ' ' + third + ' ' + fourth")), Hold()),
             ("first", null), ("second", null), ("third", null), ("fourth", null), ("output", null));
 
+        // Every name a completion selects is followed, as Elsa 3's setOutcomes fired each (#6279), and an explicitly empty
+        // selection follows none, not even Done.
+        yield return Workflow("script-selects", Sequence("root",
+                Flowchart("flow",
+                    [
+                        RunJavaScript("both", "several", null, Literal(new JsonArray("approve", "reject"))),
+                        Set("a", "approved", "yes"),
+                        Set("r", "rejected", "yes"),
+                        Set("x", "done", "yes"),
+                        RunJavaScript("none", "empty", null, Literal(new JsonArray("approve", "reject"))),
+                        Set("nd", "noneDone", "yes"),
+                        Set("na", "noneApproved", "yes"),
+                    ],
+                    [
+                        new("both", "a", "approve"), new("both", "r", "reject"), new("both", "x"),
+                        new("none", "nd"), new("none", "na", "approve"),
+                    ]),
+                Set("out", "output", Expr("approved + ' ' + rejected + ' ' + done + ' ' + noneDone + ' ' + noneApproved")), Hold()),
+            ("approved", "no"), ("rejected", "no"), ("done", "no"), ("noneDone", "no"), ("noneApproved", "no"), ("output", null));
+
         // The program's copy of its arguments is its own.
         yield return Workflow("script-frozen", Sequence("root",
                 Set("args", "args", Literal(new JsonObject { ["a"] = 1 })),
@@ -98,11 +119,10 @@ internal static class ScriptChecks
         // A name outside Done and the possible outcomes, and an invalid completion value, fault as on the default runtime.
         yield return Workflow("script-undeclared", RunJavaScript("js", "choose", Literal(new JsonObject { ["choice"] = "maybe" }), Possible()));
         yield return Workflow("script-invalid", RunJavaScript("js", "invalid", null, Possible()));
-        // This host routes one outcome per completion: several names, or an explicitly empty selection, fault.
-        yield return Workflow("script-several", RunJavaScript("js", "several", null, Possible()));
-        yield return Workflow("script-empty", RunJavaScript("js", "empty", null, Possible()));
+        // Done stands alone in a selection, as on the default runtime.
+        yield return Workflow("script-done-plus", RunJavaScript("js", "doneplus", null, Possible()));
         foreach (var child in new[] { "script-throws", "script-timeout", "script-number", "script-arguments", "script-outcomes",
-                     "script-undeclared", "script-invalid", "script-several", "script-empty" })
+                     "script-undeclared", "script-invalid", "script-done-plus" })
             yield return Workflow("script-parent-" + child, Sequence("root", Dispatch("child", child, wait: true).Capture("result"), Hold()), ("result", null));
     }
 
@@ -161,10 +181,10 @@ internal static class ScriptChecks
             var invalid = await Code(owner, "script-invalid");
             check(undeclared == RunJavaScript.InvalidSelectionCode && invalid == RunJavaScript.InvalidSelectionCode,
                 $"{mode}: a selected name that is not Done or a possible outcome, and an invalid completion value, fault with VF-ACT-006 ({undeclared}, {invalid})");
-            var several = await Code(owner, "script-several");
-            var empty = await Code(owner, "script-empty");
-            check(several == RunJavaScript.SelectionUnsupportedCode && empty == RunJavaScript.SelectionUnsupportedCode,
-                $"{mode}: several outcomes, and an explicitly empty selection, fault on this host ({several}, {empty})");
+            var selects = Output(await Run(owner, "script-selects"));
+            var donePlus = await Code(owner, "script-done-plus");
+            check(selects == "yes yes no no no" && donePlus == RunJavaScript.InvalidSelectionCode,
+                $"{mode}: every selected outcome is followed, an empty selection follows none, and Done beside another name faults ('{selects}', {donePlus})");
         }
     }
 }

@@ -139,7 +139,7 @@ public sealed class Switch : CompositeActivity
 /// <summary>A composite that a graph Complete in its body can end (<see cref="ExitEffect"/>).</summary>
 internal interface IExitBoundary
 {
-    void OnExit(CompositeContext context, string outcome);
+    void OnExit(CompositeContext context, ExitEffect exit);
 }
 
 /// <summary>A GraphActivity's frame: its body's scope, and the outputs a Set Output in its body assigned.</summary>
@@ -196,21 +196,49 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
             // When every outcome comes from a Complete, a body that ends without reaching one has chosen none.
             if (graph.CompleteOutcomes.Count != 0)
                 context.Fault(new ActivityFault(EntryCompletedWithoutMappingFaultCode, $"The body of GraphActivity '{context.Node.Id}' ended without reaching a Complete, and no outcome mapping covers it."));
-            else Finish(context, "Done");
+            else Finish(context, ["Done"]);
             return;
         }
-        if (graph.OutcomeMappings.TryGetValue(child.Outcome, out var outcome)) Finish(context, outcome);
-        else context.Fault(new ActivityFault(OutcomeUnmappedFaultCode, $"The body of GraphActivity '{context.Node.Id}' ended on '{child.Outcome}', which no outcome mapping covers."));
+        // The body may select several outcomes, or none (spec 1208): each selected one maps to its boundary outcome, in
+        // order, and the boundary selects them all; with none, it selects none.
+        var outcomes = new List<string>();
+        foreach (var selected in child.Selection)
+        {
+            if (!graph.OutcomeMappings.TryGetValue(selected, out var outcome))
+            {
+                context.Fault(new ActivityFault(OutcomeUnmappedFaultCode, $"The body of GraphActivity '{context.Node.Id}' ended on '{selected}', which no outcome mapping covers."));
+                return;
+            }
+            if (!outcomes.Contains(outcome, StringComparer.Ordinal)) outcomes.Add(outcome);
+        }
+        Finish(context, outcomes);
     }
 
-    void IExitBoundary.OnExit(CompositeContext context, string key)
+    // A Complete names its outcomes by reference key; a computed one (spec 1248) may name one by its name instead, exactly.
+    // The boundary passes every one to its parent (spec 1208 FR-032).
+    void IExitBoundary.OnExit(CompositeContext context, ExitEffect exit)
     {
-        if (context.Node.Graph!.CompleteOutcomes.TryGetValue(key, out var outcome)) Finish(context, outcome);
-        else context.Fault(new ActivityFault(CompleteOutcomeUnknownFaultCode, $"A Complete names outcome '{key}', which GraphActivity '{context.Node.Id}' does not declare."));
+        var declared = context.Node.Graph!.CompleteOutcomes;
+        var outcomes = new List<string>();
+        foreach (var key in exit.Outcomes)
+        {
+            var outcome = declared.TryGetValue(key, out var byKey) ? byKey
+                : exit.Computed is not null && declared.Values.Contains(key, StringComparer.Ordinal) ? key
+                : null;
+            if (outcome is null)
+            {
+                context.Fault(new ActivityFault(CompleteOutcomeUnknownFaultCode, exit.Computed is { } computed
+                    ? $"Complete node {computed.Complete} computed {computed.Value}, which names '{key}', an outcome GraphActivity '{context.Node.Id}' does not declare. It declares {string.Join(", ", declared.Select(pair => pair.Key == pair.Value ? $"'{pair.Key}'" : $"'{pair.Value}' ('{pair.Key}')"))}."
+                    : $"A Complete names outcome '{key}', which GraphActivity '{context.Node.Id}' does not declare."));
+                return;
+            }
+            if (!outcomes.Contains(outcome, StringComparer.Ordinal)) outcomes.Add(outcome);
+        }
+        Finish(context, outcomes);
     }
 
     // Completing ends whatever of the body still runs, then releases its scopes.
-    private static void Finish(CompositeContext context, string outcome)
+    private static void Finish(CompositeContext context, IReadOnlyList<string> outcomes)
     {
         var graph = context.Node.Graph!;
         JsonObject? outputs = null;
@@ -230,7 +258,7 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
                 }
             }
         }
-        context.Complete(outcome, outputs);
+        context.Complete(outcomes, outputs);
     }
 
     /// <summary>The definition's own rules, checked when it is registered.</summary>
@@ -263,7 +291,7 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
             throw new InvalidOperationException($"Set Output '{setOutput.Id}' in '{workflow}' names '{name}', which GraphActivity '{boundary.Id}' does not declare as an output to assign.");
     }
 
-    /// <summary>A Complete needs an enclosing GraphActivity, and a literal outcome must be one that boundary declares.</summary>
+    /// <summary>A Complete needs an enclosing GraphActivity, and each literal outcome must be one that boundary declares.</summary>
     internal static void ValidateExit(Node complete, Node? boundary, string workflow)
     {
         if (boundary is null) throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' has no enclosing GraphActivity.");
@@ -271,6 +299,11 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
         if (complete.Inputs.GetValueOrDefault("Outcome") is LiteralBinding { Value: JsonValue literal } && literal.TryGetValue<string>(out var key) &&
             !string.IsNullOrWhiteSpace(key) && boundary.Graph?.CompleteOutcomes.ContainsKey(key) != true)
             throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' names outcome '{key}', which GraphActivity '{boundary.Id}' does not declare.");
+        if (complete.Inputs.GetValueOrDefault("Outcomes") is LiteralBinding { Value: JsonArray listed })
+            foreach (var item in listed)
+                if (item is JsonValue entry && entry.TryGetValue<string>(out var listedKey) && !string.IsNullOrWhiteSpace(listedKey) &&
+                    boundary.Graph?.CompleteOutcomes.ContainsKey(listedKey) != true)
+                    throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' names outcome '{listedKey}', which GraphActivity '{boundary.Id}' does not declare.");
     }
 }
 
@@ -548,7 +581,7 @@ public sealed class Flowchart : CompositeActivity
         var (path, scope, _, _) = Decode(child.Tag);
         if (!TryReadState(context, out var before, out var firings)) return;
         Step(context, before, firings, (engine, run) => engine.OnChildCompleted(GraphOf(context.Node), run, before,
-            new FlowchartChildCompletion(child.Node, child.Frame, [child.Outcome], path, scope)), source: child);
+            new FlowchartChildCompletion(child.Node, child.Frame, child.Selection, path, scope)), source: child);
     }
 
     // The engine faults the Flowchart when a child faults (main, #308); the fault the instance carries is the child's

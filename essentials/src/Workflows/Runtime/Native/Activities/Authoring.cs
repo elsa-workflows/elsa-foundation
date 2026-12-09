@@ -125,7 +125,12 @@ public sealed record EmitEffect(string Channel, JsonNode? Item) : Effect;       
 /// enclosing GraphActivity takes the exit, ending the rest of its body. Only a completion carries it; nothing between the
 /// leaf and the boundary sees it.
 /// </summary>
-public sealed record ExitEffect(string Outcome) : Effect;
+/// <param name="Outcomes">The boundary outcomes it names, by reference key, or by name when computed; at least one.</param>
+/// <param name="Computed">For a computed outcome (spec 1248): the value's JSON text and the Complete's name, for the boundary's fault.</param>
+public sealed record ExitEffect(IReadOnlyList<string> Outcomes, ComputedExit? Computed = null) : Effect;
+
+/// <summary>What a Complete computed, as its boundary names it in a fault: the value's JSON text and the Complete's name.</summary>
+public sealed record ComputedExit(string Value, string Complete);
 
 /// <summary>
 /// An effect on the outside world that is not replay-safe, performed by the host (round 5 C). <see cref="Key"/> is the
@@ -151,11 +156,23 @@ public sealed record EmailSendEffect(OutboundEmail Mail) : OutboundEffect
 }
 
 /// <summary>The closed set of what an activation can end in. Not generic: the typed result is serialized by the helper.</summary>
+/// <param name="Outcomes">
+/// The outcomes a completion selects when that is not just <paramref name="Outcome"/>: several, or none (an explicitly empty
+/// selection, which follows no connection). <paramref name="Outcome"/> is then the first, or Done when there is none, for a
+/// composite that reads one outcome; one that routes, such as the Flowchart, reads <see cref="Selection"/>.
+/// </param>
 public sealed record Transition(
     TransitionKind Kind, JsonNode? Result = null, string Outcome = "Done", ActivityFault? Fault = null, JsonNode? State = null,
-    IReadOnlyList<Trigger>? Triggers = null, IReadOnlyList<Effect>? Effects = null)
+    IReadOnlyList<Trigger>? Triggers = null, IReadOnlyList<Effect>? Effects = null, IReadOnlyList<string>? Outcomes = null)
 {
     public Transition With(params Effect[] effects) => this with { Effects = [.. Effects ?? [], .. effects] };
+
+    /// <summary>Every outcome the completion selects, in order.</summary>
+    public IReadOnlyList<string> Selection => Outcomes ?? [Outcome];
+
+    /// <summary>A completion that selects <paramref name="outcomes"/>: one, several, or none.</summary>
+    public static Transition Selecting(JsonNode? result, IReadOnlyList<string> outcomes) =>
+        new(TransitionKind.Complete, result, outcomes.Count > 0 ? outcomes[0] : "Done", Outcomes: outcomes.Count == 1 ? null : [.. outcomes]);
 }
 
 public readonly record struct Unit;
