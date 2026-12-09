@@ -583,7 +583,8 @@ public sealed class ExecutableNodeCompiler(
                 projections,
                 ValueRepresentationDefaults.Infer(new ValueTypeDescriptor(resultReference.Alias, resultReference.CollectionKind))),
             outcomes,
-            new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, TypeAliasConvention.CanonicalAlias(activityType)),
+            new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!,
+                activityVersion.DescriptorPayload.GetProperty("typeAlias").GetString()!),
             ResolveSideEffectProfile(activityType),
             supportsBackgroundExecution: activityType.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true));
     }

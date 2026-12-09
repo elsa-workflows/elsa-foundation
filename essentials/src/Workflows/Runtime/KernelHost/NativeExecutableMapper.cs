@@ -133,14 +133,20 @@ public static class NativeExecutableMapper
                     input.IsCredential != current.IsCredential || input.ConnectionType != current.ConnectionType)
                     throw Refused($"input '{input.Key}'");
 
-            if (descriptor.Result is { } result && !SameType(contract.Result.Type, result.Type, result.CollectionKind))
+            if (inputs.Values.FirstOrDefault(input => input.Required && input.DefaultValue is null &&
+                    !contract.Inputs.ContainsKey(input.Key)) is { } newRequired)
+                throw Refused($"input contract, because it adds required input '{newRequired.Key}'");
+            if (descriptor.Result is { } result
+                    ? !SameType(contract.Result.Type, result.Type, result.CollectionKind)
+                    : contract.Result.IsRequired)
                 throw Refused("result type");
             var outputs = descriptor.Outputs.ToDictionary(output => output.Key, StringComparer.Ordinal);
             foreach (var output in contract.Result.Projections.Values)
                 if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind) ||
                     (current.Path is { } path && path != output.Path) || output.IsRequired && !current.IsRequired)
                     throw Refused($"output '{output.Key}'");
-            if (descriptor.ValueOutcomes is null && contract.Outcomes.FirstOrDefault(outcome => !descriptor.Outcomes.Contains(outcome)) is { } missingOutcome)
+            var outcomes = ResolveOutcomes(node, descriptor);
+            if (contract.Outcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
                 throw Refused($"outcome '{missingOutcome}'");
         }
         if (node.Structure is { } structure && (descriptor.Structure?.Kind != structure.Kind ||
@@ -156,6 +162,30 @@ public static class NativeExecutableMapper
         static bool SameType(ValueTypeDescriptor old, string alias, string? shape) => old.Alias == alias && (shape is null
             ? old.CollectionKind == CollectionKind.Single
             : string.Equals(old.CollectionKind.ToString(), shape, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static HashSet<string> ResolveOutcomes(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor)
+    {
+        var outcomes = descriptor.Outcomes.ToHashSet(StringComparer.Ordinal);
+        if (descriptor.ValueOutcomes is not { } values ||
+            node.InputBindings.GetValueOrDefault(values.InputKey)?.LiteralValue is not { ValueKind: JsonValueKind.Array } array)
+            return outcomes;
+
+        var added = false;
+        foreach (var item in array.EnumerateArray())
+        {
+            var name = item.ValueKind switch
+            {
+                JsonValueKind.String => item.GetString(),
+                JsonValueKind.Number => item.GetRawText(),
+                _ => null
+            };
+            if (!string.IsNullOrWhiteSpace(name) && outcomes.Add(name))
+                added = true;
+        }
+        if (added)
+            outcomes.Add(values.UnmatchedOutcome ?? "Unmatched");
+        return outcomes;
     }
 
     /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>

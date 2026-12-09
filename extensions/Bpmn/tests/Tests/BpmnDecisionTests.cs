@@ -13,5 +13,5 @@ public sealed class BpmnDecisionTests
         SecretBindingTestSupport.AssertRefusesSecretBinding(
             typeof(BpmnDecision),
             nameof(BpmnDecision.Outcome),
-            SecretBindingRefusalReason.EchoedToOutput);
+            Runtime.Core.Attributes.SecretBindingRefusalReason.EchoedToOutput);
 }

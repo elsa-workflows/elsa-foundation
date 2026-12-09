@@ -84,6 +84,17 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         {
             EventStartRegistration[] registrations;
             try { registrations = await BindAsync(publication, services, budget.Token); }
+            catch (NativeMappingRefusedException refusal) when (restore && refusal.IsRegistrationRefusal)
+            {
+                if (await ReadSuccessorAsync() is { } successor)
+                {
+                    publication = successor;
+                    continue;
+                }
+                logger.LogWarning("Event publication {Slot} revision {Revision} is unavailable: {Diagnostic}",
+                    publication.SlotId, publication.Revision, refusal.Message);
+                return;
+            }
             catch (InvalidDataException) when (restore)
             {
                 // A successor can drain the old publication and release its material after the scan read it.

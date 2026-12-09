@@ -75,17 +75,27 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var kind = structure is not null || typeof(IRuntimeStructuralActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Composite :
             trigger || typeof(IStatefulActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Waiting : Contracts.ActivityKind.Leaf;
         var outcomes = type.GetCustomAttributes<ActivityOutcomeAttribute>().Select(outcome => outcome.Key).ToArray();
+        var valueOutcomes = type.GetCustomAttribute<ActivityValueOutcomesAttribute>();
+        var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
+        var secretRefusals = type.GetCustomAttributes<RefusesSecretBindingAttribute>()
+            .ToDictionary(refusal => refusal.InputKey, refusal => (Contracts.SecretBindingRefusalReason)refusal.Reason, StringComparer.Ordinal);
         var descriptor = new Contracts.ActivityDescriptor(key, version, kind,
-            type.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(ReadInput).OfType<Contracts.ActivityInputDescriptor>().ToArray(),
+            type.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(property => ReadInput(property, secretRefusals)).OfType<Contracts.ActivityInputDescriptor>().ToArray(),
             result?.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(ReadOutput).OfType<Contracts.ActivityOutputDescriptor>().ToArray() ?? [],
             outcomes.Length == 0 ? ["Done"] : outcomes, slots,
             structure is null ? null : new(structure.Kind, structure.SchemaVersion, structure.Mode, structure.SupportsScopedVariables),
             trigger, type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe
                 ? Contracts.SideEffectProfile.ReplaySafe
                 : Contracts.SideEffectProfile.External,
-            false, false, null, new(type.Name, Icon: activity?.Icon) { IsDiscoverable = activity?.IsDiscoverable ?? true })
+            false, false, null, new(type.Name, Icon: activity.Icon)
+            {
+                IsDiscoverable = activity.IsDiscoverable,
+                Palette = palette is null ? null : new(palette.ContainerModes ?? [], palette.SlotIds ?? [],
+                    palette.AncestorActivityTypes ?? [], palette.ResourceKinds ?? [], palette.Description)
+            })
         {
-            Result = result is null ? null : ReadResult(result)
+            Result = result is null ? null : ReadResult(result),
+            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome)
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
@@ -96,24 +106,46 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         return Register(registration, type, twin);
     }
 
-    private static Contracts.ActivityInputDescriptor? ReadInput(PropertyInfo property)
+    private static Contracts.ActivityInputDescriptor? ReadInput(PropertyInfo property,
+        IReadOnlyDictionary<string, Contracts.SecretBindingRefusalReason> secretRefusals)
     {
         if (InstalledActivities.FindAttribute(property) is not { } input)
             return null;
 
         var type = TypeReferenceFactory.FromClrType(property.PropertyType, TypeAliasConvention.CanonicalAlias);
-        return new(input.Key ?? property.Name, type.Alias,
-            property.IsDefined(typeof(RequiredAttribute)), input.IsSensitive || input.IsCredential, input.IsCredential,
+        var key = input.Key ?? property.Name;
+        return new(key, type.Alias,
+            HasRequired(property), input.IsSensitive || input.IsCredential, input.IsCredential,
             ConnectionType: property.GetCustomAttribute<ActivityConnectionAttribute>()?.ConnectionType)
         {
             CollectionKind = type.CollectionKind.ToString(), DisplayName = input.DisplayName ?? property.Name, Description = input.Description, Category = input.Category, Order = input.Order,
-            IsNullable = new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable,
+            IsNullable = IsNullable(property),
             DefaultValue = ReadDefault(property.PropertyType, input.DefaultValue), DefaultSyntax = input.DefaultSyntax, UIHint = input.UIHint,
+            Tier = Enum.IsDefined(input.Tier) ? (Contracts.InputTier)input.Tier : null,
+            SecretBindingRefusal = secretRefusals.TryGetValue(key, out var refusal) ? refusal : null,
             Options = (input.Options ?? []).Select(option => new Contracts.ActivityInputOptionDescriptor(option,
-                JsonSerializer.SerializeToElement(option))).ToArray(),
+                    JsonSerializer.SerializeToElement(option)))
+                .Concat(property.GetCustomAttributes<ActivityInputOptionAttribute>().Select(option =>
+                    new Contracts.ActivityInputOptionDescriptor(option.Label, JsonSerializer.SerializeToElement(option.Value))))
+                .ToArray(),
             OptionsProvider = input.OptionsProvider, OptionsProviderDependencies = input.OptionsProviderDependencies ?? []
         };
     }
+
+    private static bool HasRequired(PropertyInfo property)
+    {
+        for (var type = property.DeclaringType; type is not null; type = type.BaseType)
+        {
+            var declared = type.GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            if (declared?.IsDefined(typeof(RequiredAttribute)) == true || declared?.IsDefined(typeof(RequiredMemberAttribute)) == true)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsNullable(PropertyInfo property) => property.PropertyType.IsValueType
+        ? Nullable.GetUnderlyingType(property.PropertyType) is not null
+        : new NullabilityInfoContext().Create(property).WriteState is not NullabilityState.NotNull;
 
     private static JsonElement? ReadDefault(Type type, string? value)
     {
@@ -137,7 +169,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             output.IsRequired, output.HasSourceRepresentation ? output.SourceRepresentation : null)
         {
             CollectionKind = type.CollectionKind.ToString(), DisplayName = output.DisplayName ?? property.Name, Description = output.Description,
-            IsNullable = new NullabilityInfoContext().Create(property).ReadState == NullabilityState.Nullable
+            IsNullable = IsNullable(property)
         };
     }
 

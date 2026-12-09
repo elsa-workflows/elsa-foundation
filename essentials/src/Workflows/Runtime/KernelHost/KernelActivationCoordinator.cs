@@ -111,8 +111,8 @@ public sealed class KernelActivationCoordinator(
         if (occupied is { ActiveActivationId: not null })
         {
             var (current, unserved) = await CheckServingAsync(occupied, cancellationToken);
-            if (unserved is not null) return unserved;
-            if (TryResolveSameArtifactNoOp(command, await FindLiveReferenceAsync(current, cancellationToken), current) is { } noOp)
+            if (unserved is { FailedStep: not WorkflowActivationStep.ActivityRegistration }) return unserved;
+            if (unserved is null && TryResolveSameArtifactNoOp(command, await FindLiveReferenceAsync(current, cancellationToken), current) is { } noOp)
                 return noOp;
         }
 

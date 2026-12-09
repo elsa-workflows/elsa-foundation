@@ -8,15 +8,48 @@ namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 /// <summary>Projects a registry descriptor into the durable authoring catalog.</summary>
 internal static class RegisteredActivityCatalogModel
 {
-    private const string Provider = "elsa.activity-registry";
+    private const string Provider = ActivityRegistry.CatalogConsumer;
     private const string SchemaVersion = "1";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static ActivityVersionReconciliationModel From(ActivityDescriptor descriptor) => new(
-        Id: null, descriptor.Version, descriptor.Type, descriptor.Presentation.Name, descriptor.Presentation.Category,
-        descriptor.Presentation.Description, Provider, SchemaVersion, Provider, SchemaVersion, descriptor,
-        descriptor.Inputs.Select(Input), descriptor.Outputs.Select(Output), Facets(descriptor),
-        descriptor.IsTrigger ? ActivityExecutionType.Trigger : ActivityExecutionType.Action);
+    public static ActivityVersionReconciliationModel From(ActivityDescriptor descriptor, ActivityVersionReconciliationModel? legacy = null)
+    {
+        var facets = Facets(descriptor).ToArray();
+        if (legacy is null)
+            return new(Id: null, descriptor.Version, descriptor.Type, descriptor.Presentation.Name, descriptor.Presentation.Category,
+                descriptor.Presentation.Description, Provider, SchemaVersion, Provider, SchemaVersion, descriptor,
+                descriptor.Inputs.Select(Input), descriptor.Outputs.Select(Output), facets,
+                descriptor.IsTrigger ? ActivityExecutionType.Trigger : ActivityExecutionType.Action);
+
+        // The transitional CLR consumer still needs its activation payload, property names and UI metadata.
+        // Contract members and structure come from the same registration that publication resolves.
+        var inputs = legacy.Inputs.ToDictionary(input => input.ReferenceKey, StringComparer.Ordinal);
+        var outputs = legacy.Outputs.ToDictionary(output => output.ReferenceKey, StringComparer.Ordinal);
+        var contractFacets = facets.Where(facet => facet.Kind == "elsa.outcomes" || facet.Kind == descriptor.Structure?.Kind).ToArray();
+        var otherFacets = legacy.DesignFacets.Where(facet => facet.Kind != "elsa.outcomes" &&
+            !ActivityStructureDesignFacetReader.TryReadContract(facet, out _) && facet.Kind != ClrAssemblyScanner.ReplacedActivityTypesFacetKind);
+        return legacy with
+        {
+            Version = descriptor.Version,
+            ActivityTypeKey = descriptor.Type,
+            Inputs = descriptor.Inputs.Select(input => inputs.TryGetValue(input.Key, out var existing)
+                ? existing with
+                {
+                    Type = Type(input.Type, input.CollectionKind), IsNullable = input.IsNullable, IsRequired = input.Required,
+                    IsSensitive = input.IsSensitive || input.IsCredential ? true : null, IsCredential = input.IsCredential ? true : null,
+                    ConnectionType = input.ConnectionType
+                }
+                : Input(input)).ToArray(),
+            Outputs = descriptor.Outputs.Select(output => outputs.TryGetValue(output.Key, out var existing)
+                ? existing with
+                {
+                    Type = Type(output.Type, output.CollectionKind), IsNullable = output.IsNullable, IsRequired = output.IsRequired,
+                    SourceRepresentation = output.SourceRepresentation
+                }
+                : Output(output)).ToArray(),
+            DesignFacets = [.. otherFacets, .. contractFacets]
+        };
+    }
 
     private static InputDefinition Input(ActivityInputDescriptor input)
     {

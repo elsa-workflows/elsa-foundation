@@ -83,7 +83,7 @@ public sealed class ActivityAuthoringCatalogReader(
 
         string? RuntimeRefusal(string type, string version, string? consumer)
         {
-            if (registry is null || (consumer != ActivityProvenanceConstants.ClrActivityConsumerKey && registeredTypes?.Contains(type) != true))
+            if (registry is null || (consumer is not (ActivityProvenanceConstants.ClrActivityConsumerKey or ActivityRegistry.CatalogConsumer) && registeredTypes?.Contains(type) != true))
                 return null;
 
             return registry.Find(type, version) is { } registered

@@ -49,6 +49,7 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
     {
         services.TryAddSingleton(new PersistenceModeOptions());
         services.AddActivitySource<LegacyActivitySource>();
+        services.Replace(ServiceDescriptor.Scoped<Elsa.Activities.IActivityRegistry, KernelActivityRegistry>());
         services.TryAddScoped<IRuntimeActivityCapabilities>(provider =>
             provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All);
     }

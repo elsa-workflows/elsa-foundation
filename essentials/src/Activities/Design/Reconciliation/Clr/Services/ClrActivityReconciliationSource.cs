@@ -31,14 +31,10 @@ public sealed class ClrActivityReconciliationSource(
             return ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>(scanner.Scan(_options.ResolvedFolderPath));
 
         var catalog = scanner is ClrAssemblyScanner declaredScanner ? declaredScanner.ReadRegistered(_registeredTypes) : [];
-        var snapshot = activityRegistry.All;
-        var registeredVersions = snapshot.ToDictionary(registration => (registration.Descriptor.Type, registration.Descriptor.Version));
-        var legacyKeys = catalog.Select(model => (model.ActivityTypeKey, model.Version)).ToHashSet();
-        // The transitional CLR registrations keep their existing metadata projection and persisted version hashes.
-        var legacy = catalog.Where(model => registeredVersions.ContainsKey((model.ActivityTypeKey, model.Version)));
-        var descriptors = snapshot.Where(registration => registration.Descriptor.Presentation.IsDiscoverable &&
-                !legacyKeys.Contains((registration.Descriptor.Type, registration.Descriptor.Version)))
-            .Select(registration => RegisteredActivityCatalogModel.From(registration.Descriptor));
-        return ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>([.. legacy, .. descriptors]);
+        var legacyFormats = catalog.ToDictionary(model => (model.ActivityTypeKey, model.Version));
+        var versions = activityRegistry.All.Where(registration => registration.Descriptor.Presentation.IsDiscoverable)
+            .Select(registration => RegisteredActivityCatalogModel.From(registration.Descriptor,
+                legacyFormats.GetValueOrDefault((registration.Descriptor.Type, registration.Descriptor.Version))));
+        return ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>(versions.ToArray());
     }
 }

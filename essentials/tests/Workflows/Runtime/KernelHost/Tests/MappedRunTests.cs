@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Serialization.Core;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Executables;
@@ -42,6 +44,72 @@ public sealed class MappedRunTests
         var invalidPin = Assert.Throws<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.Map(incompatible, KernelHostCapabilities.All, null, activityRegistry: registry));
         Assert.Contains("input 'retiredText'", invalidPin.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_compatible_minor_may_not_add_an_unbound_required_input()
+    {
+        var node = InstalledActivityTests.Installed("producer", version: "1.0.0");
+        var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
+            [new("customerId", "String", false) { IsNullable = true }, new("currency", "String", true)],
+            [new("Customer", "Object", "customer")], ["Done", "Found"], [], null, false,
+            Activities.SideEffectProfile.External, false, false, null, new("Get Customer")) { Result = new("Object") };
+        var registry = new Activities.ActivityRegistry([new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("A rejected pin cannot activate a class."))]);
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry));
+
+        Assert.Equal("producer", refused.Node);
+        Assert.Contains("adds required input 'currency'", refused.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_minor_registration_preserves_the_pinned_outcomes_derived_from_literal_inputs()
+    {
+        const string key = "Acme.Webhook";
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
+        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, key);
+        var binding = Literal("statusCodes", new[] { 200 });
+        var contract = new ActivityContract(key, "1.0.0", activation.DescriptorKind, payload,
+            [new("statusCodes", "Status codes", new ValueTypeDescriptor("Int32", CollectionKind.List), false, false, false, null, ActivityValuePolicy.Default)],
+            new(new("String"), true, ActivityValuePolicy.Default, []), ["Done", "200", "Unmatched"], activation);
+        var node = new ExecutableNode("hook", "hook", key, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new Dictionary<string, RuntimeInputBinding> { [binding.InputKey] = binding }, new Dictionary<string, RuntimeOutputCapture>(),
+            new Dictionary<string, string>(), activityContract: contract);
+        var descriptor = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
+            [new("statusCodes", "Int32", false) { CollectionKind = "List" }], [], ["Done"], [], null, false,
+            Activities.SideEffectProfile.External, false, false, null, new("Webhook"))
+        {
+            Result = new("String"),
+            ValueOutcomes = new("statusCodes")
+        };
+        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer), nativeTwin: null);
+        var registry = new Activities.ActivityRegistry([registration]);
+
+        var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry);
+
+        Assert.Equal(["Done", "200", "Unmatched"], workflow.Root.Hosted!.Outcomes);
+        Assert.Equal("1.0.0", workflow.Root.Hosted.PinnedVersion);
+    }
+
+    [Fact]
+    public void A_registry_only_callback_has_the_same_admission_refusal_as_its_catalog_registration()
+    {
+        var descriptor = new Activities.ActivityDescriptor("Acme.Invoice", "1.0.0", Activities.ActivityKind.Leaf,
+            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
+        var registration = new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Admission cannot invoke an activity."));
+        var registry = new KernelActivityRegistry([registration], []);
+        var entry = Assert.Single(registry.All);
+        Assert.NotNull(entry.Unavailable);
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(
+            Executable(Node("invoice", "Acme.Invoice", descriptorType: Activities.ActivityRegistry.CatalogConsumer)),
+            KernelHostCapabilities.All, null, activityRegistry: registry));
+
+        Assert.Equal(entry.Unavailable, refusal.Reason);
     }
 
     [Fact]

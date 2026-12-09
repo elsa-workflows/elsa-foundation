@@ -997,6 +997,11 @@ public sealed class KernelCoordinatorTests
         Assert.Equal(WorkflowActivationStep.ActivityRegistration, served.FailedStep);
         Assert.Contains(KernelHostCapabilities.DelayUnavailable, served.Diagnostic, StringComparison.Ordinal);
         Assert.False(host.Serving.Registry.Contains("pauses@1"));
+
+        var replacement = await host.ActivateAsync(ExecutableOf("pauses@2", "pauses", WriteLine("line", Literal("text", "Can run"))), "pauses-2");
+        Assert.Equal(WorkflowActivationOutcome.Activated, replacement.Outcome);
+        Assert.Equal("pauses-1", replacement.ReplacedActivationId);
+        Assert.Equal("pauses@2", host.Serving.ServedWorkflow("pauses").Workflow);
     }
 
     // A start route only, as an edge that serves no wait routes takes it.

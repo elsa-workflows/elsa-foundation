@@ -50,6 +50,27 @@ public sealed class ActivityAuthoringCatalogTests
     }
 
     [Fact]
+    public async Task A_removed_registry_source_is_unavailable_even_when_the_version_row_remains()
+    {
+        const string key = "Acme.Invoice";
+        var definition = new ActivityDefinition { Id = "invoice-definition", ActivityTypeKey = key };
+        var version = new ActivityDefinitionVersion("1.0.0", definition.Id)
+        {
+            Id = "invoice-version",
+            ConsumerKey = ActivityRegistry.CatalogConsumer
+        };
+        var registry = new ActivityRegistry([]);
+
+        var addable = await CatalogReaderFixture.ListAsync([definition], [version], activityRegistry: registry);
+        var all = await CatalogReaderFixture.ListAsync([definition], [version], includeUnavailable: true, activityRegistry: registry);
+
+        Assert.DoesNotContain(addable.Activities, activity => activity.ActivityTypeKey == key);
+        var item = Assert.Single(all.Activities, activity => activity.ActivityTypeKey == key);
+        Assert.False(item.Available);
+        Assert.Contains("pinned version 1.0.0", item.AvailabilityReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Catalog_wire_preserves_dynamic_outcome_facets_needed_for_connected_authored_actions()
     {
         var definition = new ActivityDefinition { Id = "task-definition", ActivityTypeKey = "Acme.UserTask" };

@@ -61,9 +61,9 @@ function Invoke-IncidentStrategyCase {
 
 Write-Host "== Built-in incident strategies ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
-$writeLine = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
-$fault = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Fault'
+$sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence'
+$writeLine = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
+$fault = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Fault'
 
 Invoke-IncidentStrategyCase -Ctx $ctx -Alias "Fault" -ExpectedStatus "Faulted" `
     -ExpectedIncidentStatus "Blocking" -ExpectedActionKind "FaultWorkflow" `

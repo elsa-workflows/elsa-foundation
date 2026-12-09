@@ -5,6 +5,9 @@ namespace Elsa.Activities;
 /// <summary>Resolves declared activity keys and compatible versions for a composed host.</summary>
 public sealed class ActivityRegistry : IActivityRegistry
 {
+    /// <summary>The consumer for durable catalog rows supplied by a registry source.</summary>
+    public const string CatalogConsumer = "elsa.activity-registry";
+
     private readonly Snapshot _registered;
     private readonly IActivitySource[] _sources;
 

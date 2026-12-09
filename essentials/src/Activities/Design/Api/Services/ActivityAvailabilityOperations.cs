@@ -57,7 +57,7 @@ public sealed class ActivityAvailabilityOperations(
 
         string? Refusal(ActivityDefinitionVersion version, string key)
         {
-            if (version.ConsumerKey != Constants.ActivityProvenanceConstants.ClrActivityConsumerKey && !registeredTypes.Contains(key))
+            if (version.ConsumerKey is not (Constants.ActivityProvenanceConstants.ClrActivityConsumerKey or ActivityRegistry.CatalogConsumer) && !registeredTypes.Contains(key))
                 return null;
             return registry.Find(key, version.Version) is { } registration
                 ? registration.Unavailable

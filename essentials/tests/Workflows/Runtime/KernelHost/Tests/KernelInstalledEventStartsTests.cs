@@ -104,8 +104,12 @@ public sealed class KernelInstalledEventStartsTests
     public Task Sqlite_adoption_handles_a_drained_predecessor(bool startup, bool afterAdoption) =>
         RunAsync(false, shipped: true, adoption: (startup, afterAdoption));
 
+    [Fact]
+    public Task Sqlite_shell_starts_and_republishes_when_a_retained_event_activity_is_uninstalled() =>
+        RunAsync(false, shipped: true, registryUpgrade: true);
+
     private static async Task RunAsync(bool postgres, bool shipped = false, bool adoptStock = false,
-        (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false)
+        (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
@@ -127,6 +131,12 @@ public sealed class KernelInstalledEventStartsTests
             var wrongName = Producer("producer-wrong-case", "ignored", eventName: "changed");
             var gate = new RelayGate { Hold = true };
             PublicationActivationResult original;
+
+            if (registryUpgrade)
+            {
+                await CheckInactiveRegistryPublicationAsync();
+                return;
+            }
 
             if (adoption is { } cutover)
             {
@@ -449,6 +459,33 @@ public sealed class KernelInstalledEventStartsTests
                 finally { await startup.StopAsync(token); }
             }
 
+            async Task CheckInactiveRegistryPublicationAsync()
+            {
+                await using var old = OpenShell();
+                var oldScopes = old.Services.GetRequiredService<IServiceScopeFactory>();
+                await MigrateAsync(oldScopes);
+                await old.Services.GetRequiredService<KernelShellStorage>().InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                gate.InterruptRevision = 1;
+                gate.FailBeforeCommit = true;
+                var retained = await PublishAsync(oldScopes, first, 0, Tenant.Tenant);
+                Assert.False(retained.Succeeded);
+                Assert.NotNull(retained.Slot.ActiveActivationId);
+
+                await using var current = OpenShell(removedActivity: Types.Flowchart);
+                var shell = current.Services.GetRequiredService<KernelShellRuntime>();
+                await shell.StartAsync(token);
+                try
+                {
+                    Assert.Null(current.Services.GetRequiredService<KernelServing>().Find(retained.Slot.SlotId));
+                    var scopes = current.Services.GetRequiredService<IServiceScopeFactory>();
+                    var republished = await PublishAsync(scopes, replacement, retained.Slot.Revision, Tenant.Tenant);
+                    Assert.True(republished.Succeeded, republished.Failure?.Message);
+                    var generation = await ReadGenerationAsync(scopes, republished.Slot);
+                    Assert.Equal(replacement.Identity.ArtifactId, generation?.Source?.Executable.ArtifactId);
+                }
+                finally { await shell.StopAsync(token); }
+            }
+
             async Task CheckCurrentStartupConflictAsync()
             {
                 const string definition = "startup-current-conflict";
@@ -642,7 +679,7 @@ public sealed class KernelInstalledEventStartsTests
                     foundation.Ingress.SetStartAsync(Tenant, "event:Changed", "unprotected", generic, token).AsTask());
             }
 
-            WebApplication OpenShell(bool priorCapabilities = false, AdoptionRace? adoptionRace = null)
+            WebApplication OpenShell(bool priorCapabilities = false, AdoptionRace? adoptionRace = null, string? removedActivity = null)
             {
                 var builder = WebApplication.CreateBuilder();
                 builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
@@ -693,6 +730,10 @@ public sealed class KernelInstalledEventStartsTests
                 if (adoptionRace is not null)
                     services.Replace(ServiceDescriptor.Singleton<IKernelEventPublicationRegistration>(sp =>
                         new InterruptAdoptionRead(sp.GetRequiredService<KernelEventPublicationRelay>(), adoptionRace)));
+                if (removedActivity is not null)
+                    services.AddSingleton<Elsa.Activities.IActivityRegistry>(sp => new Elsa.Activities.ActivityRegistry(
+                        FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities).All
+                            .Where(registration => registration.Descriptor.Type != removedActivity)));
                 new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
                 api.PostConfigureServices(services);
                 var app = builder.Build();
