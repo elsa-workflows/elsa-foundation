@@ -18,6 +18,7 @@ using ActivityValuePolicy = Elsa.Activities.Runtime.Core.Models.ActivityValuePol
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using RuntimeActivityDescriptor = Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor;
 using RuntimeActivityInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
+using RuntimeActivityRegistration = Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration;
 using WellKnownRuntimeActivityConsumers = Elsa.Activities.Runtime.Core.Models.WellKnownRuntimeActivityConsumers;
 
 namespace Elsa.Workflows.Publishing.Services;
