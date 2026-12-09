@@ -866,7 +866,16 @@ public static class NativeExecutableMapper
             {
                 // Placement rewrites the scope of a body's own variable to the placed boundary's id (PlacedReferenceRemapper).
                 if ((declaringScope == WorkflowScopeId || declaringScope == LegacyGraphScopeId || declaringScope == graph.Node) &&
-                    graph.Variables.TryGetValue(key, out var local)) return local;
+                    graph.Variables.TryGetValue(key, out var local))
+                {
+                    // Native reads a name innermost first, and its loops always declare their iteration variables. A body
+                    // variable of such a name is not reserved, as a workflow's is, so a read of it inside that loop is refused.
+                    var hiding = scope.Loops.FirstOrDefault(enclosing =>
+                        IterationVariables.TryGetValue(enclosing.Type, out var names) && names.Contains(local, StringComparer.Ordinal));
+                    if (hiding.Node is null) return local;
+                    refusal = $"Variable '{local}' of the reusable activity '{graph.Node}' is read inside loop '{hiding.Node}', which declares '{local}' on this host, and this host would read the loop's. Rename the variable.";
+                    return null;
+                }
                 refusal = $"Variable '{VariableLabel(key, declaringScope)}' is not a variable of the reusable activity '{graph.Node}', whose body sees only its own. Read one of its inputs or variables.";
                 return null;
             }

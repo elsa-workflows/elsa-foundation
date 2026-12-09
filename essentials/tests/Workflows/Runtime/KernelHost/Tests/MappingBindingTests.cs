@@ -276,6 +276,29 @@ public sealed class MappingBindingTests
         Assert.Equal(new Native.HostParameter("variables.total", new Native.VariableBinding("total")), parameter);
     }
 
+    [Theory]
+    [InlineData("currentIndex", true)]
+    [InlineData("currentItem", true)]
+    [InlineData("index", false)]
+    [InlineData("total", false)]
+    public void A_bodys_variable_named_as_a_loops_own_is_refused_where_that_loop_would_hide_it(string name, bool refused)
+    {
+        // Publication binds the read to the body's variable by its key. Native reads by name, innermost first, and its
+        // ForEach always declares currentItem and currentIndex, so inside the loop it would read the loop's value.
+        var line = WriteLine("line", VariableRead("text", "v-total", scope: "approve"));
+        var loop = Node("each", Types.ForEach, [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", false, "Boolean")],
+            Structure("elsa.foreach.structure", new { body = "line" }), [Slot("ForEach.Body", line)]);
+        Native.Workflow Map() => NativeExecutableMapper.Map(Executable(MappingStructureTests.Graph("approve", out _, variable: name, inner: loop), Variable("v-out", "out")));
+
+        if (!refused)
+        {
+            Assert.Equal(new Native.VariableBinding(name), Map().Nodes["line"].Inputs["Text"]);
+            return;
+        }
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => Map());
+        Assert.Contains($"Variable '{name}' of the reusable activity 'approve' is read inside loop 'each'", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_candidate_this_host_does_not_map_keeps_its_refusal_and_does_not_refuse_the_workflow()
     {

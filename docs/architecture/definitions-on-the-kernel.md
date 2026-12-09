@@ -199,6 +199,8 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
     node. The mapper lists them: the iteration variables of the loops around the node inside the body, then the body's
     own variables (the workflow's, for such a marker outside a body). A ForEach whose `ExposeIndex` is the literal
     `false` contributes no `currentIndex`.
+  - A body's variable named as a loop's own (`currentItem`, `currentIndex`, or `index` in a For) is refused where it
+    is read inside that loop in the body: Native reads a name innermost first and would read the loop's value.
   - An expression without the marker gets no lookup, so it cannot read a variable it does not name.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings
   are evaluated synchronously inside a turn. The Workbench adapter calls the default shell's
