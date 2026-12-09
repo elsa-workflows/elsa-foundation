@@ -325,6 +325,9 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
         }
     }
 
+    // Longest mark first: the UTF-32 mark starts with the UTF-16 one.
+    private static readonly Encoding[] MarkedEncodings = [Encoding.UTF8, Encoding.UTF32, Encoding.Unicode, Encoding.BigEndianUnicode];
+
     // The body up to the host's cap: past it, nothing is kept. JSON is parsed when the content type says so; else text.
     // With the designer's shape the body is its text, whatever the content type, and a charset the host lacks is reported.
     private static async Task<(JsonNode? Body, bool TooLarge, string? UnknownCharset)> ReadAsync(HttpResponseMessage response, int maxBytes,
@@ -340,24 +343,29 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
             if (buffer.Length + read > maxBytes) return (null, true, null);
             buffer.Write(chunk, 0, read);
         }
+        // The designer's activity reads an empty body as empty text before it looks at the charset.
+        if (designer && buffer.Length == 0) return (JsonValue.Create(""), false, null);
         var encoding = Encoding.UTF8;
+        var declared = false;
         if (response.Content.Headers.ContentType?.CharSet is { Length: > 0 } charset)
-            try { encoding = Encoding.GetEncoding(charset.Trim('"')); }
+            try { encoding = Encoding.GetEncoding(charset.Trim('"')); declared = true; }
             catch (Exception unknown) when (unknown is ArgumentException or NotSupportedException)
             {
                 // Without the designer's shape, a charset this host lacks reads as UTF-8.
                 if (designer) return (null, false, charset);
             }
-        if (buffer.Length == 0) return (designer ? JsonValue.Create("") : null, false, null);
-        string text;
+        if (buffer.Length == 0) return (null, false, null);
+        var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
         if (designer)
         {
-            // As the designer's activity reads it: a byte order mark names the encoding and is not part of the text.
-            buffer.Position = 0;
-            using var reader = new StreamReader(buffer, encoding, detectEncodingFromByteOrderMarks: true);
-            text = await reader.ReadToEndAsync(cancellationToken);
+            // As the designer's activity reads it: a named charset decodes the body, and only its own byte order mark
+            // is left out of the text; without one a byte order mark names the encoding.
+            if (!declared)
+                foreach (var marked in MarkedEncodings)
+                    if (bytes.StartsWith(marked.Preamble)) { encoding = marked; break; }
+            if (bytes.StartsWith(encoding.Preamble)) bytes = bytes[encoding.Preamble.Length..];
         }
-        else text = encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+        var text = encoding.GetString(bytes);
         if (!designer && response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true)
             try { return (JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = !strictJson }), false, null); }
             catch (JsonException) { }
