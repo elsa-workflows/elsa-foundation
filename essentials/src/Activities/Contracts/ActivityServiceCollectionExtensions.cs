@@ -1,0 +1,49 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Elsa.Activities;
+
+/// <summary>Registers activity classes and sources in the composing host's service collection.</summary>
+public static class ActivityServiceCollectionExtensions
+{
+    public static IServiceCollection AddActivity<TActivity>(this IServiceCollection services,
+        Action<ActivityRegistrationOptions>? configure = null) where TActivity : class, IActivityImplementation
+    {
+        var descriptor = ActivityClassDescriptor.Describe(typeof(TActivity));
+        var create = ActivatorUtilities.CreateFactory<TActivity>(Type.EmptyTypes);
+        var options = new ActivityRegistrationOptions();
+        configure?.Invoke(options);
+        var availability = options.Availability;
+        var prefix = options.KeyPrefix;
+        services.AddScoped(provider => new ActivityRegistration(descriptor,
+            scope => create(scope, null), availability?.Invoke(provider), prefix));
+        return services.AddActivityRegistry();
+    }
+
+    public static IServiceCollection AddActivitySource<TSource>(this IServiceCollection services)
+        where TSource : class, IActivitySource
+    {
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivitySource, TSource>());
+        return services.AddActivityRegistry();
+    }
+
+    public static IServiceCollection AddActivityRegistry(this IServiceCollection services)
+    {
+        services.TryAddScoped<IActivityRegistry, ActivityRegistry>();
+        return services;
+    }
+}
+
+/// <summary>Host-specific availability and event-key settings for an activity registration.</summary>
+public sealed class ActivityRegistrationOptions
+{
+    internal Func<IServiceProvider, string?>? Availability { get; private set; }
+    public string? KeyPrefix { get; set; }
+
+    /// <summary>Returns the author-facing refusal reason, or null when the host can run the activity.</summary>
+    public void UnavailableWhen(Func<IServiceProvider, string?> availability)
+    {
+        ArgumentNullException.ThrowIfNull(availability);
+        Availability = availability;
+    }
+}

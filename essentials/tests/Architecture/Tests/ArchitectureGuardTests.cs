@@ -361,17 +361,19 @@ public sealed partial class ArchitectureGuardTests
     }
 
     [Fact]
-    public void Activity_contract_has_only_primitive_and_build_dependencies()
+    public void Activity_contract_has_no_dependencies_on_the_engine_or_its_hosts()
     {
         var contract = ProjectFiles().Single(project => project.Name == "Elsa.Activities.Contracts");
         var reachable = ReachableProjects(contract).ToArray();
         Assert.All(reachable, project => Assert.Equal("Elsa.Primitives", project.Name));
-        Assert.All(reachable.Prepend(contract), project => Assert.Empty(PackageReferences(project)));
+        Assert.All(reachable, project => Assert.Empty(PackageReferences(project)));
+        const string dependencyInjection = "Microsoft.Extensions.DependencyInjection.Abstractions";
+        Assert.All(PackageReferences(contract), package => Assert.Equal(dependencyInjection, package));
 
         var lockFile = Path.Combine(Path.GetDirectoryName(contract.FullPath)!, "packages.lock.json");
         var targets = JsonNode.Parse(File.ReadAllText(lockFile))!["dependencies"]!.AsObject();
         Assert.All(targets, target => Assert.All(target.Value!.AsObject(),
-            package => Assert.Contains(package.Key, new[] { "elsa.primitives", "Microsoft.CodeAnalysis.PublicApiAnalyzers" })));
+            package => Assert.Contains(package.Key, new[] { "elsa.primitives", "Microsoft.CodeAnalysis.PublicApiAnalyzers", dependencyInjection })));
     }
 
     [Fact]

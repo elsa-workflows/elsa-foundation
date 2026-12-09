@@ -1,0 +1,129 @@
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Elsa.Activities.Contracts.Tests;
+
+public sealed class ActivityRegistryTests
+{
+    [Fact]
+    public void Finds_the_latest_registration_in_the_pinned_major()
+    {
+        var older = Register("Acme.Invoice", "1.1.0");
+        var latest = Register("Acme.Invoice", "1.10.0");
+        var next = Register("Acme.Invoice", "2.0.0");
+        var registry = new ActivityRegistry([latest, next, older]);
+
+        Assert.Same(latest, registry.Find("Acme.Invoice", "1.1.0"));
+        Assert.Same(next, registry.Find("Acme.Invoice", "2.0.0"));
+        Assert.Null(registry.Find("Acme.Invoice", "1.11.0"));
+        Assert.Null(registry.Find("Acme.Invoice", "3.0.0"));
+        Assert.Null(registry.Find("Acme.invoice", "1.1.0"));
+        Assert.Null(registry.Find("Acme.Invoice", "1.1"));
+    }
+
+    [Fact]
+    public void Keeps_the_available_version_and_its_host_refusal_distinct()
+    {
+        var allowed = Register("Acme.Invoice", "1.0.0");
+        var refused = Register("Acme.Invoice", "1.1.0", "Invoices need a connection.");
+        var registry = new ActivityRegistry([allowed, refused]);
+
+        Assert.Equal("Invoices need a connection.", registry.Find("Acme.Invoice", "1.0.0")?.Unavailable);
+    }
+
+    [Fact]
+    public void Reads_data_activities_again_after_the_source_changes()
+    {
+        var source = new TestSource();
+        var registry = new ActivityRegistry([], [source]);
+        Assert.Empty(registry.All);
+
+        var published = Register("Acme.Invoice", "1.0.0");
+        source.Published = [published];
+
+        Assert.Same(published, Assert.Single(registry.All));
+        Assert.Same(published, registry.Find("Acme.Invoice", "1.0.0"));
+    }
+
+    [Fact]
+    public void Refuses_CLR_keys_invalid_versions_and_duplicate_pins()
+    {
+        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Activities.Invoice", "1.0.0")]));
+        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Invoice", "1.0")]));
+        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Invoice", "1.0.0"), Register("Acme.Invoice", "1.0.0+build")]));
+    }
+
+    [Fact]
+    public async Task Registers_declared_metadata_and_constructs_a_fresh_activity_in_the_current_scope()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<InvoiceSequence>();
+        services.AddActivity<Invoice>(activity =>
+        {
+            activity.KeyPrefix = "invoice";
+            activity.UnavailableWhen(scope => scope.GetService<InvoiceSequence>() is null ? "Invoice sequence is missing." : null);
+        });
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<IActivityRegistry>();
+        var registration = Assert.Single(registry.All);
+        Assert.Same(registration, registry.Find("Acme.Invoice", "1.1.0"));
+
+        Assert.Equal("Acme.Invoice", registration.Descriptor.Type);
+        Assert.Equal("1.2.0", registration.Descriptor.Version);
+        Assert.Equal(ActivityKind.Leaf, registration.Descriptor.Kind);
+        Assert.Equal("Calculator", registration.Descriptor.Presentation.Icon);
+        Assert.True(Assert.Single(registration.Descriptor.Inputs).Required);
+        Assert.Equal("number", Assert.Single(registration.Descriptor.Outputs).Key);
+        Assert.Equal("invoice", registration.KeyPrefix);
+        Assert.Null(registration.Unavailable);
+
+        var first = Assert.IsAssignableFrom<IActivity>(registration.Create(scope.ServiceProvider));
+        var second = Assert.IsAssignableFrom<IActivity>(registration.Create(scope.ServiceProvider));
+        Assert.NotSame(first, second);
+        var context = new ActivityExecutionContext("run", "invoice", "", 0, "effect");
+        Assert.Equal(1, (await first.ExecuteAsync(context)).Result!.Value.GetProperty("number").GetInt32());
+        Assert.Equal(2, (await second.ExecuteAsync(context)).Result!.Value.GetProperty("number").GetInt32());
+    }
+
+    [Fact]
+    public void Refuses_a_class_without_its_own_type_key()
+    {
+        var services = new ServiceCollection();
+        Assert.Throws<InvalidOperationException>(() => services.AddActivity<UndeclaredInvoice>());
+    }
+
+    private static ActivityRegistration Register(string type, string version, string? unavailable = null) =>
+        new(new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false,
+            SideEffectProfile.ReplaySafe, false, false, null, new ActivityPresentation("Invoice")),
+            _ => throw new InvalidOperationException("Registry queries must not activate an activity."), unavailable);
+
+    private sealed class TestSource : IActivitySource
+    {
+        public IReadOnlyList<ActivityRegistration> Published { get; set; } = [];
+
+        public IEnumerable<ActivityRegistration> Activities() => Published;
+    }
+
+    private sealed class InvoiceSequence
+    {
+        internal int Next { get; set; }
+    }
+
+    [Activity("Acme.Invoice", Icon = "Calculator")]
+    [ActivityOutcome("Done")]
+    [Version("1.2.0")]
+    private class Invoice(InvoiceSequence sequence) : Activity<InvoiceResult>
+    {
+        [ActivityInput]
+        [Required]
+        public string Recipient { get; set; } = "Operations";
+
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new InvoiceResult(++sequence.Next)));
+    }
+
+    private sealed class UndeclaredInvoice(InvoiceSequence sequence) : Invoice(sequence);
+
+    private sealed record InvoiceResult([property: Output(Key = "number")] int Number);
+}
