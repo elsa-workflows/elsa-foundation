@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "10e09bb22d6445fa0ae53187d54a4d30d1cac0d2",
+  "last_publish_commit": "8bd16bc94289b4fdd215e929688118cc3a90688f",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -1239,8 +1239,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelApi",
-      "version": "4.0.22-preview",
-      "commit": "6de216747d8542e5185abcbb51d17dcfa7a357b2"
+      "version": "4.0.23-preview",
+      "commit": "8bd16bc94289b4fdd215e929688118cc3a90688f"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHost",
