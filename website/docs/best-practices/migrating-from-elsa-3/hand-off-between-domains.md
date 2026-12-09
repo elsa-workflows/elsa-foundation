@@ -1,9 +1,3 @@
----
-id: migrate-hand-off-between-domains
-title: "Migrating from Elsa 3: hand-offs between domains"
-practice: hand-off-between-domains
----
-
 # Migrating from Elsa 3: hand-offs between domains
 
 The Elsa 4 practice is on [Start work in another domain and learn the result](../hand-off-between-domains.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

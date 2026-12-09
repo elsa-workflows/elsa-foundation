@@ -1,9 +1,3 @@
----
-id: migrate-fail-and-reject
-title: "Migrating from Elsa 3: failure and rejection"
-practice: fail-and-reject
----
-
 # Migrating from Elsa 3: failure and rejection
 
 The Elsa 4 practice is on [Tell failure from rejection](../fail-and-reject.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

@@ -1,9 +1,3 @@
----
-id: migrate-notify-the-caller
-title: "Migrating from Elsa 3: reporting the result"
-practice: notify-the-caller
----
-
 # Migrating from Elsa 3: reporting the result
 
 The Elsa 4 practice is on [Report the result to whoever started the process](../notify-the-caller.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

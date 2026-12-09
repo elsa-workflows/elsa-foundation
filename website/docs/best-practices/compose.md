@@ -1,11 +1,3 @@
----
-id: compose
-title: Build a process from sub-processes
-principles: [activity-is-a-technical-capability, diagram-is-the-procedure, pass-data-narrowly]
-capabilities: [activity-definitions, outcomes, complete, set-output, dispatch-workflow, activity-versions, upgrade-plans]
-evidence: field
----
-
 # Build a process from sub-processes
 
 ## Problem
@@ -83,12 +75,6 @@ Nothing new, if activities exist for the technical steps.
 | Named types for the values that cross a boundary | So inputs and outputs are typed and a mismatch is found when the workflow is published |
 | The reusable activity features enabled in the host, for authoring and for running | So process engineers can build, publish and upgrade sub-processes |
 
-Signs that something is missing:
-
-- A reusable activity has a technical name, a fixed technical input and output, no business decision and many callers.
-- Callers pass the same constant into a reusable activity every time.
-- Inputs and outputs are typed as "object" because no named type exists.
-
 ## Elsa 4 capabilities used
 
 - **Activity definitions**: reusable activities built as a graph, with declared inputs, outputs and outcomes, and immutable published versions.
@@ -101,12 +87,20 @@ A compensation scope does not undo work inside a reusable activity or in a dispa
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - The top diagram of a process shows steps named after techniques.
 - A sub-process takes the whole request and returns the whole request with a few fields changed.
 - The caller unwraps the result of a sub-process through several levels before it can use it.
 - A chain of sub-processes is many levels deep and the middle levels have one step each.
 - A separate workflow is dispatched for work that is a plain step of the caller.
 - Nobody knows which callers run which version of a sub-process.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A reusable activity has a technical name, a fixed technical input and output, no business decision and many callers.
+- Callers pass the same constant into a reusable activity every time.
+- Inputs and outputs are typed as "object" because no named type exists.
 
 ## Checks
 

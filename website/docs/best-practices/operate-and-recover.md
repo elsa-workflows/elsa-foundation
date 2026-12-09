@@ -1,11 +1,3 @@
----
-id: operate-and-recover
-title: Operate and recover runs
-principles: [failure-and-rejection-differ, diagram-is-the-procedure]
-capabilities: [incident-strategies, incidents, run-statuses, run-filters, operator-actions, park-recovery, send-http-request-timeout, run-retention, runtime-permissions]
-evidence: field
----
-
 # Operate and recover runs
 
 ## Problem
@@ -73,13 +65,6 @@ These actions need the `workflows/runtime:manage` permission. Reading runs needs
 | Host settings for the reply deadline of HTTP endpoints and for how long finished, cancelled and faulted runs are kept | So callers get an answer in time and old runs are removed by rule, not by hand |
 | Roles that give operations `workflows/runtime:manage` without the right to change or publish workflows | So recovering a run and changing a process stay apart |
 
-Signs that something is missing:
-
-- A process engineer asks how many times a call is tried, and nobody can say.
-- An operator retries a run and the customer gets two letters.
-- Operations hears about a faulted run from the customer.
-- Every incident has the same code and the message of an exception.
-
 ## Elsa 4 capabilities used
 
 - **Incident strategies**: Fault and Continue with incidents, chosen per workflow under Failure handling, with a host default. The choice is part of the published version.
@@ -99,6 +84,8 @@ Retrying a failed call to a system is the work of the activity that makes the ca
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A loop with a counter and a Delay around a call.
 - The same "report the error" steps after many activities, or a dispatch to an "incident" workflow on every failure path.
 - Faulted runs that are weeks old.
@@ -106,6 +93,13 @@ Retrying a failed call to a system is the work of the activity that makes the ca
 - Runs that completed while a step in them failed, and nobody chose Continue with incidents on purpose.
 - Operators delete faulted runs and start new ones by hand.
 - A time-out is discovered in production because nobody set one.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A process engineer asks how many times a call is tried, and nobody can say.
+- An operator retries a run and the customer gets two letters.
+- Operations hears about a faulted run from the customer.
+- Every incident has the same code and the message of an exception.
 
 ## Checks
 

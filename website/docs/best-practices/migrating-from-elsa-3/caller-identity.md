@@ -1,9 +1,3 @@
----
-id: migrate-caller-identity
-title: "Migrating from Elsa 3: the caller's identity"
-practice: caller-identity
----
-
 # Migrating from Elsa 3: the caller's identity
 
 The Elsa 4 practice is on [Use the caller's identity in the process](../caller-identity.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

@@ -1,11 +1,3 @@
----
-id: protect-an-entity
-title: Protect an entity from concurrent change
-principles: [failure-and-rejection-differ, activity-is-a-technical-capability]
-capabilities: [compensation-scope, outcomes, start-idempotency-key]
-evidence: field
----
-
 # Protect an entity from concurrent change
 
 ## Problem
@@ -73,12 +65,6 @@ Cancelling a run does not run compensations. The expiry is what frees the entity
 
 Do not build the reservation on the engine's own infrastructure locks. Those protect the engine's internal work for milliseconds; a business reservation lasts as long as the business work and must be visible to every system that touches the entity.
 
-Signs that something is missing:
-
-- A workflow passes an expiry far in the future because the activity demands one and no default exists.
-- Release is drawn in several places in one process.
-- A conflict surfaces as a failure with an incident, and someone closes these incidents every day.
-
 ## Elsa 4 capabilities used
 
 - **Compensation Scope**, to release on every way out of the work.
@@ -87,11 +73,18 @@ Signs that something is missing:
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - Entities that stay blocked until someone clears them by hand.
-- A reservation expiry measured in years.
 - Release steps on some failure paths and not on others.
 - A reservation held while the process waits for a person.
 - "Already in use" reported as a server error.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A workflow passes an expiry far in the future because the activity demands one and no default exists.
+- Release is drawn in several places in one process.
+- A conflict surfaces as a failure with an incident, and someone closes these incidents every day.
 
 ## Checks
 

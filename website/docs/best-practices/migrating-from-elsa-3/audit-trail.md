@@ -1,9 +1,3 @@
----
-id: migrate-audit-trail
-title: "Migrating from Elsa 3: audit trail"
-practice: audit-trail
----
-
 # Migrating from Elsa 3: audit trail
 
 The Elsa 4 practice is on [Leave a business audit trail](../audit-trail.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

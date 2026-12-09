@@ -1,11 +1,3 @@
----
-id: change-a-running-process
-title: Change a process that has runs in flight
-principles: [diagram-is-the-procedure, configuration-is-named]
-capabilities: [workflow-versions, publish-unpublish-restore, pinned-versions, reusable-activity-versions, upgrade-plans, dispatch-target-pinning, decision-table-versions, definition-reconciliation, export]
-evidence: none
----
-
 # Change a process that has runs in flight
 
 ## Problem
@@ -80,13 +72,6 @@ Five rules follow:
 | An agreed, tested procedure for a case that must move to new rules and cannot start again | Moving a run is an operations task with its own controls, not a modelling step |
 | Separate rights for changing and for publishing, for workflows and for decision tables | So a release is a decision. See [Control who may start, act, see and change](control-access.md) |
 
-Signs that something is missing:
-
-- A definition is changed by hand in production because the pipeline cannot bring it there.
-- Old runs fault after a deployment with an unknown activity or input.
-- Nobody can say which version of a decision table a published workflow uses.
-- A release waits until "all running instances are finished".
-
 ## Elsa 4 capabilities used
 
 - **Working draft and saved versions**: a saved version is an immutable snapshot with a semantic version number. The next major number is used unless the author asks for a specific higher one.
@@ -104,6 +89,8 @@ For the life of a single long run, see [Keep a process alive for days or months]
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A reusable activity is published and nobody knows which workflows still use the old version.
 - A decision table is changed and the process shows no change, or changes on a day nobody chose.
 - Workflow and decision table reach production on different days.
@@ -111,6 +98,13 @@ For the life of a single long run, see [Keep a process alive for days or months]
 - A run started before the change fails on the first step after its wait.
 - Version numbers differ between acceptance and production for the same content.
 - Open runs are deleted to "clean up" before a release.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A definition is changed by hand in production because the pipeline cannot bring it there.
+- Old runs fault after a deployment with an unknown activity or input.
+- Nobody can say which version of a decision table a published workflow uses.
+- A release waits until "all running instances are finished".
 
 ## Checks
 

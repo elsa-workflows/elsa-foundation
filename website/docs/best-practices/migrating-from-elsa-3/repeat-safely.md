@@ -1,9 +1,3 @@
----
-id: migrate-repeat-safely
-title: "Migrating from Elsa 3: repeated requests"
-practice: repeat-safely
----
-
 # Migrating from Elsa 3: repeated requests
 
 The Elsa 4 practice is on [Survive a repeated request](../repeat-safely.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

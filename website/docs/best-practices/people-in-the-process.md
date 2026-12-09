@@ -1,11 +1,3 @@
----
-id: people-in-the-process
-title: Hand a case to a person and continue
-principles: [diagram-is-the-procedure, routing-and-criteria-together, pass-data-narrowly]
-capabilities: [create-user-task, user-task-inbox, user-task-forms, outcomes, decisions]
-evidence: field
----
-
 # Hand a case to a person and continue
 
 ## Problem
@@ -65,12 +57,6 @@ Do not hold a reservation on an entity while a task is open. See [Protect an ent
 | Activities that fetch what a task refers to | So tasks stay small and the data stays in its own system |
 | A task screen in the business application, when people do not work in Studio | So staff decide where they already work; the same tasks are available through the API |
 
-Signs that something is missing:
-
-- A workflow creates a ticket in another system through a call and then ends.
-- A workflow starts with "is this a re-submit?" and looks up an earlier decision.
-- A script compares two user ids.
-
 ## Elsa 4 capabilities used
 
 - **Create User Task**: a title, a description, one assignee or one group, a fixed list of actions that become outcomes, an optional published form version, a prefill, and the results TaskId, Action and Data.
@@ -82,6 +68,8 @@ A task holds up to 20 actions. One run can have up to 64 open tasks, and the pre
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A process that ends with "ticket created" and a second process that starts with "ticket approved".
 - The original request is stored so that it can be sent in again after approval.
 - A case that needs a person is reported to the caller as a server error.
@@ -89,6 +77,12 @@ A task holds up to 20 actions. One run can have up to 64 open tasks, and the pre
 - A task with the title "Approval" and no facts, so the person has to search for the case.
 - A four-eyes rule that can be switched off in a script.
 - The whole case, with all documents, copied into the task.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A workflow creates a ticket in another system through a call and then ends.
+- A workflow starts with "is this a re-submit?" and looks up an earlier decision.
+- A script compares two user ids.
 
 ## Checks
 

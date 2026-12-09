@@ -1,11 +1,3 @@
----
-id: carry-context
-title: Keep process context through the steps
-principles: [pass-data-narrowly, diagram-is-the-procedure]
-capabilities: [correlation, workflow-instance-parameters, variables, variable-scopes, activity-definitions, run-history]
-evidence: field
----
-
 # Keep process context through the steps
 
 ## Problem
@@ -69,12 +61,6 @@ Nothing is required. What helps:
 | Activities that take business values as inputs and never a "context" | So a step's needs are visible in the diagram |
 | Where a process is started through the API: a start request that carries the caller's reference as the correlation id | So the run has its identity from the first step |
 
-Signs that something is missing:
-
-- A script at the start of every workflow builds the correlation id.
-- Variables are typed "object" because the right type is not offered.
-- An activity has one input called "context", "data" or "request".
-
 ## Elsa 4 capabilities used
 
 - **Correlation id**: set when the run starts or by **Correlate**; taken over by dispatched workflows unless they are given another; shown on the run, and a filter in the list of runs.
@@ -88,12 +74,19 @@ Correlate inside a reusable activity sets the correlation id of the run that use
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - One object is an input and an output of nearly every sub-process.
 - Scripts copy an object, change one field and write it back.
 - The same one-line script that returns the correlation id appears on most steps.
 - A sub-process breaks when a field is added to an object it does not use.
 - A "status" or "progress" field is updated after every step.
-- Most variables are typed as a generic object.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A script at the start of every workflow builds the correlation id.
+- Variables are typed "object" because the right type is not offered.
+- An activity has one input called "context", "data" or "request".
 
 ## Checks
 

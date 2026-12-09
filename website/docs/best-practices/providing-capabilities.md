@@ -1,8 +1,3 @@
----
-id: providing-capabilities
-title: Providing capabilities
----
-
 # Providing capabilities
 
 This page is for the .NET engineers who support process engineers. Process engineers draw the business procedure. They can only do that when the technical capabilities they need are in the toolbox. This page says how to recognise that one is missing, what kinds of component you can provide, and what each page of this guide asks of you.
@@ -375,7 +370,7 @@ The tables below are taken from the pages of this guide. Each links to the page 
 
 | What | Why |
 |---|---|
-| A published list of events: the name, which business key is the correlation id, and the payload | So the publisher and the waiting workflow agree without reading each other's diagram |
+| A published list of events: the name, which business key is the correlation id, and a named type for the payload | So the publisher and the waiting workflow agree without reading each other's diagram, and the waiting workflow picks fields of the payload by name |
 | An adapter for every outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database | So the signal reaches the host as a call-back on a waiting HTTP Endpoint, or as a delivery to a trigger whose workflow publishes the event with its key. The workflow never polls |
 | An application-owned event producer for a standalone Event trigger, with its own authorisation | So an event that starts work comes from a trusted source and can be paused, inspected and retried by operations |
 | A stable identifier on every delivery | So a signal that is sent twice is taken once |

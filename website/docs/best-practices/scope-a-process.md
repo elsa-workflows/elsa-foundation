@@ -1,11 +1,3 @@
----
-id: scope-a-process
-title: Scope a process before you draw it
-principles: [diagram-is-the-procedure, no-process-no-workflow, activity-is-a-technical-capability]
-capabilities: [triggers, standalone-triggers, workflow-inputs, outcomes, create-user-task, evaluate-decision, dispatch-workflow, folders-and-tags]
-evidence: none
----
-
 # Scope a process before you draw it
 
 ## Problem
@@ -84,13 +76,6 @@ Then raise the straight-through share stepwise:
 | A controlled tag for the owner, such as an owning team, with the agreed values | So every workflow has an owner that can be filtered on |
 | Figures per step: how often a person changed the proposal, and why | So the owner can decide what to automate next |
 
-Signs that something is missing:
-
-- The process starts with steps that fetch what the trigger should have delivered.
-- A third of the workflows return data and have no decision and no wait.
-- Every case goes to a person because there is no way to show a proposal.
-- Nobody can list the workflows of one owner.
-
 ## Elsa 4 capabilities used
 
 - **Triggers**: HTTP Endpoint, Event, Timer and Cron, in the diagram or as **standalone triggers** that fill the declared inputs of a workflow.
@@ -102,12 +87,21 @@ Signs that something is missing:
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - Two people give different answers to "where does this process start?".
 - The diagram has no end that the business would count.
 - A change needs the agreement of three departments, and none of them decides.
 - The first version tries to cover every exception and is not finished after months.
 - A process is fully automatic on paper and half the cases are repaired by hand afterwards.
 - A workflow has one step and returns what that step returns.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- The process starts with steps that fetch what the trigger should have delivered.
+- A third of the workflows return data and have no decision and no wait.
+- Every case goes to a person because there is no way to show a proposal.
+- Nobody can list the workflows of one owner.
 
 ## Checks
 

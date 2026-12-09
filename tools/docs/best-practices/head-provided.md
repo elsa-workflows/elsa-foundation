@@ -1,8 +1,3 @@
----
-id: providing-capabilities
-title: Providing capabilities
----
-
 # Providing capabilities
 
 This page is for the .NET engineers who support process engineers. Process engineers draw the business procedure. They can only do that when the technical capabilities they need are in the toolbox. This page says how to recognise that one is missing, what kinds of component you can provide, and what each page of this guide asks of you.

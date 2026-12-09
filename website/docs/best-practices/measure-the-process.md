@@ -1,11 +1,3 @@
----
-id: measure-the-process
-title: Measure the process
-principles: [diagram-is-the-procedure, failure-and-rejection-differ, pass-data-narrowly]
-capabilities: [run-status, runs-list, run-timeline, activity-inspection, workflow-run-health, dashboards-and-questions, user-task-history, correlation, log, telemetry-collection]
-evidence: none
----
-
 # Measure the process
 
 ## Problem
@@ -75,13 +67,6 @@ Four rules follow:
 | The telemetry of the host sent to the built-in receiver or to the organisation's own monitoring, with the logging routed by category | So technical speed and load are watched apart from business measures |
 | Fixed lists for reasons, as outcomes or as values of a decision table | So reasons can be counted and are not free text |
 
-Signs that something is missing:
-
-- A workflow builds counters or timestamps in variables and sends them somewhere at the end.
-- Someone opens runs one by one to work out an average.
-- The owner's report is made from log lines.
-- Rejections are counted by searching for a word in a message.
-
 ## Elsa 4 capabilities used
 
 - **Run status and times**: every run has a status, a start time and a completion time, a run kind, and its correlation id.
@@ -97,12 +82,21 @@ The dataset of workflow runs holds no values from inside a run. A business field
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - The only figure anyone quotes is the number of failed runs.
 - A rejected application counts as a success because its run completed.
 - A phase the owner asks about is spread over twelve unnamed steps.
 - A wait happens inside an activity, so the time shows as work.
 - Every team has its own spreadsheet with its own definition of cycle time.
 - Figures change when old runs are removed.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A workflow builds counters or timestamps in variables and sends them somewhere at the end.
+- Someone opens runs one by one to work out an average.
+- The owner's report is made from log lines.
+- Rejections are counted by searching for a word in a message.
 
 ## Checks
 

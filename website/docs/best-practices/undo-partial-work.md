@@ -1,11 +1,3 @@
----
-id: undo-partial-work
-title: Undo partial work
-principles: [failure-and-rejection-differ, diagram-is-the-procedure]
-capabilities: [compensation-scope, compensate, confirm, operation-key, incidents]
-evidence: field
----
-
 # Undo partial work
 
 ## Problem
@@ -65,12 +57,6 @@ Do not draw undo paths by hand after individual failures. A hand-drawn undo exis
 
 The system on the other side has duties too. It applies a write at most once per operation key, undoes it for that key when it exists, and refuses a late write whose undo has already arrived. Agree this with the owner of that system before relying on a scope.
 
-Signs that something is missing:
-
-- A write activity exists without an undo activity.
-- A failure message asks for manual intervention.
-- An undo activity fails when there is nothing to undo.
-
 ## Elsa 4 capabilities used
 
 - **Compensation Scope**: ordered steps, each with an optional compensation; undo newest first; the outcomes Done and Compensated; automatic retries of a failing compensation, with an optional wait between attempts.
@@ -82,10 +68,18 @@ A compensation scope does not undo across the boundary of a reusable activity or
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - Several writes in a row, each followed by its own failure handling.
 - An undo that is drawn on one failure path and absent on the next.
 - A process that leaves records behind in one system when another system refuses.
 - A step that cannot be undone placed before steps that can fail.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A write activity exists without an undo activity.
+- A failure message asks for manual intervention.
+- An undo activity fails when there is nothing to undo.
 
 ## Checks
 

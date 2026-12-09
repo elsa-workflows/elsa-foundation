@@ -1,9 +1,3 @@
----
-id: migrate-validate-input
-title: "Migrating from Elsa 3: input validation"
-practice: validate-input
----
-
 # Migrating from Elsa 3: input validation
 
 The Elsa 4 practice is on [Validate input and report errors](../validate-input.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

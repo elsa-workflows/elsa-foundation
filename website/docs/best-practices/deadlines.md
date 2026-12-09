@@ -1,11 +1,3 @@
----
-id: deadlines
-title: Act when something takes too long
-principles: [diagram-is-the-procedure, failure-and-rejection-differ]
-capabilities: [delay, flowchart-paths, finish, send-http-request-timeout, event, http-endpoint-wait, create-user-task, user-task-inbox]
-evidence: none
----
-
 # Act when something takes too long
 
 ## Problem
@@ -72,14 +64,6 @@ Do not hold a reservation while a deadline runs. See [Protect an entity from con
 | An undo for every operation the "too late" path must take back | So "cancel the offer" is a step and not a note for operations. See [Undo partial work](undo-partial-work.md) |
 | The agreed periods as named settings, when the business changes them without a new version of the process | So "30 days" is not typed in twelve diagrams. See [Use configuration, constants and feature flags](configuration.md) |
 
-Signs that something is missing:
-
-- The "too late" path ends in a step called "notify operations".
-- An offer is cancelled and activated in the same minute, and nobody was told.
-- The same period appears as a literal in many workflows and is changed in some of them.
-- A deadline path cannot find out whether the other system did the work after all.
-- An overdue task is found by a manager who scrolls through the group queue.
-
 ## Elsa 4 capabilities used
 
 - **Delay**: suspends the run for a duration and completes with Done. The timer is stored with the run and survives a restart.
@@ -93,6 +77,8 @@ The Match deadline input on Event is not a deadline in this sense. It limits unt
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - Runs that have been waiting for longer than any business rule allows.
 - A loop that adds one to a counter, waits a minute and asks again.
 - A separate scheduled workflow that searches for runs that are "stuck" and ends them.
@@ -100,6 +86,14 @@ The Match deadline input on Event is not a deadline in this sense. It limits unt
 - A payment that arrives after the cancellation and is silently lost, or silently activates the policy.
 - An escalation that ends the task, so that the work of the first person is lost.
 - A deadline whose duration nobody in the business recognises.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- The "too late" path ends in a step called "notify operations".
+- An offer is cancelled and activated in the same minute, and nobody was told.
+- The same period appears as a literal in many workflows and is changed in some of them.
+- A deadline path cannot find out whether the other system did the work after all.
+- An overdue task is found by a manager who scrolls through the group queue.
 
 ## Checks
 

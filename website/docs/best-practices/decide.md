@@ -1,11 +1,3 @@
----
-id: decide
-title: Make a business decision
-principles: [routing-and-criteria-together, diagram-is-the-procedure, vary-by-data]
-capabilities: [if, switch, decisions, evaluate-decision, outcomes, complete]
-evidence: field
----
-
 # Make a business decision
 
 ## Problem
@@ -79,13 +71,6 @@ Four rules follow:
 
 When you build a decision activity, do not return a code that the workflow has to translate. Translate it inside the activity and declare the business names as outcomes.
 
-Signs that something is missing:
-
-- A script or a mapping returns a flag, and a decision in the diagram reads only that flag.
-- An activity returns a numeric status and every workflow that uses it has the same switch on the same numbers.
-- A domain expert asks an engineer what the rule is.
-- A rule is changed by editing a workflow.
-
 ## Elsa 4 capabilities used
 
 - **If** and **Switch**, with the modes "match first" and "match any".
@@ -97,11 +82,20 @@ A decision table holds literal outputs and comparisons on its inputs. It does no
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - The diagram shows a branch, and the reason for it is in a script.
 - The same list of product names or status numbers is repeated in several switches.
 - A condition on a branch is longer than one line.
 - Two workflows answer the same business question differently.
 - A rule is switched off by a flag that sits in front of it in a script.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A script or a mapping returns a flag, and a decision in the diagram reads only that flag.
+- An activity returns a numeric status and every workflow that uses it has the same switch on the same numbers.
+- A domain expert asks an engineer what the rule is.
+- A rule is changed by editing a workflow.
 
 ## Checks
 

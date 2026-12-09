@@ -1,11 +1,3 @@
----
-id: fail-and-reject
-title: Tell failure from rejection
-principles: [failure-and-rejection-differ, diagram-is-the-procedure]
-capabilities: [outcomes, complete, fault, incident-strategies, incidents, compensation-scope, http-endpoint-fault-mapping]
-evidence: field
----
-
 # Tell failure from rejection
 
 ## Problem
@@ -72,12 +64,6 @@ Four rules follow:
 
 An activity reports a failure by returning a fault with a code, a message, whether it can be retried, a category and a fault type. It does not throw, and it does not return a result with a success flag.
 
-Signs that something is missing:
-
-- Reusable activities have an outcome called "Fail" or "Error" next to their business outcomes.
-- A sub-process returns an object with a success flag, a status code and a list of errors.
-- The same block of "build error, report it, end" is copied after every step.
-
 ## Elsa 4 capabilities used
 
 - **Outcomes**: declared on an activity or a reusable activity, checked when the workflow is published.
@@ -90,12 +76,20 @@ Signs that something is missing:
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A decision after most steps asks whether the step succeeded.
 - A failure path is drawn next to every business path, so each step has two exits and a join.
 - A customer-facing "rejected" is reported with a server-error status.
 - An HTTP response says 200 while its body says something went wrong.
 - An outcome is declared on a reusable activity and no path in its body ever completes with it.
 - The undo of a write is drawn by hand on some failure paths and forgotten on others.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- Reusable activities have an outcome called "Fail" or "Error" next to their business outcomes.
+- A sub-process returns an object with a success flag, a status code and a list of errors.
+- The same block of "build error, report it, end" is copied after every step.
 
 ## Checks
 

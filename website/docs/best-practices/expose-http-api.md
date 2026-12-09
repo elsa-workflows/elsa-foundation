@@ -1,11 +1,3 @@
----
-id: expose-http-api
-title: Offer a process over HTTP
-principles: [diagram-is-the-procedure, failure-and-rejection-differ, no-process-no-workflow]
-capabilities: [http-endpoint, write-http-response, http-endpoint-fault-mapping, standalone-triggers, dispatch-workflow]
-evidence: field
----
-
 # Offer a process over HTTP
 
 ## Problem
@@ -74,13 +66,6 @@ A standalone HTTP trigger that waits for the workflow's response answers 502 whe
 
 On the default host, publication refuses an HTTP Endpoint activity whose **Authorize** is on or whose **Policy**, **Request timeout** or **Request size limit** is set. These belong to the host and to standalone triggers there.
 
-Signs that something is missing:
-
-- Every endpoint workflow starts with the same steps that read the caller from a token.
-- Every response carries the same script that builds headers.
-- Endpoint workflows exist that read data and return it, with no decision and no write.
-- Two shapes of error body are in use.
-
 ## Elsa 4 capabilities used
 
 - **HTTP Endpoint**: path, method, the request as outputs, and upload limits that are checked before the workflow starts.
@@ -94,12 +79,21 @@ Write HTTP Response does not end the workflow, but the caller's wait can last un
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - An endpoint workflow has tens of activities and most of them are responses.
 - The same process exists twice: once behind the endpoint and once for the schedule.
 - A diagram starts with two triggers that join.
 - A response says 200 and its body says something failed.
 - A response for "the other system did not answer" is drawn after every call.
 - A caller waits for an answer while the workflow waits for a person.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- Every endpoint workflow starts with the same steps that read the caller from a token.
+- Every response carries the same script that builds headers.
+- Endpoint workflows exist that read data and return it, with no decision and no write.
+- Two shapes of error body are in use.
 
 ## Checks
 

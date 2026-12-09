@@ -1,9 +1,3 @@
----
-id: migrate-carry-context
-title: "Migrating from Elsa 3: process context"
-practice: carry-context
----
-
 # Migrating from Elsa 3: process context
 
 The Elsa 4 practice is on [Keep process context through the steps](../carry-context.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

@@ -1,9 +1,3 @@
----
-id: migrate-vary-per-product
-title: "Migrating from Elsa 3: variation per product or party"
-practice: vary-per-product
----
-
 # Migrating from Elsa 3: variation per product or party
 
 The Elsa 4 practice is on [Vary behaviour per product or party](../vary-per-product.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

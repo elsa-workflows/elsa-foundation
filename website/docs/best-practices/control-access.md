@@ -1,11 +1,3 @@
----
-id: control-access
-title: Control who may start, act, see and change
-principles: [diagram-is-the-procedure, configuration-is-named, routing-and-criteria-together]
-capabilities: [http-endpoint-authorization, permission-policies, roles, permissions, claim-mapping, standalone-http-trigger, invocation-grants, user-tasks, run-inspection-tiers]
-evidence: field
----
-
 # Control who may start, act, see and change
 
 ## Problem
@@ -87,13 +79,6 @@ These need no judgement and can run over the definitions in review and in the pi
 
 Give each caller the least it needs. A machine caller that only reads gets a role with `read` permissions only.
 
-Signs that something is missing:
-
-- A process engineer asks which policy name to type, and the answer is "copy it from that other endpoint".
-- A new endpoint needs a change in host code before it can be secured.
-- A call to an endpoint answers with a server error because its policy is unknown.
-- A role exists that matches no row of any matrix.
-
 ## Elsa 4 capabilities used
 
 - **HTTP Endpoint: Authorize and Policy.** With Authorize off the endpoint is open. With Authorize on and no policy any authenticated caller is admitted. With a policy the caller must satisfy it. A caller that fails gets 401.
@@ -109,6 +94,8 @@ A policy the host cannot resolve makes the endpoint answer 500, with the policy 
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - Policy names that contain the name of an operation, a customer or an environment.
 - About as many policies as endpoints.
 - One policy on endpoints that have nothing in common.
@@ -117,6 +104,13 @@ A policy the host cannot resolve makes the endpoint answer 500, with the policy 
 - A Policy filled in and Authorize off.
 - A condition or script that compares a role or group name.
 - Nobody on the business side has seen the list of permissions.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A process engineer asks which policy name to type, and the answer is "copy it from that other endpoint".
+- A new endpoint needs a change in host code before it can be secured.
+- A call to an endpoint answers with a server error because its policy is unknown.
+- A role exists that matches no row of any matrix.
 
 ## Checks
 

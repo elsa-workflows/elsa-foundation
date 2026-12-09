@@ -1,11 +1,3 @@
----
-id: transform-data
-title: Map data between shapes
-principles: [diagram-is-the-procedure, activity-is-a-technical-capability, pass-data-narrowly]
-capabilities: [typed-inputs-and-outputs, expressions, mapping-activity, javascript-libraries, host-functions]
-evidence: field
----
-
 # Map data between shapes
 
 ## Problem
@@ -59,14 +51,6 @@ A **script library** is a file or text with function declarations and nothing el
 
 A **host function** is written in .NET and registered with the host under a namespace. Its arguments and its result are JSON values. It has no effect outside the script. Work that changes another system is an activity, not a function.
 
-Signs that something is missing:
-
-- Steps named "Fix …", "Convert …" or "Temp …" follow a call or a mapping.
-- The same function body appears in more than one script.
-- Most variables have a free-form type.
-- A script is fetched from a store and run in place.
-- A mapping of a hundred lines is written inside an activity input.
-
 ## Elsa 4 capabilities used
 
 - **Typed inputs, outputs and variables**: on workflows and on reusable activities; bindings are checked at publication, and a declared output is the only thing a reusable activity returns.
@@ -81,12 +65,22 @@ A library is host configuration and not part of a published workflow. A change t
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A diagram has more Set Variable and Run JavaScript steps than business steps.
 - A loop appends to a list variable and the next step reads the list.
 - A value is serialized and parsed again "to be safe".
 - A script is longer than the screen.
 - A value changes type halfway: a number becomes a text, an object becomes a list of one.
 - Nobody can say which fields a variable holds without opening a run.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- Steps named "Fix …", "Convert …" or "Temp …" follow a call or a mapping.
+- The same function body appears in more than one script.
+- Most variables have a free-form type.
+- A script is fetched from a store and run in place.
+- A mapping of a hundred lines is written inside an activity input.
 
 ## Checks
 

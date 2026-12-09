@@ -1,11 +1,3 @@
----
-id: parallel-work
-title: Do work in parallel
-principles: [diagram-is-the-procedure, pass-data-narrowly]
-capabilities: [parallel, flowchart-paths, implicit-join, variable-write-order, variable-write-history, bulk-dispatch]
-evidence: none
----
-
 # Do work in parallel
 
 ## Problem
@@ -73,12 +65,6 @@ Nothing is needed for the pattern itself. These decide whether it works well:
 
 An engineer can mark an activity type so that a write based on an outdated read faults instead of applying. This is a setting on the activity type, not something the process engineer selects. Prefer a design in which branches do not share variables.
 
-Signs that something is missing:
-
-- A branch calls an activity only to wait for another branch.
-- A script after the join repairs a variable that two branches wrote.
-- Parallel branches are drawn and the calls still take the sum of their durations.
-
 ## Elsa 4 capabilities used
 
 - **Flowchart paths**: several connections from one step start several paths.
@@ -94,11 +80,19 @@ Parallel branches are scheduled together and each makes progress when it has som
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A result that is right in most runs and wrong in some, with no failure reported.
 - A variable named "result" that three branches write.
 - A join that never continues because one of its branches waits for something that does not come.
 - Branches that pass values to each other through variables.
 - A diagram with twenty parallel branches, one per item.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A branch calls an activity only to wait for another branch.
+- A script after the join repairs a variable that two branches wrote.
+- Parallel branches are drawn and the calls still take the sum of their durations.
 
 ## Checks
 

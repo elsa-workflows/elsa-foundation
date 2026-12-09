@@ -1,11 +1,3 @@
----
-id: readable-diagram
-title: Draw a diagram people can read
-principles: [diagram-is-the-procedure, routing-and-criteria-together, activity-is-a-technical-capability]
-capabilities: [flowchart, step-names, if, switch, outcomes, complete, named-blocks, activity-definitions, folders]
-evidence: field
----
-
 # Draw a diagram people can read
 
 ## Problem
@@ -88,13 +80,6 @@ A tool can read a definition and test these without knowing the business:
 | A check that runs the rules of "Checks a tool can apply" over the exported definitions, in the delivery pipeline | So size, names and depth are tested on every change and not only in a review |
 | A short list of agreed terms and step names for the domain | So the same thing has the same name in every diagram |
 
-Signs that something is missing:
-
-- More than one box in ten sets a variable or runs a script.
-- The same three boxes stand in front of every call to a system.
-- Branches are named after status codes because the activity returns a code.
-- Diagrams grow past the limit and nobody notices until a review.
-
 ## Elsa 4 capabilities used
 
 - **Flowchart**: steps and connections, with decisions as **If** and **Switch**.
@@ -106,6 +91,8 @@ Signs that something is missing:
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A domain expert asks what a box does.
 - Boxes carry the name of their activity type, with or without a number.
 - A decision is named "Check" or "Switch" and its branches are "True" and "False".
@@ -114,6 +101,13 @@ Signs that something is missing:
 - All paths end in one box called "End", so the diagram does not say what the results are.
 - A reusable activity contains one step.
 - The same step has three different names in three diagrams.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- More than one box in ten sets a variable or runs a script.
+- The same three boxes stand in front of every call to a system.
+- Branches are named after status codes because the activity returns a code.
+- Diagrams grow past the limit and nobody notices until a review.
 
 ## Checks
 

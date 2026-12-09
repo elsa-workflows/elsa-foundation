@@ -1,8 +1,3 @@
----
-id: principles
-title: Principles
----
-
 # Principles
 
 The pages of this guide each solve one problem. They rest on eight principles. When a situation is not covered by a page, decide by these.

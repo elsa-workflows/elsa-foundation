@@ -1,11 +1,3 @@
----
-id: process-many-items
-title: Run a job over many items
-principles: [diagram-is-the-procedure, vary-by-data, no-process-no-workflow, pass-data-narrowly]
-capabilities: [standalone-triggers, cron, timer, bulk-dispatch-workflows, dispatch-workflow, for-each, incident-strategies, start-idempotency-key]
-evidence: field
----
-
 # Run a job over many items
 
 ## Problem
@@ -68,12 +60,6 @@ A second schedule for the same job is a second trigger with other input values. 
 | "Record item result" for the per-item workflow, and "Summarise job run" that returns the totals | So the summary does not depend on a shared variable |
 | The standalone trigger features in the host, with permissions for who may manage, enable and pause | So operations switches a job on and off without a deployment |
 
-Signs that something is missing:
-
-- A script in the job workflow advances a page number or a cursor.
-- A script reads a schedule or an "enabled" flag from configuration.
-- The job workflow pushes results into a list variable after every item.
-
 ## Elsa 4 capabilities used
 
 - **Standalone triggers**: Cron (with a time zone) and Timer (an interval), managed apart from the workflow; created paused; enable and pause; several workflows per trigger; fixed or source values mapped to the workflow's inputs; a history of deliveries.
@@ -88,12 +74,20 @@ After downtime a schedule fires the occurrence that was due once and then contin
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - One trigger workflow per job, each a copy of the others with one name changed.
 - A schedule far in the future that means "off".
 - A diagram that asks "started by the schedule?" before most steps.
 - One failed item ends the run, and the remaining items wait until the next night.
 - The only report of a job is "started".
 - A fixed delay between items to slow the job down.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A script in the job workflow advances a page number or a cursor.
+- A script reads a schedule or an "enabled" flag from configuration.
+- The job workflow pushes results into a list variable after every item.
 
 ## Checks
 

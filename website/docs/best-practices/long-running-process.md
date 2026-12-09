@@ -1,11 +1,3 @@
----
-id: long-running-process
-title: Keep a process alive for days or months
-principles: [diagram-is-the-procedure, pass-data-narrowly]
-capabilities: [durable-runs, persistence-modes, pinned-versions, delay, incidents, run-history]
-evidence: none
----
-
 # Keep a process alive for days or months
 
 ## Problem
@@ -69,13 +61,6 @@ Nothing is needed to keep a run alive. These keep it healthy:
 | A view or report of open runs by age and by step | So old runs are seen before a customer calls |
 | A store for large content, with activities that take and return references | So the run stays small. See [Handle large or sensitive values](payloads.md) |
 
-Signs that something is missing:
-
-- Nobody can say how many runs are open, or how old the oldest is.
-- Old runs fault after a release with "unknown input" or "unknown activity".
-- A run's state grows with every step.
-- After a crash, a letter is sent twice.
-
 ## Elsa 4 capabilities used
 
 - **Durable runs**: a run is stored at every wait and continues after a restart or on another host.
@@ -87,12 +72,21 @@ Signs that something is missing:
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - Runs that are older than the longest duration the business can explain.
 - A run that continues after six weeks with the premium that was calculated on day one.
 - A second run is started for a case whose first run stopped on a fault.
 - A variable that holds a complete document for the whole life of the run.
 - A policy that stays reserved because its run waits for a person.
 - Operators who end runs by hand every week.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- Nobody can say how many runs are open, or how old the oldest is.
+- Old runs fault after a release with "unknown input" or "unknown activity".
+- A run's state grows with every step.
+- After a crash, a letter is sent twice.
 
 ## Checks
 

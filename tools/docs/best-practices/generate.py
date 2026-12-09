@@ -14,7 +14,9 @@ Run from the repository root:
   python tools/docs/best-practices/generate.py --check  fail when a file is out of date
 
 The introductions of the two collected pages are head-checks.md and head-provided.md beside
-this script. To add a page, add its id to GROUPS below.
+this script. The principles, capabilities and evidence of each page are in pages.json beside
+this script, so that a page holds only what a reader needs. To add a page, add its id to GROUPS
+below and an entry to pages.json.
 """
 import io
 import json
@@ -46,18 +48,18 @@ def read(*parts):
         return handle.read()
 
 
-def front_matter(text):
-    match = re.match(r"---\n(.*?)\n---\n", text, re.S)
-    values = {}
-    for line in match.group(1).splitlines():
-        key, _, value = line.partition(":")
-        value = value.strip()
-        if value.startswith("["):
-            value = [item.strip() for item in value.strip("[]").split(",") if item.strip()]
-        else:
-            value = value.strip('"')
-        values[key.strip()] = value
-    return values
+def page_meta():
+    with io.open(os.path.join(HERE, "pages.json"), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def title_of(text):
+    return re.search(r"^# (.+)$", text, re.M).group(1).strip()
+
+
+def bullets_after(text, lead):
+    match = re.search(re.escape(lead) + r"\s*\n\n((?:- .*(?:\n|$))+)", text)
+    return [line[2:].strip() for line in match.group(1).splitlines()] if match else []
 
 
 def section(text, name):
@@ -67,20 +69,20 @@ def section(text, name):
 
 def build():
     catalogue, checks_out, provided_out, index = [], [], [], []
+    pages = page_meta()
     for group, ids in GROUPS:
         checks_out.append(f"## {group}\n")
         provided_out.append(f"## {group}\n")
         index.append(f"## {group}\n")
         for page_id in ids:
             text = read(page_id + ".md")
-            meta = front_matter(text)
+            meta = dict(pages[page_id], id=page_id, title=title_of(text))
             checks = [line[6:].strip() for line in section(text, "Checks").splitlines() if line.startswith("- [ ]")]
             provided = section(text, "Provided by the .NET engineer")
             table = "\n".join(line for line in provided.splitlines() if line.startswith("|"))
-            signs = []
-            match = re.search(r"Signs that something is missing:\s*\n(.*?)(?:\n\n|\Z)", provided, re.S)
-            if match:
-                signs = [line[2:].strip() for line in match.group(1).splitlines() if line.startswith("- ")]
+            going_wrong = section(text, "Signs it is going wrong")
+            signs_workflow = bullets_after(going_wrong, "The process engineer redraws the workflow:")
+            signs = bullets_after(going_wrong, "Ask the .NET engineer for it:")
             has_migration = os.path.exists(os.path.join(ROOT, MIGRATION, page_id + ".md"))
             catalogue.append({
                 "id": meta["id"],
@@ -91,6 +93,7 @@ def build():
                 "evidence": meta.get("evidence"),
                 "principles": meta.get("principles", []),
                 "capabilities": meta.get("capabilities", []),
+                "signsWorkflowWrong": signs_workflow,
                 "signsCapabilityMissing": signs,
                 "checks": checks,
             })
@@ -106,8 +109,16 @@ def build():
         "The guide has two readers. A **process engineer** draws the workflow. "
         "A **.NET engineer** provides the technical capabilities the workflow uses: activities, connections, functions and policies. "
         "Every page says what each of them does.\n\n"
-        "Every problem page has the same parts: the problem, the practice, what to do in the workflow, "
-        "what the .NET engineer provides, the Elsa 4 capabilities used, signs that it is going wrong, and checks for a review.\n\n"
+        "Every problem page has the same parts:\n\n"
+        "- **Problem**: what the process has to do, and what goes wrong when it is done the quick way.\n"
+        "- **Practice**: the rule, with a small diagram.\n"
+        "- **In the workflow**: the steps for the process engineer.\n"
+        "- **Provided by the .NET engineer**: what must be in the toolbox before those steps can be drawn.\n"
+        "- **Elsa 4 capabilities used**: the activities and features the page relies on.\n"
+        "- **Signs it is going wrong**: what you notice in workflows and runs that already exist. "
+        "The first list is repaired in the workflow. The second list means a capability is missing, and the .NET engineer adds it.\n"
+        "- **Checks**: what a reviewer ticks before a workflow is published. "
+        "The signs tell you where to look in what exists. The checks keep the same faults out of what is new.\n\n"
         "Start with the [principles](principles.md). Then read the pages for the problems your process has.\n\n"
     )
     index_tail = (

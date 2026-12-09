@@ -1,11 +1,3 @@
----
-id: call-a-system
-title: Call another system
-principles: [diagram-is-the-procedure, activity-is-a-technical-capability, configuration-is-named]
-capabilities: [connections, secrets, send-http-request, connector-activity]
-evidence: field
----
-
 # Call another system
 
 ## Problem
@@ -76,6 +68,8 @@ Signs that an activity is missing:
 - **Connector SDK**: `ConnectorActivity<TResult>`, the connector template and the test harness.
 
 ## Signs it is going wrong
+
+In the workflow or its runs. The process engineer redraws the workflow:
 
 - A diagram shows "look up address", "get token", "send", "check status", "set result" around every call.
 - A workflow variable holds a token, a password or a client secret.

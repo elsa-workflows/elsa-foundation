@@ -1,9 +1,3 @@
----
-id: migrate-transform-data
-title: "Migrating from Elsa 3: data mapping"
-practice: transform-data
----
-
 # Migrating from Elsa 3: data mapping
 
 The Elsa 4 practice is on [Map data between shapes](../transform-data.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

@@ -1,11 +1,3 @@
----
-id: vary-per-product
-title: Vary behaviour per product or party
-principles: [vary-by-data, diagram-is-the-procedure, routing-and-criteria-together, configuration-is-named]
-capabilities: [decisions, evaluate-decision, activity-inputs, input-options, dispatch-workflow-computed-target, activity-definitions]
-evidence: field
----
-
 # Vary behaviour per product or party
 
 ## Problem
@@ -71,12 +63,6 @@ Five rules follow:
 | The Decisions module enabled, with access for the owners of the product table | So adding a product is a change by its owner |
 | A check, in the release procedure, that every workflow id in the product table is published | Because a computed target is not checked at publication |
 
-Signs that something is missing:
-
-- A script holds a list of product names or maps a product name to a key.
-- Product names are typed into conditions.
-- A workflow exists per product and each one only sets two constants and calls a shared workflow.
-
 ## Elsa 4 capabilities used
 
 - **Decisions** and **Evaluate Decision**: a table with typed inputs and outputs, immutable published versions, saved test cases, and the outcomes Done, NoMatch and Refused.
@@ -88,12 +74,19 @@ A workflow that is picked from the list in Dispatch Workflow keeps the version t
 
 ## Signs it is going wrong
 
-- Several workflows have the same shape and differ in a few constants.
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - The same switch on product appears in more than one workflow.
 - A product is spelled in different ways in different conditions.
 - A correction was made in one product's workflow and is absent in the others.
 - A new product took changes in many diagrams.
 - A branch for a product that is no longer sold is still in the diagram.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A script holds a list of product names or maps a product name to a key.
+- Product names are typed into conditions.
+- A workflow exists per product and each one only sets two constants and calls a shared workflow.
 
 ## Checks
 

@@ -1,11 +1,3 @@
----
-id: audit-trail
-title: Leave a business audit trail
-principles: [diagram-is-the-procedure, activity-is-a-technical-capability, pass-data-narrowly]
-capabilities: [run-timeline, run-history, incidents, variable-write-history, user-task-history, evaluate-decision, log]
-evidence: field
----
-
 # Leave a business audit trail
 
 ## Problem
@@ -64,12 +56,6 @@ Log is not the business record. A log entry goes to the logging of the host, it 
 | Capture and retention settings for run history that match the data rules of the organisation | So the technical history does not keep personal data longer than allowed |
 | A way to get from a business record to the run, for example the run id or the correlation id stored with the record | So a question about a case leads to the technical history while it exists |
 
-Signs that something is missing:
-
-- A workflow builds a "history" or "timeline" object in a script and sends it somewhere at the end.
-- A decision is made by a service and the workflow receives only yes or no.
-- A Log step is used to keep something that must be shown to a regulator.
-
 ## Elsa 4 capabilities used
 
 - **Run timeline and history**: the committed activity events of a run, in Studio and through the API.
@@ -82,12 +68,20 @@ Signs that something is missing:
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A Log or a "write history" step after every activity.
 - One large object that travels through all steps and collects statuses, ids and errors.
 - The business record is switched on and off by a flag.
 - A recording step exists on the successful path and is absent on the rejection path.
 - The reason for a decision cannot be found a month later.
 - Full requests with personal data in log messages.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A workflow builds a "history" or "timeline" object in a script and sends it somewhere at the end.
+- A decision is made by a service and the workflow receives only yes or no.
+- A Log step is used to keep something that must be shown to a regulator.
 
 ## Checks
 

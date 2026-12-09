@@ -1,9 +1,3 @@
----
-id: migrate-decide
-title: "Migrating from Elsa 3: business decisions"
-practice: decide
----
-
 # Migrating from Elsa 3: business decisions
 
 The Elsa 4 practice is on [Make a business decision](../decide.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

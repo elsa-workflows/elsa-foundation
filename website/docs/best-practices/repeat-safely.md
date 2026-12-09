@@ -1,11 +1,3 @@
----
-id: repeat-safely
-title: Survive a repeated request
-principles: [failure-and-rejection-differ, diagram-is-the-procedure, activity-is-a-technical-capability]
-capabilities: [start-idempotency-key, set-correlation-id, operation-key, outcomes, standalone-triggers]
-evidence: field
----
-
 # Survive a repeated request
 
 ## Problem
@@ -64,12 +56,6 @@ Give a keyed start a workflow that stores its runs. A workflow with the persiste
 
 The operation key is available to every activity on its execution context. It is the same on every run of the same step: after a crash, after an automatic retry and after a retry by an operator. See [Undo partial work](undo-partial-work.md) for what the other system must do with it.
 
-Signs that something is missing:
-
-- A workflow generates its own identifier for a request at the start, so two arrivals of one request can never be matched.
-- A script searches earlier records to find out whether a request is new.
-- A write activity has no key that the other system can recognise.
-
 ## Elsa 4 capabilities used
 
 - **Start idempotency key**: a repeat with the same key and the same request returns the first run; a repeat with other content is refused as a conflict; the key is kept for a limited time; a start that keeps no record refuses a key.
@@ -82,11 +68,19 @@ Scheduled starts need nothing from the author here: one occurrence of a schedule
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - Two runs for one business request, a few seconds apart.
 - A run that fails with "already exists" from another system.
 - An import that stops at the first file it has seen before.
 - A caller that is told to "wait and not retry".
 - A new random id as the only identity of a request.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A workflow generates its own identifier for a request at the start, so two arrivals of one request can never be matched.
+- A script searches earlier records to find out whether a request is new.
+- A write activity has no key that the other system can recognise.
 
 ## Checks
 

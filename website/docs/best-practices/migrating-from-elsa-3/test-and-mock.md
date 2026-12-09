@@ -1,9 +1,3 @@
----
-id: migrate-test-and-mock
-title: "Migrating from Elsa 3: tests and mocks"
-practice: test-and-mock
----
-
 # Migrating from Elsa 3: tests and mocks
 
 The Elsa 4 practice is on [Test a workflow and stand in for its surroundings](../test-and-mock.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

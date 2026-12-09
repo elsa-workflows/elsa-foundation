@@ -1,9 +1,3 @@
----
-id: migrate-call-a-system
-title: "Migrating from Elsa 3: calls to other systems"
-practice: call-a-system
----
-
 # Migrating from Elsa 3: calls to other systems
 
 The Elsa 4 practice is on [Call another system](../call-a-system.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

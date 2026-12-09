@@ -1,9 +1,3 @@
----
-id: migrate-protect-an-entity
-title: "Migrating from Elsa 3: protecting an entity"
-practice: protect-an-entity
----
-
 # Migrating from Elsa 3: protecting an entity
 
 The Elsa 4 practice is on [Protect an entity from concurrent change](../protect-an-entity.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

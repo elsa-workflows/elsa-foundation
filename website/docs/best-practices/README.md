@@ -4,7 +4,15 @@ This guide shows how to solve business process problems with Elsa 4 workflows. I
 
 The guide has two readers. A **process engineer** draws the workflow. A **.NET engineer** provides the technical capabilities the workflow uses: activities, connections, functions and policies. Every page says what each of them does.
 
-Every problem page has the same parts: the problem, the practice, what to do in the workflow, what the .NET engineer provides, the Elsa 4 capabilities used, signs that it is going wrong, and checks for a review.
+Every problem page has the same parts:
+
+- **Problem**: what the process has to do, and what goes wrong when it is done the quick way.
+- **Practice**: the rule, with a small diagram.
+- **In the workflow**: the steps for the process engineer.
+- **Provided by the .NET engineer**: what must be in the toolbox before those steps can be drawn.
+- **Elsa 4 capabilities used**: the activities and features the page relies on.
+- **Signs it is going wrong**: what you notice in workflows and runs that already exist. The first list is repaired in the workflow. The second list means a capability is missing, and the .NET engineer adds it.
+- **Checks**: what a reviewer ticks before a workflow is published. The signs tell you where to look in what exists. The checks keep the same faults out of what is new.
 
 Start with the [principles](principles.md). Then read the pages for the problems your process has.
 

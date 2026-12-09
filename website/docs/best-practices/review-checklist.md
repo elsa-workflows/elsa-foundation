@@ -1,8 +1,3 @@
----
-id: review-checklist
-title: Review checklist
----
-
 # Review checklist
 
 Use this list to review a workflow before it is published. It collects the checks of every page in this guide. Each check is a statement that is true when the practice is followed. A check that fails links back to the page that explains what to do.

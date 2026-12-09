@@ -1,9 +1,3 @@
----
-id: migrate-undo-partial-work
-title: "Migrating from Elsa 3: partial work"
-practice: undo-partial-work
----
-
 # Migrating from Elsa 3: partial work
 
 The Elsa 4 practice is on [Undo partial work](../undo-partial-work.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

@@ -1,11 +1,3 @@
----
-id: configuration
-title: Use configuration, constants and feature flags
-principles: [configuration-is-named, routing-and-criteria-together, diagram-is-the-procedure]
-capabilities: [host-functions, javascript-libraries, workflow-inputs, input-options, connections, standalone-triggers, decision-tables]
-evidence: field
----
-
 # Use configuration, constants and feature flags
 
 ## Problem
@@ -59,14 +51,6 @@ A host function is registered with the host under a namespace, one registration 
 
 A pick list is declared on the activity input. A fixed list is written on the input itself, with a label per value when the label differs from the value. A list that depends on data comes from an options provider that the host registers under a key and that the input names. Both show as a dropdown or a check list in the designer.
 
-Signs that something is missing:
-
-- A script reads a whole settings object to use one field of it.
-- The same lines that find an entry by key appear in many scripts.
-- Workflow variables have defaults such as a schema key, a connector key or a product code.
-- A version number is written as a literal inside a look-up script.
-- A workflow has a variable whose default is the id of another workflow, a tenant or a party.
-
 ## Elsa 4 capabilities used
 
 - **Host functions**: .NET functions under a namespace, callable from every expression and Run JavaScript step, JSON in and out.
@@ -82,12 +66,22 @@ Functions and libraries are read when a step runs and are not part of a publishe
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A setting key is misspelled in one workflow and the step falls back to a default without a word.
 - Two workflows read the same setting under keys that differ in one letter.
 - A flag is read in a script and the lines after an early return never run.
 - The same code is spelled three ways across diagrams.
 - A scheduled job runs on another job's schedule.
 - Moving a workflow to another environment needs edits in the workflow.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A script reads a whole settings object to use one field of it.
+- The same lines that find an entry by key appear in many scripts.
+- Workflow variables have defaults such as a schema key, a connector key or a product code.
+- A version number is written as a literal inside a look-up script.
+- A workflow has a variable whose default is the id of another workflow, a tenant or a party.
 
 ## Checks
 

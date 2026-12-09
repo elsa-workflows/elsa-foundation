@@ -1,9 +1,3 @@
----
-id: migrate-control-access
-title: "Migrating from Elsa 3: access to processes"
-practice: control-access
----
-
 # Migrating from Elsa 3: access to processes
 
 The Elsa 4 practice is on [Control who may start, act, see and change](../control-access.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

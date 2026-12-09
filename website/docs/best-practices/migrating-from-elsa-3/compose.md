@@ -1,9 +1,3 @@
----
-id: migrate-compose
-title: "Migrating from Elsa 3: sub-processes"
-practice: compose
----
-
 # Migrating from Elsa 3: sub-processes
 
 The Elsa 4 practice is on [Build a process from sub-processes](../compose.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

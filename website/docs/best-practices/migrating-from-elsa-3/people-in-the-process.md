@@ -1,9 +1,3 @@
----
-id: migrate-people-in-the-process
-title: "Migrating from Elsa 3: people in the process"
-practice: people-in-the-process
----
-
 # Migrating from Elsa 3: people in the process
 
 The Elsa 4 practice is on [Hand a case to a person and continue](../people-in-the-process.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

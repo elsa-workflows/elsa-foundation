@@ -1,11 +1,3 @@
----
-id: payloads
-title: Handle large or sensitive values
-principles: [pass-data-narrowly, activity-is-a-technical-capability, configuration-is-named]
-capabilities: [secrets, secret-binding, sensitive-inputs, store-activity, run-history, http-endpoint-limits]
-evidence: field
----
-
 # Handle large or sensitive values
 
 ## Problem
@@ -74,14 +66,6 @@ Five rules follow:
 
 A credential input accepts a secret reference or nothing. A literal or an expression on it is refused when the workflow is saved. A secret is resolved each time the activity starts and again after every wait, so a rotated secret is picked up without a change to the workflow.
 
-Signs that something is missing:
-
-- A workflow calls a store with Send HTTP Request and an access token in the address.
-- Variables hold whole messages that only one later step reads.
-- A variable is named after a token, a key or a connection description.
-- A script builds a header from a credential.
-- The same document is saved at several points "to be sure".
-
 ## Elsa 4 capabilities used
 
 - **Secrets**: a secret store, and a secret binding on activity inputs that is resolved at each activation. The run records the reference and a "withheld" marker.
@@ -93,12 +77,22 @@ Signs that something is missing:
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - Runs become slower as the process goes on, because each step saves the same large value again.
 - A token or a key can be read in the history of a run.
 - An address in a log line contains a key.
 - A variable of a free-form type holds the full request from start to end.
 - A bank account number is visible in the inputs of a step that does not use it.
 - A request with a large file is refused and nobody knows which limit applied.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A workflow calls a store with Send HTTP Request and an access token in the address.
+- Variables hold whole messages that only one later step reads.
+- A variable is named after a token, a key or a connection description.
+- A script builds a header from a credential.
+- The same document is saved at several points "to be sure".
 
 ## Checks
 

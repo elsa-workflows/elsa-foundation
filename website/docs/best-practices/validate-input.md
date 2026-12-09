@@ -1,11 +1,3 @@
----
-id: validate-input
-title: Validate input and report errors
-principles: [failure-and-rejection-differ, activity-is-a-technical-capability, configuration-is-named]
-capabilities: [validation-activity, outcomes, typed-inputs, write-http-response, input-options]
-evidence: field
----
-
 # Validate input and report errors
 
 ## Problem
@@ -70,14 +62,6 @@ A **validation activity**. The product leaves the choice of schema language and 
 
 Also provide the standard answer for "not valid", so the 400 body has one shape. See [Offer a process over HTTP](expose-http-api.md).
 
-Signs that something is missing:
-
-- Each validation takes three steps: fetch the schema, handle "schema not found", validate.
-- A script maps validation errors to the error body, and that script is copied.
-- A schema is pasted into an activity input or a variable default.
-- A long script checks fields one by one.
-- A validation result is a text that callers search for a status code.
-
 ## Elsa 4 capabilities used
 
 - **Outcomes**: Valid and Invalid are declared on the activity and checked when the workflow is published.
@@ -89,6 +73,8 @@ Signs that something is missing:
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - The same data is validated in the endpoint workflow and again in the process.
 - A request that is not valid is answered with a server error.
 - A workflow has a copy "without validation".
@@ -96,6 +82,14 @@ Signs that something is missing:
 - Validation is switched off by replacing the schema with an empty one.
 - The sender gets the first error only and must submit again to see the next.
 - Scripts named "fix" follow the validation.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- Each validation takes three steps: fetch the schema, handle "schema not found", validate.
+- A script maps validation errors to the error body, and that script is copied.
+- A schema is pasted into an activity input or a variable default.
+- A long script checks fields one by one.
+- A validation result is a text that callers search for a status code.
 
 ## Checks
 

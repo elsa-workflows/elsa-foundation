@@ -1,11 +1,3 @@
----
-id: hand-off-between-domains
-title: Start work in another domain and learn the result
-principles: [diagram-is-the-procedure, pass-data-narrowly, failure-and-rejection-differ, activity-is-a-technical-capability]
-capabilities: [dispatch-workflow, event, publish-event, correlation, connector-activity]
-evidence: field
----
-
 # Start work in another domain and learn the result
 
 ## Problem
@@ -74,13 +66,6 @@ Four rules follow:
 | An event source for results that arrive from outside the host | So an outside result resumes the waiting run as an event |
 | A published list of hand-offs per domain: request, inputs, outputs, answers, event names | So a process engineer of another domain can use them without reading the workflows |
 
-Signs that something is missing:
-
-- A workflow builds another domain's query or message by hand.
-- A workflow selects a connection or a path with a string to reach another domain.
-- A workflow calls an address of its own host.
-- One generic "call other domain" step is used for every request, and the request kind is an input.
-
 ## Elsa 4 capabilities used
 
 - **Dispatch Workflow**: typed inputs checked against the target, wait for completion, the outcomes Dispatched, Completed, Faulted, Cancelled and DispatchFailed, and the child's outputs.
@@ -93,11 +78,20 @@ An event with a correlation id resumes waiting runs with that id. It does not na
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A process ends as successful while work it started elsewhere failed.
 - The result of a dispatch is stored in a variable that nothing reads.
 - Two domains each hold a copy of the other's message format.
 - A caller polls another domain to find out whether its request is done.
 - A correlation id is passed as an input and rebuilt by a script on the other side.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A workflow builds another domain's query or message by hand.
+- A workflow selects a connection or a path with a string to reach another domain.
+- A workflow calls an address of its own host.
+- One generic "call other domain" step is used for every request, and the request kind is an input.
 
 ## Checks
 

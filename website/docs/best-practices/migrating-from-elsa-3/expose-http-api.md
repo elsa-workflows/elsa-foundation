@@ -1,9 +1,3 @@
----
-id: migrate-expose-http-api
-title: "Migrating from Elsa 3: HTTP endpoints"
-practice: expose-http-api
----
-
 # Migrating from Elsa 3: HTTP endpoints
 
 The Elsa 4 practice is on [Offer a process over HTTP](../expose-http-api.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

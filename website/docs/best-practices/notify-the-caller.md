@@ -1,11 +1,3 @@
----
-id: notify-the-caller
-title: Report the result to whoever started the process
-principles: [diagram-is-the-procedure, failure-and-rejection-differ, activity-is-a-technical-capability]
-capabilities: [dispatch-workflow, publish-event, event, connector-activity, compensation-scope, incidents, run-history]
-evidence: field
----
-
 # Report the result to whoever started the process
 
 ## Problem
@@ -76,12 +68,6 @@ A **call-back activity** per kind of caller.
 
 "Not delivered" is an outcome here, and not a fault, because the process has a business path for it and because a fault at this point would stop a run whose result is already final.
 
-Signs that something is missing:
-
-- The report is built in the workflow from a mapping, a token step and an HTTP call.
-- A script selects the recipient's address or message format.
-- Nobody can say whether a given caller was told a given result.
-
 ## Elsa 4 capabilities used
 
 - **Dispatch Workflow** with wait for completion: a failure of the inner run comes back as the outcome Faulted.
@@ -95,12 +81,20 @@ Publish Event has one outcome, Done. It tells that the event was published, not 
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - The report is the last step of the successful path only.
 - A caller is told "accepted" and then hears nothing when the process fails.
 - A step that can change the result runs after the report.
 - Several small workflows each decide who is told.
 - A failed call-back leaves no trace and has no path.
 - Callers poll for a result because they do not trust the report.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- The report is built in the workflow from a mapping, a token step and an HTTP call.
+- A script selects the recipient's address or message format.
+- Nobody can say whether a given caller was told a given result.
 
 ## Checks
 

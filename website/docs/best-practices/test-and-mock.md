@@ -1,11 +1,3 @@
----
-id: test-and-mock
-title: Test a workflow and stand in for its surroundings
-principles: [diagram-is-the-procedure, configuration-is-named, no-process-no-workflow, activity-is-a-technical-capability]
-capabilities: [test-run, test-http-request, runtime-api, decision-test-cases, connections, connector-harness, run-history, user-task-api]
-evidence: field
----
-
 # Test a workflow and stand in for its surroundings
 
 ## Problem
@@ -73,15 +65,6 @@ A test that needs an entity in a certain state prepares that state in the test s
 | A coverage report: the steps and outcomes of the published workflow that are in no scenario's history | So path coverage is a number, and a path without a test is visible |
 | Deadline periods as named settings, with short values in the test environment | So a deadline path is tested in seconds |
 
-Signs that something is missing:
-
-- A workflow with "Mock" or "Test" in its name is published in production.
-- A production workflow has an input that is used only in tests.
-- Process engineers test by publishing to production and watching.
-- An endpoint exists that runs part of a process "without consequences".
-- A change is tested by one person who runs the main path once.
-- A rejection path fails in production and nobody can say when it last worked.
-
 ## Elsa 4 capabilities used
 
 - **Test Run**: runs the draft from the editor without publishing; the run is temporary, is not listed with the normal runs, and cannot be scheduled or started as a published workflow.
@@ -97,12 +80,22 @@ A Test Run stays available from the editor for 30 minutes after it starts.
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - An input named "debug", "dry run" or "bypass" on a workflow that runs in production.
 - A branch that turns off a check, a reservation or a write "for testing".
 - A mock of a system built as a workflow with an endpoint.
 - Test endpoints next to the production endpoints, with weaker access rules.
 - A scheduled job in production that starts a workflow named "Test".
 - A copy of a workflow with the validation removed, used for tests and bulk loads.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A workflow with "Mock" or "Test" in its name is published in production.
+- Process engineers test by publishing to production and watching.
+- An endpoint exists that runs part of a process "without consequences".
+- A change is tested by one person who runs the main path once.
+- A rejection path fails in production and nobody can say when it last worked.
 
 ## Checks
 

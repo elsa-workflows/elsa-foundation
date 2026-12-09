@@ -1,9 +1,3 @@
----
-id: migrate-configuration
-title: "Migrating from Elsa 3: configuration, constants and feature flags"
-practice: configuration
----
-
 # Migrating from Elsa 3: configuration, constants and feature flags
 
 The Elsa 4 practice is on [Use configuration, constants and feature flags](../configuration.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.

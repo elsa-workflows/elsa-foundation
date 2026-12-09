@@ -1,8 +1,3 @@
----
-id: migrate-analyse
-title: "Migrating from Elsa 3: analyse your setup"
----
-
 # Migrating from Elsa 3: analyse your setup
 
 Converting Elsa 3 workflows gives you Elsa 4 workflows with the same shape. They run, and they carry every workaround they had. This part of the guide helps you decide what to change on the way, so that the migration ends with workflows that read as your business procedures.

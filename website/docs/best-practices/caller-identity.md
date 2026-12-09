@@ -1,11 +1,3 @@
----
-id: caller-identity
-title: Use the caller's identity in the process
-principles: [routing-and-criteria-together, pass-data-narrowly, configuration-is-named, failure-and-rejection-differ]
-capabilities: [workflow-inputs, standalone-http-trigger, decisions, evaluate-decision, connections, outcomes]
-evidence: field
----
-
 # Use the caller's identity in the process
 
 ## Problem
@@ -74,13 +66,6 @@ For a run that a schedule or an event starts there is no caller. Give such a pro
 
 The entry point can be a small API in front of the trigger, a gateway that the host trusts, or a trigger source of your own. Whichever it is, it sits where the caller is authenticated, and it is the only place that turns identity into facts.
 
-Signs that something is missing:
-
-- A workflow input is called token, claims, user or headers.
-- A process engineer asks how to read a claim in an expression.
-- The same lookup "which partner is this" is done at the start of several workflows.
-- A request contains a field that states the caller's own identity or role, and a workflow trusts it.
-
 ## Elsa 4 capabilities used
 
 - **Typed, required workflow inputs**, for the caller facts.
@@ -93,12 +78,21 @@ The engine keeps credentials away from the workflow: the Authorization, Cookie a
 
 ## Signs it is going wrong
 
+In the workflow or its runs. The process engineer redraws the workflow:
+
 - A script takes a token apart, or looks for a claim by name.
 - A workflow reads a role or a scope and branches on it. That rule belongs in the endpoint's policy.
 - A condition contains the name of a partner or a customer.
 - A caller who asks for someone else's policy gets a server error, or gets the policy.
 - A credential or a token is stored in a variable or forwarded to another system.
 - The rule about who may do what to which item exists only in an authorization policy name.
+
+A capability is missing. Ask the .NET engineer for it:
+
+- A workflow input is called token, claims, user or headers.
+- A process engineer asks how to read a claim in an expression.
+- The same lookup "which partner is this" is done at the start of several workflows.
+- A request contains a field that states the caller's own identity or role, and a workflow trusts it.
 
 ## Checks
 
