@@ -77,7 +77,7 @@ public sealed class ExplicitOutcomesRunTests(ITestOutputHelper output)
     }
 
     /// <summary>US5 scenario 2: <c>setOutcomes(['A','B'])</c> runs both branches, and the join after them runs once.</summary>
-    [Fact(Skip = "#6279: the kernel host routes one outcome per completion, so setOutcomes(['A','B']) faults with javascript.outcomes.unsupported (#5888); routing several outcomes comes with #6279.")]
+    [Fact]
     public async Task Set_outcomes_runs_every_selected_branch_and_the_join_once()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -155,7 +155,7 @@ public sealed class ExplicitOutcomesRunTests(ITestOutputHelper output)
     }
 
     /// <summary>US5 scenario 5: a Complete with several literal outcomes inside a reusable; its caller sees all of them.</summary>
-    [Fact(Skip = "#6664: publishing returns 409 definition_unsupported because the kernel host refuses the Complete's 'outcomes' list ('Complete has no such input on this host'; #6279).")]
+    [Fact]
     public async Task A_complete_with_several_outcomes_runs_every_caller_branch()
     {
         await using var host = await Elsa3ImportHost.StartAsync();

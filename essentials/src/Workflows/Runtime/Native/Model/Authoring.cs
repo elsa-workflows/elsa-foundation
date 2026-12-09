@@ -285,7 +285,12 @@ public sealed class WorkflowRegistry
     }
 }
 
-public sealed record ChildCompleted(string Frame, string Node, string Outcome, JsonNode? Result, string? Tag);
+/// <param name="Outcomes">The child's selection when it is not just <paramref name="Outcome"/> (<see cref="Transition.Outcomes"/>).</param>
+public sealed record ChildCompleted(string Frame, string Node, string Outcome, JsonNode? Result, string? Tag, IReadOnlyList<string>? Outcomes = null)
+{
+    /// <summary>Every outcome the child selected, in order.</summary>
+    public IReadOnlyList<string> Selection => Outcomes ?? [Outcome];
+}
 public sealed record ChildFaulted(string Frame, string Node, ActivityFault Fault, string? Tag);
 
 /// <summary>A structural activity: it schedules children and decides on their callbacks. A fresh object per callback.</summary>

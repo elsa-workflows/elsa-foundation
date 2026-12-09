@@ -80,6 +80,12 @@ internal sealed class NativeActivityShape
 
     public List<AbsentDefault> AbsentDefaults { get; } = [];
 
+    /// <summary>
+    /// A compiled input whose being bound the Native activity must know, as its value may itself be null: when the node binds
+    /// it, the Native input named here is bound to true.
+    /// </summary>
+    public Dictionary<string, string> BoundMarkers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public Dictionary<string, ResultProjection> Results { get; } = new(StringComparer.Ordinal);
 
     public static NativeActivityShape For(Type type) =>
@@ -102,10 +108,15 @@ internal sealed class NativeActivityShape
         foreach (var type in new[]
                  {
                      typeof(Native.Sequence), typeof(Native.If), typeof(Native.Switch), typeof(Native.For), typeof(Native.While),
-                     typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Break), typeof(Native.Flowchart), typeof(Native.Complete),
+                     typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Break), typeof(Native.Flowchart),
                      typeof(Native.WriteLine), typeof(Native.WriteLines), typeof(Native.Fault), typeof(Native.WriteHttpResponse),
                  })
             Add(type);
+
+        // Spec 1248: a computed outcome that evaluates to null completes with done, so Complete must know it is bound.
+        var complete = Add(typeof(Native.Complete));
+        complete.BoundMarkers["ComputedOutcome"] = nameof(Native.Complete.Computed);
+        complete.Rules[nameof(Native.Complete.Computed)] = new InputRule.Unmodelled(value => value is null, "it is set by the host", "Clear the input.");
 
         var forEach = Add(typeof(Native.ForEach));
         forEach.Rules["Collection"] = new InputRule.Pass("Items");
