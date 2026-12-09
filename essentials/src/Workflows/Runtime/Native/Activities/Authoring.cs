@@ -202,6 +202,9 @@ public class ActivityContext
     /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
 
+    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
+    public bool UndefinedAsNull { get; internal init; }
+
     internal INativeDecisions? Decisions { get; init; }
     internal NativeDecisionSource? ExactDecisionSource { get; init; }
 
@@ -227,7 +230,11 @@ public interface INativeHostedActivities
 /// drop a repeat.
 /// </summary>
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
-    string IterationPath = "");
+    string IterationPath = "")
+{
+    /// <summary>The workflow's <see cref="ActivityContext.UndefinedAsNull"/>, for an activity that evaluates a script itself.</summary>
+    public bool UndefinedAsNull { get; init; }
+}
 
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
@@ -268,7 +275,7 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         try
         {
             transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
-                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath), context.CancellationToken);
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath) { UndefinedAsNull = context.UndefinedAsNull }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
         catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
@@ -307,11 +314,13 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
 /// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does, and it reads no
 /// workflow state, so a run inside the turn is safe to repeat. While the token is cancelled, any exception it throws
 /// abandons the turn (an engine's own cancellation exception included). An invalid completion value throws
-/// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity.
+/// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity. With <c>undefinedAsNull</c>,
+/// the workflow's policy (<see cref="Workflow.UndefinedAsNull"/>), an <c>undefined</c> member of the result is null;
+/// without it the member is dropped.
 /// </summary>
 public interface INativeScripts
 {
-    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, CancellationToken cancellationToken);
+    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken);
 }
 
 /// <summary>How a script selected its outcomes (spec 1208 FR-001, FR-007).</summary>

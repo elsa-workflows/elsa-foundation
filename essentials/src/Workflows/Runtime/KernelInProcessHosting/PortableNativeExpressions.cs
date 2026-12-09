@@ -1,11 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
@@ -13,21 +14,22 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// Host-evaluated expressions on the kernel host (owner decision of 25 November): each one runs on the shell's
 /// <see cref="IPortableExpressionEvaluator"/>, which applies the binding-readonly-v1 profile (spec 1223) and normalizes the result by its type,
 /// in one service scope a turn opens the first time it evaluates one. The resolved parameters become the definition's
-/// literal parameters. A variable read that publishing pinned arrives as a parameter keyed <c>variables.&lt;name&gt;</c>
-/// (spec 1222 FR-003) and stays under the variables root, for JavaScript and for Liquid. JavaScript also sees the visible
-/// variables its source names, which serves the reads publishing could not pin. An
-/// evaluation that does not complete synchronously faults, since a turn evaluates bindings synchronously. A shell that is
+/// parameters. A variable read that publishing pinned arrives as a parameter keyed <c>variables.&lt;name&gt;</c>
+/// (spec 1222 FR-003) and stays under the variables root, for JavaScript and for Liquid.
+/// An expression publication marked with a computed or opaque variable read also gets a lookup over the variables it
+/// may read (spec 1222 FR-008); a name that matches none is reported to <paramref name="warnings"/> as VF-READ-001.
+/// An evaluation that does not complete synchronously faults, since a turn evaluates bindings synchronously. A shell that is
 /// not active, or that is going away, makes the evaluator unavailable: the turn rolls back and keeps its messages, so
 /// Recover runs it again without first committing a failed expression result.
 /// Release 1's kernel runs on the default shell only, and host expressions use that shell's JavaScript limits.
 /// </summary>
-public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open) : INativeExpressions
+public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open, IExecutionWarningSink? warnings = null) : INativeExpressions
 {
     /// <inheritdoc />
     public INativeExpressionSession Open(CancellationToken cancellationToken)
     {
         var (services, lifetime) = open();
-        try { return new Session(services.GetRequiredService<IPortableExpressionEvaluator>(), lifetime, cancellationToken); }
+        try { return new Session(services.GetRequiredService<IPortableExpressionEvaluator>(), lifetime, warnings, cancellationToken); }
         catch
         {
             _ = lifetime.DisposeAsync().AsTask().ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
@@ -35,7 +37,7 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
         }
     }
 
-    private sealed class Session(IPortableExpressionEvaluator evaluator, IAsyncDisposable lifetime, CancellationToken cancellationToken) : INativeExpressionSession
+    private sealed class Session(IPortableExpressionEvaluator evaluator, IAsyncDisposable lifetime, IExecutionWarningSink? warnings, CancellationToken cancellationToken) : INativeExpressionSession
     {
         private static readonly JsonElement NoOptions = JsonSerializer.SerializeToElement(new JsonObject());
         private static readonly JsonElement Null = JsonSerializer.SerializeToElement<object?>(null);
@@ -52,9 +54,9 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 values.ToDictionary(p => p.Key, p => Binding(p.Key, p.Value), StringComparer.Ordinal),
                 expression.Options is { } options ? JsonSerializer.SerializeToElement(options) : NoOptions,
                 ExpressionCapabilityProfiles.BindingReadonlyV1);
-            var ambient = StringComparer.OrdinalIgnoreCase.Equals(expression.Language, "JavaScript") ? AmbientVariables.Referenced(expression.Text, variables) : null;
-            var reader = ambient is null ? null : new AmbientVariableReader(ambient);
-            var pending = evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, values, reader, cancellationToken));
+            // Only an expression publication marked gets the lookup; any other reads its parameters alone (FR-013).
+            var reads = expression.VariableReads is { } candidates ? new KernelVariableReads(candidates, variables) : null;
+            var pending = evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, values, reads, cancellationToken) { UndefinedAsNull = expression.UndefinedAsNull });
             if (!pending.IsCompleted)
             {
                 // Observe the abandoned evaluation so that its failure is not left unobserved.
@@ -62,6 +64,16 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 throw new InvalidOperationException($"The {expression.Language} expression did not complete synchronously.");
             }
             var result = pending.GetAwaiter().GetResult();
+            if (reads is not null)
+            {
+                // A refused read faults the step even when the script caught the error the read raised (FR-017a).
+                if (reads.Refusal is { } refusal) throw new InvalidOperationException(refusal);
+                // A warning is reported for an evaluation that succeeded; a failed one faults the step instead.
+                if (warnings is not null)
+                    foreach (var name in reads.Missing)
+                        warnings.Report(new ExecutionWarning(VariableComputedRead.MissingNameWarning, VariableComputedRead.Absent(name).Warning!,
+                            Details: new Dictionary<string, string>(StringComparer.Ordinal) { ["variable"] = name }));
+            }
             return result.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : JsonNode.Parse(result.GetRawText());
         }
 
@@ -82,44 +94,64 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
 }
 
 /// <summary>
-/// The visible variables a JavaScript source reads through <c>variables.X</c>, <c>variables['X']</c>
-/// or <c>getVariable('X')</c>, so an unrelated variable is never copied or checked against the engine's input limits. A
-/// computed access selects every visible variable. There is no generated <c>getX()</c> accessor (ADR 0089 decision 6).
+/// Serves a kernel expression's computed and opaque variable reads (spec 1222 FR-008): each candidate publication
+/// reported, by the name a script asks for, from the variables visible where the node runs. The kernel holds those in
+/// memory, so a read is a lookup, and a value is copied only when read. A declared variable with no value reads null
+/// (FR-006). A name that is no candidate is missing, and reads <c>undefined</c> (FR-011). A candidate the mapper could
+/// not map, such as a transient variable (FR-017), is refused, and the refusal is kept here on the host side.
 /// </summary>
-internal static class AmbientVariables
+internal sealed class KernelVariableReads : IExpressionVariableReader
 {
-    public static IReadOnlyDictionary<string, JsonElement>? Referenced(string source, IReadOnlyDictionary<string, JsonNode?> visible)
+    private static readonly JsonElement Null = JsonSerializer.SerializeToElement<object?>(null);
+    private readonly Dictionary<string, HostVariableRead> _candidates = new(StringComparer.Ordinal);
+    private readonly IReadOnlyDictionary<string, JsonNode?> _visible;
+    private readonly List<string> _missing = [];
+
+    public KernelVariableReads(IReadOnlyList<HostVariableRead> candidates, IReadOnlyDictionary<string, JsonNode?> visible)
     {
-        if (visible.Count == 0) return null;
-        var all = HasComputedAccess(source);
-        var selected = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        foreach (var name in visible.Keys)
-            if (all || IsReferenced(source, name))
-                selected[name] = JsonSerializer.SerializeToElement(visible[name]);
-        return selected.Count == 0 ? null : selected;
+        _visible = visible;
+        // Candidates come nearest scope first, so the first of a name is the one a script reads.
+        foreach (var candidate in candidates) _candidates.TryAdd(candidate.Name, candidate);
+        CandidateNames = [.. _candidates.Keys];
     }
 
-    private static bool IsReferenced(string source, string name)
-    {
-        var escaped = Regex.Escape(name);
-        return Regex.IsMatch(source, $@"variables\s*\.\s*{escaped}(?![\w$])", RegexOptions.CultureInvariant) ||
-               Regex.IsMatch(source, $@"variables\s*\[\s*(['""]){escaped}\1", RegexOptions.CultureInvariant) ||
-               Regex.IsMatch(source, $@"getVariable\s*\(\s*(['""]){escaped}\1", RegexOptions.CultureInvariant);
-    }
+    public IReadOnlyList<string> CandidateNames { get; }
 
-    private static bool HasComputedAccess(string source) =>
-        Regex.IsMatch(source, @"variables\s*\[\s*[^'""\]\s]", RegexOptions.CultureInvariant) ||
-        Regex.IsMatch(source, @"getVariable\s*\(\s*[^'"")\s]", RegexOptions.CultureInvariant);
+    /// <summary>The first refused read, or null when none was refused. It names the variable, never a value.</summary>
+    public string? Refusal { get; private set; }
+
+    /// <summary>The names read that no candidate has, in first-read order, each once.</summary>
+    public IReadOnlyList<string> Missing => _missing;
+
+    public ExpressionVariableRead Read(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!_candidates.TryGetValue(name, out var candidate))
+        {
+            if (!_missing.Contains(name, StringComparer.Ordinal)) _missing.Add(name);
+            return ExpressionVariableRead.Missing;
+        }
+        if (candidate.Variable is not { } variable)
+        {
+            var refusal = $"A script read variable '{name}' by a computed name, which this host refuses. {candidate.Refusal ?? "This host does not map the variable."}";
+            Refusal ??= refusal;
+            return ExpressionVariableRead.Refused(refusal);
+        }
+        return ExpressionVariableRead.Present(_visible.TryGetValue(variable, out var value) && value is not null ? JsonSerializer.SerializeToElement(value) : Null);
+    }
 }
 
 /// <summary>
-/// Serves the visible variables a kernel expression references as its variable reads (spec 1222 FR-008): the kernel holds
-/// them in memory before evaluation, so a read is a lookup, and a name the source does not reference is missing.
+/// Writes a kernel expression's warnings to the host's log. The kernel keeps no warning record on an activity execution
+/// yet, so the log is where an operator finds them. A line names no instance or node, which the sink is not given, and
+/// an expression evaluated again, such as a loop's condition, writes its line again.
 /// </summary>
-internal sealed class AmbientVariableReader(IReadOnlyDictionary<string, JsonElement> variables) : IExpressionVariableReader
+internal sealed class LoggedExecutionWarnings(ILogger logger) : IExecutionWarningSink
 {
-    public IReadOnlyList<string> CandidateNames { get; } = variables.Keys.ToArray();
-
-    public ExpressionVariableRead Read(string name) =>
-        variables.TryGetValue(name, out var value) ? ExpressionVariableRead.Present(value) : ExpressionVariableRead.Missing;
+    public void Report(ExecutionWarning warning)
+    {
+        ArgumentNullException.ThrowIfNull(warning);
+        // The message starts with the code.
+        logger.LogWarning("A kernel expression reported {Message}", warning.Message);
+    }
 }
