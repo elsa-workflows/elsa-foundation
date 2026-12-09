@@ -14,7 +14,8 @@ namespace Elsa3.Migration.Tooling;
 /// and, where the emitted text may carry input the converter does not redact, a fixed text. A code from Elsa 4 that the
 /// table does not list gets <see cref="Elsa3MigrationRemedy.PatchDefinition"/> and <see cref="UnlistedText"/>, except a
 /// publish finding that carries Elsa 4's own message (a publication diagnostic or a compilation refusal), which keeps it
-/// (#6315, spec Q14).
+/// (#6315, spec Q14). Two Elsa 4 codes are listed: a publication refused because the host lacks the part that runs a
+/// step has no remedy in the definition (<see cref="RuntimeConsumerRefusal"/>).
 /// <c>Elsa3MigrationCodeTableTests</c> fails when an Elsa 3 code has no entry.
 /// </summary>
 internal static class Elsa3MigrationCodeTable
@@ -198,6 +199,10 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ReconciliationDiagnosticCodes.PublishFailed] = new(PatchDefinition,
             FixedText: "The imported workflow could not be published. Publishing stopped at its first error, so later publication errors may be hidden until this one is fixed.",
             FixedGuidance: "Fix the publication finding of this definition and run the migration again."),
+
+        // Elsa 4 publication readiness: the host lacks the part that runs a step. No change in Elsa 3 lifts it.
+        [RuntimeConsumerRefusal.SchemaUnsupported] = new(None, FixedText: RuntimeConsumerRefusal.GeneralText, FixedGuidance: RuntimeConsumerRefusal.Guidance),
+        [RuntimeConsumerRefusal.Missing] = new(None, FixedText: RuntimeConsumerRefusal.GeneralText, FixedGuidance: RuntimeConsumerRefusal.Guidance),
 
         // The tooling's own codes (spec Q13).
         [Elsa3MigrationToolingCodes.InputUnreadable] = new(PatchDefinition,
