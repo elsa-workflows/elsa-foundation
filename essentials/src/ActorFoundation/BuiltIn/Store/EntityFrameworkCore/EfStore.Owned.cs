@@ -547,7 +547,7 @@ public sealed partial class EfStore
     {
         var poll = PollSql(db);
         var ordered = owned.OrderBy(f => f.Partition).ToArray();
-        // The PostgreSQL set poll takes the owned partitions and their epochs as two array parameters (PostgresPollPartitions),
+        // The PostgreSQL set poll takes the owned partitions and their epochs as two array parameters (PostgresRootWorkerStatements.SetPoll),
         // so its text is the same for every owner; the other polls get the set written into their partition predicate.
         var set = PostgresSetPoll(db);
         if (!set)

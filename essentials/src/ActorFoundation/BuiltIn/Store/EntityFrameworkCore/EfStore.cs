@@ -1148,7 +1148,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         // A plain read. The left join returns database time even when no message does.
         var sql = PollSql(db);
-        // The PostgreSQL set poll takes its partitions and epochs as arrays (PostgresPollPartitions).
+        // The PostgreSQL set poll takes its partitions and epochs as arrays (PostgresRootWorkerStatements.SetPoll).
         object at = PostgresSetPoll(db) ? new[] { partition } : partition, epochs = PostgresSetPoll(db) ? new[] { epoch } : epoch;
         if (_ordinaryRoots is { } root)
         {
