@@ -944,7 +944,9 @@ public static class NativeExecutableMapper
 
         /// <summary>
         /// Whether a ForEach's ExposeIndex is the literal false, which is when publication declares no currentIndex for it
-        /// (LoopStructureHandler.IsLiteralFalse: the JSON false, or text that reads as false).
+        /// (LoopStructureHandler.IsLiteralFalse: the JSON false, or text that reads as false). A false written in Object
+        /// syntax compiles to the same literal, though publication declares the index for it; it counts as hidden here too,
+        /// which is how the loop runs.
         /// </summary>
         private bool HidesIndex(string loop) =>
             executable.NodesById.GetValueOrDefault(loop)?.InputBindings.GetValueOrDefault("ExposeIndex") is

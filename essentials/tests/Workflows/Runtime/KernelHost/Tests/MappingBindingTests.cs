@@ -199,18 +199,28 @@ public sealed class MappingBindingTests
             [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", exposeIndex, "Boolean")], Structure("elsa.foreach.structure", new { body = child }),
             [Slot("ForEach.Body", body)]);
         ExecutableNode Line(string id) => WriteLine(id, Expression("text", "JavaScript", "variables.currentIndex", "String", fallback: all));
+        ExecutableNode Count(string id, string child, ExecutableNode body) => Node(id, Types.For,
+            [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = child }), [Slot("For.Body", body)]);
         var root = Sequence("root",
             Each("hidden", "alone", false, Line("alone")),
             Each("outer", "inner", true, Each("inner", "nested", false, Line("nested"))),
             Each("hidden-outer", "exposing-inner", false, Each("exposing-inner", "served", true, Line("served"))),
             Each("both-outer", "both-inner", false, Each("both-inner", "neither", false, Line("neither"))),
+            Each("a1", "a2", true, Each("a2", "a3", false, Each("a3", "innermost-served", true, Line("innermost-served")))),
+            Each("b1", "b2", false, Each("b2", "b3", true, Each("b3", "middle-refused", false, Line("middle-refused")))),
+            Each("c1", "c2", false, Count("c2", "c3", Each("c3", "through-count", true, Line("through-count")))),
+            Each("d1", "d2", true, Count("d2", "d3", Each("d3", "count-between", false, Line("count-between")))),
             // A body's own variable of that name, under a loop in the body that hides its index.
             MappingStructureTests.Graph("approve", out _, variable: "currentIndex", inner: Each("in-body", "shadowed", false, Line("shadowed"))));
         var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
 
         // Outside the body each list ends with the workflow's variable, which the placed activity's capture needs.
-        IReadOnlyList<Native.HostVariableRead> Reads(string node) =>
-            [.. Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs["Text"]).VariableReads!.Where(read => read.Name != "out")];
+        IReadOnlyList<Native.HostVariableRead> All(string node) => Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs["Text"]).VariableReads!;
+        IReadOnlyList<Native.HostVariableRead> Reads(string node)
+        {
+            Assert.Equal(new Native.HostVariableRead("out", "out"), All(node)[^1]);
+            return [.. All(node).SkipLast(1)];
+        }
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem") }, Reads("alone"));
         var nested = Reads("nested");
         Assert.Equal([("currentItem", "currentItem"), ("currentIndex", null)], nested.Select(read => (read.Name, read.Variable)));
@@ -219,7 +229,19 @@ public sealed class MappingBindingTests
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("served"));
         // Neither loop declares an index, so the name is no variable at all: it reads undefined, as for one hidden loop.
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem") }, Reads("neither"));
-        var shadowed = Reads("shadowed");
+        // Three loops: the innermost exposes its index, so it is served and the outermost one's adds nothing.
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("innermost-served"));
+        // The innermost hides its index, so the middle loop's is refused, and the outermost one's adds nothing.
+        var middle = Reads("middle-refused");
+        Assert.Equal([("currentItem", "currentItem"), ("currentIndex", null)], middle.Select(read => (read.Name, read.Variable)));
+        Assert.Contains("inside loop 'b3'", middle[1].Refusal, StringComparison.Ordinal);
+        // A For between two ForEach loops adds its own index and changes nothing about theirs.
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex"), new("index", "index") }, Reads("through-count"));
+        var between = Reads("count-between");
+        Assert.Equal([("currentItem", "currentItem"), ("index", "index"), ("currentIndex", null)], between.Select(read => (read.Name, read.Variable)));
+        Assert.Contains("inside loop 'd3'", between[2].Refusal, StringComparison.Ordinal);
+        // Inside the body the list is the loop's item and the body's own variable; no workflow variable is in it.
+        var shadowed = All("shadowed");
         Assert.Equal([("currentItem", "currentItem"), ("currentIndex", null)], shadowed.Select(read => (read.Name, read.Variable)));
         Assert.Contains("inside loop 'in-body'", shadowed[1].Refusal, StringComparison.Ordinal);
     }
