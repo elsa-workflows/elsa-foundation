@@ -71,12 +71,14 @@ public sealed class MappingRefusalTests
     {
         var task = Executable(Node("review", Kernel.Native.CreateUserTask.ActivityType,
             [Literal("Actions", new[] { "Approve", "Reject" }), Literal("Title", "Review purchase")]));
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(task));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(task, KernelHostCapabilities.All,
+            definition: null, activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All)));
         AssertActivity(refused, "review");
         Assert.Contains("Actor User Tasks", refused.Message, StringComparison.Ordinal);
 
         var supported = KernelHostCapabilities.All with { UserTaskWaits = true };
-        Assert.Equal(typeof(Kernel.Native.CreateUserTask), NativeExecutableMapper.Map(task, supported).Nodes["review"].Type);
+        Assert.Equal(typeof(Kernel.Native.CreateUserTask), NativeExecutableMapper.Map(task, supported,
+            definition: null, activityRegistry: FixtureActivityRegistry(supported)).Nodes["review"].Type);
     }
 
     [Fact]

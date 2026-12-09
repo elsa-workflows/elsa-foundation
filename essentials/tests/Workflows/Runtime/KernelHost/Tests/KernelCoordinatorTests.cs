@@ -210,7 +210,10 @@ public sealed class KernelCoordinatorTests
             KernelServing? serving = null) =>
             new(Authority, activationSwitch, References,
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
-                Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer]);
+                Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
+            {
+                ActivityRegistry = FixtureActivityRegistry((serving ?? Serving).Capabilities)
+            };
 
         public async Task<WorkflowActivationResult> ActivateAsync(WorkflowExecutable executable, string activationId, string slot = KernelServing.DefaultSlotName,
             KernelActivationCoordinator? coordinator = null)

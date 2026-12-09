@@ -3,6 +3,7 @@
     "path": "Elsa.Server.slnx",
     "projects": [
       "essentials/src/Activities/Compensation/Elsa.Activities.Compensation.csproj",
+      "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj",
       "essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj",
       "essentials/src/Activities/Design/Api/Elsa.Activities.Design.Api.csproj",
       "essentials/src/Activities/Design/Core/Elsa.Activities.Design.Core.csproj",

@@ -85,7 +85,7 @@ public static class NativeExecutableMapper
                 var message = invalid.Message.Replace($" in '{executable.Identity.ArtifactId}'", "", StringComparison.Ordinal);
                 throw NativeMappingRefusedException.Activity(invalid.Node, $"{message} Change the node so that it follows this rule.");
             }
-            if (capabilities.Refusal(workflow, registryChecked: activityRegistry is not null) is { } refused)
+            if (capabilities.Refusal(workflow) is { } refused)
                 throw NativeMappingRefusedException.Activity(refused.Node, refused.Reason);
             return workflow;
         }

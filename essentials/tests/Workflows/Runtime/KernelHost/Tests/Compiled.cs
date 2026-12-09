@@ -20,13 +20,26 @@ internal static class Compiled
 
     public static readonly ValueProtectionPolicy Durable = ValueProtectionPolicy.InstanceInline;
 
-    public static void RegisterFixtureActivities(IServiceCollection services)
+    public static void RegisterFixtureActivities(IServiceCollection services) =>
+        services.AddSingleton<Activities.IActivityRegistry>(provider =>
+            FixtureActivityRegistry(provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All));
+
+    public static Activities.IActivityRegistry FixtureActivityRegistry(KernelHostCapabilities capabilities)
     {
         var registrations = Kernel.Native.NativeActivityCatalog.Supported.Keys.Select(key => new Activities.ActivityRegistration(
             new Activities.ActivityDescriptor(key, "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
                 Activities.SideEffectProfile.External, false, false, null, new(key)),
-            _ => throw new InvalidOperationException("The native bridge executes the fixture activity.")));
-        services.AddSingleton<Activities.IActivityRegistry>(new Activities.ActivityRegistry(registrations));
+            _ => throw new InvalidOperationException("The native bridge executes the fixture activity."), key switch
+            {
+                "Elsa.Timer" or "Elsa.Cron" when !capabilities.Schedules => KernelHostCapabilities.SchedulesUnavailable,
+                "Elsa.Delay" when !capabilities.Timers => KernelHostCapabilities.DelayUnavailable,
+                "Elsa.DispatchWorkflow" when !capabilities.Children => KernelHostCapabilities.DispatchUnavailable,
+                "Elsa.CreateUserTask" when !capabilities.UserTaskWaits => "This shell must serve Actor User Tasks to create a user task or form wait.",
+                "Elsa.EvaluateDecision" when !capabilities.Decisions => "Select Actor Decision Workflows on this shell to use Evaluate Decision.",
+                "Elsa.HttpEndpoint" when !capabilities.HttpEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
+                _ => null
+            }));
+        return new Activities.ActivityRegistry(registrations);
     }
 
     public static class Types
