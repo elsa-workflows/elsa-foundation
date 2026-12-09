@@ -296,7 +296,17 @@ public sealed partial class EfStore
                     total, target, items, asOf);
         }
 
-        Task<T[]> ReadRowsAsync<T>(FormattableString query) where T : class => statements.ReadRowsAsync<T>(db, query, source, token);
+        async Task<T[]> ReadRowsAsync<T>(FormattableString query) where T : class
+        {
+            try
+            {
+                return await statements.ReadRowsAsync<T>(db, query, source, token);
+            }
+            catch (Exception error) when (statements.IsChangedSource(error))
+            {
+                throw new StoreFormatException("The playback read changed its physical source.", error);
+            }
+        }
 
         static ActorPlaybackEntry Entry(PlaybackRow row, long position, string? previous, string? next) =>
             new(position, row.Sequence, row.Revision, row.CommitOrdinal, row.Observation, row.RecordedAt, previous, next);

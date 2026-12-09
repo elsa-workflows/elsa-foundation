@@ -217,7 +217,15 @@ public sealed partial class EfStore
             """;
         var sql = query.Format
             .Replace("/*first-revision*/", db.UsesRootInlinePromotion ? """b."FirstRevision" """ : "CAST(1 AS bigint)", StringComparison.Ordinal);
-        return await RootJournalStatements.For(db).ReadSequencedPageAsync(db, sql, query.GetArguments(), after, upper, limit, token);
+        var statements = RootJournalStatements.For(db);
+        try
+        {
+            return await statements.ReadSequencedPageAsync(db, sql, query.GetArguments(), after, upper, limit, token);
+        }
+        catch (Exception error) when (statements.IsUnreadableSchema(error))
+        {
+            throw new StoreFormatException("The sequenced journal has an unreadable schema.", error);
+        }
     }
 
     internal static ActorSequencedJournalPage? BuildSequencedJournalPage(List<SequencedJournalRow> rows,

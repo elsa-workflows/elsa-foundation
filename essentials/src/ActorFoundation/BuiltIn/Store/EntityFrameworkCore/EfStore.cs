@@ -1098,7 +1098,17 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         {
             var writesJournal = db.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null);
             if (sharedInline)
-                db.SharedInlineCommitSource = await RootAdmissionStatements.For(db).PinSharedInlineSourceAsync(db, writesJournal, cancellationToken);
+            {
+                var statements = RootAdmissionStatements.For(db);
+                try
+                {
+                    db.SharedInlineCommitSource = await statements.PinSharedInlineSourceAsync(db, writesJournal, cancellationToken);
+                }
+                catch (Exception error) when (statements.IsUnavailableSource(error))
+                {
+                    throw new StoreFormatException("The qualified first-turn PostgreSQL root source is unreadable.", error);
+                }
+            }
             db.RootCommitMarker = db.SharedInlineCommitSource?.Physical.Marker ??
                 await RootAdmissionStatements.For(db).PinCommitNamespaceAsync(db, writesJournal, cancellationToken);
             return db.RootCommitMarker;
