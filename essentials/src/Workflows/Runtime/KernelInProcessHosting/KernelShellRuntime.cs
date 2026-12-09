@@ -135,7 +135,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             var scope = scopes.CreateAsyncScope();
             return (scope.ServiceProvider, scope);
-        });
+        }, new LoggedExecutionWarnings(logs.CreateLogger<PortableNativeExpressions>()));
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             Scripts = new ScopedScripts(scopes),

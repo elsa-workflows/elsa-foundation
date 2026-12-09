@@ -115,6 +115,17 @@ internal static class StructuredMigrationChecks
                 NativeRecoveryMaterial.Describe(otherPolicy)["undefinedAsNull"]?.GetValue<bool>() == true &&
                 Wf.VersionOf("definition", otherPolicy).UndefinedAsNull && !Wf.VersionOf("definition", whileLoop).UndefinedAsNull,
                 "the recovery material names the UndefinedAsNull policy only when it is on, and a version of a workflow keeps it");
+            // Spec 1222 FR-008: what a live node's expression may read by a computed name is part of its binding.
+            Workflow Reading(string id, params HostVariableRead[]? reads) => Wf.Workflow(id,
+                Wf.While("while", new HostExpressionBinding("JavaScript", "variables[args.key]", [], "Boolean") { VariableReads = reads }, Wait()));
+            check(StructuredMigration.Validate(Reading("reads", new HostVariableRead("count", "count")), Reading("reads-same", new HostVariableRead("count", "count")), state) is null &&
+                StructuredMigration.Validate(Reading("reads", new HostVariableRead("count", "count")), Reading("reads-other", new HostVariableRead("count", "total")), state) == StructuredMigrationFinding.AuthoredNode &&
+                StructuredMigration.Validate(Reading("reads", null), Reading("reads-marked"), state) == StructuredMigrationFinding.AuthoredNode,
+                "a live node keeps a host expression whose computed variable reads are the same, and no other");
+            // Why a read is refused is host wording: rewording it leaves a suspended run recoverable. Refusing a read that was served does not.
+            check(StructuredMigration.Validate(Reading("reads", new HostVariableRead("count", null, "old wording")), Reading("reads-reworded", new HostVariableRead("count", null, "new wording")), state) is null &&
+                StructuredMigration.Validate(Reading("reads", new HostVariableRead("count", "count")), Reading("reads-refused", new HostVariableRead("count", null, "refused")), state) == StructuredMigrationFinding.AuthoredNode,
+                "a refused read compares by its name alone, and a read that turns refused is a change");
         }
     }
 
