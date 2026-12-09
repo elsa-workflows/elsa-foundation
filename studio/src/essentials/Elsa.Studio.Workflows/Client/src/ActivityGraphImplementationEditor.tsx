@@ -473,8 +473,8 @@ export function ActivityGraphImplementationEditor({
       if (!isCurrent() || readOnly || !blockAuthority?.canApply()) throw new Error("The resource changed before commit.");
       commitDocument(candidate);
       interactions.selectNodes(selection);
-      if (selection[0]) interactions.queueCanvasNodeFocus(selection[0]);
-    }
+    },
+    focusReplacement: nodeId => interactions.queueCanvasNodeFocus(nodeId)
   };
   const root = activityGraphDocumentAdapter.readRoot(value);
   const scopeFrames = resolveScopeFrames(root, scopePath, catalogByVersion);
