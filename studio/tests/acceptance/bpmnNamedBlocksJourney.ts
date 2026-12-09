@@ -132,9 +132,10 @@ export async function bpmnNamedBlocksJourney(page: Page, info: TestInfo, capture
           await expect(command).toBeDisabled();
           await expect(command).toHaveAccessibleDescription(reason);
         }
-        await expect(menu.getByText(reason, { exact: true })).toBeVisible();
+        await expect(page.getByText(reason, { exact: true })).toBeVisible();
         await capture(page, info, `${host}-bpmn-unavailable`);
         await page.keyboard.press("Escape");
+        await expect(menu).toBeHidden();
         await expect(trigger).toBeFocused();
         expect(body(await saved())).toEqual(before);
         proof.push({ host, kind: "unavailable-process-version", reason, draftId });
