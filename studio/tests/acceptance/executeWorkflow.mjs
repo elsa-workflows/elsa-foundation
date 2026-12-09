@@ -31,7 +31,7 @@ export async function executeWorkflow(post, path, data, options = {}) {
     const text = await response.text();
     if (response.ok()) return text ? JSON.parse(text) : undefined;
     const body = parseBody(text);
-    const shed = response.status() === 429 && (body?.shed === true || headerSeconds(response) !== undefined);
+    const shed = response.status() === 429 && body?.shed === true;
     if (!shed) throw new Error(`POST ${path}: ${response.status()} ${text}`);
     const hinted = Number(body?.retryAfterSeconds);
     const seconds = Number.isFinite(hinted) && hinted > 0 ? hinted : headerSeconds(response) ?? 1;

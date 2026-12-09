@@ -33,10 +33,11 @@ test("a long hint is capped, and a missing hint falls back to the header then on
   assert.deepEqual(h.sleeps, [5_000, 3_000, 1_000]);
 });
 
-test("a Retry-After header alone marks a 429 as retryable", async () => {
+test("a Retry-After header on an unconfirmed 429 does not retry Execute", async () => {
   const h = harness([reply(429, "busy", { "retry-after": "1" }), reply(200, {})]);
-  await executeWorkflow(h.post, path, {}, h.options);
-  assert.deepEqual(h.sleeps, [1_000]);
+  await assert.rejects(executeWorkflow(h.post, path, {}, h.options), /429 busy/);
+  assert.deepEqual(h.sleeps, []);
+  assert.equal(h.calls.length, 1);
 });
 
 test("the budget running out fails with the last status and body", async () => {
