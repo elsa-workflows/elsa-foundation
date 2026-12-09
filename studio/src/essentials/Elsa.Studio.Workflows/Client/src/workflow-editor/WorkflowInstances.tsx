@@ -72,6 +72,7 @@ import { compensationStepsSlotId } from "../compensationScope";
 import { deriveCompensationRuntime, type CompensationJournalSource, type CompensationScopeRuntime } from "../compensationRuntime";
 import { useCompensationJournals, useOperatorActions, type CompensationJournals, type OperatorActionsApi } from "./useOperatorActions";
 import { RunParkRecovery } from "./RunParkRecovery";
+import { readWorkflowInstancePermissions } from "../operatorActions";
 import { useRunCancellation, type RunCancellationFeedback } from "./useRunCancellation";
 import { RunParkEvidence } from "./RunParkEvidence";
 import { canReviewDefinition, IncidentNextStep, useDefinitionReviewAccess, type DefinitionAccessObservation } from "./IncidentNextStep";
@@ -206,13 +207,16 @@ export function WorkflowInstances({ context, navigate }: {
   const cursorHistory = useRef(createCursorHistory(cursorScope, location.cursor));
   const previousPage = getPreviousCursor(cursorHistory.current, cursorScope, location.cursor, page);
   const canFilterByHealth = healthFilterSupported === true;
-  const canDeleteRuns = deleteCapability?.context === context && deleteCapability.supported;
+  const canDeleteOnHost = deleteCapability?.context === context && deleteCapability.supported;
+  const deletableRuns = canDeleteOnHost ? page.items.filter(instance => instance.canManage !== false) : [];
+  const deletableRunIds = new Set(deletableRuns.map(instance => instance.workflowExecutionId));
+  const canDeleteRuns = deletableRuns.length > 0;
   const cancellation = useRunCancellation(context);
   const canCancelRuns = cancellation.supported;
   const clearCancellationFeedback = cancellation.clearFeedback;
-  const showRunActions = canDeleteRuns || canCancelRuns;
-  const visibleSelectedCount = page.items.reduce((count, instance) => count + Number(selectedRunIds.has(instance.workflowExecutionId)), 0);
-  const allVisibleSelected = page.items.length > 0 && visibleSelectedCount === page.items.length;
+  const showRunActions = canDeleteRuns || (canCancelRuns && page.items.some(instance => instance.canManage !== false && isCancellableWorkflowStatus(instance.status)));
+  const visibleSelectedCount = deletableRuns.reduce((count, instance) => count + Number(selectedRunIds.has(instance.workflowExecutionId)), 0);
+  const allVisibleSelected = canDeleteRuns && visibleSelectedCount === deletableRuns.length;
   const someVisibleSelected = visibleSelectedCount > 0 && !allVisibleSelected;
 
   useEffect(() => {
@@ -284,7 +288,7 @@ export function WorkflowInstances({ context, navigate }: {
         navigateRef.current(buildRunHistoryUrl(firstLocation));
         return;
       }
-      const visibleIds = new Set(nextPage.items.map(instance => instance.workflowExecutionId));
+      const visibleIds = new Set(nextPage.items.filter(instance => instance.canManage !== false).map(instance => instance.workflowExecutionId));
       setSelectedRunIds(current => new Set([...current].filter(id => visibleIds.has(id))));
       setPage(nextPage);
       setState("ready");
@@ -392,7 +396,7 @@ export function WorkflowInstances({ context, navigate }: {
   const toggleVisibleRunSelection = (selected: boolean) => {
     setSelectedRunIds(current => {
       const next = new Set(current);
-      for (const instance of page.items) {
+      for (const instance of deletableRuns) {
         if (selected) next.add(instance.workflowExecutionId);
         else next.delete(instance.workflowExecutionId);
       }
@@ -402,7 +406,8 @@ export function WorkflowInstances({ context, navigate }: {
 
   const deleteRuns = async (workflowExecutionIds: string[]) => {
     if (!canDeleteRuns || deletingRuns || cancellation.pending || workflowExecutionIds.length === 0) return;
-    const ids = [...new Set(workflowExecutionIds)];
+    const ids = [...new Set(workflowExecutionIds.filter(id => deletableRunIds.has(id)))];
+    if (ids.length === 0) return;
     const title = ids.length === 1 ? `Delete workflow run ${ids[0]}?` : `Delete these ${ids.length} workflow runs?`;
     const confirmation = `${ids.join("\n")}\n\nActive runs will be stopped before deletion. This action cannot be undone.`;
     const operationId = ++deletionSequence.current;
@@ -621,6 +626,8 @@ export function WorkflowInstances({ context, navigate }: {
             {showRunActions ? <span role="columnheader">Actions</span> : null}
           </div>
           {instances.map(instance => {
+            const canDelete = deletableRunIds.has(instance.workflowExecutionId);
+            const canCancel = canCancelRuns && instance.canManage !== false && isCancellableWorkflowStatus(instance.status);
             const unattributedChild = hasUnattributedChildDefinition(instance);
             const workflowName = unattributedChild ? `Child run · ${instance.workflowExecutionId.slice(-8)}` : definitionNames.get(instance.definitionId) ?? instance.definitionId;
             const secondaryIdentifiers = [
@@ -638,7 +645,7 @@ export function WorkflowInstances({ context, navigate }: {
               key={instance.workflowExecutionId}
             >
               <div role="cell" className="wf-run-identity-cell">
-                {canDeleteRuns ? <StudioField className="wf-run-select" label={<span className="wf-visually-hidden">{`Select workflow run ${instance.workflowExecutionId}`}</span>}><input
+                {canDelete ? <StudioField className="wf-run-select" label={<span className="wf-visually-hidden">{`Select workflow run ${instance.workflowExecutionId}`}</span>}><input
                   type="checkbox"
                   checked={selectedRunIds.has(instance.workflowExecutionId)}
                   disabled={deletingRuns}
@@ -670,15 +677,15 @@ export function WorkflowInstances({ context, navigate }: {
               <span role="cell"><StudioTimestamp value={instance.startedAt ?? instance.createdAt} fallback="—" /></span>
               <span role="cell">{formatDuration(instance.startedAt ?? instance.createdAt, instance.completedAt ?? instance.updatedAt)}</span>
               {showRunActions ? <span role="cell" className="wf-run-row-actions wf-row-actions">
-                {canDeleteRuns || (canCancelRuns && isCancellableWorkflowStatus(instance.status)) ? <><KeepFocusWhenRemoved
+                {canDelete || canCancel ? <><KeepFocusWhenRemoved
                   owns={element => element.getAttribute("aria-label") === `Actions for workflow run ${instance.workflowExecutionId}`}
                   fallback={() => refreshButton.current} /><OverflowMenu ariaLabel={`Actions for workflow run ${instance.workflowExecutionId}`} items={[
-                  ...(canCancelRuns && isCancellableWorkflowStatus(instance.status) ? [{
+                  ...(canCancel ? [{
                     id: "cancel", label: cancellation.pending === instance.workflowExecutionId ? "Cancelling…" : "Cancel run", destructive: true,
                     disabled: deletingRuns || cancellation.pending !== null,
                     onSelect: () => { void cancelRun(instance.workflowExecutionId); }
                   }] : []),
-                  ...(canDeleteRuns ? [{
+                  ...(canDelete ? [{
                     id: "delete", label: "Delete", destructive: true, disabled: deletingRuns || cancellation.pending !== null,
                     onSelect: () => { void deleteRuns([instance.workflowExecutionId]); }
                   }] : [])
@@ -2194,9 +2201,8 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     reloadDetailsRequested.current = true; refreshObservation();
   };
 
-  // Cancel needs the host's route and a live (not retained) observation. As for Delete and Park recovery, the route itself
-  // authorizes the run: kernel run details never claim manage permission.
-  const cancellableRun = currentDataForCancellation(currentData, observation.canInteract && cancellation.supported);
+  const canManageRun = observation.canInteract && readWorkflowInstancePermissions(currentData?.details).canManage;
+  const cancellableRun = currentDataForCancellation(currentData, canManageRun && cancellation.supported);
   const cancelRun = async () => {
     if (!cancellableRun || cancellation.pending) return;
     const outcome = await cancellation.cancel(cancellableRun);
@@ -2361,7 +2367,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
           </div>
           : null}
         <RunParkRecovery key={workflowExecutionId} context={context} workflowExecutionId={workflowExecutionId}
-          inspect={observation.canInteract && currentData?.details.instance.status === "Faulted"}
+          inspect={canManageRun && currentData?.details.instance.status === "Faulted"}
           refreshVersion={runRefreshVersion} refreshRun={refreshRun} />
       </div>
       {operator.dialog}

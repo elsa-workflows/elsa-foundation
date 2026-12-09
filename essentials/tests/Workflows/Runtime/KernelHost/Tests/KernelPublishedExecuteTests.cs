@@ -910,6 +910,9 @@ public sealed partial class KernelPublishedExecuteTests
             async Task VerifyCancellationAsync(string ended)
             {
                 var running = await StartWaitingAsync();
+                await VerifyRunActionHintsAsync(running, "accepted", manage: true, expected: true);
+                await VerifyRunActionHintsAsync(running, "reader", manage: false, expected: false);
+                await VerifyRunActionHintsAsync(running, "deny-cancel", manage: true, expected: false);
                 using var forbidden = await CancelAsync(running, manage: false);
                 Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
                 using var foreign = await CancelAsync(running, manage: true, tenant: "another-tenant");
@@ -944,6 +947,30 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal(new[] { running }, await ListRunIdsAsync("Cancelled"));
                 Assert.DoesNotContain(running, await ListRunIdsAsync("Running"));
                 await VerifyDeletedAsync(running);
+            }
+
+            async Task VerifyRunActionHintsAsync(string run, string subject, bool manage, bool expected)
+            {
+                using var details = await ReadAsync($"/runtime/workflows/instances/{run}");
+                using var list = await ReadAsync($"/runtime/workflows/instances/page?workflowExecutionId={run}");
+                Assert.Equal(expected, details.RootElement.GetProperty("permissions").GetProperty("canManage").GetBoolean());
+                var row = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray());
+                Assert.Equal(run, row.GetProperty("workflowExecutionId").GetString());
+                Assert.Equal(expected, row.GetProperty("canManage").GetBoolean());
+
+                async Task<JsonDocument> ReadAsync(string path)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, path);
+                    request.Headers.Add("X-Fixture-Subject", subject);
+                    request.Headers.Add("X-Fixture-Tenant", Scope.Value);
+                    request.Headers.Add("X-Fixture-Read", "yes");
+                    request.Headers.Add("X-Fixture-Inspect", "yes");
+                    if (manage) request.Headers.Add("X-Fixture-Manage", "yes");
+                    using var response = await http.SendAsync(request, token);
+                    var json = await response.Content.ReadAsStringAsync(token);
+                    Assert.True(response.IsSuccessStatusCode, $"{path} returned {response.StatusCode}: {json}");
+                    return JsonDocument.Parse(json);
+                }
             }
 
             async Task<string[]> ListRunIdsAsync(string status)
@@ -1992,6 +2019,8 @@ public sealed partial class KernelPublishedExecuteTests
     {
         public ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default)
         {
+            if (context.Permission != WorkflowRuntimePermissions.WorkflowRuntimeManage)
+                return ValueTask.FromResult<PermissionEvaluationResult?>(null);
             var deny = (context.Resource, context.Principal.FindFirstValue(IdentityClaimTypes.UserId)) is
                 (WorkflowExecutionState { Status: WorkflowExecutionStatus.Cancelled }, "deny-terminal-purge") or
                 (WorkflowExecutionState { Status: WorkflowExecutionStatus.Faulted }, "deny-park-recover") or

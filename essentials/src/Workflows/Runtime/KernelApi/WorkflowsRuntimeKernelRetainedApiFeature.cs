@@ -91,6 +91,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             throw new InvalidOperationException(
                 $"The {FeatureName} feature needs the host's {nameof(KernelRuns)} registration.");
         services.AddScoped<KernelRunReader>();
+        services.AddScoped<KernelRunManagementAccess>();
         services.TryAddScoped<IRuntimePreparedStandaloneRunReader, KernelPreparedStandaloneRunReader>();
         services.AddScoped<KernelActivityTimeline>();
         services.AddScoped<KernelHistoryCursor>();
