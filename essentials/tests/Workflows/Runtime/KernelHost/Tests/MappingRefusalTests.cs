@@ -186,7 +186,7 @@ public sealed class MappingRefusalTests
     public void A_result_read_of_a_projection_the_kernel_does_not_produce_is_refused() =>
         AssertBinding(Refused(Sequence("root",
             Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", "child", "String")]),
-            WriteLine("reader", Result("text", "dispatch", "ChildWorkflowExecutionId")))), "reader", "text");
+            WriteLine("reader", Result("text", "dispatch", "Terminal")))), "reader", "text");
 
     [Fact]
     public void A_capture_into_a_variable_the_node_cannot_see_is_refused()

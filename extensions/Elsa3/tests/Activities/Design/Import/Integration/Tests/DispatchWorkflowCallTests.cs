@@ -11,7 +11,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// proves that alternative: an imported Elsa 3 workflow that dispatches (or executes) another imported workflow by its
 /// Elsa 3 definition id starts it, because the import keeps the Elsa 3 definition id as the Elsa 4 one.
 /// </summary>
-public sealed class DispatchWorkflowCallTests
+public sealed class DispatchWorkflowCallTests : IAsyncDisposable
 {
     [Theory]
     [InlineData("dispatch-caller")]
@@ -42,6 +42,74 @@ public sealed class DispatchWorkflowCallTests
             Assert.True(targetRun.Workflow!.CompletedAt <= callerRun.Workflow!.CompletedAt,
                 $"target {targetRun.Workflow.CompletedAt:O}, caller {callerRun.Workflow.CompletedAt:O}");
         }
+    }
+
+    [Fact]
+    public async Task An_awaited_dispatch_result_capture_reads_the_childs_output_by_name()
+    {
+        // Spec 1245 FR-001, FR-006, US2 scenario 2: the Result capture converts to an Output capture into the same
+        // Object and ObjectDictionary variables, and a script reading the child's output by name gets its value.
+        var (run, variables) = await RunReadingAsync("await-dispatch-reads-output", "output-target", "read-map",
+            ("decision", "getDecision()"), ("decisionFromMap", "getDecisionFromMap()"), ("address", "getAddress()"));
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Equal("\"approved\"", Variable(variables, "decision"));
+        Assert.Equal("\"approved\"", Variable(variables, "decisionFromMap"));
+        Assert.Equal("""{"Decision":"approved"}""", Variable(variables, "address"));
+    }
+
+    [Fact]
+    public async Task An_execute_workflow_result_capture_reads_every_Elsa_3_member()
+    {
+        // Spec 1245 FR-010, US3 scenario 4 with a child that completes.
+        var (run, variables) = await RunReadingAsync("execute-reads-result", "output-target", "read-whole",
+            ("decision", "getDecision()"), ("status", "getStatus()"), ("subStatus", "getSubStatus()"),
+            ("instanceId", "getInstanceId()"), ("whole", "getWhole()"));
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Equal("\"approved\"", Variable(variables, "decision"));
+        Assert.Equal("\"Finished\"", Variable(variables, "status"));
+        Assert.Equal("\"Finished\"", Variable(variables, "subStatus"));
+        var instanceId = System.Text.Json.JsonSerializer.Deserialize<string>(Variable(variables, "instanceId"))!;
+        var (child, _) = await RunReadingHost!.WaitForActorAsync("output-target");
+        Assert.Equal(child.Header.Ref.Id, instanceId);
+        var whole = JsonNode.Parse(System.Text.Json.JsonSerializer.Deserialize<string>(Variable(variables, "whole"))!)!.AsObject();
+        Assert.Equal(
+            ["CorrelationId", "Output", "Status", "SubStatus", "WorkflowDefinitionVersionId", "WorkflowInstanceId"],
+            whole.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(instanceId, whole["WorkflowInstanceId"]!.GetValue<string>());
+        Assert.Equal("Finished", whole["SubStatus"]!.GetValue<string>());
+        Assert.Equal("approved", whole["Output"]!["Decision"]!.GetValue<string>());
+        Assert.Null(whole["CorrelationId"]);
+        Assert.Null(whole["WorkflowDefinitionVersionId"]);
+    }
+
+    [Fact]
+    public async Task An_execute_workflow_result_after_a_faulted_child_reads_Faulted_and_no_output()
+    {
+        // Spec 1245 FR-002, FR-010, US3 scenario 4 with a child that faults: SubStatus reads Faulted, and a member of
+        // the empty Output reads undefined rather than throwing.
+        var (run, variables) = await RunReadingAsync("execute-reads-faulted-result", "fault-target", "read-whole",
+            ("subStatus", "getSubStatus()"), ("status", "getStatus()"), ("credit", "getCredit().Output"));
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Equal("\"Faulted\"", Variable(variables, "subStatus"));
+        Assert.Equal("\"Finished\"", Variable(variables, "status"));
+        Assert.Equal("{}", Variable(variables, "credit"));
+    }
+
+    [Fact]
+    public async Task A_dispatch_that_does_not_wait_leaves_the_variable_its_result_was_captured_into()
+    {
+        // Spec 1245 FR-002: without a wait there is no Output, so the converted capture writes nothing.
+        var (run, variables) = await RunReadingAsync("dispatch-caller", "dispatch-target", "after", caller =>
+        {
+            caller["variables"] = new JsonArray(new JsonObject { ["id"] = "kept", ["name"] = "kept", ["typeName"] = "Object", ["value"] = "before" });
+            caller["root"]!["activities"]![0]!["result"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "kept" } };
+        }, ("kept", "getKept()"));
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Equal("\"before\"", Variable(variables, "kept"));
     }
 
     [Theory]
@@ -161,6 +229,72 @@ public sealed class DispatchWorkflowCallTests
         Assert.True(cancelled.StatusCode is HttpStatusCode.OK or HttpStatusCode.ServiceUnavailable, await cancelled.Content.ReadAsStringAsync());
         var run = await host.WaitForSettledAsync(workflowExecutionId);
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Cancelled, run.Describe());
+    }
+
+    /// <summary>
+    /// Runs <paramref name="callerFixture"/> with one workflow output per read added after <paramref name="lastActivity"/>,
+    /// each set from a script, and returns the outputs the run committed. The kernel host shows no variable values, so
+    /// the caller's own outputs carry what its variables held when it ended.
+    /// </summary>
+    private Task<(RunState Run, JsonObject Variables)> RunReadingAsync(string callerFixture, string targetFixture, string lastActivity,
+        params (string Name, string Script)[] reads) => RunReadingAsync(callerFixture, targetFixture, lastActivity, _ => { }, reads);
+
+    private async Task<(RunState Run, JsonObject Variables)> RunReadingAsync(string callerFixture, string targetFixture, string lastActivity,
+        Action<JsonNode> change, params (string Name, string Script)[] reads)
+    {
+        var host = RunReadingHost = await Elsa3ImportHost.StartAsync();
+        var collection = JsonNode.Parse(Elsa3ImportHost.Collection(targetFixture, callerFixture))!.AsArray();
+        var caller = collection.Single(source => (string?)source!["id"] == $"{callerFixture}-v1")!;
+        change(caller);
+        var root = caller["root"]!;
+        var previous = lastActivity;
+        foreach (var (name, script) in reads)
+        {
+            var id = $"expose-{name}";
+            caller["outputs"]!.AsArray().Add(new JsonObject { ["type"] = "Object", ["name"] = name, ["displayName"] = name });
+            var step = root["activities"]![0]!.DeepClone().AsObject();
+            foreach (var member in step.Select(property => property.Key).Except(["metadata", "customProperties", "version"]).ToArray()) step.Remove(member);
+            foreach (var key in new[] { "id", "nodeId", "name" }) step[key] = id;
+            step["type"] = "Elsa.SetOutput";
+            step["outputName"] = Literal("String", name);
+            step["outputValue"] = new JsonObject
+            {
+                ["typeName"] = "Object",
+                ["expression"] = new JsonObject { ["type"] = "JavaScript", ["value"] = $"return {script};" }
+            };
+            root["activities"]!.AsArray().Add(step);
+            root["connections"]!.AsArray().Add(new JsonObject
+            {
+                ["source"] = new JsonObject { ["activity"] = previous, ["port"] = "Done" },
+                ["target"] = new JsonObject { ["activity"] = id, ["port"] = "In" },
+                ["vertices"] = new JsonArray()
+            });
+            previous = id;
+        }
+        var handle = await host.UploadCollectionJsonAsync(collection.ToJsonString());
+        var (plan, items) = await host.AnalyzeAsync(handle);
+        string[] sources = [$"{targetFixture}-v1", $"{callerFixture}-v1"];
+        await host.SelectAsync(handle, plan, sources);
+        var applied = await host.ApplyAsync(handle, plan, $"import-{callerFixture}", sources);
+        Assert.True(applied.StatusCode == HttpStatusCode.Created, applied.Body.ToJsonString());
+        string VersionId(string source) => Elsa3ImportHost.Required(items.Single(item => (string?)item["sourceVersionId"] == source), "workflowVersionId");
+        await host.PublishWorkflowAsync(VersionId(sources[0]));
+        var published = await host.PublishWorkflowAsync(VersionId(sources[1]));
+        var run = await host.RunAsync(published);
+        return (run, await host.ReadOutputsAsync(run.Workflow!.WorkflowExecutionId) ?? []);
+    }
+
+    private Elsa3ImportHost? RunReadingHost { get; set; }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (RunReadingHost is { } host) await host.DisposeAsync();
+    }
+
+    private static string Variable(JsonObject variables, string name)
+    {
+        Assert.True(variables.TryGetPropertyValue(name, out var value), $"The run committed no '{name}': {variables.ToJsonString()}.");
+        return value?.ToJsonString() ?? "null";
     }
 
     private static async Task<RunState> RunCallerAsync(Elsa3ImportHost host, string callerFixture, string targetFixture)

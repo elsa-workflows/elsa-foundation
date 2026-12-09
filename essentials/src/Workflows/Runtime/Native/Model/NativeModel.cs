@@ -722,7 +722,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, refusal);
             return;
         }
-        foreach (var effect in t.Effects ?? []) Do(frame, effect, children);
+        string? dispatched = null;
+        foreach (var effect in t.Effects ?? []) dispatched = Do(frame, effect, children) ?? dispatched;
+        // A Dispatch Workflow that does not wait learns its child's id here, where the effect starts the child.
+        if (dispatched is not null && t.Result is JsonObject started)
+            started[nameof(DispatchResult.ChildWorkflowExecutionId)] = dispatched;
         switch (t.Kind)
         {
             case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes); break;
@@ -872,7 +876,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
-    private void Do(Frame frame, Effect effect, IReadOnlyDictionary<string, ChildWorkflowTarget>? children)
+    /// <returns>The run a dispatch effect started; null for any other effect.</returns>
+    private string? Do(Frame frame, Effect effect, IReadOnlyDictionary<string, ChildWorkflowTarget>? children)
     {
         switch (effect)
         {
@@ -884,7 +889,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 // A detached start (friction F-N5, fixed in the merge): no parent, and minted here, so no read.
                 var child = turn.StartDetached(children![d.Workflow] with { CorrelationId = d.CorrelationId ?? _s.CorrelationId }, d.Mode, d.Input as JsonObject);
                 turn.Record($"d:{frame.Id}:{child.Id}");
-                break;
+                return child.Id;
             }
             case EmitEffect e:
                 // The kernel's live output: it knows who waits (the reply addresses of the messages this instance
@@ -898,6 +903,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 turn.SendOutbound(frame.Id, frame.Node, path, frame.Attempt, EffectKeyOf(frame, path), o);
                 break;
         }
+        return null;
     }
 
     /// <summary>
@@ -927,7 +933,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         CancelChildren(frame.Id);
         DisposeLexicalScopes(frame.Id);
         if (result is not null) _s.Results[frame.Node] = result;
-        foreach (var (variable, path) in _wf.Nodes[frame.Node].Captures) Assign(frame, variable, Values.Path(result, path)?.DeepClone());
+        var node = _wf.Nodes[frame.Node];
+        foreach (var (variable, path) in node.Captures)
+        {
+            // A Dispatch Workflow that did not wait has no Output; its capture leaves the variable as it is (spec 1245 FR-002).
+            if (node.Type == typeof(DispatchWorkflow) && result is JsonObject produced && !produced.ContainsKey(path)) continue;
+            Assign(frame, variable, Values.Path(result, path)?.DeepClone());
+        }
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         NotifyParent(frame, outcome, result, outcomes);
     }

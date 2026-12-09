@@ -330,6 +330,23 @@ public sealed class MappingStructureTests
     }
 
     [Fact]
+    public void A_dispatch_exposes_the_outputs_the_designer_declares()
+    {
+        // Spec 1245 FR-004: ChildWorkflowExecutionId, Output and Status, and no Result.
+        var root = Sequence("root",
+            Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", "child", "String"), Literal("WaitForCompletion", true, "Boolean")],
+                captures: [Capture("Output", "credit"), Capture("Status", "status"), Capture("ChildWorkflowExecutionId", "child")]),
+            WriteLine("reader", ResultMember("text", "dispatch", "Output", "Decision")));
+
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-c", "credit"), Variable("v-s", "status"), Variable("v-i", "child")));
+
+        Assert.Equal("Output", workflow.Nodes["dispatch"].Captures["credit"]);
+        Assert.Equal("Status", workflow.Nodes["dispatch"].Captures["status"]);
+        Assert.Equal("ChildWorkflowExecutionId", workflow.Nodes["dispatch"].Captures["child"]);
+        Assert.Equal(new Native.ResultBinding("dispatch", "Output.Decision"), workflow.Nodes["reader"].Inputs["Text"]);
+    }
+
+    [Fact]
     public void An_http_endpoint_takes_its_one_method_and_old_defaults()
     {
         var root = Sequence("root",

@@ -459,16 +459,16 @@ faults.
 These pieces sit on the kernel path. This specification does not build them. Without them, the conversions here run on
 the current core but are refused or behave differently on the kernel:
 
-1. **Map `Output` to the Native result.** `NativeActivityShapes` refuses a Dispatch Workflow `Result` read. After this
-   spec the current activity has no `Result`, so that rule can go. An `Output` read has the same shape as
-   `Native.DispatchResult.Output`, so it can pass through. FR-002 also needs two changes to the Native `Output`:
-   - It must be `{}` after a child that faulted or was cancelled, or a start that failed. Today `ChildDone.Output` is passed on for any
-     status.
-   - It must be absent, not null, on `Dispatched`. Today it completes with an explicit `null`
-     (`DispatchResult(null, "Dispatched")`), which a capture writes.
-
-   The Native `Status` is `"Finished"` for a child that completed. FR-004a names it `Completed`, after the outcome.
-   The kernel mapping should translate it, or the kernel should adopt `Completed`.
+1. **Map `Output` to the Native result.** Done (#6722). The kernel's Dispatch Workflow has the designer's outputs:
+   `Output`, `Status` and `ChildWorkflowExecutionId`, and no `Result` (the mapper's `Result` rule is gone; a read of
+   `Result` is refused as a result the activity does not have).
+   - `Output` is the child's outputs after a child that completed, and `{}` after one that faulted or was cancelled.
+   - `Output` is absent on `Dispatched`, so a capture of it writes nothing.
+   - `Status` reads `Completed` for a child that completed, after the outcome; the Native model no longer passes the
+     foundation's `Finished` on.
+   - `ChildWorkflowExecutionId` is the child's run, with or without a wait.
+   - A start that fails (the definition is not published, or several channels serve it) still faults the activity on
+     the kernel (`dispatch.unpublished`, `dispatch.ambiguous`); it does not complete with `DispatchFailed`.
 2. **Children on PostgreSQL, and `Children: true` on the Workbench Core Preview.** The #5794 description names this
    slice "PostgreSQL child workflows (Dispatch)". It is not filed yet. Until it lands, the Workbench refuses Dispatch at
    publish whenever the Core Preview publications are on.

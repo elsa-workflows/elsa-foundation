@@ -58,8 +58,7 @@ internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string
 /// <item>SendHttpRequest sends its Content as text, text/plain unless its ContentType says otherwise, as the old core does.</item>
 /// <item>Result reads whose shapes differ on this host are refused until the shapes match: an HttpEndpoint request's
 /// path, headers, query and body,
-/// SendHttpRequest's ResponseHeaders and ResponseBody (Native parses the body), and DispatchWorkflow's Result (Native's
-/// is the child's output and status, with other status names). An HttpEndpoint's ParsedContent reads the same for a JSON
+/// and SendHttpRequest's ResponseHeaders and ResponseBody (Native parses the body). An HttpEndpoint's ParsedContent reads the same for a JSON
 /// or text body; for a body with no content type the old core reads null and Native the body.</item>
 /// </list>
 /// </remarks>
@@ -158,8 +157,10 @@ internal sealed class NativeActivityShape
         dispatch.Rules["Inputs"] = new InputRule.Pass("Input");
         // Cancel child on parent cancellation and the correlation id pass by name: Native's Dispatch reads both as the
         // designer's activity does (a waited child that is not cancelled with its parent runs detached and reports its end).
-        dispatch.Results["Result"] = new(null, new Dictionary<string, string>(StringComparer.Ordinal),
-            "On this host a Dispatch Workflow's result is the child's output and its status, named otherwise, so the old result reads differently. Remove this read until the shapes match.");
+        // The designer's outputs (spec 1245 FR-004), which Native's result names alike.
+        dispatch.Results["Output"] = new(nameof(Native.DispatchResult.Output));
+        dispatch.Results["Status"] = new(nameof(Native.DispatchResult.Status));
+        dispatch.Results["ChildWorkflowExecutionId"] = new(nameof(Native.DispatchResult.ChildWorkflowExecutionId));
 
         var endpoint = Add(typeof(Native.HttpEndpoint));
         // The old HttpEndpoint declares no default for Start new workflows, so unbound it is false: it only waits. Native's

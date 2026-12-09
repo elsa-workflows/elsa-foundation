@@ -799,7 +799,23 @@ public sealed class Flowchart : CompositeActivity
 
 // ---- waiting ---------------------------------------------------------------------------------------------------------
 
-public sealed record DispatchResult(JsonNode? Output, string Status);
+/// <summary>
+/// A Dispatch Workflow's result, in the shape the designer's activity declares (spec 1245 FR-001 to FR-004a).
+/// </summary>
+/// <param name="Output">
+/// The child's outputs by name after a child that completed, and an empty object after one that faulted or was
+/// cancelled. Absent without a wait: a capture of it then writes nothing.
+/// </param>
+/// <param name="Status">Dispatched, Completed, Faulted or Cancelled: the outcome's name.</param>
+/// <param name="ChildWorkflowExecutionId">The run the Dispatch Workflow started.</param>
+public sealed record DispatchResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonNode? Output,
+    string Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChildWorkflowExecutionId = null)
+{
+    internal const string Dispatched = "Dispatched";
+    internal const string Completed = "Completed";
+}
 
 public sealed record DispatchState(string Workflow);
 
@@ -837,13 +853,16 @@ public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, Dispatch
                 $"The correlation id is not text of at most {NativeLabels.MaxValueBytes:N0} UTF-8 bytes."));
         return new(WaitForCompletion
             ? Suspend(new DispatchState(Workflow), new ChildTrigger(Workflow, Input, Mode) { CorrelationId = correlationId, CancelWithParent = cancelWithParent })
-            : Complete(new DispatchResult(null, "Dispatched"), "Dispatched").With(new DispatchEffect(Workflow, Input, Mode) { CorrelationId = correlationId }));
+            // The model adds the child's id when the effect starts it.
+            : Complete(new DispatchResult(null, DispatchResult.Dispatched), DispatchResult.Dispatched).With(new DispatchEffect(Workflow, Input, Mode) { CorrelationId = correlationId }));
     }
 
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<DispatchState, ChildDone> context)
     {
-        var outcome = context.Trigger.Status switch { "Finished" => "Completed", var other => other };
-        return new(Complete(new DispatchResult(context.Trigger.Output, context.Trigger.Status), outcome));
+        // The outcome names the status. Only a child that completed has outputs to carry; any other end reads as none.
+        var status = context.Trigger.Status switch { "Finished" => DispatchResult.Completed, var other => other };
+        var output = status == DispatchResult.Completed && context.Trigger.Output is JsonObject outputs ? outputs : new JsonObject();
+        return new(Complete(new DispatchResult(output, status, context.Trigger.Child), status));
     }
 
     // A literal arrives as publishing wrote it: a JSON boolean, or its text.
