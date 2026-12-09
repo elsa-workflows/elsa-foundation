@@ -48,7 +48,7 @@ internal sealed class KernelRunCancellation(KernelRunReader runs, KernelRuns fou
         catch (Exception error) when (!context.RequestAborted.IsCancellationRequested &&
             (error is TimeoutException || error is OperationCanceledException && deadline.IsCancellationRequested))
         {
-            return Refused("The cancellation did not settle in time. Refresh the run to check its status, then try again.");
+            return Unconfirmed(UnsettledDetail);
         }
     }
 
@@ -75,7 +75,7 @@ internal sealed class KernelRunCancellation(KernelRunReader runs, KernelRuns fou
                     return Refused("This run has already ended. Only running or suspended runs can be cancelled.");
             }
             if (attempt == Attempts)
-                return Refused("The run changed while it was being cancelled. Refresh the run to check its status, then try again.");
+                return Unconfirmed(ChangedDetail);
             if (view.Selection is not { } selection)
                 return Refused("The run could not be cancelled yet. Refresh the run to check its status, then try again.");
 
@@ -103,8 +103,15 @@ internal sealed class KernelRunCancellation(KernelRunReader runs, KernelRuns fou
         return (await authorization.AuthorizeAsync(permission, token)).Succeeded ? view : null;
     }
 
+    internal const string UnsettledDetail = "The cancellation did not settle in time. Refresh the run to check its status, then try again.";
+    internal const string ChangedDetail = "The run changed while it was being cancelled. Refresh the run to check its status, then try again.";
+
     private static IResult Refused(string detail) =>
         Results.Problem(detail, statusCode: StatusCodes.Status409Conflict, title: "The run was not cancelled");
+
+    /// <summary>A Terminate may already have been sent, so the outcome is unknown: not a refusal.</summary>
+    internal static IResult Unconfirmed(string detail) =>
+        Results.Problem(detail, statusCode: StatusCodes.Status503ServiceUnavailable, title: "The cancellation was not confirmed");
 }
 
 internal sealed class KernelRunCancellationCapabilitySource : IApiCapabilitySource

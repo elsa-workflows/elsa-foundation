@@ -55,11 +55,15 @@ describe("workflow run cancellation client", () => {
     const refused = vi.fn(async () => { throw new StudioHttpError(409, "This run has already ended."); });
     const failed = vi.fn(async () => { throw new StudioHttpError(500, "Internal Server Error"); });
     const lost = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    const unsettled = vi.fn(async () => { throw new StudioHttpError(503, "The cancellation did not settle in time. Refresh the run to check its status, then try again."); });
 
     await expect(cancelWorkflowInstance(context(refused, cancellationCapabilities), "run-1")).rejects.toBeInstanceOf(WorkflowRunCancellationRefused);
     await expect(cancelWorkflowInstance(context(refused, cancellationCapabilities), "run-1")).rejects.toThrow("This run has already ended.");
     await expect(cancelWorkflowInstance(context(failed, cancellationCapabilities), "run-1")).rejects.not.toBeInstanceOf(WorkflowRunCancellationRefused);
     await expect(cancelWorkflowInstance(context(lost, cancellationCapabilities), "run-1")).rejects.not.toBeInstanceOf(WorkflowRunCancellationRefused);
+    // The kernel answers 503 when a Terminate may already have been sent but the run did not settle.
+    await expect(cancelWorkflowInstance(context(unsettled, cancellationCapabilities), "run-1")).rejects.not.toBeInstanceOf(WorkflowRunCancellationRefused);
+    await expect(cancelWorkflowInstance(context(unsettled, cancellationCapabilities), "run-1")).rejects.toThrow("did not settle in time");
   });
 
   it("preserves the server's reason for other refusals", async () => {

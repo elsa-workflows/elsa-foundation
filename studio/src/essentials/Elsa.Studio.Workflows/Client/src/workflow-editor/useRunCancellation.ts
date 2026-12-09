@@ -10,8 +10,9 @@ export interface RunCancellationFeedback {
 }
 
 /**
- * How a cancellation ended: Runtime reported the run Cancelled, refused or failed it, the user kept the run (or another
- * cancellation was already open), or the endpoint changed first and the result was dropped.
+ * How a cancellation ended: Runtime reported the run Cancelled; Runtime refused it or its outcome could not be confirmed
+ * ("failed", and the run is refreshed); the user kept the run (or another cancellation was already open); or the endpoint
+ * changed first and the result was dropped.
  */
 export type RunCancellationOutcome = "cancelled" | "failed" | "declined" | "stale";
 
