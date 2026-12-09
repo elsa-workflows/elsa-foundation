@@ -3,6 +3,7 @@ export * from "./backends";
 export * from "./backendConnection";
 export * from "./moduleHost";
 export * from "./notifications";
+export * from "./timeZone";
 import type {StudioConnectionController, StudioModuleHostContext, StudioModuleInstance, StudioShellContribution} from "./moduleHost";
 import type { StudioBackendAwareContribution, StudioBackendSession } from "./backends";
 import type { ComponentType, ReactNode } from "react";
@@ -706,7 +707,15 @@ export interface StudioActivityInputDescriptor extends StudioActivityPropertyDes
   isCredential?: boolean | null;
   /** Activity-declared: the required connection type. Absent on older backends. */
   connectionType?: string | null;
+  /**
+   * Set when the input is a variable reference (spec 1231 FR-022): `Read` for a `ReadOnlyVariableReference<T>`,
+   * `ReadWrite` for a `VariableReference<T>`. `typeName` is then the value type, and the input binds only a declared
+   * variable with the `Variable` syntax. Absent for ordinary inputs and on older backends.
+   */
+  variableAccess?: StudioVariableAccess | null;
 }
+
+export type StudioVariableAccess = "Read" | "ReadWrite" | (string & {});
 
 export function readActivityInputOptionsProvider(input: StudioActivityInputDescriptor): StudioActivityInputOptionsProviderDescriptor | null {
   const value = input.uiSpecifications?.optionsProvider;
@@ -764,6 +773,13 @@ export interface StudioActivityDescriptor {
   isBrowsable?: boolean;
   isStart?: boolean;
   isTerminal?: boolean;
+  /** The activity type is marked `[AccessesUndeclaredVariables]` (spec 1231 FR-026): it may write any visible variable. */
+  accessesUndeclaredVariables?: boolean;
+  /** Explicit C# free-name access cannot be narrowed by analysis of an activity's script input. */
+  declaresAccessesUndeclaredVariables?: boolean;
+  /** Independent native workflow-state capability, refined by a script body when present. */
+  accessesWorkflowState?: boolean;
+  declaresAccessesWorkflowState?: boolean;
 }
 
 export type StudioExpressionEditingMode = "literal" | "text" | "structured" | "reference";
@@ -3162,3 +3178,5 @@ export class StudioHttpError extends Error {
     this.name = "StudioHttpError";
   }
 }
+export { canonicalJsonText, canonicalJsonValue, hashJson, hashJsonText, hashJsonTextAsync } from "./jsonHashInput";
+export { sha256, sha256Hex } from "./sha256";

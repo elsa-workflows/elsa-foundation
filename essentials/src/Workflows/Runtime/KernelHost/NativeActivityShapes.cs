@@ -80,6 +80,12 @@ internal sealed class NativeActivityShape
 
     public List<AbsentDefault> AbsentDefaults { get; } = [];
 
+    /// <summary>
+    /// A compiled input whose being bound the Native activity must know, as its value may itself be null: when the node binds
+    /// it, the Native input named here is bound to true.
+    /// </summary>
+    public Dictionary<string, string> BoundMarkers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public Dictionary<string, ResultProjection> Results { get; } = new(StringComparer.Ordinal);
 
     public static NativeActivityShape For(Type type) =>
@@ -102,10 +108,15 @@ internal sealed class NativeActivityShape
         foreach (var type in new[]
                  {
                      typeof(Native.Sequence), typeof(Native.If), typeof(Native.Switch), typeof(Native.For), typeof(Native.While),
-                     typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Break), typeof(Native.Flowchart), typeof(Native.Complete),
+                     typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Break), typeof(Native.Flowchart),
                      typeof(Native.WriteLine), typeof(Native.WriteLines), typeof(Native.Fault), typeof(Native.WriteHttpResponse),
                  })
             Add(type);
+
+        // Spec 1248: a computed outcome that evaluates to null completes with done, so Complete must know it is bound.
+        var complete = Add(typeof(Native.Complete));
+        complete.BoundMarkers["ComputedOutcome"] = nameof(Native.Complete.Computed);
+        complete.Rules[nameof(Native.Complete.Computed)] = new InputRule.Unmodelled(value => value is null, "it is set by the host", "Clear the input.");
 
         var forEach = Add(typeof(Native.ForEach));
         forEach.Rules["Collection"] = new InputRule.Pass("Items");
@@ -163,6 +174,11 @@ internal sealed class NativeActivityShape
         endpoint.Rules["RequestTimeout"] = new InputRule.Unmodelled(IsNull, "this host's reply deadline is the route timeout", "Clear the request timeout.");
         endpoint.Rules["RequestSizeLimit"] = new InputRule.Unmodelled(IsNull, "this host's HTTP edge sets the request size limit", "Clear the request size limit.");
         endpoint.Rules["ResponseMode"] = new InputRule.Unmodelled(value => IsNull(value) || IsSync(value), "this host answers a request from the workflow only", "Set the response mode to Sync.");
+        // Spec 1247's upload checks: this host's HTTP edge reads no uploaded files, so a set limit is refused, not dropped.
+        endpoint.Rules["FileSizeLimit"] = new InputRule.Unmodelled(IsNull, "this host's HTTP edge does not check uploaded files", "Clear the file size limit.");
+        endpoint.Rules["AllowedFileExtensions"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the allowed file extensions.");
+        endpoint.Rules["BlockedFileExtensions"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the blocked file extensions.");
+        endpoint.Rules["AllowedMimeTypes"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the allowed MIME types.");
         // A request's method reads alike. Its path, headers, query, and body can differ and are refused.
         endpoint.Results["Request"] = new(null, new Dictionary<string, string>(StringComparer.Ordinal) { ["method"] = "Method" });
         endpoint.Results["RouteData"] = new("RouteValues", LowercaseFirstMember: true);
@@ -196,6 +212,7 @@ internal sealed class NativeActivityShape
         }, "a literal on or off", "Set Start new workflows on or off.");
 
     private static bool IsNull(JsonNode? value) => value is null;
+    private static bool IsNullOrEmpty(JsonNode? value) => value is null or JsonArray { Count: 0 };
     private static bool IsTrue(JsonNode? value) => value is JsonValue v && v.GetValueKind() == JsonValueKind.True;
     private static bool IsFalse(JsonNode? value) => value is JsonValue v && v.GetValueKind() == JsonValueKind.False;
 

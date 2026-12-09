@@ -1,3 +1,6 @@
+import { useStudioTimeZone, formatStudioDate } from "@elsa-workflows/studio-sdk";
+import type { ActivityContractTypeCapability } from "./activityDefinitionTypes";
+import { typeAllowsNull } from "./typeNullability";
 import { StatusChip, StudioButton, StudioDialog, StudioDialogFooter, StudioField, type StudioStatusTone } from "@elsa-workflows/studio-ui";
 import {
   useCallback,
@@ -77,6 +80,7 @@ export function ActivityDefinitionTestRunDialog({
   publishedRunAvailability = null,
   definitionLabel,
   inputEditors,
+  typeCapabilities = [],
   prepareExactRevision,
   onFocusDiagnostic,
   onClose,
@@ -89,6 +93,7 @@ export function ActivityDefinitionTestRunDialog({
   publishedRunAvailability?: "unavailable" | "unverified" | null;
   definitionLabel: string;
   inputEditors: StudioWorkflowRunInputEditorContribution[];
+  typeCapabilities?: readonly ActivityContractTypeCapability[];
   expressionEditors: StudioExpressionEditorContribution[];
   prepareExactRevision(onPhase: (phase: "saving" | "validating") => void): Promise<PreparedActivityTestRunRevision | null>;
   onFocusDiagnostic(diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement): Promise<StudioActivityDiagnosticFocusResult>;
@@ -96,6 +101,7 @@ export function ActivityDefinitionTestRunDialog({
   restoreFocus?(): void;
   onOpenRun(path: string): void;
 }) {
+
   const titleId = useId();
   const pollTimerRef = useRef<number | null>(null);
   const prepareExactRevisionRef = useRef(prepareExactRevision);
@@ -252,7 +258,7 @@ export function ActivityDefinitionTestRunDialog({
       contractInputs,
       inputDrafts,
       inputEditors,
-      failedEditorKeys);
+      failedEditorKeys, typeCapabilities);
     const contributionFailureKeys = Object.keys(parsed.contributionFailures ?? {});
     if (contributionFailureKeys.length > 0) {
       setFailedEditorKeys(current => new Set([...current, ...contributionFailureKeys]));
@@ -393,7 +399,7 @@ export function ActivityDefinitionTestRunDialog({
                         }}
                       >
                         <option value="Absent">{contractInput.default ? "Use default" : "Omit"}</option>
-                        <option value="Null" disabled={!contractInput.isNullable}>Send null</option>
+                        <option value="Null" disabled={!typeAllowsNull(contractInput.type, typeCapabilities)}>Send null</option>
                         <option value="Value">Enter a value</option>
                       </select>
                     </StudioField>
@@ -473,6 +479,7 @@ function ActivityTestRunEvidence({
   history: ActivityDraftTestRunView[];
   onOpenRun(path: string): void;
 }) {
+
   const copy = stageCopy(stage, Boolean(sourceVersion));
   const resultStatus = sourceVersion ? publishedResultForVersion(view, sourceVersion.versionId) : null;
   const resultDescription = resultStatus && resultStatus !== "Available"
@@ -714,6 +721,7 @@ function ActivityTestRunTechnicalIdentity({
 }
 
 function ExpirationEvidence({ view }: { view: ActivityDraftTestRunView }) {
+  useStudioTimeZone();
   const expiration = view.expiration;
   if (!expiration.sourceReferenceExpired) {
     return <p className="ad-test-run-expiry">Source Reference expires {formatTime(expiration.sourceReferenceExpiresAt)}. The durable receipt expires {formatTime(expiration.receiptExpiresAt)}.</p>;
@@ -852,7 +860,7 @@ function safeCode(code: string) {
 
 function formatTime(value: string) {
   const parsed = new Date(value);
-  return Number.isNaN(parsed.valueOf()) ? "at the server-defined retention boundary" : parsed.toLocaleString();
+  return Number.isNaN(parsed.valueOf()) ? "at the server-defined retention boundary" : formatStudioDate(parsed);
 }
 
 function clearError(

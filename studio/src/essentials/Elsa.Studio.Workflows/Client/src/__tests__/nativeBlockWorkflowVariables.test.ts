@@ -41,7 +41,7 @@ const children = (owner: ActivityNode) => owner.structure!.payload.activities as
 const reader = (producerScopeId?: string): ActivityNode["inputs"] => [
   { referenceKey: "text", value: { expressionType: "ActivityResult", value: { producerNodeId: "b", projectionKey: "$result", ...(producerScopeId ? { producerScopeId } : {}) } } },
   { referenceKey: "expression", value: { expressionType: "JavaScript", value: {
-    language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1",
+    language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1",
     parameters: { prior: { kind: "ActivityResult", producerNodeId: "b", projectionKey: "$result", ...(producerScopeId ? { producerScopeId } : {}) } }
   } } }
 ];

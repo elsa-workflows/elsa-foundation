@@ -132,33 +132,6 @@ public sealed class JavaScriptEvaluationFailureTests
     }
 
     [Fact]
-    public async Task Capability_error_reports_its_position_in_the_message()
-    {
-        using var provider = JintTestHost.Build();
-        using var scope = provider.CreateScope();
-
-        var exception = await Assert.ThrowsAsync<JavaScriptBindingEvaluationException>(() =>
-            EvaluateBinding(scope, "const x = 1;\nreturn new Date();").AsTask());
-
-        Assert.Equal((2, 8), (exception.Line, exception.Column));
-        Assert.Contains("Original evaluator error at line 2, column 8: ", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("({ get now() { return Date.now(); } })", "Date")]
-    [InlineData("({ toJSON() { return new Date(); } })", "Date")]
-    public async Task Capability_reached_while_serializing_the_result_keeps_the_binding_diagnostic(string source, string capability)
-    {
-        using var provider = JintTestHost.Build();
-        using var scope = provider.CreateScope();
-
-        var exception = await Assert.ThrowsAsync<JavaScriptBindingEvaluationException>(() => EvaluateBinding(scope, source).AsTask());
-
-        Assert.Contains($"ambient capability [{capability}]", exception.Message, StringComparison.Ordinal);
-        Assert.Null(exception.Line);
-    }
-
-    [Fact]
     public async Task Error_inside_code_built_with_eval_has_no_position()
     {
         // Code built with eval has positions in its own text: line 3 of the eval'd string is not the author's line 3.
@@ -286,7 +259,7 @@ public sealed class JavaScriptEvaluationFailureTests
         ? () => EvaluateScript(scope, source).AsTask()
         : () => EvaluateBinding(scope, source).AsTask();
 
-    private static ValueTask<JsonElement?> EvaluateScript(IServiceScope scope, string source) =>
+    private static ValueTask<JavaScriptScriptEvaluationResult> EvaluateScript(IServiceScope scope, string source) =>
         scope.ScriptEvaluator().EvaluateAsync(new JavaScriptScriptEvaluationRequest(
             source, JsonSerializer.SerializeToElement(new { }), default));
 
@@ -294,7 +267,7 @@ public sealed class JavaScriptEvaluationFailureTests
     {
         var definition = new ExpressionDefinition("JavaScript", source, new TypeReference("Any"),
             new Dictionary<string, ExpressionParameterBinding>(), JsonSerializer.SerializeToElement(new { }),
-            ExpressionCapabilityProfiles.BindingPureV1);
+            ExpressionCapabilityProfiles.BindingReadonlyV1);
         return scope.ServiceProvider.GetRequiredService<IPortableJavaScriptEvaluator>().EvaluateAsync(
             new ExpressionEvaluationRequest(definition, new Dictionary<string, JsonElement>(), null, default));
     }

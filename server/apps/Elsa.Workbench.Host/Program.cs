@@ -99,6 +99,12 @@ var bootStopwatch = Stopwatch.StartNew();
 ConsoleLogStreamingSetup.InstallConsoleStreamHookIfEnabled(args);
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddElsaJsonResponseHeaders();
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    Elsa.Serialization.Core.JsonBaseline.Configure(options.SerializerOptions);
+    Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options.SerializerOptions, apiMode: true);
+});
 // Eager shell activation is off on this host unless configuration turns it on: the post-listen default-shell warmup under
 // Elsa:Readiness prepares the default shell instead. Elsa.Foundation.Hosting defaults it on, so the default sits here, below
 // every other source, so a deployment that replaces appsettings.json keeps it off.
@@ -279,6 +285,7 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Http.JavaScript.HttpJavaScriptFeature).Assembly,
             typeof(Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature).Assembly,
             typeof(Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesFeature).Assembly,
+            typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly,
 
             // The persistence modules the shells select are discovered from this host's project
             // references by WithHostAssemblies(); only assemblies with no reference edge are listed here.
@@ -413,7 +420,13 @@ builder.AddFoundationShellHosting(shells =>
 
             // Test-host execution evidence: puts the WorkflowsExecutionEvidence feature in the catalog so an automated
             // test suite can query what a workflow actually did over HTTP. Process-local and non-durable by design.
-            typeof(WorkflowsExecutionEvidenceFeature).Assembly
+            typeof(WorkflowsExecutionEvidenceFeature).Assembly,
+            // Optional real migration services; the default shell does not enable these features.
+            typeof(Elsa3.Mapping.Elsa3MappingFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Publishing.Elsa3ImportActivitiesPublishingFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Reconciliation.Elsa3JsonReconciliationFeature).Assembly
         )
 
         .WithWebRouting(options =>

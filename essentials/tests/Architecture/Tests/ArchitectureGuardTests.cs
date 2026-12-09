@@ -97,11 +97,12 @@ public sealed partial class ArchitectureGuardTests
     {
         var policy = Path.Combine(RepoRoot, "essentials", "src", "Persistence", "EntityFramework");
         var project = XDocument.Load(Path.Join(policy, "Elsa.Persistence.EntityFramework.csproj"));
-        // Its three project references are no feature assembly: Elsa.Primitives, the root of the Line A contract baseline,
+        // These references are shared contracts and infrastructure, with no feature assembly: Elsa.Primitives, the root of the Line A contract baseline,
         // holds the write refusal's persistence-agnostic base that the domain APIs answer, and
         // Elsa.Persistence.Schema is the EF-free schema-family surface; Persistence.Core adds shared source contracts.
+        // Serialization.Core supplies ADR 0091's shared baseline for tooling/finalization JSON (spec 1207).
         Assert.Equal(
-            new[] { @"..\..\Primitives\Primitives\Elsa.Primitives.csproj", @"..\Schema\Elsa.Persistence.Schema.csproj", "../Core/Elsa.Persistence.Core.csproj" },
+            new[] { @"..\..\Primitives\Primitives\Elsa.Primitives.csproj", @"..\Schema\Elsa.Persistence.Schema.csproj", "../Core/Elsa.Persistence.Core.csproj", "../../Serialization/Core/Elsa.Serialization.Core.csproj" },
             project.Descendants("ProjectReference").Select(reference => reference.Attribute("Include")?.Value ?? string.Empty));
         Assert.DoesNotContain(project.Descendants("PackageReference"), reference =>
             (reference.Attribute("Include")?.Value ?? string.Empty).StartsWith("Elsa.", StringComparison.Ordinal));
@@ -663,6 +664,10 @@ public sealed partial class ArchitectureGuardTests
         if (project.Name == "Elsa.Foundation.Host")
             return "server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj";
 
+        // The temporary Elsa 3 migration host (spec 1236), beside the other hosts; removed by the cleanup on #5800.
+        if (project.Name == "Elsa.Migration.Host")
+            return "server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj";
+
         if (RelocatedProjects.TryGetValue(project.Name, out var relocated))
             return relocated;
 
@@ -727,7 +732,7 @@ public sealed partial class ArchitectureGuardTests
 
         // Deployable host app under server/apps/ (see ExpectedProjectPath): grouped directly beneath the Apps
         // solution folder, alongside Elsa.Workbench.
-        if (project.Name == "Elsa.Foundation.Host")
+        if (project.Name is "Elsa.Foundation.Host" or "Elsa.Migration.Host")
             return "/server/apps/";
 
         var directory = Path.GetDirectoryName(project.RelativePath)!.Replace('\\', '/');

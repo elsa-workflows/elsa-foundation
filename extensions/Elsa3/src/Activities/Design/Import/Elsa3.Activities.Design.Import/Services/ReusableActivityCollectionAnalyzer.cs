@@ -19,7 +19,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
 {
     private readonly int _converterRevision = converterRevision?.Current ?? 0;
 
-    public ValueTask<ReusableActivityImportPlan> AnalyzeAsync(
+    public async ValueTask<ReusableActivityImportPlan> AnalyzeAsync(
         ReusableActivityImportCollection collection,
         CancellationToken cancellationToken = default)
     {
@@ -68,6 +68,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
             .ToDictionary(x => x.Key, x => x.OrderBy(y => y.Version).ThenBy(y => y.Id, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
 
         var items = new List<ReusableActivityImportItem>(sources.Length);
+        var triggerCache = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var source in sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -124,12 +125,14 @@ public sealed class ReusableActivityCollectionAnalyzer(
                         }));
                 }
 
-                // On a non-trigger the flag only picks the flowchart's start node, which conversion keeps (spec 248).
-                var isTrigger = triggers?.IsTrigger(activity.Type);
-                if (isReusable && activity.CustomProperties?.CanStartWorkflow == true && isTrigger != false)
+                // On a non-trigger the flag only picks the flowchart's start node, which conversion keeps (spec 248). A
+                // type that resolves to no activity is let through too: conversion reports it as unmapped, with the
+                // definition's other findings, and a refusal here would hide them (#6312).
+                if (isReusable && activity.CustomProperties?.CanStartWorkflow == true &&
+                    await IsStartTriggerAsync(activity.Type, triggerCache, cancellationToken))
                 {
-                    // A type the classifier does not know may be a custom activity that is not a trigger.
-                    var unknownType = isTrigger is null
+                    // Without a classifier nothing is known, so a custom activity that is not a trigger is refused too.
+                    var unknownType = triggers is null
                         ? $" If '{activity.Type}' is not a trigger, clear 'Can start workflow' on it instead, and check that the flowchart still starts where it should: Elsa 3 then starts at the first activity nothing leads into."
                         : string.Empty;
                     directStarts.Add(new(activity.NodeId, activity.Type));
@@ -137,7 +140,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
                     {
                         itemDiagnostics.Add(Diagnostic(
                             ReusableActivityImportDiagnosticCodes.UnsupportedTrigger,
-                            $"Direct-start activity '{activity.NodeId}' owns nested behavior that cannot be separated into the generated wrapper deterministically.",
+                            $"Reusable workflow '{source.DefinitionId}' version {source.Version} starts from trigger '{activity.NodeId}' ({activity.Type}), which owns nested behavior. Elsa 4 cannot start a reusable activity from a trigger.",
                             source.Id,
                             path,
                             // A leaf trigger is refused too (UnsupportedStartTrigger), so the advice is the same: take the trigger out.
@@ -146,8 +149,8 @@ public sealed class ReusableActivityCollectionAnalyzer(
                     }
                     else
                     {
-                        // Spec 246 D-6: the wrapper cannot start from the trigger and a graph activity body may not hold
-                        // one, so the reusable would not start the way it did in Elsa 3.
+                        // Spec 246 D-6: a graph activity body may not hold a trigger, so the reusable would not start the way
+                        // it did in Elsa 3.
                         itemDiagnostics.Add(Diagnostic(
                             ReusableActivityImportDiagnosticCodes.UnsupportedStartTrigger,
                             $"Reusable workflow '{source.DefinitionId}' version {source.Version} starts from trigger '{activity.NodeId}' ({activity.Type}). Elsa 4 cannot start a reusable activity from a trigger.",
@@ -166,12 +169,18 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 if (target is null)
                 {
                     var code = resolutionCode ?? ReusableActivityImportDiagnosticCodes.MissingReference;
+                    var (unresolvedMessage, unresolvedGuidance) = code == ReusableActivityImportDiagnosticCodes.MissingReference
+                        ? MissingReference(activity, reference, allByDefinition)
+                        : ($"Reusable workflow reference at node '{activity.NodeId}' could not be resolved to one exact reusable Elsa 3 workflow version.",
+                            "Include the exact reusable target version in the analyzed collection. A workflow that is not usable as an activity cannot be used as one: call it with Dispatch Workflow or Execute Workflow instead, in Elsa 3. " +
+                            "A caller that uses an output of the called workflow keeps it this way: use Execute Workflow, capture its Result into a variable of type Object, and read the output from that variable's Output member " +
+                            "('getAcmeCheck().Output.AcmeTotal' for Result captured into variable 'AcmeCheck'); that capture and that read convert.");
                     itemDiagnostics.Add(Diagnostic(
                         code,
-                        $"Reusable workflow reference at node '{activity.NodeId}' could not be resolved to one exact reusable Elsa 3 workflow version.",
+                        unresolvedMessage,
                         source.Id,
                         path,
-                        guidance: "Include the exact reusable target version in the analyzed collection. A workflow that is not usable as an activity cannot be used as one: call it with Dispatch Workflow or Execute Workflow instead. The import does not carry its outputs over (a captured Execute Workflow result is refused); a caller that uses an output reads it after import from the Elsa 4 Dispatch Workflow's Result, which holds the outputs when it waits for completion.",
+                        guidance: unresolvedGuidance,
                         metadata: ReferenceMetadata(activity, reference),
                         dependencySourceIdentity: reference.VersionId ?? reference.DefinitionId,
                         dependencyPathKind: reference.VersionId is null
@@ -185,6 +194,33 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 rewrites.Add(new(source.Id, activity.NodeId, target.Id, targetVersionId));
             }
 
+            // A reusable imports as its activity only, so a dispatch of one has no workflow to start (#6325). The whole
+            // tree is read, slot children (a ForEach body, an If branch) included.
+            if (source.Root is not null)
+            {
+                foreach (var dispatch in DispatchNodes(JsonSerializer.SerializeToElement(source.Root, Elsa.Serialization.Core.JsonBaseline.Options), "/root"))
+                {
+                    if (DispatchTargetIsActivity(dispatch.TargetId, allByDefinition) is not { } activityTarget)
+                        continue;
+                    var targetName = string.IsNullOrWhiteSpace(activityTarget.Name) ? activityTarget.DefinitionId : activityTarget.Name;
+                    itemDiagnostics.Add(Diagnostic(
+                        ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity,
+                        $"'{dispatch.NodeId}' ({dispatch.Type}) starts workflow '{targetName}' (definition id '{activityTarget.DefinitionId}'), which is usable as an activity. " +
+                        "Elsa 3 could start such a workflow as well as use it as an activity. In Elsa 4 it converts to an activity only, so there is no workflow to start.",
+                        source.Id,
+                        dispatch.Path,
+                        guidance: DispatchTargetIsActivityGuidance(targetName),
+                        metadata: new Dictionary<string, string>
+                        {
+                            ["nodeId"] = dispatch.NodeId,
+                            ["activityType"] = dispatch.Type,
+                            ["targetDefinitionId"] = activityTarget.DefinitionId
+                        },
+                        dependencySourceIdentity: activityTarget.DefinitionId,
+                        dependencyPathKind: Elsa3MigrationPathSegmentKind.DependencySourceDefinition));
+                }
+            }
+
             var canCreateReusableIdentity = isReusable && !string.IsNullOrWhiteSpace(source.DefinitionId);
             var item = new ReusableActivityImportItem(
                 source.DefinitionId,
@@ -192,8 +228,9 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 source.Version,
                 SourceFingerprint(source),
                 isReusable,
-                source.DefinitionId,
-                ReusableActivityImportIdentity.WorkflowVersion(source.Id, _converterRevision),
+                // A reusable imports as its activity only: Elsa 4 builds no workflow for it (running an activity directly is #6325).
+                isReusable ? null : source.DefinitionId,
+                isReusable ? null : ReusableActivityImportIdentity.WorkflowVersion(source.Id, _converterRevision),
                 canCreateReusableIdentity ? ReusableActivityImportIdentity.Create("activity-definition", source.DefinitionId) : null,
                 canCreateReusableIdentity ? ReusableActivityImportIdentity.ActivityVersion(source.Id, _converterRevision) : null,
                 canCreateReusableIdentity ? ReusableActivityImportIdentity.ActivityTypeKey(source.DefinitionId) : null,
@@ -233,26 +270,32 @@ public sealed class ReusableActivityCollectionAnalyzer(
         var orderedItems = items.OrderBy(x => x.SourceVersionId, StringComparer.Ordinal).ToArray();
         var orderedDiagnostics = OrderDiagnostics(diagnostics);
         var planId = ComputePlanId(collection.CollectionId, orderedItems, orderedDiagnostics, _converterRevision);
-        return ValueTask.FromResult(new ReusableActivityImportPlan(planId, collection.CollectionId, orderedItems, orderedDiagnostics));
+        return new ReusableActivityImportPlan(planId, collection.CollectionId, orderedItems, orderedDiagnostics);
     }
 
     private static bool IsReusable(Elsa3WorkflowDefinition definition) => definition.Options?.UsableAsActivity == true;
 
-    private static IEnumerable<(Elsa3Activity Activity, string Path, bool IsRoot)> EnumerateActivities(Elsa3Activity? root)
+    /// <summary>
+    /// Whether a flagged activity of <paramref name="type"/> is a start trigger the reusable cannot keep: every type
+    /// without a classifier, otherwise only a type the classifier knows as a trigger. Cached per type for one analysis.
+    /// </summary>
+    private async ValueTask<bool> IsStartTriggerAsync(string type, Dictionary<string, bool> cache, CancellationToken cancellationToken)
     {
-        if (root is null)
-            yield break;
-
-        var stack = new Stack<(Elsa3Activity Activity, string Path, bool IsRoot)>();
-        stack.Push((root, "/root", true));
-        while (stack.TryPop(out var current))
-        {
-            yield return current;
-            var children = current.Activity.Activities ?? [];
-            for (var index = children.Count - 1; index >= 0; index--)
-                stack.Push((children[index], $"{current.Path}/activities/{index}", false));
-        }
+        if (triggers is null)
+            return true;
+        var key = type ?? string.Empty;
+        if (!cache.TryGetValue(key, out var isTrigger))
+            cache[key] = isTrigger = await triggers.IsTriggerAsync(key, cancellationToken) == true;
+        return isTrigger;
     }
+
+    // Every activity, including those a container's properties embed (a ForEach body, Switch cases, #6309).
+    private static IEnumerable<(Elsa3Activity Activity, string Path, bool IsRoot)> EnumerateActivities(Elsa3Activity? root) =>
+        Elsa3ActivityTree.Enumerate(root, Elsa.Serialization.Core.JsonBaseline.Options);
+
+    // A listed activity's path is /root followed by /activities/{index} segments only; an embedded one names a property.
+    private static bool IsListedPath(string path) =>
+        System.Text.RegularExpressions.Regex.IsMatch(path, @"^/root(/activities/\d+)*$");
 
     /// <summary>
     /// Built-in activities that start another workflow by its definition id. Their <c>workflowDefinitionId</c> is the
@@ -265,6 +308,72 @@ public sealed class ReusableActivityCollectionAnalyzer(
         "Elsa.ExecuteWorkflow",
         "Elsa.BulkDispatchWorkflows"
     };
+
+    /// <summary>
+    /// The workflow whose literal definition id a dispatch, execute or bulk dispatch starts, when its newest version in
+    /// the collection is usable as an activity. That version imports as an activity only, so Elsa 4 has no workflow of it
+    /// to start: Elsa 3 started the newest, and an older regular version's workflow would run another body. A target
+    /// outside the collection is left to the conversion.
+    /// </summary>
+    private static Elsa3WorkflowDefinition? DispatchTargetIsActivity(
+        string targetId,
+        IReadOnlyDictionary<string, Elsa3WorkflowDefinition[]> allByDefinition) =>
+        allByDefinition.TryGetValue(targetId, out var versions) && versions.Length > 0 && IsReusable(versions[^1])
+            ? versions[^1]
+            : null;
+
+    private sealed record DispatchNode(string NodeId, string Type, string TargetId, string Path);
+
+    /// <summary>
+    /// Every dispatch, execute or bulk dispatch node at any depth of an Elsa 3 activity tree that names its target by a
+    /// literal <c>workflowDefinitionId</c>, with its JSON path. A target named by an expression is left to the conversion.
+    /// </summary>
+    private static IEnumerable<DispatchNode> DispatchNodes(JsonElement element, string path)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                if (element.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && DispatchTypes.Contains(type.GetString()!))
+                {
+                    var targetId = element.EnumerateObject()
+                        .Where(property => StringComparer.OrdinalIgnoreCase.Equals(property.Name, "workflowDefinitionId"))
+                        .Select(property => ReadLiteral(property.Value))
+                        .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))
+                        ?.Trim();
+                    var nodeId = element.TryGetProperty("nodeId", out var node) && node.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(node.GetString())
+                        ? node.GetString()!
+                        : path;
+                    if (targetId is not null)
+                        yield return new(nodeId, type.GetString()!, targetId, path);
+                }
+
+                foreach (var property in element.EnumerateObject())
+                foreach (var nested in DispatchNodes(property.Value, $"{path}/{property.Name}"))
+                    yield return nested;
+                break;
+            case JsonValueKind.Array:
+                var index = 0;
+                foreach (var item in element.EnumerateArray())
+                foreach (var nested in DispatchNodes(item, $"{path}/{index++}"))
+                    yield return nested;
+                break;
+        }
+    }
+
+    /// <summary>A literal string value: a plain string, or a typed value whose expression type is <c>Literal</c>, as the converter reads it.</summary>
+    private static string? ReadLiteral(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String)
+            return value.GetString();
+        if (value.ValueKind != JsonValueKind.Object ||
+            !value.TryGetProperty("expression", out var expression) || expression.ValueKind != JsonValueKind.Object)
+            return null;
+        return expression.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
+               StringComparer.OrdinalIgnoreCase.Equals(type.GetString(), "Literal") &&
+               expression.TryGetProperty("value", out var literal) && literal.ValueKind == JsonValueKind.String
+            ? literal.GetString()
+            : null;
+    }
 
     private static ReusableReference? ReadReference(
         Elsa3Activity activity,
@@ -281,6 +390,64 @@ public sealed class ReusableActivityCollectionAnalyzer(
         return reusableByDefinition.ContainsKey(activity.Type)
             ? new(null, activity.Type, activity.Version)
             : null;
+    }
+
+    /// <summary>
+    /// The two changes that resolve a dispatch of a workflow that is usable as an activity, with what each costs. The
+    /// second one makes the target a regular workflow, which converts under other rules: the guidance says so, because
+    /// the next run can then report findings the target did not have.
+    /// </summary>
+    internal static string DispatchTargetIsActivityGuidance(string target) =>
+        $"In Elsa 3, choose one of two changes and run the migration again. " +
+        $"(1) Keep '{target}' an activity: replace this activity with '{target}' used as an activity step, with the same inputs. It then runs inside this workflow instead of as a workflow instance of its own, " +
+        "so this workflow waits for it and nothing runs in the background; for Bulk Dispatch Workflows use a For Each over the items with the activity in its body, which runs the items one after another. " +
+        $"(2) Make '{target}' a regular workflow: clear 'Usable as activity' in its settings (in its JSON: 'options.usableAsActivity' set to false) and publish it. Do this only when no workflow uses '{target}' as an activity step; each such use is refused afterwards. " +
+        $"'{target}' is then converted under the rules for a workflow, not those for a reusable one, so the next run can report new findings on it: " +
+        "a Complete with several outcomes is refused (a workflow finishes with one outcome), and a caller reads its outputs from the result of the Dispatch Workflow that waits for it. " +
+        "Before: Dispatch Workflow 'AcmeStartEnrich' starts 'AcmeEnrichOrder', which is usable as an activity. " +
+        "After (1): an 'AcmeEnrichOrder' activity step in its place. After (2): the same Dispatch Workflow, and 'AcmeEnrichOrder' with 'Usable as activity' cleared. " +
+        "Check: with (1) the work runs inside the caller's instance and in its order; with (2) nothing changes in Elsa 3.";
+
+    /// <summary>
+    /// A use of a reusable workflow whose pinned version is not in the collection: the pinned version, the versions of
+    /// that definition the collection does hold, and what to export or change.
+    /// </summary>
+    private static (string Message, string Guidance) MissingReference(
+        Elsa3Activity activity,
+        ReusableReference reference,
+        IReadOnlyDictionary<string, Elsa3WorkflowDefinition[]> allByDefinition)
+    {
+        var definitionId = reference.DefinitionId ?? activity.Type;
+        var pinned = reference.Version is { } version
+            ? reference.VersionId is null ? $"version {version}" : $"version {version} (version id '{reference.VersionId}')"
+            : reference.VersionId is null ? "no version" : $"version id '{reference.VersionId}'";
+        var held = allByDefinition.GetValueOrDefault(definitionId) ?? [];
+        var holds = held.Length == 0
+            ? "The export holds no version of that definition."
+            : $"The export holds {(held.Length == 1 ? "version" : "versions")} {string.Join(", ", held.Select(item => $"{item.Version} ({(item.IsPublished ? "published" : "not published")})"))} of that definition, and not the pinned one.";
+        var newest = held.Length == 0 ? null : held[^1];
+        // The export holds the pinned version, and it is not usable as an activity: exporting it again changes nothing.
+        if (reference.Version is { } pinnedVersion && held.Any(item => item.Version == pinnedVersion && !IsReusable(item) &&
+                (reference.VersionId is null || StringComparer.Ordinal.Equals(item.Id, reference.VersionId))))
+            return (
+                $"Node '{activity.NodeId}' uses reusable workflow '{definitionId}' as an activity, pinned to {pinned}. The export holds that version, and it is not usable as an activity. " +
+                "Elsa 3 has no activity of that version then, and runs the latest version it has that is usable as an activity.",
+                "Choose one, export again and run the migration again. " +
+                $"(1) In Elsa 3, open this workflow, update the activity to the latest published version of '{definitionId}' that is usable as an activity, and publish it. That is the version Elsa 3 already runs here, so nothing changes at run time, unless a newer version that is not published is usable as an activity: Elsa 3 then runs that one. " +
+                "Check before choosing (1): the activity's inputs, outputs and outcomes in this workflow match that version. " +
+                "(2) When no version is usable as an activity any more, this activity cannot run in Elsa 3 either: remove the activity or replace it. " +
+                "Before: activity 'AcmeEnrichOrder' pinned to version 3, which is not usable as an activity; version 5 is. After (1): the activity uses version 5.");
+        return (
+            $"Node '{activity.NodeId}' uses reusable workflow '{definitionId}' as an activity, pinned to {pinned}. {holds} " +
+            "Elsa 3 runs the pinned version when it has it, and the export does not show whether it has, so the conversion needs exactly that version and does not pick another one.",
+            "Choose one and run the migration again. " +
+            $"(1) Export the pinned version as well: export definition '{definitionId}' from Elsa 3 with all of its versions (or {pinned} of it) and add the file to the export. Nothing changes in the workflow. " +
+            (newest is null
+                ? "(2) When the definition no longer exists in Elsa 3, this activity cannot run there either: remove the activity or replace it, then export this workflow again. "
+                : $"(2) Move this workflow to a version the export holds: in Elsa 3 open this workflow, update the activity to version {newest.Version} of '{definitionId}' (in the workflow's JSON: this activity's 'version', and its 'workflowDefinitionVersionId' when it has one, which then holds the id of that version), publish and export it again. " +
+                  $"Check before choosing (2): compare {pinned} with version {newest.Version} of '{definitionId}'; the workflow then runs the newer version's logic, inputs, outputs and outcomes" +
+                  (newest.IsPublished ? ". " : $", and version {newest.Version} is not published in Elsa 3, so publish it first if it is the one to use. ")) +
+            "Before: activity 'AcmeEnrichOrder' pinned to version 3, export holds version 5. After (1): the export also holds version 3. After (2): the activity uses version 5.");
     }
 
     private static Elsa3WorkflowDefinition? ResolveTarget(
@@ -445,7 +612,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
 
     private static string SourceFingerprint(Elsa3WorkflowDefinition source)
     {
-        var fields = new List<string>
+        var fields = new List<object>
         {
             source.Id, source.DefinitionId, source.Name, source.Description ?? string.Empty,
             source.Version.ToString(), source.CreatedAt.ToUniversalTime().ToString("O"),
@@ -454,6 +621,14 @@ public sealed class ReusableActivityCollectionAnalyzer(
             source.Options?.UsableAsActivity?.ToString() ?? string.Empty,
             source.Options?.AutoUpdateConsumingWorkflows?.ToString() ?? string.Empty
         };
+        if (source.Options?.IncidentStrategyType is { } strategy)
+            fields.AddRange(["incident-strategy", strategy]);
+        if (source.Options?.ActivationStrategyType is { } activation)
+            fields.AddRange(["activation-strategy", activation]);
+        if (source.Options?.ActivityCategory is { } category)
+            fields.AddRange(["activity-category", category]);
+        if (source.Options?.CommitStrategyName is { } commit)
+            fields.AddRange(["commit-strategy", commit]);
         foreach (var input in source.Inputs ?? [])
             fields.AddRange(["input", input.Name, input.Type, input.StorageDriverType ?? string.Empty, input.DisplayName ?? string.Empty, input.Description ?? string.Empty]);
         foreach (var output in source.Outputs ?? [])
@@ -463,8 +638,10 @@ public sealed class ReusableActivityCollectionAnalyzer(
         foreach (var outcome in source.Outcomes ?? [])
             fields.AddRange(["outcome", outcome]);
         foreach (var property in (source.CustomProperties ?? new Dictionary<string, JsonElement>()).OrderBy(x => x.Key, StringComparer.Ordinal))
-            fields.AddRange(["workflow-property", property.Key, property.Value.GetRawText()]);
-        foreach (var (activity, _, _) in EnumerateActivities(source.Root))
+            fields.AddRange(["workflow-property", property.Key, property.Value]);
+        // An embedded activity is already hashed in its container's property, so only listed activities are visited and the
+        // fingerprint of a source with a container body stays what it was before embedded activities were walked (#6309).
+        foreach (var (activity, _, _) in EnumerateActivities(source.Root).Where(entry => IsListedPath(entry.Path)))
         {
             fields.AddRange([
                 "activity", activity.Id, activity.NodeId, activity.Name, activity.Type, activity.Version?.ToString() ?? string.Empty,
@@ -477,13 +654,14 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 activity.Metadata?.Designer.Size.Height.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty
             ]);
             foreach (var property in activity.AdditionalProperties.OrderBy(x => x.Key, StringComparer.Ordinal))
-                fields.AddRange([property.Key, property.Value.GetRawText()]);
+                fields.AddRange([property.Key, property.Value]);
             foreach (var property in (activity.Metadata?.AdditionalProperties ?? new Dictionary<string, JsonElement>()).OrderBy(x => x.Key, StringComparer.Ordinal))
-                fields.AddRange(["activity-metadata", property.Key, property.Value.GetRawText()]);
+                fields.AddRange(["activity-metadata", property.Key, property.Value]);
             foreach (var connection in activity.Connections ?? [])
                 fields.AddRange(["connection", connection.Source.Activity, connection.Source.Port, connection.Target.Activity, connection.Target.Port]);
         }
-        return ReusableActivityImportIdentity.Create("source", fields.ToArray());
+        return "elsa3-source-" + Elsa.Serialization.Core.JsonHashInput.Hash(
+            Elsa.Serialization.Core.JsonHashInput.ProjectOpaqueClr(new { Kind = "source", Fields = fields }, _ => null));
     }
 
     private static Dictionary<string, string> ReferenceMetadata(Elsa3Activity activity, ReusableReference reference) => new(StringComparer.Ordinal)

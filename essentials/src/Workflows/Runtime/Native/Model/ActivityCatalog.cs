@@ -80,7 +80,10 @@ public static class NativeActivityCatalog
         [CreateUserTask.ActivityType] = "Elsa.Activities.Primitives.Activities.CreateUserTask",
     };
 
-    /// <summary>Recognized classic-only Designer activity keys.</summary>
+    /// <summary>
+    /// Recognized classic-only Designer activity keys. Log is not one of them: a kernel host runs it as an installed .NET
+    /// activity, which writes to the host's logging (spec 1254).
+    /// </summary>
     public static IReadOnlyList<string> Unsupported { get; } =
     [
         "Elsa.Activities.Compensation.Activities.CompensationScope",
@@ -111,8 +114,8 @@ public static class NativeActivityCatalog
     public static IReadOnlyDictionary<string, Type> Intrinsics => IntrinsicTypes;
 
     /// <summary>
-    /// Whether a key names one of Elsa's own activities or intrinsics, run or hidden. Any other key a host may install as a
-    /// .NET activity of its own (<see cref="HostedActivity"/>).
+    /// Whether a key names one of the activities or intrinsics this catalog lists, run or hidden. Any other key names an
+    /// installed .NET activity (<see cref="HostedActivity"/>), Log included.
     /// </summary>
     internal static bool IsBuiltIn(string activityType) =>
         Runs.ContainsKey(activityType) || Declared.ContainsKey(activityType) || IntrinsicTypes.ContainsKey(activityType) ||

@@ -28,11 +28,12 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = {'desktop-light', 'desktop-dark', 'narrow-light', 'narrow-dark', 'narrow-390-light', 'narrow-390-dark'}
 TOUCH_PROJECTS = {f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')}
 CAPTURES = {
+    'nullability defaults and execution diagnostics': ['contract-empty-inputs', 'contract-empty-outputs', 'workflow-empty-test', 'reference', 'contract-default', 'contract-reopened', 'contract-legacy-recovery', 'contract-recovery', 'contract-required', 'activity-outputs-reopened', 'activity-number-output-reopened', 'activity-required-refusal', 'activity-test-inputs', 'contract-type-nullable', 'contract-type-nonnullable', 'workflow-outputs-reopened', 'workflow-required-refusal', 'workflow-test-inputs', 'workflow-type-matrix', 'workflow-type-nullable', 'workflow-type-nonnullable-refusal', 'workflow-boolean-refusal', 'workflow-inputs-reopened', 'workflow-any-input-reopened', 'workflow-boolean-input-reopened', 'published-metadata-loading', 'published-metadata-refused', 'published-run-inputs', 'published-run-text-null', 'published-run-empty-string', 'run-null-information', 'run-variable-null-information', 'run-boundary-warnings', 'run-boundary-warnings-end', 'run-protected-warning', 'run-protected-warning-end', 'contract-readonly', 'contract-output-readonly', 'contract-number-output-readonly', 'contract-historical', 'contract-historical-outputs', 'clr-nullable-contract', 'clr-nonnullable-contract'],
     'standalone HTTP trigger endpoint and delivery': ['reference', 'trigger-paused', 'trigger-get-overview', 'trigger-get-request', 'trigger-get-response', 'trigger-delivery', 'trigger-post-overview', 'trigger-post-request', 'trigger-post-response', 'trigger-configuration'],
     'workflow toolbar retains publication and draft status': ['reference', 'publish-confirmation', 'after-close', 'reopened', 'unsaved-draft'],
     'executable activity bindings fit the inspector': ['reference', 'executable-activity-empty', 'executable-activity-inputs', 'executable-activity-expanded', 'executable-activity-identity'],
     'native child and compensation history navigation': ['reference', 'child-dispatch', 'child-journal', 'child-consumed-bookmark', 'child-settlement', 'child-cause', 'compensation-confirmed', 'compensation-recovery', 'compensation-journal'],
-    'durable timer history and bookmark resumption': ['reference', 'timer-waiting-journal', 'timer-active-bookmark', 'timer-dispatched', 'timer-cause', 'timer-consumed-bookmark'],
+    'durable timer history and bookmark resumption': ['reference', 'timer-waiting-summary', 'timer-waiting-journal', 'timer-active-bookmark', 'timer-dispatched', 'timer-dispatched-time', 'timer-cause', 'timer-consumed-bookmark'],
     'cancel waiting runs from the run header and the Runs list': ['reference', 'run-cancel-header-menu', 'run-cancel-confirmation', 'run-cancelled', 'run-cancel-row-menu', 'runs-cancelled-filter', 'run-menu-cancel-focused', 'run-menu-focus-after-cancel-elsewhere'],
     'native BPMN workflow blocks preserve reviewed XML bindings': ['reference'] + [f'workflow-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
     'native BPMN reusable blocks preserve reviewed XML bindings': ['reference'] + [f'activity-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
@@ -52,6 +53,7 @@ CAPTURES = {
     'structured logs table accessibility': ['reference', 'logs-page', 'logs-selected', 'logs-empty', 'logs-dock'],
     'exact published activity Test Run shows committed results': ['reference', 'published-version-selection', 'published-run-inputs', 'published-run-result', 'published-run-rerun-details', 'published-run-inspection'],
     'activity definition identity survives reopening': ['reference', 'activity-created', 'activity-reloaded', 'activity-reopened', 'input-invalid-name', 'input-empty-string-default', 'input-installed-hint', 'input-null-default', 'input-compact-list', 'input-reopened'] + [f'activity-tabs-{view}' for view in ('designer', 'inputs', 'outputs', 'outcomes', 'variables')],
+    'Switch MatchAny case activities survive authoring publication and execution': ['reference', 'mode-history', 'invalid-label', 'match-any-authored', 'match-any-reopened', 'match-first', 'no-match', 'default', 'read-only'],
     'tabbed Secrets authoring and metadata': ['reference', 'secret-section', 'first-invalid-field', 'storage-section', 'details-section', 'persisted-list', 'persisted-metadata', 'metadata-390', 'storage-390', 'configuration-reference', 'configuration-metadata'],
     'business decisions authoring and explanations': ['reference', 'decisions-list', 'decisions-search', 'decision-create', 'decision-table', 'decision-case-editor', 'decision-case-expectation', 'decision-cases', 'decision-regression', 'decision-published', 'decision-explanation', 'decision-clone', 'decision-conflict', 'decision-history', 'decisions-no-matches', 'decision-imported', 'decision-table-320', 'decision-table-320-scrolled', 'decision-picker', 'decision-picker-new-tab', 'decision-picker-saved-tab', 'decision-picker-selected-toast', 'decision-picker-returned', 'decision-saved-toast'],
     'feature filtering and settings dialogs': ['reference', 'features-server-no-matches', 'features-server-populated', 'features-studio-no-matches', 'features-studio-populated', 'feature-settings-dialog', 'feature-impact-dialog'],
@@ -82,21 +84,28 @@ CAPTURES = {
     'activity availability load failures and recovery': ['availability-loading', 'availability-settled', 'availability-abort-error', 'availability-abort-recovered', 'availability-client-500-error', 'availability-client-500-recovered'],
     'runtime-only API composition and combined return': ['runtime-workflows-default', 'runtime-design-view-unavailable', 'runtime-design-settings-unavailable', 'runtime-integrations-absent', 'combined-integrations-return'],
     'user task authoring and workflow result': ['reference', 'form-authoring', 'published-form', 'task-authoring', 'form-selection', 'json-output-definitions', 'renamed-output', 'removed-output', 'output-picker', 'frozen-task-form', 'run-outcomes-initial', 'run-outcomes', 'run-outcomes-readable', 'run-output-reached', 'workflow-result', 'task-fault-causes', 'task-fault-details', 'prefill-fault'],
+    'user task grouped inputs persist and reopen': ['reference', 'assignment-literal-preserved', 'assignment-expression', 'selected-form-version', 'reopened-grouped-inputs'],
     'compact runtime Inputs retain exact captured values and accessible technical details': ['reference', 'compact-values', 'technical-details', 'nested-values', 'details-closed', 'technical-details-320', 'compact-values-320'],
-    'native dashboard questions and sharing': ['reference', 'dashboard-native-reference', 'questions-empty', 'question-controls', 'question-validation', 'question-preview', 'question-drill', 'question-drill-values', 'question-saved', 'question-refreshed', 'question-editor-preview-appearance-1', 'question-editor-preview-appearance-2', 'question-saved-refresh-drill', 'question-saved-refresh-drill-values', 'question-history', 'question-copy', 'question-records', 'question-navigation-cancelled', 'question-retained-tab', 'question-navigation-confirmed', 'dashboard-layout', 'dashboard-reopened', 'dashboard-multi-tile', 'dashboards-collection-appearance-1', 'dashboards-collection-appearance-2', 'dashboard-and-dependency-dialogs-appearance-1-dashboard', 'dashboard-and-dependency-dialogs-appearance-1-share-review', 'dashboard-and-dependency-dialogs-appearance-1-copy-review', 'dashboard-and-dependency-dialogs-appearance-2-dashboard', 'dashboard-and-dependency-dialogs-appearance-2-share-review', 'dashboard-and-dependency-dialogs-appearance-2-copy-review', 'dashboard-refresh-cancelled', 'dashboard-refresh-retried', 'dashboard-tile-settings', 'dashboard-drill', 'dashboard-drill-values', 'dashboard-copy-dependency-review', 'dashboard-copy-independent-question', 'dashboard-copy', 'question-share', 'dashboard-share-dependency-review', 'dashboard-share', 'question-shared-search', 'shared-question', 'shared-dashboard', 'question-source-unavailable', 'question-repair-blank', 'question-repair-reopened', 'question-revoke', 'question-access-lost', 'dashboard-unavailable-tiles', 'question-new-reuse-confirmation', 'questions-collection-appearance-1', 'questions-collection-appearance-2', 'question-conflict', 'question-conflict-recovered'],
+    'native dashboard questions and sharing': ['reference', 'dashboard-native-reference', 'questions-empty', 'question-controls', 'question-validation', 'question-preview', 'question-drill', 'question-drill-values', 'question-saved', 'question-refreshed', 'question-editor-preview-appearance-1', 'question-editor-preview-appearance-2', 'question-saved-refresh-drill', 'question-saved-refresh-drill-values', 'question-history', 'question-history-time-zone-utc', 'question-copy', 'question-records', 'question-records-time-zone-utc', 'question-navigation-cancelled', 'question-retained-tab', 'question-navigation-confirmed', 'dashboard-layout', 'dashboard-reopened', 'dashboard-multi-tile', 'dashboards-collection-appearance-1', 'dashboards-collection-appearance-2', 'dashboard-and-dependency-dialogs-appearance-1-dashboard', 'dashboard-and-dependency-dialogs-appearance-1-share-review', 'dashboard-and-dependency-dialogs-appearance-1-copy-review', 'dashboard-and-dependency-dialogs-appearance-2-dashboard', 'dashboard-and-dependency-dialogs-appearance-2-share-review', 'dashboard-and-dependency-dialogs-appearance-2-copy-review', 'dashboard-refresh-cancelled', 'dashboard-refresh-retried', 'dashboard-tile-settings', 'dashboard-drill', 'dashboard-drill-values', 'dashboard-copy-dependency-review', 'dashboard-copy-independent-question', 'dashboard-copy', 'question-share', 'dashboard-share-dependency-review', 'dashboard-share', 'question-shared-search', 'shared-question', 'shared-dashboard', 'question-source-unavailable', 'question-repair-blank', 'question-repair-reopened', 'question-revoke', 'question-access-lost', 'dashboard-unavailable-tiles', 'question-new-reuse-confirmation', 'questions-collection-appearance-1', 'questions-collection-appearance-2', 'question-conflict', 'question-conflict-recovered'],
     'existing home widgets and layout defaults': ['reference', 'home-widgets', 'home-module-picker-1', 'home-module-picker-2', 'home-module-run-health', 'home-module-portfolio', 'home-module-settings', 'home-module-settings-reopened', 'home-layout-edit', 'home-layout-reopened', 'home-populated-appearance-1', 'home-populated-appearance-2', 'home-widget-picker', 'home-server-default', 'home-existing-aliases'],
     'execution navigation keeps keyboard focus and exact evidence': ['reference', 'standalone-exact', 'standalone-menu', 'completed-while-observation-paused', 'attached-first-boundary', 'retained-middle-occurrence', 'restored-exact-occurrence'],
     'timeline durable diagnostics and process restart': ['reference', 'diagnostics-approval-before-restart', 'diagnostics-approval-restored', 'diagnostics-approval-consumed', 'diagnostics-approval-consumed-action', 'diagnostics-approval-retained-after-restart', 'diagnostics-approval-retained-action', 'diagnostics-passive-expiry', 'diagnostics-passive-expiry-explanation', 'diagnostics-passive-expiry-journal', 'diagnostics-duplicate-delivery', 'diagnostics-single-consumption', 'diagnostics-single-consumption-action', 'diagnostics-history-stale', 'diagnostics-history-recovered'],
     'production history occurrence and approval qualification': ['reference', 'history-wait', 'history-completed', 'history-fault', 'history-retained-boundary'],
     'timeline selection retains its tab and exact occurrence': ['reference', 'timeline-populated', 'timeline-click', 'timeline-keyboard', 'activity-details', 'timeline-return'],
-    'recorded activity playback transport': ['reference', 'playback-transport-next', 'playback-transport-paused', 'playback-transport-diagram', 'playback-transport-activity', 'playback-transport-return', 'playback-transport-repeat-first', 'playback-transport-repeat-second', 'playback-transport-end', 'playback-transport-scoped', 'playback-transport-retry-source', 'playback-transport-retry'],
+    'recorded activity playback transport': ['reference', 'playback-time-zone-amsterdam', 'playback-time-zone-utc', 'playback-transport-next', 'playback-transport-paused', 'playback-transport-diagram', 'playback-transport-activity', 'playback-transport-return', 'playback-transport-repeat-first', 'playback-transport-repeat-second', 'playback-transport-end', 'playback-transport-scoped', 'playback-transport-retry-source', 'playback-transport-retry'],
     'recorded activity playback ordinal seeking': ['reference', 'playback-seek-older-repeat', 'playback-seek-pending', 'playback-seek-latest', 'playback-seek-failed', 'playback-seek-retried'],
     'recorded activity playback live bounds and waits': ['reference', 'playback-live-waiting', 'playback-live-frozen', 'playback-live-refreshed', 'playback-live-recorded-wait'],
     'recorded activity playback coverage and access': ['reference', 'playback-access-metadata-only', 'playback-access-pending', 'playback-access-revoked', 'playback-coverage-invalidated', 'playback-coverage-retained', 'playback-coverage-pin-unavailable', 'playback-coverage-disabled', 'playback-coverage-uncaptured', 'playback-coverage-unsupported'],
+    'variable lifecycle warnings and refusals': ['reference', 'lost-update-warning', 'fault-refusal', 'run-lost-update-badge', 'write-history-lost-updates', 'commit-journal', 'compare-refused', 'diagnostics-variable-writes'],
+    'variable rename updates script reads and lists the rest': ['reference', 'rename-notice', 'flagged-reference', 'validation-collapsed', 'validation-expanded', 'validation-input-focused'],
+    'script variable may-write analysis survives editing and reopening': ['reference', 'literal-writes', 'computed-writes', 'reopened-computed', 'no-writes', 'nearest-scope'],
+    'timezone preferences preserve run instants and date filters': ['reference', 'settings-browser', 'settings-amsterdam', 'settings-persisted', 'run-gap-error', 'run-winter', 'run-summer', 'run-fold', 'run-utc', 'run-busy', 'run-busy-created', 'run-result-amsterdam', 'run-mounted-zone-change', 'run-result', 'date-filters', 'reset-browser', 'invalid-zone-fallback'],
+    'workflow state native and imported authoring and inspection': ['reference', 'native-effects', 'known-effects', 'computed-effects', 'empty-effects', 'native-completed', 'current-state', 'current-outputs', 'accepted-timeline', 'cleared-state', 'imported-effects', 'imported-completed', 'faulted', 'faulted-incidents', 'cancelled', 'protected-state', 'protected'],
 }
 NATIVE_RESULT_CAPTURES = ('provenance', 'coverage-periods', 'series-1', 'series-2', 'series-3', 'exact-values', 'exact-values-end')
 CAPTURES['native dashboard questions and sharing'] += (
-    [f'question-preview-{section}' for section in NATIVE_RESULT_CAPTURES]
+    ['question-optional-provider-unavailable']
+    + [f'question-preview-{section}' for section in NATIVE_RESULT_CAPTURES]
     + [f'question-editor-preview-appearance-{appearance}-{section}' for appearance in (1, 2)
        for section in ('parameters', 'parameters-end', 'presentation', 'presentation-end', *NATIVE_RESULT_CAPTURES)]
     + [f'dashboard-and-dependency-dialogs-appearance-{appearance}-tile-{tile}-{section}'
@@ -171,6 +180,7 @@ def configure_activity_data(backend_shells, studio_shells, composition, journeys
         for key in ('JavaScriptExpressionEditorStudio', 'LiquidExpressionEditorStudio'):
             studio.pop(key, None)
 ADDITIONAL_ARTIFACTS = {
+    'nullability defaults and execution diagnostics': {'null-policies-proof.json'},
     'native child and compensation history navigation': {'native-history-owners-oracle.json'},
     'durable timer history and bookmark resumption': {'timer-history-oracle.json'},
     'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
@@ -183,6 +193,7 @@ ADDITIONAL_ARTIFACTS = {
     'Double activity output binds to text': {'numeric-binding-proof.json'},
     'Object variable default starts as structured data': {'object-variable-default-proof.json'},
     'set output assigns reusable activity output': {'set-output-proof.json'},
+    'user task grouped inputs persist and reopen': {'grouped-input-persistence.json'},
     'exact published activity Test Run shows committed results': {'published-activity-test-proof.json'},
     'complete typed variable members in JavaScript': {'activity-data-proof.json', 'typed-completion-proof.json'},
     'complete typed collection items in JavaScript': {'activity-data-proof.json', 'typed-collection-proof.json'},
@@ -709,7 +720,7 @@ def validate_expression_data(native, proof, title, composition):
         if item.get('alias') != alias or item.get('path') != paths[index] or expression_parameter(item.get('parameter')) != expected_parameters[index] or \
                 after.get('expressionType') != syntax or definition.get('language') != syntax or definition.get('source') != sources[index] or \
                 definition.get('resultType', {}).get('alias') != 'String' or definition.get('resultType', {}).get('collectionKind', 'Single') != 'Single' or \
-                definition.get('capabilityProfile') != 'binding-pure-v1':
+                definition.get('capabilityProfile') != 'binding-readonly-v1':
             raise ValueError('Expression source/carrier differs from the installed adapter contract')
         parameters = definition.get('parameters', {})
         previous = before.get('value', {})
@@ -756,7 +767,7 @@ def validate_expression_preservation(native, proof):
         if item.get('before') != item.get('after') or item.get('noWritesOpeningOrCancelling') is not True or \
                 item.get('before', {}).get('expressionType') != item['syntax'] or definition.get('language') != item['syntax'] or \
                 definition.get('parameters') != {'manual': {'kind': 'WorkflowRequest', 'memberKey': 'suffix', 'path': None}} or \
-                definition.get('options') != {'preserve': True} or definition.get('metadata') != {'original': 'keep'} or definition.get('capabilityProfile') != 'binding-pure-v1' or \
+                definition.get('options') != {'preserve': True} or definition.get('metadata') != {'original': 'keep'} or definition.get('capabilityProfile') != 'binding-readonly-v1' or \
                 definition.get('futureCarrier') != {'opaque': ['keep', None, 7]} or argument != item.get('afterArgument') or argument.get('value') != item['before'] or \
                 argument.get('referenceKey') != 'text' or argument.get('autoEvaluate') is not False or conversion.get('mode') != 'profile' or \
                 conversion.get('profile') != {'id': 'partner.customer-json', 'version': '3'} or conversion.get('limits', {}).get('maxDepth') != 8 or conversion.get('options') != {'preserved': True}:
@@ -1071,6 +1082,9 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
             report['fixture'] = {str(file.relative_to(ROOT)): hashlib.sha256(file.read_bytes()).hexdigest()
                                  for file in (fixture, fixture.with_name('CustomerFixture.cs'))}
             fixture_built = True
+        step_state = 'workflow state native and imported authoring and inspection' in selected
+        if step_state:
+            backend_command.append('-p:ElsaStepStateAcceptanceProbe=true')
         command(backend_command, output / 'backend-build.log')
         build_frontend(studio_product, output)
         workflow_module = studio_product / 'src/essentials/Elsa.Studio.Workflows'
@@ -1122,6 +1136,12 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
                 # Activity-data modes belong only to the combined host. Never re-add Design to an API subset.
                 if item['name'] == 'combined':
                     backend_shells = json.loads((item['backend'] / 'shells.json').read_text(encoding='utf-8-sig'))
+                    if step_state:
+                        features = backend_shells['CShells']['Shells']['default']['Features']
+                        for name in ['ActivitiesDesignEntityFrameworkCore', 'WorkflowsDesignEntityFrameworkCore', 'Elsa3ImportActivitiesEntityFrameworkCore']:
+                            features[name] = {'ConnectionString': 'Data Source=step-state-design.db'}
+                        for name in ['Elsa3Mapping', 'Elsa3ImportJsonActivities', 'Elsa3ImportActivitiesPublishing']:
+                            features[name] = {}
                     studio_shells = json.loads((item['studio'] / 'shells.json').read_text(encoding='utf-8-sig'))
                     configure_activity_data(backend_shells, studio_shells, composition, selected)
                     (item['backend'] / 'shells.json').write_text(json.dumps(backend_shells))

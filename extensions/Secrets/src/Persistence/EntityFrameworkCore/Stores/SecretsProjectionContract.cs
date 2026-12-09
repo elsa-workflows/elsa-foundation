@@ -282,7 +282,8 @@ public static class SecretsProjectionContract
         var found = false;
         foreach (var property in element.EnumerateObject())
         {
-            if (!string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+            // Exact, as the document's serializer matches member names (ADR 0091).
+            if (!string.Equals(property.Name, propertyName, StringComparison.Ordinal))
                 continue;
 
             value = property.Value;

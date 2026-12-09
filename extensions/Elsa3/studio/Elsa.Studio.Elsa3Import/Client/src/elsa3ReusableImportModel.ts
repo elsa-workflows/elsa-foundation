@@ -234,7 +234,6 @@ export function summarizeElsa3ReusableImportSelection(
     exactSourceVersions: included.length,
     activityDefinitions: new Set(reusable.map(item => item.activityDefinitionId ?? item.sourceDefinitionId)).size,
     activityDefinitionVersions: new Set(reusable.map(item => item.activityDefinitionVersionId ?? item.sourceVersionId)).size,
-    wrapperWorkflows: reusable.length,
     ordinaryWorkflows: included.filter(item => !item.isReusable).length,
     rewrites: included.reduce((total, item) => total + item.rewrites.length, 0)
   };

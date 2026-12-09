@@ -312,7 +312,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const consumer = canonicalLeaf(consumerLeaf()); consumer.inputs = [{ referenceKey: "text", value: { expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["customer", "id"] } } }];
     const portable = canonicalLeaf(consumerLeaf()); portable.nodeId = "portable";
     const portableValue = { language: "JavaScript", source: 'args.customer.customerId', resultType: { alias: "String", collectionKind: "Single" },
-      parameters: { customer: { kind: "ActivityResult", producerNodeId: "producer", projectionKey: "Customer", isOptional: false } }, options: {}, capabilityProfile: "binding-pure-v1" };
+      parameters: { customer: { kind: "ActivityResult", producerNodeId: "producer", projectionKey: "Customer", isOptional: false } }, options: {}, capabilityProfile: "binding-readonly-v1" };
     portable.inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: portableValue } }];
     const switchVersion = await s.version("Elsa.Activities.Switch.Activities.Switch");
     const caseActivity = canonicalLeaf(s.line()); caseActivity.nodeId = "case-consumer";

@@ -130,7 +130,11 @@ public sealed class ReusableActivityCollectionImporter(
                 diagnostics);
         }
 
-        var mutation = await materializer.MaterializeAsync(request.Collection, plan, selection, cancellationToken);
+        var mutation = await materializer.MaterializeAsync(
+            request.Collection, plan, selection,
+            // The tenant stamped on the rows below and published under.
+            request.AccessScope is not null ? request.AccessScope.TenantId : request.TenantId,
+            cancellationToken);
         if (request.PublishImportedActivities.HasValue && command is not IReusableActivityDraftImportCommand)
             throw new ReusableActivityDraftImportUnavailableException("The configured import command does not support current drafts.");
         mutation = mutation with { PublishImportedActivities = request.PublishImportedActivities };

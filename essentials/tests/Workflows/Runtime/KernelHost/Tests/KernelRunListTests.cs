@@ -140,6 +140,31 @@ public sealed class KernelRunListTests
             typeData, new Dictionary<string, string> { ["definition"] = definition }), null, null, 1_000);
     }
 
+    [Fact]
+    public void A_run_reads_the_correlation_id_and_instance_name_its_labels_hold()
+    {
+        // Correlate and Set Name label the instance (Native.NativeLabels); a run read shows them where the old core did.
+        var plain = Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500);
+        var labelled = plain with
+        {
+            Header = plain.Header with
+            {
+                Labels = new Dictionary<string, string>(plain.Header.Labels)
+                {
+                    [Native.NativeLabels.CorrelationId] = "order-7", [Native.NativeLabels.InstanceName] = "Order 7"
+                }
+            }
+        };
+
+        var state = KernelRunStates.From(labelled, Kernel.WorkflowActor.WorkflowActor.DescribeRun(labelled.Header)!, null, Tenant);
+        var unlabelled = KernelRunStates.From(plain, Kernel.WorkflowActor.WorkflowActor.DescribeRun(plain.Header)!, null, Tenant);
+
+        Assert.Equal("order-7", state.CorrelationId);
+        Assert.Equal("Order 7", state.SystemMetadata[Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.InstanceName]);
+        Assert.Null(unlabelled.CorrelationId);
+        Assert.Empty(unlabelled.SystemMetadata);
+    }
+
     private static readonly ActorView[] Views =
     [
         Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500),

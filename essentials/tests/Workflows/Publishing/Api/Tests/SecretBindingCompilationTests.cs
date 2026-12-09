@@ -31,7 +31,8 @@ public sealed class SecretBindingCompilationTests
     public static TheoryData<string?> SecretTypes => new() { "text", "rsa-key", null };
 
     public static TheoryData<string, CollectionKind, string?> TextTargets => Cross(
-        [("String", CollectionKind.Single), ("Elsa.Any", CollectionKind.Single), ("JsonNode", CollectionKind.Single)]);
+        // Object, Elsa.Any and JsonElement are names of the dynamic kind, Any (spec 1228 FR-018, FR-021).
+        [("String", CollectionKind.Single), ("Elsa.Any", CollectionKind.Single), ("Object", CollectionKind.Single), ("JsonElement", CollectionKind.Single), ("JsonNode", CollectionKind.Single)]);
 
     public static TheoryData<string, CollectionKind, string?> NonTextTargets => Cross(
     [
@@ -42,8 +43,6 @@ public sealed class SecretBindingCompilationTests
         ("System.DayOfWeek", CollectionKind.Single),
         ("Guid", CollectionKind.Single),
         ("Uri", CollectionKind.Single),
-        ("Object", CollectionKind.Single),
-        ("JsonElement", CollectionKind.Single),
         ("JsonObject", CollectionKind.Single),
         ("String", CollectionKind.List),
         ("Int32", CollectionKind.List)
@@ -86,7 +85,7 @@ public sealed class SecretBindingCompilationTests
         var exception = Assert.ThrowsAny<ArgumentException>(() => _compiler.Compile(
             "node-1",
             Input("String"),
-            new WorkflowArgumentState(InputKey, new ArgumentValue(JsonDocument.Parse(payload).RootElement.Clone(), "Secret"), null, null, null, null)));
+            new WorkflowArgumentState(InputKey, ArgumentValue.FromClr(JsonDocument.Parse(payload).RootElement.Clone(), "Secret"), null, null, null, null)));
 
         Assert.Contains("'node-1'", exception.Message, StringComparison.Ordinal);
         Assert.Contains($"'{InputKey}'", exception.Message, StringComparison.Ordinal);
@@ -103,7 +102,7 @@ public sealed class SecretBindingCompilationTests
         var exception = Assert.Throws<ArgumentException>(() => _compiler.Compile(
             "node-1",
             Input("String"),
-            new WorkflowArgumentState(InputKey, new ArgumentValue(JsonDocument.Parse(payload).RootElement.Clone(), "Secret"), null, null, null, null)));
+            new WorkflowArgumentState(InputKey, ArgumentValue.FromClr(JsonDocument.Parse(payload).RootElement.Clone(), "Secret"), null, null, null, null)));
 
         Assert.EndsWith($"uses expression type 'Secret' but {defect}.", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("extra-member-sentinel", exception.Message, StringComparison.Ordinal);
@@ -212,7 +211,7 @@ public sealed class SecretBindingCompilationTests
         var descriptor = new RuntimeActivityDescriptor(
             WellKnownRuntimeActivityConsumers.ClrActivity,
             RuntimeActivityDescriptor.InitialSchemaVersion,
-            JsonSerializer.SerializeToElement(new ClrActivityDescriptor("Test.Unregistered.Activity")));
+            Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor("Test.Unregistered.Activity")));
 
         var exception = Assert.Throws<ArgumentException>(() =>
             _compiler.EnsureSecretBindingsAdmissible("node-1", descriptor, [Secret(InputKey)]));
@@ -246,7 +245,7 @@ public sealed class SecretBindingCompilationTests
         new(InputKey, InputKey, new TypeReference(alias, collectionKind), null, InputKey, null, IsNullable: true);
 
     private static WorkflowArgumentState State(object payload) =>
-        new(InputKey, new ArgumentValue(JsonSerializer.SerializeToElement(payload), "Secret"), null, null, null, null);
+        new(InputKey, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(payload), "Secret"), null, null, null, null);
 
     private static TheoryData<string, CollectionKind, string?> Cross(IEnumerable<(string Alias, CollectionKind CollectionKind)> targets)
     {

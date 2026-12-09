@@ -28,6 +28,15 @@ namespace Elsa.Activities.Design.Tests.Unit;
 /// </summary>
 public sealed class ClrAssemblyScannerTests
 {
+    private static string CatalogHash(Type type)
+    {
+        using var stream = typeof(ClrAssemblyScannerTests).Assembly.GetManifestResourceStream("catalog-hash-vectors.json")
+            ?? throw new InvalidOperationException("Missing independently hashed catalog projection fixtures.");
+        using var document = JsonDocument.Parse(stream);
+        return document.RootElement.EnumerateArray().Single(row => row.GetProperty("type").GetString() == type.FullName)
+            .GetProperty("sha256").GetString()!;
+    }
+
     private static ClrAssemblyScanner CreateScanner() =>
         new(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(), NullLogger<ClrAssemblyScanner>.Instance);
 
@@ -107,9 +116,11 @@ public sealed class ClrAssemblyScannerTests
 
     public static TheoryData<Type, string> StableTriggerCatalogHashes => new()
     {
-        { typeof(TriggerFixtureActivity), "10C41B96E22D85F9A598D30A6AE51D2FAA0F4EF5AA9909D23932EBC3CD00D80E" },
+        { typeof(TriggerFixtureActivity), CatalogHash(typeof(TriggerFixtureActivity)) },
         // Approved UX wording change: Start new workflows plus its help text.
-        { typeof(HttpEndpoint), "B94B78023C81853C990C69EBD651073BFE3AADFBFB3F1F98076E62EB3C445969" }
+        // Spec 1208 FR-012a: SendHttpRequest's dynamic outcomes record that every completion selects one.
+        // Spec 1228 schema2 and the S-9 descriptor baseline are pinned by independent literal catalog projections.
+        { typeof(HttpEndpoint), CatalogHash(typeof(HttpEndpoint)) }
     };
 
     [Theory]
@@ -121,7 +132,7 @@ public sealed class ClrAssemblyScannerTests
         var version = CatalogVersion(model, model, activityType.Assembly);
 
         Assert.Equal(ActivityExecutionType.Action, version.ExecutionType);
-        Assert.True(expectedHash == version.Hash, $"Expected hash '{expectedHash}', actual hash '{version.Hash}'.");
+        Assert.True(expectedHash == version.Hash, $"First-stable hash freeze: changes require an explicit identity/migration decision. Expected '{expectedHash}', actual '{version.Hash}'.");
     }
 
     [Fact]
@@ -164,11 +175,12 @@ public sealed class ClrAssemblyScannerTests
 
     public static TheoryData<Type, string> UndeclaredCatalogHashes => new()
     {
-        // PlainFixtureActivity still declares nothing, so it keeps the pre-sensitivity catalog hash.
+        // These inputs still declare no sensitivity metadata. Their complete catalog projection is independently pinned.
         // ComplexInputFixtureActivity declares input tiers, which are hashed, so its snapshot moves
         // with this PR rather than throwing on re-reconcile.
-        { typeof(PlainFixtureActivity), "41ADAB509FABBD50A14009DB8FD9D1BCA14B7C4ED67E86725937D1C6B2ABC87E" },
-        { typeof(ComplexInputFixtureActivity), "950B126E699A6CEB156EA274E9DB0B9563BD628566AEE99C6BC5AE1E9623B7AE" }
+        // Spec 1228 provider schema2 plus the S-9 descriptor baseline use the retained catalog projection goldens.
+        { typeof(PlainFixtureActivity), CatalogHash(typeof(PlainFixtureActivity)) },
+        { typeof(ComplexInputFixtureActivity), CatalogHash(typeof(ComplexInputFixtureActivity)) }
     };
 
     [Theory]
@@ -182,7 +194,7 @@ public sealed class ClrAssemblyScannerTests
         Assert.DoesNotContain(nameof(InputDefinition.IsSensitive), json, StringComparison.Ordinal);
         Assert.DoesNotContain(nameof(InputDefinition.IsCredential), json, StringComparison.Ordinal);
         var actualHash = CatalogVersion(model, model, activityType.Assembly).Hash;
-        Assert.True(expectedHash == actualHash, $"Expected hash '{expectedHash}', actual hash '{actualHash}'.");
+        Assert.True(expectedHash == actualHash, $"First-stable hash freeze: changes require an explicit identity/migration decision. Expected '{expectedHash}', actual '{actualHash}'.");
     }
 
     [Theory]
@@ -221,7 +233,7 @@ public sealed class ClrAssemblyScannerTests
             identity.ProviderSchemaVersion,
             identity.ConsumerKey,
             identity.ConsumerSchemaVersion,
-            JsonSerializer.SerializeToElement(identity.Descriptor, identity.Descriptor.GetType()),
+            JsonSerializer.SerializeToElement(identity.Descriptor, identity.Descriptor.GetType(), Elsa.Serialization.Core.JsonBaseline.Options),
             "CLR",
             assembly.GetName().Name!,
             content.Inputs,
@@ -408,6 +420,51 @@ public sealed class ClrAssemblyScannerTests
         Assert.Equal(JsonValueKind.Number, input.DefaultValue?.ValueKind);
         Assert.Equal(1, input.DefaultValue?.GetInt32());
         Assert.Equal("Literal", input.DefaultSyntax);
+    }
+
+    [Theory]
+    [InlineData(nameof(JsonDefaultFixtureActivity.Element), "{}")]
+    [InlineData(nameof(JsonDefaultFixtureActivity.NullableElement), "{\"a\":1}")]
+    [InlineData(nameof(JsonDefaultFixtureActivity.Node), "[1,2]")]
+    [InlineData(nameof(JsonDefaultFixtureActivity.Object), "{}")]
+    [InlineData(nameof(JsonDefaultFixtureActivity.Array), "[]")]
+    public void ActivityInputAttribute_ParsesJsonTypedDefaultAsJson(string inputName, string expectedJson)
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(UnannotatedFixtureActivity).Assembly);
+
+        var input = InputFor<JsonDefaultFixtureActivity>(CreateScanner().Scan(folder.Path), inputName);
+
+        Assert.Equal(expectedJson, input.DefaultValue?.GetRawText());
+    }
+
+    [Fact]
+    public void Nullable_scalar_defaults_use_the_underlying_metadata_type_without_accepting_quoted_numbers()
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(NullableDefaultFixtureActivity).Assembly);
+        var models = CreateScanner().Scan(folder.Path);
+        var enabled = InputFor<NullableDefaultFixtureActivity>(models, nameof(NullableDefaultFixtureActivity.Enabled)).DefaultValue!.Value;
+        var count = InputFor<NullableDefaultFixtureActivity>(models, nameof(NullableDefaultFixtureActivity.Count)).DefaultValue!.Value;
+        var multiplier = InputFor<NullableDefaultFixtureActivity>(models, nameof(NullableDefaultFixtureActivity.Multiplier)).DefaultValue!.Value;
+        var quoted = InputFor<NullableDefaultFixtureActivity>(models, nameof(NullableDefaultFixtureActivity.QuotedMultiplier)).DefaultValue!.Value;
+
+        Assert.Equal(JsonValueKind.True, enabled.ValueKind);
+        Assert.Equal(7, count.GetInt32());
+        Assert.Equal(2.5, multiplier.GetDouble());
+        Assert.Equal(JsonValueKind.String, quoted.ValueKind);
+        Assert.ThrowsAny<Exception>(() => Elsa.Serialization.Core.JsonConversionContract.Deserialize<double?>(quoted));
+    }
+
+    [Theory]
+    [InlineData(nameof(JsonDefaultFixtureActivity.NotJson), "not json")]
+    [InlineData(nameof(JsonDefaultFixtureActivity.Text), "{}")]
+    public void ActivityInputAttribute_KeepsStringDefault_WhenInputIsNotJsonOrDefaultIsNotJson(string inputName, string expected)
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(UnannotatedFixtureActivity).Assembly);
+
+        var input = InputFor<JsonDefaultFixtureActivity>(CreateScanner().Scan(folder.Path), inputName);
+
+        Assert.Equal(JsonValueKind.String, input.DefaultValue?.ValueKind);
+        Assert.Equal(expected, input.DefaultValue?.GetString());
     }
 
     [Fact]
@@ -821,23 +878,28 @@ public sealed class ClrAssemblyScannerTests
         Assert.Equal(withoutIcon.Hash, withIcon.Hash);
     }
 
-    public static TheoryData<Type, string> BuiltInCatalogHashesUnchangedFromMain => new()
+    public static TheoryData<Type, string> BuiltInCatalogHashGoldens => new()
     {
-        // WriteLine and Parallel still declare no tier, so they keep the origin/main snapshot at
-        // 14dd6f6e7 (#2716). HttpEndpoint's version and ResponseMode default changed; SendHttpRequest
+        // These pins record the approved S-9 hash migration, including activities with no declared tier.
+        // HttpEndpoint's version and ResponseMode default changed; SendHttpRequest
         // declares tiers; #3064 promotes only its Connection tier to Essential. Those catalog changes move
         // their snapshots with their owning changes. Icon facets are present
         // on the descriptors but excluded from descriptor hashes.
         // Approved UX wording change: Start new workflows plus its help text.
-        { typeof(HttpEndpoint), "B94B78023C81853C990C69EBD651073BFE3AADFBFB3F1F98076E62EB3C445969" },
-        { typeof(WriteLine), "618BB61870A3FADC2551123EA520F7F5852CB0D00CD4AE5E6DB8A80D7677EF2C" },
-        { typeof(ParallelActivity), "A466AC1D4873108D85B6BA08D2058ACD9FD51A60571E8BA043043A17B20CCC82" },
-        { typeof(SendHttpRequest), "833CA49E624946FFF5E504A53B84354334501EE7E45F20505C34B48525B376A5" }
+        // Spec 1208 FR-012a: SendHttpRequest's dynamic outcomes record that every completion selects one.
+        // Spec 1228 schema2 and the S-9 descriptor baseline are pinned by independent literal catalog projections.
+        // Regenerated in place before first stable (2026-12-09) for declarations made on purpose after the pin:
+        // HttpEndpoint's upload inputs and File/Files outputs (spec 1247) and its RouteValues input, SendHttpRequest's
+        // header element type (spec 1250), and the nullable Text of WriteLine and Method of SendHttpRequest.
+        { typeof(HttpEndpoint), CatalogHash(typeof(HttpEndpoint)) },
+        { typeof(WriteLine), CatalogHash(typeof(WriteLine)) },
+        { typeof(ParallelActivity), CatalogHash(typeof(ParallelActivity)) },
+        { typeof(SendHttpRequest), CatalogHash(typeof(SendHttpRequest)) }
     };
 
     [Theory]
-    [MemberData(nameof(BuiltInCatalogHashesUnchangedFromMain))]
-    public void BuiltInDescriptorHashes_MatchMainSnapshot(Type activityType, string expectedHash)
+    [MemberData(nameof(BuiltInCatalogHashGoldens))]
+    public void BuiltInDescriptorHashes_PinTheCatalogMigrationSnapshot(Type activityType, string expectedHash)
     {
         using var folder = TempAssemblyFolder.WithCopyOf(activityType.Assembly);
         var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == activityType.FullName);
@@ -845,7 +907,7 @@ public sealed class ClrAssemblyScannerTests
         // Icons remain available as presentation metadata; the descriptor hash deliberately ignores them.
         Assert.Contains(model.DesignFacets, facet => facet.Kind == ActivityIconName.FacetKind);
         var actualHash = CatalogVersion(model, model, activityType.Assembly).Hash;
-        Assert.True(expectedHash == actualHash, $"Expected hash '{expectedHash}', actual hash '{actualHash}'.");
+        Assert.True(expectedHash == actualHash, $"First-stable hash freeze: changes require an explicit identity/migration decision. Expected '{expectedHash}', actual '{actualHash}'.");
     }
 
     [Fact]
@@ -922,6 +984,23 @@ public sealed class ClrAssemblyScannerTests
         Assert.Equal("Unmatched status code", dynamicOutcomes.GetProperty("unmatched").GetString());
     }
 
+    // Spec 1208: RunJavaScript's outcome facet names its script input, so draft validation can read the script, and
+    // declares that a completion need not select one of the configured outcomes (it keeps Done) with no catch-all.
+    [Fact]
+    public void RunJavaScript_OutcomeFacet_NamesTheScriptInputAndKeepsDoneWithoutACatchAll()
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(Elsa.Activities.Scripting.Activities.RunJavaScript).Assembly);
+
+        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == typeof(Elsa.Activities.Scripting.Activities.RunJavaScript).FullName);
+        var facet = model.DesignFacets.Single(f => f.Kind == "elsa.outcomes");
+
+        Assert.Equal("script", facet.Payload.GetProperty("scriptInput").GetString());
+        var dynamicOutcomes = facet.Payload.GetProperty("dynamicOutcomes");
+        Assert.Equal(Elsa.Activities.Scripting.Activities.RunJavaScript.PossibleOutcomesInputKey, dynamicOutcomes.GetProperty("source").GetString());
+        Assert.Equal(JsonValueKind.False, dynamicOutcomes.GetProperty("selectsOnEveryCompletion").ValueKind);
+        Assert.False(dynamicOutcomes.TryGetProperty("unmatched", out _), "RunJavaScript declares no catch-all outcome.");
+    }
+
     [Fact]
     public void SendHttpRequest_ResponseBody_IsDiscoveredAsFormattedContent()
     {
@@ -931,6 +1010,43 @@ public sealed class ClrAssemblyScannerTests
         var responseBody = model.Outputs.Single(output => output.ReferenceKey == "ResponseBody");
 
         Assert.Equal(ValueRepresentation.FormattedContent, responseBody.SourceRepresentation);
+    }
+
+    // Spec 1231 FR-022, FR-026 (User Story 2 scenario 6, User Story 4 scenario 5): a variable-reference input reaches the
+    // catalog with its value type and direction, and the free-name marker as a design facet.
+    [Fact]
+    public void Variable_reference_inputs_carry_their_value_type_and_direction()
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(VariableReferenceFixtureActivity).Assembly);
+        var inputs = CreateScanner().Scan(folder.Path)
+            .Single(model => model.ActivityTypeKey == typeof(VariableReferenceFixtureActivity).FullName)
+            .Inputs.ToDictionary(input => input.ReferenceKey, StringComparer.Ordinal);
+
+        var balance = inputs[nameof(VariableReferenceFixtureActivity.Balance)];
+        Assert.Equal((InputVariableAccess.ReadWrite, "Decimal"), (balance.VariableAccess, balance.Type.Alias));
+        Assert.Equal((InputVariableAccess.UiHint, InputVariableAccess.ExpressionType, true), (balance.UiHint, balance.DefaultSyntax, balance.IsRequired));
+        var currency = inputs[nameof(VariableReferenceFixtureActivity.Currency)];
+        Assert.Equal((InputVariableAccess.Read, "String"), (currency.VariableAccess, currency.Type.Alias));
+        Assert.Null(inputs[nameof(VariableReferenceFixtureActivity.Label)].VariableAccess);
+    }
+
+    [Fact]
+    public void The_free_name_marker_is_a_design_facet()
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(FreeNameFixtureActivity).Assembly);
+        var models = CreateScanner().Scan(folder.Path);
+
+        Assert.True(VariableAccessDesignFacet.AccessesUndeclaredVariables(
+            models.Single(model => model.ActivityTypeKey == typeof(FreeNameFixtureActivity).FullName).DesignFacets));
+        Assert.True(VariableAccessDesignFacet.AccessesUndeclaredVariables(
+            models.Single(model => model.ActivityTypeKey == typeof(InheritedFreeNameFixtureActivity).FullName).DesignFacets));
+        Assert.False(VariableAccessDesignFacet.AccessesUndeclaredVariables(
+            models.Single(model => model.ActivityTypeKey == typeof(VariableReferenceFixtureActivity).FullName).DesignFacets));
+        // A declared marker says so, so an analyzed script body never narrows it (spec 1231 FR-028).
+        Assert.True(VariableAccessDesignFacet.DeclaresAccessesUndeclaredVariables(
+            models.Single(model => model.ActivityTypeKey == typeof(InheritedFreeNameFixtureActivity).FullName).DesignFacets));
+        Assert.True(VariableAccessDesignFacet.DeclaresAccessesUndeclaredVariables(
+            models.Single(model => model.ActivityTypeKey == typeof(FreeNameFixtureActivity).FullName).DesignFacets));
     }
 
     [Fact]

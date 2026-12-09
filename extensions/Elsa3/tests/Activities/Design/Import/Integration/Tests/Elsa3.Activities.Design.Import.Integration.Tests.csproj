@@ -37,7 +37,7 @@
     <ProjectReference Include="..\..\..\..\..\..\..\..\essentials\src\Mediator\Elsa.Mediator\Elsa.Mediator.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\..\essentials\src\Events\Elsa.Events\Elsa.Events.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\..\essentials\src\Expressions\Elsa.Expressions\Elsa.Expressions.csproj" />
-    <!-- Converted Elsa 3 conditions and the direct-start wrapper's input bindings are JavaScript. -->
+    <!-- Converted Elsa 3 conditions and scripts are JavaScript. -->
     <ProjectReference Include="..\..\..\..\..\..\..\..\essentials\src\Expressions\JavaScript\Elsa.Expressions.JavaScript\Elsa.Expressions.JavaScript.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\..\essentials\src\Expressions\JavaScript\Jint\Elsa.Expressions.JavaScript.Jint.csproj" />
     <!-- RunJavaScript, whose result a graph body node reads (spec 246 D-8 probe). -->

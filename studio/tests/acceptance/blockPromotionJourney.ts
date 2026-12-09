@@ -218,7 +218,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     const opaque = await api<{ definition: { id: string }; draft: { id: string } }>("/design/workflows/definitions", "POST", {
       name: `Block promotion refusal ${stamp}`, layout: [{ nodeId: "block", x: 80, y: 100 }], activityPresentation: [{ nodeId: "block", displayName: "Read settings" }],
       initialState: { rootActivity: sequence("root", [sequence("block", [line("inside", { expressionType: "JavaScript", value: { language: "JavaScript", source: "variables.secret",
-        resultType: { alias: "String", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1", parameters: {} } })])]), variables: [], inputs: [], outputs: [] }
+        resultType: { alias: "String", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1", parameters: {} } })])]), variables: [], inputs: [], outputs: [] }
     });
     workflowIds.push(opaque.definition.id);
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${opaque.definition.id}`)); await canvas();

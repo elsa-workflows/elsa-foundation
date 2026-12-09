@@ -48,7 +48,7 @@ describe("activity property values", () => {
         resultType: { alias: "String", collectionKind: "Single" },
         parameters: { Existing: { kind: "Literal", value: "preserve me" } },
         options: { mode: "strict" },
-        capabilityProfile: "binding-pure-v1"
+        capabilityProfile: "binding-readonly-v1"
       },
       "JavaScript",
       textDescriptor,
@@ -64,7 +64,7 @@ describe("activity property values", () => {
         OrderId: { kind: "WorkflowRequest", memberKey: "OrderId" }
       },
       options: { mode: "strict" },
-      capabilityProfile: "binding-pure-v1"
+      capabilityProfile: "binding-readonly-v1"
     });
     expect(readWorkflowInputExpressionArguments(inputDefinition, "JavaScript")).toEqual([
       { argumentName: "OrderId", memberKey: "OrderId" }
@@ -132,7 +132,7 @@ describe("activity property values", () => {
       resultType: { alias: "String", collectionKind: "Single" },
       parameters: { OrderId: { kind: "Literal", value: "manual" } },
       options: {},
-      capabilityProfile: "binding-pure-v1"
+      capabilityProfile: "binding-readonly-v1"
     };
 
     expect(withWorkflowInputExpressionArgument(
@@ -270,6 +270,20 @@ describe("expression mode transitions", () => {
       requiresConfirmation: true,
       nextValue: "target-default"
     });
+  });
+
+  // The Object editor holds JSON text: an unset Arguments presents its `{}` default as "{}" (#5373).
+  it.each([["{}"], ["[]"], [" { } "]])("treats empty Object JSON text %j as empty when leaving the Object editor", value => {
+    expect(plan("structured", "text", value)).toEqual({ requiresConfirmation: false, nextValue: "target-default" });
+    expect(plan("structured", "literal", value)).toEqual({ requiresConfirmation: false, nextValue: "target-default" });
+  });
+
+  it.each([['{"a":1}'], ["[0]"], ["{"]])("still asks before discarding Object JSON text %j", value => {
+    expect(plan("structured", "text", value).requiresConfirmation).toBe(true);
+  });
+
+  it("does not treat empty JSON text as empty outside the Object editor", () => {
+    expect(plan("text", "literal", "{}", "System.Int32").requiresConfirmation).toBe(true);
   });
 
   it("preserves text between text syntaxes", () => {
@@ -564,10 +578,10 @@ describe("descriptor-aware collection/dictionary detection (collectionKind, #945
   });
 });
 
-// `toWireArgument` promotes a structured Literal to an "Object" expression so the backend can deserialize
-// it into ICollection<T>. Nothing reversed that on load, so every saved list input reopened as "Object" —
-// the syntax picker read "Object" and the checklist was replaced by the raw JSON summary. Reading restores
-// the authored syntax for the inputs where Literal and Object describe the identical value.
+// A list input can arrive as an "Object" expression holding JSON text (drafts saved before structured Literals
+// stayed typed on the wire, Object-authored templates, imports). Read as-is, the syntax picker would say "Object"
+// and the checklist would be replaced by the raw JSON summary. Reading restores the Literal syntax for the inputs
+// where Literal and Object describe the identical value.
 describe("Object-to-Literal demotion on read", () => {
   const listInput: StudioActivityInputDescriptor = {
     name: "SupportedMethods",
@@ -657,6 +671,85 @@ describe("Object-to-Literal demotion on read", () => {
   it("does not disturb computed expressions, whose values are strings", () => {
     const node = { ...activity("http"), supportedMethods: { typeName: "", expression: { type: "JavaScript", value: "getVerbs()" } } };
     expect(readWrappedInput(node, listInput).expression).toEqual({ type: "JavaScript", value: "getVerbs()" });
+  });
+});
+
+// Migrated and imported drafts carry a JSON-typed scalar (HTTP Body) as a Literal object. A scalar's Literal editors are
+// text fields, which would show "[object Object]", so it is presented as the Object (JSON) expression instead.
+describe("structured Literal on a scalar input on read", () => {
+  const bodyInput: StudioActivityInputDescriptor = {
+    name: "Body",
+    referenceKey: "body",
+    typeName: "System.Text.Json.JsonElement",
+    isWrapped: true
+  };
+  const literalExpression = (value: unknown) => ({
+    ...activity("http"),
+    body: { typeName: "", expression: { type: "Literal", value } }
+  });
+
+  it("presents a Literal object as Object JSON text", () => {
+    expect(readWrappedInput(literalExpression({ message: "Hello", count: 2 }), bodyInput).expression)
+      .toEqual({ type: "Object", value: '{\n  "message": "Hello",\n  "count": 2\n}' });
+  });
+
+  it("presents a Literal array as Object JSON text", () => {
+    expect(readWrappedInput(literalExpression([1, true]), bodyInput).expression)
+      .toEqual({ type: "Object", value: "[\n  1,\n  true\n]" });
+  });
+
+  it("leaves scalar Literal values alone", () => {
+    for (const value of ["Hello", 5, true, null]) {
+      expect(readWrappedInput(literalExpression(value), bodyInput).expression).toEqual({ type: "Literal", value });
+    }
+  });
+
+  it("leaves a collection input's Literal list to the repeater", () => {
+    const listInput = { ...bodyInput, typeName: "System.String", collectionKind: "List" } as StudioActivityInputDescriptor;
+    expect(readWrappedInput(literalExpression(["GET"]), listInput).expression).toEqual({ type: "Literal", value: ["GET"] });
+  });
+
+  it("leaves a dictionary input's Literal object to the dictionary editor", () => {
+    const dictionaryInput = { ...bodyInput, typeName: "System.String", collectionKind: "Dictionary" } as StudioActivityInputDescriptor;
+    expect(readWrappedInput(literalExpression({ a: "1" }), dictionaryInput).expression).toEqual({ type: "Literal", value: { a: "1" } });
+  });
+});
+
+// An unset input reads its descriptor default. Run JavaScript Arguments is a JsonElement defaulting to `{}`, which the
+// scalar text field showed as "[object Object]" (#5373); it is presented as Object JSON like a stored Literal object.
+describe("structured default on an unset scalar input", () => {
+  const argumentsInput: StudioActivityInputDescriptor = {
+    name: "Arguments",
+    referenceKey: "Arguments",
+    typeName: "System.Text.Json.JsonElement",
+    isWrapped: true,
+    defaultSyntax: "Literal",
+    defaultValue: {}
+  };
+
+  it("presents an empty object default as Object JSON text", () => {
+    expect(readWrappedInput(activity("script"), argumentsInput).expression).toEqual({ type: "Object", value: "{}" });
+  });
+
+  it("presents an object default with members as readable JSON keeping value types", () => {
+    const input = { ...argumentsInput, defaultValue: { name: "Ada", count: 2, active: true, tags: ["a"], none: null } };
+    const expression = readWrappedInput(activity("script"), input).expression;
+    expect(expression.type).toBe("Object");
+    expect(JSON.parse(expression.value as string)).toEqual({ name: "Ada", count: 2, active: true, tags: ["a"], none: null });
+  });
+
+  it("stays Object after an edit in the Object editor, holding the parsed JSON", () => {
+    const edited = withLiteralValue(readWrappedInput(activity("script"), argumentsInput), { customer: { id: 7 } });
+    expect(edited.expression).toEqual({ type: "Object", value: { customer: { id: 7 } } });
+  });
+
+  it("leaves scalar, list and dictionary defaults alone", () => {
+    expect(readWrappedInput(activity("script"), { ...argumentsInput, typeName: "System.String", defaultValue: "hi" }).expression)
+      .toEqual({ type: "Literal", value: "hi" });
+    expect(readWrappedInput(activity("script"), { ...argumentsInput, typeName: "System.String", collectionKind: "List", defaultValue: ["GET"] } as StudioActivityInputDescriptor).expression)
+      .toEqual({ type: "Literal", value: ["GET"] });
+    expect(readWrappedInput(activity("script"), { ...argumentsInput, typeName: "System.String", collectionKind: "Dictionary", defaultValue: { a: "1" } } as StudioActivityInputDescriptor).expression)
+      .toEqual({ type: "Literal", value: { a: "1" } });
   });
 });
 

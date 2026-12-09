@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -32,6 +32,8 @@ import {
   variableNameKeys
 } from "./workflowProperties";
 import { collectionKinds } from "./workflowTypes";
+import { VariableRenameContext, useVariableRenameScope } from "./variableRenameContext";
+import { workflowVariableScopeId } from "./variableRename";
 import type {
   CollectionKind,
   VariableDefinition,
@@ -422,7 +424,7 @@ function defaultInputError(input: WorkflowInput, editor: string, enabled: boolea
   return parseWorkflowInputDefault(input, readWorkflowInputDefault(input.defaultValue, input.type.collectionKind === "Single" ? editor : undefined), editor).error;
 }
 
-export function WorkflowPropertySection({ title, headingLevel = 3, description, addLabel, addDisabled, emptyLabel, headers, isEmpty, keepMountedChildren, onAdd, children, afterTable }: {
+export function WorkflowPropertySection({ title, headingLevel = 3, description, addLabel, addDisabled, emptyLabel, headers, isEmpty, keepMountedChildren, onAdd, children, afterTable, className }: {
   title: string;
   headingLevel?: 2 | 3;
   description?: ReactNode;
@@ -435,10 +437,11 @@ export function WorkflowPropertySection({ title, headingLevel = 3, description, 
   onAdd(): void;
   children: ReactNode;
   afterTable?: ReactNode;
+  className?: string;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
-    <section className="wf-properties-section">
+    <section className={`wf-properties-section${className ? ` ${className}` : ""}`}>
       <div className="wf-properties-section-head">
         <div><Heading>{title}</Heading>{description ? <p className="wf-muted">{description}</p> : null}</div>
         <StudioButton variant="default" size="md" className="wf-properties-add" onClick={onAdd} disabled={addDisabled}><Plus size={14} aria-hidden="true" />{addLabel}</StudioButton>
@@ -501,7 +504,7 @@ interface ArgumentColumns {
 function ArgumentsEditor({
   items, typeOptions, storageOptions, storageOptionsStatus, editorForAlias,
   namePrefix, nameKeys, title, addLabel, emptyLabel,
-  create, patch, columns, warnings, onChange
+  create, patch, columns, warnings, onNameCommitted, onChange
 }: {
   items: Record<string, unknown>[];
   typeOptions: PickerOption[] | null;
@@ -517,8 +520,25 @@ function ArgumentsEditor({
   patch(existing: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown>;
   columns: ArgumentColumns;
   warnings?: Map<string, string>;
+  /** Called once a row's name edit is committed (on blur) with the name it had when editing began. */
+  onNameCommitted?(referenceKey: string, oldName: string, newName: string): void;
   onChange(next: unknown[]): void;
 }) {
+  // The name each row had when its name field took focus: a rename is reported once, when the edit ends — on blur, or
+  // when the editor unmounts while a name field still has focus (a view switch), so no rename goes unreported.
+  const namesAtFocus = useRef(new Map<number, string>());
+  const latestRows = useRef({ items, nameKeys, onNameCommitted });
+  latestRows.current = { items, nameKeys, onNameCommitted };
+  useEffect(() => () => {
+    const { items: rows, nameKeys: keys, onNameCommitted: report } = latestRows.current;
+    for (const [index, before] of namesAtFocus.current) {
+      const row = rows[index];
+      const after = row ? readStringField(row, keys) : "";
+      const key = row ? readStringField(row, referenceKeyKeys) : "";
+      if (report && key && before && after.trim() && before !== after) report(key, before, after);
+    }
+    namesAtFocus.current.clear();
+  }, []);
   const { add, update, remove } = buildCollectionOps<Record<string, unknown>>(items, onChange, {
     namePrefix,
     nameKeys,
@@ -531,6 +551,7 @@ function ArgumentsEditor({
 
   return (
     <EditorSection
+      className="wf-arguments-section"
       title={title}
       addLabel={addLabel}
       emptyLabel={emptyLabel}
@@ -551,13 +572,24 @@ function ArgumentsEditor({
           : argType.collectionKind === "Single" || typeEditor === "json" ? typeEditor : "text";
         return (
           <tr key={index} data-variable-index={columns.default && !columns.workflowInputDefault ? index : undefined}>
-            <td>
+            <td data-label="Name">
               <StudioField label={`${namePrefix} name`}>
-                <input type="text" aria-label={`${namePrefix} name`} value={name} onChange={event => update(index, { name: event.target.value })} />
+                <input
+                type="text"
+                aria-label={`${namePrefix} name`}
+                value={name}
+                onFocus={() => namesAtFocus.current.set(index, name)}
+                onBlur={() => {
+                  const before = namesAtFocus.current.get(index);
+                  namesAtFocus.current.delete(index);
+                  if (onNameCommitted && referenceKey && before && name.trim() && before !== name) onNameCommitted(referenceKey, before, name);
+                }}
+                onChange={event => update(index, { name: event.target.value })}
+              />
               </StudioField>
               {warning ? <span className="wf-properties-warning" role="note" title={warning}>{warning}</span> : null}
             </td>
-            <td>
+            <td data-label="Type">
               <PickerCell
                 ariaLabel={`${namePrefix} type`}
                 value={argType.alias}
@@ -566,7 +598,7 @@ function ArgumentsEditor({
                 onChange={value => update(index, { type: { alias: value, collectionKind: argType.collectionKind } })}
               />
             </td>
-            <td>
+            <td data-label="Collection">
               <CollectionKindCell
                 ariaLabel={`${namePrefix} collection kind`}
                 value={argType.collectionKind}
@@ -574,7 +606,7 @@ function ArgumentsEditor({
               />
             </td>
             {columns.default ? (
-              <td data-variable-default={!columns.workflowInputDefault || undefined} data-workflow-input-default={columns.workflowInputDefault || undefined}>
+              <td data-label="Default" data-variable-default={!columns.workflowInputDefault || undefined} data-workflow-input-default={columns.workflowInputDefault || undefined}>
                 {columns.workflowInputDefault ? (
                   <WorkflowInputDefaultCell
                     input={item as unknown as WorkflowInput}
@@ -594,7 +626,7 @@ function ArgumentsEditor({
               </td>
             ) : null}
             {columns.storage ? (
-              <td>
+              <td data-label="Storage">
                 <PickerCell
                   ariaLabel={`${namePrefix} storage driver`}
                   value={readStringField(item, storageDriverKeys)}
@@ -607,7 +639,7 @@ function ArgumentsEditor({
               </td>
             ) : null}
             {columns.required ? (
-              <td>
+              <td data-label="Required">
                 <RequiredCell
                   ariaLabel={`${namePrefix} required`}
                   checked={item.isRequired === true}
@@ -635,6 +667,9 @@ export function VariablesEditor({ items, typeOptions, storageOptions, storageOpt
   warnings?: Map<string, string>;
   onChange(next: unknown[]): void;
 }) {
+  // A committed rename is reported to the nearest workflow editor, which updates the scripts that read the variable
+  // (spec 1222 FR-022); outside one, a rename changes the declaration alone.
+  const renameScope = useVariableRenameScope();
   return (
     <ArgumentsEditor
       items={items}
@@ -642,6 +677,9 @@ export function VariablesEditor({ items, typeOptions, storageOptions, storageOpt
       storageOptions={storageOptions}
       storageOptionsStatus={storageOptionsStatus}
       editorForAlias={editorForAlias}
+      onNameCommitted={renameScope
+        ? (referenceKey, oldName, newName) => renameScope.onVariableRenamed(renameScope.scopeId, referenceKey, oldName, newName)
+        : undefined}
       namePrefix="Variable"
       nameKeys={variableNameKeys}
       title={title}
@@ -859,16 +897,20 @@ export function WorkflowDataView({ section, draft, context, onStateChange }: {
   onStateChange(producer: StateProducer): void;
 }) {
   const { typeOptions, storageOptions, storageOptionsStatus, editorForAlias } = useDescriptorOptions(context);
+  const renameScope = useVariableRenameScope();
+  const workflowRenameScope = useMemo(
+    () => renameScope ? { ...renameScope, scopeId: workflowVariableScopeId } : null,
+    [renameScope]);
   return (
     <div className="wf-properties-view">
-      {section === "variables" ? <VariablesEditor
+      {section === "variables" ? <VariableRenameContext.Provider value={workflowRenameScope}><VariablesEditor
         items={toRecords(draft.state.variables)}
         typeOptions={typeOptions}
         storageOptions={storageOptions}
         storageOptionsStatus={storageOptionsStatus}
         editorForAlias={editorForAlias}
         onChange={next => onStateChange(state => ({ ...state, variables: next as VariableDefinition[] }))}
-      /> : section === "inputs" ? <InputsEditor
+      /></VariableRenameContext.Provider> : section === "inputs" ? <InputsEditor
         items={toRecords(draft.state.inputs)}
         typeOptions={typeOptions}
         storageOptions={storageOptions}

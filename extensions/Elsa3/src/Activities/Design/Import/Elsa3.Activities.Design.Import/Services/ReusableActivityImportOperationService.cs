@@ -46,7 +46,7 @@ public sealed class ReusableActivityImportOperationService(
     ILogger<ReusableActivityImportOperationService> logger,
     IActivityDefinitionVersionPublicationStore? publications = null) : IReusableActivityImportOperationService, IReusableActivityExportFileUpload, IReusableActivityDraftImport
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private readonly ReusableActivityImportOptions _options = ValidateOptions(options.Value);
 
     internal bool SupportsDraftImport => importer.SupportsDraftImport && store is IImportedActivityDraftReservations;
