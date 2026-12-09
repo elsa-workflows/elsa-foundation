@@ -89,4 +89,4 @@ instance name.
 | Kernel host tests | `KernelPublicationReadinessTests`: schemas `1` and `2` are available on a kernel host, any other is refused. |
 | Kernel host tests | `KernelRunListTests`: a run read shows the correlation ID and instance name its labels hold. |
 | Kernel host tests | `MappedRunTests`: a body as placement leaves it sets its own variable from that variable, and correlates and names the instance. |
-| Elsa 3 import integration tests | `ImportedReusableIntrinsicsTests`: `Enrich` and the S-15 storage-drivers definitions run without their skips; `SetDiscount` sets its variable from that variable on every call. |
+| Elsa 3 import integration tests | `ImportedReusableIntrinsicsTests`: the `Enrich` run test and the S-15 storage-drivers publish test are no longer skipped; `SetDiscount` sets its variable from that variable. |

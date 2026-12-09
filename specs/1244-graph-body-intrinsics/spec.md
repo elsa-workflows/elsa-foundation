@@ -91,15 +91,15 @@ Excluded:
 ## On a kernel host
 
 *Amendment of 2026-12-09 (#6737).* Since the merge of `main` into the initiative branch (#6716) every host runs on the
-kernel (`Kernel.Native`). A kernel host publishes and runs the body nodes of this spec:
+kernel (`Kernel.Native`). What a kernel host does with each body node of this spec:
 
 | Body node | On a kernel host |
 |---|---|
 | Set of the body's own variable | Publishes and runs. The write goes to the variable of the nearest body and never above it (FR-003). |
 | Correlate, Set Name | Publish and run. They set the correlation ID and the instance name of the workflow that called the reusable activity (FR-005). |
 | Set Output naming a declared output | Publishes and runs, as before this amendment. |
-| Set of a variable of a native container inside the body | The reusable activity publishes. A workflow that calls it is refused at publish: a kernel host maps no variables that a container declares. |
-| Finish, Merge, Reduce | Refused when the reusable activity is published, as on every host (FR-006). |
+| Set of a variable of a native container inside the body | A workflow that calls the activity is refused at publish. A kernel host maps no variables that a Sequence or Flowchart declares, so it refuses any body that holds such a container, with or without a Set of its variables. Read from the code (`NativeExecutableMapper`), not run. |
+| Finish, Merge, Reduce, Return, Control | Refused when the reusable activity is published, as on every host (FR-006). |
 
 How it works:
 
@@ -119,12 +119,14 @@ What differs from the requirements above on a kernel host:
   versioned variable row, no lost-update mode and no write history, so a body Set leaves no write-history record.
 - **FR-005.** The kernel matches a waiting event by its name only, so the rule that existing waits keep the correlation
   they captured has nothing to apply to.
-- **FR-015.** The kernel keeps every variable inline in the instance's state. It has no encrypted or external variable
-  storage, so there is no such write to refuse at run time.
-- The kernel's activity timeline lists a body Set, Correlate and Set Name as steps of their own. On the former
-  execution core an intrinsic left no activity execution.
-- A body variable named `currentItem` or `currentIndex` cannot be read or set inside a ForEach in that body, and one
-  named `index` cannot inside a For: the caller's publish is refused, because the kernel would use the loop's own value.
+- **FR-015.** The kernel keeps every variable inline in the instance's state and has no encrypted or external variable
+  storage. A body Set therefore writes a value whose policy asks for encryption or external storage inline, as it
+  writes any other value, and nothing refuses it. Read from the code, not run.
+- The kernel's activity timeline lists a body Set, Correlate and Set Name as steps of their own (the `Enrich` test
+  reads `set-draft` there). On the former execution core an intrinsic left no activity execution.
+- A body variable named `currentItem` or `currentIndex` inside a ForEach in that body, or `index` inside a For: a Set
+  of it, or an input bound to it, is refused when the caller publishes, because the kernel would use the loop's own
+  value. A script that reads such a name inside the loop gets the loop's value.
 
 ## User Scenarios & Testing *(mandatory)*
 

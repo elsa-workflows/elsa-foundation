@@ -186,7 +186,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                 sp.GetRequiredService<ILogger<KernelUserTaskRuntime>>()));
             services.AddSingleton<IActorUserTaskRuntime>(sp => sp.GetRequiredService<KernelUserTaskRuntime>());
         }
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, BodyIntrinsicCapability>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync));
         // A singleton, as the shell's KernelServing that holds it in its capabilities is: it keeps no state of a run, and each
         // run takes its services from a scope of its own (KernelShellRuntime.ScopedInstalledActivities).
@@ -300,10 +300,11 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             services.TryAddScoped<IWorkflowStartDispatcher>(provider => provider.GetRequiredService<KernelPublishedRunDispatcher>());
     }
 
-    // The intrinsics a reusable activity's body holds, which the mapping onto the kernel runs (NativeExecutableMapper.MapIntrinsic):
-    // Set on one of the body's own variables, Correlate and Set Name (the initial schema, spec 1244), and the Set Output of
-    // a declared output (the activity-output schema). What a body may not hold is refused before this is asked.
-    private sealed class BodyIntrinsicCapability : IRuntimeActivityConsumerCapability
+    // The intrinsic descriptors this host takes. The initial schema is every intrinsic's own, in a workflow and in a
+    // reusable activity's body (Set, Correlate and Set Name there, spec 1244); the activity-output schema is a body's Set
+    // Output of a declared output. Which kinds run is the mapper's to say: it refuses Merge, Reduce, Return and Control
+    // with the node named (NativeExecutableMapper.TypeOf).
+    private sealed class IntrinsicCapability : IRuntimeActivityConsumerCapability
     {
         public string ConsumerKey => WellKnownRuntimeActivityConsumers.Intrinsic;
 

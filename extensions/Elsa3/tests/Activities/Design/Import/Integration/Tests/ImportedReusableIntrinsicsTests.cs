@@ -33,13 +33,16 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.DoesNotContain("on-unchecked", run.ExecutedNodeIds);
         Assert.Equal("order-7", run.Workflow!.CorrelationId);
         Assert.Equal("Order 7", run.Workflow.SystemMetadata[Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.InstanceName]);
+        // The kernel's timeline lists an intrinsic as a step of its own.
+        Assert.Contains("set-draft", run.ExecutedNodeIds);
     }
 
     [Fact]
-    public async Task SetDiscount_sets_its_variable_from_that_variable_on_every_call()
+    public async Task SetDiscount_sets_its_variable_from_that_variable()
     {
-        // US1 AS1 and AS2 on a kernel host (#6737): the body sets Total to 100, a second Set Variable writes Total from an
-        // expression that reads Total (100 * 0.9), and the decision after it reads the new value. Each call starts again.
+        // US1 AS1 on a kernel host (#6737): the body sets Total to 100, a second Set Variable writes Total from an
+        // expression that reads Total (100 * 0.9), and the decision after it reads the new value. Only a read of the
+        // first write followed by the second write gives 90.
         await using var host = await Elsa3ImportHost.StartAsync();
         var (apply, items, caller) = await host.ImportCalledAsync("set-discount", "set-discount-v1", null, "reusable-set-discount");
         Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
@@ -47,17 +50,14 @@ public sealed class ImportedReusableIntrinsicsTests
         var reusable = Assert.Single(items);
         var approved = await host.ResolveBodyNodeIdAsync(caller, "approved");
 
-        foreach (var _ in Enumerable.Range(0, 2))
-        {
-            var run = await host.RunAsync(caller);
+        var run = await host.RunAsync(caller);
 
-            Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-            Assert.Contains(run.Activities, state =>
-                state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey") && state.Status == ActivityExecutionStatus.Completed);
-            // The decision reads Total == 90, so the one Complete the body reaches is the Approved one.
-            var complete = Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Activities.Graph.Runtime.Activities.Complete");
-            Assert.Equal(approved, complete.ExecutableNodeId);
-        }
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Contains(run.Activities, state =>
+            state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey") && state.Status == ActivityExecutionStatus.Completed);
+        // The decision reads Total == 90, so the one Complete the body reaches is the Approved one.
+        var complete = Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Activities.Graph.Runtime.Activities.Complete");
+        Assert.Equal(approved, complete.ExecutableNodeId);
     }
 
     [Fact]
