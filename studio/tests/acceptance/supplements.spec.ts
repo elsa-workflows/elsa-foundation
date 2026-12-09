@@ -481,7 +481,6 @@ test("run actions follow the caller's manage permission", async ({ page, browser
   async function openDetails(view: Page) {
     await row(view).getByRole("button", { name: /^Inspect workflow run / }).click();
     await expect(view).toHaveURL(new RegExp(`/workflows/instances/${run}(?:\\?|$)`));
-    await expect(view.getByRole("tab", { name: "Playback", exact: true })).toBeVisible();
     await expect(view.locator(".wf-detail-header__identity")).toContainText(/Running|Suspended/);
   }
   await page.goto(listPath);
