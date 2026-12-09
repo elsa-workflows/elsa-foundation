@@ -7,8 +7,9 @@ date: 2026-12-09
 
 Status: proposed (9 December 2026). The direction is the owner's decision of 9 December 2026
 ([#6760](https://github.com/elsa-workflows/elsa-foundation/issues/6760)): the kernel stops knowing specific
-activities before 4.0 GA, and no compatibility is kept. This ADR designs how. It needs the owner's approval before
-the slices in [Slice plan](#slice-plan) are filed.
+activities before 4.0 GA, and no compatibility is kept. This ADR designs how. The owner answered its five design
+questions on 9 December 2026 ([Decided by the owner](#decided-by-the-owner)). The slices in
+[Slice plan](#slice-plan) are filed once the ADR is accepted.
 
 ## Context
 
@@ -78,7 +79,7 @@ Each activity is one class in its module's package. The class the engine runs is
   Finish (the five intrinsics, `Native/Model/Intrinsics.cs`), bindings, scopes, frames, history and recovery. The
   boundary of a placed reusable activity (`GraphActivity`: its declared inputs, variables, outputs, outcome
   mappings and closed scope) is also the engine's own construct, like a call to a function, and is no registered
-  activity (owner question 2). `Complete`, which ends such a body, is a registered leaf.
+  activity. `Complete`, which ends such a body, is a registered leaf.
 
 **Descriptors.** One describer reads a class and produces its `ActivityDescriptor` (section 5). It reads the
 attributes the class already carries and the base class it derives from. Nothing else writes a descriptor for a
@@ -178,8 +179,9 @@ The registry answers the registration with its reason. The toolbox lists the act
 reason (ADR 0026's policy stack takes it as one more layer), and publication refuses a definition that holds it
 with the same reason. BPMN, Compensation, ReadLine, HumanReview, RunEtl and RunRules each say so themselves until
 they run. A host capability a module needs (recurring events for Timer and Cron, an HTTP edge for HttpEndpoint, a
-task journal for CreateUserTask, stored event starts for an Event that starts runs) is checked the same way by the
-module that needs it. `KernelUnsupportedSet`, the four `kernel-installed-*` sets and the activity checks in
+task journal for CreateUserTask) is checked the same way by the module that needs it. A capability that only a
+starting trigger needs (stored event starts for an Event that starts runs) is refused in the trigger index's
+check, since availability covers the whole activity. `KernelUnsupportedSet`, the four `kernel-installed-*` sets and the activity checks in
 `KernelHostCapabilities` are removed.
 
 ### 3. A generic wait and trigger contract
@@ -220,18 +222,19 @@ Examples of what moves to the owner of the prefix:
 
 **Publishing.** A module's edge reaches runs through one service, `IWorkflowEvents`:
 
-- `PublishAsync(key, payload, options)` delivers to every wait on the key and starts a run for every start served
-  on it. Options: an event id, which makes a repeated publish harmless, and how long the event is kept for a wait
+- `PublishAsync(key, payload, options)` delivers to every wait on the key and starts a run for every start
+  registered on it by publish. Options: an event id, which makes a repeated publish harmless, and how long the event is kept for a wait
   that arrives late.
-- `RequestAsync(key, payload, options)` reaches the one receiver of the key, a start or a wait, and returns the
-  run's first reply. Options: an event id, a deadline, and whether the reply may be released before the turn that
+- `RequestAsync(key, payload, options)` reaches the one receiver of the key, a start reached by request or a
+  wait, and returns the run's first reply. Options: an event id, a deadline, and whether the reply may be released before the turn that
   wrote it is committed. The answer (`EventReply`) says what happened in the words the HTTP edge needs today: the
   reply item, the run's id, how the run ended when it ended without replying (finished, faulted, cancelled), that
   no receiver exists, that the deadline passed, that the host serving the run was lost before it answered, or that
-  the host refused the request for now, with the reason (rate limited or busy) and a time to retry after.
+  the host refused the request for now, with the reason (rate limited, busy or inbox full) and a time to retry
+  after.
 
 Both sit on the kernel's existing mechanism: the turn's subscribe, unsubscribe and publish, and the ingress's
-event target, start and request. Nothing new is stored.
+event target, start and request. Publishing adds no stored data.
 
 **Effects.** Besides its result, a transition may carry effects. The set is closed and names no activity:
 `Effect.Publish(key, payload)`, `Effect.StartRun(request)` for a detached run, `Effect.Reply(item)` to the caller
@@ -245,44 +248,54 @@ reference (`[ActivityInput(WorkflowReference = true)]`). Publication and the tes
 version for any such input, which replaces the mapper's knowledge of DispatchWorkflow's test-run child. The engine
 resolves a run request through the node's pinned references and the served set, as it does for Dispatch today.
 
-**Start triggers.** A trigger is an activity marked `[TriggerActivity]` that sits where a run can begin. Each
-trigger of a served workflow has a **start key**, and the module that owns the trigger owns that key through a
+**Start triggers.** A trigger is an activity marked `[TriggerActivity]`. One that sits where a run can begin
+starts runs; anywhere else it waits. The module that owns a trigger owns its keys and its conflicts through a
 **trigger index** (`ITriggerIndex`), one per module:
 
-1. **At publication** the kernel collects the workflow's trigger activities with their literal inputs and asks the
-   owning index to check them against the triggers already served. The index answers each with a refusal (an
-   unreadable cron expression, two workflows on one route) or with its start key and whether the key is **single**
-   (one workflow starts on it: an HTTP route, a schedule) or **shared** (every workflow on it starts: an event).
-   An index may also claim a single key for a trigger that only waits, which is how the HTTP module keeps a start
-   and a wait off one route shape. The kernel asks the index once before publication, for a good message early,
-   and again inside the commit that moves the slot, with that commit's view of every served trigger, as the route
-   check runs today (`KernelPeerRouteGuard`). It records the claimed keys with the publication in that commit, so
-   two hosts cannot both accept one key or two routes that conflict.
-2. **When the served set changes**, and on every host start, the kernel hands the index the served triggers of its
+1. **At publication** the kernel collects every activity of the index's activity types in the workflow, wherever
+   it sits, with its literal inputs, for every other input whether it is bound, and whether it starts a run. It
+   hands the index the candidates and the triggers already served, without those of the slot being replaced, and
+   the index alone decides what conflicts: an unreadable cron expression, two starts
+   on one route, a start and a wait on one route shape, two waits whose templates overlap and read differently.
+   The kernel enforces no uniqueness of keys and records nothing to detect conflicts. It runs the check twice:
+   once before publication, for a good message early, and again inside the transaction that moves the slot, over
+   that transaction's view of every active slot, as the route check runs today where hosts share publication
+   state (`KernelPeerRouteGuard`, `EfWorkflowActivationSwitch`). So two such hosts cannot both commit publications
+   that conflict.
+2. **For each trigger that starts a run** the index also answers its **start key** and how the key is reached,
+   one of three ways (below), with the recurrence for a key reached by recurrence. A trigger that only waits gets no start key; its activity builds its wait key when
+   it runs.
+3. **When the served set changes**, and on every host start, the kernel hands the index the served triggers of its
    activity types with the revision of the served set. The index rebuilds what it needs and ignores a revision
    older than the one it has: the HTTP module its route table, the Scheduling module its recurring events, the
    event activities nothing.
-3. **When the outside world calls**, the module matches the call in its index and publishes or requests on the key.
+4. **When the outside world calls**, the module matches the call in its index and requests or publishes on the key.
 
-Single or shared says how many workflows start on a key. How the kernel starts the run depends on how the key is
-reached, and each way exists today:
+The index says how each start key is reached, so the kernel sets up only what that way needs. Each way exists
+today:
 
-- **A request on a single key.** The kernel resolves the key in its served set, in memory, and starts the run
+- **By request** (an HTTP route). The kernel resolves the key in its served set, in memory, and starts the run
   directly with the payload as its trigger, as an HTTP start does today (`KernelHttpRequestHandler`: a start with
   the definition and executable labels from birth, the prepared-start protection, the served slot the request was
-  matched against, and the run's id in the reply). Nothing is looked up in a store and no host capability is
-  needed.
-- **A publish on a single key**, from a recurring event or from `PublishAsync`. The kernel keeps a registered run
-  on the key, as it does for a schedule's start key today (`KernelActivationCoordinator`: `RegisterRunAsync`), so
-  the publish, the consumed occurrence and the next one stay in the publisher's one commit. This does not depend
-  on the store taking event starts.
-- **A publish on a shared key.** The kernel registers the start with the stored start registration that event
-  starts use today (`KernelEventPublication`, `KernelEventPublicationRelay`). A host whose store does not take
-  event starts makes a starting Event unavailable, as it does now.
+  matched against, and the run's id in the reply). The module passes the revision of the served set it matched
+  in, and the kernel answers "no receiver" when the key's start is no longer served at that revision, which is
+  today's refusal of a request matched against a replaced slot. Nothing is registered for such a key or looked up
+  in a store per request, and no host capability is needed.
+- **By recurrence** (Timer, Cron). The occurrence starts the run on the path managed schedules use today: the
+  schedule actor offers the occurrence, the runtime accepts it in its own transaction and starts the run, under
+  the publication's claims (`ScheduleActor`, `KernelScheduleAuthority`, `RuntimeManagedScheduleActors`). The
+  kernel stages the schedule's control and its claim in the transaction that moves the slot, from the key and
+  recurrence the index answered, as it does today; the module does not set them afterwards. It needs a host that
+  takes managed schedules, which the Scheduling module checks through availability.
+- **By publish** (an Event, or any module's own `PublishAsync`). The kernel registers the start with the stored
+  start registration that event starts use today (`KernelEventPublication`, `KernelEventPublicationRelay`); every
+  workflow registered on the key starts. It needs a host whose store takes event starts; on a host without it
+  the module refuses, in `Check`, a trigger that starts a run, and an Event that only waits still runs.
 
-**Recurring events.** A module asks the kernel to publish on a key on a recurrence through `IRecurringEvents`:
-`SetAsync(key, recurrence, revision)` and `RemoveAsync(key, revision)`, where a recurrence is an interval or a
-cron expression. This is the kernel's existing schedule actor (`WorkflowActor/ScheduleActor.cs`,
+**Recurring events.** For a key that belongs to no publication, a module asks the kernel to publish on it on a
+recurrence through `IRecurringEvents`: `SetAsync(key, recurrence, revision)` and `RemoveAsync(key, revision)`,
+where a recurrence is an interval or a cron expression. A publication's recurring start keys never go through
+this service; the kernel stages them with the publication. This is the kernel's existing schedule actor (`WorkflowActor/ScheduleActor.cs`,
 `KernelScheduleAuthority.cs`) behind a service that names no activity. The Scheduling module owns Timer and Cron,
 their validation, and a start key per definition and trigger, so a definition published again keeps its schedule
 (`Schedules.cs` moves to the module). A third-party module can use the same service.
@@ -296,8 +309,9 @@ pending from its context (`CompositeContext.StartAt`).
 that the wait is live, that it was resumed and by which event id, or that it is gone. Keeping the resumed answer
 is opt-in per key prefix (`AddActivityKeys(prefix, tracksResumption: true)`); for every other wait nothing is kept
 once it resumes. For a tracked prefix the engine keeps the answer until the module calls
-`AcknowledgeAsync(runId, waitId)`, keeps the run from deletion until then, as it does for user tasks today, and
-faults a new wait on that prefix when a run already holds 64 unacknowledged ones. A wait id stays the same while
+`AcknowledgeAsync(runId, waitId, eventId)`, keeps the run from deletion until then, as it does for user tasks
+today, and faults a new wait on that prefix when the run's live waits and unacknowledged answers on it together
+number 64. An acknowledgement that names another event id than the one that resumed the wait changes nothing. A wait id stays the same while
 its activity suspends again on background work, and a second, different event for a resumed wait is ignored. A module uses this to reconcile its own
 records with the run after a crash; the UserTasks journal needs it to tell a completed task from an orphaned one.
 Test runs list a run's live waits and deliver a payload to one by id, for waits whose prefix was declared with
@@ -339,7 +353,7 @@ can see and the conformance kit (section 5) checks the rest, for built-ins and t
 ### 5. The contract
 
 One package holds everything an activity author needs. It has no reference to the kernel, the foundation, the
-engine or a store. Proposed name: `Elsa.Activities.Contracts`, namespace `Elsa.Activities` (owner question 1). It
+engine or a store. It is `Elsa.Activities.Contracts`, namespace `Elsa.Activities`. It
 takes over the declaration attributes and leaf types of `Elsa.Activities.Runtime.Core` and the authoring surface of
 `Kernel.Native`.
 
@@ -367,7 +381,7 @@ structural protocol (`IRuntimeStructuralActivity` and its companions in `Elsa.Wo
 | `IActivitySource`: `Activities()` | Lets a module register activities that are data. One member. Named apart from the design catalog's existing `IActivityProvider`. |
 | `AddActivity<T>(configure)` with `UnavailableWhen(reason)` and `UsesKeys(prefix)`; `AddActivitySource<T>()`; `AddActivityKeys(prefix, allowsTestDelivery, tracksResumption)`; `AddActivityWork<T>()`; `AddTriggerIndex<T>()` | The registration calls. One per thing a module can contribute. |
 | `ActivityExecutionContext`: `RunId`, `ActivityId`, `IterationPath`, `Attempt`, `EffectKey`, `CancellationToken` | What a callback may know about where it runs. Services come through the constructor, so the context names none. `Http`, `Scripts` and `Decisions` are removed from it. |
-| `CompositeActivity`: `Execute(context)`, `OnChildCompleted(context, child)`, `OnChildFaulted(context, child)`, `IterationOf(state, child)`, `StartChildren(structure)`, `PrepareRetry(state, child)`, `StateVersion`, `MigrateState(fromVersion, state)`, `MigrateStructure(move)` | The composite callbacks the engine already calls, made public. `StartChildren` replaces the kernel's walk of Sequence and Flowchart. `PrepareRetry` is today's internal `IInterventionParent`: it returns the state from which one faulted child can run again, and a composite without it does not offer a retry of a child. The last three carry rule 4. |
+| `CompositeActivity`: `Execute(context)`, `OnChildCompleted(context, child)`, `OnChildFaulted(context, child)`, `IterationOf(state, child)`, `StartChildren(structure)`, `PrepareRetry(state, child)`, `StateVersion`, `MigrateState(fromVersion, state)`, `MigrateStructure(move)` | The composite callbacks the engine already calls, made public. `StartChildren` replaces the kernel's walk of Sequence and Flowchart. Under ContinueWithIncidents a faulted child is reported through `OnChildCompleted` with outcome `Faulted`, and `OnChildFaulted` is not called (decision 3). `PrepareRetry` is today's internal `IInterventionParent`: it returns the state from which one faulted child can run again, and a composite without it does not offer a retry of a child. The last three carry rule 4. |
 | `CompositeContext`: `ActivityId`, `Children(slot)`, `Structure<T>()`, `Input(key)`, `GetState<T>()`, `SetState<T>(state)`, `Schedule(child, tag, variables)`, `Running` (each activation with its tag), `Cancel(activation)`, `Complete(outcome, result)`, `Fault(fault)`, `Record(entry)`, `StartAt` | What a composite may ask of the engine. `Children` and `Structure<T>` replace the engine's `Node`, so a composite reads its own slots and its own compiled structure and no one else's. `Input(key)` evaluates one of the composite's own inputs when it needs it, which is how Switch reads a case's condition (a structure-owned input, spec 071). `Schedule` takes the variables one activation of a child sees (a loop's item and index). `Complete` cancels children still running, which replaces `Join`. `Record` adds a line under the activity's own name to the run's history, which Flowchart uses for joins. |
 | `ChildCompleted`: `Activation`, `Child`, `Outcome`, `Result`, `Tag`; `ChildFaulted`: `Activation`, `Child`, `Fault`, `Tag`; `ChildActivation` (new): `Child`, `Tag`, `Variables` | What a callback is told about a child. The first two exist today in `Authoring.cs`; `Activation` is today's `Frame` and tells two live activations of one child apart. `ChildActivation` replaces the three loose parameters of `IterationOf`. |
 | `StructureMove`: `From<T>()`, `To<T>()`, `State` | What `MigrateStructure` receives: the composite's compiled structure before and after, and its state. It answers the new state or a refusal. |
@@ -377,10 +391,10 @@ structural protocol (`IRuntimeStructuralActivity` and its companions in `Elsa.Wo
 | `RunRequest`: `Workflow` (the value of a workflow-reference input), `Input`, `CorrelationId`, `CancelWithParent` | A run to start. The last two members are what #6723 needs. |
 | `RunEnded`: `RunId`, `Status`, `Output` | The payload of `Wait.ForRun`. The three members are what #6722 reads. |
 | `IActivityWork`: `Name`, `RunAsync(context, cancellationToken)`; `ActivityWorkContext`: `Arguments`, `RunId`, `ActivityId`, `WaitId`, `EffectKey`, `Attempt` | Background work a module handles: it runs after the turn that asked for it is committed, at least once, and for `Wait.ForWork` its answer resumes the activity. This is how a module does durable work between two waits. |
-| `IWorkflowEvents`: `PublishAsync(key, payload, options)`, `RequestAsync(key, payload, options)`; `PublishOptions`: `EventId`, `KeepFor`; `RequestOptions`: `EventId`, `Deadline`, `ReplyBeforeCommit`; `EventReply`: `Status` (replied, ended, no receiver, timed out, host lost, refused), `Item`, `RunId`, `RunStatus`, `Refusal` (rate limited, busy), `RetryAfter` | How a module's edge resumes waits and starts runs, and how it answers a caller synchronously with everything the HTTP edge maps to a response today (`KernelHttpEdge.Answer`). |
-| `IWorkflowWaits`: `FindAsync(runId, waitId)`, `AcknowledgeAsync(runId, waitId)`; `WaitStatus`: `State` (live, resumed, gone), `EventId` | Lets a module reconcile its own records with a run. |
-| `IRecurringEvents`: `SetAsync(key, recurrence, revision)`, `RemoveAsync(key, revision)`; `Recurrence`: `Interval` or `Cron` | A recurring publish on a key, for any module. |
-| `ITriggerIndex`: `KeyPrefix`, `ActivityTypes`, `Check(candidates, served)`, `ApplyAsync(triggers, revision, cancellationToken)`; `ServedTrigger`: `Definition`, `Workflow`, `ActivityId`, `Type`, `Inputs`, `StartsRun`; `TriggerCheck`: `Keys` (per trigger: its key, single or shared, and whether it starts a run), `Refusals` | Lets a module own the indexing of its triggers and waits. `Check(candidates, served)` has no effect and decides only from its arguments, so the kernel can run it inside the publication's commit; `ApplyAsync` is idempotent, ordered by revision, and runs on every host. |
+| `IWorkflowEvents`: `PublishAsync(key, payload, options)`, `RequestAsync(key, payload, options)`; `PublishOptions`: `EventId`, `KeepFor`; `RequestOptions`: `EventId`, `Deadline`, `ReplyBeforeCommit`, `ServedRevision`; `EventReply`: `Status` (replied, ended, no receiver, timed out, host lost, refused), `Item`, `RunId`, `RunStatus`, `Refusal` (rate limited, busy, inbox full), `RetryAfter` | How a module's edge resumes waits and starts runs, and how it answers a caller synchronously with everything the HTTP edge maps to a response today (`KernelHttpEdge.Answer`). |
+| `IWorkflowWaits`: `FindAsync(runId, waitId)`, `AcknowledgeAsync(runId, waitId, eventId)`; `WaitStatus`: `State` (live, resumed, gone), `EventId` | Lets a module reconcile its own records with a run. |
+| `IRecurringEvents`: `SetAsync(key, recurrence, revision)`, `RemoveAsync(key, revision)`; `Recurrence`: `Interval` or `Cron` | A recurring publish on a key outside any publication, for any module. A publication's recurring starts are staged by the kernel from `TriggerCheck`. |
+| `ITriggerIndex`: `KeyPrefix`, `ActivityTypes`, `Check(candidates, served)`, `ApplyAsync(triggers, revision, cancellationToken)`; `ServedTrigger`: `Definition`, `Workflow`, `ActivityId`, `Type`, `Inputs`, `StartsRun`; `TriggerCheck`: `Starts` (per trigger that starts a run: its start key, how it is reached: request, recurrence or publish, and the recurrence when it has one), `Refusals` | Lets a module own the indexing and the conflicts of its triggers and waits. Waiting triggers reach `Check` with `StartsRun` false. `Check(candidates, served)` has no effect and decides only from its arguments, so the kernel can run it inside the transaction that moves the slot; `ApplyAsync` is idempotent, ordered by revision, and runs on every host. |
 
 **Left out on purpose.** Composite signals (`ISignalledComposite`) and the input inbox (`InvocationInbox`) stay
 internal surfaces of the engine that only the statechart tests use. StateMachine is cut from release 1; when it
@@ -410,7 +424,7 @@ Sizes are relative: S is days, M is one to two weeks, L is more, for one enginee
 | Contract (`essentials/src/Activities/Runtime/Core` → `Elsa.Activities.Contracts`; new `Elsa.Activities.Testing`) | New package and kit; `Kernel.Native` authoring surface (`Native/Activities/Authoring.cs`, the composite part of `Native/Model/Authoring.cs`) moves in | M |
 | Native model (`essentials/src/Workflows/Runtime/Native/Model`) | `Activities.cs` (907 lines) and `Native/Activities/*.cs` (about 730) move into module classes, except the reusable-activity boundary; `ActivityCatalog.cs` deleted; `NativeModel.cs` loses its trigger and effect switches and its `typeof` checks for CreateUserTask and EvaluateDecision; `HttpRoutes.cs`, `HttpRouteTemplate.cs`, `HttpRouteMatcher.cs`, `HttpFields.cs`, `Schedules.cs`, `StartTriggers.cs`, `UserTaskWaits.cs`, `TestRunWaits.cs` leave; `StructuredMigration.cs` and `Incidents.cs` lose their per-type branches; `Build.cs` builds nodes by type key | L |
 | Mapper (`KernelHost/NativeExecutableMapper.cs`, `NativeActivityShapes.cs`, `InstalledActivities.cs`, `NativeMappingRefusedException.cs`) | Per-activity rules, shapes and the hosted bridge deleted; the generic binding translation stays | L |
-| Kernel host (`KernelHost/KernelHttpEdge.cs`, `KernelScheduleAuthority.cs`, `ScheduleActors.cs`, `KernelEventPublication.cs`, `KernelHostCapabilities.cs`, `KernelActivationCoordinator.cs`, `KernelServing.cs`; `KernelHosting/KernelHttpRequestHandler.cs`; `KernelInProcessHosting/KernelToolbox.cs`, `KernelPublishedRunDispatcher.cs`, `KernelDirectTestRunDispatcher.cs`, `KernelEventPublicationRelay.cs`, `KernelUserTaskRuntime`) | The HTTP edge and request handler move to the HTTP module on `IWorkflowEvents`; the schedule authority stays behind `IRecurringEvents`; the coordinator calls trigger indexes and records start keys; the first-burst check reads descriptor traits; toolbox sets come from the registry | L |
+| Kernel host (`KernelHost/KernelHttpEdge.cs`, `KernelScheduleAuthority.cs`, `ScheduleActors.cs`, `KernelEventPublication.cs`, `KernelHostCapabilities.cs`, `KernelActivationCoordinator.cs`, `KernelServing.cs`; `KernelHosting/KernelHttpRequestHandler.cs`; `KernelInProcessHosting/KernelToolbox.cs`, `KernelPublishedRunDispatcher.cs`, `KernelDirectTestRunDispatcher.cs`, `KernelEventPublicationRelay.cs`, `KernelUserTaskRuntime`) | The HTTP edge and request handler move to the HTTP module on `IWorkflowEvents`; the schedule authority stays behind `IRecurringEvents`; the coordinator calls trigger indexes and sets up each start key the way its index names; the first-burst check reads descriptor traits; toolbox sets come from the registry | L |
 | Activity modules (`essentials/src/Activities/{ControlFlow,Sequence,Flowchart,Graph,Primitives,Scheduling,Scripting,DispatchWorkflow}`, `extensions/Http/src/Activities`, `extensions/UserTasks`, `extensions/Decisions`) | Each class gains its twin's behaviour, a type key and conformance tests; the dead structural methods of the old core's protocol are deleted | L |
 | Modules that do not run yet (`extensions/Bpmn`, `essentials/src/Activities/Compensation`, `extensions/Agent`, `extensions/Etl`, `extensions/Rules`, ReadLine in Primitives) | Each declares itself unavailable | S |
 | Studio descriptors and toolbox (`essentials/src/Activities/Design/Reconciliation/Clr`, `Activities/Design/Core`, `Activities/Design/Api`, `Workflows/Design/Core`) | One reconciliation source over the registry replaces the CLR assembly scan for activities; catalog rows are keyed by declared type keys; availability reasons come from registrations. The Studio client reads the same catalog API and needs fixture updates for the new keys | M |
@@ -420,8 +434,8 @@ Sizes are relative: S is days, M is one to two weeks, L is more, for one enginee
 | Docs (`docs/architecture/definitions-on-the-kernel.md`, `KernelHost/README.md` and `EXTENSION_POINTS.md`, `Native/Model/README.md`, `prototypes/kernel-model/NATIVE.md`, the GitBook pages on custom activities, root `EXTENSION_POINTS.md`, the glossary) | Rewritten around the one contract; a "write a leaf, a composite, a waiting activity" guide | M |
 
 **Stored data.** Pre-GA installations publish their definitions again after the type keys change, and instances
-that are running across a slice that moves their activity are not carried. That follows from the owner's decision
-that no compatibility is kept; owner question 4 asks to confirm it.
+that are running across a slice that moves their activity are not carried. No rekey tool is built. The owner
+confirmed this as part of the decision that no compatibility is kept.
 
 **Risks.**
 
@@ -430,7 +444,8 @@ that no compatibility is kept; owner question 4 asks to confirm it.
   after the activity completes, and an acceptance is stored on the wait before it resumes. On the contract this
   becomes: the accepted completion resumes the activity, which suspends again on settle work; `IWorkflowWaits`
   answers the proof; `OnCancelled` closes the task. The checks in `NativeUserTaskWaitChecks` are ported, and every
-  scenario they hold must pass. If slice 9 cannot meet that before GA, owner question 5 names the fallback.
+  scenario they hold must pass. If slice 9 cannot meet that before GA, 4.0 ships with the fallback the owner
+  accepted (decision 5).
 - *Performance.* The engine creates built-ins through the registration's factory instead of
   `Activator.CreateInstance` on a known type. The published-execute database budget tests
   (`KernelPublishedExecuteTests.DatabaseCost`) and the per-activity CPU measurements gate each slice; a
@@ -450,13 +465,13 @@ of a built-in may name its Native twin as its implementation; that bridge is int
 | 1 | **Contract and conformance kit.** The contract package with every type of section 5, the kit, and an architecture test that the contract references no kernel package. No behaviour changes. | A sample leaf, composite and waiting activity pass the kit in a test project; the architecture test passes; the package's public API baseline file is committed. | — |
 | 2 | **Registry, type keys, versions, availability.** The registration calls, `IActivityRegistry`, `IActivitySource`; every built-in and module activity declares a type key; the toolbox and publication read the registry; the version rule of section 1; modules declare themselves unavailable. The Elsa 3 converter is rekeyed in the initiative's main sync that takes this slice. | `NativeActivityCatalog.Unsupported` and the toolbox sets are gone; a module's declaration hides its activity and refuses its publication with the module's reason; a node pinned to an earlier minor version runs and one pinned to an unregistered major is refused; fixtures use declared keys. Closes #6757. | — |
 | 3 | **Leaves run from the registry.** The engine creates registered leaves itself, with credential and connection inputs, background placement and the descriptor traits. Built-in leaves that send no effect (WriteLine, WriteLines, Fault, Inline, Break, RunJavaScript, EvaluateDecision, SendHttpRequest) merge into their module classes. `HostedActivity` and `InstalledActivities` are deleted. | A third-party leaf with a credential input and one with background placement and a timeout outcome run with tests; the first-burst check reads traits and its tests pass; no twin of these eight remains. | #6725 (Send HTTP Request body and headers read in the class's shape) |
-| 4 | **Composites through the contract.** `CompositeActivity` is public; the compiled node carries slots, declared variables and opaque structure; Sequence, If, Switch, For, ForEach, While, Do and Parallel are one class each; `StartChildren`, `PrepareRetry` and the state rules are live. | A third-party composite registers and runs with tests; the mapper, `StructuredMigration.cs` and `Incidents.cs` name none of these eight; each passes the kit. | #6726 (Switch in MatchAny mode and a mode chosen by an expression); #6727 (incident strategy at the child-fault boundary, owner question 3) |
-| 5 | **Flowchart through the contract; the reusable-activity boundary as engine vocabulary.** Flowchart runs on the graph engine from its own package; Complete is a registered leaf with `Effect.Exit`. | The graph corpus passes unchanged; the mapper holds no Flowchart rule; the kernel's only named constructs are the intrinsics and the boundary. | #6726 (FlowSwitch in MatchAny mode) |
-| 6 | **Generic waits and effects.** `Wait`, `Effect`, `IWorkflowEvents`, `IWorkflowWaits`, `IActivityWork`, key prefixes, workflow-reference inputs; Event, PublishEvent, Delay and DispatchWorkflow are one class each with module-owned keys; shared start keys for events through a trigger index; test runs deliver to waits generically (`TestRunWaits.cs` leaves). | A third-party waiting activity registers, waits on its own key, is resumed through `IWorkflowEvents`, is refused on another module's prefix and survives a restart, with tests; the engine's trigger and effect switches hold only the four waits and five effects; the event start checks pass. | #6728 (event correlation id in the key); #6722 (Dispatch Output, Status and child id); #6723 (child not cancelled with its parent; correlation id on the child); #6721 (Bulk Dispatch Workflows as a module composite over `Wait.ForRun`) |
-| 7 | **HTTP owned by its module.** Single start keys; routes, templates, matching, fields, the edge and the request handler move to `extensions/Http`; HttpEndpoint and WriteHttpResponse are one class each. Uploaded files reach the workflow as File values whose bytes stay in the module's store. | The kernel packages contain no HTTP type; the HTTP route, overlap, template, wait, prepared-start and owner-loss checks pass from the module with the same responses. | #6729 (whole Request, headers and query); #6724 (form files and the four upload checks at the module's edge) |
-| 8 | **Schedules owned by the Scheduling module.** `IRecurringEvents`; Timer and Cron are one class each; the schedule table and its validation move behind the module's trigger index. | The kernel packages name no Timer or Cron; the schedule authority, reconciliation and managed-schedule tests pass, including a republish that keeps its schedule and a stale host that cannot restore a removed one. | — |
-| 9 | **User tasks owned by the UserTasks module.** CreateUserTask is one class on `Wait.On`, `Wait.ForWork`, `OnCancelled` and `IWorkflowWaits`. | Every scenario of `NativeUserTaskWaitChecks` passes in its ported form; the kernel packages contain no user-task type. | — |
-| 10 | **Delete and close.** The twin bridge, `NativeActivityCatalog`, `NativeActivityShapes`, the classes left in `Native/Activities` and the remaining mapper rules are deleted; an architecture test holds that no kernel package references an activity package or contains an activity type key; docs are rewritten. | #6760's done-when list holds, each line with a test. | Every gap above passes on the final model |
+| 4 | **Composites through the contract.** `CompositeActivity` is public; the compiled node carries slots, declared variables and opaque structure; Sequence, If, Switch, For, ForEach, While, Do and Parallel are one class each; `StartChildren`, `PrepareRetry` and the state rules are live. | A third-party composite registers and runs with tests; the mapper, `StructuredMigration.cs` and `Incidents.cs` name none of these eight; each passes the kit; Parallel's mutation-test flag reaches it on a test-only path outside the public contract. | #6726 (Switch in MatchAny mode and a mode chosen by an expression); #6727 (incident strategy at the child-fault boundary, as decision 3 maps it) |
+| 5 | **Flowchart through the contract; the reusable-activity boundary as engine vocabulary.** Flowchart runs on the graph engine from its own package; Complete is a registered leaf with `Effect.Exit`. | The graph corpus passes unchanged; the mapper holds no Flowchart rule; the kernel's only named constructs are the intrinsics and the boundary; Flowchart's mutation-test flags (`CompositeContext.Flawed`) reach it on a test-only path outside the public contract. | #6726 (FlowSwitch in MatchAny mode) |
+| 6 | **Generic waits and effects.** `Wait`, `Effect`, `IWorkflowEvents`, `IWorkflowWaits`, `IActivityWork`, key prefixes, workflow-reference inputs; Event, PublishEvent, Delay and DispatchWorkflow are one class each with module-owned keys; event start keys reached by publish through a trigger index; test runs deliver to waits generically (`TestRunWaits.cs` leaves). | A third-party waiting activity registers, waits on its own key, is resumed through `IWorkflowEvents`, is refused on another module's prefix and survives a restart, with tests; the engine's trigger and effect switches hold only the four waits and five effects; the event start checks pass. | #6728 (event correlation id in the key); #6722 (Dispatch Output, Status and child id); #6723 (child not cancelled with its parent; correlation id on the child); #6721 (Bulk Dispatch Workflows as a module composite over `Wait.ForRun`) |
+| 7 | **HTTP owned by its module.** Start keys reached by request; routes, templates, matching, fields, the edge and the request handler move to `extensions/Http`; HttpEndpoint and WriteHttpResponse are one class each. Uploaded files reach the workflow as File values whose bytes stay in the module's store. | The kernel packages contain no HTTP type; the HTTP route, overlap, template, wait, prepared-start and owner-loss checks pass from the module with the same responses, including the three retryable refusals with their bodies (rate limited 429; busy and inbox full 503); a request matched against a served slot the kernel no longer serves is still refused as today; `served` in `Check` includes the workflows a host installs itself (revision 0), and the check also runs when a slot is reverted. | #6729 (whole Request, headers and query); #6724 (form files and the four upload checks at the module's edge) |
+| 8 | **Schedules owned by the Scheduling module.** `IRecurringEvents`; Timer and Cron are one class each; the schedule table and its validation move behind the module's trigger index; managed schedules and their publication claims (`RuntimeManagedScheduleActors`, `RequiresPublicationClaims`) keep their path behind `IRecurringEvents`. | The kernel packages name no Timer or Cron; the schedule authority, reconciliation and managed-schedule tests pass, including a republish that keeps its schedule, and controls and claims staged in the slot's transaction. | — |
+| 9 | **User tasks owned by the UserTasks module.** CreateUserTask is one class on `Wait.On`, `Wait.ForWork`, `OnCancelled` and `IWorkflowWaits`. | Every scenario of `NativeUserTaskWaitChecks` passes in its ported form; a finished run is kept from deletion until the task journal confirms; the wait id stays the same across the open-work resume; a second, different completion is ignored; the limit of 64 counts live waits plus unacknowledged answers; a stale acknowledgement changes nothing; the kernel packages contain no user-task type. If the slice misses GA, decision 5's fallback applies. | — |
+| 10 | **Delete and close.** The twin bridge, `NativeActivityCatalog`, `NativeActivityShapes`, the classes left in `Native/Activities`, the remaining mapper rules and `Elsa.Activities.Runtime.Core` are deleted; an architecture test holds that no kernel package references an activity package or contains an activity type key; docs are rewritten. | #6760's done-when list holds, each line with a test. | Every gap above passes on the final model |
 
 Order: 1, then 2. Slices 3, 4 and 5 can run in parallel after 2. Slice 6 needs 3 and 4. Slices 7, 8 and 9 need 6
 and can run in parallel.
@@ -504,24 +519,25 @@ and can run in parallel.
 9. **Do it after GA.** Rejected by the owner: the registration and wait contracts would be public by then, and
    changing them would break every host.
 
-## Owner questions
+## Decided by the owner
 
-1. **Contract package name.** Recommended: a new package `Elsa.Activities.Contracts` with namespace
-   `Elsa.Activities`, and `Elsa.Activities.Runtime.Core` deleted in slice 10. The alternative keeps the package name
-   `Elsa.Activities.Runtime.Core` and saves authors a `using` change.
-2. **Engine vocabulary.** Recommended: the five intrinsics and the reusable-activity boundary (`GraphActivity`)
-   stay the engine's own constructs and are not registered activities, so "the kernel names no activity type"
-   excludes them. The alternative makes the boundary a registered composite and adds scope members to
-   `CompositeContext` for it.
-3. **Incident strategy (#6727).** Recommended: under ContinueWithIncidents the engine records the fault as an
-   incident, the faulted activity ends without an outcome so nothing after it runs, its composite is told through
-   `OnChildCompleted` with outcome `Faulted`, sibling branches carry on, and the run ends Finished with its
-   incident count. The alternative keeps #6727 outside this epic.
-4. **Stored data before GA.** Recommended: no rekey tool and no carrying of running instances across the slices;
-   preview installations publish again. The alternative adds a one-time rekey of stored definitions in slice 2.
-5. **User tasks on generic waits.** Recommended: move the task journal protocol to the UserTasks module on the
-   contract, as slice 9 describes. Fallback if slice 9 misses GA: ship 4.0 with the kernel-owned user-task wait as
-   the one named kind left in the engine, recorded as a known exception to #6760's done-when, and finish it in 4.1.
+The owner answered the five questions this ADR raised, each with the recommended option
+([record](https://github.com/elsa-workflows/elsa-foundation/pull/6768#issuecomment-7547230857)).
+
+1. **Contract package.** The contract is a new package `Elsa.Activities.Contracts` with namespace
+   `Elsa.Activities`. `Elsa.Activities.Runtime.Core` is deleted in slice 10.
+2. **Engine vocabulary.** The five intrinsics (SetVariable, SetOutput, SetCorrelationId, SetInstanceName, Finish)
+   and the reusable-activity boundary (`GraphActivity`) are the engine's own constructs and are no registered
+   activities. "The kernel names no activity type" excludes them.
+3. **Incident strategy (#6727).** It is part of this epic and lands in slice 4. Under ContinueWithIncidents the
+   engine records the fault as an incident, the faulted activity ends without an outcome so nothing after it runs,
+   its composite is told through `OnChildCompleted` with outcome `Faulted`, sibling branches carry on, and the run
+   ends Finished with its incident count.
+4. **Stored data before GA.** No rekey tool is built and running instances are not carried across the slices.
+   Preview installations publish their definitions again.
+5. **User tasks.** The task journal protocol moves to the UserTasks module on the contract, as slice 9 describes.
+   If slice 9 misses GA, 4.0 ships with the kernel-owned user-task wait as the one named kind left in the engine.
+   That is the one recorded exception to #6760's done-when, and it is finished in 4.1.
 
 ## Related decisions
 
