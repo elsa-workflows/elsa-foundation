@@ -141,12 +141,20 @@ public sealed class ConversionTests
     }
 
     [Fact]
-    public void A_value_nested_deeper_than_the_writer_goes_is_refused()
+    public void A_value_is_read_to_the_depth_its_plan_pins_and_not_to_a_writers()
     {
-        var deep = JsonNode.Parse(new string('[', 100) + new string(']', 100), documentOptions: new() { MaxDepth = 128 });
+        static string Nested(int depth) => new string('[', depth) + new string(']', depth);
+        var within = JsonNode.Parse(Nested(100), documentOptions: new() { MaxDepth = 128 });
+        var beyond = JsonNode.Parse(Nested(1_100), documentOptions: new() { MaxDepth = 2_000 });
 
-        Assert.Equal("maximum conversion depth '128' was exceeded",
-            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.JsonText) { MaxDepth = 128 }, deep)).Message);
+        Assert.Equal(Nested(100), Native.Conversions.Apply(new(Native.ConversionKind.JsonText) { MaxDepth = 128 }, within)!.GetValue<string>());
+        Assert.Equal(Nested(100), Native.Conversions.Text(Native.Conversions.Apply(new(Native.ConversionKind.Canonical) { MaxDepth = 128 }, within)));
+        Assert.Equal("maximum conversion depth '64' was exceeded",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.Canonical), within)).Message);
+        Assert.Equal("the value is nested deeper than the 1000 levels this host writes",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.JsonText) { MaxDepth = 2_000 }, beyond)).Message);
+        Assert.Equal("the value holds a number that JSON does not write",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.Canonical), new JsonArray(JsonValue.Create(double.NaN)))).Message);
     }
 
     [Fact]

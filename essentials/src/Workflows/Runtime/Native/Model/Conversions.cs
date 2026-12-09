@@ -76,16 +76,28 @@ public static class Conversions
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>The JSON text of a value, as the designer's baseline writes it.</summary>
-    public static string Text(JsonNode? value) => value is null ? "null" : value.ToJsonString(Relaxed);
+    public static string Text(JsonNode? value)
+    {
+        if (value is null) return "null";
+        // Written through a writer of its own, whose depth (1000) is past any limit a plan pins in practice; the
+        // serializer's options would stop at 64.
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = WriterDepth }))
+            value.WriteTo(writer, Relaxed);
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+
+    private const int WriterDepth = 1000;
 
     /// <exception cref="NativeConversionException">The value does not convert.</exception>
     public static JsonNode? Apply(Conversion conversion, JsonNode? value)
     {
         if (value is null) return null;
         string text;
-        // The writer stops at its own depth, before the pinned one is counted.
         try { text = Text(value); }
-        catch (InvalidOperationException) { throw new NativeConversionException($"maximum conversion depth '{conversion.MaxDepth}' was exceeded"); }
+        catch (InvalidOperationException) { throw new NativeConversionException($"the value is nested deeper than the {WriterDepth} levels this host writes"); }
+        // A number JSON has no text for (NaN, an infinity).
+        catch (ArgumentException) { throw new NativeConversionException("the value holds a number that JSON does not write"); }
         if (Encoding.UTF8.GetByteCount(text) > conversion.MaxBytes)
             throw new NativeConversionException($"maximum payload size '{conversion.MaxBytes}' bytes was exceeded");
         try
