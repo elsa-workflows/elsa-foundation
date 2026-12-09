@@ -115,7 +115,7 @@ public sealed class FlowchartExecutionEngine(
             FlowchartPolicyDecision decision;
             try
             {
-                decision = policy.Execute(policyContext);
+                decision = completionContext.SelectsNone ? new FlowchartPolicyDecision() : policy.Execute(policyContext);
                 var defaultScheduleScopeId = StringComparer.Ordinal.Equals(continuationScope.ExecutionScopeId, path.ExecutionScopeId) ? null : continuationScope.ExecutionScopeId;
                 state = policyApplier.ApplyDecision(context, state, graph, decision, path, completionContext.CompletedChildActivityExecutionId, policyKind, defaultScheduleScopeId);
             }
@@ -137,7 +137,9 @@ public sealed class FlowchartExecutionEngine(
             return PersistAndMaybeComplete(context, state);
         }
 
-        var outboundConnections = graph.SelectOutboundConnections(completionContext.CompletedChildExecutableNodeId, completionContext.OutcomeNames);
+        IReadOnlyCollection<FlowchartConnection> outboundConnections = completionContext.SelectsNone
+            ? []
+            : graph.SelectOutboundConnections(completionContext.CompletedChildExecutableNodeId, completionContext.OutcomeNames);
         if (outboundConnections.Select(connection => connection.Target.NodeId).Distinct(StringComparer.Ordinal).Count() != outboundConnections.Count)
             throw new FlowchartExecutionException($"Flowchart completion for child executable node '{completionContext.CompletedChildExecutableNodeId}' contains duplicate connection targets.");
 

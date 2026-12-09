@@ -581,7 +581,7 @@ public sealed class Flowchart : CompositeActivity
         var (path, scope, _, _) = Decode(child.Tag);
         if (!TryReadState(context, out var before, out var firings)) return;
         Step(context, before, firings, (engine, run) => engine.OnChildCompleted(GraphOf(context.Node), run, before,
-            new FlowchartChildCompletion(child.Node, child.Frame, child.Selection, path, scope)), source: child);
+            new FlowchartChildCompletion(child.Node, child.Frame, child.Selection, path, scope, SelectsNone: child.Selection.Count == 0)), source: child);
     }
 
     // The engine faults the Flowchart when a child faults (main, #308); the fault the instance carries is the child's

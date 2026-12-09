@@ -83,22 +83,23 @@ internal static class ScriptChecks
         // Every name a completion selects is followed, as Elsa 3's setOutcomes fired each (#6279), and an explicitly empty
         // selection follows none, not even Done.
         yield return Workflow("script-selects", Sequence("root",
-                Flowchart("flow",
+                Flowchart("several",
                     [
                         RunJavaScript("both", "several", null, Literal(new JsonArray("approve", "reject"))),
                         Set("a", "approved", "yes"),
                         Set("r", "rejected", "yes"),
                         Set("x", "done", "yes"),
-                        RunJavaScript("none", "empty", null, Literal(new JsonArray("approve", "reject"))),
+                    ],
+                    [new("both", "a", "approve"), new("both", "r", "reject"), new("both", "x")]),
+                Flowchart("empty",
+                    [
+                        RunJavaScript("none", "empty", null, Literal(new JsonArray("approve", "reject"))).Capture("noneRan", "Value"),
                         Set("nd", "noneDone", "yes"),
                         Set("na", "noneApproved", "yes"),
                     ],
-                    [
-                        new("both", "a", "approve"), new("both", "r", "reject"), new("both", "x"),
-                        new("none", "nd"), new("none", "na", "approve"),
-                    ]),
-                Set("out", "output", Expr("approved + ' ' + rejected + ' ' + done + ' ' + noneDone + ' ' + noneApproved")), Hold()),
-            ("approved", "no"), ("rejected", "no"), ("done", "no"), ("noneDone", "no"), ("noneApproved", "no"), ("output", null));
+                    [new("none", "nd"), new("none", "na", "approve")]),
+                Set("out", "output", Expr("approved + ' ' + rejected + ' ' + done + ' ' + noneRan + ' ' + noneDone + ' ' + noneApproved")), Hold()),
+            ("approved", "no"), ("rejected", "no"), ("done", "no"), ("noneRan", null), ("noneDone", "no"), ("noneApproved", "no"), ("output", null));
 
         // The program's copy of its arguments is its own.
         yield return Workflow("script-frozen", Sequence("root",
@@ -183,7 +184,7 @@ internal static class ScriptChecks
                 $"{mode}: a selected name that is not Done or a possible outcome, and an invalid completion value, fault with VF-ACT-006 ({undeclared}, {invalid})");
             var selects = Output(await Run(owner, "script-selects"));
             var donePlus = await Code(owner, "script-done-plus");
-            check(selects == "yes yes no no no" && donePlus == RunJavaScript.InvalidSelectionCode,
+            check(selects == "yes yes no 1 no no" && donePlus == RunJavaScript.InvalidSelectionCode,
                 $"{mode}: every selected outcome is followed, an empty selection follows none, and Done beside another name faults ('{selects}', {donePlus})");
         }
     }
