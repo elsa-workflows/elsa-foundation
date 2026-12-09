@@ -227,7 +227,8 @@ public sealed class ClrAssemblyScanner(
             }
         }
 
-        var typeKey = ActivityTypeMetadata.GetDeclaredActivityType(type) ?? type.FullName!;
+        var activity = attributes.FirstOrDefault(attribute => attribute.AttributeType.FullName == ActivityAttributeFullName);
+        var typeKey = activity?.ConstructorArguments.FirstOrDefault().Value as string ?? type.FullName!;
         return new ActivityVersionReconciliationModel(
             Id: null,
             Version: version,
