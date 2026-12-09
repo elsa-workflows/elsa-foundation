@@ -3,8 +3,9 @@ using System.Text.Json;
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Derives outcome keys from the exact authored material shared by publication and later admission.</summary>
-internal static class ActivityOutcomeProjection
+public static class ActivityOutcomeProjection
 {
+    /// <summary>Returns the outcome keys declared by an executable node's structure.</summary>
     public static IEnumerable<string> ForStructure(ExecutableActivityStructure? structure)
     {
         if (structure is { Kind: "elsa.switch.structure" } && structure.Payload.TryGetProperty("cases", out var cases))
@@ -17,6 +18,7 @@ internal static class ActivityOutcomeProjection
             yield return "Cancelled";
     }
 
+    /// <summary>Adds the outcome keys declared by an executable node's literal collection input.</summary>
     public static void AddLiteralOutcomes(HashSet<string> outcomes, IReadOnlyDictionary<string, RuntimeInputBinding>? bindings,
         string? inputKey, string? unmatchedOutcome)
     {

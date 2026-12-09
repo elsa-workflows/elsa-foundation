@@ -13279,3 +13279,6 @@ Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Outputs.i
 const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.SourceKind = "ActivityDefinitionVersionTestRun" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.ExecutableScope = "activity-version-test-run" -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowDirectTestRunDispatcher.WasCommittedRootRetiredAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection
+static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.AddLiteralOutcomes(System.Collections.Generic.HashSet<string!>! outcomes, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding!>? bindings, string? inputKey, string? unmatchedOutcome) -> void
+static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.ForStructure(Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure? structure) -> System.Collections.Generic.IEnumerable<string!>!
