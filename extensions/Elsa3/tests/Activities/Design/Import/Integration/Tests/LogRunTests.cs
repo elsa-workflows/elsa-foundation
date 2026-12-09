@@ -41,7 +41,7 @@ public sealed class LogRunTests(ITestOutputHelper output)
         Assert.Equal((LogLevel.Error, "Acme order 42 failed"), (failure.Level, failure.Text));
         Assert.Equal("north", failure.Scope["AcmeTenant"]);
         Assert.Equal(42L, failure.Scope["AcmeOrderId"]);
-        Assert.False(string.IsNullOrWhiteSpace(failure.Scope["WorkflowInstanceId"] as string));
+        Assert.Equal(run.Workflow!.WorkflowExecutionId, failure.Scope["WorkflowInstanceId"]);
 
         var order = Assert.Single(entries.All, entry => entry.Category == "Acme.Orders");
         Assert.Equal((LogLevel.Information, "Acme order 42 from acme"), (order.Level, order.Text));

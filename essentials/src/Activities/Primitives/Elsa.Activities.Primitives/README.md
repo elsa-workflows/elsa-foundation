@@ -27,8 +27,8 @@ properties from the committed input snapshot. The activation lease disposes both
 Where an entry goes is the host's concern: there are no named sinks. A step completes with `Done` also when writing
 fails; the failure is reported at Error on the category `Elsa.Activities.Primitives.Activities.Log`, without the
 entry's content. A host without logging writes nothing. The step is not background-safe and keeps the default
-side-effect profile, so an entry can be written twice when a step runs again after a crash. A kernel host runs it as
-an installed activity: the kernel catalog has no Log of its own.
+side-effect profile, so an entry can be written twice when its turn runs again. A kernel host runs it as an installed
+activity: the kernel catalog has no Log of its own. In Durable mode the step's attempt is committed before it runs.
 
 ## Named-event surface: `Event` and `PublishEvent`
 

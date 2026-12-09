@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Primitives.Activities;
@@ -19,7 +18,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class LogOnKernelTests
 {
-    private const string LogKey = "Elsa.Activities.Primitives.Activities.Log";
+    private const string LogKey = LogEntries.LogKey;
 
     [Fact]
     public void The_kernel_catalog_leaves_Log_to_the_host()
@@ -33,7 +32,7 @@ public sealed class LogOnKernelTests
     [Fact]
     public async Task Log_writes_its_entry_to_the_host_s_logging()
     {
-        var entries = new Captured();
+        var entries = new LogEntries();
         var call = new Native.NativeHostedCall(LogKey, new JsonObject
         {
             ["message"] = "Acme order {OrderId} failed",
@@ -44,7 +43,7 @@ public sealed class LogOnKernelTests
             ["attributes"] = new JsonObject { ["AcmeTenant"] = "north" },
         }, "instance-1", "frame-1", "log", 0, "effect-1");
 
-        var transition = await Runner().RunAsync(Services(entries), call, CancellationToken.None);
+        var transition = await LogEntries.Runner().RunAsync(LogEntries.Services(entries), call, CancellationToken.None);
 
         Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
         var entry = Assert.Single(entries.All);
@@ -61,9 +60,9 @@ public sealed class LogOnKernelTests
             InstalledActivityTests.Installed("log", Literal("message", "Acme order shipped", "String"), alias: LogKey, outcomes: ["Done"], extraInputs: [message]),
             SetOutput("after", "after", Literal("value", "went on", "String")));
         var workflow = NativeExecutableMapper.Map(Executable(root));
-        var entries = new Captured();
+        var entries = new LogEntries();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(Runner(), Services(entries)) });
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(LogEntries.Runner(), LogEntries.Services(entries)) });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal("went on", turn.Output!["after"]!.GetValue<string>());
@@ -71,46 +70,9 @@ public sealed class LogOnKernelTests
         Assert.Equal((LogLevel.Information, Log.DefaultCategory, "Acme order shipped"), (entry.Level, entry.Category, entry.Text));
     }
 
-    private static InstalledActivities Runner() => new(new InstalledActivityTests.Registry((LogKey, typeof(Log))));
-
-    private static IServiceProvider Services(Captured entries) =>
-        new ServiceCollection().AddLogging(logging => logging.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddProvider(entries)).BuildServiceProvider();
-
     private sealed class Hook(InstalledActivities runner, IServiceProvider services) : Native.INativeHostedActivities
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
             runner.RunAsync(services, call, cancellationToken);
-    }
-
-    private sealed record Entry(LogLevel Level, string Category, string Text, IReadOnlyDictionary<string, object?> Scope);
-
-    private sealed class Captured : ILoggerProvider, ISupportExternalScope
-    {
-        private readonly ConcurrentQueue<Entry> _entries = new();
-        private IExternalScopeProvider _scopes = new LoggerExternalScopeProvider();
-
-        public IReadOnlyCollection<Entry> All => _entries;
-
-        public ILogger CreateLogger(string categoryName) => new Capturing(this, categoryName);
-        public void SetScopeProvider(IExternalScopeProvider scopeProvider) => _scopes = scopeProvider;
-        public void Dispose() { }
-
-        private sealed class Capturing(Captured owner, string category) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => owner._scopes.Push(state);
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            {
-                var scope = new Dictionary<string, object?>(StringComparer.Ordinal);
-                owner._scopes.ForEachScope((item, target) =>
-                {
-                    if (item is IEnumerable<KeyValuePair<string, object?>> pairs)
-                        foreach (var pair in pairs)
-                            target[pair.Key] = pair.Value;
-                }, scope);
-                owner._entries.Enqueue(new Entry(logLevel, category, formatter(state, exception), scope));
-            }
-        }
     }
 }
