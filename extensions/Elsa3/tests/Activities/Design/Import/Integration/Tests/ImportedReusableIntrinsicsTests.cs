@@ -40,7 +40,7 @@ public sealed class ImportedReusableIntrinsicsTests
     [Fact]
     public async Task SetDiscount_sets_its_variable_from_that_variable()
     {
-        // US1 AS1 on a kernel host (#6737): the body sets Total to 100, a second Set Variable writes Total from an
+        // Spec 1244 US1 on a kernel host (#6737): the body sets Total to 100, a second Set Variable writes Total from an
         // expression that reads Total (100 * 0.9), and the decision after it reads the new value. Only a read of the
         // first write followed by the second write gives 90.
         await using var host = await Elsa3ImportHost.StartAsync();

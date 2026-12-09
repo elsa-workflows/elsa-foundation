@@ -56,7 +56,7 @@ kernel (`Kernel.Native`). What this spec defines runs there in part:
 |---|---|
 | A step reads the body's own variable, in an expression or as a plain variable read | Publishes and runs. |
 | A Set Variable node writes the body's own variable ([spec 1244](../1244-graph-body-intrinsics/spec.md)) | Publishes and runs. |
-| A Run JavaScript step writes the body's own variable (`ApplyDiscount`, SC-001) | The caller publishes, and its run faults with `javascript.failed`: the kernel's Run JavaScript gives its script `args` only, in a body as in a workflow ([definitions on the kernel](../../docs/architecture/definitions-on-the-kernel.md#outside-this-path)). The test `ApplyDiscount_imports_publishes_and_discounts_on_every_call` stays skipped under #6664. |
+| A Run JavaScript step writes the body's own variable (`ApplyDiscount`, SC-001) | Does not run. The kernel's Run JavaScript gives its script `args` only, in a body as in a workflow ([definitions on the kernel](../../docs/architecture/definitions-on-the-kernel.md#outside-this-path)). The test `ApplyDiscount_imports_publishes_and_discounts_on_every_call` stays skipped under #6664; its skip reason records that the caller publishes and its run faults with `javascript.failed`. Not run again for this amendment. |
 | A C# activity writes a `VariableReference` input bound to the body's variable | Not tried on a kernel host: this amendment does not say whether it publishes or runs. |
 
 FR-003 to FR-008 describe a step's write, and the one step write this table names (Run JavaScript) does not run on a

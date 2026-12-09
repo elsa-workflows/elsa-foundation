@@ -75,7 +75,7 @@ public sealed class MappedRunTests
     [Fact]
     public async Task A_placed_body_sets_its_own_variable_and_labels_the_calling_instance()
     {
-        // Spec 1244 FR-003, FR-005 and FR-008 (#6737): a body as placement leaves it. The Set's target, the pinned read
+        // Spec 1244 FR-005 and FR-008 (#6737): a body as placement leaves it. The Set's target, the pinned read
         // and the plain read carry the placed boundary's id as the scope of the body's own variable. The body sets total
         // from its input (7), doubles it, and correlates and names the instance that called it.
         var pinned = new Dictionary<string, ExpressionParameterBinding> { ["variables.total"] = new VariableExpressionParameterBinding("approve", "v-total", ExpressionParameterSurfaces.Variables) };

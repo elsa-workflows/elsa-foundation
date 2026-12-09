@@ -128,7 +128,8 @@ Merge, Reduce, Return and Control intrinsics are refused. A reusable activity's 
 variables, Correlate (SetCorrelationId), Set Name (SetInstanceName) and the Set Output of a declared output (spec
 1244). The kernel host tells publication it can run these: it registers the `intrinsic` consumer for schema `1` (Set,
 Correlate, Set Name) and schema `2` (Set Output of a declared output). Correlate and Set Name in a body label the
-instance that called the activity, and a run read shows the two labels as the run's correlation ID and instance name. One of the hidden activities
+instance that called the activity, and a run read shows the two labels as the run's correlation ID and instance name.
+One of the hidden activities
 (`NativeActivityCatalog.Unsupported`) is refused with the node named. Any other CLR node whose descriptor, pinned
 contract and activation agree on a type alias that no built-in uses is
 an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). It maps to a Native

@@ -121,12 +121,13 @@ What differs from the requirements above on a kernel host:
   they captured has nothing to apply to.
 - **FR-015.** The kernel keeps every variable inline in the instance's state and has no encrypted or external variable
   storage. A body Set therefore writes a value whose policy asks for encryption or external storage inline, as it
-  writes any other value, and nothing refuses it. Read from the code, not run.
+  writes any other value, and no check on the Set refuses it. Read from the code, not run.
 - The kernel's activity timeline lists a body Set, Correlate and Set Name as steps of their own (the `Enrich` test
   reads `set-draft` there). On the former execution core an intrinsic left no activity execution.
 - A body variable named `currentItem` or `currentIndex` inside a ForEach in that body, or `index` inside a For: a Set
   of it, or an input bound to it, is refused when the caller publishes, because the kernel would use the loop's own
-  value. A script that reads such a name inside the loop gets the loop's value.
+  value. The rules for a script that reads such a name are in
+  [definitions on the kernel](../../docs/architecture/definitions-on-the-kernel.md#expressions-decision-2).
 
 ## User Scenarios & Testing *(mandatory)*
 

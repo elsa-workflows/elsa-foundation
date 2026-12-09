@@ -12,9 +12,9 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
   the store does not hold shows no version or hash. Its status
   maps Finished to Completed and a suspended run to Suspended. Its start is the time of the turn that created its state,
   which the workflow actor keeps in its header (a run started before the actor kept it shows the epoch: start unknown),
-  and its end is the actor's end. Its correlation ID and instance name are the `correlationId` and `instanceName` labels
-  a Correlate or Set Name left on the instance. The summary carries no activity, incident or incident health counts: they are null, and
-  Studio shows them as not reported. Clients can load the activity timeline separately.
+  and its end is the actor's end. Its correlation ID and instance name are the `correlationId` and `instanceName`
+  labels a Correlate or Set Name left on the instance. The summary carries no activity, incident or incident health
+  counts: they are null, and Studio shows them as not reported. Clients can load the activity timeline separately.
 - Run details authorize structure and sensitive values for the exact committed Actor run. The retained
   API admits an isolated Test Run only through its matching scope and Actor binding. Balanced runs
   report boundary-level inspection because one Actor turn can commit several activities.

@@ -78,7 +78,7 @@ Tests are xunit only (vitest for Studio). `[P]` = can run in parallel (different
 ## Phase 7: Kernel host (amendment of 2026-12-09, #6737)
 
 - [x] T016 The kernel host advertises the `intrinsic` consumer for schema `1` beside `2`; readiness test.
-- [x] T016a A kernel run read shows the correlation ID and instance name (`KernelRunStates`); test.
-- [x] T017 Tests on a kernel host: the two skipped `ImportedReusableIntrinsicsTests` (the `Enrich` run, the S-15 storage-drivers publish) are no longer skipped; `SetDiscount` (a Set that reads
+- [x] T017 A kernel run read shows the correlation ID and instance name (`KernelRunStates`); test.
+- [x] T018 Tests on a kernel host: the two skipped `ImportedReusableIntrinsicsTests` (the `Enrich` run, the S-15 storage-drivers publish) are no longer skipped; `SetDiscount` (a Set that reads
   its own target); a mapped run of a placed body with Set, Correlate and Set Name.
-- [x] T018 Spec section "On a kernel host", Graph `EXTENSION_POINTS.md`, `docs/architecture/definitions-on-the-kernel.md`.
+- [x] T019 Spec section "On a kernel host", Graph `EXTENSION_POINTS.md`, `docs/architecture/definitions-on-the-kernel.md`.
