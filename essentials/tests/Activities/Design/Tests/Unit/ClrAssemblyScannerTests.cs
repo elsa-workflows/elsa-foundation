@@ -888,6 +888,9 @@ public sealed class ClrAssemblyScannerTests
         // Approved UX wording change: Start new workflows plus its help text.
         // Spec 1208 FR-012a: SendHttpRequest's dynamic outcomes record that every completion selects one.
         // Spec 1228 schema2 and the S-9 descriptor baseline are pinned by independent literal catalog projections.
+        // Regenerated in place before first stable (2026-12-09) for declarations made on purpose after the pin:
+        // HttpEndpoint's upload inputs and File/Files outputs (spec 1247) and its RouteValues input, SendHttpRequest's
+        // header element type (spec 1250), and the nullable Text of WriteLine and Method of SendHttpRequest.
         { typeof(HttpEndpoint), CatalogHash(typeof(HttpEndpoint)) },
         { typeof(WriteLine), CatalogHash(typeof(WriteLine)) },
         { typeof(ParallelActivity), CatalogHash(typeof(ParallelActivity)) },
