@@ -463,8 +463,11 @@ internal sealed class MigrationComposition : IAsyncDisposable
         services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
     }
 
-    /// <summary>How long one shell gets to stop what it runs before the host is disposed anyway.</summary>
-    private static readonly TimeSpan ShellStopBudget = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// How long one shell gets to stop what it runs before the host is disposed anyway: longer than a drain's own
+    /// deadline and grace (33 seconds by default), so a drain that runs into its deadline still ends first.
+    /// </summary>
+    private static readonly TimeSpan ShellStopBudget = TimeSpan.FromSeconds(45);
 
     /// <summary>
     /// Stops what the run's shells run. A shell stops its work when it is drained (the kernel runtime through its
