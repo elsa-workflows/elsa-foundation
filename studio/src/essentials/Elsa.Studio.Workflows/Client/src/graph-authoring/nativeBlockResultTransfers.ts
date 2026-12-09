@@ -1,4 +1,5 @@
-import type { ActivityNode, VariableDefinition } from "../workflowTypes";
+import type { ActivityNode, ArgumentType, VariableDefinition } from "../workflowTypes";
+import { normalizeCollectionKind } from "../workflowProperties";
 import { getChildSlots, sequenceStructureKind, flowchartStructureKind } from "../workflowAdapter";
 import { compensationScopeStructureKind, compensationStepsSlotId } from "../compensationScope";
 import { WORKFLOW_SCOPE_ID } from "../scopedVariables";
@@ -12,6 +13,25 @@ export interface NativeBlockResultRouting {
   reservedIds?: ReadonlySet<string>;
   assertTransfer(producerId: string, consumerId: string, hasExplicitScope: boolean, path: string): void;
   insertCaptures(body: Fields, captures: Map<string, ActivityNode[]>, allocate: (suffix: string) => string, document: NativeBlockDocument): void;
+}
+
+/**
+ * The type a transferred result variable and its capture Set take: the producer's advertised output declaration for the
+ * projection, found like promotion's `descriptorType`, so the Set reads the result without a conversion (the kernel host
+ * applies only identity and numeric widening). Without one exact typed declaration (a whole `$result`, which the
+ * authoring catalog does not type, or no single available catalog version) the result stays `Elsa.Any`.
+ */
+function advertisedResultType(catalog: NativeBlockContext["catalog"], producer: ActivityNode, projection: string): ArgumentType {
+  const fallback: ArgumentType = { alias: "Elsa.Any", collectionKind: "Single" };
+  const descriptors = catalog.filter(item => item.activityVersionId === producer.activityVersionId && item.available !== false);
+  if (descriptors.length !== 1 || !Array.isArray(descriptors[0].outputs)) return fallback;
+  const declarations = descriptors[0].outputs.filter((item): item is Fields => record(item) && item.referenceKey === projection);
+  if (declarations.length !== 1) return fallback;
+  const declared = declarations[0];
+  const shape = record(declared.type) ? declared.type : { alias: declared.type ?? declared.typeName, collectionKind: declared.collectionKind };
+  const alias = typeof shape.alias === "string" ? shape.alias.trim() : typeof shape.typeName === "string" ? shape.typeName.trim() : "";
+  if (!alias || (shape.collectionKind != null && typeof shape.collectionKind !== "string")) return fallback;
+  return { alias, collectionKind: normalizeCollectionKind(shape.collectionKind) };
 }
 
 /** Explicit ordinary Set/variable transfers; the server still admits the complete proposed document. */
@@ -196,7 +216,8 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
   const body = block.structure!.payload;
   const captures = new Map<string, ActivityNode[]>();
   const added = [...transfers.values()].map(transfer => {
-    const variable: VariableDefinition = { referenceKey: transfer.key, name: allocateName(), type: { alias: "Elsa.Any", collectionKind: "Single" }, storageDriverType: null, default: null };
+    const producer = locations.find(item => item.node.nodeId === transfer.producerId)!.node;
+    const variable: VariableDefinition = { referenceKey: transfer.key, name: allocateName(), type: advertisedResultType(context.catalog, producer, transfer.projection), storageDriverType: null, default: null };
     const capture: ActivityNode = { nodeId: transfer.nodeId, activityVersionId: setDescriptors[0].activityVersionId, inputs: [{ referenceKey: "value", value: {
       expressionType: "ActivityResult", value: { producerNodeId: transfer.producerId, projectionKey: transfer.projection, ...(transfer.scope ? { producerScopeId: transfer.scope } : {}) }
     } }], outputs: [], intrinsic: { kind: "set", valueType: variable.type, variable: { referenceKey: transfer.key, declaringScopeId } } };

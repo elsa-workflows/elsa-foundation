@@ -129,6 +129,51 @@ describe("Extract block result variables (#6707)", () => {
   });
 });
 
+describe("Extract block result variable types (#6707)", () => {
+  // The authoring catalog's output view: a string type alias with a sibling collection kind.
+  const typedProducer: ActivityCatalogItem = { ...action, activityVersionId: "typed-producer@1", outputs: [
+    { name: "Total", referenceKey: "total", type: "Int32", collectionKind: "Single" },
+    { name: "Lines", referenceKey: "lines", type: { alias: "String", collectionKind: "List" } }
+  ] };
+  const read = (projectionKey: string, key = "text") => ({ referenceKey: key, value: { expressionType: "ActivityResult", value: { producerNodeId: "b", projectionKey, producerScopeId: "scope:root" } } });
+  const plan = (inputs: ActivityNode["inputs"][]) => {
+    const root = container("sequence", "root", [node("a"), { ...node("b"), activityVersionId: typedProducer.activityVersionId }, ...inputs.map((value, index) => ({ ...node(`r${index}`), inputs: value }))]);
+    const ctx = context(root);
+    ctx.catalog.push(typedProducer);
+    return accepted(planExtractNativeBlock(ctx, { ...request, activityVersionId: sequenceActivity.activityVersionId, selectedNodeIds: ["b"] }));
+  };
+  const captures = (result: ReturnType<typeof plan>) => children(children(result.document.rootActivity).find(item => item.nodeId === "new-block")!).filter(item => item.nodeId.includes("-capture-"));
+
+  it("types the variable and the capture Set from the producer's advertised output, one variable per producer and projection", () => {
+    const result = plan([[read("total")], [read("total", "again"), read("lines", "list")]]);
+    const added = result.document.workflowVariables!.slice(1);
+    expect(added.map(item => [item.referenceKey, item.type])).toEqual([
+      ["new-block-result-2", { alias: "Int32", collectionKind: "Single" }],
+      ["new-block-result-3", { alias: "String", collectionKind: "List" }]
+    ]);
+    expect(captures(result).map(item => [item.intrinsic?.variable?.referenceKey, item.intrinsic?.valueType])).toEqual([
+      ["new-block-result-2", { alias: "Int32", collectionKind: "Single" }],
+      ["new-block-result-3", { alias: "String", collectionKind: "List" }]
+    ]);
+    const readers = children(result.document.rootActivity).filter(item => item.nodeId.startsWith("r"));
+    expect(readers.flatMap(item => item.inputs.map(input => (input as { value: { value: { referenceKey: string } } }).value.value.referenceKey)))
+      .toEqual(["new-block-result-2", "new-block-result-2", "new-block-result-3"]);
+  });
+
+  it.each([
+    ["the whole $result, which the catalog does not type", "$result", (item: ActivityCatalogItem) => item],
+    ["no available catalog version", "total", (item: ActivityCatalogItem) => ({ ...item, available: false })],
+    ["an untyped declaration", "total", (item: ActivityCatalogItem) => ({ ...item, outputs: [{ name: "Total", referenceKey: "total" }] })]
+  ])("keeps Elsa.Any for %s", (_label, projection, adjust) => {
+    const root = container("sequence", "root", [node("a"), { ...node("b"), activityVersionId: typedProducer.activityVersionId }, { ...node("c"), inputs: [read(projection)] }]);
+    const ctx = context(root);
+    ctx.catalog.push(adjust(typedProducer));
+    const result = accepted(planExtractNativeBlock(ctx, { ...request, activityVersionId: sequenceActivity.activityVersionId, selectedNodeIds: ["b"] }));
+    expect(result.document.workflowVariables![1].type).toEqual({ alias: "Elsa.Any", collectionKind: "Single" });
+    expect(captures(result)[0].intrinsic?.valueType).toEqual({ alias: "Elsa.Any", collectionKind: "Single" });
+  });
+});
+
 describe("Workflow editor native block state (#6707)", () => {
   const state: WorkflowDefinitionState = { rootActivity: node("old"), variables: [existing], inputs: [] };
   it("saves the workflow variables an edit declared with the new root", () => {
