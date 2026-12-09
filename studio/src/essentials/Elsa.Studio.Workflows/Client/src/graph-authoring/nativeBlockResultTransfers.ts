@@ -23,12 +23,16 @@ export interface NativeBlockResultRouting {
  */
 function advertisedResultType(catalog: NativeBlockContext["catalog"], producer: ActivityNode, projection: string): ArgumentType {
   const fallback: ArgumentType = { alias: "Elsa.Any", collectionKind: "Single" };
+  // A collection kind Studio cannot declare (e.g. Dictionary) keeps Elsa.Any rather than narrowing to Single.
+  const kind = (value: unknown) => value == null ? "Single" : typeof value === "string"
+    && ["single", "array", "list", "hashset"].includes(value.toLowerCase()) ? normalizeCollectionKind(value) : undefined;
   const descriptors = catalog.filter(item => item.activityVersionId === producer.activityVersionId && item.available !== false);
   if (descriptors.length !== 1) return fallback;
   if (projection === "$result") {
     const result = descriptors[0].result;
-    return record(result) && typeof result.alias === "string" && result.alias.trim() && typeof result.collectionKind === "string"
-      ? { alias: result.alias.trim(), collectionKind: normalizeCollectionKind(result.collectionKind) } : fallback;
+    const collectionKind = record(result) && typeof result.collectionKind === "string" ? kind(result.collectionKind) : undefined;
+    return record(result) && typeof result.alias === "string" && result.alias.trim() && collectionKind
+      ? { alias: result.alias.trim(), collectionKind } : fallback;
   }
   if (!Array.isArray(descriptors[0].outputs)) return fallback;
   const declarations = descriptors[0].outputs.filter((item): item is Fields => record(item) && item.referenceKey === projection);
@@ -36,8 +40,9 @@ function advertisedResultType(catalog: NativeBlockContext["catalog"], producer: 
   const declared = declarations[0];
   const shape = record(declared.type) ? declared.type : { alias: declared.type ?? declared.typeName, collectionKind: declared.collectionKind };
   const alias = typeof shape.alias === "string" ? shape.alias.trim() : typeof shape.typeName === "string" ? shape.typeName.trim() : "";
-  if (!alias || (shape.collectionKind != null && typeof shape.collectionKind !== "string")) return fallback;
-  return { alias, collectionKind: normalizeCollectionKind(shape.collectionKind) };
+  const collectionKind = kind(shape.collectionKind);
+  if (!alias || !collectionKind) return fallback;
+  return { alias, collectionKind };
 }
 
 /** Explicit ordinary Set/variable transfers; the server still admits the complete proposed document. */
