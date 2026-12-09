@@ -101,7 +101,8 @@ internal static class ScriptChecks
                 Set("out", "output", Expr("approved + ' ' + rejected + ' ' + done + ' ' + noneRan + ' ' + noneDone + ' ' + noneApproved")), Hold()),
             ("approved", "no"), ("rejected", "no"), ("done", "no"), ("noneRan", null), ("noneDone", "no"), ("noneApproved", "no"), ("output", null));
 
-        // An empty selection on a gateway node routes its edges dead too, so a join behind it is released.
+        // An empty selection on a gateway node routes its edges dead too, so a join behind it is released. 'other' runs
+        // first and waits at the join, so only the dead edge from 'none' can release it.
         yield return Workflow("script-selects-join", Sequence("root",
                 Flowchart("gated",
                     [
@@ -110,7 +111,7 @@ internal static class ScriptChecks
                         Set("other", "otherRan", "yes"),
                         Set("j", "joined", "yes"),
                     ],
-                    [new("split", "none"), new("split", "other"), new("none", "j", "approve"), new("other", "j")],
+                    [new("split", "other"), new("split", "none"), new("none", "j", "approve"), new("other", "j")],
                     ("split", Gateway.ParallelFork), ("none", Gateway.Decision), ("j", Gateway.InclusiveJoin)),
                 Set("out", "output", Expr("started + ' ' + otherRan + ' ' + joined")), Hold()),
             ("started", "no"), ("otherRan", "no"), ("joined", "no"), ("output", null));
