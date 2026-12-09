@@ -126,6 +126,32 @@ public sealed class WorkflowExecutableCompilerTests
         Assert.Contains("not supported for variables yet", exception.Message, StringComparison.Ordinal);
     }
 
+    // Studio's JSON editor saves an Object variable's default as JSON text under the Object syntax (#3190); the
+    // variable starts as that structured value. The same text under the Literal syntax stays a string.
+    [Theory]
+    [InlineData("Object", JsonValueKind.Object)]
+    [InlineData("Literal", JsonValueKind.String)]
+    public async Task An_object_variable_default_starts_as_structured_json_only_under_the_object_syntax(string syntax, JsonValueKind expectedKind)
+    {
+        const string json = "{\"a\":1,\"items\":[\"x\",{\"b\":true}]}";
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("payload", "Payload", new("Object"), null,
+            new ArgumentValue(json, syntax));
+        var version = WorkflowVersion(Node("consumer", Text("hello")), variables: [variable]);
+
+        var executable = await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        var declaration = Assert.Single(executable.WorkflowVariables);
+        var initial = Assert.IsType<RuntimeInputBinding>(declaration.InitialBinding);
+        Assert.Equal(RuntimeInputBindingSource.Literal, initial.Source);
+        Assert.Equal("Object", initial.TargetType.Alias);
+        var value = initial.Literal!.InlineValue!.Value;
+        Assert.Equal(expectedKind, value.ValueKind);
+        if (value.ValueKind == JsonValueKind.Object)
+            Assert.Equal(json, value.GetRawText());
+        else
+            Assert.Equal(json, value.GetString());
+    }
+
     [Fact]
     public void Reusable_body_container_variables_refuse_custom_storage_drivers()
     {
@@ -207,6 +233,7 @@ public sealed class WorkflowExecutableCompilerTests
     [InlineData("Boolean", "true", "false", false)]
     [InlineData("String", "\"hello\"", "\"\"", false)]
     [InlineData("Int32", "null", "0", true)]
+    [InlineData("Object", "{\"a\":1}", "{\"b\":[2]}", false)]
     public async Task Persisted_literal_defaults_survive_compilation_reload_and_runtime_resolution(string alias, string defaultJson, string overrideJson, bool isNullable)
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);

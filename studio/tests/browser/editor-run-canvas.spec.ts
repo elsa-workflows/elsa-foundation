@@ -72,6 +72,69 @@ for (const theme of ["light", "dark"]) {
     await expect(inspector.getByText("Current: 1", { exact: true })).toBeVisible();
   });
 
+  test(`offers only Dismiss for an expired previous Test Run (${theme})`, async ({ page }, testInfo) => {
+    await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}`);
+    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Test run summary", exact: true })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("elsa.editor.test-run:")))).toBe(true);
+    // Age the stored receipt past its expiry, as a tab left open for more than 30 minutes would.
+    await page.evaluate(() => {
+      for (const key of Object.keys(sessionStorage).filter(item => item.startsWith("elsa.editor.test-run:"))) {
+        sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)!), expiresAt: "2000-01-01T00:00:00Z" }));
+      }
+    });
+    await page.reload();
+    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
+    const previous = page.getByRole("group", { name: "Previous Test Run", exact: true });
+    await expect(previous.getByRole("status")).toHaveText("The previous Test Run has expired. Start a new Test Run to test this draft.");
+    await expect(previous.getByRole("button")).toHaveText(["Dismiss"]);
+    await expect(page.getByRole("tab", { name: "Runtime", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: testInfo.outputPath(`expired-previous-test-run-${theme}.png`) });
+    await previous.getByRole("button", { name: "Dismiss", exact: true }).click();
+    await expect(previous).toHaveCount(0);
+    expect(await page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("elsa.editor.test-run:")))).toBe(false);
+  });
+
+  test(`marks an attached Test Run expired when its 30 minutes pass (${theme})`, async ({ page }, testInfo) => {
+    const started = new Date("2026-12-08T12:00:00Z");
+    await page.clock.install({ time: started });
+    const expiresAt = new Date(started.getTime() + 30 * 60_000).toISOString();
+    await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}&run-expires-at=${encodeURIComponent(expiresAt)}`);
+    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
+    const runtime = page.getByRole("region", { name: "Test run summary", exact: true });
+    await expect(runtime.locator(".studio-status-chip")).toHaveText("Completed");
+    await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toBeVisible();
+    const node = page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ });
+    await expect(node).toHaveAccessibleName(/Run state: Completed/);
+    await page.getByRole("tab", { name: "Inspector", exact: true }).click();
+    const runData = page.getByRole("tab", { name: "Run data", exact: true });
+    // Leave Run data open when the deadline passes, as an author inspecting the run would.
+    await runData.click();
+    await expect(runData).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
+
+    await page.clock.fastForward("30:01");
+    await expect(runtime.locator(".studio-status-chip")).toHaveText("Expired");
+    await expect(runtime).toContainText("This Test Run has expired. Start a new Test Run to test this draft.");
+    await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toHaveCount(0);
+    // Its run data is gone: the canvas drops the overlays, the Inspector drops Run data, and nothing is left to follow or refresh.
+    await expect(node).not.toHaveAccessibleName(/Run state:/);
+    await expect(runtime.getByRole("group", { name: "Live updates", exact: true })).toHaveCount(0);
+    await expect(runtime.getByRole("alert")).toHaveCount(0);
+    await expect(runtime.getByText("The Test Run expired. Run overlays are hidden.", { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`expired-attached-test-run-${theme}.png`) });
+    await page.getByRole("tab", { name: "Inspector", exact: true }).click();
+    await expect(runData).toHaveCount(0);
+    await expect(page.getByLabel("Inspector panel", { exact: true }).getByRole("tablist", { name: "Activity inspector sections", exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
+    // Its run data can no longer be read, so once detached it is not offered for attaching again.
+    await runtime.getByRole("button", { name: "Return to editing", exact: true }).click();
+    await expect(runtime.getByRole("button", { name: /^(Show execution|Inspect captured snapshot)$/ })).toHaveCount(0);
+  });
+
   test(`keeps the existing canvas and viewport when attaching and detaching a run (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 950 });
     await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}`);

@@ -10,13 +10,13 @@ Use [folders, tags and saved views](organizing-workflows.md) to organize a large
 
 ## Run and inspect in the editor
 
-Use **Test Run** in a workflow definition to execute the captured draft in the connected environment. The run appears on the editor's canvas, where you can select an activity and inspect its recorded inputs, outputs, outcomes and incidents. Test Runs are temporary executions; their activities can still produce real side effects.
+Use **Test Run** in a workflow definition to execute the captured draft in the connected environment. The run appears on the editor's canvas, where you can select an activity and inspect its recorded inputs, outputs, outcomes and incidents. Test Runs are temporary executions; their activities can still produce real side effects. **Runs** does not list Test Runs: open one with **Open run** in the editor's **Runtime** panel, for 30 minutes after you start it. After that Studio no longer finds it.
 
 If an activity ran more than once, choose the exact occurrence in its execution browser. Keep that occurrence selected while following later updates, or pause following to inspect the last confirmed evidence. **Pause following** pauses observation; the workflow keeps running.
 
 The **Runtime** panel offers the supported waits and Stop control for the attached Test Run. Delivering an event targets the selected active wait. A Stop receipt remains pending until Runtime confirms the execution's terminal state. When the connection is unavailable, Studio labels retained evidence and disables commands that cannot be verified.
 
-Choose **Return to editing** to resume the separate draft. Later edits do not change the executed snapshot. **Inspect captured snapshot** opens that snapshot read only and retains your draft for your return. After a page reload, **Restore Test Run** rechecks the saved design, access and run expiry. If the design no longer matches, open the existing run instead.
+Choose **Return to editing** to resume the separate draft. Later edits do not change the executed snapshot. **Inspect captured snapshot** opens that snapshot read only and retains your draft for your return. After a page reload, **Restore Test Run** rechecks the saved design, access and run expiry. If the design no longer matches, open the existing run instead. If that Test Run has expired, Studio offers only **Dismiss**; start a new Test Run instead.
 
 ## Follow an existing run
 
@@ -27,6 +27,12 @@ Both views show brief visual cues for newly recorded activity changes. Sequence 
 BPMN connections and external execution boundaries do not gain inferred traversal animation. A dispatched child workflow is a separate execution; inspect its own run for the evidence it exposes. Custom activities and external providers retain their existing pinned structure and available evidence, without expanding their internal execution onto the parent canvas.
 
 Captured values depend on the server's capture policy and your access. Missing, unavailable or redacted values stay explicitly identified. Following a run does not enable additional data capture or provide engine pause or rewind.
+
+## Cancel a run
+
+A run that is **Running** or **Suspended** can be cancelled. In **Runs**, open the run's actions (⋯) and choose **Cancel run**; on the run's own page, the same action is under **More run actions** (⋯) in the header. Studio asks you to confirm. The run then stops and shows **Cancelled**, and activities that had not finished do not run. Work an activity had already started, such as an HTTP request that was sent, may still complete on the other side. Cancelling cannot be undone. To list cancelled runs, filter **Runs** by **Status** › **Cancelled**.
+
+**Cancel run** appears only when the server offers it. The server checks that you may manage the run; if you may not, or the run ended in the meantime, Studio shows why and refreshes the run's status. Runs that already completed, faulted or were cancelled do not offer it.
 
 ## Step through recorded activities
 

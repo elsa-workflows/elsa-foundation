@@ -101,3 +101,5 @@ These checks run both when a draft is validated and when the activity compiles:
 | `activity.graph.set-local-invalid` | A Set does not have exactly one `value` input, has a missing or secret value, or has outputs, child structure or an execution placement |
 
 When the activity compiles, `activity.graph.local-value-invalid` refuses a body-local Set value or native-container variable declaration that cannot be compiled to its declared contract, for example a declaration that selects external storage.
+
+A variable of type `Object` or `JsonElement` whose initial value is saved as JSON text under the `Object` syntax, as Studio's JSON editor saves it, starts as the parsed JSON value ([#3190](https://github.com/elsa-workflows/elsa-foundation/issues/3190), graph compiler `5.2.0`). If that text is not valid JSON, both draft validation and compilation refuse it with `activity.graph.variable.initial-value-invalid` at `/variables/{index}/initialValue`. An initial value under another syntax, or on another type, keeps its value as authored.

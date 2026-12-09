@@ -42,7 +42,7 @@ CAPTURES = {
                                                            'history-catch-up', 'history-committed'],
     'kernel HTTP response opens the committed run': ['kernel-http-result', 'kernel-http-run', 'kernel-http-refusal'],
     PARK_RECOVERY_JOURNEY: ['parked-run', 'park-evidence', 'park-evidence-narrow', 'park-recovery-stale', 'park-recovered', 'park-run-completed'],
-    TEST_RUN_INSPECTOR_JOURNEY: ['test-run-started', 'test-run-completed', 'test-run-opened'],
+    TEST_RUN_INSPECTOR_JOURNEY: ['test-run-started', 'test-run-completed', 'test-run-opened', 'runs-page-without-test-runs'],
 }
 EVIDENCE = {
     'core preview stack is ready': ['core-preview-smoke.json'],

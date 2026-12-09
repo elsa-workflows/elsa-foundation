@@ -1,4 +1,5 @@
 using System.Reflection;
+using Elsa.Activities.Runtime.Core.Contracts;
 
 namespace Elsa.Activities.Runtime.Core.Attributes;
 
@@ -17,6 +18,20 @@ public static class ActivityTypeMetadata
                !string.IsNullOrWhiteSpace(activityType)
             ? activityType
             : null;
+    }
+
+    /// <summary>
+    /// The atomic result type an activity declares through <c>IActivityResult&lt;TResult&gt;</c>, the same rule publish-time
+    /// compilation applies to an activity's <c>$result</c>; null when it declares none or more than one.
+    /// </summary>
+    public static Type? GetAtomicResultType(Type type)
+    {
+        var results = type.GetInterfaces()
+            .Where(candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(IActivityResult<>))
+            .Select(candidate => candidate.GetGenericArguments()[0])
+            .Distinct()
+            .ToArray();
+        return results.Length == 1 ? results[0] : null;
     }
 
     public static bool IsTrigger(Type type) =>

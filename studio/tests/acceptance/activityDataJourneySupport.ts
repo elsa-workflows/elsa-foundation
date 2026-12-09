@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, type Request, type TestInfo } from "@p
 import type { ExpressionDescriptorsResponse } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
 import { createActivityDataResponseCollector } from "./activityDataResponseCollector.mjs";
 import { studioBackendLink } from "./studioBackendLink";
+import { runStatus } from "./runStatus";
 
 export type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 export type Binding = { expressionType: string; value: unknown };
@@ -73,6 +74,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   const selections: { definitionId: string; binding: Binding; offered: Binding; admission: Context; before: Context["request"] }[] = [];
   const runtime: { definitionId: string; workflowExecutionId: string; expected: string; committed: string; consumer: Execution; producers: Execution[]; readFrom: string }[] = [];
   const observations: string[] = [];
+  const refusals: { definitionId: string; label: string; explanation: string }[] = [];
   const transportControls: { kind: "cancelled" | "cancelled-context-response"; request: unknown; failure: string }[] = [];
   const contextResponses = createActivityDataResponseCollector(`${base}/design/workflows/activity-data/context`, contexts, transportControls);
   let compositionObservation: { features: FeatureFact[]; mandatoryClosure: string[]; expressionTypes: string[]; syntaxChoices: string[] } | undefined;
@@ -106,7 +108,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       catch (error) { failures.push(error); cleanup.push({ id, status: "failed" }); }
     }
     await attachActivityDataJson(info, "activity-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA,
-      composition, contexts, selections, runtime, observations, scripts, cleanup, compositionObservation, transportControls });
+      composition, contexts, selections, runtime, refusals, observations, scripts, cleanup, compositionObservation, transportControls });
     if (failures.length) throw new AggregateError(failures, "Owned activity-data cleanup or evidence collection failed");
   });
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
@@ -137,19 +139,15 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       activities, startNodeId: activities[0].nodeId, nodeMetadata: {}, connectionMetadata: {},
       connections: activities.slice(1).map((activity, index) => ({ id: `edge-${index}`, source: { nodeId: activities[index].nodeId, port: "Done" }, target: { nodeId: activity.nodeId } }))
     } } });
-  async function seed(name: string, rootActivity: Node, inputs: unknown[] = [], variables: unknown[] = [], outputs: unknown[] = [], mode: "submit" | "draft" = "submit") {
+  // Every seed is the editable draft a person starts from: its consumer input is often left for the journey to bind.
+  // Submit validates before it creates a version (#2792) and refuses such a draft, and no journey needs that version.
+  async function seed(name: string, rootActivity: Node, inputs: unknown[] = [], variables: unknown[] = [], outputs: unknown[] = []) {
     const displayName = `Activity data ${name} ${info.project.name} ${Date.now()}`;
     const state = { rootActivity, inputs, variables, outputs };
-    let created: Created;
-    if (mode === "draft") {
-      // An unfinished expression belongs in an editable draft. Submit now validates before creating a version (#2792).
-      const result = await api<{ definition: Created["definition"]; draft: { id: string } }>("/design/workflows/definitions", "POST", {
-        name: displayName, initialState: state, layout: [], activityPresentation: []
-      });
-      created = { definition: result.definition, draftId: result.draft.id };
-    } else {
-      created = await api<Created>("/design/workflows/definitions/submit", "POST", { name: displayName, state });
-    }
+    const result = await api<{ definition: Created["definition"]; draft: { id: string } }>("/design/workflows/definitions", "POST", {
+      name: displayName, initialState: state, layout: [], activityPresentation: []
+    });
+    const created: Created = { definition: result.definition, draftId: result.draft.id };
     definitions.push(created.definition.id);
     if (rootActivity.structure?.payload.activities.some(node => node.nodeId === "observed")) observedDefinitions.add(created.definition.id);
     return created;
@@ -259,13 +257,20 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     await page.getByRole("tab", { name: "Designer", exact: true }).click();
     await expect.poll(() => stored(created)).toEqual(before); await open(created);
   }
-  // An accepted Execute is readable once its first turn commits. Until then the instance reads 404, which the poll waits out;
-  // expect.poll stops at the first callback that throws, so the read must not assert on it.
-  async function runStatus(path: string): Promise<string> {
-    const response = await page.request.fetch(base + path);
-    if (response.status() === 404) return "NotRecordedYet";
-    expect(response.ok(), `GET ${path}: ${response.status()} ${await response.text()}`).toBe(true);
-    return (await response.json() as { instance: { status: string } }).instance.status;
+  // A run reads 404 until its first turn commits; the shared read answers that as a status the poll waits out.
+  const status = (workflowExecutionId: string) => runStatus(path => page.request.fetch(base + path), workflowExecutionId);
+  // Publishes through Review & publish where the host refuses to activate the version, and records the explanation the
+  // author reads. The caller captures and closes the returned dialog.
+  async function publishRefused(created: Created, label: string, explanation: RegExp) {
+    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Publish workflow", exact: true });
+    await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+    const refused = page.getByRole("dialog", { name: "Couldn’t publish", exact: true });
+    await expect(refused).toContainText(explanation, { timeout: 60_000 });
+    await expect(refused).toContainText("Close this review to edit the workflow.");
+    refusals.push({ definitionId: created.definition.id, label, explanation: (await refused.innerText()).trim() });
+    return refused;
   }
   async function publishRun(created: Created, expected: string, inputs: unknown = {}, producer = false, authoring: "native" | "expression" = "native") {
     const authoredBinding = await stored(created);
@@ -280,7 +285,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/publications/${activation}`);
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { inputs, sourceReferenceId: publication.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(() => runStatus(instance), { timeout: 60_000 }).toBe("Completed");
+    await expect.poll(() => status(run.workflowExecutionId), { timeout: 60_000 }).toBe("Completed");
     const executions = await api<{ items: { execution: Execution }[] }>(`${instance}/activity-executions`);
     const producers = executions.items.filter(item => item.execution.authoredActivityId === "producer").map(item => item.execution);
     if (producer) { expect(producers).toHaveLength(1); expect(producers[0].status).toBe("Completed"); }
@@ -374,6 +379,6 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       observations.push("minimal installed syntax menu and requested scripts exclude optional JavaScript/Liquid editors");
     }
   }
-  return { api, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
-    commit, history, codeApply, publishRun, captureCommittedRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
+  return { api, runStatus: status, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
+    commit, history, codeApply, publishRun, publishRefused, captureCommittedRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
 }

@@ -1254,6 +1254,93 @@ describe("Choose data with member capability", () => {
     expect(changes.mock.calls[0]![0].customerId.expression.value).toBe(commitOffer!.value);
   });
 
+  // #6692: a host whose member paths split on '.' (the kernel) cannot name a dotted or empty member; any other host can.
+  function variableMemberHost(plainMemberNames: boolean, shape: ActivityDataShape) {
+    const rootBinding = { expressionType: "Variable", value: { referenceKey: "stable-key", declaringScopeId: "scope" } };
+    const rootSource = { id: "variable:scope:stable-key", displayName: "Payload", binding: rootBinding, reasonCode: null, availability: "definite",
+      activityResultSource: null, type: null, shape };
+    const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, query?: ActivityDataSourceQuery) => {
+      const path = [...query?.memberPath ?? []];
+      const binding = path.length ? { expressionType: "VariableMember", value: { ...rootBinding.value, memberPath: path } } : rootBinding;
+      return answer("supported", { memberReadsEnabled: true, target: { displayName: "Customer ID", constraint: null },
+        sources: [{ ...rootSource, binding, shape: path.length ? memberShape({ state: "unknown", kind: "unknown", type: null }) : shape }] });
+    });
+    return { dataHost: host({ plainMemberNames, requestSources }), requestSources };
+  }
+  const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(candidate => candidate.textContent === text);
+
+  it("refuses a dotted or empty member name while authoring on a host whose member paths split on '.'", async () => {
+    const changes = vi.fn();
+    const { dataHost, requestSources } = variableMemberHost(true, memberShape({ state: "unknown", kind: "unknown", type: null }));
+    const container = render({ dataHost, onChange: changes });
+    await openChooser(container);
+    await vi.waitFor(() => expect(dataOption("Payload")).toBeDefined());
+    flushSync(() => dataOption("Payload")!.click());
+    await vi.waitFor(() => expect(document.querySelector("input[aria-label='Member name']")).not.toBeNull());
+    expect(document.body.textContent).toContain("A name that contains a dot or is empty can't be named on this host.");
+    expect(document.body.textContent).not.toContain("Dots and empty names are kept literally");
+    // Empty: no "Open empty member", and neither the button nor Enter opens it.
+    expect(button("Open empty member")).toBeUndefined();
+    expect(button("Open member")!.disabled).toBe(true);
+    const before = requestSources.mock.calls.length;
+    flushSync(() => document.querySelector<HTMLInputElement>("input[aria-label='Member name']")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(requestSources.mock.calls.length).toBe(before);
+    enterMemberText("Member name", "a.b");
+    const input = document.querySelector<HTMLInputElement>("input[aria-label='Member name']")!;
+    expect(button("Open member")!.disabled).toBe(true);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    const guidance = document.getElementById(input.getAttribute("aria-describedby")!)!;
+    expect(guidance.textContent).toBe("This host can't name a member that contains a dot or is empty. Read the whole value and select the member in an expression.");
+    const asked = requestSources.mock.calls.length;
+    flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(requestSources.mock.calls.length).toBe(asked);
+    enterMemberText("Member name", "customer");
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    flushSync(() => button("Open member")!.click());
+    await vi.waitFor(() => expect(document.querySelector("[aria-label='Member path']")?.textContent).toContain("customer"));
+    expect(requestSources.mock.calls.at(-1)![3]?.memberPath).toEqual(["customer"]);
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("flags a saved dotted or empty member only where member paths split on '.' (%s)", async plainMemberNames => {
+    const { dataHost } = variableMemberHost(plainMemberNames, memberShape({ state: "unknown", kind: "unknown", type: null }));
+    const value = { referenceKey: "stable-key", declaringScopeId: "scope", memberPath: ["a.b", ""] };
+    const activity: ActivityNode = { nodeId: "node-1", activityVersionId: "invoice-1", inputs: [], outputs: [],
+      customerId: { typeName: "System.String", expression: { type: "VariableMember", value } } };
+    const changes = vi.fn();
+    const container = render({ activity, dataHost, onChange: changes });
+    await vi.waitFor(() => expect(container.querySelector(".wf-data-reference")).not.toBeNull());
+    const guidance = "This host can't name a member that contains a dot or is empty. Read the whole value and select the member in an expression.";
+    const problems = () => [...container.querySelectorAll(".wf-data-reference-problem")].map(problem => problem.textContent);
+    if (plainMemberNames) await vi.waitFor(() => expect(problems()).toContain(guidance));
+    else { await settle(); expect(problems()).not.toContain(guidance); }
+    expect(container.querySelector(".wf-data-reference")?.getAttribute("data-problem")).toBe(plainMemberNames ? "true" : null);
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("lists dotted and empty members as unavailable only where member paths split on '.' (%s)", async plainMemberNames => {
+    const member = (serializedName: string) => ({ serializedName, displayName: serializedName,
+      shape: memberShape({ kind: "scalar", type: { alias: "String", collectionKind: "Single" } }) });
+    const { dataHost, requestSources } = variableMemberHost(plainMemberNames, memberShape({ members: [member("a.b"), member(""), member("customer")] }));
+    const container = render({ dataHost, onChange: vi.fn() });
+    await openChooser(container);
+    await vi.waitFor(() => expect(dataOption("Payload")).toBeDefined());
+    flushSync(() => dataOption("Payload")!.click());
+    await vi.waitFor(() => expect(document.querySelectorAll("[role='listbox'][aria-label='Members'] [role='option']").length).toBe(3));
+    const options = [...document.querySelectorAll<HTMLButtonElement>("[role='listbox'][aria-label='Members'] [role='option']")];
+    const [dotted, empty, plain] = options;
+    for (const refused of [dotted!, empty!]) {
+      expect(refused.getAttribute("aria-disabled")).toBe(plainMemberNames ? "true" : null);
+      expect(refused.textContent?.includes("Read the whole value and select the member in an expression.")).toBe(plainMemberNames);
+    }
+    expect(plain!.getAttribute("aria-disabled")).toBeNull();
+    const asked = requestSources.mock.calls.length;
+    flushSync(() => dotted!.click());
+    if (plainMemberNames) expect(requestSources.mock.calls.length).toBe(asked);
+    else await vi.waitFor(() => expect(requestSources.mock.calls.at(-1)![3]?.memberPath).toEqual(["a.b"]));
+  });
+
   it.each(["ValueFlow/UnavailableProducer", "ActivityData/UnknownMember", "ActivityData/UnknownInput"])("shows current unsaved reference refusal %s without saved findings or an edit", async type => {
     const changes = vi.fn();
     const { memberBinding } = nestedHost();
@@ -1478,6 +1565,30 @@ describe("Expression insertion and member reads", () => {
     mounted = { root, container };
   }
   const memberNavigation = () => document.querySelector(".wf-data-chooser nav[aria-label='Member path'], .wf-data-chooser [role='listbox'][aria-label='Members'], .wf-data-chooser input[aria-label='Member name']");
+
+  it("keeps dotted and empty member names in expression insertion on a host whose binding paths split on '.'", async () => {
+    // The expression reads the whole value and selects the member itself, which is the kernel's own guidance (#6692).
+    const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, query?: ActivityDataSourceQuery) => {
+      const path = query?.memberPath ?? [];
+      const open = memberShape({ state: "unknown", kind: "unknown", type: null });
+      const shape = path.length ? open : memberShape({ members: [{ serializedName: "a.b", displayName: "a.b", shape: open }] });
+      const sources = listing(path).map(source => ({ ...source, shape, type: shape.type }))
+        .filter(source => !query?.parameterSource || JSON.stringify(source.parameterSource) === JSON.stringify(query.parameterSource));
+      return answer("supported", { memberReadsEnabled: true, expressionParametersEnabled: true, expressionType: "JavaScript", snapshotHash: "hash", contextRevision: "context",
+        target: { displayName: "Customer ID", target: { nodeId: "node-1", inputKey: "customerId" }, constraint: null, type: { alias: "String", collectionKind: "Single" } }, sources });
+    });
+    renderExpressionBrowser(host({ requestSources, plainMemberNames: true }), vi.fn());
+    await vi.waitFor(() => expect(dataOption("Payload")).toBeDefined());
+    flushSync(() => dataOption("Payload")!.click());
+    await vi.waitFor(() => expect(dataOption("a.b")).toBeDefined());
+    expect(dataOption("a.b")!.getAttribute("aria-disabled")).toBeNull();
+    expect(document.body.textContent).not.toContain("Read the whole value and select the member in an expression.");
+    flushSync(() => dataOption("a.b")!.click());
+    await vi.waitFor(() => expect(requestSources.mock.calls.at(-1)![3]?.memberPath).toEqual(["a.b"]));
+    await vi.waitFor(() => expect(document.querySelector("input[aria-label='Member name']")).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>("input[aria-label='Member name']")!.disabled).toBe(false));
+    expect([...document.querySelectorAll("button")].some(candidate => candidate.textContent === "Open empty member")).toBe(true);
+  });
 
   it("with member reads off, lists whole outputs and variables without member navigation and inserts a whole object", async () => {
     const { dataHost, requestSources } = expressionHost(false);
