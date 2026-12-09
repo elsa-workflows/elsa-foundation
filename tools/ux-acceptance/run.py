@@ -132,8 +132,9 @@ MEMBER_JOURNEYS = {'choose nested activity data', 'choose declared and scoped ac
 EXPRESSION_JOURNEYS = {'insert JavaScript activity data', 'insert Liquid activity data'}
 MINIMAL_ONLY_JOURNEYS = {'preserve expression data without optional modules'}
 DATA_JOURNEYS = MEMBER_JOURNEYS | COPY_JOURNEYS | {'choose data for activity outputs'} | EXPRESSION_JOURNEYS | MINIMAL_ONLY_JOURNEYS
-# Journeys that need the fixture's proof variable types (a Customer type that admits lists).
-PROOF_TYPE_JOURNEYS = {'complete typed collection items in JavaScript'}
+# These composed journeys use the fixture's Observe Text activity and exercise member reads.
+REUSABLE_BINDING_JOURNEYS = {'Double activity output binds to text', 'repair scoped JavaScript references'}
+PROOF_TYPE_JOURNEYS = {'complete typed collection items in JavaScript'} | REUSABLE_BINDING_JOURNEYS
 # Journeys that need the fixture's installed activities and nothing else: the host hides the one it does not run.
 INSTALLED_ACTIVITY_JOURNEYS = {'hide installed activities the kernel host cannot run'}
 COMPOSITIONS = {'normal', 'minimal', 'default-off'}
@@ -167,7 +168,7 @@ def configure_activity_data(backend_shells, studio_shells, composition, journeys
     """Configure private copies only; default-off observes the committed default without forcing a false flag."""
     if journeys & PROOF_TYPE_JOURNEYS:
         backend_shells['CShells']['Shells']['default']['Features'].setdefault('ActivityDataSelectionProofTypes', {})
-    if not journeys & DATA_JOURNEYS:
+    if not journeys & (DATA_JOURNEYS | REUSABLE_BINDING_JOURNEYS):
         return
     backend = backend_shells['CShells']['Shells']['default']['Features']
     studio = studio_shells['CShells']['Shells']['Default']['Features']
