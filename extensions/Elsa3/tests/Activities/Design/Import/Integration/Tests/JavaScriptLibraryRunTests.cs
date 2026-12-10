@@ -51,6 +51,19 @@ public sealed class JavaScriptLibraryRunTests(ITestOutputHelper output)
         Assert.Contains(run.Activities, state => state.AuthoredActivityId == "subject" && state.Status == ActivityExecutionStatus.Completed);
     }
 
+    [Fact]
+    public async Task A_published_script_can_call_the_operator_s_library_after_a_host_restart()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync(javaScriptLibraries: Library);
+        var published = await host.PublishWorkflowAsync(await SubmitAsync(host, inputExpression: false));
+
+        await using var restarted = await host.RestartAsync();
+        var run = await restarted.RunAsync(published);
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Contains(run.Activities, state => state.AuthoredActivityId == "subject" && state.Status == ActivityExecutionStatus.Completed);
+    }
+
     /// <summary>US3 scenario 1, then the run: the Elsa 3 script calls the bare name, and the library declares it.</summary>
     [Theory]
     [InlineData(false)]

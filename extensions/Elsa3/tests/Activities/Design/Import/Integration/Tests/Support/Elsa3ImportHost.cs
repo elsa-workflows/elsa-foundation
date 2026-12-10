@@ -148,11 +148,12 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     private readonly bool _withPublishSeam;
     private readonly bool _withHttp;
     private readonly bool _withConverter;
+    private readonly IReadOnlyList<(string Namespace, string Text)> _javaScriptLibraries;
     private bool _ownsRoot = true;
     private bool _disposed;
 
     private Elsa3ImportHost(WebApplication app, IShell shell, DirectoryInfo root, WarningLog warnings,
-        bool withPublishing, bool withPublishSeam, bool withHttp, bool withConverter)
+        bool withPublishing, bool withPublishSeam, bool withHttp, bool withConverter, IReadOnlyList<(string Namespace, string Text)> javaScriptLibraries)
     {
         _app = app;
         _root = root;
@@ -160,6 +161,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         _withPublishSeam = withPublishSeam;
         _withHttp = withHttp;
         _withConverter = withConverter;
+        _javaScriptLibraries = javaScriptLibraries;
         Shell = shell;
         Warnings = warnings;
         Client = withHttp ? new HttpClient { BaseAddress = new Uri(app.Urls.Single()) } : app.GetTestClient();
@@ -177,7 +179,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         _ownsRoot = false;
         await DisposeAsync();
-        return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root, withConverter: _withConverter);
+        return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root,
+            withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
     }
 
     public IShell Shell { get; }
@@ -221,6 +224,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         bool withConverter = true,
         IReadOnlyList<(string Namespace, string Text)>? javaScriptLibraries = null)
     {
+        var libraries = javaScriptLibraries?.ToArray() ?? [];
         var root = existingRoot ?? Directory.CreateTempSubdirectory("elsa3-import-");
         var warnings = new WarningLog();
         var refusals = new PublishRefusals();
@@ -242,7 +246,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                 settings[$"{reconciliation}FolderPath"] = reconcileFolder;
                 settings[$"{reconciliation}FailOnUnconvertible"] = strict ? "true" : "false";
             }
-            foreach (var (library, index) in (javaScriptLibraries ?? []).Select((library, index) => (library, index)))
+            foreach (var (library, index) in libraries.Select((library, index) => (library, index)))
             {
                 var entry = $"CShells:Shells:{ShellName}:Features:JavaScriptJintEngine:Libraries:{index}:";
                 settings[$"{entry}Namespace"] = library.Namespace;
@@ -344,7 +348,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             }
 
             // A restarted host takes over the stores and deletes them when it is disposed.
-            var host = new Elsa3ImportHost(app, shell, root, warnings, withPublishing, withPublishSeam, withHttp, withConverter);
+            var host = new Elsa3ImportHost(app, shell, root, warnings, withPublishing, withPublishSeam, withHttp, withConverter, libraries);
             try
             {
                 await host.RequireCatalogAsync();
