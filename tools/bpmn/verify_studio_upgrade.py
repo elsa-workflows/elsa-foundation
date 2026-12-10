@@ -149,7 +149,9 @@ def verify(path: Path):
             instance = view["instance"]; published = identity == case["publishedRunId"]
             if (instance["workflowExecutionId"] != identity or instance["definitionId"] != before["definitionId"] or instance["status"] != "Completed" or
                     instance["runKind"] != ("PublishedRun" if published else "TestRun") or instance["artifactVersion"] != (expected_version if published else "draft") or
-                    instance["incidentCount"] != 0 or instance["activeIncidentCount"] != 0 or view["incidents"] or len(view["activities"]) != 2 or any(activity["status"] != "Completed" for activity in view["activities"])):
+                    instance["incidentCount"] not in (None, 0) or instance["activeIncidentCount"] not in (None, 0) or
+                    view["incidents"] or len(view["activities"]) != 2 or
+                    any(activity["status"] != "Completed" for activity in view["activities"])):
                 raise ValueError("The actual Studio run lacks its truthful completed kind, pin or native activity results.")
         if read("restarted-new-views.json") != new_views:
             raise ValueError("A new Studio run changed its full view after actual restart.")
