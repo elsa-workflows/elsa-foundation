@@ -248,7 +248,7 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   const type = variable.locator(".wf-data-chooser-option-type");
   await expect(type).toHaveText(connectionAlias);
   await expectReadable(type, "Variable type");
-  await expect(variables.getByRole("option", { name: "plain Object", exact: true })).toBeVisible();
+  await expect(variables.getByRole("option", { name: "plain Any", exact: true })).toBeVisible();
   await capture(page, info, "chooser-typed-variable");
   await s.chooseWholeExpressionSource(created, variable);
   await expect(large).toBeFocused();
