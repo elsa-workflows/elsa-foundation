@@ -115,6 +115,10 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 - **Dispatch Workflow and Execute Workflow** (spec 1245). Both become an Elsa 4 Dispatch Workflow, whose outputs are
   `ChildWorkflowExecutionId`, `Status` (the selected outcome's name) and `Output` (the completed child's named outputs;
   `{}` after a faulted, cancelled or failed child; absent on `Dispatched`).
+  - **A waited child is cancelled with its caller** (spec 1245 FR-028): Elsa 4's Dispatch Workflow has no Cancel child
+    on parent cancellation, so nothing is emitted for it. Every Execute Workflow, and a Dispatch Workflow that waits
+    or whose wait is an expression, gets warning `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`: Elsa 3 left the
+    child running when its caller was cancelled.
   - **A `WorkflowDefinitionId` given by an expression** (spec 1255): it converts as the Elsa 4 target expression, with
     warning `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED`. Elsa 4 chooses the workflow when the step runs, as Elsa 3 did,
     and starts the version published at that moment. The conversion cannot check the workflow or the inputs passed to
@@ -125,7 +129,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     never set it; Elsa 4 leaves `Output` absent there, so the variable keeps its value.
   - **Execute Workflow always waits** (FR-008): `WaitForCompletion` is literal `true` whatever the Elsa 3 value, with one
     `ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE` warning. Unless the Elsa 3 value was literal true it adds that Elsa 4 waits
-    for a child that suspends, where Elsa 3 continued (Elsa 3 ran an unset value as false).
+    for a child that suspends, where Elsa 3 continued (Elsa 3 ran an unset value as false). The warning also says that
+    the child no longer shares the caller's HTTP request: it cannot read it, and a Write HTTP Response in the child
+    does not answer it.
   - **Execute Workflow `Result`** (FR-010): Elsa 3's value was an `ExecuteWorkflowResult` wrapping the output. The node
     captures `Output` into the same variable `V`, and every read of `V` becomes the Elsa 4 value it stood for:
 
@@ -431,7 +437,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   same `Items` and branches. The conversion generates its `Dispatch` slot child, a `DispatchWorkflow` with id
   `{elsa3NodeId}.dispatch`, from the Elsa 3 dispatch members:
   - `WorkflowDefinitionId` is a literal (pinned at publish) or an expression (see the point on an expression below); `StartNewTrace` and `ChannelName` must be unset,
-    false or empty (`ELS3-ACTIVITY-REMOVED-INPUT-BOUND`); `CancelChildOnParentCancellation` is `false`.
+    false or empty (`ELS3-ACTIVITY-REMOVED-INPUT-BOUND`). A bulk dispatch that waits, or whose wait is an expression, gets
+    `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`: Elsa 4 cancels a waited child with its caller, where Elsa 3
+    left it running.
   - `WaitForCompletion` goes to the Dispatch node: missing is `true` (Elsa 3's default), null or a valueless literal is
     `false`, a literal is read in any letter case, an expression is carried and now evaluated once per item.
   - `CorrelationIdFunction` becomes the Dispatch node's `CorrelationId`. `get{DefaultItemInputKey}()` (for example

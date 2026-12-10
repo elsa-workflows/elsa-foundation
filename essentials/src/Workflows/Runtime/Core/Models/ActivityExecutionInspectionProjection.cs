@@ -32,6 +32,13 @@ public sealed record ActivityExecutionInspectionProjection(
     string? SupersededByActivityExecutionId = null,
     DateTimeOffset? SupersededAt = null)
 {
+    /// <summary>
+    /// The warnings the execution raised, where its owner keeps them on the projection: the kernel host's run read does
+    /// (#6795). Null otherwise, and on a store that keeps them with the execution's state instead.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Elsa.Expressions.Core.Models.ExecutionWarning>? Warnings { get; init; }
+
     /// <summary>Raw checkpoint/work-bound value delta supplied by its owner; never reconstructed from a later projection.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RuntimeCheckpointValueCapture? CheckpointValueCapture { get; init; }

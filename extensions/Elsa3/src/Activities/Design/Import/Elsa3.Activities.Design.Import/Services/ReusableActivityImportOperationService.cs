@@ -99,7 +99,7 @@ public sealed class ReusableActivityImportOperationService(
         {
             bounded.Position = 0;
             definitions = await JsonSerializer.DeserializeAsync<Elsa3WorkflowDefinition[]>(bounded, Json, cancellationToken)
-                          ?? throw new ReusableActivityImportPayloadException("The Elsa 3 collection payload must be a JSON array.");
+                          ?? throw new ReusableActivityImportPayloadException("The upload must be a JSON array of Elsa 3 workflow definitions: '[', the definitions separated by commas, ']'.");
         }
         catch (OperationCanceledException)
         {
@@ -111,19 +111,19 @@ public sealed class ReusableActivityImportOperationService(
         }
         catch (JsonException exception)
         {
-            throw new ReusableActivityImportPayloadException("The Elsa 3 collection payload is not valid authored-definition JSON.", exception);
+            throw new ReusableActivityImportPayloadException("The upload is not valid JSON, or it is not a JSON list of Elsa 3 workflow definitions ('[', the definitions separated by commas, ']'). Export the workflow definitions from Elsa 3 again and upload those files.", exception);
         }
         catch (Exception exception)
         {
-            throw new ReusableActivityImportPayloadException("The Elsa 3 collection payload contains an unsupported authored-definition JSON shape.", exception);
+            throw new ReusableActivityImportPayloadException("The upload is valid JSON, but an entry in it is not an Elsa 3 workflow definition in a form the import reads. Export the workflow definitions from Elsa 3 again and upload those files.", exception);
         }
 
         if (definitions.Length == 0)
-            throw new ReusableActivityImportPayloadException("The Elsa 3 collection must contain at least one source version.");
+            throw new ReusableActivityImportPayloadException("The upload holds no workflow definition. Upload at least one exported Elsa 3 workflow version.");
         if (definitions.Length > _options.MaximumSourceVersions)
             throw new ReusableActivityImportPayloadException($"The Elsa 3 collection exceeds the {_options.MaximumSourceVersions}-source-version limit.");
         if (definitions.Any(x => x is null))
-            throw new ReusableActivityImportPayloadException("The Elsa 3 collection cannot contain null source versions.");
+            throw new ReusableActivityImportPayloadException("The upload holds an empty entry (null) where a workflow definition belongs. Remove that entry and upload again.");
 
         return await StoreCollectionAsync(definitions, bounded.Length, accessScope, cancellationToken);
     }
@@ -221,7 +221,7 @@ public sealed class ReusableActivityImportOperationService(
         foreach (var unknown in requested.Where(x => !byId.ContainsKey(x)))
             diagnostics.Add(SelectionDiagnostic(
                 ReusableActivityImportDiagnosticCodes.SelectionInvalid,
-                $"Source version '{unknown}' is not part of the reviewed collection.",
+                $"Workflow version '{unknown}' is not in the analyzed export.",
                 unknown));
 
         var closure = requested.Where(byId.ContainsKey).ToHashSet(StringComparer.Ordinal);
@@ -419,8 +419,8 @@ public sealed class ReusableActivityImportOperationService(
     {
         if (!StringComparer.Ordinal.Equals(planId, plan.PlanId))
             throw new ReusableActivityImportValidationException(
-                "The Elsa 3 collection plan is stale and must be reviewed again.",
-                [SelectionDiagnostic(ReusableActivityImportDiagnosticCodes.PlanChanged, "The reviewed Plan ID no longer matches the collection.", plan.CollectionId)]);
+                "The analysis that was reviewed is out of date: the export changed since. Analyze it again and review the new analysis.",
+                [SelectionDiagnostic(ReusableActivityImportDiagnosticCodes.PlanChanged, "The plan id of the reviewed analysis no longer matches the export.", plan.CollectionId)]);
     }
 
     private static Elsa3MigrationDiagnostic SelectionDiagnostic(string code, string message, string sourceVersionId) =>
@@ -428,7 +428,7 @@ public sealed class ReusableActivityImportOperationService(
             Elsa3MigrationDiagnosticSeverity.Error,
             code,
             message,
-            guidance: "Review the current collection analysis and dependency closure before applying.",
+            guidance: "Analyze the export again and select only workflow versions that its analysis lists, together with every reusable workflow version they use.",
             metadata: new Dictionary<string, string>(StringComparer.Ordinal) { ["SourceVersionId"] = sourceVersionId });
 
     private static string DiagnosticIdentity(Elsa3MigrationDiagnostic diagnostic) =>

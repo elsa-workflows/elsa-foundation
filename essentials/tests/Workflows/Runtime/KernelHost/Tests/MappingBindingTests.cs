@@ -41,7 +41,7 @@ public sealed class MappingBindingTests
         Assert.Equal(new Native.VariableBinding("order", "customer.name"), Read(workflow, 3));
         Assert.Equal(new Native.VariableBinding("input", "Order"), Read(workflow, 4));
         Assert.Equal(new Native.VariableBinding("input", "Order.lines.count"), Read(workflow, 5));
-        Assert.Equal(new Native.VariableBinding("n"), Read(workflow, 6));
+        Assert.Equal(new Native.ConvertedBinding(new Native.VariableBinding("n"), new(Native.ConversionKind.Number)), Read(workflow, 6));
     }
 
     [Theory]
@@ -340,5 +340,15 @@ public sealed class MappingBindingTests
         Assert.Equal("invoicing", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["Workflow"]).Value!.GetValue<string>());
         Assert.Equal(new Native.VariableBinding("input", "Order"), workflow.Root.Inputs["Input"]);
         Assert.True(Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["WaitForCompletion"]).Value!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void A_dispatch_keeps_its_correlation_id()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
+                Literal("CorrelationId", "acme-42", "String")])));
+
+        Assert.Equal("acme-42", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["CorrelationId"]).Value!.GetValue<string>());
     }
 }

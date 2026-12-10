@@ -8,7 +8,15 @@ using System.Text.Json.Nodes;
 namespace Kernel.Native;
 
 /// <summary>What <see cref="SendHttpRequest"/> received: the status, the headers by lower-case name, and the body.</summary>
-public sealed record HttpResponseResult(int StatusCode, IReadOnlyDictionary<string, string> Headers, JsonNode? Body);
+/// <param name="Headers">
+/// Each header's values joined into one text under its lower-case name; with <see cref="SendHttpRequest.DesignerResult"/>,
+/// each header's values as an array under the name the server sent.
+/// </param>
+/// <param name="Body">
+/// The body, parsed when its content type says JSON and text otherwise, null when empty; with
+/// <see cref="SendHttpRequest.DesignerResult"/>, always the text, empty for an empty body.
+/// </param>
+public sealed record HttpResponseResult(int StatusCode, JsonObject Headers, JsonNode? Body);
 
 /// <summary>
 /// An outbound HTTP request whose response completes the activity (design card 2, option A). It runs as a background job,
@@ -70,6 +78,13 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
     /// <summary>The name of the Connection whose credentials the host adds when the job runs.</summary>
     [Input] public string? Connection { get; set; }
 
+    /// <summary>
+    /// Whether the result has the shape the designer's activity returns (spec 1250): the body as text, never parsed, and
+    /// each header's values as an array under the name the server sent. A charset the host does not know then faults the
+    /// activity. The mapper sets it for every published node.
+    /// </summary>
+    [Input] public bool DesignerResult { get; set; }
+
     protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
         if (context.Http?.Client is not { } client) return Fault("http.sender.unavailable", "The host composes no HTTP client for SendHttpRequest.");
@@ -103,9 +118,11 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
                 return Fault("http.client.redirects", mask is null
                     ? $"The host's HTTP client followed a redirect to {answered.GetLeftPart(UriPartial.Authority)}; it must not (NativeHttpOptions.CreateClient)."
                     : "The bound HTTP client followed a redirect. Use a client that keeps redirects disabled.");
-            var headers = ResponseHeaders(response, mask);
+            var headers = ResponseHeaders(response, mask, DesignerResult);
             var status = (int)response.StatusCode;
-            var (body, tooLarge) = await ReadAsync(response, context.Http.MaxResponseBytes, mask is not null, deadline.Token);
+            var (body, tooLarge, unknownCharset) = await ReadAsync(response, context.Http.MaxResponseBytes, mask is not null, DesignerResult, deadline.Token);
+            if (unknownCharset is not null)
+                return Fault("http.response.invalid", $"The response names the charset '{unknownCharset}', which this host cannot read.");
             return tooLarge
                 ? Complete(new HttpResponseResult(status, headers, null), TooLargeOutcome)
                 : Complete(new HttpResponseResult(status, headers, mask is null ? body : MaskBody(body, mask)), OutcomeOf(status, expected));
@@ -260,20 +277,29 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
         return request;
     }
 
-    private static Dictionary<string, string> ResponseHeaders(HttpResponseMessage response, INativeHttpConnectionMask? mask)
+    private static JsonObject ResponseHeaders(HttpResponseMessage response, INativeHttpConnectionMask? mask, bool designer)
     {
-        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var headers = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, values) in response.Headers.Concat(response.Content.Headers))
         {
             var key = name.ToLowerInvariant();
             if (ReturnedCredentials.Contains(name) || mask is not null && (mask.Mask(name) != name || mask.Mask(key) != key))
                 continue;
 
-            var joined = string.Join(", ", values);
-            var value = mask?.Mask(joined) ?? joined;
-            headers[key] = headers.TryGetValue(key, out var earlier) ? earlier + ", " + value : value;
+            if (!headers.TryGetValue(designer ? name : key, out var held)) headers[designer ? name : key] = held = [];
+            if (designer) held.AddRange(values.Select(value => mask?.Mask(value) ?? value));
+            else
+            {
+                var joined = string.Join(", ", values);
+                held.Add(mask?.Mask(joined) ?? joined);
+            }
         }
-        return headers;
+        var result = new JsonObject();
+        foreach (var (name, values) in headers)
+            result[name] = designer
+                ? new JsonArray(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray())
+                : JsonValue.Create(string.Join(", ", values));
+        return result;
     }
 
     private static JsonNode? MaskBody(JsonNode? body, INativeHttpConnectionMask mask)
@@ -299,29 +325,50 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
         }
     }
 
+    // Longest mark first: the UTF-32 mark starts with the UTF-16 one.
+    private static readonly Encoding[] MarkedEncodings = [Encoding.UTF8, Encoding.UTF32, Encoding.Unicode, Encoding.BigEndianUnicode];
+
     // The body up to the host's cap: past it, nothing is kept. JSON is parsed when the content type says so; else text.
-    private static async Task<(JsonNode? Body, bool TooLarge)> ReadAsync(HttpResponseMessage response, int maxBytes,
-        bool strictJson, CancellationToken cancellationToken)
+    // With the designer's shape the body is its text, whatever the content type, and a charset the host lacks is reported.
+    private static async Task<(JsonNode? Body, bool TooLarge, string? UnknownCharset)> ReadAsync(HttpResponseMessage response, int maxBytes,
+        bool strictJson, bool designer, CancellationToken cancellationToken)
     {
-        if (response.Content.Headers.ContentLength is { } length && length > maxBytes) return (null, true);
+        if (response.Content.Headers.ContentLength is { } length && length > maxBytes) return (null, true, null);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         var buffer = new MemoryStream();
         var chunk = new byte[8_192];
         int read;
         while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
         {
-            if (buffer.Length + read > maxBytes) return (null, true);
+            if (buffer.Length + read > maxBytes) return (null, true, null);
             buffer.Write(chunk, 0, read);
         }
-        if (buffer.Length == 0) return (null, false);
+        // The designer's activity reads an empty body as empty text before it looks at the charset.
+        if (designer && buffer.Length == 0) return (JsonValue.Create(""), false, null);
         var encoding = Encoding.UTF8;
+        var declared = false;
         if (response.Content.Headers.ContentType?.CharSet is { Length: > 0 } charset)
-            try { encoding = Encoding.GetEncoding(charset.Trim('"')); }
-            catch (Exception unknown) when (unknown is ArgumentException or NotSupportedException) { }     // a charset this host lacks reads as UTF-8
-        var text = encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-        if (response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true)
-            try { return (JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = !strictJson }), false); }
+            try { encoding = Encoding.GetEncoding(charset.Trim('"')); declared = true; }
+            catch (Exception unknown) when (unknown is ArgumentException or NotSupportedException)
+            {
+                // Without the designer's shape, a charset this host lacks reads as UTF-8.
+                if (designer) return (null, false, charset);
+            }
+        if (buffer.Length == 0) return (null, false, null);
+        var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+        if (designer)
+        {
+            // As the designer's activity reads it: a named charset decodes the body, and only its own byte order mark
+            // is left out of the text; without one a byte order mark names the encoding.
+            if (!declared)
+                foreach (var marked in MarkedEncodings)
+                    if (bytes.StartsWith(marked.Preamble)) { encoding = marked; break; }
+            if (bytes.StartsWith(encoding.Preamble)) bytes = bytes[encoding.Preamble.Length..];
+        }
+        var text = encoding.GetString(bytes);
+        if (!designer && response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true)
+            try { return (JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = !strictJson }), false, null); }
             catch (JsonException) { }
-        return (JsonValue.Create(text), false);
+        return (JsonValue.Create(text), false, null);
     }
 }

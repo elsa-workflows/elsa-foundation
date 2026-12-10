@@ -372,6 +372,10 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.UploadAboveInline,
             // Retired by spec 1247 FR-012: kept, never raised.
             Elsa3ActivityDiagnosticCodes.FormPostNotParsed,
+            // Retired 2026-12-10: Elsa 3 behaves the same there, so nothing is to be said. Kept, never raised.
+            Elsa3ActivityDiagnosticCodes.WhilePersistedCondition,
+            Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation,
+            Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome,
             // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
             Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime,
             // Spec 1250: the SendHttpRequest authorization rewrite raises the first two when it folds an Authorization;

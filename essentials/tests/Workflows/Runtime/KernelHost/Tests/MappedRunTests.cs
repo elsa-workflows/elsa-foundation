@@ -235,11 +235,17 @@ public sealed class MappedRunTests
         {
             ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value),
             Expressions = new PortableNativeExpressions(() => (provider, new NoLifetime()), warnings),
+            UseStructuralJournal = true,
         });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal(15, turn.Output!["approved"]!.GetValue<int>());
         Assert.Equal(["VF-READ-001:out"], warnings.Reported.Select(warning => $"{warning.Code}:{warning.Details!["variable"]}"));
+        // #6795: the warning is also recorded on the execution of the step that evaluated the script.
+        var recorded = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
+        Assert.Equal(("VF-READ-001", "Warning", "out"), (recorded.GetProperty("Code").GetString(), recorded.GetProperty("Severity").GetString(),
+            recorded.GetProperty("Details").GetProperty("variable").GetString()));
+        Assert.False(string.IsNullOrEmpty(recorded.GetProperty("Frame").GetString()));
     }
 
     [Fact]
@@ -277,13 +283,13 @@ public sealed class MappedRunTests
         Assert.Equal("Order 7", turn.Labels[Native.NativeLabels.InstanceName]);
     }
 
-    private sealed class Warnings : IExecutionWarningSink
+    internal sealed class Warnings : IExecutionWarningSink
     {
         public List<ExecutionWarning> Reported { get; } = [];
         public void Report(ExecutionWarning warning) => Reported.Add(warning);
     }
 
-    private sealed class NoLifetime : IAsyncDisposable
+    internal sealed class NoLifetime : IAsyncDisposable
     {
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -358,7 +364,7 @@ public sealed class MappedRunTests
 
     private static ExecutableNode StructureTestsGraph() => MappingStructureTests.Graph("approve", out _);
 
-    private static Native.NativeExecutionOptions GraphOutputOptions()
+    internal static Native.NativeExecutionOptions GraphOutputOptions()
     {
         var validator = new WorkflowExecutableInputValidator(new NumberTypes());
         return new() { ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value) };

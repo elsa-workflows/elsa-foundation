@@ -28,9 +28,9 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
   // One literal read the rename can follow, one computed read it can only flag, and an unrelated missing declaration
   // that keeps VF-READ-002 present before and after the rename without changing either rename count.
   const script = "'Total: ' + variables.order.total + ' / ' + variables['ord' + 'er'].total + ' / ' + variables.missingForValidation.total";
-  const submitted = await api<{ definition: { id: string } }>("/design/workflows/definitions/submit", "POST", {
+  const created = await api<{ definition: { id: string } }>("/design/workflows/definitions", "POST", {
     name: `Variable rename ${info.project.name} ${Date.now()}`,
-    state: {
+    initialState: {
       inputs: [], outputs: [],
       variables: [{ referenceKey: "order-key", name: "order", type: { alias: "Object", collectionKind: "Single" }, storageDriverType: null, default: null }],
       rootActivity: { nodeId: "root", activityVersionId: sequence, inputs: [], outputs: [],
@@ -40,11 +40,11 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
     }
   });
   registerCleanup(async () => {
-    await api(`/design/workflows/definitions/${submitted.definition.id}`, "DELETE", undefined, cleanupRequestTimeout);
+    await api(`/design/workflows/definitions/${created.definition.id}`, "DELETE", undefined, cleanupRequestTimeout);
   });
 
   const designerUrl = new URL(page.url());
-  designerUrl.searchParams.set("definition", submitted.definition.id);
+  designerUrl.searchParams.set("definition", created.definition.id);
   await page.goto(designerUrl.toString());
   await expect(page.locator('.wf-sequence-step[data-id="message"]')).toBeVisible();
   await page.locator('.wf-sequence-step[data-id="message"]').click();
@@ -60,6 +60,9 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
     if (await collapse.isVisible()) await collapse.click();
   }
   const views = page.getByRole("tablist", { name: "Editor view tabs", exact: true });
+  // The compact inspector hides the canvas tabs while it brings the expression into focus.
+  const designerTab = page.getByRole("tablist", { name: "Editor view tabs", exact: true, includeHidden: true })
+    .getByRole("tab", { name: "Designer", exact: true, includeHidden: true });
   await views.getByRole("tab", { name: "Variables", exact: true }).click();
   const name = page.getByRole("textbox", { name: "Variable name", exact: true });
   await expect(name).toHaveValue("order");
@@ -74,7 +77,7 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
   await capture(page, info, "rename-notice");
 
   await notice.getByRole("button", { name: "Write Line · Text, go to input", exact: true }).click();
-  await expect(views.getByRole("tab", { name: "Designer", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(designerTab).toHaveAttribute("aria-selected", "true");
   await expect(inspectorSections.getByRole("tab", { name: "Inputs", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Copy Node ID", exact: true })).toBeVisible();
   const text = page.getByRole("group", { name: "Text property", exact: true });
@@ -126,7 +129,7 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
 
   await goToValidationInput.focus();
   await goToValidationInput.press("Enter");
-  await expect(views.getByRole("tab", { name: "Designer", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(designerTab).toHaveAttribute("aria-selected", "true");
   await expect(inspectorSections.getByRole("tab", { name: "Inputs", exact: true })).toHaveAttribute("aria-selected", "true");
   const validationInput = page.getByRole("group", { name: "Text property", exact: true });
   await expect(validationInput).toBeVisible();

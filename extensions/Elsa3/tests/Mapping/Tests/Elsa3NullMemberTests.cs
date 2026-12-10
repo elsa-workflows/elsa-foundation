@@ -163,7 +163,7 @@ public sealed class Elsa3NullMemberTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal("true", Text(Input(Node(result.Value!.State, "subject"), "WaitForCompletion")));
         var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable);
-        Assert.Contains("Elsa 4 waits for a child that suspends", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("Elsa 4 waits until the child has finished", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]

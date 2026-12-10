@@ -61,7 +61,7 @@ internal static class Elsa3MigrationRun
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
             {
-                return Refused(request, new(MigrationRefusal.Arguments, "The --out folder could not be created or written."));
+                return Refused(request, new(MigrationRefusal.Arguments, "The --out folder could not be created or written; pass a folder that the user who runs the migration may write to."));
             }
 
             using (swap)
@@ -475,7 +475,7 @@ internal static class Elsa3MigrationRun
     private static CollectedFinding DependencyNotPublishedFinding() =>
         new(ReusableActivityImportDiagnosticCodes.DependencyNotPublished, FindingSeverity.Error, FindingStage.Publish, null, null,
             "This reusable activity was not published because a reusable activity it uses was not published.",
-            "Fix the reusable activity its blockedBy names; this one publishes then.");
+            "Fix the findings of the reusable workflow that blockedBy names on this finding, and run the migration again; this one is published then.");
 
     /// <summary>
     /// A reusable's publication diagnostics, with their own Elsa 4 messages (FR-019, Q14): publish stops at the first
@@ -683,7 +683,8 @@ internal static class Elsa3MigrationRun
 
     /// <summary>The guidance of a compilation refusal reported by its own message.</summary>
     internal const string CompileRefusalGuidance =
-        "This is Elsa 4's compilation refusal. Change the definition at the named node or member, or report a converter gap when the converter produced it, and run the migration again.";
+        "Elsa 4 gave this message when it checked the converted workflow before publishing it. In Elsa 3, change the workflow at the activity or property the message names, and run the migration again. " +
+        "When nothing in the Elsa 3 workflow explains the message, the converter produced the problem: report a converter gap with this definition and this finding.";
 
     /// <summary>An Elsa 4 publication code; the report gives it the code table's fixed text, never the Elsa 4 message.</summary>
     private static CollectedFinding PublishFailed(string code) =>

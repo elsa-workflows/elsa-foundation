@@ -39,7 +39,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
             {
                 diagnostics.Add(Diagnostic(
                     ReusableActivityImportDiagnosticCodes.DuplicateSourceVersion,
-                    $"Elsa 3 source version identity '{group.Key}' is blank or duplicated.",
+                    $"The export holds a workflow version without a version id, or holds version id '{group.Key}' more than once. Every workflow version in an export needs a version id of its own (the 'id' at the top of its definition), so keep one copy of each version in the export.",
                     group.Key,
                     metadata: new Dictionary<string, string> { ["count"] = group.Count().ToString() }));
                 continue;
@@ -83,19 +83,19 @@ public sealed class ReusableActivityCollectionAnalyzer(
             {
                 itemDiagnostics.Add(Diagnostic(
                     ReusableActivityImportDiagnosticCodes.InvalidSource,
-                    "Elsa 3 workflow definition has no root activity.",
+                    "This Elsa 3 workflow definition has no root activity (no 'root' in the export), so there is nothing to convert.",
                     source.Id,
                     "/root",
-                    guidance: "Repair or re-export the Elsa 3 workflow definition before importing it."));
+                    guidance: "In Elsa 3, open the workflow, check that it shows its activities, save it and export it again. When the new export has no 'root' either, leave this definition out of the import."));
             }
 
             if (isReusable && string.IsNullOrWhiteSpace(source.DefinitionId))
             {
                 itemDiagnostics.Add(Diagnostic(
                     ReusableActivityImportDiagnosticCodes.InvalidSource,
-                    "Elsa 3 reusable workflow definition identity is blank.",
+                    "This reusable workflow has no definition id (an empty 'definitionId' in the export). The workflows that use it as an activity find it by that id.",
                     source.Id,
-                    guidance: "Assign the reusable Elsa 3 workflow a stable definition identity before importing it."));
+                    guidance: "Export the workflow from Elsa 3 again. When you change the export by hand, give 'definitionId' the id the workflow has in Elsa 3."));
             }
 
             foreach (var (activity, path, isRoot) in EnumerateActivities(source.Root))
@@ -105,19 +105,19 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 {
                     itemDiagnostics.Add(Diagnostic(
                         ReusableActivityImportDiagnosticCodes.InvalidSource,
-                        "Elsa 3 activity node identity is blank.",
+                        "An activity in this workflow has no node id (an empty or missing 'nodeId' in the export). The import tells the activities of a workflow apart by that id.",
                         source.Id,
                         path,
-                        guidance: "Assign every activity node a unique stable identity before importing the collection."));
+                        guidance: "In Elsa 3, open the workflow, save it and export it again. When you change the export by hand, give every activity a 'nodeId' that no other activity of the same workflow has."));
                 }
                 else if (!nodePaths.TryAdd(activity.NodeId, path))
                 {
                     itemDiagnostics.Add(Diagnostic(
                         ReusableActivityImportDiagnosticCodes.DuplicateNodeId,
-                        $"Elsa 3 activity node identity '{activity.NodeId}' is duplicated in one workflow version.",
+                        $"Two activities in this workflow version have the same node id '{activity.NodeId}'. The import tells the activities of a workflow apart by that id.",
                         source.Id,
                         path,
-                        guidance: "Assign every activity node a unique stable identity before importing the collection.",
+                        guidance: "In Elsa 3, open the workflow, save it and export it again. When you change the export by hand, give every activity a 'nodeId' that no other activity of the same workflow has.",
                         metadata: new Dictionary<string, string>
                         {
                             ["nodeId"] = activity.NodeId,
@@ -246,12 +246,12 @@ public sealed class ReusableActivityCollectionAnalyzer(
         var cycles = FindCycles(items.Where(x => x.IsReusable).ToArray());
         foreach (var cycle in cycles)
         {
-            var message = $"Reusable Elsa 3 composition contains a cycle: {string.Join(" -> ", cycle)}.";
+            var message = $"These reusable workflow versions use each other as an activity in a circle: {string.Join(" -> ", cycle)}. Each one uses the next, and the last one uses the first again.";
             var cycleDiagnostic = Diagnostic(
                 ReusableActivityImportDiagnosticCodes.DependencyCycle,
                 message,
                 cycle[0],
-                guidance: "Break the recursive reusable composition; it cannot be converted into separate-workflow execution.",
+                guidance: "An activity cannot contain itself, so Elsa 4 cannot build these workflows as activities. In Elsa 3, change one of them so that it no longer uses the next one as an activity, then export again and run the migration again.",
                 metadata: new Dictionary<string, string>
                 {
                     ["cyclePath"] = string.Join("|", cycle),

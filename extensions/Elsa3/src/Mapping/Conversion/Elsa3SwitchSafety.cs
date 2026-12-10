@@ -26,16 +26,16 @@ internal static class Elsa3SwitchSafety
                 if (slot.SlotName == CaseSlot && slot.Label is "Break" or "Done")
                     plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Error(plan, owner,
                         Elsa3ActivityDiagnosticCodes.UnsupportedMode,
-                        $"MatchAny case label '{slot.Label}' has native control meaning and cannot faithfully name this imported case.",
-                        "Rename the case to a label other than Break or Done before importing.", plan.SourceName(owner.Node, "cases"), $"[{index}].label"));
+                        $"A case of this Switch is named '{slot.Label}'. In Elsa 4 the names 'Break' and 'Done' have a fixed meaning as outcomes of an activity, so a case of a Switch that runs every matching case (mode MatchAny) cannot have that name.",
+                        "In Elsa 3, give the case another name than Break or Done, and run the migration again.", plan.SourceName(owner.Node, "cases"), $"[{index}].label"));
                 if (slot.Child is { } child && plan.Find(child) is { } body
                     && FindUnsafe(plan, body, localLoop: false, namedBreakConsumed: false) is { } unsafeNode)
                     plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Error(plan, unsafeNode,
                         Elsa3ActivityDiagnosticCodes.UnsupportedMode,
                         HasInvalidDoneSelection(unsafeNode)
-                            ? $"{branch} contains an invalid or unproven selection combining Done with another label in the native outcome contract."
-                            : $"{branch} can expose an incompatible or unproven native Break outcome; Elsa 3 Switch ignores its child outcome names.",
-                        "Restructure the case so no incompatible control outcome escapes or changes its behavior. Use a case-local supported loop for a genuine Break; rename control labels; avoid native completion aliases, dynamic compilation and unresolved prototype/callable access in imported case scripts."));
+                            ? $"{branch} of a Switch that runs every matching case (mode MatchAny) holds this activity, which can end with the outcome 'Done' together with another outcome, or the conversion cannot rule that out. Elsa 4 does not accept 'Done' together with another outcome."
+                            : $"{branch} of a Switch that runs every matching case (mode MatchAny) holds this activity, which can end with an outcome named 'Break', or with outcomes the conversion cannot work out. The Elsa 3 Switch ignored the outcome names of the activities in its cases; in Elsa 4 'Break' has a meaning of its own, so the converted workflow could run differently.",
+                        "In Elsa 3, change this activity so that it cannot end with an outcome named 'Break', or with 'Done' next to another outcome, and run the migration again. Rename such an outcome or case (from 'Break' to 'Stop', for example). In a script, give the outcome names as fixed texts, as in 'setOutcome(\"Approved\")', and do not build code at run time (eval, new Function). A Break activity converts when it sits inside a loop, such as a ForEach, that is inside the same case."));
                 if (slot.SlotName == CaseSlot) index++;
             }
         }

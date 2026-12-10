@@ -6,7 +6,9 @@ using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Expressions.Core.Models;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Runtime.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
@@ -99,7 +101,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         var type = activity.GetType();
         try
         {
-            if (Hydrate(activity, type, call.Inputs) is { } invalid) return invalid;
+            if (Hydrate(activity, type, call) is { } invalid) return invalid;
             // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
             // attempt ids are named after it, as before the kernel.
             var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
@@ -139,22 +141,40 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     private static JsonNode? Result(IActivityCompletionTransition done) =>
         done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
 
-    private static Native.Transition? Hydrate(IActivity activity, Type type, JsonObject inputs)
+    private static Native.Transition? Hydrate(IActivity activity, Type type, Native.NativeHostedCall call)
     {
         var properties = InputProperties.GetOrAdd(type, Discover);
-        foreach (var (key, value) in inputs)
+        foreach (var (key, value) in call.Inputs)
         {
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
-            if (value is null && !AcceptsNull.GetOrAdd(property, AcceptsNullValue))
-                return Fault("hosted.input-invalid", $"{type.Name}'s input '{key}' does not accept null, and its value is null.");
+            var admitted = value;
+            // Spec 1232 (#6794): a null for an input that does not accept null takes the type's default under DefaultOnNull,
+            // where it has one, and otherwise faults the activity before it runs.
+            if (admitted is null && !AcceptsNull.GetOrAdd(property, AcceptsNullValue))
+            {
+                if (!call.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out var typeDefault))
+                    return Fault(Native.NullContract.RefusedCode, $"{Native.NullContract.RefusedCode}: {type.Name}'s input '{key}' does not accept null.");
+                admitted = JsonSerializer.SerializeToNode(typeDefault, property.PropertyType);
+                call.Warn?.Invoke(new Native.NativeWarning(Native.NullContract.DefaultedCode,
+                    $"{type.Name}'s input '{key}' used its type default because DefaultOnNull is enabled.", Information: true));
+            }
+            // Spec 1207 FR-012 (#6795): a JSON member the input's type does not match is a warning on the step, naming the
+            // member's path and the type; with a protected value it names the input only.
+            var isProtected = call.ProtectedInputs.Contains(key, StringComparer.Ordinal);
+            Action<JsonConversionDiagnostic>? report = call.Warn is not { } warn ? null : diagnostic =>
+            {
+                var warning = ExecutionWarning.FromJsonConversion(diagnostic.Code, diagnostic.Path, diagnostic.TargetType, diagnostic.Converter, $"args.{key}");
+                warning = (isProtected ? warning.ProtectedForm ?? warning : warning).WithDetail("input", key);
+                warn(new Native.NativeWarning(warning.Code, warning.Message, warning.Severity == ExecutionWarningSeverity.Information, warning.Details));
+            };
             try
             {
                 // Publishing keeps the authored value, so an enum arrives as the member name the catalog records and Studio
                 // offers. The input's own contract reads that, and a conversion or converter the property declares.
-                property.SetValue(activity, value is null ? null
+                property.SetValue(activity, admitted is null ? null
                     : Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
-                        .Read(JsonSerializer.SerializeToElement(value), property.PropertyType));
+                        .Read(JsonSerializer.SerializeToElement(admitted), property.PropertyType, report));
             }
             catch (Exception error) when (error is JsonException or NotSupportedException)
             {

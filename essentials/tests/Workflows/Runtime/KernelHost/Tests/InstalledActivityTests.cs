@@ -364,7 +364,64 @@ public sealed class InstalledActivityTests
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = null }), CancellationToken.None);
 
-        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+        // Spec 1232 FR-003 (#6794): the activity faults before it runs, naming the input.
+        Assert.Equal("VF-ACT-004", transition.Fault!.Code);
+        Assert.Equal("VF-ACT-004: GetCustomer's input 'customerId' does not accept null.", transition.Fault.Message);
+    }
+
+    [Theory]
+    [InlineData(false, "args.address[\"extra\"]")]
+    [InlineData(true, "args.address")]
+    public async Task A_member_the_input_type_does_not_match_is_a_warning_on_the_step(bool isProtected, string path)
+    {
+        // Spec 1207 FR-012 (#6795): the conversion goes on and the step records json-unmatched-member, naming the member's
+        // path and the type; with a protected value it names the input only.
+        var warnings = new List<Native.NativeWarning>();
+        var call = ShipCall(new JsonObject { ["delivery"] = "Standard", ["address"] = new JsonObject { ["street"] = "Main 1", ["postal_code"] = "1012", ["extra"] = 1 } })
+            with { Warn = warnings.Add, ProtectedInputs = isProtected ? ["address"] : [] };
+
+        var transition = await ShipRunner().RunAsync(NoServices, call, CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        var warning = Assert.Single(warnings);
+        Assert.Equal("json-unmatched-member", warning.Code);
+        Assert.Equal(path, warning.Details!["path"]);
+        Assert.Equal("address", warning.Details["input"]);
+        Assert.Equal(isProtected, !warning.Message.Contains("extra", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Under_DefaultOnNull_an_installed_activitys_substitution_is_recorded()
+    {
+        var warnings = new List<Native.NativeWarning>();
+
+        await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = null }) with { DefaultOnNull = true, Warn = warnings.Add },
+            CancellationToken.None);
+
+        Assert.Equal(("VF-NULL-001", true), (Assert.Single(warnings).Code, warnings[0].Information));
+    }
+
+    [Fact]
+    public async Task A_null_for_a_type_with_no_default_faults_under_DefaultOnNull_too()
+    {
+        var (runner, services) = Runner();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = null }) with { DefaultOnNull = true }, CancellationToken.None);
+
+        Assert.Equal("VF-ACT-004", transition.Fault!.Code);
+    }
+
+    [Theory]
+    [InlineData(false, "VF-ACT-004", null)]
+    [InlineData(true, null, "0")]
+    public async Task A_null_enum_input_takes_its_zero_value_only_under_DefaultOnNull(bool defaultOnNull, string? faultCode, string? delivery)
+    {
+        // Spec 1232 FR-013: under DefaultOnNull an enum input reads its zero value, which the result carries as its number.
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = null }) with { DefaultOnNull = defaultOnNull },
+            CancellationToken.None);
+
+        Assert.Equal(faultCode, transition.Fault?.Code);
+        Assert.Equal(delivery, transition.Result?["delivery"]?.ToString());
     }
 
     [Fact]

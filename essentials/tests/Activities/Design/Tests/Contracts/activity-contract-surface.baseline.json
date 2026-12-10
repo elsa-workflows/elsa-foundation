@@ -460,18 +460,6 @@
       "executionType": "Action",
       "inputs": [
         {
-          "key": "CancelChildOnParentCancellation",
-          "name": "CancelChildOnParentCancellation",
-          "type": "Boolean",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": true,
-          "defaultSyntax": "Literal",
-          "uiSpecifications": null
-        },
-        {
           "key": "CorrelationId",
           "name": "CorrelationId",
           "type": "String",
