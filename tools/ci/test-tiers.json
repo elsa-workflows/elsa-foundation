@@ -11,7 +11,8 @@
     "projectTimeoutMinutes": 15,
     "projectTimeouts": {
       "essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj": 60,
-      "essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj": 40
+      "essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj": 40,
+      "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj": 75
     }
   },
   "ownJobs": {

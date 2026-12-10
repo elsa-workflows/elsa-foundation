@@ -749,7 +749,8 @@ internal static partial class WorkbenchPostgresPreview
         internal Task<string> WaitForKernelServingAsync(CancellationToken token) =>
             WaitForOutputAsync(output.KernelServing.Task, "serving its publications on the kernel", token);
 
-        internal static WorkbenchProcess StartStock(string executable, DirectoryInfo workspace, string? sqlitePath)
+        internal static WorkbenchProcess StartStock(string executable, DirectoryInfo workspace, string? sqlitePath,
+            TimeSpan? requestTimeout = null)
         {
             const string features = "CShells__Shells__default__Features__";
             const string kernel = features + "WorkflowsRuntimeKernelHosting__";
@@ -776,6 +777,9 @@ internal static partial class WorkbenchPostgresPreview
                     settings[features + feature + "__ConnectionString"] = runtime.ConnectionString;
                 }
             }
+
+            if (requestTimeout is { } timeout)
+                settings[features + "KernelActivitiesHttp__SyncRequestTimeout"] = timeout.ToString("c");
 
             return Start(executable, "", enabled: false, profile: null, releaseFile: null, retainedWorkspace: workspace, stockSettings: settings);
         }

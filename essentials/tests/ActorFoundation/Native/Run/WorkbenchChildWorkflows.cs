@@ -16,6 +16,7 @@ internal static partial class WorkbenchPostgresPreview
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var token = deadline.Token;
+        var requestTimeout = TimeSpan.FromSeconds(4);
         var workspace = Directory.CreateTempSubdirectory("elsa-workbench-children-");
         var sqlite = postgres ? null : Path.Combine(workspace.FullName, "kernel.sqlite");
         var connectionKey = stock ? "KERNEL_WORKBENCH_ACTOR_POSTGRES" : "KERNEL_PREVIEW_POSTGRES";
@@ -25,7 +26,7 @@ internal static partial class WorkbenchPostgresPreview
         try
         {
             using var host = stock
-                ? WorkbenchProcess.StartStock(executable, workspace, sqlite)
+                ? WorkbenchProcess.StartStock(executable, workspace, sqlite, requestTimeout)
                 : WorkbenchProcess.Start(executable, connection, enabled: true, "publications", null, sqlite, workspace);
             await host.WaitReadyAsync(token);
             if (!stock)
@@ -36,22 +37,42 @@ internal static partial class WorkbenchPostgresPreview
             using (var login = await client.PostAsJsonAsync("/_elsa/identity/login", new { username = "admin", password = "Password123!" }, token))
                 Require(login.IsSuccessStatusCode, "the administrator signs in through the normal identity route");
 
-            var attached = await PublishChildAsync("awaited-child", "awaited output", "00:00:00.250");
+            using var requester = new HttpClient { BaseAddress = address };
+            const string awaitedOutput = "awaited child response";
+            var attached = await PublishChildAsync("awaited-child", awaitedOutput, "00:00:00.250");
             var detached = await PublishChildAsync("detached-child", "detached output", "00:00:08");
             await PublishParentAsync("awaited-parent", attached, wait: true, flowchart: false);
             await PublishParentAsync("detached-parent", detached, wait: false, flowchart: true);
 
-            var parent = await RunParentAsync("awaited-parent");
-            var child = await FindChildAsync(attached);
-            Require(child.Status == "Completed", "the Native parent replies after the attached child finishes");
-            await RequireChildOutputAsync(child.Ref, "awaited output");
+            var parent = await RunParentAsync("awaited-parent", awaitedOutput);
+            var child = await FindRunAsync(attached);
+            Require(child.Status == "Completed" && child.Ref != parent,
+                "the Native parent replies after the attached child finishes under a separate execution identity");
+            await RequireChildOutputAsync(child.Ref, awaitedOutput);
 
             var detachedParent = await RunParentAsync("detached-parent");
-            var detachedChild = await FindChildAsync(detached);
+            var detachedChild = await FindRunAsync(detached);
             await WaitForFinishedAsync(detachedParent);
             Require(detachedChild.Status == "Running", "the Flowchart parent finishes while the detached child is still waiting");
             await WaitForFinishedAsync(detachedChild.Ref);
             await RequireChildOutputAsync(detachedChild.Ref, "detached output");
+
+            if (stock)
+            {
+                const string lateOutput = "child completed after the request deadline";
+                var lateChildDefinition = await PublishChildAsync("deadline-child", lateOutput, "00:00:08");
+                var lateParentDefinition = await PublishParentAsync("deadline-parent", lateChildDefinition, wait: true, flowchart: false);
+                using (var response = await PostParentAsync("deadline-parent"))
+                    Require(response.StatusCode == HttpStatusCode.RequestTimeout,
+                        $"the original requester receives HTTP 408 at the configured {requestTimeout.TotalSeconds}-second deadline");
+
+                var lateParent = await FindRunAsync(lateParentDefinition);
+                var lateChild = await FindRunAsync(lateChildDefinition);
+                Require(lateParent.Ref != lateChild.Ref,
+                    "the HTTP deadline leaves distinct parent and child runs inspectable");
+                await WaitForFinishedAsync(lateParent.Ref);
+                await RequireChildOutputAsync(lateChild.Ref, lateOutput);
+            }
             await host.StopAsync();
 
             // The provider inspection runs after Workbench releases its database file.
@@ -68,7 +89,7 @@ internal static partial class WorkbenchPostgresPreview
                 await reads.GetAsync(tenant, detachedChild.Ref, token) is { Header.Parent: null },
                 "the actor read model retains the exact attached parent and keeps the detached child independent");
 
-            async Task<(ActorRef Ref, string? Status)> FindChildAsync(string definition)
+            async Task<(ActorRef Ref, string? Status)> FindRunAsync(string definition)
             {
                 while (true)
                 {
@@ -104,25 +125,38 @@ internal static partial class WorkbenchPostgresPreview
                     "the standard run details read gives the published child's committed output");
             }
 
-            async Task<ActorRef> RunParentAsync(string name)
+            async Task<ActorRef> RunParentAsync(string name, string? expectedOutput = null)
+            {
+                using var response = await PostParentAsync(name);
+                Require(response.StatusCode == HttpStatusCode.OK,
+                    $"the published {name} answers the original HTTP requester ({(int)response.StatusCode})");
+                if (expectedOutput is not null)
+                {
+                    var output = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+                    Require(output.GetProperty("Result").GetString() == expectedOutput,
+                        "the authored HTTP response contains the awaited child's named output");
+                }
+                else
+                    Require(await response.Content.ReadAsStringAsync(token) == name,
+                        "the detached parent sends its authored literal response");
+                return new(response.Headers.GetValues("X-Elsa-Workflow-Instance-Id").Single());
+            }
+
+            async Task<HttpResponseMessage> PostParentAsync(string name)
             {
                 while (true)
                 {
-                    using var response = await client.PostAsJsonAsync($"/workflows/http/core-preview/{name}", new { }, token);
-                    if (response.StatusCode == HttpStatusCode.NotFound)
-                    {
-                        await Task.Delay(100, token);
-                        continue;
-                    }
-                    var body = await response.Content.ReadAsStringAsync(token);
-                    Require(response.StatusCode == HttpStatusCode.OK && body == name, $"the published {name} answers through the normal HTTP route ({(int)response.StatusCode}: {body})");
-                    return new(response.Headers.GetValues("X-Elsa-Workflow-Instance-Id").Single());
+                    var response = await requester.PostAsJsonAsync($"/workflows/http/core-preview/{name}", new { }, token);
+                    if (response.StatusCode != HttpStatusCode.NotFound)
+                        return response;
+                    response.Dispose();
+                    await Task.Delay(100, token);
                 }
             }
 
             async Task<string> PublishChildAsync(string name, string output, string delay)
             {
-                var wait = await NodeAsync("delay", "Elsa.Activities.Scheduling.Activities.Delay", new() { ["Duration"] = delay });
+                var wait = await NodeAsync("delay", "Elsa.Delay", new() { ["Duration"] = delay });
                 var set = new
                 {
                     nodeId = "result", activityVersionId = "elsa.intrinsic.set-output@1", outputs = Array.Empty<object>(),
@@ -132,19 +166,22 @@ internal static partial class WorkbenchPostgresPreview
                 return await PublishAsync(name, [wait, set], flowchart: false);
             }
 
-            async Task PublishParentAsync(string name, string child, bool wait, bool flowchart)
+            async Task<string> PublishParentAsync(string name, string child, bool wait, bool flowchart)
             {
-                var start = await NodeAsync("start", "Elsa.Activities.Http.Activities.HttpEndpoint", new()
+                var start = await NodeAsync("start", "Elsa.HttpEndpoint", new()
                     { ["Path"] = $"core-preview/{name}", ["CanStartWorkflow"] = true, ["SupportedMethods"] = new[] { "POST" } });
-                var dispatch = await NodeAsync("dispatch", "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow", new()
+                var dispatch = await NodeAsync("dispatch", "Elsa.DispatchWorkflow", new()
                     { ["WorkflowDefinitionId"] = child, ["WaitForCompletion"] = wait });
-                var answer = await NodeAsync("answer", "Elsa.Activities.Http.Activities.WriteHttpResponse", new() { ["StatusCode"] = 200, ["Body"] = name });
-                await PublishAsync(name, [start, dispatch, answer], flowchart);
+                var answerBody = wait
+                    ? new { expressionType = "ActivityResult", value = new { producerNodeId = "dispatch", projectionKey = "Output" } }
+                    : Literal(name);
+                var answer = await NodeAsync("answer", "Elsa.WriteHttpResponse", new() { ["StatusCode"] = 200 }, body: answerBody);
+                return await PublishAsync(name, [start, dispatch, answer], flowchart);
             }
 
             async Task<string> PublishAsync(string name, object[] activities, bool flowchart)
             {
-                var type = flowchart ? "Elsa.Activities.Flowchart.Activities.Flowchart" : "Elsa.Activities.Sequence.Activities.Sequence";
+                var type = flowchart ? "Elsa.Flowchart" : "Elsa.Sequence";
                 var kind = flowchart ? "elsa.flowchart.structure" : "elsa.sequence.structure";
                 object payload = flowchart
                     ? new { activities, startNodeId = "start", connections = new[] { Edge("start", "dispatch", "Done"), Edge("dispatch", "answer", "Dispatched") } }
@@ -159,16 +196,15 @@ internal static partial class WorkbenchPostgresPreview
                 return submitted.GetProperty("definition").GetProperty("id").GetString()!;
             }
 
-            async Task<object> NodeAsync(string id, string kind, Dictionary<string, object> values, object? structure = null)
+            async Task<object> NodeAsync(string id, string kind, Dictionary<string, object> values, object? structure = null, object? body = null)
             {
                 var catalog = await ReadAsync($"/design/activities/definitions?search={Uri.EscapeDataString(kind)}");
                 var version = catalog.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("definition"))
                     .Single(row => row.GetProperty("activityTypeKey").GetString() == kind).GetProperty("headVersionId").GetString();
-                return new
-                {
-                    nodeId = id, activityVersionId = version, structure, outputs = Array.Empty<object>(),
-                    inputs = values.Select(pair => new { referenceKey = pair.Key, value = Literal(pair.Value) })
-                };
+                var inputs = values.Select(pair => new { referenceKey = pair.Key, value = Literal(pair.Value) });
+                if (body is not null)
+                    inputs = inputs.Append(new { referenceKey = "Body", value = body });
+                return new { nodeId = id, activityVersionId = version, structure, outputs = Array.Empty<object>(), inputs };
             }
 
             async Task<JsonElement> ReadAsync(string path, object? data = null)

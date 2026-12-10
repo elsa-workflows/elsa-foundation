@@ -10,7 +10,8 @@
     "47431988140": 521.398
   },
   "localSourceRuns": {
-    "6f3fffd6e89f845bd321e7208a535b9d6197e4b6": {"journey": "collection variable defaults", "attempts": 6}
+    "6f3fffd6e89f845bd321e7208a535b9d6197e4b6": {"journey": "collection variable defaults", "attempts": 6},
+    "ec66f8787ceea1a22250d55bb74a2f2c2095a414": {"journey": "disable BPMN block commands without an available process version", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
@@ -27,6 +28,7 @@
     "copy activity data pairs": {"maxTraceSeconds": 2.676, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "copy scoped and portable activity data": {"maxTraceSeconds": 82.923, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "copy sequence activity data pairs": {"maxTraceSeconds": 2.865, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "disable BPMN block commands without an available process version": {"maxTraceSeconds": 4.193, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "executable activity bindings fit the inspector": {"maxTraceSeconds": 120.415, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
     "feature filtering and settings dialogs": {"maxTraceSeconds": 7.713, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
     "grouped navigation and moved destinations": {"maxTraceSeconds": 7.867, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},

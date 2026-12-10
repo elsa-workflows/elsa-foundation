@@ -343,6 +343,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             catch
             {
                 // A startup task refused the shell (for example a strict folder import); release the app's stores.
+                // The app was started, so stop it and drain what did activate before it is disposed (#6799).
+                await StopQuietlyAsync(app);
                 await app.DisposeAsync();
                 throw;
             }
@@ -936,6 +938,37 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         {
             if (_ownsRoot)
                 DeleteQuietly(_root);
+        }
+    }
+
+    /// <summary>How long one shell, and the app, get to stop after a failed start.</summary>
+    private static readonly TimeSpan StopBudget = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Drains every active shell and stops the app, best effort and bounded: the start failure is what the test sees.
+    /// </summary>
+    private static async Task StopQuietlyAsync(WebApplication app)
+    {
+        var registry = app.Services.GetRequiredService<IShellRegistry>();
+        foreach (var active in registry.GetActiveShells().ToArray())
+        {
+            try
+            {
+                var drain = await registry.DrainAsync(active).WaitAsync(StopBudget);
+                await drain.WaitAsync().WaitAsync(StopBudget);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        try
+        {
+            using var stopping = new CancellationTokenSource(StopBudget);
+            await app.StopAsync(stopping.Token);
+        }
+        catch (Exception)
+        {
         }
     }
 

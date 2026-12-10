@@ -59,7 +59,10 @@ internal sealed class MigratedHostRun : IAsyncDisposable
         catch
         {
             if (app is not null)
+            {
+                await DrainAsync(app);
                 await app.DisposeAsync();
+            }
             Delete(root);
             throw;
         }
@@ -69,11 +72,37 @@ internal sealed class MigratedHostRun : IAsyncDisposable
     {
         try
         {
+            await DrainAsync(_app);
             await _app.DisposeAsync();
         }
         finally
         {
             Delete(_root);
+        }
+    }
+
+    /// <summary>How long one shell gets to drain, as the migration tool allows (MigrationComposition.ShellStopBudget).</summary>
+    private static readonly TimeSpan ShellStopBudget = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Stops what the shells run (#6799), best effort. The app is never started, so disposing it stops nothing: the kernel
+    /// runtime, its periodic workers and the EF backfill loops stop when the shell is drained, through its terminators.
+    /// Without this each test left a running runtime behind, with its database files open. A drain that fails or overruns
+    /// its budget must not hide the test's own outcome, nor keep the app from being disposed.
+    /// </summary>
+    private static async Task DrainAsync(WebApplication app)
+    {
+        try
+        {
+            var registry = app.Services.GetRequiredService<IShellRegistry>();
+            foreach (var shell in registry.GetActiveShells().ToArray())
+            {
+                var drain = await registry.DrainAsync(shell).WaitAsync(ShellStopBudget);
+                await drain.WaitAsync().WaitAsync(ShellStopBudget);
+            }
+        }
+        catch (Exception)
+        {
         }
     }
 
