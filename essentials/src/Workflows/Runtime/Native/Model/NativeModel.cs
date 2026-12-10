@@ -624,7 +624,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         return null;
     }
 
-    /// <summary>What a frame records as its activity type: the CLR type, and for an installed activity the activity it runs.</summary>
+    /// <summary>
+    /// What a frame records as its activity type: the CLR type's full name, and for an installed activity the activity it
+    /// runs. Moving a built-in activity to another namespace, or mapping its catalog alias to another type, therefore ends
+    /// the in-flight frames of that node; acceptable before the first stable release (ADR 0101 decision 4).
+    /// </summary>
     internal static string TypeKey(Node node) => node.Hosted is { } hosted ? node.Type.FullName + ":" + hosted.Activity : node.Type.FullName!;
 
     private bool EndOnSavedStateMismatch(Frame frame)

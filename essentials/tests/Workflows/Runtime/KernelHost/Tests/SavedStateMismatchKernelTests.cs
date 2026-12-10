@@ -137,6 +137,35 @@ public sealed class SavedStateMismatchKernelTests
         AssertEndedOnce(turn, "wait-8");
     }
 
+    [Fact]
+    public async Task An_unchanged_nested_instance_passes_the_check_and_resumes()
+    {
+        // The same workflow on the next delivery: the stage's parent and the wait's parent and type all match, so the wait
+        // resumes and the run finishes.
+        var workflow = NativeExecutableMapper.Map(Executable(
+            Sequence("root", Sequence("stage", Warehouse(), WriteLine("noted", Literal("text", "Noted."))), WriteLine("after", Literal("text", "Imported.")))));
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions());
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.All(waiting.Native.Frames.Values, frame => Assert.NotNull(frame.ActivityType));
+
+        var turn = await waiting.DeliverAsync(model,
+            new Contract.Message("resume-warehouse", NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("acme.warehouse.ready", null))));
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String && entry.GetString()!.StartsWith("f:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_frame_saved_without_an_activity_type_omits_it()
+    {
+        var typed = JsonSerializer.Serialize(new Frame { Id = "f2", Node = "warehouse", ActivityType = "Kernel.Native.Event" });
+        var untyped = JsonSerializer.Serialize(new Frame { Id = "f2", Node = "warehouse" });
+
+        Assert.Contains("\"ActivityType\":\"Kernel.Native.Event\"", typed, StringComparison.Ordinal);
+        Assert.DoesNotContain("ActivityType", untyped, StringComparison.Ordinal);
+    }
+
     private static void SavedWithoutTypes(NativeState state)
     {
         foreach (var frame in state.Frames.Values) frame.ActivityType = null;
