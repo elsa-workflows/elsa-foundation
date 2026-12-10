@@ -18,9 +18,9 @@ internal interface IInterventionParent
 /// <summary>The incident strategies a published workflow may pin and this model runs (#6727).</summary>
 public enum IncidentStrategy
 {
-    /// <summary>The run ends faulted, with the first incident's fault, once nothing more can run.</summary>
+    /// <summary>The faulted activity stays faulted; the run ends faulted, with the first incident's fault, once no scheduled work is left.</summary>
     Fault,
-    /// <summary>The run carries on; the faulted activity and what waited for it stay where they are.</summary>
+    /// <summary>The faulted activity ends with no outcome, its siblings carry on, and the run ends Finished (ADR 0101 decision 3).</summary>
     ContinueWithIncidents,
 }
 
@@ -44,7 +44,7 @@ public sealed partial class Frame
     internal JsonObject? RecoveryInputs { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? OperationKey { get; set; }
-    /// <summary>The fault of an activity that ended in an incident (#6727): the frame stays, faulted, and hears of no child.</summary>
+    /// <summary>The fault of an activity that ended in an incident under Fault (#6727): the frame stays, faulted, and hears of no child.</summary>
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal ActivityFault? Incident { get; set; }
 }

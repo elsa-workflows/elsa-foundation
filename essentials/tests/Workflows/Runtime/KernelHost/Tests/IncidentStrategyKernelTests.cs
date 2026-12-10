@@ -47,6 +47,7 @@ public sealed class IncidentStrategyKernelTests
     public async Task Under_ContinueWithIncidents_a_faulted_branch_does_not_count_toward_a_parallels_threshold()
     {
         // With a threshold of one, the first branch to end joins; a branch that faulted has not ended well, so line 2 joins.
+        // Branches run in order, so line 1 faults first; were it cancelled instead, its single incident would be missing.
         var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Lines(threshold: 1)),
             IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
 
