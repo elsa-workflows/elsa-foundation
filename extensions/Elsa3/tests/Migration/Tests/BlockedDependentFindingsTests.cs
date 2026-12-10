@@ -180,7 +180,7 @@ public sealed class BlockedDependentFindingsTests
 
     // Elsa 4 refuses a workflow that dispatches an unpublished workflow, and publishes a reusable that does. The report
     // says so on the reusable, so the two cases read as one rule: the target has to publish.
-    [Fact(Skip = "#6664: the kernel host refuses the converted Dispatch Workflow's 'CancelChildOnParentCancellation' value ('this host always cancels a waited child with its parent'), so a workflow that dispatches does not publish.")]
+    [Fact]
     public async Task A_published_reusable_that_starts_a_workflow_the_run_did_not_publish_is_warned()
     {
         using var host = new TestHostFolder();
@@ -266,7 +266,7 @@ public sealed class BlockedDependentFindingsTests
         Assert.Equal(expected, finding.Path);
     }
 
-    [Fact(Skip = "#6664: the kernel host refuses the converted Dispatch Workflow's 'CancelChildOnParentCancellation' value ('this host always cancels a waited child with its parent'), so a workflow that dispatches does not publish.")]
+    [Fact]
     public async Task A_dispatch_workflow_with_a_computed_target_converts_with_a_warning_and_is_listed_in_the_report()
     {
         // Spec 1255 FR-018 to FR-020: the expression is carried as the target; the report names the step, not the script.

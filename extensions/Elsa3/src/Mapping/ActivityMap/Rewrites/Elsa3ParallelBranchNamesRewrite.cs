@@ -51,8 +51,8 @@ internal sealed class Elsa3ParallelBranchNamesRewrite : IElsa3NodeRewrite
                 break;
             default:
                 context.Error(UnsupportedMode,
-                    "The fork join mode is neither WaitAll nor WaitAny, so it has no Elsa 4 counterpart.",
-                    "Use WaitAll or WaitAny.",
+                    "The Fork's join mode is neither WaitAll (go on when every branch has finished) nor WaitAny (go on when the first branch has finished), so it has no Elsa 4 counterpart.",
+                    "In Elsa 3, set the join mode of this Fork to WaitAll or WaitAny and run the migration again.",
                     property);
                 break;
         }
@@ -63,10 +63,6 @@ internal sealed class Elsa3ParallelBranchNamesRewrite : IElsa3NodeRewrite
     private static void WaitAny(Elsa3RewriteContext context, Elsa3MemberRule rule, string property)
     {
         context.Node.StructureFields["threshold"] = 1;
-        if (rule.BehaviourWarning is { } warning)
-            context.Warning(warning,
-                "Fork WaitAny becomes a Parallel with threshold 1; cancellation of the other branches may differ.",
-                "Review the converted workflow's behaviour for this difference.",
-                property);
+        // No warning: Elsa 3 also completed the Fork on its first branch and cancelled the others (Fork.cs, 3.6.3).
     }
 }

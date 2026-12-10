@@ -48,7 +48,12 @@ public enum NativeFlaw
 }
 
 /// <summary>An HTTP start gives its trigger as the turn's ambient value instead (the kernel's Ambient: never stored).</summary>
-public sealed record NativeStart(string Mode = Modes.Balanced, JsonObject? Input = null, string? TriggerNode = null, JsonNode? Trigger = null);
+public sealed record NativeStart(string Mode = Modes.Balanced, JsonObject? Input = null, string? TriggerNode = null, JsonNode? Trigger = null)
+{
+    /// <summary>The correlation id a Dispatch Workflow gave this child: its own, or its parent's.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CorrelationId { get; init; }
+}
 
 public sealed record TimerFired(string Wait);
 
@@ -279,6 +284,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             catch (Exception) { /* the turn already failed */ }
             throw;
         }
+        PruneVariableVersions();
         await CloseExpressionsAsync();
     }
 
@@ -287,9 +293,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         LexicalScopes.Validate(_s);
         NativeInterventions.Validate(_s);
         if (AdmitPrefix()) return;
+        // A saved instance its workflow can no longer run ends faulted before anything runs (SavedStateMismatch). The turn's
+        // other messages still get their answers: metadata is held as always, a retry is answered (nothing is left to
+        // retry), and the rest find the run ended.
+        var mismatchEnded = _s.Started && SavedStateMismatch() is { } mismatched && EndOnSavedStateMismatch(mismatched);
         foreach (var message in turn.Items)
             if (HandlesMetadata(message.Kind)) turn.Hold(message);
-            else Accept(message);
+            else if (!mismatchEnded) Accept(message);
+            else if (message.Kind == NativeRetry.Kind) Accept(message);
+        if (mismatchEnded)
+        {
+            if (turn.Items.Any(message => HandlesMetadata(message.Kind))) turn.SendToSelf(NativeKinds.Continue);
+            return;
+        }
         if (_retryAccepted) turn.SendToSelf(NativeKinds.Continue);
         else { await DrainAsync(); if (!_checkpointRequested) DrainInputs(); }
         if (_checkpointRequested) turn.SendToSelf(NativeKinds.Continue);
@@ -324,6 +340,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 foreach (var (name, value) in _wf.Variables) _s.Variables[name] = value?.DeepClone();
                 if (start.Input is { } input) _s.Variables["input"] = input.DeepClone();
                 (_s.TriggerNode, _s.Trigger) = (start.TriggerNode, start.Trigger ?? turn.Ambient as JsonNode);
+                if (start.CorrelationId is { } correlation)
+                {
+                    // The dispatching parent checked the length. A turn that holds no labels still lets expressions read the id.
+                    _s.CorrelationId = correlation;
+                    try { turn.SetLabel(NativeLabels.CorrelationId, correlation); }
+                    catch (NotSupportedException) { }
+                }
                 _s.EmptyEventStartPending = options.AuthoredEventStarts && _s.Trigger is null && start.TriggerNode is { } selected &&
                     NativeStartTriggers.StartEvents(_wf).Any(node => node.Id == selected);
                 _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id });
@@ -408,7 +431,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             }
             var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w));
-            if (work is null) return;
+            if (work is null) break;
             if (!work.Resume && Durable && _wf.Nodes[work.Node!].External && work.Attempt == 0 && !Has(NativeFlaw.NoAttemptCommit))
             {
                 // Not replay-safe: commit the attempt first, run it in the next turn. After a crash the row says it may have run.
@@ -430,6 +453,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 Fail(frame, ExpressionFault(frame, failed));
             }
         }
+        EndOnPendingFault();
     }
 
     internal const string BurstLimitFaultCode = "native.burst.limit";
@@ -459,16 +483,26 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private async ValueTask ExecuteAsync(Work work)
     {
         if (work.Parent is not null && !_s.Frames.ContainsKey(work.Parent)) return;     // its parent was cancelled meanwhile
-        var node = _wf.Nodes[work.Node!];
-        var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope };
-        turn.RecordFrameStart(frame);
+        var node = _wf.Nodes[work.Node!];     // a saved work item's node exists (SavedStateMismatch); a new one's always does
+        var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope,
+            ActivityType = TypeKey(node) };
+        // The frame starts once its inputs are admitted: an input that does not evaluate or is refused (VF-ACT-004) faults a
+        // step that never started, as spec 1232 FR-003 has it (#6794). The journal then reads its fault with no start.
         if (work.RetrySource is not null)
         {
             frame.RetrySource = work.RetrySource; frame.OperationKey = work.OperationKey;
-            frame.RecoveryStateful = _s.Retries!.Values.Single(r => r.Source.Id == work.RetrySource && r.Successor == work.Frame).Source.RecoveryStateful;
+            var source = _s.Retries!.Values.Single(r => r.Source.Id == work.RetrySource && r.Successor == work.Frame).Source;
+            frame.RecoveryStateful = source.RecoveryStateful;
+            // A retry keeps the input snapshot and the read set it was built on (spec 1221 FR-014, #6796).
+            // A frame's own variables are keyed by its id, so those entries move to the successor's.
+            frame.VariableReads = source.VariableReads?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value, StringComparer.Ordinal);
+            frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
             frame.RecoveryInputs = (JsonObject)work.RecoveryInputs!.DeepClone(); frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
-                throw new InvalidOperationException("Scheduled retry material is unavailable.");
+            {
+                EndOnChangedMaterial("Scheduled retry", frame);
+                return;
+            }
             if (!InterventionBoundary(frame)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
         }
         var scope = new FrameScope(this, frame);
@@ -478,10 +512,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             _s.Frames[frame.Id] = frame;
             var wait = NewId("w");
             var path = IterationPath(frame);
-            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope)), path, EffectKeyOf(frame, path))
+            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target))), path, EffectKeyOf(frame, path))
             {
                 ExecutableSelection = executable?.ExecutableSelection
             };
+            turn.RecordFrameStart(frame);
             var jobTimeout = node.JobTimeout ?? TimeoutInput(node, arguments.Inputs);
             _s.Waits[wait] = new WaitEntry(frame.Id, "job", wait)
             {
@@ -496,10 +531,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var pinned = frame.RecoveryInputs is { } saved ? (JsonObject)saved.DeepClone() : PinRecoveryInputs(frame, node, scope);
         var activity = CreateActivity(frame, node, pinned, scope);
         if (activity is null) return;
+        turn.RecordFrameStart(frame);
         switch (activity)
         {
             case IIntrinsic set:
-                Assign(frame, set.Name, set.Value);
+                if (!Admits(frame, set.Name, set.Value, out var written) || RefusesLostUpdate(frame, [set.Name])) return;
+                Assign(frame, set.Name, written);
                 Complete(frame, "Done", null);
                 break;
             case var other when Intrinsic(frame, other):
@@ -531,14 +568,98 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
+    internal const string MaterialChangedFaultCode = "native.recovery-material-changed";
+
+    /// <summary>
+    /// Ends the instance faulted, in this turn, when the material a step was saved with no longer matches the workflow. The
+    /// step cannot run again, so the run ends rather than fail every delivery.
+    /// </summary>
+    private void EndOnChangedMaterial(string kind, Frame frame)
+    {
+        var fault = new ActivityFault(MaterialChangedFaultCode, kind + " material is unavailable." + MaterialChanged);
+        // The step that met the changed material is journaled faulted with the run's fault; every other frame is cancelled.
+        CloseInbox(frame.Id, "faulted");
+        foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Frame == frame.Id).ToList())
+        {
+            _s.Waits.Remove(id);
+            Unregister(id, wait, cancel: true);
+        }
+        _s.Frames.Remove(frame.Id);
+        CancelChildren(frame.Id);
+        DisposeLexicalScopes(frame.Id);
+        turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
+        End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
+    }
+
+    /// <summary>
+    /// The first frame of a started instance that the current workflow can no longer run, checked once when a turn begins
+    /// so that no later lookup throws or reads state saved for something else: its node is gone; its node now has another
+    /// parent than its parent frame's node; it started as another activity type (<see cref="Frame.ActivityType"/>); it
+    /// waits on a job and its node no longer runs as a background job, or on anything else and its node no longer resumes
+    /// (a leaf, or a background job); it has children or scheduled work and its node is no longer a composite. Frames are
+    /// checked in creation order. Then scheduled work: one whose node is gone, or now sits under another parent, is
+    /// journaled as its own frame, which never started. Recovery material is checked where it is used. The lookups are
+    /// built once, so a wide instance pays in proportion to its size on every turn.
+    /// </summary>
+    private Frame? SavedStateMismatch()
+    {
+        var waits = _s.Waits.Values.ToLookup(w => w.Frame, StringComparer.Ordinal);
+        var withChildren = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var f in _s.Frames.Values) if (f.Parent is { } up) withChildren.Add(up);
+        foreach (var w in _s.Agenda) if (!w.Resume && w.Parent is { } up) withChildren.Add(up);
+        bool MovedUnder(string node, string? parentFrame) =>
+            parentFrame is not null && _s.Frames.TryGetValue(parentFrame, out var parent) && _wf.Parents.GetValueOrDefault(node)?.Id != parent.Node;
+
+        // In creation order: frame ids are a prefix and a growing number.
+        foreach (var frame in _s.Frames.Values.OrderBy(f => f.Id.Length).ThenBy(f => f.Id, StringComparer.Ordinal))
+        {
+            if (!_wf.Nodes.TryGetValue(frame.Node, out var node) || MovedUnder(frame.Node, frame.Parent)) return frame;
+            if (frame.ActivityType is { } started && started != TypeKey(node)) return frame;
+            foreach (var wait in waits[frame.Id])
+                if (wait.Kind == "job" ? !node.Background : node.Background || !typeof(IStateful).IsAssignableFrom(node.Type)) return frame;
+            if (withChildren.Contains(frame.Id) && !typeof(CompositeActivity).IsAssignableFrom(node.Type)) return frame;
+        }
+        foreach (var work in _s.Agenda.Where(w => !w.Resume && (!_wf.Nodes.ContainsKey(w.Node!) || MovedUnder(w.Node!, w.Parent))))
+            return new Frame { Id = work.Frame, Node = work.Node!, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope };
+        return null;
+    }
+
+    /// <summary>
+    /// What a frame records as its activity type: the CLR type's full name, and for an installed activity the activity it
+    /// runs. Moving a built-in activity to another namespace, or mapping its catalog alias to another type, therefore ends
+    /// the in-flight frames of that node; acceptable before the first stable release (ADR 0101 decision 4).
+    /// </summary>
+    internal static string TypeKey(Node node) => node.Hosted is { } hosted ? node.Type.FullName + ":" + hosted.Activity : node.Type.FullName!;
+
+    private bool EndOnSavedStateMismatch(Frame frame)
+    {
+        EndOnChangedMaterial("Saved workflow", frame);
+        return true;
+    }
+
+    /// <summary>
+    /// Why saved recovery material can differ from the workflow's: the instance was saved by an earlier build, whose
+    /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
+    /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
+    /// </summary>
+    private const string MaterialChanged = " The instance was saved by an earlier build of this host, or by an earlier version of its workflow, and its saved " +
+        "description of the workflow no longer matches this one, so the step cannot run again. Start a new instance.";
+
     private async ValueTask ResumeAsync(Work work)
     {
         if (!_s.Waits.TryGetValue(work.Wait!, out var wait) || !_s.Frames.TryGetValue(wait.Frame, out var frame)) return;
         if (frame.RecoveryStateful && frame.Id != work.Frame) throw new InvalidOperationException("Invalid native qualified resume ownership.");
+        // The node exists and still resumes (SavedStateMismatch, at the start of the turn). A step saved with recovery
+        // material that no longer matches, or whose kind no longer recovers, cannot run again: the run ends faulted, once.
+        // The delivered wait goes first, as delivered.
         var node = _wf.Nodes[frame.Node];
-        if (frame.RecoveryStateful && (!RecoverableKind(node) || !typeof(IStateful).IsAssignableFrom(node.Type) ||
-            !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))))
-            throw new InvalidOperationException("Suspended recovery material is unavailable.");
+        if (frame.RecoveryStateful && (!RecoverableKind(node) || !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))))
+        {
+            _s.Waits.Remove(work.Wait!);
+            Unregister(work.Wait!, wait, cancel: false);
+            EndOnChangedMaterial("Suspended recovery", frame);
+            return;
+        }
         _s.Waits.Remove(work.Wait!);
         // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
         if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
@@ -587,6 +708,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             Scripts = options.Scripts,
             UndefinedAsNull = _wf.UndefinedAsNull,
+            DefaultOnNull = _wf.DefaultOnNull,
+            OnWarning = warning => Warn(frame, warning),
             Decisions = options.Decisions,
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,
@@ -697,7 +820,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, refusal);
             return;
         }
-        foreach (var effect in t.Effects ?? []) Do(frame, effect, children);
+        string? dispatched = null;
+        foreach (var effect in t.Effects ?? []) dispatched = Do(frame, effect, children) ?? dispatched;
+        // A Dispatch Workflow that does not wait learns its child's id here, where the effect starts the child.
+        if (dispatched is not null && t.Result is JsonObject started && _wf.Nodes[frame.Node].Type == typeof(DispatchWorkflow))
+            started[nameof(DispatchResult.ChildWorkflowExecutionId)] = dispatched;
         switch (t.Kind)
         {
             case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes); break;
@@ -746,7 +873,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     { Due = turn.SavesWaitRecipes ? dueAt : null };
                 break;
             case ChildTrigger c:
-                var child = turn.StartChild(frame.Id, children![c.Workflow], c.Mode, c.Input as JsonObject);
+                var target = children![c.Workflow] with { CorrelationId = c.CorrelationId ?? _s.CorrelationId };
+                var child = turn.StartChild(frame.Id, target, c.Mode, c.Input as JsonObject);
                 _s.Waits[id] = child;
                 turn.Record($"s:{frame.Id}:{child.Key}");
                 break;
@@ -833,7 +961,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
-    private void Do(Frame frame, Effect effect, IReadOnlyDictionary<string, ChildWorkflowTarget>? children)
+    /// <returns>The run a dispatch effect started; null for any other effect.</returns>
+    private string? Do(Frame frame, Effect effect, IReadOnlyDictionary<string, ChildWorkflowTarget>? children)
     {
         switch (effect)
         {
@@ -843,9 +972,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case DispatchEffect d:
             {
                 // A detached start (friction F-N5, fixed in the merge): no parent, and minted here, so no read.
-                var child = turn.StartDetached(children![d.Workflow], d.Mode, d.Input as JsonObject);
+                var child = turn.StartDetached(children![d.Workflow] with { CorrelationId = d.CorrelationId ?? _s.CorrelationId }, d.Mode, d.Input as JsonObject);
                 turn.Record($"d:{frame.Id}:{child.Id}");
-                break;
+                return child.Id;
             }
             case EmitEffect e:
                 // The kernel's live output: it knows who waits (the reply addresses of the messages this instance
@@ -859,6 +988,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 turn.SendOutbound(frame.Id, frame.Node, path, frame.Attempt, EffectKeyOf(frame, path), o);
                 break;
         }
+        return null;
     }
 
     /// <summary>
@@ -881,19 +1011,64 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         Guard(boundary, () => ((IExitBoundary)RestoreActivity(boundary, node)).OnExit(new CompositeContext(this, boundary, node), exit));
     }
 
-    internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
+    internal const string CaptureConversionFaultCode = "capture.conversion.failed";
+    private const string OutputMember = nameof(DispatchResult.Output);
+
+    internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
     {
+        if (faulted)
+        {
+            // A composite that ends faulted (a loop whose body faulted, ADR 0101 decision 3) produced nothing: no capture is
+            // converted, checked or written, and it is journaled as faulted, as its parent hears it. Its incident is on the
+            // step that faulted, not on it.
+            CloseInbox(frame.Id, "faulted");
+            _s.Frames.Remove(frame.Id);
+            CancelChildren(frame.Id);
+            DisposeLexicalScopes(frame.Id);
+            turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
+            NotifyParent(frame, outcome, null, outcomes, faulted: true);
+            return;
+        }
+        // A capture's conversion is applied before anything is written, so a value that does not convert faults the
+        // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
+        // request that timed out) captures nothing to convert: null stays null.
+        Dictionary<string, JsonNode?>? parsed = null;
+        foreach (var (variable, conversion) in _wf.Nodes[frame.Node].CaptureConversions.OrderBy(capture => capture.Key, StringComparer.Ordinal))
+        {
+            if (!_wf.Nodes[frame.Node].Captures.TryGetValue(variable, out var from)) continue;
+            try { (parsed ??= new(StringComparer.Ordinal))[variable] = Conversions.Apply(conversion, Values.Path(result, from)); }
+            catch (NativeConversionException refused)
+            {
+                Fail(frame, new ActivityFault(CaptureConversionFaultCode,
+                    $"The value captured into variable '{Shown(Locate(frame, variable).Location, variable)}' does not convert: {refused.Message}."));
+                return;
+            }
+        }
+        var node = _wf.Nodes[frame.Node];
+        // A capture's null contract is checked with its conversion, before anything is written (spec 1232, #6794).
+        var captured = new List<(string Variable, JsonNode? Value)>();
+        foreach (var (variable, path) in node.Captures)
+        {
+            // A Dispatch Workflow that did not wait has no Output; its capture leaves the variable as it is (spec 1245 FR-002).
+            if (node.Type == typeof(DispatchWorkflow) && result is JsonObject produced && !produced.ContainsKey(OutputMember) &&
+                (path == OutputMember || path.StartsWith(OutputMember + ".", StringComparison.Ordinal))) continue;
+            if (!Admits(frame, variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone(), out var written))
+                return;
+            captured.Add((variable, written));
+        }
+        // Under Fault, a lost update refuses the whole step before any of its writes applies (spec 1221 FR-012, #6796).
+        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable))) return;
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
         DisposeLexicalScopes(frame.Id);
         if (result is not null) _s.Results[frame.Node] = result;
-        foreach (var (variable, path) in _wf.Nodes[frame.Node].Captures) Assign(frame, variable, Values.Path(result, path)?.DeepClone());
+        foreach (var (variable, value) in captured) Assign(frame, variable, value);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         NotifyParent(frame, outcome, result, outcomes);
     }
 
-    private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
+    private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
     {
         if (frame.Parent is null)
         {
@@ -902,7 +1077,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 var tested = new JsonObject
                 {
                     ["outputs"] = result?.DeepClone() ?? new JsonObject(),
-                    ["outcome"] = JsonValue.Create(outcome)
+                    // A root that faulted under ContinueWithIncidents ended with no outcome (ADR 0101 decision 3).
+                    ["outcome"] = faulted ? null : JsonValue.Create(outcome)
                 };
                 // A selection of several outcomes, or none, is reported whole beside the first.
                 if (outcomes is not null) tested["outcomes"] = new JsonArray([.. outcomes.Select(name => (JsonNode?)JsonValue.Create(name))]);
@@ -912,13 +1088,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 Finish();
             return;
         }
-        if (!_s.Frames.TryGetValue(frame.Parent, out var parent)) return;
+        // A parent that ended in an incident (#6727) hears of no child.
+        if (!_s.Frames.TryGetValue(frame.Parent, out var parent) || parent.Incident is not null) return;
         var node = _wf.Nodes[parent.Node];
         // A composite that rebinds its inputs can fail here during expression evaluation.
         Guard(parent, () =>
         {
             var composite = (CompositeActivity)RestoreActivity(parent, node);
-            composite.OnChildCompleted(new CompositeContext(this, parent, node), new ChildCompleted(frame.Id, frame.Node, outcome, result, frame.Tag, outcomes));
+            composite.OnChildCompleted(new CompositeContext(this, parent, node), new ChildCompleted(frame.Id, frame.Node, outcome, result, frame.Tag, outcomes) { Faulted = faulted });
         });
     }
 
@@ -951,7 +1128,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Fail(Frame frame, ActivityFault fault)
     {
-        if (CaptureIntervention(frame, fault)) return;
+        if (CaptureIntervention(frame, fault) || RaiseIncident(frame, fault)) return;
         CloseInbox(frame.Id, "faulted");
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
@@ -985,14 +1162,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     /// <summary>The children of a frame that run or are scheduled, with the tags they were scheduled with.</summary>
     internal IReadOnlyList<(string Frame, string? Tag)> RunningWithTags(string frame) =>
-        [.. _s.Frames.Values.Where(f => f.Parent == frame).Select(f => (f.Id, f.Tag)), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => (w.Frame, w.Tag))];
+        [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => (f.Id, f.Tag)), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => (w.Frame, w.Tag))];
 
     /// <summary>The node whose start trigger is still to be delivered, if any.</summary>
     internal string? PendingTrigger =>
         _s.Trigger is not null || _s.EmptyEventStartPending ? _s.TriggerNode : null;
 
     internal IReadOnlyList<string> Running(string frame) =>
-        [.. _s.Frames.Values.Where(f => f.Parent == frame).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
+        [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
 
     internal void Cancel(string frame)
     {
@@ -1006,7 +1183,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             }
             CancelChildren(frame);
             DisposeLexicalScopes(frame);
-            turn.RecordFrameOutcome(NativeJournalKind.Cancelled, f);
+            // A frame that ended in an incident (#6727) keeps its faulted outcome.
+            if (f.Incident is null) turn.RecordFrameOutcome(NativeJournalKind.Cancelled, f);
         }
         _s.Agenda.RemoveAll(w => !w.Resume && w.Frame == frame);
     }
@@ -1023,7 +1201,17 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         End(Contract.ActorStatus.Cancelled, "cancelled", null);
     }
 
-    private void Finish() => End(Contract.ActorStatus.Finished, null, _s.Variables.GetValueOrDefault("output"));
+    private void Finish()
+    {
+        // Under Fault (#6727) a run whose root completes after an incident ends with the first incident's fault.
+        if (_s.PendingFault is { } fault)
+        {
+            _s.PendingFault = null;
+            End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
+            return;
+        }
+        End(Contract.ActorStatus.Finished, null, _s.Variables.GetValueOrDefault("output"));
+    }
 
     private void End(Contract.ActorStatus status, string? subStatus, JsonNode? output)
     {
@@ -1044,17 +1232,39 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         HostExpressionBinding h => EvaluateHost(h, scope),
         ResultBinding r => Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path)?.DeepClone(),
         ExpressionBinding e => Expression.Evaluate(e.Text, scope),
+        ConvertedBinding c => Converted(c, scope),
         _ => throw new InvalidOperationException(binding.ToString()),
     };
+
+    // An input's pinned conversion, applied where the input is read. A value that does not convert faults the node.
+    private JsonNode? Converted(ConvertedBinding binding, IScope scope)
+    {
+        var value = Evaluate(binding.Source, scope);
+        try { return Conversions.Apply(binding.Conversion, value); }
+        catch (NativeConversionException refused)
+        {
+            throw new NativeExpressionException($"The value{(binding.Part is null ? "" : $" of {binding.Part}")} does not convert: {refused.Message}.", refused) { Code = Conversions.InputFaultCode };
+        }
+    }
+
+    /// <summary>Records a warning on the frame's execution (#6795). A warning raised before the frame starts is read with it.</summary>
+    internal void Warn(Frame frame, NativeWarning warning) => turn.RecordWarning(frame, warning);
+
+    /// <summary>The record of a DefaultOnNull substitution (spec 1232 FR-013, <c>VF-NULL-001</c>), as the designer's runtime words it.</summary>
+    internal static NativeWarning NullDefaulted(string target) =>
+        new(NullContract.DefaultedCode, $"{target} used its type default because DefaultOnNull is enabled.", Information: true);
 
     private Frame? ParentOf(Frame frame) => frame.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null;
 
     internal JsonNode? Read(Frame? frame, string name)
     {
-        foreach (var scope in VisibleScopes(frame))
-            if (scope.TryGetValue(name, out var value)) return value;
+        foreach (var (at, scope) in VisibleScopeEntries(frame))
+            if (scope.TryGetValue(name, out var value)) { NoteRead(frame, at + name, value); return value; }
         // A GraphActivity's body sees only what its boundary declares, as the old core's closed graph scope does.
-        return BodyScope(frame) is not null ? null : _s.Variables.GetValueOrDefault(name);
+        if (BodyScope(frame) is not null) return null;
+        var read = _s.Variables.GetValueOrDefault(name);
+        NoteRead(frame, WorkflowLocation + name, read);
+        return read;
     }
 
     internal JsonNode? Result(string node) => _s.Results.GetValueOrDefault(node);
@@ -1065,14 +1275,36 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// </summary>
     private void Assign(Frame frame, string name, JsonNode? value)
     {
-        foreach (var scope in VisibleScopes(frame))
-            if (scope.ContainsKey(name)) { scope[name] = value; return; }
-        (BodyScope(frame) ?? _s.Variables)[name] = value;
+        foreach (var (at, scope) in VisibleScopeEntries(frame))
+            if (scope.ContainsKey(name)) { Commit(frame, name, at + name, scope, value); return; }
+        if (BodyScopeEntry(frame) is var (body, values)) Commit(frame, name, body + name, values, value);
+        else Commit(frame, name, WorkflowLocation + name, _s.Variables, value);
+    }
+
+    /// <summary>
+    /// A write's null contract (spec 1232, #6794): a null written to a variable whose contract the node carries faults the node
+    /// with <c>VF-ACT-004</c>, or, where DefaultOnNull gave the contract a default, writes that.
+    /// </summary>
+    private bool Admits(Frame frame, string variable, JsonNode? value, out JsonNode? written)
+    {
+        written = value;
+        if (value is not null && value.GetValueKind() != System.Text.Json.JsonValueKind.Null ||
+            !_wf.Nodes[frame.Node].NullContracts.TryGetValue(variable, out var contract)) return true;
+        if (contract.Default is { } fallback)
+        {
+            written = fallback.DeepClone();
+            Warn(frame, NullDefaulted(contract.Target));
+            return true;
+        }
+        Fail(frame, new ActivityFault(NullContract.RefusedCode, $"{NullContract.RefusedCode}: {contract.Target} does not accept null."));
+        return false;
     }
 }
 
 internal sealed class FrameScope(Burst burst, Frame frame) : IScope, IVisibleScope
 {
+    internal Frame Frame => frame;
+
     public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleVariables(frame);
     public JsonNode? Variable(string name) => burst.Read(frame, name);
     public JsonNode? Result(string node) => burst.Result(node);
@@ -1113,6 +1345,14 @@ public sealed partial class CompositeContext
         var transition = Transition.Selecting(result, outcomes);
         _burst.Complete(_frame, transition.Outcome, result, transition.Outcomes);
     }
+    /// <summary>A step under this composite faulted under ContinueWithIncidents (ADR 0101 decision 3), however deep.</summary>
+    public bool DescendantFaulted => _frame.DescendantFaulted;
+
+    /// <summary>
+    /// Ends this composite with no outcome, as a faulted child under ContinueWithIncidents ends (ADR 0101 decision 3): its
+    /// parent hears <c>Faulted</c> with an empty selection. A loop whose body faulted ends so, rather than start another pass.
+    /// </summary>
+    public void CompleteFaulted() => _burst.Complete(_frame, Burst.FaultedOutcome, null, [], faulted: true);
     public void Join() => _burst.Join(_frame);
     public void RecordJoin(string node) => _burst.RecordJoin(_frame, node);
     public void Record(string entry) => _burst.Record(entry);

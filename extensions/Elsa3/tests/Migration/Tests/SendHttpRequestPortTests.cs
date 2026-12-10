@@ -34,7 +34,7 @@ public sealed class SendHttpRequestPortTests
 
         Assert.False(Published(definition));
         var finding = Assert.Single(Errors(definition), error => Text(error, "code") == "ELS3-ACTIVITY-NO-COUNTERPART");
-        Assert.Equal("Port 'unmatchedStatusCode' holds an activity; the Elsa 4 activity is a leaf and runs no port activities.", Text(finding, "message"));
+        Assert.Equal("Port 'unmatchedStatusCode' holds an activity, which Elsa 3 ran inside this activity. The Elsa 4 activity cannot hold activities.", Text(finding, "message"));
         var guidance = Text(finding, "guidance");
         Assert.StartsWith("Elsa 3 ran the activities a port holds when the response matched that port", guidance, StringComparison.Ordinal);
         Assert.Contains("In Elsa 3, inside a Flowchart, replace this activity with Flow Send HTTP Request", guidance, StringComparison.Ordinal);

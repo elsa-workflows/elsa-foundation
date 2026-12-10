@@ -81,10 +81,12 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
 
     /// <summary>
     /// A plain workflow's root Complete becomes <c>finish</c> with the script as its outcome: any non-empty name finishes
-    /// it, null is Done, and a value that is not one name (a one-element list counts as its name) stops the run at a (retryable) incident with a clear message,
-    /// as any failing input does; an intrinsic has no fault path (spec 1248: an intrinsic fault path is rejected).
+    /// it, null is Done, and a value that is not one name (a one-element list counts as its name) stops the run with a clear
+    /// message. The kernel host has no retryable incident, so the Finish faults and the run with it, as any failing input
+    /// does there (#6798). Its activity timeline carries no outcome names (see ExplicitOutcomesRunTests), so the name a
+    /// run finished with is read from the run's journal, where Finish records it.
     /// </summary>
-    [Fact(Skip = "#6664: publishing returns 409 definition_unsupported because the kernel host's Finish needs a literal, non-blank outcome where the converted Complete computes it; #6279 gave Complete a computed outcome, not Finish.")]
+    [Fact]
     public async Task A_plain_workflow_finishes_with_the_name_the_script_returns()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -99,7 +101,9 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
             output.WriteLine($"{pick?.ToJsonString() ?? "null"}: {run.Describe()}");
 
             Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-            Assert.Equal([expected], Node(run, "complete").OutcomeNames);
+            Assert.Equal(ActivityExecutionStatus.Completed, Node(run, "complete").Status);
+            var finishes = (await host.ReadJournalAsync(run.Workflow!.WorkflowExecutionId)).Where(entry => entry.Contains("finish:complete:", StringComparison.Ordinal)).ToArray();
+            Assert.Equal([$"finish:complete:{expected}"], finishes.Select(entry => entry.Trim('"')));
         }
 
         foreach (var pick in new JsonNode?[] { new JsonArray("Approved", "Rejected"), new JsonArray(), new JsonArray(1), "", 42, true, new JsonObject { ["outcome"] = "Approved" } })
@@ -107,11 +111,15 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
             var run = await host.RunAsync(workflow, new JsonObject { ["Pick"] = pick?.DeepClone() });
             output.WriteLine($"{pick?.ToJsonString()}: {run.Describe()}");
 
-            // The run stays at a retryable incident (an intrinsic has no fault path), whose message names the value.
-            Assert.Equal(WorkflowExecutionStatus.Running, run.Workflow?.Status);
-            var fault = await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
-            Assert.Contains("Finish node 'complete'", fault, StringComparison.Ordinal);
-            Assert.Contains($"computed {pick!.ToJsonString()}, which is not one outcome name", fault, StringComparison.Ordinal);
+            Assert.Equal(WorkflowExecutionStatus.Faulted, run.Workflow?.Status);
+            Assert.Equal(ActivityExecutionStatus.Faulted, Node(run, "complete").Status);
+            Assert.Equal("finish.outcome.invalid", await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId));
+            // This host keeps no terminal output for a faulted run; the message is on the incident the faulted Finish raised.
+            var complete = Node(run, "complete");
+            var detail = await host.GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(complete.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(complete.ActivityExecutionId)}");
+            Assert.Equal(
+                [$"Finish node 'complete' computed {pick!.ToJsonString()}, which is not one outcome name. Finish ends the workflow with one outcome: return a non-empty name, or null for Done."],
+                (detail["incidents"]?.AsArray() ?? []).Select(incident => (string?)incident?["message"]));
         }
     }
 

@@ -131,7 +131,8 @@ public sealed class Elsa3ComputedDispatchTargetTests
         Assert.Equal("JavaScript", target.Value.ExpressionType);
         Assert.Contains("variables.AcmeSettings", Source(target), StringComparison.Ordinal);
         Assert.Equal("true", Text(Input(dispatch, "WaitForCompletion")));
-        Assert.Equal("false", Text(Input(dispatch, "CancelChildOnParentCancellation")));
+        Assert.DoesNotContain(dispatch.Inputs, input => input.ReferenceKey == "CancelChildOnParentCancellation");
+        Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent);
         // Nothing that needs the target's declared inputs is asked for.
         Assert.DoesNotContain(result.Diagnostics, diagnostic =>
             diagnostic.Code is Elsa3ActivityDiagnosticCodes.BulkDispatchTargetUnknown or Elsa3ActivityDiagnosticCodes.ValueOutsideContract);

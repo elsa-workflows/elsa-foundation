@@ -149,9 +149,10 @@ public sealed class SendHttpRequestParityRunTests
 
     // The receiver writes the body without a Content-Length, so the response is chunked (analysis PR #6313, item 6a).
     // A JSON body under text/plain is parsed too: the accepted, warned difference of FR-014 (Elsa 3 returned the text).
-    [Theory(Skip = "#6664: publishing returns 409 definition_unsupported for the 'fetch' ResponseBody capture ('This host applies no Profile conversion; only identity and numeric widening').")]
+    [Theory]
     [InlineData("/order")]
     [InlineData("/order-as-text")]
+    [InlineData("/order-with-byte-order-mark")] // the mark names the encoding and is not part of the text
     public async Task ParsedContent_of_a_JSON_response_is_readable_downstream(string path)
     {
         await using var receiver = await Receiver.Start();
@@ -169,7 +170,7 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Equal("42", receiver.Requests.Single(request => request.Path == "/plain").Body);
     }
 
-    [Fact(Skip = "#6664: publishing returns 409 definition_unsupported for the 'fetch' ResponseBody capture ('This host applies no Profile conversion; only identity and numeric widening').")]
+    [Fact]
     public async Task ParsedContent_of_an_empty_response_faults_the_capture_as_the_warning_says()
     {
         await using var receiver = await Receiver.Start();
@@ -186,7 +187,7 @@ public sealed class SendHttpRequestParityRunTests
 
     // Decided 2026-12-07: ParsedContent into a String variable is the body as text. A JSON answer gives its text, as in
     // Elsa 3; an empty answer gives the empty text where Elsa 3 gave null, which the warning states.
-    [Theory(Skip = "#6664: publishing returns 409 definition_unsupported for the 'fetch' ResponseBody read ('On this host the response body is parsed, so it reads differently').")]
+    [Theory]
     [InlineData("/order", "return getVariable('AcmeBody');", "{\"orderId\":42}")]
     [InlineData("/plain", "return getVariable('AcmeBody') === '' ? 'empty text' : 'other';", "empty text")]
     public async Task ParsedContent_captured_into_a_String_variable_is_the_body_as_text(string path, string reader, string expected)
@@ -207,7 +208,7 @@ public sealed class SendHttpRequestParityRunTests
     }
 
     // Case (c) of the warning: a charset the host does not know fails the activity, where Elsa 3 read the bytes as UTF-8.
-    [Fact(Skip = "#6664: publishing returns 409 definition_unsupported for the 'fetch' ResponseBody read ('On this host the response body is parsed, so it reads differently').")]
+    [Fact]
     public async Task ParsedContent_in_a_charset_the_host_does_not_know_fails_the_activity_as_the_warning_says()
     {
         await using var receiver = await Receiver.Start();
@@ -224,7 +225,7 @@ public sealed class SendHttpRequestParityRunTests
     }
 
     // #6418: Elsa 3's Result was the live response object, never persisted; a capture nothing uses is dropped.
-    [Fact(Skip = "#6664: publishing returns 409 definition_unsupported for the 'fetch' ResponseBody capture ('This host applies no Profile conversion; only identity and numeric widening').")]
+    [Fact]
     public async Task A_Result_capture_nothing_uses_publishes_and_the_request_runs()
     {
         await using var receiver = await Receiver.Start();
@@ -243,6 +244,25 @@ public sealed class SendHttpRequestParityRunTests
         Completed(await host.RunAsync(await ImportPublish(host, definition)));
 
         Assert.Equal("42", receiver.Requests.Single(request => request.Path == "/plain").Body);
+    }
+
+    // Elsa 3 and the Elsa 4 designer class both hold each response header's values as an array, under the name sent.
+    [Fact]
+    public async Task ResponseHeaders_hold_each_headers_values_as_an_array()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var fetch = Call(receiver.Url + "/headers", id: "fetch");
+        fetch["responseHeaders"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeHeaders" } };
+        var echo = Call(receiver.Url + "/echo", "POST", id: "echo");
+        echo["contentType"] = Literal("text/plain");
+        echo["content"] = Script("String", "const headers = getVariable('AcmeHeaders'); return JSON.stringify([headers['X-Acme-Trace'], headers['X-Acme-Tag']]);");
+        var definition = Definition(Sequence(fetch, echo));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "AcmeHeaders", ["name"] = "AcmeHeaders", ["typeName"] = "Object" });
+
+        Completed(await host.RunAsync(await ImportPublish(host, definition)));
+
+        Assert.Equal("""[["acme-1"],["one","two"]]""", receiver.Requests.Single(request => request.Path == "/echo").Body);
     }
 
     [Theory]
@@ -324,10 +344,20 @@ public sealed class SendHttpRequestParityRunTests
                 var headers = context.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase);
                 receiver!.Requests.Enqueue(new(context.Request.Path.Value ?? "", context.Request.Method, context.Request.ContentType, await body.ReadToEndAsync(), headers));
                 context.Response.StatusCode = 200;
+                if (context.Request.Path == "/headers")
+                {
+                    context.Response.Headers["X-Acme-Trace"] = "acme-1";
+                    context.Response.Headers.Append("X-Acme-Tag", new Microsoft.Extensions.Primitives.StringValues(["one", "two"]));
+                }
                 if (context.Request.Path == "/unknown-charset")
                 {
                     context.Response.ContentType = "text/plain; charset=acme-charset";
                     await context.Response.Body.WriteAsync("acme"u8.ToArray());
+                }
+                if (context.Request.Path == "/order-with-byte-order-mark")
+                {
+                    context.Response.ContentType = "application/json";
+                    await context.Response.Body.WriteAsync((byte[])[0xEF, 0xBB, 0xBF, .. """{"orderId":42}"""u8]);
                 }
                 if (context.Request.Path == "/order" || context.Request.Path == "/order-as-text")
                 {

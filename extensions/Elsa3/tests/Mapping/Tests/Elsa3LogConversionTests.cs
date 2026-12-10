@@ -166,7 +166,7 @@ public sealed class Elsa3LogConversionTests
         var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Severity == Elsa3MigrationDiagnosticSeverity.Error);
         Assert.Equal(Elsa3ActivityDiagnosticCodes.NullUnconvertible, error.Code);
         Assert.Contains("Elsa 3 faults the step on a null message", error.Message, StringComparison.Ordinal);
-        Assert.Contains("Set a value for 'message'", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("give 'message' a value on this activity", error.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]

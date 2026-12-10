@@ -624,15 +624,13 @@ Elsa.Activities.RunEnded.Status.get -> string!
 Elsa.Activities.RunEnded.Status.init -> void
 Elsa.Activities.RunRequest
 Elsa.Activities.RunRequest.<Clone>$() -> Elsa.Activities.RunRequest!
-Elsa.Activities.RunRequest.CancelWithParent.get -> bool
-Elsa.Activities.RunRequest.CancelWithParent.init -> void
 Elsa.Activities.RunRequest.CorrelationId.get -> string?
 Elsa.Activities.RunRequest.CorrelationId.init -> void
-Elsa.Activities.RunRequest.Deconstruct(out string! Workflow, out System.Text.Json.JsonElement? Input, out string? CorrelationId, out bool CancelWithParent) -> void
+Elsa.Activities.RunRequest.Deconstruct(out string! Workflow, out System.Text.Json.JsonElement? Input, out string? CorrelationId) -> void
 Elsa.Activities.RunRequest.Equals(Elsa.Activities.RunRequest? other) -> bool
 Elsa.Activities.RunRequest.Input.get -> System.Text.Json.JsonElement?
 Elsa.Activities.RunRequest.Input.init -> void
-Elsa.Activities.RunRequest.RunRequest(string! Workflow, System.Text.Json.JsonElement? Input = null, string? CorrelationId = null, bool CancelWithParent = true) -> void
+Elsa.Activities.RunRequest.RunRequest(string! Workflow, System.Text.Json.JsonElement? Input = null, string? CorrelationId = null) -> void
 Elsa.Activities.RunRequest.Workflow.get -> string!
 Elsa.Activities.RunRequest.Workflow.init -> void
 Elsa.Activities.SecretBindingRefusalReason
