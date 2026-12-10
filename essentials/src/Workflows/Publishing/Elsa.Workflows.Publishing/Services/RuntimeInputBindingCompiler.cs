@@ -21,6 +21,7 @@ using ActivityValuePolicy = Elsa.Activities.Runtime.Core.Models.ActivityValuePol
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using RuntimeActivityDescriptor = Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor;
 using RuntimeActivityInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
+using RuntimeActivityRegistration = Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration;
 using WellKnownRuntimeActivityConsumers = Elsa.Activities.Runtime.Core.Models.WellKnownRuntimeActivityConsumers;
 
 namespace Elsa.Workflows.Publishing.Services;
@@ -34,13 +35,16 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </summary>
 public sealed class RuntimeInputBindingCompiler(
     IWellKnownTypeRegistry wellKnownTypeRegistry,
-    ValueConversionPlanResolver? conversionPlanResolver = null) : IActivityTemplateInputBindingCompiler
+    ValueConversionPlanResolver? conversionPlanResolver = null,
+    IEnumerable<RuntimeActivityRegistration>? installedActivities = null) : IActivityTemplateInputBindingCompiler
 {
+    private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
+
     private readonly IVariableTypeDescriptorCatalog? _typeDescriptors;
     private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
     private bool DefersTemplateNullPolicy { get; init; }
     private RuntimeInputBindingCompiler ForNeutralTemplate() =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, WorkflowValuePolicies.Off)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, WorkflowValuePolicies.Off, _installedActivities)
         {
             DefersTemplateNullPolicy = true,
             ConversionActivityType = ConversionActivityType,
@@ -66,14 +70,16 @@ public sealed class RuntimeInputBindingCompiler(
     }
 
     private RuntimeInputBindingCompiler(IWellKnownTypeRegistry registry, ValueConversionPlanResolver resolver,
-        IVariableTypeDescriptorCatalog? descriptors, WorkflowValuePolicies policies) : this(registry, resolver)
+        IVariableTypeDescriptorCatalog? descriptors, WorkflowValuePolicies policies,
+        RuntimeActivityRegistration[] installedActivities) : this(registry, resolver)
     {
         _typeDescriptors = descriptors;
         _valuePolicies = policies;
+        _installedActivities = installedActivities;
     }
 
     internal RuntimeInputBindingCompiler WithValuePolicies(WorkflowValuePolicies policies) =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, policies)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, policies, _installedActivities)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
             ConversionActivityType = ConversionActivityType,
@@ -85,8 +91,9 @@ public sealed class RuntimeInputBindingCompiler(
     public RuntimeInputBindingCompiler(
         IWellKnownTypeRegistry wellKnownTypeRegistry,
         IVariableTypeDescriptorCatalog typeDescriptors,
-        ValueConversionPlanResolver? conversionPlanResolver)
-        : this(wellKnownTypeRegistry, conversionPlanResolver)
+        ValueConversionPlanResolver? conversionPlanResolver,
+        IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
+        : this(wellKnownTypeRegistry, conversionPlanResolver, installedActivities)
     {
         _typeDescriptors = typeDescriptors;
     }
@@ -137,7 +144,7 @@ public sealed class RuntimeInputBindingCompiler(
     private string? ConversionNodeId { get; init; }
 
     internal RuntimeInputBindingCompiler WithConversionBoundary(Type? activityType, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings, string nodeId) =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, _valuePolicies)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, _valuePolicies, _installedActivities)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
             ConversionActivityType = activityType,
@@ -238,7 +245,7 @@ public sealed class RuntimeInputBindingCompiler(
                     variable.Name,
                     Category: null,
                     IsNullable: AuthoredAllowsNull(variable.Type)),
-                variable.Default);
+                ReadVariableDefault(variable.Type, variable.Default));
             if (initialBinding.Source != RuntimeInputBindingSource.Literal)
                 throw new ArgumentException($"Variable '{variable.ReferenceKey}' on activity node '{nodeId}' requires a persistable literal initial binding.");
         }
@@ -252,6 +259,28 @@ public sealed class RuntimeInputBindingCompiler(
         }
 
         return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding);
+    }
+
+    private static ArgumentValue ReadVariableDefault(TypeReference type, ArgumentValue authored)
+    {
+        if (type.CollectionKind is not (CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet) ||
+            !string.Equals(authored.ExpressionType, LiteralExpressionType, StringComparison.OrdinalIgnoreCase) ||
+            authored.Value is not { ValueKind: JsonValueKind.String } text)
+            return authored;
+
+        // Studio keeps the array's source text so editing cannot round its numeric tokens.
+        // Leave malformed and non-array text to the normal VF-COER-001 conversion path.
+        try
+        {
+            using var document = JsonDocument.Parse(text.GetString()!);
+            return document.RootElement.ValueKind == JsonValueKind.Array
+                ? authored with { Value = document.RootElement }
+                : authored;
+        }
+        catch (JsonException)
+        {
+            return authored;
+        }
     }
 
     internal bool TryAuthoredDefault(TypeReference type, out object? value)
@@ -771,6 +800,14 @@ public sealed class RuntimeInputBindingCompiler(
         string nodeId,
         RuntimeActivityDescriptor descriptor,
         IEnumerable<ArgumentState> inputStates)
+        => EnsureSecretBindingsAdmissible(nodeId, descriptor, inputStates, () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor));
+
+    internal void EnsureSecretBindingsAdmissible(string nodeId, ExecutableNode templateRoot, IEnumerable<ArgumentState> inputStates) =>
+        EnsureSecretBindingsAdmissible(nodeId, templateRoot.Descriptor, inputStates,
+            () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, templateRoot.Descriptor, templateRoot.ActivityTypeVersion, _installedActivities));
+
+    internal static void EnsureSecretBindingsAdmissible(string nodeId, RuntimeActivityDescriptor descriptor,
+        IEnumerable<ArgumentState> inputStates, Func<Type?> resolveActivityType)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(inputStates);
@@ -782,8 +819,7 @@ public sealed class RuntimeInputBindingCompiler(
         if (!StringComparer.Ordinal.Equals(descriptor.ConsumerKey, WellKnownRuntimeActivityConsumers.ClrActivity))
             throw SecretBindingDiagnostics.NonClrConsumerRefused(nodeId, firstKey, descriptor.ConsumerKey);
 
-        var activityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor)
-            ?? throw SecretBindingDiagnostics.UnresolvedActivityTypeRefused(nodeId, firstKey);
+        var activityType = resolveActivityType() ?? throw SecretBindingDiagnostics.UnresolvedActivityTypeRefused(nodeId, firstKey);
         if (typeof(IRuntimeActivityCheckpointParticipant).IsAssignableFrom(activityType))
             throw SecretBindingDiagnostics.CheckpointParticipantRefused(nodeId, firstKey);
 

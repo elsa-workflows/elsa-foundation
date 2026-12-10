@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa3.Mapping.ActivityMap;
 using Elsa3.Mapping.Resolution;
 using Elsa3.Mapping.Tests.Support;
@@ -371,6 +372,10 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.UploadAboveInline,
             // Retired by spec 1247 FR-012: kept, never raised.
             Elsa3ActivityDiagnosticCodes.FormPostNotParsed,
+            // Retired 2026-12-10: Elsa 3 behaves the same there, so nothing is to be said. Kept, never raised.
+            Elsa3ActivityDiagnosticCodes.WhilePersistedCondition,
+            Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation,
+            Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome,
             // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
             Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime,
             // Spec 1250: the SendHttpRequest authorization rewrite raises the first two when it folds an Authorization;
@@ -452,13 +457,15 @@ public sealed class Elsa3ActivityMapCoverageTests
         _ => throw new InvalidOperationException($"Intrinsic input type '{type.Alias}' has no CLR type in this test; add it.")
     };
 
-    /// <summary>The CLR property behind a catalog input: the activity type key is the CLR type name, the input name the property.</summary>
+    /// <summary>The CLR property behind an input in the catalog's declared activity version.</summary>
     private static PropertyInfo InputProperty(string activityTypeKey, InputDefinition input)
     {
         var type = RealActivityCatalog.Anchors
             .Select(anchor => anchor.Assembly).Distinct()
-            .Select(assembly => assembly.GetType(activityTypeKey))
-            .Single(type => type is not null)!;
+            .SelectMany(assembly => assembly.GetTypes())
+            .Single(type => StringComparer.Ordinal.Equals(
+                type.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type ?? type.FullName,
+                activityTypeKey));
         return type.GetProperty(input.Name) ?? throw new InvalidOperationException($"'{activityTypeKey}' has no property '{input.Name}'.");
     }
 

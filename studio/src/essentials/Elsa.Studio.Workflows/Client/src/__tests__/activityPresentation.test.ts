@@ -15,7 +15,7 @@ import type { ActivityCatalogItem, WorkflowDraft } from "../workflowTypes";
 
 const catalogItem: ActivityCatalogItem = {
   activityVersionId: "write-line-v1",
-  activityTypeKey: "Elsa.Activities.Console.WriteLine",
+  activityTypeKey: "Elsa.WriteLine",
   version: "1.0.0",
   category: "Console",
   displayName: "Write Line",

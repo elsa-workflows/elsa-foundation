@@ -503,7 +503,7 @@ public sealed partial class GraphActivityProviderTests
         Assert.False(first.ExecutableRoot.Descriptor.Payload.TryGetProperty("templateHash", out _));
         // Every graph compiled now is a closed value scope, so placement remaps its body.
         Assert.Equal("closed", first.ExecutableRoot.Descriptor.Payload.GetProperty("scopeModel").GetString());
-        Assert.Equal("elsa.activity-graph/compiler/5.3.0", GraphActivityProvider.Fingerprint);
+        Assert.Equal("elsa.activity-graph/compiler/5.4.0", GraphActivityProvider.Fingerprint);
         Assert.Equal(2, first.ResourceMeasurements.LocalNodeCount);
         Assert.Equal(2, first.ResourceMeasurements.MaximumObservedAuthoredDepth);
         Assert.Equal(2, first.ResourceMeasurements.DependencyCount);
@@ -975,6 +975,79 @@ public sealed partial class GraphActivityProviderTests
         Assert.Equal("activity.graph.variable.initial-value-invalid", diagnostic.Code);
         Assert.Equal("/variables/0/initialValue", diagnostic.Location!.JsonPointer);
         Assert.Equal("payload", diagnostic.Location.ReferenceKey);
+    }
+
+    [Theory]
+    [InlineData("""["one,two","three"]""", "String", true)]
+    [InlineData("one,two", "String", false)]
+    [InlineData("null", "String", false)]
+    [InlineData("""[1,"invalid"]""", "Int64", false)]
+    public async Task A_collection_variable_literal_default_requires_convertible_items(string text, string alias, bool valid)
+    {
+        var manifest = CreateManifest(VariablesManifest(JsonSerializer.Serialize(new[]
+        {
+            new
+            {
+                referenceKey = "items",
+                name = "Items",
+                type = new { alias, collectionKind = "List" },
+                storageDriverKey = "elsa.json",
+                initialValue = new { syntax = "Literal", value = text }
+            }
+        })));
+
+        var registrations = new ServiceCollection();
+        new Elsa.Serialization.SystemText.SerializationFeature().ConfigureServices(registrations);
+        using var services = registrations.BuildServiceProvider();
+        var registry = services.GetRequiredService<Elsa.Serialization.Core.IWellKnownTypeRegistry>();
+        registry.RegisterType(typeof(string), "String");
+        registry.RegisterType(typeof(long), "Int64");
+        var provider = new GraphActivityProvider(new TestActivityStructureService(),
+            new ActivityContractAuthoringValidator(new TestContractCapabilityCatalog()),
+            services.GetRequiredService<IServiceScopeFactory>());
+
+        var compilation = await provider.CompileAsync(new ActivityTemplateCompilationRequest(
+            "definition-1", "activity-type-1", "draft-1", 7, "2.0.0", CreateContract(), manifest,
+            [CreateDependency("graph-root", "activity-ver-root", "root-origin")], "provider-fingerprint"));
+
+        if (valid)
+        {
+            Assert.Empty(compilation.Diagnostics);
+            var contents = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("variables")[0]
+                .GetProperty("initialValue").GetProperty("value");
+            Assert.Equal(["one,two", "three"], contents.EnumerateArray().Select(item => item.GetString()));
+        }
+        else
+        {
+            var diagnostic = Assert.Single(compilation.Diagnostics);
+            Assert.Equal("activity.graph.variable.initial-value-invalid", diagnostic.Code);
+            Assert.Equal("/variables/0/initialValue", diagnostic.Location!.JsonPointer);
+        }
+    }
+
+    [Theory]
+    [InlineData("String", """{"syntax":"Literal","value":{"first":"one"}}""")]
+    [InlineData("Any", """{"syntax":"Object","value":"{\"first\":\"one\"}"}""")]
+    public async Task A_dictionary_initial_value_keeps_its_object_shape(string alias, string initial)
+    {
+        var manifest = CreateManifest(VariablesManifest($$"""
+            [{
+              "referenceKey": "values",
+              "name": "Values",
+              "type": { "alias": "{{alias}}", "collectionKind": "Dictionary" },
+              "storageDriverKey": "elsa.json",
+              "initialValue": {{initial}}
+            }]
+            """));
+
+        var compilation = await _provider.CompileAsync(new ActivityTemplateCompilationRequest(
+            "definition-1", "activity-type-1", "draft-1", 7, "2.0.0", CreateContract(), manifest,
+            [CreateDependency("graph-root", "activity-ver-root", "root-origin")], "provider-fingerprint"));
+
+        Assert.Empty(compilation.Diagnostics);
+        var value = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("variables")[0]
+            .GetProperty("initialValue").GetProperty("value");
+        Assert.Equal("one", value.GetProperty("first").GetString());
     }
 
     private static string VariablesManifest(string variables) => $$"""

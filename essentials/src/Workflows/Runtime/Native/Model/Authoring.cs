@@ -123,6 +123,20 @@ public sealed record GraphVariable(string Name, Binding? Value = null);
 public sealed record GraphOutput(string Name, Binding? Value = null, bool Required = false);
 
 /// <summary>The value contract pinned on a Set Output assignment in a placed reusable activity.</summary>
+/// <summary>
+/// A write target that does not accept null (spec 1232): <paramref name="Target"/> names it in the fault,
+/// "<c>VF-ACT-004: {Target} does not accept null.</c>"; <paramref name="Default"/>, when DefaultOnNull applies and the type has
+/// one, is written instead.
+/// </summary>
+public sealed record NullContract(string Target, JsonNode? Default = null)
+{
+    public const string RefusedCode = "VF-ACT-004";
+    public const string DefaultedCode = "VF-NULL-001";
+
+    public bool Equals(NullContract? other) => other is not null && Target == other.Target && JsonNode.DeepEquals(Default, other.Default);
+    public override int GetHashCode() => Target.GetHashCode();
+}
+
 public sealed record GraphOutputAssignment(string TypeAlias, string CollectionKind, bool IsNullable);
 
 /// <summary>A flowchart connection from a source's outcome to a target.</summary>
@@ -146,10 +160,25 @@ public sealed class Node(string id, Type type)
     public GraphOutputAssignment? OutputAssignment { get; set; }
     /// <summary>Output captures: variable name to a path in the result ("" is the whole result).</summary>
     public Dictionary<string, string> Captures { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The captures, by variable name, whose captured value is converted before it is written (<see cref="Conversion"/>).
+    /// A value that does not convert faults the activity, and none of its captures is written.
+    /// </summary>
+    public Dictionary<string, Conversion> CaptureConversions { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The null contracts of the variables this node writes, by variable name: its Set's target or its captures (spec 1232,
+    /// #6794). A null written to one faults the node with <c>VF-ACT-004</c>, or writes the contract's default.
+    /// </summary>
+    public Dictionary<string, NullContract> NullContracts { get; } = new(StringComparer.Ordinal);
     /// <summary>The named child slot this node fills in its parent, where the parent has slots (If: Then, Else).</summary>
     public string? Slot { get; set; }
     /// <summary>The time allowed for a background activity's job.</summary>
     public TimeSpan? JobTimeout { get; init; }
+    /// <summary>
+    /// Strict read-modify-write (spec 1221 FR-012): a write built on a read another write has since changed faults the
+    /// step, and none of its writes apply. Set by the activity type or by an engineer through the design API.
+    /// </summary>
+    public bool FaultsOnLostUpdate { get; init; }
     /// <summary>The exact immutable dependency selected at compilation for this Dispatch Workflow in a Test Run.</summary>
     public TestRunChildSelection? TestRunChild { get; init; }
     /// <summary>For a <see cref="HostedActivity"/>: the installed .NET activity it runs.</summary>
@@ -202,8 +231,10 @@ public sealed class Workflow
             }
             else if (node.OutputAssignment is not null)
                 throw new InvalidOperationException($"Node '{node.Id}' in '{id}' declares an output assignment and is no Set Output.");
-            if (node.Type == typeof(Finish) && !(node.Inputs.GetValueOrDefault("Outcome") is LiteralBinding { Value: JsonValue outcome } && outcome.TryGetValue<string>(out var named) && !string.IsNullOrWhiteSpace(named)))
-                throw new InvalidOperationException($"Finish '{node.Id}' in '{id}' needs a literal outcome.");
+            // A Finish names its outcome, or computes it (spec 1248 FR-006): a literal is checked here, a computed one where it runs.
+            if (node.Type == typeof(Finish) && node.Inputs.GetValueOrDefault("Outcome") is var finish &&
+                (finish is null || finish is LiteralBinding literal && !(literal.Value is JsonValue outcome && outcome.TryGetValue<string>(out var named) && !string.IsNullOrWhiteSpace(named))))
+                throw new InvalidOperationException($"Finish '{node.Id}' in '{id}' needs an outcome: a non-blank name, or an expression.");
         }
         Index(root, null);
 
@@ -241,6 +272,29 @@ public sealed class Workflow
     /// returns null either way.
     /// </summary>
     public bool UndefinedAsNull { get; init; }
+
+    /// <summary>
+    /// The name an author gave a workflow variable that the host keeps under another, by the name it is kept under. A
+    /// fault or a warning that names such a variable shows the author's name. It changes no behaviour.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> VariableLabels { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The published executable's DefaultOnNull policy (spec 1232, #6794). On, a null bound to an activity input that does not
+    /// accept null takes the input type's default where it has one (Boolean, a number, an enum); off, or without a default,
+    /// the activity faults with <c>VF-ACT-004</c> before it runs. Writes to typed variables follow
+    /// <see cref="Node.NullContracts"/>, which the mapper pins with this policy applied.
+    /// </summary>
+    public bool DefaultOnNull { get; init; }
+
+    /// <summary>
+    /// The incident strategy a published workflow pinned (#6727), or null for a workflow authored on this model, whose fault
+    /// ends the run at once. With one, a faulting activity records an incident. Under <see cref="IncidentStrategy.Fault"/> it
+    /// stays faulted, its parent is told as without a strategy, and the run ends faulted once no scheduled work is left. Under
+    /// <see cref="IncidentStrategy.ContinueWithIncidents"/> it ends with no outcome, its composite hears outcome
+    /// <c>Faulted</c>, sibling branches carry on, and the run ends Finished with its incidents (ADR 0101 decision 3).
+    /// </summary>
+    public IncidentStrategy? IncidentStrategy { get; init; }
 
     public Node Root { get; }
     public IReadOnlyDictionary<string, JsonNode?> Variables { get; }
@@ -296,6 +350,13 @@ public sealed record ChildCompleted(string Frame, string Node, string Outcome, J
 {
     /// <summary>Every outcome the child selected, in order.</summary>
     public IReadOnlyList<string> Selection => Outcomes ?? [Outcome];
+
+    /// <summary>
+    /// The child faulted under ContinueWithIncidents (ADR 0101 decision 3): it ended with its incident and no outcome, so
+    /// <see cref="Selection"/> is empty and <see cref="Outcome"/> is <c>Faulted</c>. A composite that counts its children
+    /// as done tells this apart from an activity that completed on an outcome of its own named Faulted.
+    /// </summary>
+    public bool Faulted { get; init; }
 }
 public sealed record ChildFaulted(string Frame, string Node, ActivityFault Fault, string? Tag);
 
@@ -322,7 +383,7 @@ internal static class Hydrator
 
     public static PropertyInfo[] Of(Type type) => Inputs.GetOrAdd(type, t => t.GetProperties().Where(p => p.IsDefined(typeof(InputAttribute))).ToArray());
 
-    public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate)
+    public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false, Action<string>? substituted = null)
     {
         if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = HostedInputs(node, evaluate) };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
@@ -330,22 +391,52 @@ internal static class Hydrator
             if (node.Inputs.TryGetValue(property.Name, out var binding))
             {
                 JsonNode? value;
-                try { value = evaluate(binding); }
+                try { value = Admit(property, evaluate(binding), defaultOnNull, substituted); }
                 catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(property.Name); }
                 property.SetValue(activity, Values.To(value, property.PropertyType));
             }
         return activity;
     }
 
+    private static readonly ConcurrentDictionary<PropertyInfo, bool> NullAccepting = new();
+
+    /// <summary>
+    /// An input's own null contract (spec 1232, #6794), as its declaration states it: a nullable value type or a reference
+    /// type not declared non-null accepts null. A null for one that does not takes the type's default under DefaultOnNull,
+    /// where it has one, and otherwise faults the node before it runs.
+    /// </summary>
+    internal static JsonNode? Admit(PropertyInfo property, JsonNode? value, bool defaultOnNull, Action<string>? substituted = null)
+    {
+        if (value is not null && value.GetValueKind() != System.Text.Json.JsonValueKind.Null) return value;
+        if (NullAccepting.GetOrAdd(property, static input => Nullable.GetUnderlyingType(input.PropertyType) is not null ||
+                !input.PropertyType.IsValueType && new NullabilityInfoContext().Create(input).WriteState is not NullabilityState.NotNull))
+            return value;
+        var target = $"{property.DeclaringType!.Name}'s input '{property.Name}'";
+        if (defaultOnNull && TypeDefault(property.PropertyType) is { } fallback)
+        {
+            substituted?.Invoke(target);
+            return fallback;
+        }
+        throw new NativeExpressionException($"{NullContract.RefusedCode}: {property.DeclaringType!.Name}'s input '{property.Name}' does not accept null.")
+            { Code = NullContract.RefusedCode };
+    }
+
+    /// <summary>The default of a Boolean, a number or an enum, as spec 1232 gives one; null for any other type.</summary>
+    internal static JsonNode? TypeDefault(Type type) =>
+        type.IsEnum ? JsonValue.Create(Enum.GetName(type, Activator.CreateInstance(type)!) ?? "0")
+        : type == typeof(bool) ? JsonValue.Create(false)
+        : type.IsPrimitive && type != typeof(char) && type != typeof(IntPtr) && type != typeof(UIntPtr) || type == typeof(decimal) ? JsonValue.Create(0)
+        : null;
+
     /// <summary>The materialized inputs of a leaf, for a background job that cannot read variables.</summary>
-    public static JsonObject Snapshot(Node node, Func<Binding, JsonNode?> evaluate)
+    public static JsonObject Snapshot(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false, Action<string>? substituted = null)
     {
         if (node.Hosted is not null) return HostedInputs(node, evaluate);
         var snapshot = new JsonObject();
         foreach (var property in Of(node.Type))
             if (node.Inputs.TryGetValue(property.Name, out var binding))
             {
-                try { snapshot[property.Name] = evaluate(binding)?.DeepClone(); }
+                try { snapshot[property.Name] = Admit(property, evaluate(binding), defaultOnNull, substituted)?.DeepClone(); }
                 catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(property.Name); }
             }
         return snapshot;

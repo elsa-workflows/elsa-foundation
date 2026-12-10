@@ -204,6 +204,7 @@ public sealed class KernelShellChildExecutableTests
             new WorkflowsRuntimeKernelHostingFeature { Provider = provider, SqlitePath = path, PostgresConnectionString = foundation }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            Compiled.RegisterFixtureActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }

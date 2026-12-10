@@ -33,7 +33,7 @@ import { ifActivity, writeLine } from "./fixtures";
 const sequenceActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-sequence-v1",
-  activityTypeKey: "Elsa.Activities.Sequence.Activities.Sequence",
+  activityTypeKey: "Elsa.Sequence",
   category: "Composition",
   displayName: "Sequence"
 };
@@ -41,7 +41,7 @@ const sequenceActivity: ActivityCatalogItem = {
 const flowchartActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-flowchart-v1",
-  activityTypeKey: "Elsa.Activities.Flowchart.Activities.Flowchart",
+  activityTypeKey: "Elsa.Flowchart",
   category: "Composition",
   displayName: "Flowchart"
 };
@@ -49,7 +49,7 @@ const flowchartActivity: ActivityCatalogItem = {
 const forEachActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-for-each-v1",
-  activityTypeKey: "Elsa.Activities.ControlFlow.Activities.ForEach",
+  activityTypeKey: "Elsa.ForEach",
   category: "Control Flow",
   displayName: "For Each",
   designFacets: [{
@@ -88,7 +88,7 @@ describe("workflow adapter", () => {
     expect(getActivityDisplay(writeLine)).toBe("Write Line");
     expect(getActivityDisplay({
       ...writeLine,
-      displayName: "Elsa.Activities.Primitives.Activities.WriteLine"
+      displayName: "Elsa.WriteLine"
     })).toBe("Write Line");
   });
 
@@ -363,7 +363,7 @@ describe("workflow adapter", () => {
     const switchActivity: ActivityCatalogItem = {
       ...writeLine,
       activityVersionId: "activity-switch-v1",
-      activityTypeKey: "Elsa.Activities.ControlFlow.Activities.Switch",
+      activityTypeKey: "Elsa.Switch",
       displayName: "Switch",
       designFacets: [{
         kind: "elsa.switch.structure",
@@ -632,7 +632,7 @@ describe("workflow adapter", () => {
 
     expect(accessible.nodes[0]).toMatchObject({
       ariaRole: "button",
-      ariaLabel: "Write Line. Node ID: write-line-1. Activity type: Elsa.Activities.Primitives.Activities.WriteLine. Category: Primitives. Execution type: Action. State: authoring. Selected.",
+      ariaLabel: "Write Line. Node ID: write-line-1. Activity type: Elsa.WriteLine. Category: Primitives. Execution type: Action. State: authoring. Selected.",
       domAttributes: { "aria-pressed": true }
     });
     expect(accessible.nodes[1]).toMatchObject({
@@ -1343,7 +1343,7 @@ function activityExecution(overrides: Partial<ActivityExecutionStateSummary> = {
     workflowExecutionId: "wfexec-1",
     executableNodeId: "write-line-1",
     authoredActivityId: "write-line-1",
-    activityType: "Elsa.Activities.Primitives.Activities.WriteLine",
+    activityType: "Elsa.WriteLine",
     activityTypeVersion: "1.0.0",
     status: "Faulted",
     subStatus: null,

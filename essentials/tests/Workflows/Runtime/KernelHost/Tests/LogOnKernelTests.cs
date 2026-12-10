@@ -23,8 +23,7 @@ public sealed class LogOnKernelTests
     [Fact]
     public void The_kernel_catalog_leaves_Log_to_the_host()
     {
-        Assert.Equal(LogKey, typeof(Log).FullName);
-        Assert.DoesNotContain(LogKey, Native.NativeActivityCatalog.Unsupported);
+        Assert.Equal(LogKey, Elsa.Activities.Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(typeof(Log)));
         Assert.DoesNotContain(LogKey, Native.NativeActivityCatalog.Supported.Keys);
         Assert.False(Native.NativeActivityCatalog.IsBuiltIn(LogKey));
     }

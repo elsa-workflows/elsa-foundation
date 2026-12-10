@@ -115,6 +115,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.BulkDispatchChildResultRead] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchCapped] = Patch,
+        [Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite] = Patch,
         [Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default] = Patch,
         [Elsa3ActivityDiagnosticCodes.OutcomeUndeclared] = Patch,
@@ -221,7 +222,7 @@ internal static class Elsa3MigrationCodeTable
             FixedGuidance: "Nothing to do unless this version is the one to migrate."),
         [Elsa3MigrationToolingCodes.ImportRefused] = new(PatchDefinition,
             FixedText: "The import refused the selection as a whole, so no selected definition was applied.",
-            FixedGuidance: "Inspect the definitions for credential literals and identity collisions, fix them, and run the migration again."),
+            FixedGuidance: "The import gave no further detail. The usual causes are a definition that holds a password, key or token as fixed text, and two definitions that would get the same id in Elsa 4. Check the definitions for those in Elsa 3, fix them and run the migration again."),
         [Elsa3MigrationToolingCodes.RunRefused] = new(PatchDefinition,
             FixedText: "This definition was not applied because the import refused the run; see runFindings.",
             FixedGuidance: "Fix the run finding, then run the migration again."),
@@ -229,7 +230,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3MigrationToolingCodes.CompileRefused] = Patch,
         [Elsa3MigrationToolingCodes.ReusableDispatchTargetNotPublished] = Patch,
         [Elsa3MigrationToolingCodes.DispatchTargetNotPublished] = new(PatchDefinition,
-            FixedText: "Elsa 4 could not publish this workflow because a workflow it dispatches (at the reported node) is not published. When that workflow is part of this run, blockedBy names it; otherwise it is missing from the export.",
-            FixedGuidance: "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again."),
+            FixedText: "Elsa 4 could not publish this workflow because it dispatches to an unpublished workflow, either directly or through a reusable activity. The reported node identifies the dispatch in the compiled workflow. When the target is part of this run, blockedBy names it. Otherwise it is missing from the export.",
+            FixedGuidance: "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again. If the dispatch is in a reusable activity, its missing-target warning points to the source step when the target is part of this run."),
     };
 }

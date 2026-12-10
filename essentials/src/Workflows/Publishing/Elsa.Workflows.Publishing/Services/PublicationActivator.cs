@@ -89,7 +89,7 @@ public sealed class PublicationActivator(
             // Bring the publication the slot names into line before replacing it (#2223): the runtime makes sure its
             // activation serves, and the journal, which may still hold it as a candidate, is updated, because retiring a
             // candidate as the replaced publication would fail.
-            var completion = await CompleteAsync(candidate.WorkflowDefinitionId, candidate.SlotName, cancellationToken);
+            var completion = await CompleteAsync(candidate.WorkflowDefinitionId, candidate.SlotName, allowRegistryReplacement: true, cancellationToken);
             if (!completion.Succeeded)
                 return new PublicationActivationResult(
                     false,
@@ -179,10 +179,12 @@ public sealed class PublicationActivator(
             ReplacedPublicationId: activation.ReplacedActivationId);
     }
 
-    public async ValueTask<PublicationCompletionResult> CompleteAsync(
-        string workflowDefinitionId,
-        string slotName,
-        CancellationToken cancellationToken = default)
+    public ValueTask<PublicationCompletionResult> CompleteAsync(string workflowDefinitionId, string slotName,
+        CancellationToken cancellationToken = default) =>
+        CompleteAsync(workflowDefinitionId, slotName, allowRegistryReplacement: false, cancellationToken);
+
+    private async ValueTask<PublicationCompletionResult> CompleteAsync(string workflowDefinitionId, string slotName,
+        bool allowRegistryReplacement, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workflowDefinitionId);
         ArgumentException.ThrowIfNullOrWhiteSpace(slotName);
@@ -191,7 +193,12 @@ public sealed class PublicationActivator(
         var completion = await activationCoordinator.EnsureServingAsync(workflowDefinitionId, slotName, cancellationToken);
         var slot = completion.Slot;
         if (!completion.Succeeded)
+        {
+            // A replacement may supersede this slot directly. The old journal record is retired after the switch.
+            if (allowRegistryReplacement && completion.FailedStep == WorkflowActivationStep.ActivityRegistration)
+                return new(true, slot);
             return new(false, slot, Failure: MapFailure(completion));
+        }
         if (slot is not { ActiveActivationId: { } publicationId, Source: { } source } ||
             !source.IsSameOwnerAs(Source) ||
             await publicationStore.FindAsync(publicationId, cancellationToken) is not { } publication)
@@ -279,7 +286,7 @@ public sealed class PublicationActivator(
     private static string MapFailedStep(WorkflowActivationStep step) => step switch
     {
         WorkflowActivationStep.ChannelValidation => PublicationFailureCodes.ChannelNotDeclared,
-        WorkflowActivationStep.Mapping => PublicationFailureCodes.DefinitionUnsupported,
+        WorkflowActivationStep.Mapping or WorkflowActivationStep.ActivityRegistration => PublicationFailureCodes.DefinitionUnsupported,
         // A kernel host's route or schedule clash with what it serves is a trigger conflict.
         WorkflowActivationStep.ServingCheck => PublicationFailureCodes.TriggerConflict,
         WorkflowActivationStep.ProjectionPreparation => PublicationFailureCodes.ProjectionPreparationFailed,

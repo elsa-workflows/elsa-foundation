@@ -124,6 +124,9 @@ sequenceDiagram
 **Activity types** resolve through `NativeActivityCatalog.Resolve`, which takes the catalog key and the declared key a
 compiled node carries. A compiled intrinsic node carries `elsa.intrinsic.{kind}` and skips `Resolve`: the mapper maps
 its `IntrinsicKind` (Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and its variable target directly.
+A Finish names its outcome or computes it (spec 1248 FR-006, #6798): a literal must be a non-blank name, checked by
+the mapper; an expression's value is read where the Finish runs, and a value that is not one outcome name (a
+non-empty name, a list of one such name, or null for Done) faults the Finish with `finish.outcome.invalid`.
 Merge, Reduce, Return and Control intrinsics are refused. A reusable activity's body may hold Set on one of its own
 variables, Correlate (SetCorrelationId), Set Name (SetInstanceName) and the Set Output of a declared output (spec
 1244). The kernel host tells publication it can run these: it registers the `intrinsic` consumer for schema `1` (Set,
@@ -146,16 +149,62 @@ is refused as unknown.
 **Structures.** Each structure payload maps onto the Native shape:
 - Sequence's child order;
 - If's Then and Else;
-- Switch's cases, whose `conditionInputKey` bindings become `SwitchCase` conditions. Native's Switch takes the first
-  matching case only, so a Switch in `MatchAny` mode is refused (#6726);
+- Switch's cases, whose `conditionInputKey` bindings become `SwitchCase` conditions, and its mode: `MatchFirst` runs the
+  first matching case; `MatchAny` (specs 1208 FR-031 and 1233, #6726) evaluates every condition first, runs every
+  matching case's branch at once, and completes after the last of them with every matching label. Any other mode is
+  refused;
 - the loops' bodies;
 - Parallel's branches;
-- Flowchart's connections, start node and policy kinds as gateways;
+- Flowchart's connections, start node and policy kinds as gateways. Two selected outcomes whose connections lead to
+  one node run it once, after both arrivals (spec 1208 Q4, #6726);
 - a GraphActivity descriptor becomes a `GraphBoundary`.
 
 **Variables.** A `RuntimeVariableReference` carries a reference key and a declaring scope; Native names variables. The
 mapper maps keys to names through the declarations. Workflow variables, with their initial bindings, become the
 workflow's variables. Container-scoped variables are refused until the mapper slice settles their Native form.
+
+Native keeps the run's input under `input`, the workflow's outputs under `output`, and a loop's iteration values
+under `currentItem`, `currentIndex` and `index`. A workflow variable may have any of these names (#6797): the mapper
+keeps it under the name with an `@` in front (`@index`), and a name that starts with `@` gets one more, so no two
+variables share a Native name. Every bound read, Set, capture and script read of the variable maps to that name, by
+the key and declaring scope publication bound, so a read of the loop's `index` and a read of the workflow's variable
+`index` inside the same For each reach their own. A fault or a warning that names the variable shows the name its
+author gave it. A reusable activity's own variable keeps its name; a read, Set or capture of one named as a loop's
+iteration value, inside that loop, is refused at publication.
+
+**Incident strategy (spec 140, #6727).** The mapped workflow carries the strategy publication pinned. Under `Fault/1`,
+as the designer's runtime runs it, a faulted activity raises a blocking incident and stays faulted, without cancelling
+its children; its parent is told and may fault in turn with its own incident (a Parallel whose threshold can no longer
+be met does); the run ends faulted, with the first incident's fault, once no scheduled work is left, or when its root
+completes. Under `ContinueWithIncidents/1` (ADR 0101 decision 3) the faulted activity raises an open incident and ends
+with no outcome, so no connection from it is followed; its composite is told through `OnChildCompleted` with outcome
+`Faulted`; sibling branches carry on, a Sequence goes on with its next step, a loop with a fault anywhere in its body
+starts no further pass and ends with no outcome in turn, a Parallel counts the branch as faulted
+rather than toward its threshold, a reusable workflow whose body faults selects no outcome, and the run ends Finished
+with its incidents. The journal records the incident with its code and
+message, and a run read shows it on the activity. Any other strategy, a custom one or another version, is refused at
+publication on the root: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault
+and ContinueWithIncidents (version 1). Choose one of them." Strategy resolution batches (FR-023 to FR-027), custom
+strategies and actions, and incident resolution are not run on a kernel host.
+
+**Step warnings (#6795).** A step records a warning on its execution through `ActivityContext.Warn`, a host expression
+through `HostExpression.Warn`, an installed activity through `NativeHostedCall.Warn`. The journal keeps it with its
+code, message, severity and details, never a value; one raised while the step's inputs are evaluated is read with the
+step when it starts. A run read returns them as the activity's `warnings`: source `input` when they name an input,
+`step` otherwise. Recorded so far: `VF-READ-001` (spec 1222 FR-011), `json-unmatched-member` from an installed
+activity's input (spec 1207), `VF-NULL-001` for each DefaultOnNull substitution (spec 1232 FR-013), and
+`variable.lost-update` (spec 1221 FR-011). A step whose inputs are refused faults before it starts, and the run read
+shows no start for it.
+
+**Variable writes (#6796).** Each written variable has a version per location, kept in the instance state: `w:/` for a
+workflow variable, `f:{frame}/` or `s:{scope}/` for a frame's or a lexical scope's, followed by its name. A step's read
+set holds the version of each variable it read; it is kept while the step waits, and a retry keeps it. Set and output
+captures apply spec 1221's commit rule: a blind write or one on a current base applies; one on a stale base applies,
+the last write wins, and the writer records `variable.lost-update`. A node pinned to `Fault` keeps the values it read
+instead, and faults with `variable.lost-update` when the current value differs, before any of its writes applies. A
+turn runs one step at a time from its inputs to its commit, so only a step that waits between them can write on a
+stale base. The kernel keeps no write history and does not keep the overwritten value; spec 1221's "On a kernel host"
+section lists what is applied.
 
 **Inputs** become Native bindings:
 
@@ -176,13 +225,56 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   example `{ "Value": ... }` for RunJavaScript and `{ "Interval": ... }` for Timer. The mapper holds a table, per
   activity, from projection key to Native path. Native keeps one result per node, so a read of a result an iteration
   scoped (`ProducerScopeId`) reads the latest.
-- **Conversions.** A binding's conversion plan is applied by the mapper when it is identity or numeric widening; any
-  other plan refuses the binding, because Native has no conversions and its hydrator throws on a type mismatch.
+- **Conversions.** The kernel applies the conversion plan publication pins (spec 1228), with the values the designer's
+  runtime gave, at three places: where an input binding is read, where an expression parameter is read, and where a
+  capture is written (#6694). The mapper turns a plan into a `Conversion` of the Native model, which does not know the
+  designer's plan types: a binding becomes a `ConvertedBinding` around its source, a capture an entry of
+  `Node.CaptureConversions`. A literal is converted where it is mapped. Null converts to null.
+  - Identity and nullable compatibility change no value and map to the plain binding.
+  - `NumericWidening`: a number stays the number it is; any other value does not convert. An expression's result
+    must also be a number the source type holds (2^40 under an Int32 to Int64 plan does not convert), as on the
+    designer's runtime, which reads the result as the source type.
+  - `NumericToString`: a Double as its round-trip text (`10.50` gives `"10.5"`).
+  - `RecursiveCollection`: an array, each element kept; under a numeric element plan every element must be a number.
+  - `CanonicalAny`: the value as canonical JSON, object members in ordinal order at every depth. Text stays text.
+  - `elsa.json@1` into Any, JsonObject, Boolean, String or a number: formatted content is parsed as JSON, and a JSON
+    value is checked against the target. A scalar target takes a JSON value of its own kind only; text is never
+    parsed into a boolean or a number (FR-025). A Send HTTP Request `ResponseBody` captured into an Object variable
+    plans this conversion.
+  - `elsa.json-string@1`: the value as the text of its JSON.
+  - The limits of a plan that changes a value (depth, items, payload bytes) are carried and checked as the designer's
+    runtime checked them: a collection conversion counts the items of its own array and does not walk into them. A plan that
+    changes none is not checked where the value is read: its limits, and for an identity plan its types, are
+    publication's to hold.
+  - A value in which an object names one member twice does not convert into a JSON value ("an object names member
+    'a' twice, which a value on this host does not hold"): a value on this host holds one member of a name. The
+    designer's runtime kept both members; neither spec 1228 nor ADR 0091 speaks of repeated names. `elsa.json-string@1`,
+    whose result is text, keeps both.
+  - An expression with a pinned plan is evaluated as the plan's source type, whatever the plan, then converted, as
+    on the designer's runtime. Under an Int32 to Int32? plan a Liquid template that renders no number faults the node.
+  - A value that does not convert faults its node and writes nothing: `input.conversion.failed` for an input or a
+    parameter ("Node 'check', input 'Condition': The value does not convert: ..."), `capture.conversion.failed` for a
+    capture ("The value captured into variable 'reply' does not convert: ...").
+  - Refused at publication, naming the conversion, its types and the input or capture: `elsa.xml@1` and any profile
+    this host does not know, `elsa.json@1` into a registered type or a collection, a pinned depth above 256, a transient resource or a durable
+    reference under any plan that changes a value, and a plan whose parts do not fit together. The message reads
+    "This host applies no elsa.xml@1 conversion from String to Any: this host does not know the conversion. Remove the
+    conversion, or read a value of the input's type."
+- **Send HTTP Request.** The mapper sets `DesignerResult` on every published node, so the Native activity returns what
+  the designer's activity returns (spec 1250): `ResponseBody` is the body as text, empty for an empty body and never
+  parsed, and `ResponseHeaders` holds each header's values as an array under the name the server sent. A response that
+  names a charset the host does not know faults the activity with `http.response.invalid`. Headers that carry
+  credentials back (`Set-Cookie` and the like) are still left out, as for any Native request.
 - **Captures and input.** Output captures become `Node.Captures`, and the input contract becomes the run's input.
 - **Dispatch.** A Dispatch Workflow names a definition, and the Native child start takes a workflow id. The mapper keeps
   the definition id as given. When the child starts, the Native model asks the host's
   `NativeExecutionOptions.ServedWorkflow` for the artifact that serves the definition, and starts the id itself when
   the host has none.
+  - The child starts with the Dispatch Workflow's correlation id, or with its parent's when none is set.
+  - A waited child is the parent's own (attached). The foundation ends it with a cancelled parent, a cancelled
+    Dispatch Workflow cancels it, and the parent is told of every end of the child, an operator's cancel included.
+    No input turns this off: Dispatch Workflow has no Cancel child on parent cancellation (spec 1245 FR-028).
+  - A child that is not waited for is detached, and nothing cancels it with its parent.
 
 ## Expressions (decision 2)
 
@@ -196,8 +288,8 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   opaque read (`variables[key]`, `variables` used as a value) carries publication's fallback marker. For it the mapper
   puts `VariableReads` on the binding: each candidate with the Native variable that serves it. The model passes the
   frame's visible variables by name with each evaluation, and the host reads them only through that list.
-  - A name that is no candidate reads `undefined` (nil in Liquid), and the host reports `VF-READ-001`. The kernel keeps
-    no warning record on an activity execution, so the report goes to the host's log.
+  - A name that is no candidate reads `undefined` (nil in Liquid), and the host reports `VF-READ-001`. It is recorded on
+    the execution of the step that evaluated the expression, and the host's log keeps a line too (#6795).
   - A candidate this host does not map keeps the mapper's refusal. Mapping still succeeds. The node faults only when a
     script reads that variable, also when the script catches the error. No publication reaches this today: a
     container that declares variables is refused as a whole, and a compiled variable cannot be transient. The rule is
@@ -210,7 +302,8 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   - An expression without the marker gets no lookup, so it cannot read a variable it does not name.
 - **A body's variable named as a loop's own.** A bound read or a Set of a reusable activity's body variable named
   `currentItem` or `currentIndex` inside a ForEach in that body, or `index` inside a For, is refused: Native resolves
-  a name innermost first and would use the loop's value. A workflow variable cannot have these names at all. Under a
+  a name innermost first and would use the loop's value. A workflow variable of such a name is kept apart (see
+  "Variables"), so it is never refused for its name. Under a
   marker without candidates the loop's own is listed and the body's is not, which is how publication resolves the name;
   only `currentIndex` under a ForEach that hides its index is refused there.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings
@@ -259,20 +352,23 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 ## Outside this path
 
-- Secrets and Connections in bindings (refused, as above), and the old core's other binding conversions.
+- Secrets and Connections in bindings (refused, as above), and the conversions listed as refused under "Conversions".
 - Container-scoped variables, beyond what the mapper slice settles.
-- The `DefaultOnNull` policy and the null contract of writes (spec 1232, `VF-ACT-004` and `VF-NULL-001`): the kernel
-  host checks neither on an activity input, a Set or an output capture.
-- The `VF-UNDEF-001` fault for a consumed RunJavaScript result that is undefined (spec 1232): the kernel's RunJavaScript
-  returns null for a program whose own value is undefined, under either policy.
-- The record of a computed variable read (spec 1222 FR-010): the kernel keeps no input read set and no warning record
-  on an activity execution, so a read is not recorded with its version, and `VF-READ-001` is only logged. The log line
-  names no instance or node. The kernel also holds no withheld value, so the protection checks of FR-018 and FR-020
+- The null contract of an enum-typed or other registered value-type workflow variable, of a reusable activity's own
+  variables and of a Set Output's value (spec 1232, #6794): the mapper reads no type registry, so these accept `null`.
+  Activity inputs, Sets and captures into `Boolean`, number, date, time, `TimeSpan` and `Guid` variables apply
+  `VF-ACT-004` and `DefaultOnNull` (see spec 1232, "On a kernel host").
+- A `VF-UNDEF-001` fault for a consumed RunJavaScript result that is undefined (spec 1232): the kernel's RunJavaScript
+  returns null for a program whose own value is undefined, under either policy, as the script evaluator it shares with
+  the designer's runtime gives it. Publication refuses a bound result whose script has no return statement
+  (`VF-UNDEF-001`).
+- The record of a computed variable read (spec 1222 FR-010): the kernel keeps no input read set, so a read is not
+  recorded with its version. The kernel also holds no withheld value, so the protection checks of FR-018 and FR-020
   have nothing to refuse here.
 - The `variables` root in a RunJavaScript body (spec 1222 FR-033): the kernel's RunJavaScript gives its program `args`
   only, so a body that reads a variable fails.
-- The type default of an unset variable (spec 1232 FR-001c): a declared variable with no value reads null, whatever
-  its type.
+- The type default of an unset enum-typed variable (spec 1232 FR-001c): it reads null. A `Boolean` or number variable
+  starts at `false` or `0` (#6794).
 - Studio's run views on the projections, which is the rest of K10.
 - Several kernel nodes: each rebuilds its registry from the publication journal on start. Telling the other nodes of
   a new activation is a follow-up for the cluster profile.

@@ -23,7 +23,7 @@ namespace Elsa.Activities.Primitives.Activities;
 // not re-evaluated when the invocation is retried or recovered, so a re-run returns the same value even though the
 // expression may read the clock or randomness (spec 1223 FR-020, FR-031). Secret bindings are refused above.
 [RefusesSecretBinding(nameof(Expression), SecretBindingRefusalReason.EchoedToOutput)]
-[Activity(Icon = "Braces")]
+[Activity("Elsa.Inline", Icon = "Braces")]
 [ActivityOutcome("Done")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Inline : Activity<object?>

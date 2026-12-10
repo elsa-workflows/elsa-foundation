@@ -18,8 +18,8 @@
     }
   ],
   "identity": {
-    "artifactHash": "sha256:0d32f283b56041e105040cd1d83f58c4426881844c0623cb52aaaeabd1f33989",
-    "artifactId": "artifact-0d32f283b560",
+    "artifactHash": "sha256:71cf03122d3f3c0542d948d2f57fe035d828142e6d1396198bf269b3fe5ece13",
+    "artifactId": "artifact-71cf03122d3f",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -30,7 +30,7 @@
   },
   "resumeTargets": [],
   "rootActivity": {
-    "activityType": "Elsa.Activities.Sequence.Activities.Sequence",
+    "activityType": "Elsa.Sequence",
     "activityTypeVersion": "1.0.0",
     "authoredActivityId": "dependency-root",
     "childSlots": [

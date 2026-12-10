@@ -46,7 +46,7 @@ const node: ActivityNode = {
 };
 
 const descriptor: StudioActivityDescriptor = {
-  typeName: "Elsa.Activities.Http.Activities.SendHttpRequest",
+  typeName: "Elsa.SendHttpRequest",
   inputs: [],
   outputs: [],
   ports: []

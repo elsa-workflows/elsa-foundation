@@ -62,6 +62,9 @@ public sealed partial class KernelPublishedExecuteTests
     public Task Sqlite_standard_execute_admits_published_native_and_flowchart() => RunAsync(false);
 
     [Fact]
+    public Task Sqlite_workflow_recovery_projects_reduced_history() => RunAsync(false, reducedHistoryOnly: true);
+
+    [Fact]
     public Task Sqlite_direct_test_runs_use_an_isolated_prepared_root() => RunAsync(false, directTests: true);
 
     [Theory]
@@ -156,7 +159,7 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     private static async Task RunAsync(bool postgres, bool directTests = false, bool inline = false, bool? recordEphemeralTestCompletion = null,
-        bool attachedTests = false, bool heldEphemeralTests = false, bool shippedTestRuns = false)
+        bool attachedTests = false, bool heldEphemeralTests = false, bool shippedTestRuns = false, bool reducedHistoryOnly = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var directory = postgres ? null : Directory.CreateDirectory(
@@ -171,13 +174,14 @@ public sealed partial class KernelPublishedExecuteTests
             if (postgres) Assert.NotEqual(new Npgsql.NpgsqlConnectionStringBuilder(foundation).Database,
                 new Npgsql.NpgsqlConnectionStringBuilder(runtime).Database);
             await RunAsync(postgres ? "PostgreSql" : "Sqlite", directory?.FullName, foundation, runtime, directTests, inline,
-                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, deadline.Token);
+                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, reducedHistoryOnly, deadline.Token);
         }
         finally { directory?.Delete(recursive: true); }
     }
 
     private static async Task RunAsync(string provider, string? directory, string? foundation, string runtime, bool directTests, bool inline,
-        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool shippedTestRuns, CancellationToken token)
+        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool shippedTestRuns, bool reducedHistoryOnly,
+        CancellationToken token)
     {
         var canonical = ExecutableOf("execute-native", "canonical-publication", Sequence("sequence",
             SetOutput("input", "message", Request("input", "message")), SetOutput("variable", "seed", VariableRead("input", "seed-key"))),
@@ -261,6 +265,7 @@ public sealed partial class KernelPublishedExecuteTests
             builder.Services.AddSingleton(new PersistenceModeOptions { RecordCompletion = record });
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
+        Compiled.RegisterFixtureActivities(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = provider,
@@ -407,6 +412,12 @@ public sealed partial class KernelPublishedExecuteTests
                 await VerifyInlineAsync();
                 return;
             }
+            if (reducedHistoryOnly)
+            {
+                await VerifyReducedHistoryProjectionsAsync();
+                return;
+            }
+
             var target = WorkflowActivationReferenceIdentity.Create("publish-native-blue");
             using var ambiguous = await ExecuteAsync(canonical.Identity.ArtifactId, new { });
             Assert.Equal(HttpStatusCode.Conflict, ambiguous.StatusCode);
@@ -497,10 +508,12 @@ public sealed partial class KernelPublishedExecuteTests
             await VerifyCancellationAsync(completedFlow);
             var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute);
             await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, nativeParkSelection);
-            await VerifyReducedHistoryProjectionsAsync();
+            if (provider == "PostgreSql") await VerifyReducedHistoryProjectionsAsync();
 
             async Task VerifyReducedHistoryProjectionsAsync()
             {
+                var bound = EmbeddedTenant.Bind(Scope.Value);
+                var reads = await shell.ReadAsync(token);
                 var serving = app.Services.GetRequiredService<KernelServing>();
                 var slot = WorkflowActivationSlotIdentity.Create(recoverable.Identity.DefinitionId, "default");
                 var workflow = (serving.Find(slot) ?? throw new InvalidOperationException("The recovery workflow is not served.")).Workflow;

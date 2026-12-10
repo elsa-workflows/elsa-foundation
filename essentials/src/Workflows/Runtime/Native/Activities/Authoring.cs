@@ -108,7 +108,14 @@ public sealed record ActivityFault(string Code, string Message)
 public abstract record Trigger;
 public sealed record EventTrigger(string Name) : Trigger;                                 // a subscription
 public sealed record TimerTrigger(long Milliseconds) : Trigger;                           // a message to self with a due time
-public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger;  // a child start and its child-finished
+/// <summary>
+/// A child start and the message of its end. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.
+/// The child is the parent's own: it is cancelled with the parent, and with the activity that waits for it.
+/// </summary>
+public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger
+{
+    public string? CorrelationId { get; init; }
+}
 public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger
 {
     internal string? CanonicalTemplate { get; init; }
@@ -117,7 +124,11 @@ public sealed record HttpTrigger(string Method, string Path, bool Resolved = fal
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
 public sealed record PublishEffect(string Event, JsonNode? Payload) : Effect;             // the kernel's publish
-public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect; // a detached start
+/// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
+public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
+{
+    public string? CorrelationId { get; init; }
+}
 public sealed record EmitEffect(string Channel, JsonNode? Item) : Effect;                 // live, not durable: the kernel's Emit
 
 /// <summary>
@@ -226,6 +237,17 @@ public class ActivityContext
     /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
+    /// <summary>The workflow's <see cref="Workflow.DefaultOnNull"/>, which a hosted activity's inputs are admitted under.</summary>
+    public bool DefaultOnNull { get; internal init; }
+
+    internal Action<NativeWarning>? OnWarning { get; init; }
+
+    /// <summary>
+    /// Records a warning on this step's execution (#6795): it changes nothing and refuses nothing, and a run read returns
+    /// it with the step. It must carry no value; its message and details name inputs, variables and paths only.
+    /// </summary>
+    public void Warn(NativeWarning warning) => OnWarning?.Invoke(warning);
+
     internal INativeDecisions? Decisions { get; init; }
     internal NativeDecisionSource? ExactDecisionSource { get; init; }
 
@@ -253,15 +275,38 @@ public interface INativeHostedActivities
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
     string IterationPath = "")
 {
+    /// <summary>The activity version pinned by the executable, if it was admitted through the registry.</summary>
+    public string? PinnedVersion { get; init; }
+
     /// <summary>The workflow's <see cref="ActivityContext.UndefinedAsNull"/>, for an activity that evaluates a script itself.</summary>
     public bool UndefinedAsNull { get; init; }
+
+    /// <summary>
+    /// The workflow's DefaultOnNull policy (spec 1232, #6794): a null for an input that does not accept null takes the
+    /// input type's default where it has one, and otherwise the activity faults with <c>VF-ACT-004</c> before it runs.
+    /// </summary>
+    public bool DefaultOnNull { get; init; }
+
+    /// <summary>The inputs whose value is protected: a warning about one names the input, never a member below it.</summary>
+    public IReadOnlyList<string> ProtectedInputs { get; init; } = [];
+
+    /// <summary>Records a warning on this step's execution (#6795).</summary>
+    public Action<NativeWarning>? Warn { get; init; }
 }
+
+/// <summary>
+/// A warning a step raised (#6795), recorded on its execution: a stable code, a message that carries no value, whether it
+/// is only information, and details such as the input, variable or path it names.
+/// </summary>
+public sealed record NativeWarning(string Code, string Message, bool Information = false, IReadOnlyDictionary<string, string>? Details = null);
 
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
 internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
+    public string? PinnedVersion { get; init; }
+
     /// <summary>The outcomes the node's pinned contract declares; a completion on any other faults. Empty to allow any.</summary>
     public IReadOnlyList<string> Outcomes { get; init; } = [];
 
@@ -271,11 +316,16 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     /// <summary>The paths in the result of the projections the pinned contract requires ("" for the whole result); a completion without a value at one faults.</summary>
     public IReadOnlyList<string> RequiredPaths { get; init; } = [];
 
-    public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
-        ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
-        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal);
+    /// <summary>The inputs whose binding carries a protected value, in order; null when none does.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ProtectedInputs { get; init; }
 
-    public override int GetHashCode() => HashCode.Combine(Activity, External, ResultRequired, Outcomes.Count);
+    public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
+        PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
+        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal) &&
+        (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal);
+
+    public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count);
 }
 
 /// <summary>
@@ -296,7 +346,14 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         try
         {
             transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
-                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath) { UndefinedAsNull = context.UndefinedAsNull }, context.CancellationToken);
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath)
+            {
+                PinnedVersion = Ref.PinnedVersion,
+                UndefinedAsNull = context.UndefinedAsNull,
+                DefaultOnNull = context.DefaultOnNull,
+                ProtectedInputs = Ref.ProtectedInputs ?? [],
+                Warn = context.Warn
+            }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
         catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }

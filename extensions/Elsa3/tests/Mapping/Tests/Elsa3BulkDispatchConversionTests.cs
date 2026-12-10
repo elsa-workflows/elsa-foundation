@@ -20,7 +20,7 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3BulkDispatchConversionTests
 {
-    private const string BulkKey = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows";
+    private const string BulkKey = "Elsa.BulkDispatchWorkflows";
     private const string Child = "acme.fulfil-line";
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Targets =
@@ -45,7 +45,8 @@ public sealed class Elsa3BulkDispatchConversionTests
         var dispatch = Node(result.Value.State, "bulk.dispatch");
         Assert.Equal(Child, Text(Input(dispatch, "WorkflowDefinitionId")));
         Assert.Equal("true", Text(Input(dispatch, "WaitForCompletion")));
-        Assert.Equal("false", Text(Input(dispatch, "CancelChildOnParentCancellation")));
+        Assert.DoesNotContain(dispatch.Inputs, input => input.ReferenceKey == "CancelChildOnParentCancellation");
+        Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent);
     }
 
     [Fact]
@@ -131,7 +132,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("items", Literal("[1,2,3]", "Object"))));
 
-        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "Bind 'items' to an expression that returns the collection", "raw JSON text", "dispatched no child");
+        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "give 'items' an expression that returns the collection", "raw JSON text", "dispatched no child");
     }
 
     [Fact]
@@ -193,7 +194,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("defaultItemInputKey", Expression("JavaScript", "return 'Item';"))));
 
-        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "to a literal input name", "literal key");
+        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "type the input name as fixed text", "literal key");
         AssertItemKeyGuidance(error);
     }
 
@@ -204,7 +205,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("defaultItemInputKey", Literal(key))));
 
-        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "to a literal input name", "blank");
+        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "type the input name as fixed text", "blank");
         AssertItemKeyGuidance(error);
     }
 

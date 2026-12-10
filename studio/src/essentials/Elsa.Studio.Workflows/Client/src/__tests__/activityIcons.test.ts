@@ -125,38 +125,38 @@ describe("resolveActivityIcon", () => {
   it("maps well-known activity types to distinct icons", () => {
     expect(resolveActivityIcon(writeLine)).toBe("terminal");
     expect(resolveActivityIcon(catalog({
-      activityTypeKey: "Elsa.Activities.ControlFlow.Activities.If",
+      activityTypeKey: "Elsa.If",
       displayName: "If",
       category: "Control Flow"
     }))).toBe("branch");
     expect(resolveActivityIcon(catalog({
-      activityTypeKey: "Elsa.Activities.ControlFlow.Activities.ForEach",
+      activityTypeKey: "Elsa.ForEach",
       displayName: "For Each",
       category: "Control Flow"
     }))).toBe("loop");
     expect(resolveActivityIcon(catalog({
-      activityTypeKey: "Elsa.Activities.ControlFlow.Activities.Switch",
+      activityTypeKey: "Elsa.Switch",
       displayName: "Switch",
       category: "Control Flow"
     }))).toBe("fork");
     expect(resolveActivityIcon(catalog({
-      activityTypeKey: "Elsa.Activities.Primitives.Activities.Fault",
+      activityTypeKey: "Elsa.Fault",
       displayName: "Fault",
       category: "Primitives"
     }))).toBe("fault");
     expect(resolveActivityIcon(catalog({
-      activityTypeKey: "Elsa.Activities.Http.Activities.HttpEndpoint",
+      activityTypeKey: "Elsa.HttpEndpoint",
       displayName: "HTTP Endpoint",
       category: "HTTP",
       executionType: "Trigger"
     }))).toBe("http");
     expect(resolveActivityIcon(catalog({
-      activityTypeKey: "Elsa.Activities.Scheduling.Activities.Timer",
+      activityTypeKey: "Elsa.Timer",
       displayName: "Timer",
       category: "Scheduling"
     }))).toBe("timer");
     expect(resolveActivityIcon(catalog({
-      activityTypeKey: "Elsa.Activities.Scripting.Activities.RunJavaScript",
+      activityTypeKey: "Elsa.RunJavaScript",
       displayName: "Run JavaScript",
       category: "Scripting"
     }))).toBe("scripting");
@@ -196,7 +196,7 @@ describe("resolveActivityIconTone", () => {
 
   it("uses danger for Fault and trigger for trigger activities", () => {
     expect(resolveActivityIconTone(catalog({
-      activityTypeKey: "Elsa.Activities.Primitives.Activities.Fault",
+      activityTypeKey: "Elsa.Fault",
       displayName: "Fault",
       category: "Primitives"
     }))).toBe("danger");

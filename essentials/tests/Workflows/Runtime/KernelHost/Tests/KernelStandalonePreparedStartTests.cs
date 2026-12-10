@@ -187,6 +187,7 @@ public sealed partial class KernelStandalonePreparedStartTests
             }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            Compiled.RegisterFixtureActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             services.AddScoped<IRuntimePreparedStartAttemptProof>(sp => new KernelStandalonePreparedStartProof(Persistence, ownerScope,
                 () => sp.GetRequiredService<KernelShellStorage>().BindPreparedStartQualification(ownerScope)));

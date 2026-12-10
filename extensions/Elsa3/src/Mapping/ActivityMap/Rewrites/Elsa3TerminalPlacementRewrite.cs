@@ -71,8 +71,8 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
         if (outcomes.Count > 1)
         {
             context.Error(UnsupportedMode,
-                $"Elsa 3 completes with several outcomes ({string.Join(", ", outcomes)}); a workflow that is not reusable ends with Elsa 4 'finish', which names one outcome.",
-                "Complete with one outcome, or mark the workflow usable as an activity, so its callers route on every outcome it completes with.",
+                $"This Complete names several outcomes ({string.Join(", ", outcomes)}). This workflow is not usable as an activity, and Elsa 4 ends such a workflow with 'finish', which names one outcome.",
+                "In Elsa 3, name one outcome in this Complete, or mark the workflow usable as an activity (the 'Usable as activity' setting) so that the workflows that use it can connect every outcome it completes with. Then run the migration again.",
                 property);
             return;
         }
@@ -81,7 +81,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
     }
 
     /// <summary>The graph Complete activity spec 237 adds: it ends the nearest reusable activity from any depth.</summary>
-    internal const string CompleteActivityTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
+    internal const string CompleteActivityTypeKey = "Elsa.Complete";
 
     private const string CompleteOutcomeKey = "outcome";
     private const string CompleteOutcomesKey = "outcomes";
@@ -156,7 +156,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
             context.Error(UnsupportedMode,
                 "The outcome is set by an expression that is not JavaScript; Elsa 4 computes an outcome only from JavaScript.",
-                "Name the outcomes literally, or compute them with JavaScript.",
+                "In Elsa 3, type the outcome names as fixed text, or compute them with a JavaScript expression, and run the migration again.",
                 property);
             return false;
         }
@@ -164,8 +164,8 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
         if (names is null)
         {
             context.Error(UnsupportedMode,
-                "The outcomes cannot be read as a list of outcome names.",
-                "Name one outcome, or a JSON list of outcome names.",
+                "The Outcomes value is neither one outcome name nor a JSON list of outcome names.",
+                "In Elsa 3, give Outcomes one name, such as 'Approved', or a JSON list of names, such as '[\"Approved\", \"Rejected\"]', and run the migration again.",
                 property);
             return false;
         }

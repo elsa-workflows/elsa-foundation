@@ -98,10 +98,14 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 // A refused read faults the step even when the script caught the error the read raised (FR-017a).
                 if (reads.Refusal is { } refusal) throw new InvalidOperationException(refusal);
                 // A warning is reported for an evaluation that succeeded; a failed one faults the step instead.
-                if (warnings is not null)
-                    foreach (var name in reads.Missing)
-                        warnings.Report(new ExecutionWarning(VariableComputedRead.MissingNameWarning, VariableComputedRead.Absent(name).Warning!,
-                            Details: new Dictionary<string, string>(StringComparer.Ordinal) { ["variable"] = name }));
+                // It is recorded on the step's execution (#6795), and written to the host's log as before.
+                foreach (var name in reads.Missing)
+                {
+                    var warning = new ExecutionWarning(VariableComputedRead.MissingNameWarning, VariableComputedRead.Absent(name).Warning!,
+                        Details: new Dictionary<string, string>(StringComparer.Ordinal) { ["variable"] = name });
+                    warnings?.Report(warning);
+                    expression.Warn?.Invoke(new NativeWarning(warning.Code, warning.Message, warning.Severity == ExecutionWarningSeverity.Information, warning.Details));
+                }
             }
             if (expression.BoundaryResultType.HasValue)
                 result = ValidateBoundaryResult(result, definition.ResultType, expression.DefaultOnNull);

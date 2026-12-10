@@ -243,15 +243,15 @@ internal sealed class MigrationComposition : IAsyncDisposable
         // 2. The addition list, from the CLI project folder only.
         var additionList = Path.Combine(wiring.CliProjectFolder, AdditionListFileName);
         if (!File.Exists(additionList))
-            throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' is missing.");
+            throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' is missing: the file that lists the Elsa 3 features the migration adds to the migration host; restore it from the repository.");
         var additions = Build(builder => builder.AddJsonFile(additionList, optional: false, reloadOnChange: false));
 
         var composed = new ConfigurationBuilder().AddConfiguration(host).AddConfiguration(additions).Build();
         // The shell the addition list adds the Elsa 3 features to, which must be one the host composes.
         var shellName = additions.GetSection(ShellsSection).GetChildren().Select(shell => shell.Key).SingleOrDefault()
-                        ?? throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' must name exactly one shell.");
+                        ?? throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' must name exactly one shell under '{ShellsSection}': the shell of the migration host that the Elsa 3 features are added to.");
         if (!host.GetSection($"{ShellsSection}:{shellName}").Exists())
-            throw new CompositionConfigurationException($"The migration host's configuration composes no shell '{shellName}'.");
+            throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' adds the Elsa 3 features to shell '{shellName}', but the migration host's configuration has no shell of that name; use the name of a shell the migration host configures.");
         var featuresPath = $"{ShellsSection}:{shellName}:Features";
         var listed = composed.GetSection(featuresPath).GetChildren().Select(feature => feature.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 

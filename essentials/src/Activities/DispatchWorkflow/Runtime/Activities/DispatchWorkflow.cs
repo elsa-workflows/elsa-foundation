@@ -30,7 +30,7 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 [RefusesSecretBinding(nameof(WorkflowDefinitionId), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.PersistedByActivity)]
-[Activity(Icon = "SendToBack")]
+[Activity("Elsa.DispatchWorkflow", Icon = "SendToBack")]
 public sealed class DispatchWorkflow(
     IWorkflowExecutableStore executableStore,
     IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
@@ -59,9 +59,6 @@ public sealed class DispatchWorkflow(
 
     [ActivityInput(Key = nameof(WaitForCompletion), Order = 20, DefaultValue = "false", DefaultSyntax = "Literal")]
     public bool WaitForCompletion { get; set; }
-
-    [ActivityInput(Key = nameof(CancelChildOnParentCancellation), Order = 30, DefaultValue = "true", DefaultSyntax = "Literal")]
-    public bool CancelChildOnParentCancellation { get; set; } = true;
 
     [ActivityInput(Key = nameof(CorrelationId), Order = 40)]
     public string? CorrelationId { get; set; }
@@ -199,7 +196,8 @@ public sealed class DispatchWorkflow(
         WorkflowDispatchLifecycle.SetEffectiveCancellationPolicy(
             dispatchMetadata,
             dispatchMode,
-            CancelChildOnParentCancellation);
+            // A waited child is always cancelled with its parent; no author sets this.
+            cancelChildOnParentCancellation: true);
         var control = await WorkflowDispatchControlPolicy.AdmitAsync(activityState, parentExecutable,
             activityExecutionStateStore, WaitForCompletion, context.CancellationToken);
         if (control is not null)

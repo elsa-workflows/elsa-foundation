@@ -35,7 +35,7 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 /// </para>
 /// </remarks>
 [RefusesSecretBinding(nameof(Items), SecretBindingRefusalReason.PersistedByActivity)]
-[Activity(Icon = "Send")]
+[Activity(BulkDispatchWorkflowsConstants.ActivityType, Icon = "Send")]
 [ActivityStructure(BulkDispatchWorkflowsConstants.StructureKind, BulkDispatchWorkflowsConstants.StructureSchemaVersion)]
 [ActivityChildSlot(BulkDispatchWorkflowsConstants.DispatchSlotName, BulkDispatchWorkflowsConstants.DispatchSlotProperty,
     BulkDispatchWorkflowsConstants.DispatchSlotDisplayName, ActivityChildSlotCardinalities.Single)]

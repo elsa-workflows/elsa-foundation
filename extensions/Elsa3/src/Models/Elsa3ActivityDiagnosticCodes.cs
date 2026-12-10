@@ -154,7 +154,7 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string BulkDispatchChildResultRead = "ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ";
 
-    /// <summary>HttpEndpoint.RequestSizeLimit: an oversized request has no outcome in Elsa 4.</summary>
+    /// <summary>Retired 2026-12-10, never raised: Elsa 3 answered 413 itself too unless the endpoint exposed the outcome, which is refused. Kept, never reused.</summary>
     public const string RequestSizeNoOutcome = "ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME";
 
     /// <summary>
@@ -218,7 +218,7 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string HttpContentTextOnly = "ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY";
 
-    /// <summary>While.Condition is re-read only from persisted state.</summary>
+    /// <summary>Retired 2026-12-10, never raised: Elsa 3 read the While condition again after every pass too. Kept, never reused.</summary>
     public const string WhilePersistedCondition = "ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION";
 
     /// <summary>For.Step 0 faults in Elsa 4.</summary>
@@ -227,11 +227,17 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>Break does not cross Parallel or Fork branches in Elsa 4.</summary>
     public const string BreakStopsAtParallel = "ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL";
 
-    /// <summary>Fork WaitAny: cancellation of the losing branches is not verified to match.</summary>
+    /// <summary>Retired 2026-12-10, never raised: Elsa 3 also completed a WaitAny Fork on its first branch and cancelled the others. Kept, never reused.</summary>
     public const string ForkWaitAnyCancellation = "ELS3-BEHAVIOUR-FORK-WAIT-ANY-CANCELLATION";
 
     /// <summary>ExecuteWorkflow becomes a durable dispatch instead of an in-process call.</summary>
     public const string ExecuteWorkflowDurable = "ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE";
+
+    /// <summary>
+    /// A child a workflow waits for is cancelled when the waiting workflow is cancelled; Elsa 3 left it running
+    /// (spec 1245 FR-028). Not raised for a node that certainly does not wait.
+    /// </summary>
+    public const string WaitedChildCancelledWithParent = "ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT";
 
     /// <summary>
     /// A null member of an alias or a verbatim catalog key gets the Elsa 4 input's default; Elsa 3 ran it with its own

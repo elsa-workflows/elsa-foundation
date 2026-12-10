@@ -15,7 +15,7 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3LogConversionTests
 {
-    private const string LogKey = "Elsa.Activities.Primitives.Activities.Log";
+    private const string LogKey = "Elsa.Log";
     private const string LevelType = "Microsoft.Extensions.Logging.LogLevel, Microsoft.Extensions.Logging.Abstractions";
 
     private static readonly JsonElement Null = JsonSerializer.SerializeToElement<object?>(null);
@@ -166,7 +166,7 @@ public sealed class Elsa3LogConversionTests
         var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Severity == Elsa3MigrationDiagnosticSeverity.Error);
         Assert.Equal(Elsa3ActivityDiagnosticCodes.NullUnconvertible, error.Code);
         Assert.Contains("Elsa 3 faults the step on a null message", error.Message, StringComparison.Ordinal);
-        Assert.Contains("Set a value for 'message'", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("give 'message' a value on this activity", error.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]

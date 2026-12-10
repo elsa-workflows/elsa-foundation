@@ -6,6 +6,7 @@ using Elsa.Activities.Testing;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Primitives.Activities;
+using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
@@ -78,7 +79,7 @@ public sealed class BpmnDecisionPublicationTests
         ActivityDefinitionVersion Version(Type type, params InputDefinition[] inputs) => new("1.0.0", $"definition:{type.Name}")
         {
             Id = type.FullName!,
-            Definition = new ActivityDefinition { Id = $"definition:{type.Name}", ActivityTypeKey = type.FullName!, Category = "BPMN" },
+            Definition = new ActivityDefinition { Id = $"definition:{type.Name}", ActivityTypeKey = ActivityTypeMetadata.GetDeclaredActivityType(type)!, Category = "BPMN" },
             ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,

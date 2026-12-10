@@ -32,7 +32,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     expect(entry).toHaveLength(1);
     return entry[0].definition.headVersionId;
   }
-  const versions = { sequence: await version("Elsa.Activities.Sequence.Activities.Sequence"), line: await version("Elsa.Activities.Primitives.Activities.WriteLine") };
+  const versions = { sequence: await version("Elsa.Sequence"), line: await version("Elsa.WriteLine") };
   const line = (nodeId: string, value: unknown): Node => ({ nodeId, activityVersionId: versions.line, inputs: [{ referenceKey: "text", value }], outputs: [] });
   const sequence = (nodeId: string, activities: Node[]): Node => ({ nodeId, activityVersionId: versions.sequence, inputs: [], outputs: [],
     structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities, variables: [] } } });
@@ -74,7 +74,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     const executions = (await api<{ items: { execution: Execution }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`)).items.map(item => item.execution);
     const byId = new Map(executions.map(execution => [execution.activityExecutionId, execution]));
     const inside: { call: string; status: string; path: string[] }[] = [];
-    for (const execution of executions.filter(item => item.activityType === "Elsa.Activities.Primitives.Activities.WriteLine" && item.authoredActivityId === "root" && item.executableNodeId !== "root")) {
+    for (const execution of executions.filter(item => item.activityType === "Elsa.WriteLine" && item.authoredActivityId === "root" && item.executableNodeId !== "root")) {
       const path: string[] = [];
       let parent = execution.provenance.parentActivityExecutionId ? byId.get(execution.provenance.parentActivityExecutionId) : undefined;
       while (parent && parent.authoredActivityId === "root" && parent.executableNodeId !== "root") {
@@ -125,8 +125,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     await recordMaterial(host, name, dialog);
     await press(dialog.getByRole("button", { name: "Replace block with this version", exact: true }));
     await expect(dialog).toBeHidden();
-    // Focus lands on the replaced call, not on the page body.
-    await expect.poll(() => row("block").evaluate(element => element === document.activeElement || element.contains(document.activeElement))).toBe(true);
+    await expect(row("block"), "Focus lands on the replaced call").toBeFocused();
     await expect(page.getByRole("status").filter({ hasText: "Undo restores the block; the reusable activity stays published." })).toBeVisible();
     await capture(page, info, `${host}-promotion-replaced`);
     const definitions = await api<{ items: { definition: { definitionId: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(name)}`);
@@ -209,6 +208,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     await capture(page, info, "workflow-promotion-resume");
     await resume.getByRole("button", { name: "Replace block with this version", exact: true }).click();
     await expect(resume).toBeHidden();
+    await expect(row("block"), "Focus lands on the call after choosing a published version").toBeFocused();
     await expect.poll(async () => (await calls())[0]?.activityVersionId).toBe(reusable.headVersionId);
     expect((await api<{ items: unknown[] }>(`/design/activities/definitions?search=${encodeURIComponent(`Prepare shipment ${stamp}`)}`)).items).toHaveLength(1);
     proof.workflowResume = { versionId: reusable.headVersionId, call: (await calls())[0] };
@@ -300,6 +300,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     await recordMaterial("activity", name, dialog);
     await dialog.getByRole("button", { name: "Replace block with this version", exact: true }).click();
     await expect(dialog).toBeHidden();
+    await expect(row("block"), "Focus lands on the call in the activity graph").toBeFocused();
     await capture(page, info, "activity-promotion-replaced");
     const definitions = await api<{ items: { definition: { definitionId: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(name)}`);
     expect(definitions.items).toHaveLength(1);

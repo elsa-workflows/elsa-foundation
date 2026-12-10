@@ -375,6 +375,7 @@ public sealed partial class KernelPublishedExecuteTests
         retainedApi.ConfigureServices(builder.Services);
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
+        Compiled.RegisterFixtureActivities(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicAdmission = atomicAdmission,

@@ -287,8 +287,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].text.expression.value",
           "nodeId": "Workflow1:Greet",
-          "message": "Expression language \u0027CSharp\u0027 has no registered Elsa 3 lowering provider.",
-          "guidance": "Register a syntax-tree based importer lowering provider or replace the expression before import."
+          "message": "This expression is written in \u0027CSharp\u0027. Of the expression languages with code in them, the converter converts only JavaScript and Liquid.",
+          "guidance": "In Elsa 3, write the expression in JavaScript or Liquid, or replace it with a fixed value, and run the migration again. For example, a calculation on variable \u0027AcmeTotal\u0027 becomes the JavaScript expression \u0027getAcmeTotal() * 2\u0027."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -361,7 +361,7 @@
           "stage": "conversion",
           "path": "$.root.activities[0].script.expression.value",
           "nodeId": "Workflow1:Lookup",
-          "message": "JavaScript calls unknown or unapproved host function \u0027lookupCustomer\u0027.",
+          "message": "JavaScript calls \u0027lookupCustomer\u0027, which an Elsa 4 script cannot call: it is not a function of the script itself, not an Elsa 4 built-in function and not a function registered on the Elsa 4 host.",
           "guidance": "If the host rebuilt \u0027lookupCustomer\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) under one namespace only; the converter then rewrites the call. If \u0027lookupCustomer\u0027 came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a JavaScript library under a namespace you choose (the \u0027Libraries\u0027 setting of the \u0027JavaScriptJintEngine\u0027 feature; a library holds function declarations only); the converter then rewrites the call to \u0027\u003Cnamespace\u003E.lookupCustomer\u0027. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import. When \u0027lookupCustomer\u0027 is declared nowhere (no variable, input, host function or library has that name), the script failed in Elsa 3 whenever this line ran, with \u0027lookupCustomer is not defined\u0027. The migration cannot know what the line was meant to do: ask the workflow\u0027s author, and then remove or replace the call in the Elsa 3 script (the \u0027expression.value\u0027 this finding\u0027s path names). Do not guess a replacement."
         },
         {
@@ -398,7 +398,7 @@
           "stage": "conversion",
           "path": "$.root.activities[0].script.expression.value",
           "nodeId": "Workflow1:LoadProfile",
-          "message": "JavaScript calls unknown or unapproved host function \u0027getCustomerData\u0027.",
+          "message": "JavaScript calls \u0027getCustomerData\u0027, which an Elsa 4 script cannot call: it is not a function of the script itself, not an Elsa 4 built-in function and not a function registered on the Elsa 4 host.",
           "guidance": "If the host rebuilt \u0027getCustomerData\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.getCustomerData\u0027 (for example \u0027acme.getCustomerData\u0027) under one namespace only; the converter then rewrites the call. If \u0027getCustomerData\u0027 came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a JavaScript library under a namespace you choose (the \u0027Libraries\u0027 setting of the \u0027JavaScriptJintEngine\u0027 feature; a library holds function declarations only); the converter then rewrites the call to \u0027\u003Cnamespace\u003E.getCustomerData\u0027. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import. When \u0027getCustomerData\u0027 is declared nowhere (no variable, input, host function or library has that name), the script failed in Elsa 3 whenever this line ran, with \u0027getCustomerData is not defined\u0027. The migration cannot know what the line was meant to do: ask the workflow\u0027s author, and then remove or replace the call in the Elsa 3 script (the \u0027expression.value\u0027 this finding\u0027s path names). Do not guess a replacement."
         },
         {
@@ -458,7 +458,7 @@
           "path": "$.root.activities[0].script.expression.value",
           "nodeId": "Workflow1:Upper",
           "message": "JavaScript uses a member of a value that was a live .NET object in Elsa 3, a .NET type or a .NET-style member in the script. Elsa 4 values are JSON and have no .NET members.",
-          "guidance": "Rewrite the expression in the Elsa 3 workflow with JavaScript or an Elsa 4 built-in function, before import."
+          "guidance": "Look in the script for a member written the .NET way on a value that comes from a variable, an input or an activity (a method or property whose name starts with a capital letter, such as \u0027.ContainsKey(...)\u0027 or \u0027.AddDays(...)\u0027), or for the name of a .NET type. In Elsa 3, replace it with plain JavaScript on the value, or with an Elsa 4 built-in function, and run the migration again. In Elsa 4 the value is plain data: an object, a list, a text, a number or true/false. When JavaScript cannot do the work, do it in an activity and let the script read the activity\u0027s result."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -549,8 +549,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].script.expression.value",
           "nodeId": "Workflow1:Label",
-          "message": "JavaScript calls unknown or unapproved host function \u0027moment\u0027.",
-          "guidance": "Compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import."
+          "message": "JavaScript calls \u0027moment\u0027, which an Elsa 4 script cannot call: it is not a function of the script itself, not an Elsa 4 built-in function and not a function registered on the Elsa 4 host.",
+          "guidance": "An Elsa 4 script cannot call this function, and no function registered on the Elsa 4 host can take its place. In Elsa 3, compute the value another way: with plain JavaScript, with an Elsa 4 built-in function, or in an activity whose result the script reads. Then run the migration again."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -675,7 +675,7 @@
           "stage": "conversion",
           "path": "$.root.activities[1].script.expression.value",
           "nodeId": "Workflow1:Rate",
-          "message": "JavaScript calls unknown or unapproved host function \u0027lookupCustomer\u0027.",
+          "message": "JavaScript calls \u0027lookupCustomer\u0027, which an Elsa 4 script cannot call: it is not a function of the script itself, not an Elsa 4 built-in function and not a function registered on the Elsa 4 host.",
           "guidance": "If the host rebuilt \u0027lookupCustomer\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) under one namespace only; the converter then rewrites the call. If \u0027lookupCustomer\u0027 came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a JavaScript library under a namespace you choose (the \u0027Libraries\u0027 setting of the \u0027JavaScriptJintEngine\u0027 feature; a library holds function declarations only); the converter then rewrites the call to \u0027\u003Cnamespace\u003E.lookupCustomer\u0027. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import. When \u0027lookupCustomer\u0027 is declared nowhere (no variable, input, host function or library has that name), the script failed in Elsa 3 whenever this line ran, with \u0027lookupCustomer is not defined\u0027. The migration cannot know what the line was meant to do: ask the workflow\u0027s author, and then remove or replace the call in the Elsa 3 script (the \u0027expression.value\u0027 this finding\u0027s path names). Do not guess a replacement."
         },
         {
@@ -720,8 +720,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].script.expression.value",
           "nodeId": "Workflow1:Octal",
-          "message": "JavaScript only works in Elsa 3\u0027s sloppy mode; Elsa 4 runs it in strict mode, where it does not parse.",
-          "guidance": "Rewrite it in the Elsa 3 workflow without sloppy-mode syntax: no with statement, no legacy octal literal such as 010 (write 0o10 or 8), no duplicate parameter names, no delete of a variable, and no reserved word such as let, static or yield as a name, before import."
+          "message": "JavaScript uses syntax that only JavaScript\u0027s lenient mode (sloppy mode) accepts. Elsa 3 ran scripts in sloppy mode; Elsa 4 runs them in strict mode, where it does not parse.",
+          "guidance": "In Elsa 3, remove the syntax that strict mode rejects, and run the migration again. Look for these: a with statement; a number written with a leading zero such as 010 (write 8 or 0o10); a function with two parameters of the same name; \u0027delete\u0027 applied to a variable; a reserved word such as let, static or yield used as a name."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -956,8 +956,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].joinMode",
           "nodeId": "Workflow1:Checks",
-          "message": "The fork join mode is neither WaitAll nor WaitAny, so it has no Elsa 4 counterpart.",
-          "guidance": "Use WaitAll or WaitAny."
+          "message": "The Fork\u0027s join mode is neither WaitAll (go on when every branch has finished) nor WaitAny (go on when the first branch has finished), so it has no Elsa 4 counterpart.",
+          "guidance": "In Elsa 3, set the join mode of this Fork to WaitAll or WaitAny and run the migration again."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1001,8 +1001,8 @@
           "stage": "publish",
           "path": "$.root.activities[0]",
           "nodeId": "Workflow1:StartOnboarding",
-          "message": "Elsa 4 could not publish this workflow because a workflow it dispatches (at the reported node) is not published. When that workflow is part of this run, blockedBy names it; otherwise it is missing from the export.",
-          "guidance": "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again.",
+          "message": "Elsa 4 could not publish this workflow because it dispatches to an unpublished workflow, either directly or through a reusable activity. The reported node identifies the dispatch in the compiled workflow. When the target is part of this run, blockedBy names it. Otherwise it is missing from the export.",
+          "guidance": "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again. If the dispatch is in a reusable activity, its missing-target warning points to the source step when the target is part of this run.",
           "publishStoppedHere": true
         }
       ]
@@ -1231,7 +1231,7 @@
           "path": "$.root.connections[0]",
           "nodeId": "Workflow1:Escalate",
           "message": "Connection 0 leaves \u0027Workflow1:Escalate\u0027 on \u0027High\u0027, which its Elsa 4 activity does not emit (it emits \u0027Default\u0027, \u0027Break\u0027).",
-          "guidance": "Connect from an outcome the activity has. When its outcomes come from an input (status codes, possible outcomes), list them literally."
+          "guidance": "In Elsa 3, connect from an outcome the activity has, and run the migration again. When its outcomes come from an input (status codes, possible outcomes), write them there as a fixed list first."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1265,8 +1265,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].cases[0].condition",
           "nodeId": "Workflow1:Route",
-          "message": "The condition of switch case \u0027Urgent\u0027 is a literal that is neither true nor false, so it cannot be combined into one Elsa 4 value.",
-          "guidance": "Write the case condition as a JavaScript expression, or as a script that ends with its value or with a return."
+          "message": "The condition of switch case \u0027Urgent\u0027 is a literal that is neither true nor false, so the conversion cannot use it to choose the case.",
+          "guidance": "In Elsa 3, write the case condition as a JavaScript expression, such as \u0027getAcmeTotal() \u003E 100\u0027, or as a script that ends with its value or with a return, and run the migration again."
         },
         {
           "code": "ELS3-ACTIVITY-UNSUPPORTED-MODE",
@@ -1276,8 +1276,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].cases[1].condition",
           "nodeId": "Workflow1:Route",
-          "message": "The condition of switch case \u0027Normal\u0027 could not be parsed as JavaScript, so it cannot be combined into one Elsa 4 value.",
-          "guidance": "Write the case condition as a JavaScript expression, or as a script that ends with its value or with a return."
+          "message": "The condition of switch case \u0027Normal\u0027 could not be parsed as JavaScript, so the conversion cannot use it to choose the case.",
+          "guidance": "In Elsa 3, write the case condition as a JavaScript expression, such as \u0027getAcmeTotal() \u003E 100\u0027, or as a script that ends with its value or with a return, and run the migration again."
         },
         {
           "code": "ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED",
@@ -1288,7 +1288,7 @@
           "path": "$.root.connections[0]",
           "nodeId": "Workflow1:Route",
           "message": "Connection 0 leaves \u0027Workflow1:Route\u0027 on \u0027Urgent\u0027, which its Elsa 4 activity does not emit (it emits \u0027Default\u0027, \u0027Break\u0027).",
-          "guidance": "Connect from an outcome the activity has. When its outcomes come from an input (status codes, possible outcomes), list them literally."
+          "guidance": "In Elsa 3, connect from an outcome the activity has, and run the migration again. When its outcomes come from an input (status codes, possible outcomes), write them there as a fixed list first."
         },
         {
           "code": "ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED",
@@ -1299,7 +1299,7 @@
           "path": "$.root.connections[1]",
           "nodeId": "Workflow1:Route",
           "message": "Connection 1 leaves \u0027Workflow1:Route\u0027 on \u0027Normal\u0027, which its Elsa 4 activity does not emit (it emits \u0027Default\u0027, \u0027Break\u0027).",
-          "guidance": "Connect from an outcome the activity has. When its outcomes come from an input (status codes, possible outcomes), list them literally."
+          "guidance": "In Elsa 3, connect from an outcome the activity has, and run the migration again. When its outcomes come from an input (status codes, possible outcomes), write them there as a fixed list first."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1335,7 +1335,7 @@
           "stage": "conversion",
           "path": "$.root.activities[0].text.expression.value",
           "nodeId": "Workflow1:Log",
-          "message": "JavaScript calls unknown or unapproved host function \u0027lookupCustomer\u0027.",
+          "message": "JavaScript calls \u0027lookupCustomer\u0027, which an Elsa 4 script cannot call: it is not a function of the script itself, not an Elsa 4 built-in function and not a function registered on the Elsa 4 host.",
           "guidance": "If the host rebuilt \u0027lookupCustomer\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) under one namespace only; the converter then rewrites the call. If \u0027lookupCustomer\u0027 came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a JavaScript library under a namespace you choose (the \u0027Libraries\u0027 setting of the \u0027JavaScriptJintEngine\u0027 feature; a library holds function declarations only); the converter then rewrites the call to \u0027\u003Cnamespace\u003E.lookupCustomer\u0027. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import. When \u0027lookupCustomer\u0027 is declared nowhere (no variable, input, host function or library has that name), the script failed in Elsa 3 whenever this line ran, with \u0027lookupCustomer is not defined\u0027. The migration cannot know what the line was meant to do: ask the workflow\u0027s author, and then remove or replace the call in the Elsa 3 script (the \u0027expression.value\u0027 this finding\u0027s path names). Do not guess a replacement."
         },
         {

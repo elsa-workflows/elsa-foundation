@@ -7,7 +7,7 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioButton, OverflowMenu, StudioDialog, StudioDialogFooter, TechnicalDetails, StudioField } from "@elsa-workflows/studio-ui";
 import { getChildSlots, resolveScope, sequenceStructureKind, flowchartStructureKind } from "../workflowAdapter";
 import { bpmnStructureKind, type BpmnElement } from "../bpmn/bpmnTypes";
-import { applyNativeBlockPlan, planCreateNativeBlock, planExtractNativeBlock, planUngroupNativeBlock, type NativeBlockContext, type NativeBlockDocument, type NativeBlockKind, type NativeBlockPlan } from "./nativeBlocks";
+import { applyNativeBlockPlan, nativeBlockTypeKeys, planCreateNativeBlock, planExtractNativeBlock, planUngroupNativeBlock, type NativeBlockContext, type NativeBlockDocument, type NativeBlockKind, type NativeBlockPlan } from "./nativeBlocks";
 import { nativeBlockEditorDocument, nativeBlockPlannerContext } from "./nativeBlockEditorContext";
 import type { BlockPromotionHost } from "./BlockPromotionDialog";
 import type { ActivityNode } from "../workflowTypes";
@@ -99,7 +99,7 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
     : promotion.capabilitiesState === "failed" ? "Reusable activity authoring is unavailable on this server." : undefined;
   const kind: NativeBlockKind | "bpmn" = bpmnScope ? "bpmn" : action === "flowchart" ? "flowchart" : action === "extract" && scope?.owner.structure?.kind === flowchartStructureKind ? "flowchart" : "sequence";
   const kindLabel = kind === "bpmn" ? "BPMN subprocess" : kind === "sequence" ? "Sequence" : "Flowchart";
-  const typeKey = kind === "bpmn" ? "Elsa.Activities.Bpmn.Activities.BpmnProcess" : `Elsa.Activities.${kindLabel}.Activities.${kindLabel}`;
+  const typeKey = kind === "bpmn" ? "Elsa.BpmnProcess" : nativeBlockTypeKeys[kind];
   const choices = props.context.catalog.filter(item => item.available !== false && item.activityTypeKey === typeKey);
   const begin = (next: Action) => {
     setAction(next); setPlan(null); setMessages([]); setName(""); setDescription(""); setVersion(""); setRetryValidation(false);
@@ -225,12 +225,14 @@ function findNode(node: ActivityNode, nodeId: string, catalog: NativeBlockContex
   return undefined;
 }
 
-export function NativeBlockDialog({ title, onClose, dismissDisabled, initialFocusRef, footer, children }: {
+export function NativeBlockDialog({ title, onClose, dismissDisabled, initialFocusRef, onCloseAutoFocus, footer, children }: {
   title: string; onClose(): void; dismissDisabled?: boolean; initialFocusRef?: RefObject<HTMLElement | null>;
+  onCloseAutoFocus?: (event: Event) => void;
   footer: ReactNode; children: ReactNode;
 }) {
   return <StudioDialog open title={title} closeLabel={`Close ${title}`} className="wf-block-dialog"
-    dismissOnOutsideClick={false} dismissDisabled={dismissDisabled} initialFocusRef={initialFocusRef} onClose={onClose} footer={footer}>
+    dismissOnOutsideClick={false} dismissDisabled={dismissDisabled} initialFocusRef={initialFocusRef} onClose={onClose}
+    onCloseAutoFocus={onCloseAutoFocus} footer={footer}>
     <div className="wf-block-dialog-body">{children}</div>
   </StudioDialog>;
 }

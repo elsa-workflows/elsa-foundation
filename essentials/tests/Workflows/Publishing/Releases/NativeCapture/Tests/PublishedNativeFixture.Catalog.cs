@@ -43,6 +43,8 @@ namespace Elsa.Workflows.Publishing.Releases.NativeCapture.Tests;
 
 internal sealed partial class PublishedNativeFixture
 {
+    internal const string WriteLineKey = "Elsa.WriteLine";
+
     public CatalogPolicy CatalogAuthorization { get; } = new();
     public TemplatePolicy TemplateAuthorization { get; } = new();
     public T Service<T>() where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
@@ -67,7 +69,7 @@ internal sealed partial class PublishedNativeFixture
     }
     public async Task<string> PublishClrCatalog(bool currentScannerInputs = false)
     {
-        const string id = "actual-clr-version"; var types = Service<IWellKnownTypeRegistry>(); types.RegisterType(typeof(WriteLine), typeof(WriteLine).FullName!);
+        const string id = "actual-clr-version"; var types = Service<IWellKnownTypeRegistry>(); types.RegisterType(typeof(WriteLine), WriteLineKey);
         var serializer = Service<IPayloadSerializer>(); var structures = Service<IActivityStructureService>();
         var input = new RuntimeInputBindingCompiler(types);
         var output = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
@@ -78,8 +80,8 @@ internal sealed partial class PublishedNativeFixture
         var version = new ActivityDefinitionVersion("1.0.0", definition.Id)
         {
             Id = id, Definition = definition, ProviderKey = "elsa.clr-activity", ProviderSchemaVersion = "1", ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ConsumerSchemaVersion = "1", DescriptorPayload = serializer.SerializeToElement(new ClrActivityDescriptor(typeof(WriteLine).FullName!)),
-            SourceKind = "ClrActivityType", SourceId = typeof(WriteLine).FullName!, Hash = "source-owned-content-fingerprint",
+            ConsumerSchemaVersion = "1", DescriptorPayload = serializer.SerializeToElement(new ClrActivityDescriptor(WriteLineKey)),
+            SourceKind = "ClrActivityType", SourceId = WriteLineKey, Hash = "source-owned-content-fingerprint",
             Inputs = [new("text", nameof(WriteLine.Text), new("String"), null, "Text", null, IsNullable: false, IsRequired: true)],
             DesignFacets = [new("elsa.outcomes", "1", JsonSerializer.SerializeToElement(new { ports = new[] { new { referenceKey = "Done", name = "Done", type = "outcome" } } }))]
         };
@@ -90,7 +92,7 @@ internal sealed partial class PublishedNativeFixture
             {
                 File.Copy(typeof(WriteLine).Assembly.Location, Path.Join(folder.FullName, Path.GetFileName(typeof(WriteLine).Assembly.Location)));
                 var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(), NullLogger<ClrAssemblyScanner>.Instance);
-                var scanned = Assert.Single(scanner.Scan(folder.FullName), item => item.ActivityTypeKey == typeof(WriteLine).FullName!);
+                var scanned = Assert.Single(scanner.Scan(folder.FullName), item => item.ActivityTypeKey == WriteLineKey);
                 Assert.True(Assert.Single(scanned.Inputs, input => input.ReferenceKey == "text").IsNullable);
                 version.Inputs = scanned.Inputs;
             }

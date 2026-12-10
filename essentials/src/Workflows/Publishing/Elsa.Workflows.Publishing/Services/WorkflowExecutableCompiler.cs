@@ -213,7 +213,7 @@ public sealed class WorkflowExecutableCompiler(
                     projection,
                     state.Variables,
                     activity.NodeId,
-                    CompileBoundaryInputs(activity, publication.Contract, template.Root.Descriptor, policyNodeCompiler.ConversionCompilerFor(template.Root.Descriptor, request.Warnings, activity.NodeId), callWorkflowInputs, out var effectiveInputs));
+                    CompileBoundaryInputs(activity, publication.Contract, template.Root, policyNodeCompiler.ConversionCompilerFor(template.Root, request.Warnings, activity.NodeId), callWorkflowInputs, out var effectiveInputs));
                 compiledBoundaryInputs.Add(activity.NodeId, effectiveInputs);
                 var outputCaptures = outputCaptureCompiler.CompileBoundaryOutputs(
                     activity.NodeId,
@@ -378,7 +378,7 @@ public sealed class WorkflowExecutableCompiler(
     private static IReadOnlyDictionary<string, RuntimeInputBinding> CompileBoundaryInputs(
         Elsa.Workflows.Design.Core.Models.ActivityNode activity,
         Elsa.Activities.Design.Core.Models.ActivityContract contract,
-        RuntimeActivityDescriptor boundaryDescriptor,
+        ExecutableNode templateRoot,
         RuntimeInputBindingCompiler compiler,
         IReadOnlyCollection<InputDefinition> workflowInputs,
         out ImmutableArray<ArgumentState> effectiveInputs)
@@ -393,6 +393,7 @@ public sealed class WorkflowExecutableCompiler(
             if (!definitions.ContainsKey(input.ReferenceKey))
                 throw new ArgumentException($"Activity node '{activity.NodeId}' input '{input.ReferenceKey}' does not match the published activity contract.");
 
+        var boundaryDescriptor = templateRoot.Descriptor;
         var authoredByKey = authored.ToDictionary(x => x.ReferenceKey, StringComparer.Ordinal);
         var inputStates = new List<(Elsa.Activities.Design.Core.Models.ActivityInputContract Input, ArgumentState? State)>();
         foreach (var input in contract.Inputs.OrderBy(x => x.ReferenceKey, StringComparer.Ordinal))
@@ -419,7 +420,7 @@ public sealed class WorkflowExecutableCompiler(
         // whole node before any input is compiled.
         compiler.EnsureSecretBindingsAdmissible(
             activity.NodeId,
-            boundaryDescriptor,
+            templateRoot,
             inputStates.Where(x => x.State is not null).Select(x => x.State!));
         var result = new Dictionary<string, RuntimeInputBinding>(StringComparer.OrdinalIgnoreCase);
         foreach (var (input, inputState) in inputStates)

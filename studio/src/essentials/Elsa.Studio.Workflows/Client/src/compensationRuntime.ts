@@ -42,9 +42,9 @@ const compensationJournalResolutionOutcomes: ReadonlySet<string> = new Set(["Eff
 const compensationJournalCauseKinds: ReadonlySet<string> = new Set(["fault", "uncertain", "explicit", "requested"]);
 // Spec 258 (M3): the activities that confirm a scope's work or ask it to compensate, and the scope input that makes
 // a completing scope confirm instead of handing its entries to the enclosing scope.
-export const compensationScopeActivityType = "Elsa.Activities.Compensation.Activities.CompensationScope";
-export const confirmActivityType = "Elsa.Activities.Compensation.Activities.Confirm";
-export const compensateActivityType = "Elsa.Activities.Compensation.Activities.Compensate";
+export const compensationScopeActivityType = "Elsa.CompensationScope";
+export const confirmActivityType = "Elsa.Confirm";
+export const compensateActivityType = "Elsa.Compensate";
 const confirmOnCompleteInput = "confirmOnComplete";
 const targetScopeInput = "scope";
 

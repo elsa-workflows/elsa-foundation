@@ -61,7 +61,7 @@ internal static class Elsa3MigrationRun
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
             {
-                return Refused(request, new(MigrationRefusal.Arguments, "The --out folder could not be created or written."));
+                return Refused(request, new(MigrationRefusal.Arguments, "The --out folder could not be created or written; pass a folder that the user who runs the migration may write to."));
             }
 
             using (swap)
@@ -380,9 +380,8 @@ internal static class Elsa3MigrationRun
     /// dependency to wait on, so they are left out and reported by their own message (#6315).
     /// </summary>
     /// <summary>
-    /// A published reusable that starts a workflow of this run which was not published. A workflow in the same position
-    /// is refused at publication (<c>ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED</c>); Elsa 4 does not check a reusable
-    /// activity's dispatch targets when it publishes it, so the report says what the publication did not.
+    /// A published reusable that starts a workflow this run did not publish. Elsa 4 checks literal dispatch targets
+    /// when publishing a workflow, including dispatches inside reusable activities.
     /// </summary>
     private static IEnumerable<CollectedFinding> ReusableDispatchTargetFindings(
         Elsa3WorkflowDefinition definition,
@@ -397,10 +396,9 @@ internal static class Elsa3MigrationRun
 
             yield return new(Elsa3MigrationToolingCodes.ReusableDispatchTargetNotPublished, FindingSeverity.Warning, FindingStage.Publish, null, nodeId,
                 $"This reusable workflow was published, but the workflow it starts at this node (definition id '{target}', source version '{targetVersion}') was not published in this run. " +
-                "Elsa 4 checks that target when a workflow is published, not when a reusable activity is, so nothing stopped this one or the workflows that use it; the step fails when it runs when there is no published workflow to start, and starts an older version when the Elsa 4 host already holds one from an earlier import.",
-                $"Fix the findings of the definition with source version id '{targetVersion}' in this report and run the migration again; this warning goes when that workflow publishes. Nothing changes in this reusable workflow. " +
-                "Before: reusable 'AcmeNotify' starts 'acme-send-mail', and 'acme-send-mail' has an error finding. After: 'acme-send-mail' has no error finding and is published. " +
-                "Check: do not take the migrated output into use while this warning is reported; every workflow that uses this reusable activity reaches the failing step.");
+                "That missing literal target can block publication of a workflow that uses this reusable activity. An earlier published version of the target may satisfy the check.",
+                $"Fix the findings of the definition with source version id '{targetVersion}' in this report and run the migration again. " +
+                "Check that the intended target version and the workflows that use this reusable activity are published before using the migrated output.");
         }
     }
 
@@ -475,7 +473,7 @@ internal static class Elsa3MigrationRun
     private static CollectedFinding DependencyNotPublishedFinding() =>
         new(ReusableActivityImportDiagnosticCodes.DependencyNotPublished, FindingSeverity.Error, FindingStage.Publish, null, null,
             "This reusable activity was not published because a reusable activity it uses was not published.",
-            "Fix the reusable activity its blockedBy names; this one publishes then.");
+            "Fix the findings of the reusable workflow that blockedBy names on this finding, and run the migration again; this one is published then.");
 
     /// <summary>
     /// A reusable's publication diagnostics, with their own Elsa 4 messages (FR-019, Q14): publish stops at the first
@@ -683,7 +681,8 @@ internal static class Elsa3MigrationRun
 
     /// <summary>The guidance of a compilation refusal reported by its own message.</summary>
     internal const string CompileRefusalGuidance =
-        "This is Elsa 4's compilation refusal. Change the definition at the named node or member, or report a converter gap when the converter produced it, and run the migration again.";
+        "Elsa 4 gave this message when it checked the converted workflow before publishing it. In Elsa 3, change the workflow at the activity or property the message names, and run the migration again. " +
+        "When nothing in the Elsa 3 workflow explains the message, the converter produced the problem: report a converter gap with this definition and this finding.";
 
     /// <summary>An Elsa 4 publication code; the report gives it the code table's fixed text, never the Elsa 4 message.</summary>
     private static CollectedFinding PublishFailed(string code) =>

@@ -109,6 +109,7 @@ public sealed partial class KernelStandalonePreparedStartTests
             var owner = EmbeddedTenant.Bind(Persistence.Value);
             var expressions = new StandaloneHttpExpressions();
             var proofs = new DelayedFirstBirthAcknowledgement();
+            var clock = !postgres && actorWaits ? new StandaloneHttpClock() : null;
             var heldTemplate = actorWaits ? HeldRoute + "/{id}" : HeldRoute;
             var heldPath = actorWaits ? HeldRoute + "/MiXeD" : HeldRoute;
             WorkflowExecutable AuthoredWait(string id, string routeValue, string? template = null) => ExecutableOf(id, id, Sequence("sequence",
@@ -258,6 +259,14 @@ public sealed partial class KernelStandalonePreparedStartTests
                     using var timedOut = await RequestAsync(client, heldPath, HeldKey);
                     await ExpectStatusAsync(timedOut, HttpStatusCode.GatewayTimeout);
                     Assert.Equal(heldSource, (await timedOut.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token)).GetProperty("deliveryId").GetString());
+                    if (clock is not null && proofs.Actor is null &&
+                        await ingress.FindDeliveryAsync(DeliveryScope, heldSource, token) is
+                        { Status: RuntimePostCommitOutboxStatus.Delivering, DeliveryVisibleAfter: { } visibleAfter })
+                    {
+                        // The response deadline cancelled its processor. Advance to the exact retained delivery's
+                        // visibility deadline so the test exercises the normal claim recovery.
+                        clock.AdvanceTo(visibleAfter);
+                    }
                     while (proofs.Actor is null)
                     {
                         await ProcessAsync(services, token);
@@ -429,6 +438,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
                 builder.Logging.SetMinimumLevel(LogLevel.Warning);
                 var services = builder.Services;
+                if (clock is not null) services.AddSingleton<TimeProvider>(clock);
                 services.AddAuthentication(HttpAuth).AddScheme<AuthenticationSchemeOptions, StandaloneHttpAuthentication>(HttpAuth, _ => { });
                 services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string> { HttpAuth });
                 services.AddSingleton<IWellKnownTypeRegistry, KernelPublishedExecuteTests.FixtureTypes>();
@@ -463,6 +473,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     proofs.Wrap((IRuntimePreparedStartAttemptProof)proof.ImplementationFactory!(provider))));
                 var kernel = new WorkflowsRuntimeKernelFeature();
                 kernel.ConfigureServices(services);
+                Compiled.RegisterFixtureActivities(services);
                 kernel.PostConfigureServices(services);
                 activities.PostConfigureServices(services);
                 var app = builder.Build();
@@ -603,6 +614,19 @@ public sealed partial class KernelStandalonePreparedStartTests
 
     private static ExecutableNode Wait(string id, string eventName) =>
         Node(id, Types.Event, [Literal("EventName", eventName), Literal("CanStartWorkflow", false, "Boolean")]);
+
+    private sealed class StandaloneHttpClock : TimeProvider
+    {
+        private long _offsetTicks;
+
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow.AddTicks(Volatile.Read(ref _offsetTicks));
+
+        public void AdvanceTo(DateTimeOffset deadline)
+        {
+            var offset = (deadline - DateTimeOffset.UtcNow).Ticks;
+            if (offset > Volatile.Read(ref _offsetTicks)) Volatile.Write(ref _offsetTicks, offset);
+        }
+    }
 
     private sealed class DelayedFirstBirthAcknowledgement
     {

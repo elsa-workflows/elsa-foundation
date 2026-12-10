@@ -55,7 +55,7 @@ namespace Elsa.Activities.Http.Activities;
 // Static base outcomes. When ExpectedStatusCodes is authored, the compiler adds one outcome per code plus
 // "Unmatched status code" (derived from the input via ActivityValueOutcomes) and drops Done: every response then selects
 // a code or the unmatched status code (the Done rule, spec 1208 FR-012a). Done is the no-codes success branch.
-[Activity(Icon = "Send")]
+[Activity("Elsa.SendHttpRequest", Icon = "Send")]
 [ActivityPalette(Description = "Sends an outbound HTTP request and captures the response.")]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(HttpActivityOutcomes.Failed)]

@@ -270,7 +270,7 @@ describe("buildExecutableActivityGraph", () => {
 
   it("keeps collection-backed branches available without a catalog entry", () => {
     const graph = buildExecutableActivityGraph(executableNode({
-      activityType: "Elsa.Activities.Parallel.Activities.Parallel", structureKind: "elsa.parallel.structure",
+      activityType: "Elsa.Parallel", structureKind: "elsa.parallel.structure",
       childSlots: [{ name: "Parallel.Branch[Branch 1]", activities: [executableNode({ executableNodeId: "exec-child", authoredActivityId: "child" })] }]
     }), []);
     expect(getChildSlots(graph.root, []).flatMap(slot => slot.activities.map(child => child.nodeId))).toEqual(["child"]);

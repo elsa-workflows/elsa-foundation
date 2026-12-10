@@ -26,7 +26,8 @@ internal static class KernelScheduleAuthority
     /// <returns>Null when the control has been released or its exact source or artifact no longer matches.</returns>
     internal static async ValueTask<ScheduleHeader?> BindAsync(RuntimeKernelScheduleControl control, TriggerScope scope, BoundScope actors,
         IWorkflowExecutableSourceReferenceStore references, IWorkflowExecutableStore executables, KernelHostCapabilities capabilities,
-        ICronCalendar? calendar, IPersistenceAccessContextAccessor access, TimeProvider timeProvider, CancellationToken cancellationToken = default)
+        ICronCalendar? calendar, IPersistenceAccessContextAccessor access, TimeProvider timeProvider, CancellationToken cancellationToken = default,
+        Elsa.Activities.IActivityRegistry? activityRegistry = null)
     {
         RequireBoundScope(scope, actors);
         if (access.Current.RequireScope() != scope.Persistence)
@@ -45,7 +46,8 @@ internal static class KernelScheduleAuthority
         var executable = await executables.FindAsync(owner.Executable.ArtifactId, cancellationToken);
         if (executable is null || executable.Identity.ArtifactId != owner.Executable.ArtifactId ||
             executable.Identity.ArtifactHash != owner.Executable.ArtifactHash) return null;
-        var workflow = NativeExecutableMapper.Map(executable, capabilities.Published, control.DefinitionId);
+        var workflow = NativeExecutableMapper.Map(executable, capabilities.Published, control.DefinitionId,
+            activityRegistry: activityRegistry);
         var schedules = NativeSchedules.ForPublications([workflow], calendar is null ? null : expression => CronError(calendar, expression));
         var schedule = schedules.All.SingleOrDefault(item => item.Workflow == owner.Executable.ArtifactId &&
             item.Definition == control.DefinitionId && item.Node == control.TriggerNode && item.Key == control.ScheduleKey);

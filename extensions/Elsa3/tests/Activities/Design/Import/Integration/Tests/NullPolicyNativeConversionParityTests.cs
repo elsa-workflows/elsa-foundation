@@ -2,7 +2,6 @@ using Elsa.Primitives.Models;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Scripting.Activities;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Mapping;
@@ -16,14 +15,14 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// <summary>Spec1232 SC004: independently authored native and Elsa3 documents through real import/publication/runtime.</summary>
 public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper output)
 {
-    [Theory(Skip = "#6664: a case expected to complete faults with javascript.failed in both the native and the imported run on the kernel host (expected Completed, actual Faulted).")]
+    [Theory(Skip = "#6764: the cases write through the variables root ('variables.captured = null'), which the kernel's RunJavaScript does not give its program (spec 1222 FR-033, javascript.failed), and read the variable's value, which the kernel's run read does not return.")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Equal_pinned_policies_produce_equal_values_refusals_and_diagnostics(bool enabled)
     {
         await using var host = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var typeKey = typeof(RunJavaScript).FullName!;
+        var typeKey = "Elsa.RunJavaScript";
         var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeKey)}");
         var entry = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeKey);
         var scriptVersion = Elsa3ImportHost.Required(entry, "definition", "headVersionId");
@@ -79,14 +78,14 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         }
     }
 
-    [Theory(Skip = "#6664: the kernel host runs PublishEvent with a null EventName to completion in both documents instead of refusing it with VF-ACT-004 (expected not Completed, actual Completed).")]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task A_CLR_non_nullable_String_has_no_fabricated_default_in_native_or_converted_execution(bool enabled)
     {
         await using var host = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var key = typeof(Elsa.Activities.Primitives.Activities.PublishEvent).FullName!;
+        var key = "Elsa.PublishEvent";
         var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(key)}");
         var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == key);
         var expression = new ExpressionDefinition("JavaScript", "null", new TypeReference("String"),
@@ -126,15 +125,15 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         Assert.Equal(await Diagnostics(host, native), await Diagnostics(host, converted));
     }
 
-    [Theory(Skip = "#6664: the kernel host exposes no workflow variable values (RunState.Workflow.RootVariableFrame is null), so the absence of 'captured' cannot be read.")]
+    [Theory(Skip = "#6764: the kernel's run read returns no workflow variable values (RunState.Workflow.RootVariableFrame is null), so the absence of 'captured' cannot be read.")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Unbound_no_return_and_complete_undefined_produce_no_assignment_in_both_documents(bool enabled)
     {
         await using var host = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeof(RunJavaScript).FullName!)}");
-        var version = Elsa3ImportHost.Required(Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeof(RunJavaScript).FullName), "definition", "headVersionId");
+        var catalog = await host.GetJsonAsync("design/activities/definitions?search=Elsa.RunJavaScript");
+        var version = Elsa3ImportHost.Required(Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == "Elsa.RunJavaScript"), "definition", "headVersionId");
         foreach (var body in new[] { "const observed = 1;", "return complete(undefined, []);" })
         {
             var item = new Case("unbound-" + (body.StartsWith("const", StringComparison.Ordinal) ? "no-return" : "complete"), "Any", body, "null", "null", Unbound: true, ImportBody: body.Contains("complete", StringComparison.Ordinal) ? "return undefined;" : null, EditConvertedBody: body.Contains("complete", StringComparison.Ordinal));
@@ -148,15 +147,15 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         }
     }
 
-    [Theory(Skip = "#6664: workflow design refuses the native submit with 409 'A script with a bound result must contain a return statement' and no longer names VF-UNDEF-001.")]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Consumed_body_without_any_return_is_refused_before_execution_in_both_documents(bool enabled)
     {
         await using var host = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeof(RunJavaScript).FullName!)}");
-        var version = Elsa3ImportHost.Required(Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeof(RunJavaScript).FullName), "definition", "headVersionId");
+        var catalog = await host.GetJsonAsync("design/activities/definitions?search=Elsa.RunJavaScript");
+        var version = Elsa3ImportHost.Required(Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == "Elsa.RunJavaScript"), "definition", "headVersionId");
         var item = new Case("consumed-no-return", "Any", "const observed = 1;", null, "null", "VF-UNDEF-001", ImportBody: "return undefined;", EditConvertedBody: true);
         // API submission may run the same validation before promotion; otherwise publication must refuse it.
         foreach (var converted in new[] { false, true })
@@ -176,7 +175,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         }
     }
 
-    [Theory(Skip = "#6664: the kernel host's activity inspection carries no input value snapshots (valueSnapshots of 'subject' is empty), so the materialized input cannot be read.")]
+    [Theory(Skip = "#6764: the kernel's activity inspection carries no input value snapshots (valueSnapshots of 'subject' is empty), so the materialized input cannot be read.")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Expression_and_statement_completion_input_boundaries_match_for_native_and_converted_workflows(bool enabled)
@@ -186,7 +185,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         foreach (var alias in new[] { "String", "Boolean", "Int32" })
         foreach (var source in new[] { "null", "undefined", "const value = null; value;", "const value = undefined; value;" })
         {
-            var typeKey = alias switch { "String" => "Elsa.Activities.Primitives.Activities.WriteLine", "Boolean" => "Elsa.Activities.Primitives.Activities.PublishEvent", _ => "Elsa.Activities.For.Activities.For" };
+            var typeKey = alias switch { "String" => "Elsa.WriteLine", "Boolean" => "Elsa.PublishEvent", _ => "Elsa.For" };
             var member = alias switch { "String" => "text", "Boolean" => "IsLocalEvent", _ => "Start" };
             var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeKey)}");
             var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeKey);
@@ -241,8 +240,8 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     }
 
     [Theory]
-    [InlineData(false, Skip = "#6664: the kernel host exposes no workflow variable values (RunState.Workflow.RootVariableFrame is null), so 'captured' cannot be read.")]
-    [InlineData(true, Skip = "#6664: with the null policies on, the replayed workflow faults on the converter-free kernel host where Completed is expected.")]
+    [InlineData(false, Skip = "#6764: the kernel's run read returns no workflow variable values (RunState.Workflow.RootVariableFrame is null), so 'captured' cannot be read.")]
+    [InlineData(true, Skip = "#6764: the script writes through the variables root ('variables.captured = null'), which the kernel's RunJavaScript does not give its program (spec 1222 FR-033), so the run faults where Completed is expected; its value read needs #6764 too.")]
     public async Task Exported_definition_keeps_its_policies_after_native_import_on_a_converter_free_host(bool enabled)
     {
         await using var source = await Elsa3ImportHost.StartAsync(configureServices: services =>
@@ -292,8 +291,16 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     private static Task<JsonNode> Inspection(Elsa3ImportHost host, ActivityExecutionInspectionSummaryProjection state) => host.GetJsonAsync(
         $"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(state.ActivityExecutionId)}");
 
-    private static async Task<string> FaultAsync(Elsa3ImportHost host, RunState run) =>
-        await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
+    // The kernel host keeps no terminal output for a faulted run, so the run's fault is its code; the message is on the
+    // faulted step's incident (#6727).
+    private static async Task<string> FaultAsync(Elsa3ImportHost host, RunState run)
+    {
+        var fault = await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
+        var messages = new List<string> { fault };
+        foreach (var activity in run.Activities.Where(activity => activity.Status == ActivityExecutionStatus.Faulted))
+            messages.AddRange(((await Inspection(host, activity))["incidents"]?.AsArray() ?? []).Select(incident => (string?)incident?["message"]).OfType<string>());
+        return string.Join("\n", messages);
+    }
 
     private static async Task<RunState> Native(Elsa3ImportHost host, string scriptVersion, Case item, bool enabled) =>
         await host.RunAsync(await host.PublishWorkflowAsync(await NativeVersion(host, scriptVersion, item, enabled)));

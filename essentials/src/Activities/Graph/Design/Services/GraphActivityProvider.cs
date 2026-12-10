@@ -68,7 +68,7 @@ public sealed class GraphActivityProvider(
         : this(activityStructureService, contractCapabilities, scopeFactory, null, expressionValidators) { }
 
     /// <summary>The catalog type key of the activity that ends the nearest graph boundary from any depth (spec 237).</summary>
-    public const string CompleteActivityTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
+    public const string CompleteActivityTypeKey = "Elsa.Complete";
 
     private const string CompleteOutcomeInputKey = "outcome";
     private const string CompleteOutcomesInputKey = "outcomes";
@@ -92,7 +92,7 @@ public sealed class GraphActivityProvider(
     public static readonly string CompleteDefinitionId = ActivityCatalogStableIds.DefinitionId(CompleteActivityTypeKey)!;
 
     public const string Key = "elsa.activity-graph";
-    public const string Fingerprint = "elsa.activity-graph/compiler/5.3.0";
+    public const string Fingerprint = "elsa.activity-graph/compiler/5.4.0";
     public const string RuntimeConsumerKey = "elsa.graph-activity";
     public const string RuntimeDescriptorSchemaVersion = "1";
 
@@ -682,6 +682,10 @@ public sealed class GraphActivityProvider(
                 duplicate.Key));
         }
 
+        using var variableTypeScope = graph.Variables.Any(x => UsesArrayLiteral(x.Type) && x.InitialValue is not null)
+            ? scopeFactory?.CreateScope()
+            : null;
+        var variableTypes = variableTypeScope?.ServiceProvider.GetService<IWellKnownTypeRegistry>();
         for (var index = 0; index < graph.Variables.Count; index++)
         {
             var variable = graph.Variables[index];
@@ -696,9 +700,18 @@ public sealed class GraphActivityProvider(
             if (variable.InitialValue is null && !contractCapabilities.AllowsNull(variable.Type) && !TryGraphVariableDefault(variable.Type, out _))
                 diagnostics.Add(Diagnostic("VF-ACT-003", $"Variable '{variable.Name}' requires a declared default.", subject,
                     $"/variables/{index}/initialValue", variable.ReferenceKey));
-            if (!TryStructureJsonInitialValue(variable, out _))
+            if (!TryStructureVariableInitialValue(variable, out var structured))
                 diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
-                    "An Object-syntax initial value must be valid JSON.", subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
+                    UsesArrayLiteral(variable.Type)
+                        ? "A collection initial value must be a JSON array."
+                        : "An Object-syntax initial value must be valid JSON.",
+                    subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
+            else if (UsesArrayLiteral(variable.Type) &&
+                     structured is { Value.ValueKind: JsonValueKind.Array } && variableTypes is not null &&
+                     !CanReadCollectionInitialValue(structured.Value, variable.Type, variableTypes))
+                diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
+                    "Every initial value item must match the declared element type.",
+                    subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
         }
 
         ValidateBoundaryInputReads(graph, contract, subject, diagnostics);
@@ -1761,9 +1774,8 @@ public sealed class GraphActivityProvider(
             types.TryGetTypeOrDefault(type.Alias, out var clrType) && NullPolicyDefaults.TryGetTypeDefault(clrType, out value);
     }
 
-    // Studio saves an Object or JSON variable's default as JSON text under the Object syntax (#3190). The graph runtimes pass
-    // an Object-syntax value through as it is, so for these JSON-valued types the text becomes the structured value here,
-    // as workflow publication does. Other types keep their value as authored.
+    // The graph runtimes consume the compiled literal JSON directly. Studio's JSON editor carries the source text
+    // under Object syntax for scalar JSON variables and under Literal syntax for collection defaults.
     private static readonly IReadOnlySet<string> JsonValuedTypeAliases = new HashSet<string>(StringComparer.Ordinal)
     {
         "Object",
@@ -1772,21 +1784,43 @@ public sealed class GraphActivityProvider(
         "System.Text.Json.JsonElement"
     };
 
-    private static bool TryStructureJsonInitialValue(ActivityGraphVariable variable, out ActivityInputDefault? structured)
+    private static bool TryStructureVariableInitialValue(ActivityGraphVariable variable, out ActivityInputDefault? structured)
     {
         var source = variable.InitialValue;
         structured = source;
-        if (source is null || source.Value.ValueKind != JsonValueKind.String ||
-            !StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Object") ||
-            !JsonValuedTypeAliases.Contains(variable.Type.Alias))
-            return true;
+        if (source is null) return true;
+        var collection = UsesArrayLiteral(variable.Type);
+        var literal = StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Literal");
+        var jsonObject = StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Object") &&
+                         JsonValuedTypeAliases.Contains(variable.Type.Alias);
+        if (!(collection && literal) && !jsonObject) return true;
+        if (source.Value.ValueKind != JsonValueKind.String)
+            return !collection || source.Value.ValueKind is JsonValueKind.Array or JsonValueKind.Null;
         try
         {
             using var document = JsonDocument.Parse(source.Value.GetString()!);
+            if (collection && document.RootElement.ValueKind != JsonValueKind.Array) return false;
             structured = source with { Value = document.RootElement.Clone() };
             return true;
         }
         catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool UsesArrayLiteral(TypeReference type) =>
+        type.CollectionKind is CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet;
+
+    private static bool CanReadCollectionInitialValue(JsonElement value, TypeReference reference, IWellKnownTypeRegistry registry)
+    {
+        var type = TypeReferenceFactory.Resolve(reference, registry.GetTypeOrDefault);
+        try
+        {
+            JsonConversionContract.For(type).Read(value, type);
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or ArgumentException or FormatException or OverflowException)
         {
             return false;
         }
@@ -1836,7 +1870,7 @@ public sealed class GraphActivityProvider(
             }).ToArray(),
             variables = graph.Variables.Select(variable =>
             {
-                var structured = TryStructureJsonInitialValue(variable, out var initialValue)
+                var structured = TryStructureVariableInitialValue(variable, out var initialValue)
                     ? variable with { InitialValue = initialValue }
                     : variable;
                 return structured.InitialValue is null &&

@@ -14,8 +14,12 @@ public sealed record HostExpression(string Language, string Text, string? Result
 
     /// <summary>The binding's <see cref="HostExpressionBinding.VariableReads"/>: what the expression may read by a computed name, or null.</summary>
     public IReadOnlyList<HostVariableRead>? VariableReads { get; init; }
+
     public JsonElement? BoundaryResultType { get; init; }
     public bool DefaultOnNull { get; init; }
+
+    /// <summary>Records a warning on the execution of the step that evaluates the expression (#6795); null where none does.</summary>
+    public Action<NativeWarning>? Warn { get; init; }
 }
 
 /// <summary>
@@ -43,9 +47,14 @@ public interface INativeExpressionSession : IAsyncDisposable
 public sealed class NativeExpressionException(string message, Exception? inner = null) : Exception(message, inner)
 {
     public string? Input { get; init; }
-    public NativeExpressionException For(string input) => new(Message, InnerException) { Input = input };
+
+    /// <summary>The fault code, where it is not a failed expression's: an input whose value did not convert.</summary>
+    public string? Code { get; init; }
     internal string MemberKind { get; init; } = "input";
-    internal NativeExpressionException ForBoundaryMember(string kind, string name) => new(Message, InnerException) { Input = name, MemberKind = kind };
+
+    public NativeExpressionException For(string input) => new(Message, InnerException) { Input = input, Code = Code, MemberKind = MemberKind };
+    internal NativeExpressionException ForBoundaryMember(string kind, string name) =>
+        new(Message, InnerException) { Input = name, Code = Code, MemberKind = kind };
 }
 
 /// <summary>
@@ -69,12 +78,14 @@ internal sealed partial class Burst
         try
         {
             _expressions ??= host.Open(cancellationToken);
+            var frame = scope switch { FrameScope owned => owned.Frame, CompositeReadScope owned => owned.Owner, _ => null };
             var expression = new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options)
             {
                 UndefinedAsNull = _wf.UndefinedAsNull,
                 VariableReads = binding.VariableReads,
                 BoundaryResultType = binding.BoundaryResultType,
                 DefaultOnNull = binding.DefaultOnNull,
+                Warn = frame is null ? null : warning => Warn(frame, warning)
             };
             return _expressions.Evaluate(expression, parameters, variables);
         }
@@ -102,13 +113,14 @@ internal sealed partial class Burst
     }
 
     private static ActivityFault ExpressionFault(Frame frame, NativeExpressionException failed) =>
-        new("expression.failed", failed.Input is { } input ? $"Node '{frame.Node}', {failed.MemberKind} '{input}': {failed.Message}" : $"Node '{frame.Node}': {failed.Message}");
+        new(failed.Code ?? "expression.failed", failed.Input is { } input ? $"Node '{frame.Node}', {failed.MemberKind} '{input}': {failed.Message}" : $"Node '{frame.Node}': {failed.Message}");
 
     /// <summary>The variables visible to a frame, by name, innermost first: what a host expression reads as <c>variables</c>.</summary>
-    internal VisibleValues VisibleVariables(Frame? frame) => new([.. VisibleSources(frame)]);
+    internal VisibleValues VisibleVariables(Frame? frame) => new([.. VisibleSources(frame)], (name, value) => NoteRead(frame, Locate(frame, name).Location, value));
 
     internal VisibleValues VisibleInScope(Frame owner, string lexicalScope, bool closed) =>
-        new([.. LexicalValues(owner.Id, lexicalScope, new(StringComparer.Ordinal)), .. closed ? Enumerable.Empty<IReadOnlyDictionary<string, JsonNode?>>() : VisibleSources(owner)]);
+        new([.. LexicalValues(owner.Id, lexicalScope, new(StringComparer.Ordinal)), .. closed ? Enumerable.Empty<IReadOnlyDictionary<string, JsonNode?>>() : VisibleSources(owner)],
+            (name, value) => NoteRead(owner, LocateInScope(owner, lexicalScope, name, closed), value));
 
     private IEnumerable<IReadOnlyDictionary<string, JsonNode?>> VisibleSources(Frame? frame)
     {
@@ -120,14 +132,15 @@ internal sealed partial class Burst
 /// <summary>
 /// Variables by name over scopes, innermost first; a value is copied when read, so an expression that reads none copies none.
 /// </summary>
-internal sealed class VisibleValues(IReadOnlyList<IReadOnlyDictionary<string, JsonNode?>> scopes) : IReadOnlyDictionary<string, JsonNode?>
+/// <summary>The variables a host expression may read by a computed name; a name read by its key is noted as read (#6796).</summary>
+internal sealed class VisibleValues(IReadOnlyList<IReadOnlyDictionary<string, JsonNode?>> scopes, Action<string, JsonNode?>? read = null) : IReadOnlyDictionary<string, JsonNode?>
 {
     public static readonly VisibleValues Empty = new([]);
 
     public bool TryGetValue(string key, out JsonNode? value)
     {
         foreach (var scope in scopes)
-            if (scope.TryGetValue(key, out var found)) { value = found?.DeepClone(); return true; }
+            if (scope.TryGetValue(key, out var found)) { read?.Invoke(key, found); value = found?.DeepClone(); return true; }
         value = null;
         return false;
     }

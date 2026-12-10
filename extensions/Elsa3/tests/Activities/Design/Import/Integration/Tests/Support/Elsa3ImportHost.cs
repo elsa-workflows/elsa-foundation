@@ -138,9 +138,9 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The built-in activities an imported body converts to; reconciliation must have published them.</summary>
     private static readonly string[] RequiredCatalogTypes =
     [
-        "Elsa.Activities.Sequence.Activities.Sequence",
-        "Elsa.Activities.Flowchart.Activities.Flowchart",
-        "Elsa.Activities.Graph.Runtime.Activities.Complete"
+        "Elsa.Sequence",
+        "Elsa.Flowchart",
+        "Elsa.Complete"
     ];
 
     private readonly WebApplication _app;
@@ -149,11 +149,12 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     private readonly bool _withPublishSeam;
     private readonly bool _withHttp;
     private readonly bool _withConverter;
+    private readonly IReadOnlyList<(string Namespace, string Text)> _javaScriptLibraries;
     private bool _ownsRoot = true;
     private bool _disposed;
 
     private Elsa3ImportHost(WebApplication app, IShell shell, DirectoryInfo root, WarningLog warnings,
-        bool withPublishing, bool withPublishSeam, bool withHttp, bool withConverter)
+        bool withPublishing, bool withPublishSeam, bool withHttp, bool withConverter, IReadOnlyList<(string Namespace, string Text)> javaScriptLibraries)
     {
         _app = app;
         _root = root;
@@ -161,6 +162,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         _withPublishSeam = withPublishSeam;
         _withHttp = withHttp;
         _withConverter = withConverter;
+        _javaScriptLibraries = javaScriptLibraries;
         Shell = shell;
         Warnings = warnings;
         Client = withHttp ? new HttpClient { BaseAddress = new Uri(app.Urls.Single()) } : app.GetTestClient();
@@ -178,7 +180,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         _ownsRoot = false;
         await DisposeAsync();
-        return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root, withConverter: _withConverter);
+        return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root,
+            withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
     }
 
     public IShell Shell { get; }
@@ -204,7 +207,9 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <c>/workflows/http</c>. With <paramref name="reconcileFolder"/> the shell composes <c>Elsa3JsonReconciliation</c> on
     /// that folder (spec 235), strict when <paramref name="strict"/>, so the folder is imported while the shell activates.
     /// With <paramref name="refuseAllPublications"/> the publish seam refuses every reusable from the first publication on
-    /// (it needs <paramref name="withPublishSeam"/>).
+    /// (it needs <paramref name="withPublishSeam"/>). With <paramref name="javaScriptLibraries"/> the shell's settings hold
+    /// those inline libraries under the <c>Libraries</c> setting of the <c>JavaScriptJintEngine</c> feature, where an
+    /// operator configures them (spec 1252).
     /// </summary>
     public static async Task<Elsa3ImportHost> StartAsync(
         bool withPublishing = true,
@@ -217,8 +222,10 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         Func<string, CancellationToken, Task>? beforeAcquireLock = null,
         int? converterRevision = null,
         Action<IServiceCollection>? configureServices = null,
-        bool withConverter = true)
+        bool withConverter = true,
+        IReadOnlyList<(string Namespace, string Text)>? javaScriptLibraries = null)
     {
+        var libraries = javaScriptLibraries?.ToArray() ?? [];
         var root = existingRoot ?? Directory.CreateTempSubdirectory("elsa3-import-");
         var warnings = new WarningLog();
         var refusals = new PublishRefusals();
@@ -239,6 +246,12 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                 settings[$"{reconciliation}SourceId"] = "elsa3-test";
                 settings[$"{reconciliation}FolderPath"] = reconcileFolder;
                 settings[$"{reconciliation}FailOnUnconvertible"] = strict ? "true" : "false";
+            }
+            foreach (var (library, index) in libraries.Select((library, index) => (library, index)))
+            {
+                var entry = $"CShells:Shells:{ShellName}:Features:JavaScriptJintEngine:Libraries:{index}:";
+                settings[$"{entry}Namespace"] = library.Namespace;
+                settings[$"{entry}Text"] = library.Text;
             }
 
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
@@ -337,7 +350,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             }
 
             // A restarted host takes over the stores and deletes them when it is disposed.
-            var host = new Elsa3ImportHost(app, shell, root, warnings, withPublishing, withPublishSeam, withHttp, withConverter);
+            var host = new Elsa3ImportHost(app, shell, root, warnings, withPublishing, withPublishSeam, withHttp, withConverter, libraries);
             try
             {
                 await host.RequireCatalogAsync();
@@ -785,6 +798,21 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         if (header.EndedAt is { } endedAt && await runs.ReadTerminalOutputAsync(actor, endedAt, includeValues: true) is { Values: { } values })
             return Encoding.UTF8.GetString(values);
         return header.Fault ?? faulted.Run.SubStatus;
+    }
+
+    /// <summary>The run's committed journal entries, in order.</summary>
+    public async Task<IReadOnlyList<string>> ReadJournalAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var entries = new List<string>();
+        PageToken? from = null;
+        do
+        {
+            var page = await runs.TailAsync(new ActorRef(workflowExecutionId), from);
+            entries.AddRange(page.Items.Select(item => item.Entry));
+            from = page.Next;
+        } while (from is not null);
+        return entries;
     }
 
     /// <summary>The workflow outputs the completed run committed, by name; null for a run that has not completed or committed none.</summary>

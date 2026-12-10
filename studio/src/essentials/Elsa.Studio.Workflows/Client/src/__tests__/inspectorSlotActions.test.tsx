@@ -39,7 +39,7 @@ function click(el: Element) {
 const readLine: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-read-line-v1",
-  activityTypeKey: "Elsa.Activities.Primitives.Activities.ReadLine",
+  activityTypeKey: "Elsa.ReadLine",
   displayName: "Read Line"
 };
 
@@ -82,7 +82,7 @@ function panelElement(slots: ChildSlot[], handlers: PanelHandlers = {}, override
       context={{} as StudioEndpointContext}
       selectedNode={forEachNode}
       selectedNodeLabel="For Each"
-      selectedActivityType="Elsa.Activities.ForEach.Activities.ForEach"
+      selectedActivityType="Elsa.ForEach"
       selectedDescriptor={null}
       selectedNodeAvailability={null}
       selectedSlots={slots}
@@ -268,7 +268,7 @@ describe("InspectorPanel slot actions", () => {
 
 function descriptor(overrides: Partial<StudioActivityDescriptor> = {}): StudioActivityDescriptor {
   return {
-    typeName: "Elsa.Activities.ForEach.Activities.ForEach",
+    typeName: "Elsa.ForEach",
     inputs: [],
     outputs: [],
     ports: [],
@@ -287,7 +287,7 @@ describe("InspectorPanel tabbed layout", () => {
 
     expect(detailsPanel.textContent).not.toContain("Node ID");
     expect(detailsPanel.textContent).toContain("Activity type");
-    expect(detailsPanel.textContent).toContain("Elsa.Activities.ForEach.Activities.ForEach");
+    expect(detailsPanel.textContent).toContain("Elsa.ForEach");
     expect(detailsPanel.textContent).not.toContain("Activity version");
     expect(detailsPanel.textContent).not.toContain("activity-foreach-v1");
   });

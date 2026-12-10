@@ -9,6 +9,9 @@
     "47253738914": 408.3,
     "47431988140": 521.398
   },
+  "localSourceRuns": {
+    "6f3fffd6e89f845bd321e7208a535b9d6197e4b6": {"journey": "collection variable defaults", "attempts": 6}
+  },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "activity definition identity survives reopening": {"maxTraceSeconds": 12.105, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
@@ -17,6 +20,7 @@
     "choose data for activity outputs": {"maxTraceSeconds": 3.004, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "choose declared and scoped activity data": {"maxTraceSeconds": 2.629, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "choose nested activity data": {"maxTraceSeconds": 54.44, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "collection variable defaults": {"maxTraceSeconds": 9.508, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "collections and connection creation": {"maxTraceSeconds": 10.274, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
     "complete typed collection items in JavaScript": {"maxTraceSeconds": 2.794, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "complete typed variable members in JavaScript": {"maxTraceSeconds": 2.657, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},

@@ -1,6 +1,7 @@
 using System.Reflection;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Xunit;
+using LegacyActivityOutcomeAttribute = Elsa.Activities.Runtime.Core.Attributes.ActivityOutcomeAttribute;
 
 namespace Elsa.Activities.Design.Tests.Contracts;
 
@@ -51,10 +52,10 @@ public sealed class OutcomeSelectionGuaranteeConformanceTests
     }
 
     private static IReadOnlyCollection<string> Outcomes(Type type) =>
-        type.GetCustomAttributes<ActivityOutcomeAttribute>(inherit: true).Select(attribute => attribute.Key).ToHashSet(StringComparer.Ordinal);
+        type.GetCustomAttributes<LegacyActivityOutcomeAttribute>(inherit: true).Select(attribute => attribute.Key).ToHashSet(StringComparer.Ordinal);
 
     private static IEnumerable<Type> ActivityTypes() =>
         ActivityContractSurfaceSnapshotTests.ShippedActivityAssemblies
             .SelectMany(assembly => assembly.GetTypes())
-            .Where(type => type is { IsClass: true, IsAbstract: false } && type.GetCustomAttributes<ActivityOutcomeAttribute>(inherit: true).Any());
+            .Where(type => type is { IsClass: true, IsAbstract: false } && type.GetCustomAttributes<LegacyActivityOutcomeAttribute>(inherit: true).Any());
 }
