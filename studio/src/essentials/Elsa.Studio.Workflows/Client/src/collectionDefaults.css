@@ -29,7 +29,7 @@
     justify-self: end;
   }
 
-  .wf-properties-collection-default .wf-collection-item-editor textarea[data-studio-field-control] {
+  .wf-properties-collection-default .wf-collection-item-editor .studio-field textarea[data-studio-field-control] {
     min-block-size: 7em;
   }
 }
