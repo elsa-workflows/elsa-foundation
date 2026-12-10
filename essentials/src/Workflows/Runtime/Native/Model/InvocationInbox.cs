@@ -123,7 +123,7 @@ internal sealed partial class Burst
         InvocationLifetime.Clean(_s, inbox, turn.Now, turn.Clock, AdmissionHas(AdmissionFlaw.ReleaseClockEarly));
         if (AdmissionHas(AdmissionFlaw.Hydrate))
             Hydrator.Create(_wf.Nodes[_s.Frames[input.Frame].Node], binding => Evaluate(binding, new FrameScope(this, _s.Frames[input.Frame])), _wf.DefaultOnNull,
-                target => Warn(_s.Frames[input.Frame], NullDefaulted(target)), target => Warn(_s.Frames[input.Frame], NullReread(target)));
+                target => Warn(_s.Frames[input.Frame], NullDefaulted(target)), (target, used) => Warn(_s.Frames[input.Frame], NullReread(target, used)));
         var digest = Digest(input);
         if (!AdmissionHas(AdmissionFlaw.ForgetIds) && inbox.Receipts.TryGetValue(input.Id, out var existing))
             return Result(existing.Digest == digest ? "Duplicate" : "Conflict", existing);

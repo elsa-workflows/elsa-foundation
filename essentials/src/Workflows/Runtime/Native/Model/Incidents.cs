@@ -136,11 +136,17 @@ internal sealed partial class Burst
         return true;
     }
 
+    /// <summary>The outcome a composite hears for a child that faulted under ContinueWithIncidents (ADR 0101 decision 3).</summary>
+    internal const string FaultedOutcome = "Faulted";
+
     /// <summary>
-    /// Under a workflow's incident strategy (#6727), as the designer's runtime: the faulted activity records an incident and
-    /// stays where it is, faulted; its parent is told, as without a strategy, and may fault in turn (its own incident); the
-    /// children of a faulted composite and the work already scheduled run on, and a child that ends under a faulted parent
-    /// tells it nothing. Under Fault the first incident's fault ends the run once nothing more can run (DrainAsync).
+    /// Under a workflow's incident strategy (#6727). The faulted activity records an incident.
+    /// Under ContinueWithIncidents (ADR 0101 decision 3) the activity ends there, with no outcome of its own, so no
+    /// connection from it is followed. Its composite is told through <c>OnChildCompleted</c> with outcome
+    /// <see cref="FaultedOutcome"/>, sibling branches carry on, and the run ends Finished with its incidents.
+    /// Under Fault, as the designer's runtime, the activity stays faulted; its parent is told through <c>OnChildFaulted</c>
+    /// and may fault in turn (its own incident); the first incident's fault ends the run once no scheduled work is left
+    /// (DrainAsync).
     /// </summary>
     private bool RaiseIncident(Frame frame, ActivityFault fault)
     {
@@ -156,7 +162,15 @@ internal sealed partial class Burst
         _s.Frames[frame.Id] = frame;
         turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
         turn.RecordIncident(frame, fault, open: strategy == IncidentStrategy.ContinueWithIncidents);
-        if (strategy == IncidentStrategy.Fault) _s.PendingFault ??= fault;
+        if (strategy == IncidentStrategy.ContinueWithIncidents)
+        {
+            _s.Frames.Remove(frame.Id);
+            CancelChildren(frame.Id);
+            DisposeLexicalScopes(frame.Id);
+            NotifyParent(frame, FaultedOutcome, null);
+            return true;
+        }
+        _s.PendingFault ??= fault;
         if (frame.Parent is null || !_s.Frames.TryGetValue(frame.Parent, out var parent) || parent.Incident is not null) return true;
         var node = _wf.Nodes[parent.Node];
         Guard(parent, () =>

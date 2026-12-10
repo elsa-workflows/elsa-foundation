@@ -277,9 +277,10 @@ public sealed class Workflow
 
     /// <summary>
     /// The incident strategy a published workflow pinned (#6727), or null for a workflow authored on this model, whose fault
-    /// ends the run at once. With one, a faulting activity records an incident and stays faulted where it is, its parent is
-    /// told as without one, and what is already scheduled runs on; <see cref="IncidentStrategy.Fault"/> then ends the run
-    /// faulted once nothing more can run, and <see cref="IncidentStrategy.ContinueWithIncidents"/> keeps it running.
+    /// ends the run at once. With one, a faulting activity records an incident. Under <see cref="IncidentStrategy.Fault"/> it
+    /// stays faulted, its parent is told as without a strategy, and the run ends faulted once no scheduled work is left. Under
+    /// <see cref="IncidentStrategy.ContinueWithIncidents"/> it ends with no outcome, its composite hears outcome
+    /// <c>Faulted</c>, sibling branches carry on, and the run ends Finished with its incidents (ADR 0101 decision 3).
     /// </summary>
     public IncidentStrategy? IncidentStrategy { get; init; }
 
@@ -366,10 +367,10 @@ internal static class Hydrator
     /// <param name="reread">
     /// Set when a started step's inputs are read again for a callback (a child's completion, a resume). The null contract is
     /// applied when the step starts (spec 1232), so a re-read does not fault: a null where the input refuses one takes the
-    /// type's default, and this records it.
+    /// type's default, or null where the type has none (a value type then reads its .NET default), and this records which.
     /// </param>
     public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false, Action<string>? substituted = null,
-        Action<string>? reread = null)
+        Action<string, string>? reread = null)
     {
         if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = HostedInputs(node, evaluate) };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
@@ -392,7 +393,7 @@ internal static class Hydrator
     /// where it has one, and otherwise faults the node before it runs.
     /// </summary>
     internal static JsonNode? Admit(PropertyInfo property, JsonNode? value, bool defaultOnNull, Action<string>? substituted = null,
-        Action<string>? reread = null)
+        Action<string, string>? reread = null)
     {
         if (value is not null && value.GetValueKind() != System.Text.Json.JsonValueKind.Null) return value;
         if (NullAccepting.GetOrAdd(property, static input => Nullable.GetUnderlyingType(input.PropertyType) is not null ||
@@ -406,8 +407,9 @@ internal static class Hydrator
         }
         if (reread is not null)
         {
-            reread(target);
-            return TypeDefault(property.PropertyType);
+            var used = TypeDefault(property.PropertyType);
+            reread(target, used is not null ? "its type default" : property.PropertyType.IsValueType ? "the .NET default of its type" : "null");
+            return used;
         }
         throw new NativeExpressionException($"{NullContract.RefusedCode}: {property.DeclaringType!.Name}'s input '{property.Name}' does not accept null.")
             { Code = NullContract.RefusedCode };

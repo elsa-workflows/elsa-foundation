@@ -13,6 +13,8 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// Real import, publication and execution of an Elsa 3 workflow's incident strategy (#6068), against the Elsa 3.6.3
 /// reference run (https://github.com/elsa-workflows/elsa-foundation/pull/5662#issuecomment-7445840236): an explicit
 /// strategy wins over the host default, and an omitted one takes the Elsa 4 host's default, as it took the Elsa 3 host's.
+/// Under ContinueWithIncidents the faulted activity ends with its incident, its siblings carry on, and the run completes
+/// (ADR 0101 decision 3, #6823).
 /// </summary>
 public sealed class IncidentStrategyRunTests
 {
@@ -50,13 +52,55 @@ public sealed class IncidentStrategyRunTests
         Assert.Equal(WorkflowExecutionStatus.Completed, (await host.RunAsync(approve)).Workflow?.Status);
         var run = await WaitForAsync(host, execution, state => Completed(state, "line-2-import"));
 
-        Assert.NotEqual(WorkflowExecutionStatus.Faulted, run.Workflow?.Status);
+        run = await WaitForAsync(host, execution, state => state.Workflow?.Status == WorkflowExecutionStatus.Completed);
+        LineOneIncident(run);
+    }
+
+    /// <summary>
+    /// <c>acme.import-orders</c> as an Elsa 3 flowchart: the start forks to line 1, which faults, and to a wait for the
+    /// warehouse, after which line 2 is imported. Under ContinueWithIncidents nothing connected after line 1 runs, the
+    /// warehouse event resumes the other branch, line 2 is imported and the run completes with line 1's incident.
+    /// </summary>
+    [Fact]
+    public async Task A_flowchart_routes_its_other_branch_after_a_fault_and_completes()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var orders = ImportOrders(Continue);
+        orders["root"] = Activity("root", "Elsa.Flowchart",
+            ("activities", new JsonArray(
+                Activity("start", "Elsa.WriteLine", ("text", Literal("Importing orders."))),
+                Activity("line-1", "Elsa.Fault", ("message", Literal("Order line 1 is invalid."))),
+                Activity("after-line-1", "Elsa.WriteLine", ("text", Literal("never"))),
+                Activity("warehouse", "Elsa.Event", ("eventName", Literal(WarehouseEvent))),
+                Activity("line-2", "Elsa.WriteLine", ("text", Literal("Order line 2 imported."))))),
+            ("variables", new JsonArray()),
+            ("connections", new JsonArray(
+                Connection("start", "line-1"), Connection("start", "warehouse"),
+                Connection("line-1", "after-line-1"), Connection("warehouse", "line-2"))));
+        var warehouse = ImportOrders(null);
+        warehouse["id"] = "warehouse-ready-v1"; warehouse["definitionId"] = "acme.warehouse-ready"; warehouse["name"] = "acme.warehouse-ready";
+        warehouse["description"] = "Test-owned workflow: reports the warehouse ready.";
+        warehouse["root"] = Activity("ready", "Elsa.PublishEvent", ("eventName", Literal(WarehouseEvent)));
+        var (items, apply) = await Import(host, orders, warehouse);
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
+        var workflow = await host.PublishWorkflowAsync(VersionOf(items, "import-orders-v1"));
+        var ready = await host.PublishWorkflowAsync(VersionOf(items, "warehouse-ready-v1"));
+
+        var execution = await host.ExecuteAsync(workflow);
+        var waiting = await WaitForAsync(host, execution, state => Resolved(state, "line-1") && Suspended(state, "warehouse"));
+        Assert.Equal(WorkflowExecutionStatus.Running, waiting.Workflow?.Status);
+
+        Assert.Equal(WorkflowExecutionStatus.Completed, (await host.RunAsync(ready)).Workflow?.Status);
+        var run = await WaitForAsync(host, execution, state => state.Workflow?.Status == WorkflowExecutionStatus.Completed);
+
+        Assert.True(Completed(run, "line-2"), run.Describe());
+        Assert.False(Completed(run, "after-line-1"), run.Describe());
         LineOneIncident(run);
     }
 
     /// <summary>
     /// The Elsa 3.6.3 reference matrix: explicit Fault on a ContinueWithIncidents host faults, explicit
-    /// ContinueWithIncidents on a Fault host keeps running, and an omitted strategy follows the host either way.
+    /// ContinueWithIncidents on a Fault host carries on and completes, and an omitted strategy follows the host either way.
     /// </summary>
     [Theory]
     [InlineData(Fault, "ContinueWithIncidents", true)]
@@ -72,10 +116,10 @@ public sealed class IncidentStrategyRunTests
         var workflow = await ImportAndPublish(host, ImportOrders(strategy));
 
         var run = await WaitForAsync(host, await host.ExecuteAsync(workflow), state =>
-            Resolved(state, "line-1") && Completed(state, "line-2") && (!faults || state.Workflow?.Status == WorkflowExecutionStatus.Faulted));
+            Resolved(state, "line-1") && Completed(state, "line-2") &&
+            state.Workflow?.Status == (faults ? WorkflowExecutionStatus.Faulted : WorkflowExecutionStatus.Completed));
 
         LineOneIncident(run);
-        Assert.Equal(faults ? WorkflowExecutionStatus.Faulted : WorkflowExecutionStatus.Running, run.Workflow?.Status);
     }
 
     /// <summary>A custom incident strategy or a start-limiting activation strategy is refused at the import, with guidance.</summary>
@@ -119,6 +163,13 @@ public sealed class IncidentStrategyRunTests
     }
 
     private const string ApprovalEvent = "orders.line-2.approved";
+    private const string WarehouseEvent = "orders.warehouse.ready";
+
+    private static JsonObject Connection(string source, string target) => new()
+    {
+        ["source"] = new JsonObject { ["activity"] = source, ["port"] = "Done" },
+        ["target"] = new JsonObject { ["activity"] = target, ["port"] = "In" },
+    };
 
     private static string VersionOf(IReadOnlyList<JsonNode> items, string sourceVersionId) =>
         Elsa3ImportHost.Required(items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == sourceVersionId), "workflowVersionId");

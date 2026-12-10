@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Elsa.Primitives.Models;
+using Kernel.Native;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -8,10 +9,12 @@ using Contract = Kernel.Foundation.Contracts;
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 /// <summary>
-/// #6727: the incident strategy a publication pins, as the designer's runtime runs it. A faulted activity raises an
-/// incident and stays faulted; its parent is told and may fault in turn with its own incident; the work already scheduled
-/// runs on. Under Fault the run then ends faulted with the first incident's fault; under ContinueWithIncidents it keeps
-/// running. A strategy this host cannot run is refused at publication, on the root.
+/// #6727: the incident strategy a publication pins. A faulted activity raises an incident.
+/// Under Fault, as the designer's runtime, it stays faulted, its parent is told and may fault in turn, and the run ends
+/// faulted with the first incident's fault once no scheduled work is left.
+/// Under ContinueWithIncidents (ADR 0101 decision 3) it ends with no outcome, its composite hears outcome Faulted,
+/// sibling branches carry on, and the run ends Finished with its incident.
+/// A strategy this host cannot run is refused at publication, on the root.
 /// </summary>
 public sealed class IncidentStrategyKernelTests
 {
@@ -28,26 +31,77 @@ public sealed class IncidentStrategyKernelTests
     }
 
     [Fact]
-    public async Task Under_ContinueWithIncidents_the_other_branch_runs_and_the_run_keeps_running()
+    public async Task Under_ContinueWithIncidents_the_other_branch_runs_and_the_run_finishes_with_the_incident()
     {
+        // The designer's runtime left this run Running with the Parallel faulted; ADR 0101 decision 3 finishes it.
         var turn = await RunAsync(IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
 
-        Assert.Equal(Contract.ActorStatus.Running, turn.Status);
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.True(Has(turn, "c:", "line-2"));
+        Assert.True(Has(turn, "c:", "root"));
         Assert.Single(Entries(turn, "i:", "line-1"));
-        // The faulted line keeps its faulted outcome: nothing cancels it.
         Assert.False(Has(turn, "x:", "line-1"));
     }
 
     [Fact]
-    public async Task Under_ContinueWithIncidents_a_faulted_sequence_runs_no_later_step()
+    public async Task Under_ContinueWithIncidents_a_sequence_goes_on_with_its_next_step()
     {
+        // A faulted step selects no outcome, but a Sequence follows no outcome: it hears Faulted and runs its next step.
         var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Sequence("root",
-            Fault("line-1"), WriteLine("after", Literal("text", "never")))), IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
+            Fault("line-1"), WriteLine("after", Literal("text", "Order line 2 imported.")))), IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
 
-        Assert.Equal(Contract.ActorStatus.Running, turn.Status);
-        Assert.False(Has(turn, "c:", "after"));
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.True(Has(turn, "c:", "after"));
         Assert.Single(Entries(turn, "i:", "line-1"));
+    }
+
+    [Fact]
+    public async Task Under_ContinueWithIncidents_a_faulted_root_finishes_the_run()
+    {
+        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Fault("line-1")),
+            IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Single(Entries(turn, "i:", "line-1"));
+    }
+
+    [Fact]
+    public async Task Under_ContinueWithIncidents_a_flowchart_routes_its_other_branch_and_follows_nothing_from_the_fault()
+    {
+        // acme.import-orders as a converted Elsa 3 flowchart: the start forks to line 1, which faults, and to a wait for
+        // the warehouse, after which line 2 is imported. Nothing leaves line 1's fault; line 2 still runs.
+        var root = Node("chart", Types.Flowchart,
+            structure: Structure("elsa.flowchart.structure", new
+            {
+                startNodeId = "start",
+                connections = new[]
+                {
+                    new { source = new { nodeId = "start", port = "Done" }, target = new { nodeId = "line-1" } },
+                    new { source = new { nodeId = "start", port = "Done" }, target = new { nodeId = "warehouse" } },
+                    new { source = new { nodeId = "line-1", port = "Done" }, target = new { nodeId = "after-line-1" } },
+                    new { source = new { nodeId = "warehouse", port = "Done" }, target = new { nodeId = "line-2" } },
+                }
+            }),
+            slots: [Slot("Flowchart.Activities", [
+                WriteLine("start", Literal("text", "Importing orders.")),
+                Fault("line-1"),
+                WriteLine("after-line-1", Literal("text", "never")),
+                Node("warehouse", Types.Event, [Literal("EventName", "acme.warehouse.ready", "String")]),
+                WriteLine("line-2", Literal("text", "Order line 2 imported."))])]);
+        var workflow = NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root), IncidentStrategyBuiltIns.ContinueWithIncidentsReference));
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions());
+
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Single(Entries(waiting, "i:", "line-1"));
+
+        var turn = await waiting.DeliverAsync(model, new Contract.Message("resume-warehouse", NativeKinds.Resume,
+            JsonSerializer.Serialize(new ResumeStimulus("acme.warehouse.ready", null))));
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.True(Has(turn, "c:", "line-2"));
+        Assert.True(Has(turn, "c:", "chart"));
+        Assert.False(Has(waiting, "c:", "after-line-1") || Has(turn, "c:", "after-line-1"));
     }
 
     [Fact]

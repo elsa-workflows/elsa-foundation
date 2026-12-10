@@ -151,15 +151,21 @@ As an operator, I can distinguish the execution fault from the durable incident 
 
 ## On a kernel host
 
-*Amendment of 2026-12-10 (#6727).* A kernel host runs the two built-in strategies the publication pinned (FR-003),
-with the designer's runtime's propagation: the faulted activity raises an incident and stays faulted, its parent is
-told and may fault with its own incident, and work already scheduled runs on.
+*Amendment of 2026-12-10 (#6727, #6823).* A kernel host runs the two built-in strategies the publication pinned
+(FR-003). Under `Fault/1` it propagates as the designer's runtime did: the faulted activity raises an incident and stays
+faulted, and its parent is told and may fault with its own incident. Under `ContinueWithIncidents/1` it follows ADR 0101
+decision 3. The designer's runtime faulted the parent here instead and left the run Running.
+
+Example: acme.import-orders, converted from Elsa 3, is a Flowchart that forks to order line 1 and to a wait for the
+warehouse, after which order line 2 is imported. Line 1 faults under `ContinueWithIncidents/1`: it gets an open incident,
+nothing connected after it runs, the warehouse wait resumes, line 2 is imported, and the run ends Finished with one
+incident.
 
 | Requirement | On a kernel host |
 |---|---|
 | FR-009 | The strategy read is the executable's pinned reference only. |
 | FR-010 `Fault/1` | The incident is blocking; the run ends faulted with the first incident's fault once no scheduled work is left to run, or when its root completes. A branch waiting on an event, a timer or a background job does not hold the run open: it is cancelled when the run ends. The designer's runtime faulted the workflow in the incident's own checkpoint, so a waiting branch never resumed there either. |
-| FR-011 `ContinueWithIncidents/1` | The incident is open; the fault goes no further than the composites it faults; scheduled work runs on, and the run stays Running. |
+| FR-011 `ContinueWithIncidents/1` | The incident is open. The faulted activity ends with no outcome, so no connection from it is followed, and its composite is told through `OnChildCompleted` with outcome `Faulted` (ADR 0101 decision 3). Sibling branches carry on. A Sequence goes on with its next step: the ADR does not say otherwise, and a Sequence follows no outcome. The run ends Finished with its incidents; a faulted root ends it at once. |
 | FR-005, FR-012 | A strategy other than the two built-ins, version 1, is refused at publication, on the root node: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault and ContinueWithIncidents (version 1). Choose one of them." |
 | FR-013 to FR-027, FR-045 | Not run: there is no strategy call, action, resolution batch or outcome. The built-ins are applied by the model as each incident is raised. |
 | FR-029 | A run read shows each incident on its activity, with the fault's code and message and its status; no resolution outcome. |

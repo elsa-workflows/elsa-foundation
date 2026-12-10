@@ -18,7 +18,7 @@ internal sealed partial class Burst
         return typeof(IInvocationInputReceiver).IsAssignableFrom(node.Type)
             ? (ActivityBase)Activator.CreateInstance(node.Type)!
             : Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)), _wf.DefaultOnNull,
-                target => Warn(frame, NullDefaulted(target)), target => Warn(frame, NullReread(target)));
+                target => Warn(frame, NullDefaulted(target)), (target, used) => Warn(frame, NullReread(target, used)));
     }
 
     private void DrainInputs()

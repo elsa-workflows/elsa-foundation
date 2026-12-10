@@ -598,7 +598,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             activity = wait.Kind == NativeUserTaskWaits.Kind && node.Type == typeof(CreateUserTask)
                 ? new CreateUserTask()
-                : (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame));
+                : (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame), reread: true);
         }
         catch (NativeExpressionException failed) { Fail(frame, ExpressionFault(frame, failed)); return; }
         if (activity is null) return;
@@ -1152,10 +1152,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     /// <summary>
     /// The record of a null a started step read again for a callback where its input refuses one (spec 1232, #6794). The
-    /// contract applies when the step starts, so the re-read takes the type's default rather than faulting the step.
+    /// contract applies when the step starts, so the re-read does not fault the step: it uses the type's default, or, for a
+    /// type with none (a date, a string), null, which a value type such as a date reads as its .NET default.
     /// </summary>
-    internal static NativeWarning NullReread(string target) =>
-        new(NullContract.DefaultedCode, $"{target} was null when the running step read it again, so it used its type default. " +
+    internal static NativeWarning NullReread(string target, string used = "its type default") =>
+        new(NullContract.DefaultedCode, $"{target} was null when the running step read it again, so it used {used}. " +
             "The input's null rule applies when the step starts.", Information: true);
 
     private Frame? ParentOf(Frame frame) => frame.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null;

@@ -20,10 +20,12 @@ internal sealed partial class Burst
         return new(TransitionKind.Fault, Fault: new ActivityFault("exception", message[..Math.Min(message.Length, 2048)]));
     }
 
-    private ActivityBase? CreateActivity(Frame frame, Node node, JsonObject? pinned, IScope scope)
+    /// <param name="reread">True when a started step reads its inputs again (a resume): the null rule applied at its start.</param>
+    private ActivityBase? CreateActivity(Frame frame, Node node, JsonObject? pinned, IScope scope, bool reread = false)
     {
         // Binding evaluation and material/scope validation are intentionally outside the authored catch.
-        if (pinned is null) return Hydrator.Create(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
+        if (pinned is null) return Hydrator.Create(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)),
+            reread ? (target, used) => Warn(frame, NullReread(target, used)) : null);
         try { return Hydrator.Create(node, pinned); }
         catch (Exception error) when (HandlesAuthoredFault(frame, error))
         { Fail(frame, AuthoredFault(error).Fault!); return null; }
