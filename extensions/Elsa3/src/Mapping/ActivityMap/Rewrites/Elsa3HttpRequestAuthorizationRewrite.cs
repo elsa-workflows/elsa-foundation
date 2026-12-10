@@ -65,7 +65,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
         context.SetProperty(HeadersKey, Elsa3TypedValues.CreateExpression("HttpHeaders", "JavaScript", FoldedHeaders(headersSource, authorizationSource)));
         context.Warning(HttpAuthorizationUseConnection,
             $"Input '{property}' is sent as the Authorization request header, computed as in Elsa 3 and kept in workflow state. Elsa 4 keeps credentials on an http connection.",
-            "Create an http connection for this endpoint, bind it to the converted node's Connection, and remove the Authorization entry from RequestHeaders.",
+            "The request works as converted. To keep the credential out of the workflow: in Elsa 4, create an http connection that holds the credential for this endpoint, select it in the Connection input of the converted activity, and remove the Authorization entry from its RequestHeaders.",
             property);
         if (!ValidationDisabled(context))
             context.Warning(AuthHeaderUnvalidated,

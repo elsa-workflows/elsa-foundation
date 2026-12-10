@@ -33,7 +33,19 @@ public sealed class MappingRefusalTests
                 Literal("CancelChildOnParentCancellation", false, "Boolean")]));
 
         AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
-        Assert.Contains("DispatchWorkflow has no such input on this host. Clear the input.", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Dispatch Workflow no longer has Cancel child on parent cancellation", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("remove CancelChildOnParentCancellation from this activity in the workflow's JSON", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_dispatch_published_with_the_old_default_of_the_removed_cancel_policy_still_maps()
+    {
+        // Literal true is what this host does for every waited child, so a workflow published before FR-028 keeps running.
+        var mapped = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
+                Literal("CancelChildOnParentCancellation", true, "Boolean")])));
+
+        Assert.NotNull(mapped);
     }
 
     [Fact]

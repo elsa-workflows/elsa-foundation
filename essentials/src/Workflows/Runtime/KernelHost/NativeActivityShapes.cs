@@ -154,6 +154,12 @@ internal sealed class NativeActivityShape
         // (NativeExecutionOptions.ServedWorkflow).
         dispatch.Rules["WorkflowDefinitionId"] = new InputRule.Pass("Workflow");
         dispatch.Rules["Inputs"] = new InputRule.Pass("Input");
+        // Spec 1245 FR-028: the input is gone. A workflow published before that may still carry it. Literal true is
+        // what this host does anyway, so it runs; anything else is refused with what the author can do, because the
+        // designer no longer shows the input to clear it there.
+        dispatch.Rules["CancelChildOnParentCancellation"] = new InputRule.Unmodelled(IsTrue,
+            "Dispatch Workflow no longer has Cancel child on parent cancellation, and a child that a workflow waits for is always cancelled with it",
+            "Import the Elsa 3 workflow again, or remove CancelChildOnParentCancellation from this activity in the workflow's JSON and publish it again.");
         // The correlation id passes by name: Native's Dispatch reads it as the designer's activity does.
         // The designer's outputs (spec 1245 FR-004), which Native's result names alike.
         dispatch.Results["Output"] = new(nameof(Native.DispatchResult.Output));

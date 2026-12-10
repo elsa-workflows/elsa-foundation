@@ -1640,13 +1640,13 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     internal const string ExecuteWorkflowDurableMessage =
-        "Elsa 3 ran the child workflow inside the calling workflow, as part of the same HTTP request. Elsa 4 starts the child as a workflow of its own and waits until it has finished. " +
-        "The child therefore no longer shares the caller's HTTP request: it cannot read that request, and a Write HTTP Response in the child does not answer it.";
+        "Elsa 3 ran the child workflow at once, in the same call that was running the calling workflow. Elsa 4 starts the child as a separate run and waits until it has finished. " +
+        "This matters when an HTTP request started the caller: in Elsa 3 the child ran inside that request, and in Elsa 4 it does not. The child cannot read that request, and a Write HTTP Response in the child does not answer it.";
 
     /// <summary>What to do about <see cref="ExecuteWorkflowDurableMessage"/>.</summary>
     internal const string ExecuteWorkflowDurableGuidance =
         "No action is needed when the child only receives inputs and returns outputs. Check two things. " +
-        "First, the HTTP request: when the child reads the request or writes the response, move that to the caller in Elsa 3 and run the migration again. Pass what the child needs as inputs, and return what it produces as outputs. " +
+        "First, only when an HTTP request starts the caller: when the child reads the request or writes the response, move that to the caller in Elsa 3 and run the migration again. Pass what the child needs as inputs, and return what it produces as outputs. " +
         "Example: 'AcmeOrderIntake' starts on an HTTP request and executes 'AcmeCreditCheck', which wrote the HTTP response itself. After: 'AcmeCreditCheck' returns the output 'Decision', and 'AcmeOrderIntake' writes the response with it. " +
         "Second, waiting: the caller now waits for as long as the child runs, also when the child pauses on a Delay or an Event. " +
         "When the caller must go on without the child's result, replace the Execute Workflow in Elsa 3 with a Dispatch Workflow with Wait for completion off, and run the migration again.";
