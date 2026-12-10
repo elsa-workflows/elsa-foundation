@@ -129,7 +129,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     never set it; Elsa 4 leaves `Output` absent there, so the variable keeps its value.
   - **Execute Workflow always waits** (FR-008): `WaitForCompletion` is literal `true` whatever the Elsa 3 value, with one
     `ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE` warning. Unless the Elsa 3 value was literal true it adds that Elsa 4 waits
-    for a child that suspends, where Elsa 3 continued (Elsa 3 ran an unset value as false).
+    for a child that suspends, where Elsa 3 continued (Elsa 3 ran an unset value as false). The warning also says that
+    the child no longer shares the caller's HTTP request: it cannot read it, and a Write HTTP Response in the child
+    does not answer it.
   - **Execute Workflow `Result`** (FR-010): Elsa 3's value was an `ExecuteWorkflowResult` wrapping the output. The node
     captures `Output` into the same variable `V`, and every read of `V` becomes the Elsa 4 value it stood for:
 

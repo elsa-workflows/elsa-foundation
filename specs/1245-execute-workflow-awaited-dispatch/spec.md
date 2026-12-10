@@ -345,7 +345,10 @@ faults.
 - **FR-008**: An Elsa 3 Execute Workflow MUST convert to a Dispatch Workflow with `WaitForCompletion` literal true,
   whatever the Elsa 3 value. The existing `ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE` warning MUST be raised. When the
   Elsa 3 value is anything but literal true (unset, null, literal false or bound), the warning MUST also say that Elsa 4
-  waits for a child that suspends where Elsa 3 continued.
+  waits for a child that suspends where Elsa 3 continued. The warning MUST also say, in plain words with an example,
+  that the child no longer shares the caller's HTTP request: it cannot read that request, and a Write HTTP Response in
+  the child does not answer it (added 2026-12-10). Its guidance: move the request and response handling to the caller,
+  and pass values as inputs and outputs.
 - **FR-009**: An Elsa 3 Execute Workflow's `Done` MUST map to `Completed` and `Faulted`.
 - **FR-010**: An Elsa 3 Execute Workflow `Result` capture MUST convert, and every read of the captured variable MUST
   convert with it. An Elsa 3 user cannot prepare for anything else: Execute Workflow declares only `Done`, and it has no
