@@ -38,7 +38,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     { key: "Note", label: "Note", kind: "multiline", required: true, readOnly: false }
   ] };
   await post("/runtime/user-task-forms", form);
-  const key = "Elsa.Activities.Primitives.Activities.CreateUserTask";
+  const key = "Elsa.CreateUserTask";
   const catalog = await get(`/design/activities/definitions?search=${encodeURIComponent(key)}`);
   const activity = catalog.items.find((item: { definition: { activityTypeKey: string } }) => item.definition.activityTypeKey === key);
   expect(activity).toBeTruthy();

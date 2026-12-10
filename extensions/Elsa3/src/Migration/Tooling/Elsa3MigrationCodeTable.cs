@@ -230,7 +230,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3MigrationToolingCodes.CompileRefused] = Patch,
         [Elsa3MigrationToolingCodes.ReusableDispatchTargetNotPublished] = Patch,
         [Elsa3MigrationToolingCodes.DispatchTargetNotPublished] = new(PatchDefinition,
-            FixedText: "Elsa 4 could not publish this workflow because a workflow it dispatches (at the reported node) is not published. When that workflow is part of this run, blockedBy names it; otherwise it is missing from the export.",
-            FixedGuidance: "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again."),
+            FixedText: "Elsa 4 could not publish this workflow because it dispatches to an unpublished workflow, either directly or through a reusable activity. The reported node identifies the dispatch in the compiled workflow. When the target is part of this run, blockedBy names it. Otherwise it is missing from the export.",
+            FixedGuidance: "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again. If the dispatch is in a reusable activity, its missing-target warning points to the source step when the target is part of this run."),
     };
 }

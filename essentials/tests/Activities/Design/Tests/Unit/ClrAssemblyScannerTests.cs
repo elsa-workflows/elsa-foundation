@@ -11,6 +11,7 @@ using Elsa.Activities.Design.Tests.ClrFixture;
 using Elsa.Activities.Design.Tests.ClrIconFixture;
 using Elsa.Activities.Runtime.Core;
 using Elsa.Activities.Runtime.Core.Attributes;
+using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Microsoft.Extensions.Logging;
@@ -76,13 +77,13 @@ public sealed class ClrAssemblyScannerTests
     }
 
     [Fact]
-    public void HttpEndpoint_ReconcilesWithLegacyCompatibleIdentityAndExecutionType()
+    public void HttpEndpoint_ReconcilesWithDeclaredIdentityAndStableExecutionType()
     {
         using var folder = TempAssemblyFolder.WithCopyOf(typeof(HttpEndpoint).Assembly);
 
-        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == typeof(HttpEndpoint).FullName);
+        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == "Elsa.HttpEndpoint");
 
-        Assert.Equal(typeof(HttpEndpoint).FullName, model.ActivityTypeKey);
+        Assert.Equal("Elsa.HttpEndpoint", model.ActivityTypeKey);
         Assert.Equal(ActivityExecutionType.Action, model.ExecutionType);
 
         var supportedMethods = model.Inputs.Single(input => input.Name == nameof(HttpEndpoint.SupportedMethods));
@@ -128,7 +129,7 @@ public sealed class ClrAssemblyScannerTests
     public void TriggerAnnotation_PreservesSameVersionActionCatalogHash(Type activityType, string expectedHash)
     {
         using var folder = TempAssemblyFolder.WithCopyOf(activityType.Assembly);
-        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == activityType.FullName);
+        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == CatalogKey(activityType));
         var version = CatalogVersion(model, model, activityType.Assembly);
 
         Assert.Equal(ActivityExecutionType.Action, version.ExecutionType);
@@ -188,7 +189,7 @@ public sealed class ClrAssemblyScannerTests
     public void UndeclaredInputs_SerializeWithoutSensitivityMembers_AndKeepTheirCatalogHash(Type activityType, string expectedHash)
     {
         using var folder = TempAssemblyFolder.WithCopyOf(activityType.Assembly);
-        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == activityType.FullName);
+        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == CatalogKey(activityType));
 
         var json = JsonSerializer.Serialize(model.Inputs);
         Assert.DoesNotContain(nameof(InputDefinition.IsSensitive), json, StringComparison.Ordinal);
@@ -552,11 +553,13 @@ public sealed class ClrAssemblyScannerTests
         Assert.Contains(expectedMessage, exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static string CatalogKey(Type type) => type.GetCustomAttribute<LegacyAttributes.ActivityAttribute>(inherit: false)?.Type ?? type.FullName!;
+
     private static InputDefinition InputFor<TActivity>(IReadOnlyList<ActivityVersionReconciliationModel> models, string inputName) =>
-        models.Single(m => m.ActivityTypeKey == typeof(TActivity).FullName).Inputs.Single(i => i.Name == inputName);
+        models.Single(m => m.ActivityTypeKey == CatalogKey(typeof(TActivity))).Inputs.Single(i => i.Name == inputName);
 
     private static IReadOnlyList<InputDefinition> InputsFor<TActivity>(IReadOnlyList<ActivityVersionReconciliationModel> models, string inputName) =>
-        models.Single(m => m.ActivityTypeKey == typeof(TActivity).FullName).Inputs.Where(i => i.Name == inputName).ToList();
+        models.Single(m => m.ActivityTypeKey == CatalogKey(typeof(TActivity))).Inputs.Where(i => i.Name == inputName).ToList();
 
     private static void AssertOptions(InputDefinition input, params (string Label, string RawValue)[] expected)
     {
@@ -610,73 +613,73 @@ public sealed class ClrAssemblyScannerTests
 
     private abstract class ConflictingOptionsActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput(Options = ["one"])]
-        [ActivityInputOption("Two", "two")]
+        [LegacyAttributes.ActivityInput(Options = ["one"])]
+        [LegacyAttributes.ActivityInputOption("Two", "two")]
         public string Value { get; set; } = null!;
     }
 
     private abstract class DuplicateOptionsActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput]
-        [ActivityInputOption("One", 1)]
-        [ActivityInputOption("Also one", 1)]
+        [LegacyAttributes.ActivityInput]
+        [LegacyAttributes.ActivityInputOption("One", 1)]
+        [LegacyAttributes.ActivityInputOption("Also one", 1)]
         public int Value { get; set; }
     }
 
     private abstract class BlankOptionActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput(Options = [""])]
+        [LegacyAttributes.ActivityInput(Options = [""])]
         public string Value { get; set; } = null!;
     }
 
     private abstract class IncompatibleOptionActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput]
-        [ActivityInputOption("Wrong", true)]
+        [LegacyAttributes.ActivityInput]
+        [LegacyAttributes.ActivityInputOption("Wrong", true)]
         public int Value { get; set; }
     }
 
     private abstract class UnknownDependencyActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput(OptionsProvider = "fixture", OptionsProviderDependencies = ["Missing"])]
+        [LegacyAttributes.ActivityInput(OptionsProvider = "fixture", OptionsProviderDependencies = ["Missing"])]
         public string Value { get; set; } = null!;
     }
 
     private abstract class DependenciesWithoutProviderActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput(OptionsProviderDependencies = [nameof(Other)])]
+        [LegacyAttributes.ActivityInput(OptionsProviderDependencies = [nameof(Other)])]
         public string Value { get; set; } = null!;
 
-        [ActivityInput]
+        [LegacyAttributes.ActivityInput]
         public string Other { get; set; } = null!;
     }
 
     private abstract class UnsafePositiveIntegerOptionActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput]
-        [ActivityInputOption("Unsafe", 9007199254740992L)]
+        [LegacyAttributes.ActivityInput]
+        [LegacyAttributes.ActivityInputOption("Unsafe", 9007199254740992L)]
         public long Value { get; set; }
     }
 
     private abstract class UnsafeNegativeIntegerOptionActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput]
-        [ActivityInputOption("Unsafe", -9007199254740992L)]
+        [LegacyAttributes.ActivityInput]
+        [LegacyAttributes.ActivityInputOption("Unsafe", -9007199254740992L)]
         public long Value { get; set; }
     }
 
     private abstract class NonFiniteOptionActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput]
-        [ActivityInputOption("Infinite", double.PositiveInfinity)]
+        [LegacyAttributes.ActivityInput]
+        [LegacyAttributes.ActivityInputOption("Infinite", double.PositiveInfinity)]
         public double Value { get; set; }
     }
 
     private abstract class NumericDuplicateOptionsActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput]
-        [ActivityInputOption("Integer", 1)]
-        [ActivityInputOption("Floating point", 1.0)]
+        [LegacyAttributes.ActivityInput]
+        [LegacyAttributes.ActivityInputOption("Integer", 1)]
+        [LegacyAttributes.ActivityInputOption("Floating point", 1.0)]
         public double Value { get; set; }
     }
 
@@ -696,7 +699,7 @@ public sealed class ClrAssemblyScannerTests
 
     private abstract class DecimalFidelityActivity : Elsa.Activities.Runtime.Core.Models.Activity
     {
-        [ActivityInput]
+        [LegacyAttributes.ActivityInput]
         public decimal Value { get; set; }
     }
 
@@ -705,7 +708,7 @@ public sealed class ClrAssemblyScannerTests
     {
         var models = CreateScanner().Scan(AppContext.BaseDirectory);
 
-        Assert.Contains(models, m => m.ActivityTypeKey == typeof(WriteLine).FullName);
+        Assert.Contains(models, m => m.ActivityTypeKey == "Elsa.WriteLine");
     }
 
     [Fact]
@@ -715,7 +718,7 @@ public sealed class ClrAssemblyScannerTests
 
         var models = CreateScanner().Scan(folder.Path);
 
-        Assert.Contains(models, model => model.ActivityTypeKey == typeof(ParallelActivity).FullName);
+        Assert.Contains(models, model => model.ActivityTypeKey == "Elsa.Parallel");
     }
 
     [Fact]
@@ -790,7 +793,7 @@ public sealed class ClrAssemblyScannerTests
     public void NativeBlockCompletionProof_UsesExplicitProductionOutcomeMetadata(Type activityType)
     {
         using var folder = TempAssemblyFolder.WithCopyOf(activityType.Assembly);
-        var model = Assert.Single(CreateScanner().Scan(folder.Path), item => item.ActivityTypeKey == activityType.FullName);
+        var model = Assert.Single(CreateScanner().Scan(folder.Path), item => item.ActivityTypeKey == CatalogKey(activityType));
         var facet = Assert.Single(model.DesignFacets, item => item.Kind == "elsa.outcomes");
         Assert.Equal("1", facet.SchemaVersion);
         var completion = Assert.Single(facet.Payload.GetProperty("ports").EnumerateArray());
@@ -823,7 +826,7 @@ public sealed class ClrAssemblyScannerTests
     {
         using var folder = TempAssemblyFolder.WithCopyOf(activityType.Assembly);
 
-        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == activityType.FullName);
+        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == CatalogKey(activityType));
         var facet = Assert.Single(model.DesignFacets, candidate => candidate.Kind == ActivityIconName.FacetKind);
 
         Assert.Equal(ActivityIconName.FacetSchemaVersion, facet.SchemaVersion);
@@ -853,7 +856,7 @@ public sealed class ClrAssemblyScannerTests
         // No facet means the activity's catalog content, and so its hash, is what it was before the attribute existed.
         using var folder = TempAssemblyFolder.WithCopyOf(activityType.Assembly);
 
-        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == activityType.FullName);
+        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == CatalogKey(activityType));
 
         Assert.DoesNotContain(model.DesignFacets, facet => facet.Kind == ClrAssemblyScanner.ReplacedActivityTypesFacetKind);
     }
@@ -902,7 +905,7 @@ public sealed class ClrAssemblyScannerTests
     public void BuiltInDescriptorHashes_PinTheCatalogMigrationSnapshot(Type activityType, string expectedHash)
     {
         using var folder = TempAssemblyFolder.WithCopyOf(activityType.Assembly);
-        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == activityType.FullName);
+        var model = CreateScanner().Scan(folder.Path).Single(candidate => candidate.ActivityTypeKey == CatalogKey(activityType));
 
         // Icons remain available as presentation metadata; the descriptor hash deliberately ignores them.
         Assert.Contains(model.DesignFacets, facet => facet.Kind == ActivityIconName.FacetKind);
@@ -914,7 +917,7 @@ public sealed class ClrAssemblyScannerTests
     public void BuiltInHttpActivities_DeclareTheObviousInputTiers()
     {
         using var httpFolder = TempAssemblyFolder.WithCopyOf(typeof(SendHttpRequest).Assembly);
-        var send = CreateScanner().Scan(httpFolder.Path).Single(candidate => candidate.ActivityTypeKey == typeof(SendHttpRequest).FullName);
+        var send = CreateScanner().Scan(httpFolder.Path).Single(candidate => candidate.ActivityTypeKey == "Elsa.SendHttpRequest");
         var sendInputs = send.Inputs.ToDictionary(input => input.ReferenceKey, StringComparer.Ordinal);
 
         Assert.Equal(ActivityInputTiers.Essential, sendInputs[nameof(SendHttpRequest.Url)].Tier);
@@ -927,7 +930,7 @@ public sealed class ClrAssemblyScannerTests
         Assert.Equal(ActivityInputTiers.Optional, sendInputs[nameof(SendHttpRequest.ExpectedStatusCodes)].Tier);
         Assert.Equal(ActivityInputTiers.Optional, sendInputs[nameof(SendHttpRequest.Timeout)].Tier);
 
-        var endpoint = CreateScanner().Scan(httpFolder.Path).Single(candidate => candidate.ActivityTypeKey == typeof(HttpEndpoint).FullName);
+        var endpoint = CreateScanner().Scan(httpFolder.Path).Single(candidate => candidate.ActivityTypeKey == "Elsa.HttpEndpoint");
         var endpointInputs = endpoint.Inputs.ToDictionary(input => input.ReferenceKey, StringComparer.Ordinal);
 
         Assert.Equal(ActivityInputTiers.Essential, endpointInputs[nameof(HttpEndpoint.Path)].Tier);
@@ -965,7 +968,7 @@ public sealed class ClrAssemblyScannerTests
     {
         using var folder = TempAssemblyFolder.WithCopyOf(typeof(SendHttpRequest).Assembly);
 
-        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == typeof(SendHttpRequest).FullName);
+        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == "Elsa.SendHttpRequest");
         var facet = model.DesignFacets.Single(f => f.Kind == "elsa.outcomes");
         var portNames = facet.Payload.GetProperty("ports").EnumerateArray()
             .Select(p => p.GetProperty("name").GetString())
@@ -991,7 +994,7 @@ public sealed class ClrAssemblyScannerTests
     {
         using var folder = TempAssemblyFolder.WithCopyOf(typeof(Elsa.Activities.Scripting.Activities.RunJavaScript).Assembly);
 
-        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == typeof(Elsa.Activities.Scripting.Activities.RunJavaScript).FullName);
+        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == CatalogKey(typeof(Elsa.Activities.Scripting.Activities.RunJavaScript)));
         var facet = model.DesignFacets.Single(f => f.Kind == "elsa.outcomes");
 
         Assert.Equal("script", facet.Payload.GetProperty("scriptInput").GetString());
@@ -1006,7 +1009,7 @@ public sealed class ClrAssemblyScannerTests
     {
         using var folder = TempAssemblyFolder.WithCopyOf(typeof(SendHttpRequest).Assembly);
 
-        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == typeof(SendHttpRequest).FullName);
+        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == "Elsa.SendHttpRequest");
         var responseBody = model.Outputs.Single(output => output.ReferenceKey == "ResponseBody");
 
         Assert.Equal(ValueRepresentation.FormattedContent, responseBody.SourceRepresentation);
@@ -1054,7 +1057,7 @@ public sealed class ClrAssemblyScannerTests
     {
         using var folder = TempAssemblyFolder.WithCopyOf(typeof(SendHttpRequest).Assembly);
         var inputs = CreateScanner().Scan(folder.Path)
-            .Single(model => model.ActivityTypeKey == typeof(SendHttpRequest).FullName)
+            .Single(model => model.ActivityTypeKey == "Elsa.SendHttpRequest")
             .Inputs;
 
         var connection = Assert.Single(inputs, input => input.Name == nameof(SendHttpRequest.Connection));

@@ -2,7 +2,6 @@ using Elsa.Primitives.Models;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Scripting.Activities;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Mapping;
@@ -23,7 +22,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     {
         await using var host = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var typeKey = typeof(RunJavaScript).FullName!;
+        var typeKey = "Elsa.RunJavaScript";
         var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeKey)}");
         var entry = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeKey);
         var scriptVersion = Elsa3ImportHost.Required(entry, "definition", "headVersionId");
@@ -86,7 +85,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     {
         await using var host = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var key = typeof(Elsa.Activities.Primitives.Activities.PublishEvent).FullName!;
+        var key = "Elsa.PublishEvent";
         var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(key)}");
         var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == key);
         var expression = new ExpressionDefinition("JavaScript", "null", new TypeReference("String"),
@@ -133,8 +132,8 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     {
         await using var host = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeof(RunJavaScript).FullName!)}");
-        var version = Elsa3ImportHost.Required(Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeof(RunJavaScript).FullName), "definition", "headVersionId");
+        var catalog = await host.GetJsonAsync("design/activities/definitions?search=Elsa.RunJavaScript");
+        var version = Elsa3ImportHost.Required(Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == "Elsa.RunJavaScript"), "definition", "headVersionId");
         foreach (var body in new[] { "const observed = 1;", "return complete(undefined, []);" })
         {
             var item = new Case("unbound-" + (body.StartsWith("const", StringComparison.Ordinal) ? "no-return" : "complete"), "Any", body, "null", "null", Unbound: true, ImportBody: body.Contains("complete", StringComparison.Ordinal) ? "return undefined;" : null, EditConvertedBody: body.Contains("complete", StringComparison.Ordinal));
@@ -155,8 +154,8 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     {
         await using var host = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeof(RunJavaScript).FullName!)}");
-        var version = Elsa3ImportHost.Required(Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeof(RunJavaScript).FullName), "definition", "headVersionId");
+        var catalog = await host.GetJsonAsync("design/activities/definitions?search=Elsa.RunJavaScript");
+        var version = Elsa3ImportHost.Required(Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == "Elsa.RunJavaScript"), "definition", "headVersionId");
         var item = new Case("consumed-no-return", "Any", "const observed = 1;", null, "null", "VF-UNDEF-001", ImportBody: "return undefined;", EditConvertedBody: true);
         // API submission may run the same validation before promotion; otherwise publication must refuse it.
         foreach (var converted in new[] { false, true })
@@ -186,7 +185,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         foreach (var alias in new[] { "String", "Boolean", "Int32" })
         foreach (var source in new[] { "null", "undefined", "const value = null; value;", "const value = undefined; value;" })
         {
-            var typeKey = alias switch { "String" => "Elsa.Activities.Primitives.Activities.WriteLine", "Boolean" => "Elsa.Activities.Primitives.Activities.PublishEvent", _ => "Elsa.Activities.For.Activities.For" };
+            var typeKey = alias switch { "String" => "Elsa.WriteLine", "Boolean" => "Elsa.PublishEvent", _ => "Elsa.For" };
             var member = alias switch { "String" => "text", "Boolean" => "IsLocalEvent", _ => "Start" };
             var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeKey)}");
             var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeKey);

@@ -61,7 +61,7 @@ const visibleVariables: VisibleVariableView[] = [
 
 function descriptor(overrides: Partial<StudioActivityDescriptor> = {}): StudioActivityDescriptor {
   return {
-    typeName: "Elsa.Activities.Primitives.Activities.ReadLine",
+    typeName: "Elsa.ReadLine",
     inputs: [],
     outputs: [
       { name: "Result", typeName: "System.String", description: "The line that was read." },
@@ -78,7 +78,7 @@ function panel(node: ActivityNode, onChange: ReturnType<typeof vi.fn>, overrides
       context={{} as StudioEndpointContext}
       selectedNode={node}
       selectedNodeLabel="Read Line"
-      selectedActivityType="Elsa.Activities.Primitives.Activities.ReadLine"
+      selectedActivityType="Elsa.ReadLine"
       selectedDescriptor={descriptor()}
       selectedNodeAvailability={null}
       selectedSlots={[]}

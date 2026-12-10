@@ -28,7 +28,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await Promise.all(pending);
     await attachActivityDataJson(info, "expression-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA, syntax, composition, contexts, insertions });
   });
-  const producerVersion = await s.version("Elsa.Workbench.ActivityDataSelectionProof.GetCustomer");
+  const producerVersion = await s.version("Fixture.GetCustomer");
   const declared = { referenceKey: "suffix-key", name: "suffix", displayName: "Suffix", category: null,
     type: { alias: "String", collectionKind: "Single" }, storageDriverType: null, isNullable: false, isRequired: true };
   const variable = { referenceKey: "escaped-payload", name: "Escaped payload", type: { alias: "Object", collectionKind: "Single" },
@@ -221,7 +221,7 @@ export async function expressionModulePreservationJourney(page: Page, info: Test
     preserved.push({ syntax, definitionId: created.definition.id, before, after: await s.stored(created), beforeArgument, afterArgument: await argument(), noWritesOpeningOrCancelling: true });
   }
   // Measure the same real source capability/menu/descriptors/graph as the existing basic native mapping control.
-  const producer = { nodeId: "producer", activityVersionId: await s.version("Elsa.Workbench.ActivityDataSelectionProof.GetCustomer"), inputs: [], outputs: [] };
+  const producer = { nodeId: "producer", activityVersionId: await s.version("Fixture.GetCustomer"), inputs: [], outputs: [] };
   const native = await s.seed("missing modules native control", s.root([producer, s.line()])); await s.open(native); await s.trigger().click();
   await expect(s.chooser().getByRole("option").first()).toBeFocused(); await capture(page, info, "missing-native-control");
   // The open chooser covers the syntax menu that assertComposition opens in minimal composition. Close it first.

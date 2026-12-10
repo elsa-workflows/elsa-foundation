@@ -40,7 +40,7 @@ namespace Elsa.Activities.Primitives.Activities;
 [BackgroundExecutionSafe]
 [ActivityOutcome(ActivityOutcomes.Break)]
 [SelectsOutcomeOnEveryCompletion]
-[Activity(Icon = "LogOut")]
+[Activity("Elsa.Break", Icon = "LogOut")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Break : Activity<ActivityUnit>
 {

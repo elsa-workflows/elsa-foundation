@@ -89,6 +89,6 @@ public sealed class Elsa3ReplacedActivityTypeTests
             Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Literal("hi"))))));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal(catalog.VersionIdOf("Elsa.Activities.Primitives.Activities.WriteLine"), Node(result.Value!.State, "write").ActivityVersionId);
+        Assert.Equal(catalog.VersionIdOf("Elsa.WriteLine"), Node(result.Value!.State, "write").ActivityVersionId);
     }
 }

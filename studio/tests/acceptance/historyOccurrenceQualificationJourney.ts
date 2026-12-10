@@ -39,8 +39,8 @@ export async function historyOccurrenceQualificationJourney(page: Page, info: Te
       expect(result, key).toBeTruthy(); return result!;
     };
     const [flow, line, task] = await Promise.all([
-      version("Elsa.Activities.Flowchart.Activities.Flowchart"), version("Elsa.Activities.Primitives.Activities.WriteLine"),
-      version("Elsa.Activities.Primitives.Activities.CreateUserTask")
+      version("Elsa.Flowchart"), version("Elsa.WriteLine"),
+      version("Elsa.CreateUserTask")
     ]);
     const who = await api<{ userId: string }>(admin, "/runtime/user-task-identity");
     const title = `History approval ${info.project.name} ${crypto.randomUUID().slice(0, 8)}`;
@@ -148,7 +148,7 @@ export async function historyOccurrenceQualificationJourney(page: Page, info: Te
     await expect(completedRow).toBeInViewport({ ratio: 1 });
     await capture(page, info, "history-completed");
 
-    const faultVersion = await version("Elsa.Activities.Primitives.Activities.Fault");
+    const faultVersion = await version("Elsa.Fault");
     const faultDefinition = await api<{ definition: { id: string }; version: { id: string } }>(admin,
       "/design/workflows/definitions/submit", "POST", { name: `${title} fault`, state: {
         variables: [], inputs: [], outputs: [], strategyOptions: { persistenceMode: "Durable" },

@@ -16,7 +16,7 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3BuiltInConversionTests
 {
-    private const string WriteLineKey = "Elsa.Activities.Primitives.Activities.WriteLine";
+    private const string WriteLineKey = "Elsa.WriteLine";
 
     [Fact]
     public async Task WriteLine_references_the_catalog_version_and_keeps_its_text()
@@ -183,9 +183,9 @@ public sealed class Elsa3BuiltInConversionTests
         var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", decision, flowSwitch));
 
         var catalog = RealActivityCatalog.Create();
-        Assert.Equal(catalog.VersionIdOf("Elsa.Activities.If.Activities.If"), Node(state, "decision").ActivityVersionId);
+        Assert.Equal(catalog.VersionIdOf("Elsa.If"), Node(state, "decision").ActivityVersionId);
         var switchNode = Node(state, "switch");
-        Assert.Equal(catalog.VersionIdOf("Elsa.Activities.Switch.Activities.Switch"), switchNode.ActivityVersionId);
+        Assert.Equal(catalog.VersionIdOf("Elsa.Switch"), switchNode.ActivityVersionId);
         Assert.Equal(["big", "small"], switchNode.Structure!.Payload.GetProperty("cases").EnumerateArray().Select(item => item.GetProperty("match").GetString()));
         Assert.Contains("return \"big\"", Source(Input(switchNode, "Value")), StringComparison.Ordinal);
     }

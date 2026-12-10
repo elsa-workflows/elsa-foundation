@@ -45,7 +45,7 @@ try {
     $context = Connect-Elsa -BaseUrl $BaseUrl
     $workflowPath = "$BaseUrl/design/workflows/definitions"
     $definitionsBefore = Invoke-RestMethod $workflowPath -WebSession $context.Session | ConvertTo-Json -Compress -Depth 20
-    $delayType = 'Elsa.Activities.Scheduling.Activities.Delay'
+    $delayType = 'Elsa.Delay'
     $delayVersion = Get-ActivityVersionId -Ctx $context -TypeKey $delayType
     $duration = [TimeSpan]::FromSeconds(45)
     $contract = @{

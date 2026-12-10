@@ -81,7 +81,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
     }
 
     /// <summary>The graph Complete activity spec 237 adds: it ends the nearest reusable activity from any depth.</summary>
-    internal const string CompleteActivityTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
+    internal const string CompleteActivityTypeKey = "Elsa.Complete";
 
     private const string CompleteOutcomeKey = "outcome";
     private const string CompleteOutcomesKey = "outcomes";

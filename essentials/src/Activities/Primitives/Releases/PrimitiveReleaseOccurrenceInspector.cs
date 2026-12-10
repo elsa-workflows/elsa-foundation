@@ -14,11 +14,11 @@ namespace Elsa.Activities.Primitives.Releases;
 internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteReader sites) : IReleaseOccurrenceInspector
 {
     private readonly ConditionalWeakTable<IReleaseContentReader, ConcurrentDictionary<ReleaseMemberKey, Lazy<MemberIndex>>> _members = new();
-    private static readonly string WriteLineAlias = TypeAliasConvention.CanonicalAlias(typeof(WriteLine));
+    private const string WriteLineKey = "Elsa.WriteLine";
     public ReleaseSemanticAdapterIdentity Identity { get; } = new("elsa.primitive-release-profile", "1");
     public IReadOnlyCollection<ReleaseSiteKey> SupportedSites { get; } = Array.AsReadOnly(new[]
     {
-        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.ClrActivity, WriteLineAlias, 1)
+        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.ClrActivity, WriteLineKey, 1)
     });
 
     public ValueTask<ReleaseOccurrenceFacts> InspectAsync(ReleaseSemanticSite site, IReleaseContentReader content, CancellationToken cancellationToken = default)

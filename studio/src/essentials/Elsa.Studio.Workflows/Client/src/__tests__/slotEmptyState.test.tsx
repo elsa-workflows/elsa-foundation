@@ -30,7 +30,7 @@ function click(el: Element) {
 
 const writeLine: ActivityCatalogItem = {
   activityVersionId: "activity-write-line-v1",
-  activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+  activityTypeKey: "Elsa.WriteLine",
   version: "1.0.0",
   category: "Primitives",
   displayName: "Write Line",
@@ -44,7 +44,7 @@ const writeLine: ActivityCatalogItem = {
 const flowchartActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-flowchart-v1",
-  activityTypeKey: "Elsa.Activities.Flowchart.Activities.Flowchart",
+  activityTypeKey: "Elsa.Flowchart",
   category: "Composition",
   displayName: "Flowchart"
 };
@@ -52,7 +52,7 @@ const flowchartActivity: ActivityCatalogItem = {
 const sequenceActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-sequence-v1",
-  activityTypeKey: "Elsa.Activities.Sequence.Activities.Sequence",
+  activityTypeKey: "Elsa.Sequence",
   category: "Composition",
   displayName: "Sequence"
 };

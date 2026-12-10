@@ -10,7 +10,7 @@ import type { ActivityCatalogItem, ActivityNode, ValidationError } from "../work
 
 const writeLine: ActivityCatalogItem = {
   activityVersionId: "write-line-v1",
-  activityTypeKey: "Elsa.Activities.Console.WriteLine",
+  activityTypeKey: "Elsa.WriteLine",
   version: "1.0.0",
   category: "Console",
   displayName: "Write Line",

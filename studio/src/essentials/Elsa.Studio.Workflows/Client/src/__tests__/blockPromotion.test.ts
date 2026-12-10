@@ -51,7 +51,7 @@ it("rejects source/capability/proposal changes before replacing anything", () =>
 
 it("retains BPMN element layout in the reusable body and removes it from the replaced source", () => {
   const ctx = context(), block = selected(ctx);
-  ctx.catalog.push(descriptor("bpmn", "Elsa.Activities.Bpmn.Activities.BpmnProcess"));
+  ctx.catalog.push(descriptor("bpmn", "Elsa.BpmnProcess"));
   block.activityVersionId = "bpmn";
   block.structure = { kind: "elsa.bpmn.structure", schemaVersion: "1.0.0", payload: {
     activities: children(block), elements: [{ elementId: "start", elementType: "startEvent" }, { elementId: "task", elementType: "task", childNodeId: "inside" }, { elementId: "end", elementType: "endEvent" }],
@@ -63,7 +63,7 @@ it("retains BPMN element layout in the reusable body and removes it from the rep
   if (result.status === "ready") expect(result.document.layout.map(item => item.nodeId)).toEqual(["block"]);
 });
 it("refuses Complete and a Break whose original loop is outside the block", () => {
-  for (const [version, key, code] of [["complete", "Elsa.Activities.Graph.Runtime.Activities.Complete", "changed-complete-target"], ["break", "Elsa.Activities.Primitives.Activities.Break", "changed-break-target"]]) {
+  for (const [version, key, code] of [["complete", "Elsa.Complete", "changed-complete-target"], ["break", "Elsa.Break", "changed-break-target"]]) {
     const ctx = context(); ctx.catalog.push(descriptor(version, key)); selected(ctx).structure!.payload.activities = [node("control", version)];
     expect(planBlockPromotion(ctx, "block")).toMatchObject({ status: "refused", diagnostics: [{ code, path: "nodes.control" }] });
   }
@@ -87,7 +87,7 @@ it("retains reference-key request reads inside an existing reusable graph", () =
 it("refuses a starting Event before introducing an unsupported trigger-entry boundary", () => {
   for (const flag of [undefined, true, "false"]) {
     const ctx = context(); ctx.publicInputs = [];
-    ctx.catalog.push({ ...descriptor("event", "Elsa.Activities.Primitives.Activities.Event"), inputs: [{ referenceKey: "CanStartWorkflow", name: "CanStartWorkflow", typeName: "Boolean", defaultValue: true }] });
+    ctx.catalog.push({ ...descriptor("event", "Elsa.Event"), inputs: [{ referenceKey: "CanStartWorkflow", name: "CanStartWorkflow", typeName: "Boolean", defaultValue: true }] });
     const event = node("event", "event"); event.inputs = [{ referenceKey: "EventName", value: literal("named-blocks-probe") }];
     if (flag !== undefined) event.inputs.push({ referenceKey: "CanStartWorkflow", value: literal(flag) });
     selected(ctx).structure!.payload.activities = [event];
@@ -97,7 +97,7 @@ it("refuses a starting Event before introducing an unsupported trigger-entry bou
 
 it("permits an explicitly non-starting Event while refusing deferred start flags", () => {
   const ctx = context(); ctx.publicInputs = [];
-  ctx.catalog.push({ ...descriptor("event", "Elsa.Activities.Primitives.Activities.Event"), inputs: [{ referenceKey: "CanStartWorkflow", name: "CanStartWorkflow", typeName: "Boolean", defaultValue: true }] });
+  ctx.catalog.push({ ...descriptor("event", "Elsa.Event"), inputs: [{ referenceKey: "CanStartWorkflow", name: "CanStartWorkflow", typeName: "Boolean", defaultValue: true }] });
   const event = node("event", "event"); event.inputs = [{ referenceKey: "EventName", value: literal("named-blocks-probe") }, { referenceKey: "CanStartWorkflow", value: literal(false) }];
   selected(ctx).structure!.payload.activities = [event];
   expect(ready(ctx).candidate.contract.inputs).toEqual([]);
