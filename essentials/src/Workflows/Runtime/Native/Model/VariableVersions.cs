@@ -63,7 +63,10 @@ internal sealed partial class Burst
     private static string Rekeyed(string location, string from, string to) =>
         location.StartsWith($"f:{from}/", StringComparison.Ordinal) ? $"f:{to}/{location[(from.Length + 3)..]}" : location;
 
-    /// <summary>Moves the versions of <paramref name="from"/>'s own variables to <paramref name="to"/>, a retry's successor, which carries its scope.</summary>
+    /// <summary>
+    /// Moves the versions of <paramref name="from"/>'s own variables to <paramref name="to"/>, a retry's successor, which carries
+    /// its scope. Done when the retry is accepted, before the source's versions would be dropped with its frame.
+    /// </summary>
     private void MoveVersions(string from, string to)
     {
         if (_s.VariableVersions is not { } versions) return;
@@ -142,7 +145,8 @@ internal sealed partial class Burst
         {
             var end = location.IndexOf('/', StringComparison.Ordinal);
             var owner = location[2..Math.Max(end, 2)];
-            var ended = location.StartsWith("f:", StringComparison.Ordinal) ? !_s.Frames.ContainsKey(owner)
+            // A frame queued to start, such as a retry's successor, keeps the versions of the scope it carries.
+            var ended = location.StartsWith("f:", StringComparison.Ordinal) ? !_s.Frames.ContainsKey(owner) && !_s.Agenda.Any(work => work.Frame == owner && !work.Resume)
                 : location.StartsWith("s:", StringComparison.Ordinal) && _s.LexicalScopes?.ContainsKey(owner) != true;
             if (ended) versions.Remove(location);
         }

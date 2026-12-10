@@ -486,7 +486,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             // A frame's own variables are keyed by its id, so those entries move to the successor's.
             frame.VariableReads = source.VariableReads?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value, StringComparer.Ordinal);
             frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
-            MoveVersions(source.Id, frame.Id);
             frame.RecoveryInputs = (JsonObject)work.RecoveryInputs!.DeepClone(); frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
                 throw new InvalidOperationException("Scheduled retry material is unavailable.");
