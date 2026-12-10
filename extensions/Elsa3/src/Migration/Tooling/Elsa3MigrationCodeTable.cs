@@ -115,6 +115,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.BulkDispatchChildResultRead] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchCapped] = Patch,
+        [Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite] = Patch,
         [Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default] = Patch,
         [Elsa3ActivityDiagnosticCodes.OutcomeUndeclared] = Patch,

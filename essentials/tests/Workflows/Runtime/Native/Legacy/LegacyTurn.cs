@@ -53,12 +53,12 @@ internal sealed class LegacyTurn : INativeTurn
 
     public WaitEntry StartChild(string frame, ChildWorkflowTarget workflow, string mode, JsonObject? input)
     {
-        var child = _turn.Start(NativeModel.Spec(workflow.Id, mode, input, correlationId: workflow.CorrelationId, reportEndTo: workflow.ReportEndTo));
+        var child = _turn.Start(NativeModel.Spec(workflow.Id, mode, input, correlationId: workflow.CorrelationId));
         return new(frame, "child", child.Id, _turn.ChildAddress(child).Creation);
     }
 
     public Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
-        new(_turn.Start(NativeModel.Spec(workflow.Id, mode, input, correlationId: workflow.CorrelationId, reportEndTo: workflow.ReportEndTo), detached: true).Id);
+        new(_turn.Start(NativeModel.Spec(workflow.Id, mode, input, correlationId: workflow.CorrelationId), detached: true).Id);
 
     public void CancelChild(WaitEntry child) =>
         _turn.Send(new InstanceRef(child.Key), NativeKinds.Cancel, options: new SendOptions(TargetCreation: child.Creation > 0 ? child.Creation : null));

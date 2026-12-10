@@ -101,7 +101,10 @@ public sealed class Elsa3ExecuteWorkflowResultTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal("true", Text(Input(Node(result.Value!.State, "execute"), "WaitForCompletion")));
         var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable);
-        Assert.Equal(suspendedSentence, warning.Message.Contains("Elsa 4 waits for a child that suspends", StringComparison.Ordinal));
+        Assert.Equal(suspendedSentence, warning.Message.Contains("Elsa 4 waits until the child has finished", StringComparison.Ordinal));
+        // The warning says what the author loses and what to do, with an example (Joey, 2026-12-10).
+        Assert.Contains("a Write HTTP Response in the child does not answer it", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("Example: 'AcmeOrderIntake'", warning.Guidance, StringComparison.Ordinal);
     }
 
     // ---- FR-010: rows ----

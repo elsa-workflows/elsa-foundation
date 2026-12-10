@@ -110,12 +110,11 @@ public sealed record EventTrigger(string Name) : Trigger;                       
 public sealed record TimerTrigger(long Milliseconds) : Trigger;                           // a message to self with a due time
 /// <summary>
 /// A child start and the message of its end. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.
-/// With <see cref="CancelWithParent"/> off the child runs on when the parent, or the waiting activity, is cancelled.
+/// The child is the parent's own: it is cancelled with the parent, and with the activity that waits for it.
 /// </summary>
 public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger
 {
     public string? CorrelationId { get; init; }
-    public bool CancelWithParent { get; init; } = true;
 }
 public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger
 {

@@ -9,9 +9,6 @@ internal readonly record struct ChildWorkflowTarget(string Id, Workflow? Selecte
     /// <summary>The correlation id the child starts with; null leaves it without one.</summary>
     internal string? CorrelationId { get; init; }
 
-    /// <summary>The key the child publishes its end under; see <see cref="NativeStart.ReportEndTo"/>.</summary>
-    internal string? ReportEndTo { get; init; }
-
     internal Models.WorkflowStart Start(string mode, JsonObject? input)
     {
         var start = TestRunChild is { } exact
@@ -19,24 +16,10 @@ internal readonly record struct ChildWorkflowTarget(string Id, Workflow? Selecte
             : Selected is { } workflow
             ? NativeExecutionModel.Start(workflow, mode, input)
             : NativeExecutionModel.Start(Id, mode, input);
-        return CorrelationId is null && ReportEndTo is null
+        return CorrelationId is null
             ? start
-            : start with { Input = System.Text.Json.JsonSerializer.Serialize(new NativeStart(mode, input) { CorrelationId = CorrelationId, ReportEndTo = ReportEndTo }) };
+            : start with { Input = System.Text.Json.JsonSerializer.Serialize(new NativeStart(mode, input) { CorrelationId = CorrelationId }) };
     }
-}
-
-/// <summary>
-/// The end a child reports to a parent that waits on it without owning it: the same members as the payload the model
-/// builds from the foundation's child-finished message, so the waiting activity reads either one.
-/// </summary>
-internal static class IndependentChildReport
-{
-    // The turn's time keeps the key apart from one an earlier life of the same parent id gave the same wait.
-    internal static string Key(string parent, string wait, long startedAt) =>
-        System.FormattableString.Invariant($"dispatch-done:{parent}:{wait}:{startedAt}");
-
-    internal static string Payload(Contract.ActorStatus status, JsonNode? output, string child) =>
-        new JsonObject { ["Status"] = status.ToString(), ["Output"] = output?.DeepClone(), ["Child"] = child }.ToJsonString();
 }
 
 internal interface INativeTurn

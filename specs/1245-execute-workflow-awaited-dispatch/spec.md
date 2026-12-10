@@ -345,7 +345,10 @@ faults.
 - **FR-008**: An Elsa 3 Execute Workflow MUST convert to a Dispatch Workflow with `WaitForCompletion` literal true,
   whatever the Elsa 3 value. The existing `ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE` warning MUST be raised. When the
   Elsa 3 value is anything but literal true (unset, null, literal false or bound), the warning MUST also say that Elsa 4
-  waits for a child that suspends where Elsa 3 continued.
+  waits for a child that suspends where Elsa 3 continued. The warning MUST also say, in plain words with an example,
+  that the child no longer shares the caller's HTTP request: it cannot read that request, and a Write HTTP Response in
+  the child does not answer it (added 2026-12-10). Its guidance: move the request and response handling to the caller,
+  and pass values as inputs and outputs.
 - **FR-009**: An Elsa 3 Execute Workflow's `Done` MUST map to `Completed` and `Faulted`.
 - **FR-010**: An Elsa 3 Execute Workflow `Result` capture MUST convert, and every read of the captured variable MUST
   convert with it. An Elsa 3 user cannot prepare for anything else: Execute Workflow declares only `Done`, and it has no
@@ -438,6 +441,21 @@ faults.
   null-member row for `ExecuteWorkflow.WaitForCompletion`, citing spec 1245, as spec 258 amended the Event row.
 - **FR-012**: Converter tests MUST cover each FR-006 to FR-010 case. Runtime tests MUST cover FR-001 to FR-004 on the
   current core, including restart of a waiting parent, where the existing waited-dispatch tests already run.
+- **FR-028** (added 2026-12-10, Joey's decision): Dispatch Workflow MUST NOT have a
+  `CancelChildOnParentCancellation` input. This amends spec 100 FR-010 and FR-019 and spec 1242 FR-012.
+  - **The problem.** `acme-order-intake` waits for `acme-credit-check`. With the input off, cancelling the intake left
+    the credit check running with nobody to read its result. Elsa 3 behaved that way, so the converter turned the
+    input off on every converted call. On the kernel an independent waited child could not tell its parent that an
+    operator had cancelled it, and the parent waited for ever.
+  - A child a workflow waits for MUST be cancelled when that workflow, or the waiting activity, is cancelled.
+  - A child that is not waited for stays independent of its parent, as before.
+  - The converter MUST emit no such input, and MUST raise the warning
+    `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT` on every ExecuteWorkflow, and on a DispatchWorkflow or
+    BulkDispatchWorkflows that waits or whose wait is an expression (not on one that certainly does not wait: Elsa 3's
+    default for DispatchWorkflow, or a literal false). The guidance: start the child without waiting when it must
+    finish whatever happens to its caller; an Execute Workflow is replaced by a Dispatch Workflow for that. This is an exception to FR-011: the difference changes what a cancel does, so the author must see it.
+  - The current core keeps recording the effective policy on each dispatch (spec 100 FR-011): enabled for a waited
+    dispatch, disabled for fire-and-forget.
 - **FR-013**: The S-15 ledger MUST be updated in the S-15 session, not in this PR.
   - The adjusted dispatch root no longer needs its `result` capture removed.
   - The Execute Workflow root's whole-value read converts (FR-010). The root also sets `workflowDefinitionId` from a
@@ -476,17 +494,10 @@ the current core but are refused or behave differently on the kernel:
    parent's when none is bound or it is blank, as on the current core. An id over 1,024 UTF-8 bytes faults the Dispatch
    Workflow with `dispatch.input.invalid`. Before, the kernel refused any bound correlation id ("this host starts a child
    without a correlation id"). Both S-15 roots bind one, as does every converted Elsa 3 dispatch that sets it.
-4. **`CancelChildOnParentCancellation` false on kernel dispatch.** Done (#6723). The converter always emits `false`,
-   because Elsa 3 never cancelled a child with its parent (spec 236), and the kernel refused every value but null or
-   true ("this host always cancels a waited child with its parent"). Now:
-   - A waited child with the policy off starts detached and reports its end to the Dispatch Workflow that waits for it.
-     Cancelling the parent, or the Dispatch Workflow, leaves the child running.
-   - Without a wait the policy has no effect, as on the current core (spec 100 FR-010).
-   - In a Test Run the child stays the parent's own: a Test Run owns every run it starts.
-   - One difference is left. When an operator cancels such a child, the parent is not told: the foundation ends the
-     child in a commit that can publish nothing. The parent keeps waiting until it is cancelled too, which is what
-     Elsa 3 did. A child that completes or faults resumes the parent as usual. The same holds when the child's
-     instance ends outside its own model, for example when its executable is no longer there to run.
+4. **`CancelChildOnParentCancellation` on kernel dispatch.** Settled by removing the input (FR-028, 2026-12-10).
+   The converter used to emit `false`, because Elsa 3 never cancelled a child with its parent (spec 236), and the
+   kernel refused every value but null or true. Now there is no such input: a waited child is its parent's own on
+   every host, and the parent is told of every end of the child, an operator's cancel included.
 
 ## Success Criteria *(mandatory)*
 

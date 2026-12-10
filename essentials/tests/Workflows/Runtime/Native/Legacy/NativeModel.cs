@@ -38,8 +38,8 @@ public sealed class NativeModel(WorkflowRegistry registry, NativeOptions? option
     internal NativeOptions Options { get; } = options ?? new NativeOptions();
 
     public static StartSpec Spec(string workflow, string mode = Modes.Balanced, JsonObject? input = null, string? triggerNode = null, JsonNode? trigger = null,
-        string? correlationId = null, string? reportEndTo = null) =>
-        new(ModelKey, workflow, Json.Write(new NativeStart(mode, input, triggerNode, trigger) { CorrelationId = correlationId, ReportEndTo = reportEndTo }),
+        string? correlationId = null) =>
+        new(ModelKey, workflow, Json.Write(new NativeStart(mode, input, triggerNode, trigger) { CorrelationId = correlationId }),
             Ephemeral: mode == Modes.Ephemeral);
 
     public object CreateState(StartSpec start) => NativeExecutionModel.NewState(start.Input);

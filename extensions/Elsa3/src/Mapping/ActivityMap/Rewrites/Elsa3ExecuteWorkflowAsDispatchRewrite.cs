@@ -15,7 +15,7 @@ internal sealed class Elsa3ExecuteWorkflowAsDispatchRewrite : IElsa3NodeRewrite
     private const string WaitForCompletion = "WaitForCompletion";
 
     internal const string SuspendedChildSentence =
-        " Elsa 4 waits for a child that suspends, where Elsa 3 continued.";
+        " Wait for completion was not on here, so Elsa 3 went on at once when the child paused (on a Delay or an Event, for example); Elsa 4 waits until the child has finished.";
 
     public Elsa3NodeRewriteKind Kind => Elsa3NodeRewriteKind.ExecuteWorkflowAsDispatch;
 
@@ -32,7 +32,7 @@ internal sealed class Elsa3ExecuteWorkflowAsDispatchRewrite : IElsa3NodeRewrite
         context.Warning(
             Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
             Elsa3ActivityNormalizer.ExecuteWorkflowDurableMessage + (waited ? string.Empty : SuspendedChildSentence),
-            "Review the converted workflow's behaviour for this difference.",
+            Elsa3ActivityNormalizer.ExecuteWorkflowDurableGuidance,
             null);
         return ValueTask.CompletedTask;
     }

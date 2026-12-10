@@ -45,7 +45,8 @@ public sealed class Elsa3BulkDispatchConversionTests
         var dispatch = Node(result.Value.State, "bulk.dispatch");
         Assert.Equal(Child, Text(Input(dispatch, "WorkflowDefinitionId")));
         Assert.Equal("true", Text(Input(dispatch, "WaitForCompletion")));
-        Assert.Equal("false", Text(Input(dispatch, "CancelChildOnParentCancellation")));
+        Assert.DoesNotContain(dispatch.Inputs, input => input.ReferenceKey == "CancelChildOnParentCancellation");
+        Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent);
     }
 
     [Fact]

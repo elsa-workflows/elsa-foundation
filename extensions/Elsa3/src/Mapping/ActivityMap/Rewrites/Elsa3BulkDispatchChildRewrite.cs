@@ -66,7 +66,6 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
             Set("CorrelationId", correlationProperty, correlationValue);
         if (waitValue is { } waitElement)
             Set("WaitForCompletion", Elsa3ConversionDiagnostics.JsonName("WaitForCompletion"), waitElement);
-        Set("CancelChildOnParentCancellation", "cancelChildOnParentCancellation", Elsa3TypedValues.CreateLiteral("Boolean", "false"));
         if (declared is not null && fixedInputs is not null && itemKey is not null &&
             dispatchType.FindInput("Inputs") is { } inputsInput)
         {

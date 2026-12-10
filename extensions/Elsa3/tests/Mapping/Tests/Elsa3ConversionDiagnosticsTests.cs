@@ -52,6 +52,7 @@ public sealed class Elsa3ConversionDiagnosticsTests
         Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel,
         Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation,
         Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
+        Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent,
         Elsa3ActivityDiagnosticCodes.DispatchInputNames,
     ];
 
@@ -249,6 +250,9 @@ public sealed class Elsa3ConversionDiagnosticsTests
                 return Sequence("root", fork);
             case Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable:
                 return Sequence("root", Activity("node", "Elsa.ExecuteWorkflow", ("workflowDefinitionId", Literal("child"))));
+            case Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent:
+                return Sequence("root", Activity("node", "Elsa.DispatchWorkflow", ("workflowDefinitionId", Literal("child")),
+                    ("waitForCompletion", Literal("true", "Boolean"))));
             case Elsa3ActivityDiagnosticCodes.DispatchInputNames:
                 return Sequence("root", Activity("node", "Elsa.DispatchWorkflow", ("workflowDefinitionId", Literal("child")),
                     ("input", Expression("JavaScript", "return { OrderId: 1 };", "ObjectDictionary"))));

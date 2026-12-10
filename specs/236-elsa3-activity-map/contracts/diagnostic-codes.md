@@ -55,6 +55,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `BreakStopsAtParallel` | `ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL` | Break inside Parallel/Fork branches |
 | `ForkWaitAnyCancellation` | `ELS3-BEHAVIOUR-FORK-WAIT-ANY-CANCELLATION` | Fork.JoinMode WaitAny |
 | `ExecuteWorkflowDurable` | `ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE` | ExecuteWorkflow |
+| `WaitedChildCancelledWithParent` | `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT` | every ExecuteWorkflow, and a DispatchWorkflow or BulkDispatchWorkflows that waits or may wait (not one whose wait is literally off): the child is cancelled with the waiting workflow (spec 1245 FR-028) |
 | `BulkDispatchItemInputs` | `ELS3-BEHAVIOUR-BULK-DISPATCH-ITEM-INPUTS` | every BulkDispatchWorkflows: only declared inputs, no `ParentInstanceId`, `ChildFaulted` also for cancelled and undispatchable children, an inherited correlation id without a function, a per-item wait (spec 1242 FR-016) |
 | `BulkDispatchCapped` | `ELS3-BEHAVIOUR-BULK-DISPATCH-CAPPED` | every BulkDispatchWorkflows: more than 1,000 items fault, at most 16 passes open at once (spec 1242 FR-020) |
 | `BulkDispatchOuterWrite` | `ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE` | a BulkDispatchWorkflows branch writes a variable declared outside the bulk node; branches now run concurrently (spec 1242 FR-020a) |
