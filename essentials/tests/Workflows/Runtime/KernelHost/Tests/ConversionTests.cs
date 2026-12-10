@@ -183,8 +183,10 @@ public sealed class ConversionTests
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.Json) { Shape = Native.JsonShape.Scalar, Scalar = "Double", MaxDepth = 128 }, within)).Message);
         Assert.Equal("the value is nested deeper than the 1000 levels this host writes, or holds text that is not valid Unicode",
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.JsonText) { MaxDepth = 2_000 }, beyond)).Message);
-        Assert.Equal("the value holds a number that JSON does not write",
+        Assert.Equal("the value holds a number (NaN or an infinity) or text (not valid Unicode) that JSON does not write",
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.Canonical), new JsonArray(JsonValue.Create(double.NaN)))).Message);
+        // A lone surrogate in a string value is written as the replacement character, and converts.
+        Assert.Equal("[\"\uFFFD\"]", Native.Conversions.Text(Native.Conversions.Apply(new(Native.ConversionKind.Canonical), new JsonArray(JsonValue.Create("\ud800")))));
     }
 
     [Fact]
@@ -483,6 +485,34 @@ public sealed class ConversionTests
         {
             Assert.Equal((Contract.ActorStatus.Faulted, "input.conversion.failed"), (turn.Status, turn.SubStatus));
             Assert.Equal("Node 'write', input 'Value': The value does not convert: typed JSON conversion failed at '$': a JSON number of that value is not a Int32.",
+                turn.Output!["Message"]!.GetValue<string>());
+        }
+    }
+
+    [Theory]
+    [InlineData("{{ 7 }}", "7")]
+    [InlineData("{{ '' }}", null)]
+    public async Task A_Liquid_expression_under_a_nullable_plan_is_read_as_the_plans_source_type(string template, string? value)
+    {
+        // The designer's run time evaluated an expression as its plan's source type, also under a plan that only makes
+        // the type nullable (RuntimeActivityInputMaterializer: ConversionPlan?.SourceType ?? TargetType). Liquid reads
+        // its text by that type, so text that is no number faults the node under Int32 to Int32?, as it did there.
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root",
+            SetOutput("maybe", "maybe", Expression("value", "Liquid", template, "Int32?", plan: Plan("Int32", "Int32?", ValueConversionOperation.NullableCompatibility))))));
+        var services = new ServiceCollection();
+        new ExpressionsFeature().ConfigureServices(services);
+        new Elsa.Expressions.Liquid.LiquidExpressionsFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+
+        var turn = await NativeTurn.StartAsync(workflow, new() { Expressions = new PortableNativeExpressions(() => (provider, new MappedRunTests.NoLifetime()), new MappedRunTests.Warnings()) });
+
+        Assert.Equal("Int32", Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["maybe"].Inputs["Value"]).ResultType);
+        if (value is not null)
+            Assert.Equal($"{{\"maybe\":{value}}}", Native.Conversions.Text(turn.Output));
+        else
+        {
+            Assert.Equal((Contract.ActorStatus.Faulted, "expression.failed"), (turn.Status, turn.SubStatus));
+            Assert.Equal("Node 'maybe', input 'Value': The Liquid expression failed: InvalidOperationException: Liquid rendered '' for a numeric expression result of type 'Int32'.",
                 turn.Output!["Message"]!.GetValue<string>());
         }
     }

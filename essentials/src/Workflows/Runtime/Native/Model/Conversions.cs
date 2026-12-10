@@ -107,8 +107,9 @@ public static class Conversions
         string text;
         try { text = Text(value); }
         catch (InvalidOperationException) { throw new NativeConversionException($"the value is nested deeper than the {WriterDepth} levels this host writes, or holds text that is not valid Unicode"); }
-        // A number JSON has no text for (NaN, an infinity).
-        catch (ArgumentException) { throw new NativeConversionException("the value holds a number that JSON does not write"); }
+        // A number JSON has no text for (NaN, an infinity). No text is known to end here: a lone surrogate in a string
+        // value is written as the replacement character. The message names text too, should the writer refuse one.
+        catch (ArgumentException) { throw new NativeConversionException("the value holds a number (NaN or an infinity) or text (not valid Unicode) that JSON does not write"); }
         if (Encoding.UTF8.GetByteCount(text) > conversion.MaxBytes)
             throw new NativeConversionException($"maximum payload size '{conversion.MaxBytes}' bytes was exceeded");
         // The value is read as a document, as the designer's run time read it. Reading it never throws on an object

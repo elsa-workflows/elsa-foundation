@@ -250,7 +250,8 @@ section lists what is applied.
     'a' twice, which a value on this host does not hold"): a value on this host holds one member of a name. The
     designer's runtime kept both members; neither spec 1228 nor ADR 0091 speaks of repeated names. `elsa.json-string@1`,
     whose result is text, keeps both.
-  - An expression with a pinned plan is evaluated as the plan's source type, whatever the plan, then converted.
+  - An expression with a pinned plan is evaluated as the plan's source type, whatever the plan, then converted, as
+    on the designer's runtime. Under an Int32 to Int32? plan a Liquid template that renders no number faults the node.
   - A value that does not convert faults its node and writes nothing: `input.conversion.failed` for an input or a
     parameter ("Node 'check', input 'Condition': The value does not convert: ..."), `capture.conversion.failed` for a
     capture ("The value captured into variable 'reply' does not convert: ...").
