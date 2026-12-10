@@ -39,7 +39,15 @@ The [timing inventory](../../tools/ux-acceptance/nightly-timings.json) uses the 
 
 The measured time from producer start to the first trace ranged from 6m48s to 8m41s. The plan reserves ten minutes per job for setup and cleanup. It weights measured cases by the longest trace for their journey with a margin, gives additional headroom to unobserved projects, and uses two minutes per case when an entire journey has no samples. The collection defaults journey also has six local samples from the [composed acceptance receipt for PR #3933](https://github.com/elsa-workflows/elsa-foundation/pull/3933#issuecomment-7482266772). The six groups fit within the 80-minute owned deadline under the timing inventory. These are allocation estimates. The gate uses actual results.
 
-For an ordinary PR, publish the task-specific local proof as a downloadable archive containing its source-bound `report.json`, screenshots, accessibility snapshots and traces. Link that archive in the PR evidence for independent inspection. Use `gh workflow run ci.yml --ref <PR-branch> -f suite=studio-ux` for the composed suite alone, or `suite=studio` for the broader Studio checks. The reviewed proof must identify the current committed head. Local absolute paths alone are not shared evidence, and unavailable evidence requires a fresh proof.
+For an ordinary PR, share source-bound evidence for the affected journeys in the PR. Use **Studio UX focused evidence** from the default branch and enter the PR's full commit SHA and exact journey title. To select up to three journeys, enter a JSON array of exact titles. The workflow tests the supplied commit across the projects required by each named journey. The review download includes `index.json`, the source report, screenshots, accessibility snapshots and structured JSON files attached to the cases. The separate diagnostics download holds traces and logs. Reviewers should use the archive for the current PR head.
+
+```bash
+gh workflow run studio-ux-focused.yml --ref main \
+  -f source_sha='<full-commit-sha>' \
+  -f journeys='disable BPMN block commands without an available process version'
+```
+
+Use `gh workflow run ci.yml --ref <PR-branch> -f suite=studio-ux` for the full composed suite or `suite=studio` for the broader Studio checks. You can also share an archive of task-specific local proof with the source report, screenshots, accessibility snapshots and traces.
 
 The existing required **Build & test** aggregates selected Studio frontend, isolated browser, .NET and composed UX checks. A failed or skipped selected check fails that aggregate before the documentation-only fast path. Unrelated PRs retain the existing fast path. This uses the existing required context and read-only CI token, with no administrator ruleset or credential change.
 
