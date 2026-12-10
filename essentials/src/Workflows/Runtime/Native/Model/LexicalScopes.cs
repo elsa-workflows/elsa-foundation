@@ -173,6 +173,8 @@ internal sealed partial class Burst
 /// <summary>What a composite reads in one of its lexical scopes; closed, nothing outside that scope's chain.</summary>
 internal sealed class CompositeReadScope(Burst burst, Frame owner, string lexicalScope, bool closed = false) : IScope, IVisibleScope
 {
+    internal Frame Owner => owner;
+
     public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleInScope(owner, lexicalScope, closed);
     public JsonNode? Variable(string name) => burst.ReadInScope(owner, lexicalScope, name, closed);
     public JsonNode? Result(string node) => burst.Result(node);

@@ -90,6 +90,15 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
             turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Incident, Now, frame.Id, frame.Node, frame.Parent) with { Code = fault.Code, Message = fault.Message, Open = open });
         else Record($"{INativeTurn.OutcomeCode(NativeJournalKind.Incident)}:{frame.Id}:{frame.Node}");
     }
+    public void RecordWarning(Frame frame, NativeWarning warning)
+    {
+        if (structuralJournal)
+            turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Warning, Now, frame.Id, frame.Node, frame.Parent) with
+            {
+                Code = warning.Code, Message = warning.Message, Severity = warning.Information ? "Information" : "Warning",
+                Details = warning.Details is { Count: > 0 } details ? new SortedDictionary<string, string>(details.ToDictionary(), StringComparer.Ordinal) : null
+            });
+    }
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
     public void SetLabel(string name, string? value) => turn.SetLabel(name, value);
     public string EffectKey(string node, string iteration, int attempt) => Models.EffectKey.For(Actor.Id, node, iteration, attempt);

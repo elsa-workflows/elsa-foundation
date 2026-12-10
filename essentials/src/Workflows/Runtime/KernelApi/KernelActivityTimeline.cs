@@ -1,3 +1,4 @@
+using Elsa.Expressions.Core.Models;
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.Json;
@@ -29,6 +30,8 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         var frames = new Dictionary<string, JournalFrame>(StringComparer.Ordinal);
         var scheduled = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
         var started = new HashSet<string>(StringComparer.Ordinal);
+        // Warnings a step raised before its frame started (while its inputs were evaluated), by frame (#6795).
+        var early = new Dictionary<string, List<ExecutionWarning>>(StringComparer.Ordinal);
         long sequence = 0;
         long? revision = null;
         DateTimeOffset? turnTime = null;
@@ -104,7 +107,10 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             await result.SaveAsync(new ActivityExecutionInspectionProjection(
                 frame.Id, actor.Id, frame.Node, node?.AuthoredActivityId ?? frame.Node, node?.ActivityType ?? "", node?.ActivityTypeVersion ?? "",
                 frame.Status, null, frame.Sequence, frame.ScheduledAt, frame.StartedAt, frame.CompletedAt, null, null,
-                frame.CompletedAt ?? frame.StartedAt, provenance, [], [], frame.Incidents ?? [], [], FrozenDictionary<string, string>.Empty), cancellationToken);
+                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, provenance, [], [], frame.Incidents ?? [], [], FrozenDictionary<string, string>.Empty)
+            {
+                Warnings = frame.Warnings is { Count: > 0 } warnings ? warnings : null
+            }, cancellationToken);
         }
         return new Snapshot(result, upperRevision);
 
@@ -114,6 +120,12 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             if (NativeStructuralJournal.Read(json.RootElement, out var record))
             {
                 typedRevision = true;
+                if (record is { Kind: NativeJournalKind.Warning, Frame: { } warned })
+                {
+                    AddWarning(warned, new ExecutionWarning(record.Code!, record.Message!,
+                        record.Severity == "Information" ? ExecutionWarningSeverity.Information : ExecutionWarningSeverity.Warning, record.Details));
+                    return false;
+                }
                 if (record is { Kind: NativeJournalKind.Incident, Frame: { } faulted })
                 {
                     AddIncident(faulted, record.Node, record.Parent, record.Code, record.Message, record.Open, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
@@ -170,6 +182,15 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             frames[id] = frame with { Incidents = [.. frame.Incidents ?? [], incident] };
         }
 
+        // A warning on a step's execution (#6795). One raised while the step's inputs were evaluated precedes its start, so it
+        // waits for the frame.
+        void AddWarning(string id, ExecutionWarning warning)
+        {
+            if (activity is not null && activity != id) return;
+            if (frames.TryGetValue(id, out var frame)) frames[id] = frame with { Warnings = [.. frame.Warnings ?? [], warning] };
+            else if (!started.Contains(id)) (early.TryGetValue(id, out var list) ? list : early[id] = []).Add(warning);
+        }
+
         // A frame whose fault (or incident) the journal records with no start: its inputs were refused before it started. It
         // takes its place in the sequence here, once, whichever activity the read is for.
         JournalFrame? NeverStarted(string id, string node, string? parent, DateTimeOffset time)
@@ -177,7 +198,8 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             if (!started.Add(id)) return null;
             sequence++;
             if (activity is not null && activity != id) return null;
-            var frame = new JournalFrame(id, node, parent, sequence, scheduled.Remove(id, out var at) ? at : time, null);
+            var frame = new JournalFrame(id, node, parent, sequence, scheduled.Remove(id, out var at) ? at : time, null,
+                Warnings: early.Remove(id, out var raised) ? raised : null);
             frames[id] = frame;
             return frame;
         }
@@ -196,7 +218,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 if (activity is null || activity == id)
                 {
                     var start = scheduled.Remove(id, out var earlier) ? earlier : time;
-                    frames.TryAdd(id, new JournalFrame(id, node, parent, sequence, start, time));
+                    frames.TryAdd(id, new JournalFrame(id, node, parent, sequence, start, time, Warnings: early.Remove(id, out var raised) ? raised : null));
                 }
                 return false;
             }
@@ -229,5 +251,5 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
 
     private sealed record JournalFrame(string Id, string Node, string? Parent, long Sequence, DateTimeOffset ScheduledAt, DateTimeOffset? StartedAt,
         ActivityExecutionStatus Status = ActivityExecutionStatus.Running, DateTimeOffset? CompletedAt = null,
-        IReadOnlyList<ActivityExecutionIncidentSummary>? Incidents = null);
+        IReadOnlyList<ActivityExecutionIncidentSummary>? Incidents = null, IReadOnlyList<ExecutionWarning>? Warnings = null);
 }

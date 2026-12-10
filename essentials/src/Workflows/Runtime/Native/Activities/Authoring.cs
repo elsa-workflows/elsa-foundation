@@ -240,6 +240,14 @@ public class ActivityContext
     /// <summary>The workflow's <see cref="Workflow.DefaultOnNull"/>, which a hosted activity's inputs are admitted under.</summary>
     public bool DefaultOnNull { get; internal init; }
 
+    internal Action<NativeWarning>? OnWarning { get; init; }
+
+    /// <summary>
+    /// Records a warning on this step's execution (#6795): it changes nothing and refuses nothing, and a run read returns
+    /// it with the step. It must carry no value; its message and details name inputs, variables and paths only.
+    /// </summary>
+    public void Warn(NativeWarning warning) => OnWarning?.Invoke(warning);
+
     internal INativeDecisions? Decisions { get; init; }
     internal NativeDecisionSource? ExactDecisionSource { get; init; }
 
@@ -275,7 +283,19 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     /// input type's default where it has one, and otherwise the activity faults with <c>VF-ACT-004</c> before it runs.
     /// </summary>
     public bool DefaultOnNull { get; init; }
+
+    /// <summary>The inputs whose value is protected: a warning about one names the input, never a member below it.</summary>
+    public IReadOnlyList<string> ProtectedInputs { get; init; } = [];
+
+    /// <summary>Records a warning on this step's execution (#6795).</summary>
+    public Action<NativeWarning>? Warn { get; init; }
 }
+
+/// <summary>
+/// A warning a step raised (#6795), recorded on its execution: a stable code, a message that carries no value, whether it
+/// is only information, and details such as the input, variable or path it names.
+/// </summary>
+public sealed record NativeWarning(string Code, string Message, bool Information = false, IReadOnlyDictionary<string, string>? Details = null);
 
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
@@ -291,9 +311,14 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     /// <summary>The paths in the result of the projections the pinned contract requires ("" for the whole result); a completion without a value at one faults.</summary>
     public IReadOnlyList<string> RequiredPaths { get; init; } = [];
 
+    /// <summary>The inputs whose binding carries a protected value, in order; null when none does.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ProtectedInputs { get; init; }
+
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
         ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
-        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal);
+        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal) &&
+        (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal);
 
     public override int GetHashCode() => HashCode.Combine(Activity, External, ResultRequired, Outcomes.Count);
 }
@@ -316,7 +341,7 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         try
         {
             transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
-                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath) { UndefinedAsNull = context.UndefinedAsNull, DefaultOnNull = context.DefaultOnNull }, context.CancellationToken);
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath) { UndefinedAsNull = context.UndefinedAsNull, DefaultOnNull = context.DefaultOnNull, ProtectedInputs = Ref.ProtectedInputs ?? [], Warn = context.Warn }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
         catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }

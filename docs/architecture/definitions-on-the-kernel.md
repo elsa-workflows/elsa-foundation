@@ -182,6 +182,14 @@ publication on the root: "Incident strategy '{alias}' version {version} does not
 and ContinueWithIncidents (version 1). Choose one of them." Strategy resolution batches (FR-023 to FR-027), custom
 strategies and actions, and incident resolution are not run on a kernel host.
 
+**Step warnings (#6795).** A step records a warning on its execution through `ActivityContext.Warn`, a host expression
+through `HostExpression.Warn`, an installed activity through `NativeHostedCall.Warn`. The journal keeps it with its
+code, message, severity and details, never a value; one raised while the step's inputs are evaluated is read with the
+step when it starts. A run read returns them as the activity's `warnings`: source `input` when they name an input,
+`step` otherwise. Recorded so far: `VF-READ-001` (spec 1222 FR-011), `json-unmatched-member` from an installed
+activity's input (spec 1207), and `VF-NULL-001` for each DefaultOnNull substitution (spec 1232 FR-013). A step whose
+inputs are refused faults before it starts, and the run read shows no start for it.
+
 **Inputs** become Native bindings:
 
 | Compiled source | Native binding |
@@ -259,8 +267,8 @@ strategies and actions, and incident resolution are not run on a kernel host.
   opaque read (`variables[key]`, `variables` used as a value) carries publication's fallback marker. For it the mapper
   puts `VariableReads` on the binding: each candidate with the Native variable that serves it. The model passes the
   frame's visible variables by name with each evaluation, and the host reads them only through that list.
-  - A name that is no candidate reads `undefined` (nil in Liquid), and the host reports `VF-READ-001`. The kernel keeps
-    no warning record on an activity execution, so the report goes to the host's log.
+  - A name that is no candidate reads `undefined` (nil in Liquid), and the host reports `VF-READ-001`. It is recorded on
+    the execution of the step that evaluated the expression, and the host's log keeps a line too (#6795).
   - A candidate this host does not map keeps the mapper's refusal. Mapping still succeeds. The node faults only when a
     script reads that variable, also when the script catches the error. No publication reaches this today: a
     container that declares variables is refused as a whole, and a compiled variable cannot be transient. The rule is
@@ -333,9 +341,8 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
   returns null for a program whose own value is undefined, under either policy, as the script evaluator it shares with
   the designer's runtime gives it. Publication refuses a bound result whose script has no return statement
   (`VF-UNDEF-001`).
-- The record of a computed variable read (spec 1222 FR-010): the kernel keeps no input read set and no warning record
-  on an activity execution, so a read is not recorded with its version, and `VF-READ-001` is only logged. The log line
-  names no instance or node. The kernel also holds no withheld value, so the protection checks of FR-018 and FR-020
+- The record of a computed variable read (spec 1222 FR-010): the kernel keeps no input read set, so a read is not
+  recorded with its version. The kernel also holds no withheld value, so the protection checks of FR-018 and FR-020
   have nothing to refuse here.
 - The `variables` root in a RunJavaScript body (spec 1222 FR-033): the kernel's RunJavaScript gives its program `args`
   only, so a body that reads a variable fails.

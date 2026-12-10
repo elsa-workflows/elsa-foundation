@@ -293,7 +293,9 @@ public static class NativeExecutableMapper
                     Outcomes = [.. node.ActivityContract.Outcomes],
                     ResultRequired = node.ActivityContract.Result.IsRequired,
                     RequiredPaths = [.. node.ActivityContract.Result.Projections.Values.Where(projection => projection.IsRequired)
-                        .OrderBy(projection => projection.Key, StringComparer.Ordinal).Select(projection => projection.Path == "$" ? "" : projection.Path)]
+                        .OrderBy(projection => projection.Key, StringComparer.Ordinal).Select(projection => projection.Path == "$" ? "" : projection.Path)],
+                    ProtectedInputs = node.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
+                        .Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } protectedInputs ? protectedInputs : null
                 }
                 : null;
 

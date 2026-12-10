@@ -23,7 +23,7 @@ internal sealed partial class Burst
     private ActivityBase? CreateActivity(Frame frame, Node node, JsonObject? pinned, IScope scope)
     {
         // Binding evaluation and material/scope validation are intentionally outside the authored catch.
-        if (pinned is null) return Hydrator.Create(node, b => Evaluate(b, scope), _wf.DefaultOnNull);
+        if (pinned is null) return Hydrator.Create(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
         try { return Hydrator.Create(node, pinned); }
         catch (Exception error) when (HandlesAuthoredFault(frame, error))
         { Fail(frame, AuthoredFault(error).Fault!); return null; }

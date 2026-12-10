@@ -13,6 +13,9 @@ public sealed record HostExpression(string Language, string Text, string? Result
 
     /// <summary>The binding's <see cref="HostExpressionBinding.VariableReads"/>: what the expression may read by a computed name, or null.</summary>
     public IReadOnlyList<HostVariableRead>? VariableReads { get; init; }
+
+    /// <summary>Records a warning on the execution of the step that evaluates the expression (#6795); null where none does.</summary>
+    public Action<NativeWarning>? Warn { get; init; }
 }
 
 /// <summary>
@@ -66,7 +69,12 @@ internal sealed partial class Burst
         try
         {
             _expressions ??= host.Open(cancellationToken);
-            var expression = new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options) { UndefinedAsNull = _wf.UndefinedAsNull, VariableReads = binding.VariableReads };
+            var frame = scope switch { FrameScope owned => owned.Frame, CompositeReadScope owned => owned.Owner, _ => null };
+            var expression = new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options)
+            {
+                UndefinedAsNull = _wf.UndefinedAsNull, VariableReads = binding.VariableReads,
+                Warn = frame is null ? null : warning => Warn(frame, warning)
+            };
             return _expressions.Evaluate(expression, parameters, variables);
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

@@ -62,6 +62,8 @@ internal interface INativeTurn
     void RecordFrameOutcome(NativeJournalKind kind, Frame frame) => Record($"{OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
     /// <summary>An incident the frame's fault raised (#6727), open under ContinueWithIncidents and blocking under Fault.</summary>
     void RecordIncident(Frame frame, ActivityFault fault, bool open) => RecordFrameOutcome(NativeJournalKind.Incident, frame);
+    /// <summary>A warning the frame's step raised (#6795). A turn without the structural journal keeps none.</summary>
+    void RecordWarning(Frame frame, NativeWarning warning) { }
     internal static char OutcomeCode(NativeJournalKind kind) => kind switch
     {
         NativeJournalKind.Completed => 'c',

@@ -65,11 +65,17 @@ public sealed class MappedRunTests
         {
             ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value),
             Expressions = new PortableNativeExpressions(() => (provider, new NoLifetime()), warnings),
+            UseStructuralJournal = true,
         });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal(15, turn.Output!["approved"]!.GetValue<int>());
         Assert.Equal(["VF-READ-001:out"], warnings.Reported.Select(warning => $"{warning.Code}:{warning.Details!["variable"]}"));
+        // #6795: the warning is also recorded on the execution of the step that evaluated the script.
+        var recorded = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
+        Assert.Equal(("VF-READ-001", "Warning", "out"), (recorded.GetProperty("Code").GetString(), recorded.GetProperty("Severity").GetString(),
+            recorded.GetProperty("Details").GetProperty("variable").GetString()));
+        Assert.False(string.IsNullOrEmpty(recorded.GetProperty("Frame").GetString()));
     }
 
     [Fact]

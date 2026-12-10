@@ -358,7 +358,7 @@ internal static class Hydrator
 
     public static PropertyInfo[] Of(Type type) => Inputs.GetOrAdd(type, t => t.GetProperties().Where(p => p.IsDefined(typeof(InputAttribute))).ToArray());
 
-    public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false)
+    public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false, Action<string>? substituted = null)
     {
         if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = HostedInputs(node, evaluate) };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
@@ -366,7 +366,7 @@ internal static class Hydrator
             if (node.Inputs.TryGetValue(property.Name, out var binding))
             {
                 JsonNode? value;
-                try { value = Admit(property, evaluate(binding), defaultOnNull); }
+                try { value = Admit(property, evaluate(binding), defaultOnNull, substituted); }
                 catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(property.Name); }
                 property.SetValue(activity, Values.To(value, property.PropertyType));
             }
@@ -380,13 +380,17 @@ internal static class Hydrator
     /// type not declared non-null accepts null. A null for one that does not takes the type's default under DefaultOnNull,
     /// where it has one, and otherwise faults the node before it runs.
     /// </summary>
-    internal static JsonNode? Admit(PropertyInfo property, JsonNode? value, bool defaultOnNull)
+    internal static JsonNode? Admit(PropertyInfo property, JsonNode? value, bool defaultOnNull, Action<string>? substituted = null)
     {
         if (value is not null && value.GetValueKind() != System.Text.Json.JsonValueKind.Null) return value;
         if (NullAccepting.GetOrAdd(property, static input => Nullable.GetUnderlyingType(input.PropertyType) is not null ||
                 !input.PropertyType.IsValueType && new NullabilityInfoContext().Create(input).WriteState is not NullabilityState.NotNull))
             return value;
-        if (defaultOnNull && TypeDefault(property.PropertyType) is { } fallback) return fallback;
+        if (defaultOnNull && TypeDefault(property.PropertyType) is { } fallback)
+        {
+            substituted?.Invoke($"{property.DeclaringType!.Name}'s input '{property.Name}'");
+            return fallback;
+        }
         throw new NativeExpressionException($"{NullContract.RefusedCode}: {property.DeclaringType!.Name}'s input '{property.Name}' does not accept null.")
             { Code = NullContract.RefusedCode };
     }
@@ -399,14 +403,14 @@ internal static class Hydrator
         : null;
 
     /// <summary>The materialized inputs of a leaf, for a background job that cannot read variables.</summary>
-    public static JsonObject Snapshot(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false)
+    public static JsonObject Snapshot(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false, Action<string>? substituted = null)
     {
         if (node.Hosted is not null) return HostedInputs(node, evaluate);
         var snapshot = new JsonObject();
         foreach (var property in Of(node.Type))
             if (node.Inputs.TryGetValue(property.Name, out var binding))
             {
-                try { snapshot[property.Name] = Admit(property, evaluate(binding), defaultOnNull)?.DeepClone(); }
+                try { snapshot[property.Name] = Admit(property, evaluate(binding), defaultOnNull, substituted)?.DeepClone(); }
                 catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(property.Name); }
             }
         return snapshot;

@@ -492,7 +492,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             _s.Frames[frame.Id] = frame;
             var wait = NewId("w");
             var path = IterationPath(frame);
-            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull), path, EffectKeyOf(frame, path))
+            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target))), path, EffectKeyOf(frame, path))
             {
                 ExecutableSelection = executable?.ExecutableSelection
             };
@@ -605,6 +605,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Scripts = options.Scripts,
             UndefinedAsNull = _wf.UndefinedAsNull,
             DefaultOnNull = _wf.DefaultOnNull,
+            OnWarning = warning => Warn(frame, warning),
             Decisions = options.Decisions,
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,
@@ -1126,6 +1127,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
+    /// <summary>Records a warning on the frame's execution (#6795). A warning raised before the frame starts is read with it.</summary>
+    internal void Warn(Frame frame, NativeWarning warning) => turn.RecordWarning(frame, warning);
+
+    /// <summary>The record of a DefaultOnNull substitution (spec 1232 FR-013, <c>VF-NULL-001</c>), as the designer's runtime words it.</summary>
+    internal static NativeWarning NullDefaulted(string target) =>
+        new(NullContract.DefaultedCode, $"{target} used its type default because DefaultOnNull is enabled.", Information: true);
+
     private Frame? ParentOf(Frame frame) => frame.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null;
 
     internal JsonNode? Read(Frame? frame, string name)
@@ -1158,7 +1166,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         written = value;
         if (value is not null && value.GetValueKind() != System.Text.Json.JsonValueKind.Null ||
             !_wf.Nodes[frame.Node].NullContracts.TryGetValue(variable, out var contract)) return true;
-        if (contract.Default is { } fallback) { written = fallback.DeepClone(); return true; }
+        if (contract.Default is { } fallback)
+        {
+            written = fallback.DeepClone();
+            Warn(frame, NullDefaulted(contract.Target));
+            return true;
+        }
         Fail(frame, new ActivityFault(NullContract.RefusedCode, $"{NullContract.RefusedCode}: {contract.Target} does not accept null."));
         return false;
     }
@@ -1166,6 +1179,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
 internal sealed class FrameScope(Burst burst, Frame frame) : IScope, IVisibleScope
 {
+    internal Frame Frame => frame;
+
     public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleVariables(frame);
     public JsonNode? Variable(string name) => burst.Read(frame, name);
     public JsonNode? Result(string node) => burst.Result(node);
