@@ -511,8 +511,8 @@ over it (the last write wins)."
 1. **Write history and the overwritten value** (FR-011, FR-024 to FR-027) stay off the kernel until spec 1229's inspection
    work is ported to it. They are tracked by #6826. The warning names both writers and both versions in the meantime.
 2. **A composite's read set covers its whole life** (FR-002, FR-006). A loop does not reset it per pass: the first read
-   is its base for every write the composite itself makes. This matters only for a composite that writes a variable it
-   reads across passes; no built-in composite does.
+   stays its base until the composite's own write moves it (FR-007), and a later pass's read does not. This matters only
+   for a composite that writes a variable it reads across passes; no built-in composite does.
 
 Tests: `VariableWriteLifecycleKernelTests`.
 

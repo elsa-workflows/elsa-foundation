@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-16
 
-**Status**: Implemented — 2026-11-18 on the initiative branch (#4760); approved 2026-11-17, applying ADR 0092 as merged (`f52a661df`) and as amended for decisions 6 and 9 (#4791). Measured limits and open asks are on #4760 and in tasks.md.
+**Status**: Implemented — 2026-11-18 on the initiative branch (#4760); approved 2026-11-17, applying ADR 0092 as merged (`f52a661df`) and as amended for decisions 6 and 9 (#4791). Measured limits and open asks are on #4760 and in tasks.md. Not ported to the kernel host (see "On a kernel host", #6826).
 
 **Initiative**: part of [#3052](https://github.com/elsa-workflows/elsa-foundation/issues/3052), spec row **S-6**,
 decisions **D-8** and **D-9**.
@@ -353,6 +353,15 @@ state.
 - **Instance comparison**: the matched activity executions, the first diverging commit and the per-variable
   differences of two instances of one version.
 
+## On a kernel host
+
+*Decision of 2026-12-10 (#6796), accepted by the owner.* Every host runs on the kernel (`Kernel.Native`) since #6716.
+The kernel applies spec 1221's commit rule, but this spec's inspection is not ported to it: the write history, the
+overwritten values, the inspection endpoints and the Studio panel are not on the kernel host, and the instance view's
+`lostUpdateWarningCount` is the only field of this spec left. The write history and the overwritten value stay off the
+kernel until this inspection work is ported (#6826). Until then a lost update is visible as the `variable.lost-update`
+warning on the writer's execution, which names both writers and both versions.
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
@@ -370,14 +379,6 @@ state.
   the access tests).
 - **SC-006**: Run-time overhead of the scheduling causes and the per-activity count is within noise of spec 1221's
   benchmark.
-
-## On a kernel host
-
-*Decision of 2026-12-10 (#6796), accepted by the owner.* Every host runs on the kernel (`Kernel.Native`) since #6716.
-The kernel applies spec 1221's commit rule, but this spec's inspection is not ported to it yet. There are no variable
-write history, overwritten values, inspection endpoints or Studio panel on a kernel host. The write history and the
-overwritten value stay off the kernel until this inspection work is ported (#6826). Until then, a lost update is visible
-only as the `variable.lost-update` warning on the writer's execution, which names both writers and both versions.
 
 ## Assumptions
 
