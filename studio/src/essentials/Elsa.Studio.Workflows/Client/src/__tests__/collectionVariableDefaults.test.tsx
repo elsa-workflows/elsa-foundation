@@ -153,7 +153,7 @@ describe("collection variable starting values", () => {
   });
 
   it.each(["2026-99-99", "2026-02-30", "2025-02-29"])("keeps an impossible date %s visible as raw JSON with an associated error", value => {
-    const { container, changed } = render("date", JSON.stringify([value]), "DateTime");
+    const { container, changed } = render("date", JSON.stringify([value]), "DateOnly");
     const raw = item(container, 1);
     expect(raw.tagName).toBe("TEXTAREA");
     expect(raw.value).toBe(JSON.stringify(value));
@@ -165,7 +165,7 @@ describe("collection variable starting values", () => {
   });
 
   it("retains focus and the corrected date token before returning to a native control", () => {
-    const { container, changed } = render("date", '["2025-02-29"]', "DateTime");
+    const { container, changed } = render("date", '["2025-02-29"]', "DateOnly");
     const raw = item(container, 1);
     raw.focus();
     edit(raw, '"2024-02-29"');
@@ -179,7 +179,7 @@ describe("collection variable starting values", () => {
   });
 
   it("loads a valid leap date in the native control without changing it", () => {
-    const { container, changed } = render("date", '["2024-02-29"]', "DateTime");
+    const { container, changed } = render("date", '["2024-02-29"]', "DateOnly");
     expect(item(container, 1).getAttribute("type")).toBe("date");
     expect(item(container, 1).value).toBe("2024-02-29");
     expect(container.querySelector("[role='alert']")).toBeNull();
@@ -204,6 +204,34 @@ describe("collection variable starting values", () => {
     edit(raw, '["a,b"]');
     expect(item(container, 1).value).toBe("a,b");
     expect(saved(changed)).toEqual({ expressionType: "Literal", value: '["a,b"]' });
+  });
+
+  it.each(["", "1,2"])("keeps a malformed JSON item %j from becoming a different array", text => {
+    const { container, changed } = render("json", "[1]", "Any");
+
+    edit(item(container, 1), text);
+
+    expect(item(container, 1).value).toBe(text);
+    expect(item(container, 1).getAttribute("aria-invalid")).toBe("true");
+    expect(() => JSON.parse(saved(changed).value)).toThrow();
+    expect(item(container, 2)).toBeNull();
+
+    edit(item(container, 1), "3");
+    expect(saved(changed)).toEqual({ expressionType: "Literal", value: "[3]" });
+    expect(item(container, 1).getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it.each(["DateTime", "DateTimeOffset"])("edits %s as an ISO timestamp with an offset", alias => {
+    const { container, changed } = render("date", '["2024-02-29T12:00:00Z"]', alias);
+    expect(item(container, 1).getAttribute("type")).toBe("text");
+
+    edit(item(container, 1), "2024-02-29");
+    expect(item(container, 1).getAttribute("aria-invalid")).toBe("true");
+    expect(container.querySelector("[role='alert']")?.textContent).toContain("UTC offset");
+
+    edit(item(container, 1), "2024-02-29T13:00:00+01:00");
+    expect(saved(changed)).toEqual({ expressionType: "Literal", value: '["2024-02-29T13:00:00+01:00"]' });
+    expect(item(container, 1).getAttribute("aria-invalid")).toBeNull();
   });
 
   it("keeps JSON item syntax and exact numeric tokens through edits", () => {

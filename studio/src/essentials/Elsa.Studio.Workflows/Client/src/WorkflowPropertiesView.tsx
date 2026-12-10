@@ -5,6 +5,7 @@ import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { listVariableTypeDescriptors } from "./api/expressions";
 import { getActivityAuthoringCapabilities } from "./api/activityDesign";
+import { isJsonTypeName } from "./jsonType";
 import type { ActivityAuthoringCapabilities } from "./activityDefinitionTypes";
 import { IncidentStrategySection } from "./IncidentStrategySection";
 import { PersistenceModeSection } from "./PersistenceModeSection";
@@ -258,7 +259,7 @@ function DefaultValueCell({ value, editor, ariaLabel, invalid, describedBy, onCh
 }) {
   if (editor === "json") {
     let error: string | null = null;
-    if (value.trim()) {
+    if (invalid === undefined && value.trim()) {
       try { JSON.parse(value); } catch { error = "Enter a valid JSON value."; }
     }
     return (
@@ -346,12 +347,16 @@ function CollectionDefaultValueCell({ value, editor, alias, ariaLabel, onChange 
     </div>;
   }
   const change = (next: CollectionDefaultItem[]) => {
-    const text = `[${next.map(row => row.token).join(",")}]`;
+    // A blank token or an unquoted comma belongs to one incomplete item. Keep its text visible
+    // and mark the stored array invalid so it cannot publish as a shorter or longer collection.
+    const incomplete = next.some(row => !isJsonToken(row.token));
+    const text = `[${next.map(row => row.token).join(",")}${incomplete ? "," : ""}]`;
     setEdited({ value: text, editor, alias, rows: next });
     onChange(text);
   };
   const add = () => {
-    const row = { id: ++nextId.current, token: editor === "number" ? "0" : editor === "checkbox" ? "false" : editor === "json" ? "null" : '""' };
+    const row = { id: ++nextId.current, token: editor === "number" ? "0" : editor === "checkbox" ? "false" : editor === "json" ? "null" : '""',
+      text: editor === "date" && requiresDateTimeOffset(alias) ? "" : undefined };
     focusAfter.current = row.id;
     change([...rows, row]);
   };
@@ -376,7 +381,7 @@ function CollectionDefaultValueCell({ value, editor, alias, ariaLabel, onChange 
               onBlur={() => {
                 if (!error) setEdited({ value, editor, alias, rows: rows.map(current => current.id === row.id
                   ? { ...current, rawEditing: false } : current) });
-              }} /> : <DefaultValueCell value={row.text ?? collectionItemText(row.token, editor)} editor={editor}
+              }} /> : <DefaultValueCell value={row.text ?? collectionItemText(row.token, editor)} editor={editor === "date" && requiresDateTimeOffset(alias) ? "text" : editor}
               ariaLabel={`${ariaLabel} item ${index + 1}`}
               invalid={!!error} describedBy={description}
               onChange={text => change(rows.map(current => current.id === row.id
@@ -395,16 +400,30 @@ function CollectionDefaultValueCell({ value, editor, alias, ariaLabel, onChange 
   </div>;
 }
 
+function isJsonToken(token: string): boolean {
+  try { JSON.parse(token); return true; } catch { return false; }
+}
+
+function requiresDateTimeOffset(alias: string): boolean {
+  const name = alias.split(".").at(-1)?.toLowerCase();
+  return name === "datetime" || name === "datetimeoffset";
+}
+
 function collectionItemError(token: string, editor: string, alias: string): string | null {
-  if (editor === "json") return null;
   let value: unknown;
-  try { value = JSON.parse(token); } catch { return "Enter a valid JSON value."; }
+  try { value = JSON.parse(token); } catch { return "Enter one valid JSON value."; }
   if (editor === "checkbox" && typeof value !== "boolean") return "Enter a JSON boolean (true or false).";
   if (editor === "number" && typeof value !== "number") return "Enter a JSON number.";
   // Null handling and custom type conversion remain the publisher's responsibility.
   if ((alias === "String" || editor === "date") && value !== null && typeof value !== "string") return "Enter a JSON string.";
-  if (editor === "date" && typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !fitsEditor(editor, value))
-    return "Enter a valid calendar date (YYYY-MM-DD).";
+  if (editor === "date" && typeof value === "string") {
+    if (requiresDateTimeOffset(alias)) {
+      if (!/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) || !fitsEditor("date", value.slice(0, 10)) || !Number.isFinite(Date.parse(value)))
+        return "Enter an ISO 8601 date and time with a UTC offset, for example 2024-02-29T12:00:00Z.";
+    } else if (value !== "" && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !fitsEditor(editor, value))) {
+      return "Enter a valid calendar date (YYYY-MM-DD).";
+    }
+  }
   return null;
 }
 
@@ -717,7 +736,9 @@ function ArgumentsEditor({
         const rowStorageOptions = storageChoices(storageOptions, argType.alias);
         const referenceKey = readStringField(item, referenceKeyKeys);
         const warning = referenceKey ? warnings?.get(referenceKey) : undefined;
-        const typeEditor = editorForAlias(argType.alias);
+        const typeEditor = isJsonTypeName(argType.alias) && argType.collectionKind !== "Single"
+          ? "json"
+          : editorForAlias(argType.alias);
         const isCollection = argType.collectionKind !== "Single";
         const editor = columns.workflowInputDefault && isCollection ? "json" : typeEditor;
         return (

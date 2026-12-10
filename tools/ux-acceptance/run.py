@@ -1098,7 +1098,8 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
                     output / 'copy-asset-diagnostics.log', cwd=studio_product)
             copy_assets = copy_implementation_assets(workflow_module / 'Client/src', workflow_module / 'wwwroot/studio/modules/workflows', diagnostics)
             report['copyImplementationAssets'] = copy_assets
-        if shard is None or shard.gallery:
+        run_gallery = (shard is not None and shard.gallery) or (shard is None and journey is None)
+        if run_gallery:
             report['stage'] = 'isolated-field-gallery'
             gallery = output / 'outlined-gallery'
             gallery_port = free_port()

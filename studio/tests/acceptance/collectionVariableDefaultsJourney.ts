@@ -42,8 +42,8 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
       variable("strings", "Items", "String", "List", null),
       variable("numbers", "Counts", "Int32", "Array", "[1,2]"),
       variable("flags", "Flags", "Boolean", "List", '["true",false]'),
-      variable("dates", "Dates", "DateTime", "Array", '["2026-99-99","2026-02-30","2025-02-29"]'),
-      variable("json", "JSON", "System.Text.Json.JsonElement", "Array", `[${exactJson}]`),
+      variable("dates", "Dates", "DateOnly", "Array", '["2026-99-99","2026-02-30","2025-02-29"]'),
+      variable("json", "JSON", "Any", "Array", `[${exactJson}]`),
       variable("legacy", "Legacy", "String", "Array", "a, b")
     ],
     rootActivity: { nodeId: "root", activityVersionId: sequence, inputs: [], outputs: [], structure: {
@@ -153,7 +153,12 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await capture(page, info, "collection-populated");
     const json = row("JSON");
     await json.scrollIntoViewIfNeeded();
-    await expect(json.getByRole("textbox", { name: "Variable default value item 1", exact: true })).toHaveValue(exactJson);
+    const jsonItem = json.getByRole("textbox", { name: "Variable default value item 1", exact: true });
+    await expect(jsonItem).toHaveValue(exactJson);
+    await jsonItem.fill("1,2");
+    await expect(jsonItem).toHaveAttribute("aria-invalid", "true");
+    await jsonItem.fill(exactJson);
+    await expect(jsonItem).not.toHaveAttribute("aria-invalid", "true");
     await capture(page, info, "collection-json");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();

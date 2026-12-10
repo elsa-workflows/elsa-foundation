@@ -978,10 +978,11 @@ public sealed partial class GraphActivityProviderTests
     }
 
     [Theory]
-    [InlineData("""["one,two","three"]""", true)]
-    [InlineData("one,two", false)]
-    [InlineData("null", false)]
-    public async Task A_collection_variable_literal_default_requires_json_array_text(string text, bool valid)
+    [InlineData("""["one,two","three"]""", "String", true)]
+    [InlineData("one,two", "String", false)]
+    [InlineData("null", "String", false)]
+    [InlineData("""[1,"invalid"]""", "Int64", false)]
+    public async Task A_collection_variable_literal_default_requires_convertible_items(string text, string alias, bool valid)
     {
         var manifest = CreateManifest(VariablesManifest(JsonSerializer.Serialize(new[]
         {
@@ -989,13 +990,23 @@ public sealed partial class GraphActivityProviderTests
             {
                 referenceKey = "items",
                 name = "Items",
-                type = new { alias = "String", collectionKind = "List" },
+                type = new { alias, collectionKind = "List" },
                 storageDriverKey = "elsa.json",
                 initialValue = new { syntax = "Literal", value = text }
             }
         })));
 
-        var compilation = await _provider.CompileAsync(new ActivityTemplateCompilationRequest(
+        var registrations = new ServiceCollection();
+        new Elsa.Serialization.SystemText.SerializationFeature().ConfigureServices(registrations);
+        using var services = registrations.BuildServiceProvider();
+        var registry = services.GetRequiredService<Elsa.Serialization.Core.IWellKnownTypeRegistry>();
+        registry.RegisterType(typeof(string), "String");
+        registry.RegisterType(typeof(long), "Int64");
+        var provider = new GraphActivityProvider(new TestActivityStructureService(),
+            new ActivityContractAuthoringValidator(new TestContractCapabilityCatalog()),
+            services.GetRequiredService<IServiceScopeFactory>());
+
+        var compilation = await provider.CompileAsync(new ActivityTemplateCompilationRequest(
             "definition-1", "activity-type-1", "draft-1", 7, "2.0.0", CreateContract(), manifest,
             [CreateDependency("graph-root", "activity-ver-root", "root-origin")], "provider-fingerprint"));
 
