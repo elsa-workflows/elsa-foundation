@@ -85,6 +85,7 @@ CAPTURES = {
     'restricted principal settings access': ['restricted-appearance', 'restricted-features-settings-denied', 'restricted-features-bookmark-denied', 'restricted-runtime-readonly', 'restricted-keyboard-recovery'],
     'activity availability load failures and recovery': ['availability-loading', 'availability-settled', 'availability-abort-error', 'availability-abort-recovered', 'availability-client-500-error', 'availability-client-500-recovered'],
     'runtime-only API composition and combined return': ['runtime-workflows-default', 'runtime-design-view-unavailable', 'runtime-design-settings-unavailable', 'runtime-integrations-absent', 'combined-integrations-return'],
+    "run actions follow the caller's manage permission": ['manager-run-actions', 'manager-run-details', 'reader-run-list', 'reader-run-details'],
     'user task authoring and workflow result': ['reference', 'form-authoring', 'published-form', 'task-authoring', 'form-selection', 'json-output-definitions', 'renamed-output', 'removed-output', 'output-picker', 'frozen-task-form', 'run-outcomes-initial', 'run-outcomes', 'run-outcomes-readable', 'run-output-reached', 'workflow-result', 'task-fault-causes', 'task-fault-details', 'prefill-fault'],
     'user task grouped inputs persist and reopen': ['reference', 'assignment-literal-preserved', 'assignment-expression', 'selected-form-version', 'reopened-grouped-inputs'],
     'compact runtime Inputs retain exact captured values and accessible technical details': ['reference', 'compact-values', 'technical-details', 'nested-values', 'details-closed', 'technical-details-320', 'compact-values-320'],
@@ -246,6 +247,7 @@ NORMAL_JOURNEYS = JOURNEYS - MINIMAL_ONLY_JOURNEYS - CLASSIC_JOURNEYS
 SUPPLEMENT_PROJECTS = {
     'coarse pointer grouped navigation': TOUCH_PROJECTS,
     'restricted principal settings access': {'restricted-390-light'},
+    "run actions follow the caller's manage permission": {'run-actions-390-light'},
     'activity availability load failures and recovery': {'availability-390-light'},
     'runtime-only API composition and combined return': {'runtime-api-subset-1440-light'},
 }

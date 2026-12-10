@@ -509,6 +509,51 @@ describe("workflow run history", () => {
     expect(input(container, "Select workflow run execution-1").checked).toBe(true);
   });
 
+  it("only offers actions and bulk selection for runs the caller can manage", async () => {
+    const runtime = deletionCapabilities.capabilities[0];
+    const capabilities = { capabilities: [{ ...runtime, links: [...runtime.links, {
+      rel: "workflow-instance-cancel", href: "runtime/workflows/instances/{workflowExecutionId}/cancel", templated: true
+    }] }] };
+    const initial = pageWithRuns("allowed", "denied");
+    let rows = initial.items.map(row => ({ ...row, status: "Running", canManage: row.workflowExecutionId === "allowed" }));
+    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? capabilities : { ...initial, items: rows });
+    const container = render(context(getJson), vi.fn());
+
+    await waitFor(() => expect(button(container, "Actions for workflow run allowed")).not.toBeNull());
+    expect(container.textContent).toContain("denied");
+    expect(button(container, "Actions for workflow run denied")).toBeNull();
+    expect(findInput(container, "Select workflow run denied")).toBeNull();
+    click(button(container, "Actions for workflow run allowed"));
+    expect(buttonByTextOptional(document.body, "Cancel run")).not.toBeNull();
+    expect(buttonByTextOptional(document.body, "Delete")).not.toBeNull();
+    click(input(container, "Select all workflow runs on this page"));
+    expect(container.querySelector(".wf-run-deletion-toolbar")?.textContent).toContain("1 workflow run selected");
+    expect(input(container, "Select workflow run allowed").checked).toBe(true);
+
+    rows = rows.map(row => ({ ...row, canManage: false }));
+    click(buttonByText(container, "Refresh"));
+    await waitFor(() => expect(button(container, "Actions for workflow run allowed")).toBeNull());
+    expect(findInput(container, "Select all workflow runs on this page")).toBeNull();
+    expect(container.querySelector(".wf-run-deletion-toolbar")).toBeNull();
+  });
+
+  it("keeps the deletion result when no manageable rows remain", async () => {
+    const initial = page("last-run");
+    let remaining = { ...initial, items: initial.items.map(row => ({ ...row, canManage: true })) };
+    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? deletionCapabilities : remaining);
+    const deleteJson = vi.fn(async () => {
+      remaining = { ...remaining, items: [], count: 0, totalCount: 0 };
+      return { workflowExecutionId: "last-run", status: "Deleted" };
+    });
+    const container = render(context(getJson, deleteJson), vi.fn());
+    confirmRuns.mockResolvedValue(true);
+    await waitFor(() => expect(button(container, "Actions for workflow run last-run")).not.toBeNull());
+    click(button(container, "Actions for workflow run last-run"));
+    click(buttonByText(document.body, "Delete"));
+    await waitFor(() => expect(container.textContent).toContain("No workflow runs yet"));
+    expect(container.querySelector(".wf-run-deletion-feedback")?.textContent).toContain("1 workflow run deleted.");
+  });
+
   it("drops selections that disappear when refreshing the visible page", async () => {
     let ids = ["execution-1", "execution-2"];
     const getJson = vi.fn(async (url: string) => url === "/capabilities" ? deletionCapabilities : pageWithRuns(...ids));
