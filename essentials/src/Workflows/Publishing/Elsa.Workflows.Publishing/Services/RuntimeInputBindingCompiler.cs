@@ -245,7 +245,7 @@ public sealed class RuntimeInputBindingCompiler(
                     variable.Name,
                     Category: null,
                     IsNullable: AuthoredAllowsNull(variable.Type)),
-                variable.Default);
+                ReadVariableDefault(variable.Type, variable.Default));
             if (initialBinding.Source != RuntimeInputBindingSource.Literal)
                 throw new ArgumentException($"Variable '{variable.ReferenceKey}' on activity node '{nodeId}' requires a persistable literal initial binding.");
         }
@@ -259,6 +259,28 @@ public sealed class RuntimeInputBindingCompiler(
         }
 
         return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding);
+    }
+
+    private static ArgumentValue ReadVariableDefault(TypeReference type, ArgumentValue authored)
+    {
+        if (type.CollectionKind is not (CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet) ||
+            !string.Equals(authored.ExpressionType, LiteralExpressionType, StringComparison.OrdinalIgnoreCase) ||
+            authored.Value is not { ValueKind: JsonValueKind.String } text)
+            return authored;
+
+        // Studio keeps the array's source text so editing cannot round its numeric tokens.
+        // Leave malformed and non-array text to the normal VF-COER-001 conversion path.
+        try
+        {
+            using var document = JsonDocument.Parse(text.GetString()!);
+            return document.RootElement.ValueKind == JsonValueKind.Array
+                ? authored with { Value = document.RootElement }
+                : authored;
+        }
+        catch (JsonException)
+        {
+            return authored;
+        }
     }
 
     internal bool TryAuthoredDefault(TypeReference type, out object? value)

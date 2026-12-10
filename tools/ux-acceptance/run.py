@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = {'desktop-light', 'desktop-dark', 'narrow-light', 'narrow-dark', 'narrow-390-light', 'narrow-390-dark'}
 TOUCH_PROJECTS = {f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')}
 CAPTURES = {
+    'collection variable defaults': ['reference', 'collection-empty', 'collection-invalid', 'collection-invalid-items', 'collection-invalid-dates', 'collection-dates-recovered', 'collection-incomplete-number', 'collection-populated', 'collection-json', 'collection-reopened', 'collection-snapshot-mode', 'collection-read-only'],
     'nullability defaults and execution diagnostics': ['contract-empty-inputs', 'contract-empty-outputs', 'workflow-empty-test', 'reference', 'contract-default', 'contract-reopened', 'contract-legacy-recovery', 'contract-recovery', 'contract-required', 'activity-outputs-reopened', 'activity-number-output-reopened', 'activity-required-refusal', 'activity-test-inputs', 'contract-type-nullable', 'contract-type-nonnullable', 'workflow-outputs-reopened', 'workflow-required-refusal', 'workflow-test-inputs', 'workflow-type-matrix', 'workflow-type-nullable', 'workflow-type-nonnullable-refusal', 'workflow-boolean-refusal', 'workflow-inputs-reopened', 'workflow-any-input-reopened', 'workflow-boolean-input-reopened', 'published-metadata-loading', 'published-metadata-refused', 'published-run-inputs', 'published-run-text-null', 'published-run-empty-string', 'run-null-information', 'run-variable-null-information', 'run-boundary-warnings', 'run-boundary-warnings-end', 'run-protected-warning', 'run-protected-warning-end', 'contract-readonly', 'contract-output-readonly', 'contract-number-output-readonly', 'contract-historical', 'contract-historical-outputs', 'clr-nullable-contract', 'clr-nonnullable-contract'],
     'standalone HTTP trigger endpoint and delivery': ['reference', 'trigger-paused', 'trigger-get-overview', 'trigger-get-request', 'trigger-get-response', 'trigger-delivery', 'trigger-post-overview', 'trigger-post-request', 'trigger-post-response', 'trigger-configuration'],
     'workflow toolbar retains publication and draft status': ['reference', 'publish-confirmation', 'after-close', 'reopened', 'unsaved-draft'],
@@ -1097,7 +1098,8 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
                     output / 'copy-asset-diagnostics.log', cwd=studio_product)
             copy_assets = copy_implementation_assets(workflow_module / 'Client/src', workflow_module / 'wwwroot/studio/modules/workflows', diagnostics)
             report['copyImplementationAssets'] = copy_assets
-        if shard is None or shard.gallery:
+        run_gallery = (shard is not None and shard.gallery) or (shard is None and journey is None)
+        if run_gallery:
             report['stage'] = 'isolated-field-gallery'
             gallery = output / 'outlined-gallery'
             gallery_port = free_port()

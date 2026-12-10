@@ -962,7 +962,7 @@ class OrchestrationTests(unittest.TestCase):
                 acceptance.run(output, 'save template toast')
             report = json.loads((output / 'report.json').read_text())
         self.assertEqual(['workbench', 'studio'], starts)
-        self.assertEqual({'executed': 1, 'sourceSha': 'abc', 'kind': 'isolated-shared-components', 'portOverrideConfirmed': False}, report['isolatedFieldGallery'])
+        self.assertNotIn('isolatedFieldGallery', report)
 
 
 class ActivityDataCompositionTests(unittest.TestCase):
@@ -1112,27 +1112,18 @@ class SourcePairTests(unittest.TestCase):
             studio = Path(directory).resolve() / "studio-source"; output = Path(directory) / "evidence"; calls = []
             def command(argv, *_args, **kwargs):
                 calls.append((argv, kwargs.get("cwd")))
-                if "tests/browser/playwright.outlined-fields.config.ts" in argv:
-                    self.assertTrue(1024 <= int(kwargs["env"]["OUTLINED_PORT"]) <= 65535)
-                    gallery = Path(kwargs["env"]["OUTLINED_EVIDENCE"]); gallery.mkdir()
-                    image = gallery / "unit-fixture.png"; image.write_bytes(b"explicit unit artifact fixture")
-                    test = {"expectedStatus": "passed", "status": "expected", "results": [{"status": "passed", "attachments": [{"contentType": "image/png", "path": str(image)}]}]}
-                    (gallery / "playwright.json").write_text(json.dumps({"config": {"metadata": {"outlinedCases": 1}}, "suites": [{"specs": [{"title": "Unit fixture", "tests": [test]}]}]}))
+                self.assertNotIn("tests/browser/playwright.outlined-fields.config.ts", argv)
                 if "studio-build.log" in str(_args): raise RuntimeError("Stop after verifying build selection")
             state = lambda root: ("frontend-head", "") if root == studio else ("backend-head", "")
             with patch.object(acceptance, "source_state", side_effect=state), patch.object(acceptance, "command", side_effect=command):
                 with self.assertRaisesRegex(RuntimeError, "build selection"):
                     acceptance.run(output, 'save template toast', studio)
             self.assertEqual(studio / "studio", calls[1][1])
-            self.assertEqual(studio / "studio", calls[2][1])
-            self.assertIn("tests/browser/playwright.outlined-fields.config.ts", calls[2][0])
-            self.assertIn(str(studio / "studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"), calls[3][0])
+            self.assertIn(str(studio / "studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"), calls[2][0])
             report = json.loads((output / "report.json").read_text())
             self.assertEqual("backend-head", report["sourceSha"])
             self.assertEqual("frontend-head", report["studioSourceSha"])
-            self.assertEqual("frontend-head", report["isolatedFieldGallery"]["sourceSha"])
-            self.assertFalse(report["isolatedFieldGallery"]["portOverrideConfirmed"])
-            self.assertNotIn("url", report["isolatedFieldGallery"])
+            self.assertNotIn("isolatedFieldGallery", report)
 
 
 class ExpressionProofTests(unittest.TestCase):
