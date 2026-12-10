@@ -161,8 +161,11 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
   const group = (name: string) => sidebar.getByRole("button", { name, exact: true });
   const link = (name: string) => sidebar.getByRole("link", { name, exact: true });
   const search = sidebar.getByRole("searchbox", { name: "Search Studio", exact: true });
+  const compact = (info.project.use.viewport?.width ?? 0) <= 1024;
   const measure = async (target: Locator, label: string, minimum = true) => {
-    await target.scrollIntoViewIfNeeded();
+    // At a compact viewport, edge-aligned scrolling can leave a fraction of a CSS pixel clipped.
+    if (compact) await target.evaluate(node => node.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }));
+    else await target.scrollIntoViewIfNeeded();
     await expect(target).toBeInViewport({ ratio: 1 });
     const data = await target.evaluate(node => {
       const box = node.getBoundingClientRect();

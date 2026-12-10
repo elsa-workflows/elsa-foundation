@@ -32,7 +32,7 @@ test("remembers collapse choices and reveals matching destinations through searc
   const search = page.getByRole("searchbox", { name: "Search Studio", exact: true });
   await search.fill("Templates");
   await expect(page.locator(".sidebar").getByRole("link", { name: "Templates", exact: true })).toBeVisible();
-  await search.fill("run data");
+  await search.fill("runtime diag");
   await expect(page.locator(".sidebar").getByRole("link", { name: "Runtime diagnostics", exact: true })).toBeVisible();
   await search.fill("no-such-destination");
   await expect(page.getByRole("status")).toContainText("No destinations match");

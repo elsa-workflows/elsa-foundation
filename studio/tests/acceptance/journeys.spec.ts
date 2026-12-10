@@ -715,7 +715,9 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await expect(navLink("Library")).toHaveClass(/(^|\s)has-active-child(\s|$)/);
   await navLink("Activity definitions").click();
   await expect(navLink("Activity definitions")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("table", { name: "Activity Definitions", exact: true }).or(page.getByRole("heading", { name: "No designed activities yet", exact: true }))).toBeVisible();
+  const activityDefinitions = page.getByRole("table", { name: "Activity Definitions", exact: true })
+    .or(page.getByRole("heading", { name: "No designed activities yet", exact: true }));
+  await expect(activityDefinitions).toBeVisible();
   await capture(page, info, "library");
   // Activity availability moved into Settings under Workflow authoring. It stands in for Runtime diagnostics, which the
   // stock host does not offer (#4704). Alt opens Settings as another screen.
@@ -942,7 +944,8 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await topSearch.fill("");
   await sidebar.getByRole("button", { name: "Build", exact: true }).click();
   await sidebar.getByRole("navigation", { name: "Build", exact: true }).getByRole("link", { name: "Library", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Activity Definitions", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/workflows\/activity-definitions(?:\?|$)/);
+  await expect(activityDefinitions).toBeVisible();
   await capture(page, info, "top-navigation");
   await page.goto("/settings/appearance");
   await page.getByRole("radiogroup", { name: "Colour mode", exact: true }).getByRole("radio", { name: "High contrast", exact: true }).click();
