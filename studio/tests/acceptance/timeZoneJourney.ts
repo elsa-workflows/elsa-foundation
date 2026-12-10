@@ -1,9 +1,10 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { runStatus } from "./runStatus";
 import { expectedStudioDate } from "./studioDateAssertions";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
-/** Real publication, UI commands, retained input evidence and date filters; no fixture responses. */
+/** Real publication, UI commands, a retained workflow output and date filters. */
 export async function timeZoneJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
   expect(base, "Owned backend URL").toBeTruthy();
@@ -33,8 +34,8 @@ export async function timeZoneJourney(page: Page, info: TestInfo, capture: Captu
   await expect(preview).toHaveText((await expectedDate((await preview.getAttribute("datetime"))!, "America/New_York")).full);
   await capture(page, info, "settings-browser");
   await picker().focus();
-  await picker().press("Home");
-  await picker().press("ArrowDown");
+  await picker().pressSequentially("UTC");
+  await picker().press("Enter");
   await expect(picker()).toHaveValue("UTC");
   await picker().selectOption("Europe/Amsterdam");
   await expect(preview).toContainText(/UTC\+0[12]:00/);
@@ -44,18 +45,17 @@ export async function timeZoneJourney(page: Page, info: TestInfo, capture: Captu
   await expect(picker()).toHaveValue("Europe/Amsterdam");
   await capture(page, info, "settings-persisted");
 
-  const type = "Elsa.Activities.Primitives.Activities.WriteLine";
-  const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(type)}`);
-  const line = catalog.items.find(item => item.definition.activityTypeKey === type);
-  expect(line, "Published WriteLine catalog entry").toBeTruthy();
+  const dateType = { alias: "DateTimeOffset", collectionKind: "Single" };
   const submitted = await api<{ definition: { id: string }; version: { id: string } }>("/design/workflows/definitions/submit", "POST", {
     name: `Timezone input ${info.project.name}-${crypto.randomUUID().slice(0, 8)}`,
     state: {
-      variables: [], outputs: [],
+      variables: [], outputs: [{ referenceKey: "observed", name: "Observed", type: dateType, isNullable: false }],
       inputs: [{ referenceKey: "when", name: "when", displayName: "When", description: "The instant to retain", category: "", uiHint: "", storageDriverType: null,
-        type: { alias: "DateTimeOffset", collectionKind: "Single" }, isRequired: true, isNullable: false }],
-      rootActivity: { nodeId: "consumer", activityVersionId: line!.definition.headVersionId, outputs: [],
-        inputs: [{ referenceKey: "text", value: { expressionType: "Input", value: { referenceKey: "when" } } }] }
+        type: dateType, isRequired: true, isNullable: false }],
+      rootActivity: { nodeId: "observed", activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],
+        intrinsic: { kind: "SetOutput", valueType: dateType },
+        inputs: [{ referenceKey: "name", value: { expressionType: "Literal", value: "Observed" } },
+          { referenceKey: "value", value: { expressionType: "Input", value: { referenceKey: "when" } } }] }
     }
   });
   definitions.push(submitted.definition.id);
@@ -128,14 +128,9 @@ export async function timeZoneJourney(page: Page, info: TestInfo, capture: Captu
     expect(result.ok(), await result.text()).toBe(true);
     const runId = (await result.json() as { workflowExecutionId: string }).workflowExecutionId;
     const instance = `/runtime/workflows/instances/${runId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(instance)).instance.status, { timeout: 60_000 }).toBe("Completed");
-    const executions = await api<{ items: { execution: { activityExecutionId: string; authoredActivityId: string } }[] }>(`${instance}/activity-executions`);
-    const consumer = executions.items.find(item => item.execution.authoredActivityId === "consumer")!.execution.activityExecutionId;
-    const detail = await api<{ valueSnapshots: { evidenceId: string; inputKey: string | null }[] }>(`${instance}/activity-executions/${consumer}`);
-    const evidence = detail.valueSnapshots.find(value => value.inputKey === "text");
-    expect(evidence, "Retained consumer date input").toBeTruthy();
-    const retained = await api<{ payload: { preview: string } }>(`${instance}/activity-executions/${consumer}/value-evidence/${evidence!.evidenceId}/payload`);
-    expect(retained.payload.preview).toBe(expected);
+    await expect.poll(() => runStatus(path => page.request.get(`${base}${path}`, { timeout: 15_000 }), runId), { timeout: 60_000 }).toBe("Completed");
+    const finished = await api<{ outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(instance);
+    expect(finished.outputs.Observed, "Retained date written by Set Output").toMatchObject({ value: expected, isRedacted: false });
     return runId;
   }
   await run("2026-01-15T09:30", "2026-01-15T09:30+01:00", "run-winter");
@@ -144,6 +139,7 @@ export async function timeZoneJourney(page: Page, info: TestInfo, capture: Captu
   async function inspectCreated(runId: string, zone: string, name: string) {
     const retained = await api<{ instance: { createdAt: string; startedAt: string; completedAt: string } }>(`/runtime/workflows/instances/${runId}`);
     await page.goto(`/workflows/instances/${runId}`);
+    await page.getByRole("region", { name: "Executed activities", exact: true }).getByRole("button", { name: /^Set Output\b/ }).click();
     const panel = page.getByRole("complementary", { name: "Run details panel", exact: true });
     await expect(panel).toBeVisible();
     await panel.getByRole("tab", { name: "Details", exact: true }).click();
