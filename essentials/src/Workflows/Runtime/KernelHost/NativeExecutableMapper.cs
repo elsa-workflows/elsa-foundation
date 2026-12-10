@@ -5,6 +5,7 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Services;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
@@ -73,6 +74,7 @@ public static class NativeExecutableMapper
                 {
                     ExecutableSelection = JsonSerializer.Serialize(executable.Identity),
                     UndefinedAsNull = executable.ValuePolicies.UndefinedAsNull,
+                    DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
                     ReturnGraphRootResult = root.Type == typeof(Native.GraphActivity) &&
                         executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope
@@ -186,7 +188,12 @@ public static class NativeExecutableMapper
                 var name = NativeName(declaration.Name);
                 if (!variables.TryAdd(name, null))
                     throw NativeMappingRefusedException.Binding(root, declaration.Name, $"Two workflow variables are named '{declaration.Name}', and this host names variables. Rename one of them.");
-                if (declaration.InitialBinding is not { } initial) continue;
+                // A typed variable with no value reads its type's default (spec 1232 FR-001c, #6794).
+                if (declaration.InitialBinding is not { } initial)
+                {
+                    if (RefusesNull(declaration.Type, out var typeDefault)) variables[name] = typeDefault;
+                    continue;
+                }
                 variables[name] = MapBinding(initial, root, declaration.Name, Scope.Workflow) switch
                 {
                     null => null,
@@ -195,6 +202,35 @@ public static class NativeExecutableMapper
                 };
             }
             return variables;
+        }
+
+        /// <summary>
+        /// Whether a variable's declared type refuses null (spec 1232): a Boolean or a number, whose default is
+        /// <paramref name="typeDefault"/>, or a date, time, duration or Guid, which has none. Any other type accepts null on
+        /// this host, which reads no type registry here (#6794).
+        /// </summary>
+        private static bool RefusesNull(ValueTypeDescriptor type, out JsonNode? typeDefault)
+        {
+            typeDefault = null;
+            if (type.CollectionKind != CollectionKind.Single) return false;
+            if (NullPolicyDefaults.TryGetTypeDefault(type.Alias, out var value))
+            {
+                typeDefault = JsonSerializer.SerializeToNode(value, value!.GetType());
+                return true;
+            }
+            return type.Alias is "DateTime" or "System.DateTime" or "DateTimeOffset" or "System.DateTimeOffset" or "DateOnly" or "System.DateOnly" or
+                "TimeOnly" or "System.TimeOnly" or "TimeSpan" or "System.TimeSpan" or "Guid" or "System.Guid";
+        }
+
+        /// <summary>
+        /// The null contract a write to a workflow variable keeps (spec 1232, #6794): a null faults with <c>VF-ACT-004</c>, or,
+        /// under DefaultOnNull, writes the type's default where it has one.
+        /// </summary>
+        private void AddNullContract(Native.Node node, string nativeName, RuntimeVariableDeclaration declaration)
+        {
+            if (!RefusesNull(declaration.Type, out var typeDefault)) return;
+            node.NullContracts[nativeName] = new Native.NullContract($"Variable '{declaration.Name}'",
+                executable.ValuePolicies.DefaultOnNull ? typeDefault : null);
         }
 
         // ---- activity types --------------------------------------------------------------------------------------
@@ -615,7 +651,10 @@ public static class NativeExecutableMapper
             {
                 case WorkflowIntrinsicKind.Set:
                     var target = source.IntrinsicVariable!;
-                    node.Inputs["Name"] = Native.Binding.Literal(VariableName(target.VariableKey, target.DeclaringScopeId, id, WorkflowIntrinsicInputKeys.Value, scope));
+                    var targetName = VariableName(target.VariableKey, target.DeclaringScopeId, id, WorkflowIntrinsicInputKeys.Value, scope);
+                    node.Inputs["Name"] = Native.Binding.Literal(targetName);
+                    if (target.DeclaringScopeId == WorkflowScopeId && scope.Graph is null && _variables.TryGetValue(target.VariableKey, out var targetDeclaration))
+                        AddNullContract(node, targetName, targetDeclaration);
                     node.Inputs["Value"] = Input(WorkflowIntrinsicInputKeys.Value);
                     break;
                 case WorkflowIntrinsicKind.SetOutput:
@@ -782,6 +821,9 @@ public static class NativeExecutableMapper
                         $"The output is captured into variable '{target}', which is neither a workflow variable nor a variable of the reusable activity this node is in. Capture it into a workflow variable.");
                 }
                 node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName);
+                node.NullContracts.Remove(variable);
+                if (scope.Graph is null && executable.WorkflowVariables.FirstOrDefault(declaration => NativeName(declaration.Name) == variable) is { } captured)
+                    AddNullContract(node, variable, captured);
                 // The last capture into a variable is the one that writes it, and its plan the one that applies.
                 if (conversion is not null) node.CaptureConversions[variable] = conversion;
                 else node.CaptureConversions.Remove(variable);

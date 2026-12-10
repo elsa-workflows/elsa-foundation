@@ -7,6 +7,7 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Runtime.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
@@ -91,7 +92,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         var activity = (IActivity)ActivatorUtilities.CreateInstance(services, type);
         try
         {
-            if (Hydrate(activity, type, call.Inputs) is { } invalid) return invalid;
+            if (Hydrate(activity, type, call.Inputs, call.DefaultOnNull) is { } invalid) return invalid;
             // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
             // attempt ids are named after it, as before the kernel.
             var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
@@ -131,22 +132,29 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     private static JsonNode? Result(IActivityCompletionTransition done) =>
         done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
 
-    private static Native.Transition? Hydrate(IActivity activity, Type type, JsonObject inputs)
+    private static Native.Transition? Hydrate(IActivity activity, Type type, JsonObject inputs, bool defaultOnNull)
     {
         var properties = InputProperties.GetOrAdd(type, Discover);
         foreach (var (key, value) in inputs)
         {
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
-            if (value is null && !AcceptsNull.GetOrAdd(property, AcceptsNullValue))
-                return Fault("hosted.input-invalid", $"{type.Name}'s input '{key}' does not accept null, and its value is null.");
+            var admitted = value;
+            // Spec 1232 (#6794): a null for an input that does not accept null takes the type's default under DefaultOnNull,
+            // where it has one, and otherwise faults the activity before it runs.
+            if (admitted is null && !AcceptsNull.GetOrAdd(property, AcceptsNullValue))
+            {
+                if (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out var typeDefault))
+                    return Fault(Native.NullContract.RefusedCode, $"{Native.NullContract.RefusedCode}: {type.Name}'s input '{key}' does not accept null.");
+                admitted = JsonSerializer.SerializeToNode(typeDefault, property.PropertyType);
+            }
             try
             {
                 // Publishing keeps the authored value, so an enum arrives as the member name the catalog records and Studio
                 // offers. The input's own contract reads that, and a conversion or converter the property declares.
-                property.SetValue(activity, value is null ? null
+                property.SetValue(activity, admitted is null ? null
                     : Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
-                        .Read(JsonSerializer.SerializeToElement(value), property.PropertyType));
+                        .Read(JsonSerializer.SerializeToElement(admitted), property.PropertyType));
             }
             catch (Exception error) when (error is JsonException or NotSupportedException)
             {

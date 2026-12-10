@@ -17,6 +17,7 @@ internal static class NativeRecoveryMaterial
         };
         // The policy changes what an expression or a script yields; a workflow without it describes as before.
         if (workflow.UndefinedAsNull) material["undefinedAsNull"] = true;
+        if (workflow.DefaultOnNull) material["defaultOnNull"] = true;
         // The strategy changes what a fault does to the run; a workflow without one describes as before.
         if (workflow.IncidentStrategy is { } strategy) material["incidentStrategy"] = strategy.ToString();
         return material;
@@ -77,6 +78,9 @@ internal static class NativeRecoveryMaterial
         // A capture's conversion is part of what the capture writes; a node without any describes as before.
         if (n.CaptureConversions.Count != 0)
             material["CaptureConversions"] = new JsonObject(n.CaptureConversions.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Values.From(p.Value))));
+        // A write's null contract is part of what it writes (#6794); a node without any describes as before.
+        if (n.NullContracts.Count != 0)
+            material["NullContracts"] = new JsonObject(n.NullContracts.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Values.From(p.Value))));
         // A Switch's cases are part of what it is; a node without any describes as before.
         if (n.Cases.Count != 0) material["Cases"] = DescribeCases(n);
         if (n.Graph is not null) material["Graph"] = DescribeGraph(n);

@@ -122,7 +122,7 @@ internal sealed partial class Burst
         if (_s.Inboxes?.GetValueOrDefault(input.Frame) is not { } inbox) return Result("UnknownInvocation");
         InvocationLifetime.Clean(_s, inbox, turn.Now, turn.Clock, AdmissionHas(AdmissionFlaw.ReleaseClockEarly));
         if (AdmissionHas(AdmissionFlaw.Hydrate))
-            Hydrator.Create(_wf.Nodes[_s.Frames[input.Frame].Node], binding => Evaluate(binding, new FrameScope(this, _s.Frames[input.Frame])));
+            Hydrator.Create(_wf.Nodes[_s.Frames[input.Frame].Node], binding => Evaluate(binding, new FrameScope(this, _s.Frames[input.Frame])), _wf.DefaultOnNull);
         var digest = Digest(input);
         if (!AdmissionHas(AdmissionFlaw.ForgetIds) && inbox.Receipts.TryGetValue(input.Id, out var existing))
             return Result(existing.Digest == digest ? "Duplicate" : "Conflict", existing);

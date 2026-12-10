@@ -372,7 +372,32 @@ public sealed class InstalledActivityTests
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = null }), CancellationToken.None);
 
-        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+        // Spec 1232 FR-003 (#6794): the activity faults before it runs, naming the input.
+        Assert.Equal("VF-ACT-004", transition.Fault!.Code);
+        Assert.Equal("VF-ACT-004: GetCustomer's input 'customerId' does not accept null.", transition.Fault.Message);
+    }
+
+    [Fact]
+    public async Task A_null_for_a_type_with_no_default_faults_under_DefaultOnNull_too()
+    {
+        var (runner, services) = Runner();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = null }) with { DefaultOnNull = true }, CancellationToken.None);
+
+        Assert.Equal("VF-ACT-004", transition.Fault!.Code);
+    }
+
+    [Theory]
+    [InlineData(false, "VF-ACT-004", null)]
+    [InlineData(true, null, "0")]
+    public async Task A_null_enum_input_takes_its_zero_value_only_under_DefaultOnNull(bool defaultOnNull, string? faultCode, string? delivery)
+    {
+        // Spec 1232 FR-013: under DefaultOnNull an enum input reads its zero value, which the result carries as its number.
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = null }) with { DefaultOnNull = defaultOnNull },
+            CancellationToken.None);
+
+        Assert.Equal(faultCode, transition.Fault?.Code);
+        Assert.Equal(delivery, transition.Result?["delivery"]?.ToString());
     }
 
     [Fact]
