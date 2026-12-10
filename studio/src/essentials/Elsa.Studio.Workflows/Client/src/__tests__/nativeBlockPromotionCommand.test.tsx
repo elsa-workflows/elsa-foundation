@@ -14,7 +14,7 @@ beforeEach(() => {
   // The promoted block sits in the root Sequence scope the commands act on.
   nativeContext = { document: full.document, catalog: full.catalog, scope: [], canEdit: true, referenceContext: [], sourceKey: "workflow:1" };
   host = { resourceKind: full.resourceKind, publicInputs: full.publicInputs, capabilities: full.capabilities, capabilitiesState: "ready",
-    expressionBoundary: { revision: "none", allows: () => false }, refreshCatalog: vi.fn(), validate: vi.fn(), apply: vi.fn() };
+    expressionBoundary: { revision: "none", allows: () => false }, refreshCatalog: vi.fn(), validate: vi.fn(), apply: vi.fn(), focusReplacement: vi.fn() };
   selected = ["block"];
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
