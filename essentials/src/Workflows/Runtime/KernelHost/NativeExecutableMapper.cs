@@ -166,7 +166,8 @@ public static class NativeExecutableMapper
         NativeMappingRefusedException Refused(string member) => NativeMappingRefusedException.Registration(node.ExecutableNodeId,
             $"{descriptor.Type} {descriptor.Version} does not preserve pinned {member}. Install a compatible version or republish the workflow from source.");
 
-        static bool SameType(ValueTypeDescriptor old, string alias, string? shape) => old.Alias == alias && (shape is null
+        static bool SameType(ValueTypeDescriptor old, string alias, string? shape) =>
+            old.Alias == TypeAliasConvention.ReadAlias(alias) && (shape is null
             ? old.CollectionKind == CollectionKind.Single
             : string.Equals(old.CollectionKind.ToString(), shape, StringComparison.OrdinalIgnoreCase));
     }
