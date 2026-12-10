@@ -23,6 +23,7 @@ export interface StudioDialogProps {
   hideTitle?: boolean;
   hideCloseButton?: boolean;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
+  /** Prevent default to handle close focus instead of returning to the opener. */
   onCloseAutoFocus?: (event: Event) => void;
 }
 
@@ -85,12 +86,14 @@ export function StudioDialog({
               if (document.activeElement === initial) event.preventDefault();
             }
           }}
-          onCloseAutoFocus={onCloseAutoFocus ?? (event => {
-            event.preventDefault();
+          onCloseAutoFocus={event => {
             const target = opener.current;
             opener.current = null;
+            onCloseAutoFocus?.(event);
+            if (event.defaultPrevented) return;
+            event.preventDefault();
             if (document.activeElement === document.body && target?.isConnected) target.focus();
-          })}
+          }}
         >
           {onSubmit ? <form noValidate={noValidate} onSubmit={onSubmit}>{content}</form> : <div>{content}</div>}
         </Dialog.Content>

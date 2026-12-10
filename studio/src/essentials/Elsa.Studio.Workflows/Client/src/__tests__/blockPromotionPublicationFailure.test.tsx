@@ -21,7 +21,7 @@ beforeEach(() => {
   const full = promotionContext();
   nativeContext = { document: full.document, catalog: full.catalog, scope: [], canEdit: true, referenceContext: [], sourceKey: "workflow:1" };
   host = { resourceKind: full.resourceKind, publicInputs: full.publicInputs, capabilities: full.capabilities, capabilitiesState: "ready",
-    expressionBoundary: { revision: "none", allows: () => false }, refreshCatalog: vi.fn(), validate: vi.fn(), apply: vi.fn() };
+    expressionBoundary: { revision: "none", allows: () => false }, refreshCatalog: vi.fn(), validate: vi.fn(), apply: vi.fn(), focusReplacement: vi.fn() };
   api.createActivityDefinition.mockReset().mockResolvedValue({ definition: { definitionId: "definition-1", displayName: "Prepare shipment" }, draft: { draftId: "draft-1", definitionId: "definition-1", revision: 1 } });
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   flushSync(() => root.render(<BlockPromotionDialog endpoint={{} as StudioEndpointContext} context={nativeContext} createPosition={{ x: 0, y: 0 }} host={host} blockNodeId="block" onClose={vi.fn()} onReplaced={vi.fn()} />));
