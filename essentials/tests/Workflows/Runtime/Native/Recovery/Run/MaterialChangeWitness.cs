@@ -10,23 +10,24 @@ using Kernel.Sim.Native;
 internal static class MaterialChangeWitness
 {
     internal static IEnumerable<string> Names => (from m in new[] { Modes.Balanced, Modes.Durable } select $"recovery:material-changed-ends-faulted,{m}")
-        .Append("recovery:material-changed-scheduled-retry-ends-faulted,Durable");
+        .Append("recovery:material-changed-scheduled-retry-ends-faulted,Durable").Append("recovery:material-changed-scheduled-retry-ends-faulted,Durable,node-removed");
 
     internal static void Run()
     {
         foreach (var mode in new[] { Modes.Balanced, Modes.Durable }) Run(mode);
-        RunScheduledRetry();
+        RunScheduledRetry(removeNode: false);
+        RunScheduledRetry(removeNode: true);
     }
 
     // An accepted retry whose workflow changes before the successor's Continue turn: the successor never starts, and the
     // run ends Faulted in that turn rather than throw on every delivery.
-    private static void RunScheduledRetry()
+    private static void RunScheduledRetry(bool removeNode)
     {
         StatefulProbe.Calls.Clear(); StatefulProbe.StartFault = true; StatefulProbe.Faults = 1;
         var world = new World(new Config(2, 1, Flaw.None, Native: true)) { Auto = true }; var target = InstanceRef.In(0, "material-retry"); var owner = 0;
         Actor Actor() => world.Of(owner, 0);
-        Workflow Build(int kept) => Wf.Workflow("material-retry",
-            Wf.Node<StatefulProbe>("leaf", ("Value", Binding.Var("value")), ("Data", Binding.Literal(new JsonObject { ["kept"] = kept }))), ("value", 17));
+        Workflow Build(int kept, string id = "leaf") => Wf.Workflow("material-retry",
+            Wf.Node<StatefulProbe>(id, ("Value", Binding.Var("value")), ("Data", Binding.Literal(new JsonObject { ["kept"] = kept }))), ("value", 17));
         var wf = Build(9); wf.InterventionRequested = true; NativeWorkflows.Registry.Add(wf);
         NativeState State() => Json.Read<NativeState>(world.Store.Instances[target.Id].State);
         void Check(bool yes, string why) { if (!yes) throw new InvalidOperationException(why); }
@@ -56,8 +57,9 @@ internal static class MaterialChangeWitness
         Apply(new("add", M: new("retry", target, NativeRetry.Kind, Json.Write(request), ReplyTo: ReplyTo.Of("outside", "retry", world.Time + 120_000), TargetCreation: 1)));
         Drain(stopAtRetry: true);
         Check(State().Agenda.Any(w => w.RetrySource == source.Id) && StatefulProbe.Calls.Count == 1, "M6: the retry was not accepted and scheduled before its Continue turn");
+        var successor = State().Agenda.Single(w => w.RetrySource == source.Id).Frame;
 
-        var changed = Build(10); changed.InterventionRequested = true; NativeWorkflows.Registry.Add(changed);
+        var changed = removeNode ? Build(9, "renamed-leaf") : Build(10); changed.InterventionRequested = true; NativeWorkflows.Registry.Add(changed);
         world.Oracle.Fragiles[target.Id] = true;     // the changed workflow makes this instance fail
         Apply(new("crash", owner)); Apply(new("tick", 20_000)); owner = 1 - owner; Apply(new("take", Actor().Id)); Drain();
 
@@ -67,9 +69,9 @@ internal static class MaterialChangeWitness
             $"M7: the instance did not end Faulted on the scheduled retry (status {row.Status})");
         Check(StatefulProbe.Calls.Count == 1, "M8: the retried step ran on changed material");
         var journal = string.Join("|", world.Store.Journal.Values.Where(j => j.Instance == target.Id).Select(j => j.Entries));
-        Check(journal.Contains("\"f:", StringComparison.Ordinal) && !journal.Contains("\"x:", StringComparison.Ordinal),
-            $"M10: the retried step that met the changed material is not journaled faulted ({journal})");
-        Console.WriteLine("PASS recovery:material-changed-scheduled-retry-ends-faulted,Durable");
+        Check(journal.Contains($"\"f:{successor}:leaf\"", StringComparison.Ordinal) && !journal.Contains("\"x:", StringComparison.Ordinal),
+            $"M10: the retry's successor that met the changed material is not journaled faulted ({journal})");
+        Console.WriteLine($"PASS recovery:material-changed-scheduled-retry-ends-faulted,Durable{(removeNode ? ",node-removed" : "")}");
     }
 
     private static void Run(string mode)

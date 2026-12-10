@@ -422,7 +422,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             }
             var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w));
             if (work is null) break;
-            if (!work.Resume && Durable && _wf.Nodes[work.Node!].External && work.Attempt == 0 && !Has(NativeFlaw.NoAttemptCommit))
+            if (!work.Resume && Durable && _wf.Nodes.TryGetValue(work.Node!, out var scheduled) && scheduled.External && work.Attempt == 0 && !Has(NativeFlaw.NoAttemptCommit))
             {
                 // Not replay-safe: commit the attempt first, run it in the next turn. After a crash the row says it may have run.
                 work.Attempt = 1;
@@ -473,7 +473,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private async ValueTask ExecuteAsync(Work work)
     {
         if (work.Parent is not null && !_s.Frames.ContainsKey(work.Parent)) return;     // its parent was cancelled meanwhile
-        var node = _wf.Nodes[work.Node!];
+        if (!_wf.Nodes.TryGetValue(work.Node!, out var node))
+        {
+            // A workflow that no longer has the scheduled step cannot run it: the run ends faulted, once.
+            EndOnChangedMaterial(work.RetrySource is not null ? "Scheduled retry" : "Scheduled step", new Frame
+                { Id = work.Frame, Node = work.Node!, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope });
+            return;
+        }
         var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope };
         // The frame starts once its inputs are admitted: an input that does not evaluate or is refused (VF-ACT-004) faults a
         // step that never started, as spec 1232 FR-003 has it (#6794). The journal then reads its fault with no start.
