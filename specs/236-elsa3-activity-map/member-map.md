@@ -49,7 +49,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | If.Then / If.Else | port | slots `If.Then` / `If.Else` | R1 | 1 / 1 |
 | If.Result | output | — | R4 | 1 (not captured) |
 | If outcome `Done` | outcome | `True`, `False` (no `Done`) | R8: a `Done` connection becomes connections from both `True` and `False` | — |
-| While.Condition | input | `Condition` | R1 + **W** (re-read only from persisted state) | 1 |
+| While.Condition | input | `Condition` | R1 (no warning since 2026-12-10: Elsa 3 re-read the condition every pass too) | 1 |
 | While.Body | port | slot `While.Body` | R1 | 1 |
 | For.Start / End / Step | input | same | R1 (+ **W**: Step 0 now faults) | 3 |
 | For.OuterBoundInclusive | input | `EndInclusive`, default false | R1 rename + R2 (emit `true` when unset) | 3 (true, "True", "False") |
@@ -65,7 +65,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Parallel.Variables | prop | — | R3 (default empty) | — |
 | Parallel (Break inside a branch) | — | Break does not cross Parallel | **W** | — |
 | Fork.Branches | port | Parallel `branches` | R1 + R7 | 0 |
-| Fork.JoinMode | input (default WaitAll, verified in elsa-core `5b0c2d73`; enum WaitAll = 0, WaitAny = 1) | Parallel `threshold` (absent or WaitAll → null, WaitAny → 1) | R1 + **W** for WaitAny (losing-branch cancellation unverified) | 0 |
+| Fork.JoinMode | input (default WaitAll, verified in elsa-core `5b0c2d73`; enum WaitAll = 0, WaitAny = 1) | Parallel `threshold` (absent or WaitAll → null, WaitAny → 1) | R1 (no warning since 2026-12-10: Elsa 3 cancelled the other branches too) | 0 |
 | Switch.Cases[].Label | prop | `cases[].match` | R1 | 1 |
 | Switch.Cases[].Condition | prop | — (one `Value`, compared to `match`) | R7: synthesize `Value` returning the label of the first true case (MatchFirst) | 1 |
 | Switch.Cases[].Activity | port | slot `Switch.Case[{match}]` | R1 | 1 (2 cases) |
@@ -129,7 +129,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 |---|---|---|---|
 | HttpEndpoint.Path | `Path` (required, fixed at publish) | R1 + R5 (literal) | 30 |
 | HttpEndpoint.SupportedMethods | same | R5 (#6310): a fixed list (`String[]` or `List<String>`, literal, bare array or Object expression) → literal string list, ASCII names upper-cased; blank names, names with surrounding spaces (Elsa 3 never matched them) and duplicates (by lower case, as both route) dropped; text that is not JSON is one method name, unsplit, as Elsa 3 read it (`POST,PUT` routes nothing in either); no expression, a blank value or a blank script → unbound (GET in both); a list left with no name (Elsa 3 routed nothing, Elsa 4 would route GET or the trimmed name) or a non-string list → `VALUE-OUTSIDE-CONTRACT`; a computed list → `VALUE-OUTSIDE-CONTRACT` on a start endpoint (Elsa 4 fixes its methods at publish), carried on a mid-flow endpoint (both evaluate it at run time; a run-time empty list or padded name is not checked) | 30 |
-| HttpEndpoint.Authorize, Policy, RequestTimeout, RequestSizeLimit | same | R1 (+ **W** RequestSizeLimit has no outcome) | 30 |
+| HttpEndpoint.Authorize, Policy, RequestTimeout, RequestSizeLimit | same | R1 (no warning for RequestSizeLimit since 2026-12-10: Elsa 3 answered 413 itself too) | 30 |
 | HttpEndpoint.FileSizeLimit, AllowedFileExtensions, BlockedFileExtensions, AllowedMimeTypes | the same inputs (spec 1247), checked before dispatch | R1 | 30 |
 | HttpEndpoint.Expose…Outcome (4) | — | R3 (default false) | 30 |
 | HttpEndpoint outcomes Request too large, File too large, Invalid file extension, Invalid file MIME type | — | R6 if a connection uses one (spec 239) | 0 |

@@ -464,7 +464,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
             case Elsa3MemberRuleKind.Carry:
             case Elsa3MemberRuleKind.DefaultFlip:
                 Add(context, rule.Elsa4Key!, propertyName, value, result, boundBy);
-                if (bound && rule.BehaviourWarning is { } warning)
+                if (bound && rule.BehaviourWarning is { } warning && Differs(context, warning, value))
                     Warn(context, warning, propertyName);
                 break;
             case Elsa3MemberRuleKind.NarrowedContract:
@@ -804,6 +804,18 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 continue;
             Warn(context, code, null);
         }
+    }
+
+    /// <summary>
+    /// Whether a member's warning says something about this node. A warning is raised only where Elsa 4 can behave
+    /// differently from Elsa 3 (Joey, 2026-12-10); a finding on a node that is the same in both is noise.
+    /// </summary>
+    private static bool Differs(Elsa3RewriteContext context, string code, JsonElement value)
+    {
+        // A For step that is a number other than 0 runs the same in both. A 0 or an expression may fail in Elsa 4.
+        if (code == ForZeroStepFaults)
+            return !(Elsa3TypedValues.TryGetLiteral(value, out var step) && long.TryParse(step, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var number) && number != 0);
+        return true;
     }
 
     /// <summary>
@@ -1611,16 +1623,10 @@ internal sealed partial class Elsa3ActivityNormalizer(
             "Check: a caller that does not wait cannot read the child's result. A caller that needs the result has to wait, and its child is cancelled with it.",
         [BulkDispatchCapped] = "No action is needed for 1,000 items or fewer; a long list takes longer than in Elsa 3, because 16 items run at a time. " +
             "For more than 1,000 items, split the list into batches in Elsa 3 and run the migration again: a ForEach over the batches, with one bulk dispatch per batch. Example: 2,500 acme orders become three batches of at most 1,000.",
-        [RequestSizeNoOutcome] = "No action is needed when nothing is connected to 'Request too large' in Elsa 3: the caller then got an error in both. " +
-            "When the workflow answered such a request itself, that part does not convert (the connection is reported separately). Example: 'AcmeUploadInvoice' answered 'File too big, 2 MB at most'; after the migration the caller gets a plain 413 answer.",
-        [WhilePersistedCondition] = "No action is needed when the condition reads a workflow variable that the body sets. " +
-            "Example: the condition is 'getAcmeAttempts() < 3' and the body has a Set Variable that adds 1 to 'AcmeAttempts': the body runs three times in both. " +
-            "Check: when the body changes nothing the condition reads, the condition stays true and the loop never ends.",
-        [ForZeroStepFaults] = "No action is needed when Step is a number other than 0. When an expression gives the step, make sure it cannot give 0. " +
+        [ForZeroStepFaults] = "Give Step a number other than 0. When an expression gives the step, make sure it cannot give 0. " +
             "Example: Step is 'getAcmeBatchSize()', which is 0 for an empty order: in Elsa 4 the For fails there, and the workflow's incident handling decides what follows.",
         [BreakStopsAtParallel] = "No action is needed when the Break is meant to end only its own branch. To leave the loop around the Fork: in Elsa 3, set a variable in the branch instead of the Break (for example 'AcmeStop' to true), " +
             "put an If on that variable after the Fork with the Break inside it, and run the migration again.",
-        [ForkWaitAnyCancellation] = ForkWaitAnyGuidance,
         [HttpResponseJsonVariant] = "No action is needed when the receiver expects JSON. " +
             "Example: content type 'application/problem+json' with an object. Elsa 3 sent a type name such as 'System.Dynamic.ExpandoObject'; Elsa 4 sends '{\"title\":\"Order not found\"}'. " +
             "Check a receiver that was built around the Elsa 3 answer.",
@@ -1632,15 +1638,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
         node.Failed = true;
         plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Error(plan, node, code, message, guidance, extra: metadata));
     }
-
-    internal const string ForkWaitAnyMessage =
-        "This Fork goes on when any one branch has finished (WaitAny). Elsa 4 then cancels the branches that are still running; a step that waits there (a Delay or an Event, for example) is cancelled. " +
-        "The conversion could not confirm that Elsa 3 stopped the other branches at the same point.";
-
-    internal const string ForkWaitAnyGuidance =
-        "No action is needed when the other branches only wait, as in 'wait for the approval or for the time-out'. " +
-        "Check a branch that does work that must finish. Example: one branch waits for 'AcmeApproval', the other sends a reminder and then waits; when the approval arrives during the sending, Elsa 4 may cancel that branch halfway. " +
-        "Move work that must always finish out of the Fork, in Elsa 3, and run the migration again.";
 
     internal const string ExecuteWorkflowDurableMessage =
         "Elsa 3 ran the child workflow inside the calling workflow, as part of the same HTTP request. Elsa 4 starts the child as a workflow of its own and waits until it has finished. " +
@@ -1656,12 +1653,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     private static readonly IReadOnlyDictionary<string, string> WarningMessages = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [RequestSizeNoOutcome] = "The request size limit is kept. What happens to a request above it differs: Elsa 3 could start the workflow and go on from the 'Request too large' outcome; Elsa 4 answers the caller with status 413 itself and does not start the workflow.",
         [HttpOutcomeSingle] = "Elsa 3 completed this request with Done whatever the response status, so its Done connection always ran; Elsa 4 selects Done for a 2xx response and Failed (or Timeout) otherwise.",
-        [WhilePersistedCondition] = "Elsa 4 checks this While condition again after every pass, and reads only what the workflow has saved: its variables and the outputs of steps that have run. The loop ends only when the body changes one of those.",
         [ForZeroStepFaults] = "When Step is 0, Elsa 4 fails this For. Elsa 3 repeated the first pass for ever, because the counter never moved.",
-        [BreakStopsAtParallel] = "This Break is inside a branch of a Fork (a Parallel in Elsa 4). In Elsa 4 it ends that branch only: the other branches keep running, and a loop around the Fork goes on with its next pass. Elsa 3 could leave the loop from inside the branch.",
-        [ForkWaitAnyCancellation] = ForkWaitAnyMessage,
+        [BreakStopsAtParallel] = "This Break is inside a branch of a Fork (a Parallel in Elsa 4). In Elsa 4 it ends that branch only: the other branches keep running, and a loop around the Fork goes on with its next pass. Elsa 3 ended the whole Fork and left the loop.",
         [ExecuteWorkflowDurable] = ExecuteWorkflowDurableMessage,
         [WaitedChildCancelledWithParent] = "This activity starts a child workflow and waits for it (or may wait, when Wait for completion is an expression). When the waiting workflow is cancelled, Elsa 4 cancels the child as well; Elsa 3 left the child running. " +
             "Example: 'AcmeOrderIntake' waits for 'AcmeCreditCheck'. Someone cancels the intake: in Elsa 4 the credit check stops too.",

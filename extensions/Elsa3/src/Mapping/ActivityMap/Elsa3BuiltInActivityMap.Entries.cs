@@ -39,7 +39,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
             [Carry("Condition", "Condition") with { OnNull = NullUnbound }, Slot("Then", "If.Then"), Slot("Else", "If.Else"), Lost("Result")],
             [Outcome("Done", "True", "False")]),
         Catalog("While", While,
-            [Carry("Condition", "Condition", WhilePersistedCondition) with { OnNull = NullUnbound }, Slot("Body", "While.Body")]),
+            [Carry("Condition", "Condition") with { OnNull = NullUnbound }, Slot("Body", "While.Body")]),
         Catalog("For", For,
             [
                 Carry("Start", "Start") with { OnNull = NullUnbound },
@@ -61,7 +61,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
             [Slot("Activities", "Parallel.Branch"), Removed("Variables", kind: Elsa3MemberKind.Property)],
             rewrite: Elsa3NodeRewriteKind.ParallelBranchNames),
         Catalog("Fork", Parallel,
-            [Slot("Branches", "Parallel.Branch"), Structure("JoinMode", Elsa3MemberKind.Input, ForkWaitAnyCancellation)],
+            [Slot("Branches", "Parallel.Branch"), Structure("JoinMode", Elsa3MemberKind.Input)],
             rewrite: Elsa3NodeRewriteKind.ParallelBranchNames),
         Catalog("Switch", Switch,
             [Structure("Cases"), Slot("Default", "Switch.Default"), Structure("Mode", Elsa3MemberKind.Input), Lost("Output")],
@@ -156,7 +156,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Carry("Authorize", "Authorize") with { OnNull = NullUnbound },
                 Carry("Policy", "Policy") with { OnNull = NullAsNull },
                 Carry("RequestTimeout", "RequestTimeout") with { OnNull = NullAsNull },
-                Carry("RequestSizeLimit", "RequestSizeLimit", RequestSizeNoOutcome) with { OnNull = NullAsNull },
+                // No warning: Elsa 3 answered 413 itself too, unless the endpoint exposed the outcome, and that is refused below.
+                Carry("RequestSizeLimit", "RequestSizeLimit") with { OnNull = NullAsNull },
                 // Spec 1247: the upload limits carry over and are checked before dispatch, as Elsa 3 did without the outcomes.
                 Carry("FileSizeLimit", "FileSizeLimit") with { OnNull = NullAsNull },
                 Carry("AllowedFileExtensions", "AllowedFileExtensions") with { OnNull = NullAsNull },
