@@ -2,71 +2,6 @@
   "schema": "elsa.activity-contract-surface/1",
   "activities": [
     {
-      "alias": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows",
-      "activityTypeKey": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows",
-      "version": "1.0.0",
-      "category": "Runtime",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Items",
-          "name": "Items",
-          "type": "Any",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": {
-        "kind": "elsa.bulk-dispatch-workflows.structure",
-        "schemaVersion": "1.0.0",
-        "mode": "generic",
-        "supportsScopedVariables": false,
-        "slots": [
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Child completed",
-            "labelProperty": null,
-            "name": "BulkDispatchWorkflows.ChildCompleted",
-            "property": "childCompleted",
-            "slotNameTemplate": null
-          },
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Child faulted",
-            "labelProperty": null,
-            "name": "BulkDispatchWorkflows.ChildFaulted",
-            "property": "childFaulted",
-            "slotNameTemplate": null
-          },
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Dispatch",
-            "labelProperty": null,
-            "name": "BulkDispatchWorkflows.Dispatch",
-            "property": "dispatch",
-            "slotNameTemplate": null
-          }
-        ]
-      }
-    },
-    {
       "alias": "Elsa.Activities.Graph.Runtime.Activities.GraphActivity",
       "activityTypeKey": "Elsa.Activities.Graph.Runtime.Activities.GraphActivity",
       "version": "1.0.0",
@@ -77,111 +12,6 @@
       "outcomes": {
         "declared": false,
         "ports": [],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Log",
-      "activityTypeKey": "Elsa.Log",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "arguments",
-          "name": "Arguments",
-          "type": "System.Text.Json.JsonElement?",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "attributes",
-          "name": "Attributes",
-          "type": "System.Text.Json.JsonElement",
-          "collectionKind": "Dictionary",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "category",
-          "name": "Category",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": "Process",
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "level",
-          "name": "Level",
-          "type": "Microsoft.Extensions.Logging.LogLevel",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": "dropdown",
-          "defaultValue": "Information",
-          "defaultSyntax": null,
-          "uiSpecifications": {
-            "options": [
-              {
-                "label": "Trace",
-                "value": "Trace"
-              },
-              {
-                "label": "Debug",
-                "value": "Debug"
-              },
-              {
-                "label": "Information",
-                "value": "Information"
-              },
-              {
-                "label": "Warning",
-                "value": "Warning"
-              },
-              {
-                "label": "Error",
-                "value": "Error"
-              },
-              {
-                "label": "Critical",
-                "value": "Critical"
-              }
-            ]
-          }
-        },
-        {
-          "key": "message",
-          "name": "Message",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Done"
-        ],
         "dynamic": null
       },
       "structure": null
@@ -277,6 +107,71 @@
         "dynamic": null
       },
       "structure": null
+    },
+    {
+      "alias": "Elsa.BulkDispatchWorkflows",
+      "activityTypeKey": "Elsa.BulkDispatchWorkflows",
+      "version": "1.0.0",
+      "category": "Runtime",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Items",
+          "name": "Items",
+          "type": "Any",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": {
+        "kind": "elsa.bulk-dispatch-workflows.structure",
+        "schemaVersion": "1.0.0",
+        "mode": "generic",
+        "supportsScopedVariables": false,
+        "slots": [
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Child completed",
+            "labelProperty": null,
+            "name": "BulkDispatchWorkflows.ChildCompleted",
+            "property": "childCompleted",
+            "slotNameTemplate": null
+          },
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Child faulted",
+            "labelProperty": null,
+            "name": "BulkDispatchWorkflows.ChildFaulted",
+            "property": "childFaulted",
+            "slotNameTemplate": null
+          },
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Dispatch",
+            "labelProperty": null,
+            "name": "BulkDispatchWorkflows.Dispatch",
+            "property": "dispatch",
+            "slotNameTemplate": null
+          }
+        ]
+      }
     },
     {
       "alias": "Elsa.Complete",
@@ -1359,6 +1254,111 @@
           "key": "Expression",
           "name": "Expression",
           "type": "Any",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Done"
+        ],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.Log",
+      "activityTypeKey": "Elsa.Log",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "arguments",
+          "name": "Arguments",
+          "type": "System.Text.Json.JsonElement?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "attributes",
+          "name": "Attributes",
+          "type": "System.Text.Json.JsonElement",
+          "collectionKind": "Dictionary",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": "Process",
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "level",
+          "name": "Level",
+          "type": "Microsoft.Extensions.Logging.LogLevel",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": "dropdown",
+          "defaultValue": "Information",
+          "defaultSyntax": null,
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "Trace",
+                "value": "Trace"
+              },
+              {
+                "label": "Debug",
+                "value": "Debug"
+              },
+              {
+                "label": "Information",
+                "value": "Information"
+              },
+              {
+                "label": "Warning",
+                "value": "Warning"
+              },
+              {
+                "label": "Error",
+                "value": "Error"
+              },
+              {
+                "label": "Critical",
+                "value": "Critical"
+              }
+            ]
+          }
+        },
+        {
+          "key": "message",
+          "name": "Message",
+          "type": "String",
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,

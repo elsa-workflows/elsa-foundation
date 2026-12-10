@@ -26,6 +26,7 @@ public class DispatchWorkflowDesignFeature : IShellFeature
             UseNativeTwin: true, Availability: capabilities => capabilities is { Children: false }
                 ? "Dispatch Workflow is unavailable on this host. Start the other workflow from an event or an HTTP endpoint."
                 : null));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows)));
 
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputOptionsProvider, WorkflowDefinitionOptionsProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, DispatchPinSource>());

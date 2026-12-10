@@ -20,7 +20,7 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3BulkDispatchConversionTests
 {
-    private const string BulkKey = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows";
+    private const string BulkKey = "Elsa.BulkDispatchWorkflows";
     private const string Child = "acme.fulfil-line";
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Targets =

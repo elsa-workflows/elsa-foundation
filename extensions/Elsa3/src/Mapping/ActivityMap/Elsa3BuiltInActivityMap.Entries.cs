@@ -18,7 +18,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
     private const string Sequence = "Elsa.Sequence";
     private const string Flowchart = "Elsa.Flowchart";
     private const string DispatchWorkflow = "Elsa.DispatchWorkflow";
-    internal const string BulkDispatchWorkflows = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows";
+    internal const string BulkDispatchWorkflows = "Elsa.BulkDispatchWorkflows";
     private const string RunJavaScript = "Elsa.RunJavaScript";
 
     private static IEnumerable<Elsa3ActivityMapEntry> BuildEntries() =>

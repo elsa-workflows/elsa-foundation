@@ -11,7 +11,6 @@ using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Xunit;
 using BulkDispatchWorkflowsActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows;
-using DispatchWorkflowActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
 using LegacyActivityChildSlotAttribute = Elsa.Activities.Runtime.Core.Attributes.ActivityChildSlotAttribute;
 using LegacyActivityInputAttribute = Elsa.Activities.Runtime.Core.Attributes.ActivityInputAttribute;
 
@@ -30,15 +29,15 @@ public sealed class BulkDispatchWorkflowsDesignTests
     private readonly BulkDispatchSlotValidator _validator = new(
         new DefaultActivityStructureService([new BulkDispatchWorkflowsStructureHandler()]),
         new TypeKeyActivityCatalog()
-            .Add(BulkVersion, typeof(BulkDispatchWorkflowsActivity).FullName!)
-            .Add(DispatchVersion, typeof(DispatchWorkflowActivity).FullName!)
+            .Add(BulkVersion, BulkDispatchWorkflowsConstants.CatalogTypeKey)
+            .Add(DispatchVersion, DispatchWorkflowConstants.ActivityType)
             .Add(LeafVersion, "Test.Leaf"));
 
     [Fact]
     public void The_activity_has_its_type_key_three_single_slots_and_no_fault_handler()
     {
         Assert.Equal("Elsa.BulkDispatchWorkflows", ActivityTypeMetadata.GetDeclaredActivityType(typeof(BulkDispatchWorkflowsActivity)));
-        Assert.Equal(BulkDispatchWorkflowsConstants.CatalogTypeKey, typeof(BulkDispatchWorkflowsActivity).FullName);
+        Assert.Equal(BulkDispatchWorkflowsConstants.CatalogTypeKey, BulkDispatchWorkflowsActivity.ActivityType);
         var slots = typeof(BulkDispatchWorkflowsActivity).GetCustomAttributes(typeof(LegacyActivityChildSlotAttribute), false)
             .Cast<LegacyActivityChildSlotAttribute>()
             .Select(slot => (slot.Name, slot.Property, slot.Cardinality))
