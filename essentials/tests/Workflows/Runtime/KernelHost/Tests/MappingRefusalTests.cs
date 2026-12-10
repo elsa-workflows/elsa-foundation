@@ -77,6 +77,21 @@ public sealed class MappingRefusalTests
     }
 
     [Fact]
+    public void A_dispatch_whose_wait_is_withheld_is_refused_with_the_removed_cancel_policy_off()
+    {
+        // A withheld literal carries no value in the executable: it is not an unset or null wait, so it may be true.
+        var type = new ValueTypeDescriptor("Boolean");
+        var wait = new RuntimeInputBinding("WaitForCompletion", type, Durable, RuntimeInputBindingSource.Literal,
+            literal: ValueEnvelope.Withheld(type, new WithheldValue(WithheldValueKind.PolicyRequiresEncryption),
+                new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true, requiresEncryption: true)));
+
+        var refused = Refused(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), wait, Literal("CancelChildOnParentCancellation", false, "Boolean")]));
+
+        AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
+    }
+
+    [Fact]
     public void A_dispatch_whose_wait_is_computed_is_refused_with_the_removed_cancel_policy_off()
     {
         // The wait may turn out true, and then the child is cancelled with its parent, which false did not ask for.

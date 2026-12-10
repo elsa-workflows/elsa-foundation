@@ -796,11 +796,13 @@ public static class NativeExecutableMapper
                             key is "Authorize" or "Policy" or "RequestTimeout" or "RequestSizeLimit" or "ResponseMode") break;
                         // Spec 1245 FR-028: the removed cancel policy set to false changes nothing on a dispatch that does
                         // not wait, because such a child is never cancelled with its parent. The converter used to write it.
-                        // Not waiting is: no binding, an input the document left unset (an absent literal), null or false.
+                        // Not waiting is: no binding, an input the document left unset (an absent literal), null or false. A literal kept
+                        // elsewhere (external or withheld) carries no value here, so it is not taken as not waiting.
                         if (node.Type == typeof(Native.DispatchWorkflow) && key == "CancelChildOnParentCancellation" &&
                             binding is { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.False } &&
                             source.InputBindings.GetValueOrDefault("WaitForCompletion") is null or
-                                { Source: RuntimeInputBindingSource.Literal, LiteralValue: null or { ValueKind: JsonValueKind.False or JsonValueKind.Null } }) break;
+                                { Source: RuntimeInputBindingSource.Literal, Literal.Presence: ValuePresence.Absent or ValuePresence.ExplicitNull } or
+                                { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.False or JsonValueKind.Null }) break;
                         if (mapped is not Native.LiteralBinding fixedValue || !unmodelled.Accepts(fixedValue.Value))
                             throw NativeMappingRefusedException.Binding(id, key, $"This value does not run on this host: {unmodelled.Reason}. {unmodelled.Action}");
                         break;
