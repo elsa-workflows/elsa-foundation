@@ -171,13 +171,22 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
 
 - The import keeps the Elsa 3 definition id as the Elsa 4 workflow definition id, so the dispatching activity's
   definition id stays as it is.
-- Publish the called workflow before the caller. On the Actor host, turn on **Cancel child on parent cancellation**
-  in the imported caller before publishing. The imported classic setting leaves it off and the Actor host refuses it.
-- Execute Workflow becomes a durable dispatch in Elsa 4 rather than an in-process call
-  (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`); review whether the caller depends on in-process behaviour.
-- **Outputs do not carry over.** A captured Execute Workflow result is refused (`ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`),
-  so remove the capture before exporting. After import, a caller that needs an output reads it from the Elsa 4 Dispatch
-  Workflow's `Result`, which holds the called workflow's outputs when it waits for completion.
+- Publish the called workflow before the caller.
+- A child a workflow waits for is cancelled when that workflow is cancelled
+  (`ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`); Elsa 3 left the child running. A child that must finish
+  whatever happens to its caller is dispatched without waiting.
+- Execute Workflow starts the child as a workflow of its own in Elsa 4 and waits for it
+  (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`); Elsa 3 ran the child at once, in the same call that ran the caller. When an
+  HTTP request starts the caller, the child no longer runs inside that request: it cannot read it, and a Write HTTP
+  Response in the child does not answer it. Move the request and response handling to the caller, and pass values as
+  inputs and outputs.
+- **A captured Execute Workflow result converts** (spec 1245 FR-010). The converted Dispatch Workflow captures its
+  `Output`, the called workflow's named outputs, into the same variable, and every read of that variable is rewritten
+  to the Elsa 4 value it stood for. Dispatch Workflow has no `Result` output; its outputs are `Output`, `Status` and
+  `ChildWorkflowExecutionId`. `Output` is `{}` unless the child completed.
+  The capture is refused (`ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`) when the variable has another writer, when a read
+  uses a member Elsa 3's result did not have, when Liquid reads anything but `.Output`, or when a script in scope
+  reads variables by a computed name. The guidance names the read or the writer to change in Elsa 3.
 - Correlate, Set Name and Finish now act on the called workflow, not the caller (see item 2 of the checklist).
 
 ## Checklist per collection

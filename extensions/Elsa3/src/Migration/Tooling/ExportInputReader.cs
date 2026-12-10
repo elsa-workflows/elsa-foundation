@@ -38,7 +38,7 @@ internal static class ExportInputReader
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                return (null, new(MigrationRefusal.InputUnreadable, "A file or folder in the export folder cannot be read."));
+                return (null, new(MigrationRefusal.InputUnreadable, "A file or folder in the export folder cannot be read; check that the user who runs the migration may read everything in that folder."));
             }
         }
         else if (File.Exists(exportPath) && string.Equals(Path.GetExtension(exportPath), ".zip", StringComparison.OrdinalIgnoreCase))
@@ -49,12 +49,12 @@ internal static class ExportInputReader
             }
             catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                return (null, new(MigrationRefusal.InputUnreadable, "The export zip cannot be opened."));
+                return (null, new(MigrationRefusal.InputUnreadable, "The export .zip cannot be opened; check that it is a complete zip file and that the user who runs the migration may read it."));
             }
         }
         else
         {
-            return (null, new(MigrationRefusal.InputMissing, "The export path does not exist, or is neither a folder nor a .zip file."));
+            return (null, new(MigrationRefusal.InputMissing, "The export path does not exist, or is neither a folder nor a .zip file; pass the folder that holds the exported Elsa 3 .json files, or one .zip of them."));
         }
 
         var items = new List<ExportItem>();
@@ -69,7 +69,7 @@ internal static class ExportInputReader
         }
 
         return items.Count == 0
-            ? (null, new(MigrationRefusal.InputEmpty, "No file in the export holds an Elsa 3 workflow definition."))
+            ? (null, new(MigrationRefusal.InputEmpty, "No file in the export holds an Elsa 3 workflow definition; the export has to hold .json files as Elsa 3 exports them, each with one workflow definition or an array of them."))
             : (new ExportInput(items, findings), null);
     }
 

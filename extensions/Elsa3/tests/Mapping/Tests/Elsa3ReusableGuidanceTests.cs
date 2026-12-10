@@ -140,7 +140,7 @@ public sealed class Elsa3ReusableGuidanceTests
         var result = await ConvertReusableAsync(complete);
 
         var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
-        Assert.Contains("change every workflow that routes on 'done' to the new name", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("change every workflow that has a connection from 'done' on this activity to the new name", error.Guidance, StringComparison.Ordinal);
     }
 
     [Fact]

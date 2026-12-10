@@ -12,7 +12,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class ScriptResultIntoTypedInputTests
 {
-    [Theory(Skip = "#6664: publishing returns 409 definition_unsupported because the kernel host refuses the converted FlowDecision's 'Condition' binding ('This host applies no Profile conversion; only identity and numeric widening').")]
+    [Theory]
     [InlineData("reusable-reads-result", "Approved")]
     [InlineData("reusable-reads-result-false", "Rejected")]
     public async Task A_boolean_script_result_drives_the_flow_decision_as_in_elsa_3(string fixture, string outcome)

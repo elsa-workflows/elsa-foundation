@@ -35,7 +35,7 @@ public sealed class DictionaryInputExpressionTests
         Assert.Equal(expected, response.Headers.GetValues("X-Demo"));
     }
 
-    [Theory(Skip = "#6664: publishing returns 409 definition_unsupported because the kernel host refuses the converted Dispatch Workflow's 'CancelChildOnParentCancellation' = false ('this host always cancels a waited child with its parent').")]
+    [Theory]
     [InlineData("ObjectDictionary")]
     [InlineData("Object")]
     public async Task A_script_on_Elsa3_dispatch_input_publishes_and_runs(string typeName)

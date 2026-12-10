@@ -114,7 +114,7 @@ public sealed class Elsa3VariableWriteConversionTests
         Assert.False(result.Succeeded);
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
         Assert.Equal(Elsa3ImportDiagnosticCodes.ForbiddenCapability, diagnostic.Code);
-        Assert.Contains("mutates workflow state", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("generated to set a workflow variable", diagnostic.Message, StringComparison.Ordinal);
     }
 
     /// <summary>An input named Outcome has no setter, so setOutcome is still Elsa 3's built-in, not a read-only input.</summary>

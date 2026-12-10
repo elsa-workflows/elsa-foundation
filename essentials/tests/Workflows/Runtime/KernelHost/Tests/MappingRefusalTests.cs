@@ -25,6 +25,84 @@ public sealed class MappingRefusalTests
     private static ExecutableNode Reading(RuntimeInputBinding read) => Sequence("root", WriteLine("reader", read));
 
     [Fact]
+    public void A_dispatch_that_still_sets_the_removed_cancel_policy_is_refused()
+    {
+        // Spec 1245 FR-028: the input is gone. An executable published before that names it, and says what to do.
+        var refused = Refused(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
+                Literal("CancelChildOnParentCancellation", false, "Boolean")]));
+
+        AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
+        Assert.Contains("Dispatch Workflow no longer has Cancel child on parent cancellation", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("remove CancelChildOnParentCancellation from this activity in the workflow's JSON", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_dispatch_published_with_the_old_default_of_the_removed_cancel_policy_still_maps()
+    {
+        // Literal true is what this host does for every waited child, so a workflow published before FR-028 keeps running.
+        var mapped = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
+                Literal("CancelChildOnParentCancellation", true, "Boolean")])));
+
+        Assert.NotNull(mapped);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void A_dispatch_that_does_not_wait_maps_with_the_removed_cancel_policy_off(bool? wait)
+    {
+        // The converter used to write false on every call. A child nobody waits for is never cancelled with its parent.
+        RuntimeInputBinding[] inputs = wait is null
+            ? [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("CancelChildOnParentCancellation", false, "Boolean")]
+            : [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait.Value, "Boolean"),
+                Literal("CancelChildOnParentCancellation", false, "Boolean")];
+
+        Assert.NotNull(NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch, inputs))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_dispatch_whose_wait_was_never_set_maps_with_the_removed_cancel_policy_off(bool explicitNull)
+    {
+        // An input the document leaves unset is compiled as an absent literal, and a cleared one as a null literal.
+        var type = new ValueTypeDescriptor("Boolean");
+        var wait = new RuntimeInputBinding("WaitForCompletion", type, Durable, RuntimeInputBindingSource.Literal,
+            literal: explicitNull ? ValueEnvelope.Null(type, Durable) : ValueEnvelope.Absent(type, Durable));
+
+        Assert.NotNull(NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), wait, Literal("CancelChildOnParentCancellation", false, "Boolean")]))));
+    }
+
+    [Fact]
+    public void A_dispatch_whose_wait_is_withheld_is_refused_with_the_removed_cancel_policy_off()
+    {
+        // A withheld literal carries no value in the executable: it is not an unset or null wait, so it may be true.
+        var type = new ValueTypeDescriptor("Boolean");
+        var wait = new RuntimeInputBinding("WaitForCompletion", type, Durable, RuntimeInputBindingSource.Literal,
+            literal: ValueEnvelope.Withheld(type, new WithheldValue(WithheldValueKind.PolicyRequiresEncryption),
+                new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true, requiresEncryption: true)));
+
+        var refused = Refused(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), wait, Literal("CancelChildOnParentCancellation", false, "Boolean")]));
+
+        AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
+    }
+
+    [Fact]
+    public void A_dispatch_whose_wait_is_computed_is_refused_with_the_removed_cancel_policy_off()
+    {
+        // The wait may turn out true, and then the child is cancelled with its parent, which false did not ask for.
+        var refused = Refused(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), Request("WaitForCompletion", "wait"),
+                Literal("CancelChildOnParentCancellation", false, "Boolean")]));
+
+        AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
+    }
+
+    [Fact]
     public void A_hidden_activity_is_refused_with_the_node_named()
     {
         var refused = Refused(Sequence("root", WriteLine("ok", Literal("text", "hi")),
@@ -110,12 +188,24 @@ public sealed class MappingRefusalTests
         AssertBinding(Refused(Reading(Request("text", "order.id"))), "reader", "text");
 
     [Fact]
-    public void A_conversion_other_than_identity_or_numeric_widening_is_refused()
+    public void A_conversion_this_host_cannot_apply_as_the_designer_does_is_refused_naming_it()
     {
-        var refused = Refused(Reading(VariableRead("text", "v-n", plan: NumericToString())), Variable("v-n", "n", 1, "Int32"));
+        // #6694: the host applies the plans publication pins. What it cannot apply faithfully stays refused, by name: the XML
+        // profile and JSON into a registered type (both need the host's type registry), and a plan whose types are not the
+        // ones its operation converts.
+        var xml = Refused(Reading(VariableRead("text", "v-n", plan: Plan("String", "AcmeOrder", ValueConversionOperation.Profile, ValueRepresentation.FormattedContent, "elsa.xml"))), Variable("v-n", "n"));
+        var typed = Refused(Reading(VariableRead("text", "v-n", plan: JsonPlan("AcmeOrder"))), Variable("v-n", "n"));
+        var list = Refused(Reading(VariableRead("text", "v-n", plan: Plan("Any", "String", ValueConversionOperation.Profile, ValueRepresentation.StructuredValue, "elsa.json", targetKind: CollectionKind.List))), Variable("v-n", "n"));
+        var whole = Refused(Reading(VariableRead("text", "v-n", plan: Plan("Int32", "String", ValueConversionOperation.NumericToString))), Variable("v-n", "n", 1, "Int32"));
 
-        AssertBinding(refused, "reader", "text");
-        Assert.Contains("NumericToString", refused.Message, StringComparison.Ordinal);
+        AssertBinding(xml, "reader", "text");
+        Assert.Contains("This host applies no elsa.xml@1 conversion from String to AcmeOrder: this host does not know the conversion. Remove the conversion, or read a value of the input's type.", xml.Message, StringComparison.Ordinal);
+        AssertBinding(typed, "reader", "text");
+        Assert.Contains("This host applies no elsa.json@1 conversion from Any to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
+        AssertBinding(list, "reader", "text");
+        Assert.Contains("This host applies no elsa.json@1 conversion from Any to List of String:", list.Message, StringComparison.Ordinal);
+        AssertBinding(whole, "reader", "text");
+        Assert.Contains("This host applies no NumericToString conversion from Int32 to String: only a Double is written as text, into a String.", whole.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -141,12 +231,14 @@ public sealed class MappingRefusalTests
         AssertBinding(Refused(Reading(VariableRead("text", "v-missing"))), "reader", "text");
 
     [Fact]
-    public void An_expression_parameter_that_converts_or_reads_a_container_variable_is_refused()
+    public void An_expression_parameter_with_a_conversion_this_host_cannot_apply_or_that_reads_a_container_variable_is_refused()
     {
         var converting = Expression("text", "JavaScript", "n", "String",
             new Dictionary<string, ExpressionParameterBinding> { ["n"] = new VariableExpressionParameterBinding(WorkflowScope, "v-n") },
-            new Dictionary<string, ValueConversionPlan> { ["n"] = NumericToString() });
-        AssertBinding(Refused(Reading(converting), Variable("v-n", "n", 1, "Int32")), "reader", "text");
+            new Dictionary<string, ValueConversionPlan> { ["n"] = JsonPlan("AcmeOrder") });
+        var refused = Refused(Reading(converting), Variable("v-n", "n", 1, "Int32"));
+        AssertBinding(refused, "reader", "text");
+        Assert.Contains("This host applies no elsa.json@1 conversion for parameter 'n' from Any to AcmeOrder:", refused.Message, StringComparison.Ordinal);
 
         var local = Expression("text", "JavaScript", "n", "String",
             new Dictionary<string, ExpressionParameterBinding> { ["n"] = new VariableExpressionParameterBinding("root", "v-n") });
@@ -186,7 +278,7 @@ public sealed class MappingRefusalTests
     public void A_result_read_of_a_projection_the_kernel_does_not_produce_is_refused() =>
         AssertBinding(Refused(Sequence("root",
             Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", "child", "String")]),
-            WriteLine("reader", Result("text", "dispatch", "ChildWorkflowExecutionId")))), "reader", "text");
+            WriteLine("reader", Result("text", "dispatch", "Terminal")))), "reader", "text");
 
     [Fact]
     public void A_capture_into_a_variable_the_node_cannot_see_is_refused()
@@ -233,18 +325,13 @@ public sealed class MappingRefusalTests
         Assert.NotNull(NativeExecutableMapper.Map(executable, capabilities.Published));
     }
 
-    [Theory]
-    [InlineData("input")]
-    [InlineData("output")]
-    [InlineData("currentItem")]
-    [InlineData("currentIndex")]
-    [InlineData("index")]
-    public void A_workflow_variable_with_a_name_this_host_uses_is_refused(string name)
+    [Fact]
+    public void Two_workflow_variables_of_one_name_are_refused()
     {
-        var refused = Refused(Sequence("root", WriteLine("w", Literal("text", "hi"))), Variable("v-1", name));
+        var refused = Refused(Sequence("root", WriteLine("w", Literal("text", "hi"))), Variable("v-1", "index"), Variable("v-2", "index"));
 
-        AssertBinding(refused, "root", name);
-        Assert.EndsWith("Rename the variable.", refused.Message, StringComparison.Ordinal);
+        AssertBinding(refused, "root", "index");
+        Assert.Contains("Two workflow variables are named 'index', and this host names variables. Rename one of them.", refused.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -261,15 +348,20 @@ public sealed class MappingRefusalTests
         AssertBinding(refused, "reader", "text");
     }
 
-    [Theory]
-    [InlineData("ResponseBody", null)]
-    [InlineData("ResponseHeaders", null)]
-    [InlineData("ResponseHeaders", "content-type")]
-    public void A_send_http_request_result_whose_shape_differs_is_refused(string projection, string? member)
+    [Fact]
+    public void A_capture_with_a_conversion_the_host_does_not_apply_is_refused()
     {
-        var read = member is null ? Result("text", "send", projection) : ResultMember("text", "send", projection, member);
-        AssertBinding(Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")]), WriteLine("reader", read))),
-            "reader", "text");
+        // #6694: a capture's conversion is applied when it is written. JSON into a registered type needs the host's type
+        // registry, and formatted content is converted by a profile only, so both stay refused, by name.
+        var typed = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+            captures: [Capture("ResponseBody", "order", JsonText("AcmeOrder"))])), Variable("v-o", "order"));
+        var formatted = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+            captures: [Capture("ResponseBody", "status", Plan("String", "Any", ValueConversionOperation.CanonicalAny, ValueRepresentation.FormattedContent))])), Variable("v-s", "status"));
+
+        AssertBinding(typed, "send", "ResponseBody");
+        Assert.Contains("This host applies no elsa.json@1 conversion from String to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
+        AssertBinding(formatted, "send", "ResponseBody");
+        Assert.Contains("This host applies no CanonicalAny conversion from String to Any: formatted content is converted by a profile only.", formatted.Message, StringComparison.Ordinal);
     }
 
     [Theory]

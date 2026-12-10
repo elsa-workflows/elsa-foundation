@@ -97,7 +97,7 @@ public sealed class ReusableActivityImportRegistrationTests
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.False(result.Succeeded);
         Assert.Equal(ReusableActivityImportDiagnosticCodes.SelectionInvalid, diagnostic.Code);
-        Assert.Contains("collection-aware", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("does not take a reusable workflow", diagnostic.Message, StringComparison.Ordinal);
     }
 
     private sealed class StubMaterializer : IReusableActivityImportMaterializer

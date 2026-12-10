@@ -101,7 +101,7 @@ public sealed class Elsa3GeneratedAccessorTests
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, diagnostic =>
-            diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability && diagnostic.Message.Contains("activity output", StringComparison.Ordinal));
+            diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability && diagnostic.Message.Contains("to read an activity's output", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public sealed class Elsa3GeneratedAccessorTests
     {
         var result = await ConvertTextAsync("setOrder(1)", variables: [Variable("Order")]);
 
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("generated setter", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("generated to set a workflow variable", StringComparison.Ordinal));
     }
 
     [Fact]

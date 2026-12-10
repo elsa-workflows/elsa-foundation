@@ -14,7 +14,7 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// <summary>The declared type of a converted status list: a list of Int32, the Elsa 4 member's element.</summary>
     private const string StatusListAlias = "List<Int32>";
 
-    private const string StatusListGuidance = "Set a nonempty ExpectedStatusCodes list in Elsa 3 and review its Done/status connections before converting. If every response should continue on one path, list the codes the endpoint returns and connect them all to that path.";
+    private const string StatusListGuidance = "In Elsa 3, give ExpectedStatusCodes at least one status code, such as [200, 404], check the connections that leave this activity from Done and from each status code, and run the migration again. When every answer should go the same way, list the codes the endpoint can answer with and connect them all to the same activity.";
 
     private static bool HasSourceCorrections(Elsa3MemberRule rule) =>
         rule.OnAbsent is not null || rule.OnBlank is not null || rule.OnLiteralNull is not null ||
@@ -82,7 +82,7 @@ internal sealed partial class Elsa3ActivityNormalizer
         if (IsDefaultedInput(source))
         {
             if (rule.OnAbsent is { } absent)
-                ApplyNull(context, rule, absent, property, result, boundBy, "a defaulted empty input");
+                ApplyNull(context, rule, absent, property, result, boundBy, "an input without a value");
             return true;
         }
         if (rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes && RefuseMisspelledStatusSyntax(context, property, source))
@@ -101,8 +101,8 @@ internal sealed partial class Elsa3ActivityNormalizer
             !(rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes && source.TryGetProperty("typeName", out _) &&
               Elsa3TypedValues.TryGetExpression(source, out var sourceSyntax, out _) && sourceSyntax == "Json"))
         {
-            context.Error(ValueOutsideContract, $"Member '{property}' has unsupported input/expression metadata; a serialized memory reference alone is not an Elsa 3 input expression.",
-                $"Set a compatible expression for '{property}' in Elsa 3; use a Variable expression naming its declaration id for a variable read.", property);
+            context.Error(ValueOutsideContract, $"Member '{property}' is not written the way Elsa 3 writes an input, so the conversion cannot read a value from it. An input has a 'typeName' and an 'expression' with a type and a value; a 'memoryReference' alone is not an input.",
+                $"In Elsa 3, open the activity in the designer, set '{property}' again (a fixed value, an expression or a variable) and save, then run the migration again. In the definition's JSON an input looks like {{\"typeName\": \"String\", \"expression\": {{\"type\": \"Literal\", \"value\": \"acme\"}}}}; an input that reads a variable has the expression type Variable and, as its value, an object with the variable's id: {{\"type\": \"Variable\", \"value\": {{\"id\": \"<the variable's id>\"}}}}.", property);
             return true;
         }
         if (rule.OnBlank is { } blank && Elsa3TypedValues.TryGetLiteral(source, out var text) && string.IsNullOrWhiteSpace(text))
@@ -112,8 +112,8 @@ internal sealed partial class Elsa3ActivityNormalizer
         }
         if (rule.Rule == Elsa3MemberRuleKind.DefaultFlip && !Elsa3TypedValues.IsBound(source))
         {
-            context.Error(ValueOutsideContract, $"Member '{property}' contains an authored value whose legacy conversion is not established; it must not acquire the declared default.",
-                $"Set an explicit compatible value for '{property}' in the Elsa 3 workflow.", property);
+            context.Error(ValueOutsideContract, $"Member '{property}' holds a value that the conversion cannot read as Elsa 3 read it. Leaving it out would make the activity run with the default of '{property}', which is not what the Elsa 3 workflow says.",
+                $"In Elsa 3, give '{property}' the value the activity should run with, written out in full, and run the migration again.", property);
             return true;
         }
         return false;
@@ -135,23 +135,23 @@ internal sealed partial class Elsa3ActivityNormalizer
                 else if (TryNonemptyStatusList(value) is { } codes)
                     fitted = Elsa3TypedValues.CreateLiteral(StatusListAlias, new JsonArray(codes.Select(code => (JsonNode?)JsonValue.Create(code)).ToArray()));
                 else
-                    fitted = Outside("is not a nonempty list of integer status codes in a 'Literal' (numbers) or 'Object' (numbers or quoted integers) value, " +
-                        "so the conversion cannot reproduce the codes Elsa 3 routed on; Elsa 4 routes on a fixed list of codes",
+                    fitted = Outside("is not a fixed list of status codes that the conversion can read, such as [200, 404]. It does not read an empty list, a list that an expression gives, or a list with an item that is not a status code number. " +
+                        "Elsa 4 needs the list fixed, because each status code becomes an outcome of the activity that a connection can leave from",
                         StatusListGuidance);
                 return true;
             case Elsa3ValueContract.PositiveLiteralTimeSpan:
                 if (literal && TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out var interval) && interval > TimeSpan.Zero)
                     fitted = Elsa3TypedValues.CreateLiteral("String", interval.ToString("c", CultureInfo.InvariantCulture));
                 else
-                    fitted = Outside("must be a positive literal interval; null, blank, invalid and nonpositive legacy values must not become one minute",
-                        "Set Interval to a positive literal time span such as 00:05:00 in the Elsa 3 workflow.");
+                    fitted = Outside("is not a fixed time span above zero. An empty, invalid, zero or negative value does not convert: the conversion will not replace it with one minute",
+                        "In Elsa 3, set Interval to a fixed time span above zero, such as 00:05:00 for five minutes, and run the migration again.");
                 return true;
             case Elsa3ValueContract.PositiveHttpResponseStatus:
                 if (literal && Enum.TryParse<HttpStatusCode>(text, true, out var status) && (int)status > 0)
                     fitted = Elsa3TypedValues.CreateLiteral("Int32", ((int)status).ToString(CultureInfo.InvariantCulture));
                 else
-                    fitted = Outside("must be a positive literal HTTP status: Elsa 3 assigns the raw status, while Elsa 4 replaces values below one with 200; a computed range is not proven by its declared type",
-                        "Set StatusCode to an explicit compatible positive status in the Elsa 3 workflow.");
+                    fitted = Outside("is not a fixed HTTP status above zero, such as 404 or NotFound. Elsa 3 answered with the status exactly as given, and Elsa 4 answers 200 for a value below one; for a status that an expression gives, the conversion cannot tell which of the two applies",
+                        "In Elsa 3, set StatusCode to a fixed status, as a number (404) or a name (NotFound), and run the migration again.");
                 return true;
             case Elsa3ValueContract.HttpRequestContent:
                 // Literal content (empty included) is carried; without a content type the ContentType rule refuses it,

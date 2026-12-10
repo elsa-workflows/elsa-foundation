@@ -235,7 +235,10 @@ public sealed record ActivityExecutionInspectionView(
             ActivityExecutionAttemptView.From(attemptNavigation, projection.Attempt ?? projection.Provenance.Attempt),
             ActivityExecutionBoundaryView.From(boundary),
             ActivityExecutionInspectionDisclosure.Metadata(projection.Metadata, canInspectSensitiveValues))
-        { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata) };
+        {
+            WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata),
+            Warnings = ExecutionWarningView.From(projection)
+        };
 
     /// <summary>
     /// The write-history records of this execution (spec 1221 FR-024): applied writes, lost-update warnings and
@@ -820,7 +823,19 @@ public sealed record ExecutionWarningView(
         return views.Length == 0 ? null : views;
     }
 
-    private static ExecutionWarningView From(Elsa.Expressions.Core.Models.ExecutionWarning warning, string source, ActivityExecutionState state)
+    /// <summary>The warnings a projection carries (#6795): a warning that names an input came from it, any other from the step.</summary>
+    public static IReadOnlyCollection<ExecutionWarningView>? From(ActivityExecutionInspectionProjection projection)
+    {
+        ArgumentNullException.ThrowIfNull(projection);
+        if (projection.Warnings is not { Count: > 0 } warnings) return null;
+        return warnings.Select(warning => From(warning, warning.Details?.ContainsKey("input") == true ? InputSource : StepSource,
+            projection.ExecutableNodeId, projection.ActivityExecutionId)).ToArray();
+    }
+
+    private static ExecutionWarningView From(Elsa.Expressions.Core.Models.ExecutionWarning warning, string source, ActivityExecutionState state) =>
+        From(warning, source, state.Execution.ExecutableNodeId, state.InvocationId);
+
+    private static ExecutionWarningView From(Elsa.Expressions.Core.Models.ExecutionWarning warning, string source, string executableNodeId, string activityExecutionId)
     {
         var details = warning.Details ?? new Dictionary<string, string>();
         return new(
@@ -829,8 +844,8 @@ public sealed record ExecutionWarningView(
             warning.Message,
             source,
             source == InputSource ? details.GetValueOrDefault("input") : null,
-            state.Execution.ExecutableNodeId,
-            state.InvocationId,
+            executableNodeId,
+            activityExecutionId,
             details.Where(item => !(source == InputSource && item.Key == "input"))
                 .OrderBy(item => item.Key, StringComparer.Ordinal)
                 .ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal));

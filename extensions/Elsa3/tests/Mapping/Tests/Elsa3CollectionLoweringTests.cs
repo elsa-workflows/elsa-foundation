@@ -67,7 +67,7 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
     public async Task Conversion_warnings_reach_the_apply_result()
     {
         var definition = Plain("warned", Sequence("root", Activity("loop", "Elsa.For",
-            ("start", Literal("0", "Int32")), ("end", Literal("1", "Int32")), ("step", Literal("1", "Int32")))));
+            ("start", Literal("0", "Int32")), ("end", Literal("1", "Int32")), ("step", Literal("0", "Int32")))));
 
         var result = await ApplyAsync(definition);
 
