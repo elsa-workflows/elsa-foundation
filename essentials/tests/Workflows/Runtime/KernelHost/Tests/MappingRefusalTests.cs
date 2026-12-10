@@ -62,6 +62,31 @@ public sealed class MappingRefusalTests
         Assert.NotNull(NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch, inputs))));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_dispatch_whose_wait_was_never_set_maps_with_the_removed_cancel_policy_off(bool explicitNull)
+    {
+        // An input the document leaves unset is compiled as an absent literal, and a cleared one as a null literal.
+        var type = new ValueTypeDescriptor("Boolean");
+        var wait = new RuntimeInputBinding("WaitForCompletion", type, Durable, RuntimeInputBindingSource.Literal,
+            literal: explicitNull ? ValueEnvelope.Null(type, Durable) : ValueEnvelope.Absent(type, Durable));
+
+        Assert.NotNull(NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), wait, Literal("CancelChildOnParentCancellation", false, "Boolean")]))));
+    }
+
+    [Fact]
+    public void A_dispatch_whose_wait_is_computed_is_refused_with_the_removed_cancel_policy_off()
+    {
+        // The wait may turn out true, and then the child is cancelled with its parent, which false did not ask for.
+        var refused = Refused(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), Request("WaitForCompletion", "wait"),
+                Literal("CancelChildOnParentCancellation", false, "Boolean")]));
+
+        AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
+    }
+
     [Fact]
     public void A_hidden_activity_is_refused_with_the_node_named()
     {
