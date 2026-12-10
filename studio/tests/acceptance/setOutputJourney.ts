@@ -82,8 +82,8 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   await expect(conversion).toBeVisible();
   await value.getByRole("button", { name: /^Value expression syntax:/ }).click();
   await page.getByRole("listbox", { name: "Value expression syntax" }).getByRole("option", { name: "JavaScript", exact: true }).click();
-  await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
   const expression = page.getByRole("textbox", { name: "JavaScript expression", exact: true });
+  await expect(expression).toBeFocused();
   await expression.fill("args.A + args.B");
   await value.getByRole("button", { name: "Activity input bindings", exact: true }).click();
   const inputBindings = value.getByRole("combobox", { name: "Bind as JavaScript argument", exact: true });
