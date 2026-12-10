@@ -17731,6 +17731,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Expressions.Liquid",
+          "path": "essentials/src/Expressions/Liquid/Elsa.Expressions.Liquid.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Locking.FileSystem",
           "path": "essentials/src/Locking/FileSystem/Elsa.Locking.FileSystem.csproj"
         },
