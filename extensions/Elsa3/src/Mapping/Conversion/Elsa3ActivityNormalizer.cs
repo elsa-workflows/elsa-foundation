@@ -816,7 +816,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         // Elsa 3's default: Dispatch Workflow does not wait, Bulk Dispatch Workflows waits.
         if (!context.TryGetProperty("WaitForCompletion", out _, out var wait)) return entry.Elsa3TypeName == "Elsa.DispatchWorkflow";
         if (wait.ValueKind == JsonValueKind.Null || Elsa3TypedValues.IsNullLiteral(wait)) return true;
-        return Elsa3TypedValues.TryGetLiteral(wait, out var literal) && (!bool.TryParse(literal, out var waits) || !waits);
+        // Only a literal false is certain; anything else is warned of.
+        return Elsa3TypedValues.TryGetLiteral(wait, out var literal) && bool.TryParse(literal, out var waits) && !waits;
     }
 
     /// <summary>
@@ -1629,7 +1630,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         [BreakStopsAtParallel] = "In Elsa 4, Break does not cross a Parallel branch.",
         [ForkWaitAnyCancellation] = "Fork WaitAny becomes a Parallel with threshold 1; cancellation of the other branches may differ.",
         [ExecuteWorkflowDurable] = ExecuteWorkflowDurableMessage,
-        [WaitedChildCancelledWithParent] = "This activity waits for the child workflow it starts. Elsa 4 cancels that child when the waiting workflow is cancelled; Elsa 3 left the child running.",
+        [WaitedChildCancelledWithParent] = "This activity waits, or may wait, for the child workflow it starts. Elsa 4 cancels a child a workflow waits for when that workflow is cancelled; Elsa 3 left the child running.",
         [OutcomeUndeclared] = "The reusable workflow completes with an outcome its definition does not declare; it is declared in the converted contract.",
         [OutcomeUnreached] = "The reusable workflow declares an outcome that nothing completes with; it is left out of the converted contract.",
         [BulkDispatchCapped] = "Elsa 4 faults a bulk dispatch of more than 1,000 items, and keeps at most 16 item passes open at once (a waiting pass ends when its child ends and its branch has run; a fire-and-forget pass ends once its child is dispatched), starting the next as one ends; Elsa 3 dispatched every child at once, with no cap.",
