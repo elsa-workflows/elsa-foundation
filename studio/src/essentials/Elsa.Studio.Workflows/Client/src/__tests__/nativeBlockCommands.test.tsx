@@ -6,10 +6,10 @@ import { NativeBlockCommands, type NativeBlockValidation } from "../graph-author
 import { NativeBlockAuthorityProvider } from "../graph-authoring/nativeBlockAuthority";
 import { planExtractNativeBlock, type NativeBlockContext, type NativeBlockDocument } from "../graph-authoring/nativeBlocks";
 import { canonicalizeStateForWire, expandStateFromWire } from "../activityInputWire";
-import { normalizeActivityStructures } from "../workflowAdapter";
+import { createActivityNode, normalizeActivityStructures } from "../workflowAdapter";
 import type { ActivityNode } from "../workflowTypes";
 import { composeExpressionScopePreservation } from "../graph-authoring/expressionScopePreservation";
-import { sequenceActivity, flowchartActivity, sequenceNode, writeLine, leafNode, setVariableActivity } from "./fixtures";
+import { bpmnActivity, sequenceActivity, flowchartActivity, sequenceNode, writeLine, leafNode, setVariableActivity } from "./fixtures";
 
 let root: Root, container: HTMLDivElement, portalHost: HTMLDivElement | null;
 let context: NativeBlockContext;
@@ -74,6 +74,30 @@ it("keeps genuinely read-only block commands unavailable without offering draft 
   expect(document.body.textContent).toContain("Block editing is unavailable in this view. Open an editable draft.");
   expect(container.textContent).not.toContain("Start editing");
   expect(button("Create Sequence block").disabled).toBe(true);
+});
+
+it("explains why BPMN creation and extraction are disabled until a process version is available", () => {
+  const rootActivity = createActivityNode(bpmnActivity, "root");
+  rootActivity.structure!.payload.activities = [leafNode("one"), leafNode("two")];
+  rootActivity.structure!.payload.elements = ["one", "two"].map(id => ({ elementId: id, childNodeId: id, elementType: "task" }));
+  context = { ...context, document: { ...context.document, rootActivity }, catalog: [{ ...bpmnActivity, available: false }, writeLine] };
+  render();
+  click("Blocks");
+
+  for (const label of ["Create BPMN subprocess", "Extract block…"]) {
+    const command = button(label);
+    expect(command.disabled).toBe(true);
+    expect(document.getElementById(command.getAttribute("aria-describedby") ?? "")?.textContent)
+      .toBe("This host offers no available BPMN process version.");
+    click(label);
+  }
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+  context = { ...context, catalog: [bpmnActivity, writeLine] };
+  render();
+  expect(button("Create BPMN subprocess").disabled).toBe(false);
+  expect(button("Extract block…").disabled).toBe(false);
+  expect(document.body.textContent).not.toContain("This host offers no available BPMN process version.");
 });
 
 it("previews the whole proposal without mutation, then revalidates at confirmation and commits once", async () => {

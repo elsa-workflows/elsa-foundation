@@ -1332,6 +1332,10 @@ test("native BPMN reusable blocks retain authoring boundaries", async ({ page },
   await bpmnNamedBlocksJourney(page, info, capture, "authoring", ["activity"]);
 });
 
+test("disable BPMN block commands without an available process version", async ({ page }, info) => {
+  await bpmnNamedBlocksJourney(page, info, capture, "unavailable");
+});
+
 test("timeline durable diagnostics and process restart", async ({ page }, info) => {
   test.setTimeout(1_200_000);
   await timelineDiagnosticsJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
