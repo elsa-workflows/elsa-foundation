@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "cdce36874d4dbe8e34424bbbaeccf2d3111a39cc",
+  "last_publish_commit": "f20f2ec4ccf88986fe293e39076244ead1b8245c",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -1199,8 +1199,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Api.Http",
-      "version": "4.0.8-preview",
-      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
+      "version": "4.0.9-preview",
+      "commit": "f20f2ec4ccf88986fe293e39076244ead1b8245c"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Api.StandaloneTriggers",
@@ -1249,8 +1249,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelApi",
-      "version": "4.0.28-preview",
-      "commit": "72dadaebf7b820e21943a1e64b5de279a11bdc13"
+      "version": "4.0.29-preview",
+      "commit": "f20f2ec4ccf88986fe293e39076244ead1b8245c"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHost",
