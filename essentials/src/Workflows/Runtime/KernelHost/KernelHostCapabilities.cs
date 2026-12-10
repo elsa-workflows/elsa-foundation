@@ -1,3 +1,5 @@
+using Elsa.Activities.Runtime.Core.Models;
+
 namespace Elsa.Workflows.Runtime.KernelHost;
 
 /// <summary>
@@ -18,7 +20,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// bounds, past which the workflow faults (<c>native.burst.limit</c>).
 /// </param>
 public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers = true, bool Children = true, bool SelfSends = true,
-    bool HttpWaits = true)
+    bool HttpWaits = true) : IRuntimeActivityCapabilities
 {
     /// <summary>A host whose foundation runs the complete built-in workflow capability set.</summary>
     public static KernelHostCapabilities All { get; } = new();
@@ -86,20 +88,12 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
             var activity = node.Type;
-            if (node.Hosted is { } hosted && HostedActivities?.Refusal(hosted.Activity) is { } refused) return (node.Id, refused);
+            if (node.Hosted is { PinnedVersion: null } hosted && HostedActivities?.Refusal(hosted.Activity) is { } refused) return (node.Id, refused);
             if (activity == typeof(Kernel.Native.RunJavaScript) && ScriptUsesVariables is { } usesVariables &&
                 node.Inputs.GetValueOrDefault("Script") is Kernel.Native.LiteralBinding { Value: System.Text.Json.Nodes.JsonValue script } &&
                 script.TryGetValue<string>(out var source) && usesVariables(source))
                 return (node.Id, ScriptVariablesUnavailable);
-            var reason = !Schedules && (activity == typeof(Kernel.Native.Timer) || activity == typeof(Kernel.Native.Cron)) ? SchedulesUnavailable :
-                !Timers && activity == typeof(Kernel.Native.Delay) ? DelayUnavailable :
-                !Children && activity == typeof(Kernel.Native.DispatchWorkflow) ? DispatchUnavailable :
-                !Decisions && activity == typeof(Kernel.Native.EvaluateDecision) ? "Select Actor Decision Workflows on this shell to use Evaluate Decision." :
-                !UserTaskWaits && activity == typeof(Kernel.Native.CreateUserTask) ? "This shell must serve Actor User Tasks to create a user task or form wait." : null;
-            if (reason is not null) return (node.Id, reason);
             if (activity != typeof(Kernel.Native.HttpEndpoint)) continue;
-            if (!HttpEndpoints)
-                return (node.Id, "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.");
             if (starts.Contains(node)) continue;
             if (!HttpWaits) return (node.Id, HttpWaitUnavailable);
             if (node.Inputs.GetValueOrDefault("Path") is not Kernel.Native.LiteralBinding { Value: not null })
@@ -109,4 +103,5 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
         }
         return null;
     }
+
 }

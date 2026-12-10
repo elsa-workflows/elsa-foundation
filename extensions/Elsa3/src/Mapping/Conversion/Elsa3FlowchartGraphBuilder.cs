@@ -17,7 +17,7 @@ namespace Elsa3.Mapping.Conversion;
 /// </summary>
 internal static class Elsa3FlowchartGraphBuilder
 {
-    public const string FlowchartActivityTypeKey = "Elsa.Activities.Flowchart.Activities.Flowchart";
+    public const string FlowchartActivityTypeKey = "Elsa.Flowchart";
     public const string ActivitiesSlot = "Flowchart.Activities";
     private const string ConnectionsField = "connections";
     private const string StartNodeIdField = "startNodeId";

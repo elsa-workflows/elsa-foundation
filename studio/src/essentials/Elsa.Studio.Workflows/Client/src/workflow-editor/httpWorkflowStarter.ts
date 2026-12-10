@@ -4,9 +4,9 @@ import { createActivityNode } from "../workflowAdapter";
 import { flowchartStructureKind } from "../flowchartStartNode";
 
 const starterActivityTypes = [
-  "Elsa.Activities.Flowchart.Activities.Flowchart",
-  "Elsa.Activities.Http.Activities.HttpEndpoint",
-  "Elsa.Activities.Http.Activities.WriteHttpResponse"
+  "Elsa.Flowchart",
+  "Elsa.HttpEndpoint",
+  "Elsa.WriteHttpResponse"
 ] as const;
 const starterActivityNames = ["Flowchart", "HTTP Endpoint", "Write HTTP Response"] as const;
 

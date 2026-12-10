@@ -111,6 +111,7 @@ public sealed class KernelShellHttpConnectionTests
             new WorkflowsRuntimeKernelHostingFeature { Provider = "Sqlite", SqlitePath = Path.Combine(directory.FullName, "foundation.db") }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            Compiled.RegisterFixtureActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             await using var host = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             await using (var setup = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant))

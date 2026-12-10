@@ -20,8 +20,8 @@ param(
 
 Write-Host "== For loop (Start=$Start End=$End Step=$Step) ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
-$forVer    = Invoke-Step "resolve For"       { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.For.Activities.For' }
+$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
+$forVer    = Invoke-Step "resolve For"       { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.For' }
 
 foreach ($inclusive in @($true, $false)) {
     $expected = [int][Math]::Floor(($End - $Start) / $Step) + $(if ($inclusive) { 1 } else { 0 })

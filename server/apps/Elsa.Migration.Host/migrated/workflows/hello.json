@@ -7,7 +7,7 @@
     "state": {
       "rootActivity": {
         "nodeId": "hello-root",
-        "activityVersionId": "actver_bWb_anLYn92DlnxVNSiZqgltC3IuZKLxgDgrvw6wLdI",
+        "activityVersionId": "actver_i6PTC9-ZE3tV2D_CQdg8ei6KvIe6p31iXkADIMMgk9M",
         "inputs": [],
         "outputs": [],
         "structure": {
@@ -17,7 +17,7 @@
             "activities": [
               {
                 "nodeId": "hello-endpoint",
-                "activityVersionId": "actver_84PsznRRqyT0CmB1mEs_rqTnvxK24__Qi4eI-O34IR0",
+                "activityVersionId": "actver_BbYKHUhr5xwAB0c4CqZV6O_Apsw4sYjwx1vqwBixXAY",
                 "inputs": [
                   { "referenceKey": "Path", "value": { "value": "hello", "expressionType": "Literal" } },
                   { "referenceKey": "SupportedMethods", "value": { "value": [ "GET" ], "expressionType": "Literal" } },
@@ -27,7 +27,7 @@
               },
               {
                 "nodeId": "hello-response",
-                "activityVersionId": "actver_bsCiMwFIlcFPvbcDBS9sazWvNl-W8Z1hps1Spm57_KM",
+                "activityVersionId": "actver_kV0X9W_cz3-BkGKhwv5D9erYUNpgc6iDXacx7dmvopA",
                 "inputs": [
                   { "referenceKey": "StatusCode", "value": { "value": 200, "expressionType": "Literal" } },
                   { "referenceKey": "ContentType", "value": { "value": "application/json", "expressionType": "Literal" } },

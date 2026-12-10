@@ -29,7 +29,7 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding("arguments", SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding("attributes", SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding("category", SecretBindingRefusalReason.EchoedToOutput)]
-[Activity(Icon = "ScrollText")]
+[Activity("Elsa.Log", Icon = "ScrollText")]
 [ActivityOutcome("Done")]
 public sealed class Log(ILoggerFactory? loggerFactory = null) : Activity<ActivityUnit>
 {

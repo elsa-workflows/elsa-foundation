@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// Compiled executables, as <c>WorkflowExecutableCompiler</c> writes them: CLR activities by their catalog type keys,
 /// intrinsics by their kind, structures and descriptors in the activity modules' payload shapes, and bindings by source.
 /// </summary>
-internal static class Compiled
+internal static partial class Compiled
 {
     public const string ArtifactId = "artifact-7";
     public const string DefinitionId = "orders";
@@ -20,28 +20,28 @@ internal static class Compiled
 
     public static class Types
     {
-        public const string Sequence = "Elsa.Activities.Sequence.Activities.Sequence";
-        public const string If = "Elsa.Activities.If.Activities.If";
-        public const string Switch = "Elsa.Activities.Switch.Activities.Switch";
-        public const string For = "Elsa.Activities.For.Activities.For";
-        public const string ForEach = "Elsa.Activities.ForEach.Activities.ForEach";
-        public const string While = "Elsa.Activities.While.Activities.While";
-        public const string Do = "Elsa.Activities.Do.Activities.Do";
-        public const string Parallel = "Elsa.Activities.Parallel.Activities.Parallel";
-        public const string Flowchart = "Elsa.Activities.Flowchart.Activities.Flowchart";
-        public const string Complete = "Elsa.Activities.Graph.Runtime.Activities.Complete";
-        public const string WriteLine = "Elsa.Activities.Primitives.Activities.WriteLine";
-        public const string Event = "Elsa.Activities.Primitives.Activities.Event";
-        public const string Fault = "Elsa.Activities.Primitives.Activities.Fault";
-        public const string Delay = "Elsa.Activities.Scheduling.Activities.Delay";
+        public const string Sequence = "Elsa.Sequence";
+        public const string If = "Elsa.If";
+        public const string Switch = "Elsa.Switch";
+        public const string For = "Elsa.For";
+        public const string ForEach = "Elsa.ForEach";
+        public const string While = "Elsa.While";
+        public const string Do = "Elsa.Do";
+        public const string Parallel = "Elsa.Parallel";
+        public const string Flowchart = "Elsa.Flowchart";
+        public const string Complete = "Elsa.Complete";
+        public const string WriteLine = "Elsa.WriteLine";
+        public const string Event = "Elsa.Event";
+        public const string Fault = "Elsa.Fault";
+        public const string Delay = "Elsa.Delay";
         public const string Timer = "Elsa.Timer";
-        public const string Dispatch = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow";
+        public const string Dispatch = "Elsa.DispatchWorkflow";
         public const string HttpEndpoint = "Elsa.HttpEndpoint";
-        public const string SendHttpRequest = "Elsa.Activities.Http.Activities.SendHttpRequest";
-        public const string WriteHttpResponse = "Elsa.Activities.Http.Activities.WriteHttpResponse";
+        public const string SendHttpRequest = "Elsa.SendHttpRequest";
+        public const string WriteHttpResponse = "Elsa.WriteHttpResponse";
         public const string RunJavaScript = "Elsa.RunJavaScript";
-        public const string PublishEvent = "Elsa.Activities.Primitives.Activities.PublishEvent";
-        public const string CompensationScope = "Elsa.Activities.Compensation.Activities.CompensationScope";
+        public const string PublishEvent = "Elsa.PublishEvent";
+        public const string CompensationScope = "Elsa.CompensationScope";
     }
 
     public static WorkflowExecutable Executable(ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
@@ -78,8 +78,8 @@ internal static class Compiled
 
     public static ExecutableNode Node(string id, string type, RuntimeInputBinding[]? inputs = null, ExecutableActivityStructure? structure = null,
         ExecutableChildSlot[]? slots = null, RuntimeOutputCapture[]? captures = null, string descriptorType = WellKnownRuntimeActivityConsumers.ClrActivity,
-        object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null) =>
-        new(id, id, type, "1.0.0", descriptorType, JsonSerializer.SerializeToElement(descriptor ?? new { }),
+        object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null, string version = "1.0.0") =>
+        new(id, id, type, version, descriptorType, JsonSerializer.SerializeToElement(descriptor ?? new { }),
             (inputs ?? []).ToDictionary(input => input.InputKey, StringComparer.Ordinal),
             metadata ?? (displayName is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["displayName"] = displayName }), slots, structure,
             outputCaptures: (captures ?? []).ToDictionary(capture => capture.OutputName, StringComparer.Ordinal));

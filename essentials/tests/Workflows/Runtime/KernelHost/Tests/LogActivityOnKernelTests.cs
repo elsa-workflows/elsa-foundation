@@ -271,7 +271,7 @@ public sealed class LogActivityOnKernelTests
 /// <summary>A logging provider that keeps what a Log step writes, and can fail the way a locked destination does.</summary>
 internal sealed class LogEntries : ILoggerProvider, ISupportExternalScope
 {
-    public const string LogKey = "Elsa.Activities.Primitives.Activities.Log";
+    public const string LogKey = "Elsa.Log";
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<Entry> _entries = new();
     private IExternalScopeProvider _scopes = new LoggerExternalScopeProvider();

@@ -17,9 +17,9 @@ $success = $false
 try {
     Start-OwnedElsaServer -BaseUrl $baseUrl -ContentRoot $contentRoot
     $ctx = Connect-Elsa -BaseUrl $baseUrl
-    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
-    $while = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.While.Activities.While'
-    $writeLine = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence'
+    $while = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.While'
+    $writeLine = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
     $marker = "SetVariable3316-$([guid]::NewGuid().ToString('N')):"
 
     $initialize = New-SetVariableNode -NodeId 'initialize' -VariableKey 'counter' -Value 0 -ValueAlias 'Elsa.Any'

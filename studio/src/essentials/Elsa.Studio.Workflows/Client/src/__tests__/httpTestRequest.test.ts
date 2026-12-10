@@ -412,7 +412,7 @@ function executableWithEndpoint(endpoint: Partial<WorkflowExecutableNode> & Pick
         name: "Activities",
         activities: [{
           executableNodeId: "endpoint-exec",
-          activityType: "Elsa.Activities.Http.Activities.HttpEndpoint",
+          activityType: "Elsa.HttpEndpoint",
           activityTypeVersion: "1",
           structureKind: null,
           childSlots: [],

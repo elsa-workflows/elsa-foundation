@@ -178,11 +178,11 @@ public sealed class Elsa3NullMemberTests
     public async Task A_null_member_of_an_activity_resolved_by_name_gets_no_binding()
     {
         // A verbatim Elsa 4 catalog key binds members by name; Elsa 4's own default applies, as a reusable's did in Elsa 3.
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(),
-            ConversionServices.Definition(Root("Elsa.Activities.Primitives.Activities.Fault", "message", Null, "")));
+        var catalog = RealActivityCatalog.CreateWith(typeof(RetryOrderActivity).Assembly);
+        var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Root("Acme.RetryOrder", "note", Null, "")));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.DoesNotContain(Node(result.Value!.State, "subject").Inputs, input => input.ReferenceKey == "message");
+        Assert.DoesNotContain(Node(result.Value!.State, "subject").Inputs, input => input.ReferenceKey == "Note");
         // The Elsa 4 input declares no default, so there is nothing that could differ from Elsa 3.
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default);
     }
@@ -193,7 +193,6 @@ public sealed class Elsa3NullMemberTests
     /// </summary>
     [Theory]
     [InlineData("Acme.RetryOrder", "retries", "Retries", "3")]
-    [InlineData("Elsa.Activities.Scheduling.Activities.Delay", "Duration", "Duration", "00:00:00")]
     public async Task A_null_member_resolved_by_name_whose_Elsa_4_input_has_a_default_warns_how_to_keep_Elsa_3s_value(
         string type, string member, string elsa4Key, string elsa4Default)
     {

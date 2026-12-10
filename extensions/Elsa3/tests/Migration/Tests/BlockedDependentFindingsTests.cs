@@ -178,10 +178,8 @@ public sealed class BlockedDependentFindingsTests
         }
     }
 
-    // Elsa 4 refuses a workflow that dispatches an unpublished workflow, and publishes a reusable that does. The report
-    // says so on the reusable, so the two cases read as one rule: the target has to publish.
     [Fact]
-    public async Task A_published_reusable_that_starts_a_workflow_the_run_did_not_publish_is_warned()
+    public async Task An_unpublished_dispatch_target_warns_the_reusable_and_blocks_the_parent_workflow()
     {
         using var host = new TestHostFolder();
         var export = Export(host,
@@ -202,8 +200,16 @@ public sealed class BlockedDependentFindingsTests
         Assert.Equal("$.root.activities[0]", warning.GetProperty("path").GetString());
         Assert.Contains("definition id 'acme-broken', source version 'acme-broken-v1'", warning.GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.StartsWith("Fix the findings of the definition with source version id 'acme-broken-v1'", warning.GetProperty("guidance").GetString(), StringComparison.Ordinal);
-        // Nothing stops a workflow that uses the reusable either: it publishes, which is why the warning is needed.
-        Assert.True(Definitions(report.RootElement)["acme-orders"].GetProperty("published").GetBoolean());
+        var orders = Definitions(report.RootElement)["acme-orders"];
+        Assert.False(orders.GetProperty("published").GetBoolean());
+        Assert.Equal(["acme-broken-v1"], Direct(orders));
+        Assert.Equal(["acme-broken-v1"], BlockedBy(orders));
+        var error = Assert.Single(orders.GetProperty("findings").EnumerateArray(),
+            finding => finding.GetProperty("code").GetString() == "ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED");
+        Assert.Equal("error", error.GetProperty("severity").GetString());
+        Assert.Contains("through a reusable activity", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains("can block publication of a workflow that uses this reusable activity",
+            warning.GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     // Publication stops at the first target that is not published. The report names every target the workflow starts
@@ -237,9 +243,6 @@ public sealed class BlockedDependentFindingsTests
         // Two findings need an edit (the unknown activity in each broken workflow); the other two only wait.
         Assert.Equal(2, needEdit);
         Assert.Equal(4, mustFix);
-
-        static string[] Direct(JsonElement definition) =>
-            definition.GetProperty("directlyBlockedBy").EnumerateArray().Select(item => item.GetString()!).ToArray();
     }
 
     // Import findings give a JSON pointer into the Elsa 3 definition; the report writes every such path in the conversion's notation.
@@ -320,6 +323,9 @@ public sealed class BlockedDependentFindingsTests
     private static Dictionary<string, JsonElement> Definitions(JsonElement root) =>
         root.GetProperty("definitions").EnumerateArray()
             .ToDictionary(definition => definition.GetProperty("definitionId").GetString()!, definition => definition);
+
+    private static string[] Direct(JsonElement definition) =>
+        definition.GetProperty("directlyBlockedBy").EnumerateArray().Select(item => item.GetString()!).ToArray();
 
     private static string[] BlockedBy(JsonElement definition) =>
         definition.GetProperty("blockedBy").EnumerateArray().Select(item => item.GetString()!).ToArray();
