@@ -6,7 +6,6 @@ using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Activities.Runtime.Core.Serialization;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
@@ -17,12 +16,14 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// The .NET activities a host or module installs, run on the kernel: each registered <see cref="IActivity"/> that runs
 /// once and finishes, such as an <c>Activity&lt;TResult&gt;</c>. Publishing refuses one this host does not run
 /// (<see cref="Refusal"/>). A run creates the activity from the scope's services, sets its inputs by their keys, runs it
-/// and answers with its result as JSON, written with the activity value profile so that its contract's result paths
-/// read it, as they did before the kernel. A shell that registers no types installs none.
+/// and answers with its result as JSON. Each input is read, and the result written, with the JSON conversion its own
+/// property or type declares (<see cref="JsonConversionContract"/>), as before the kernel, so that an enum authored by
+/// its member's name sets the input and the contract's result paths read the result. A shell that registers no types
+/// installs none.
 /// </summary>
 internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
 {
-    private static readonly JsonSerializerOptions ValueJson = ActivityValueJsonProfile.CreateOptions();
+    private static readonly ConcurrentDictionary<PropertyInfo, JsonConversionContract> Conversions = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();
     private static readonly ConcurrentDictionary<PropertyInfo, bool> AcceptsNull = new();
 
@@ -96,10 +97,19 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
             var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
             var context = new ActivityExecutionContext(call.Instance, invocation,
                 $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
-                cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null);
+                cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null)
+            {
+                // Spec 1232: an activity that evaluates a script itself passes the workflow's policy on.
+                UndefinedAsNull = call.UndefinedAsNull,
+            };
             return await activity.ExecuteAsync(context) switch
             {
-                IActivityCompletionTransition done => new Native.Transition(Native.TransitionKind.Complete, Result(done), done.Outcome),
+                // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no
+                // kernel form yet, so it faults here instead of quietly taking one branch.
+                IActivityCompletionTransition { Selection: var selection } done => selection.ResolveNames() is [var outcome]
+                    ? new Native.Transition(Native.TransitionKind.Complete, Result(done), outcome)
+                    : Fault("hosted.selection-unsupported",
+                        $"{type.Name} finished with {(selection.IsEmpty ? "no outcome" : "outcomes " + string.Join(", ", selection.ResolveNames()))}, and this host routes exactly one outcome per completion."),
                 IActivityFaultTransition { Fault: var fault } => Fault(fault.Code, fault.Message),
                 IActivityCancellationTransition { Reason: var reason } => new Native.Transition(Native.TransitionKind.Cancel, Outcome: "Cancelled",
                     Fault: new Native.ActivityFault("cancelled", reason)),
@@ -119,7 +129,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
 
     // A unit result serializes as {}, as it did before the kernel, so a contract that requires a result reads one.
     private static JsonNode? Result(IActivityCompletionTransition done) =>
-        done.Result is null ? null : JsonSerializer.SerializeToNode(done.Result, done.ResultType, ValueJson);
+        done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
 
     private static Native.Transition? Hydrate(IActivity activity, Type type, JsonObject inputs)
     {
@@ -132,7 +142,11 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 return Fault("hosted.input-invalid", $"{type.Name}'s input '{key}' does not accept null, and its value is null.");
             try
             {
-                property.SetValue(activity, value?.Deserialize(property.PropertyType, ValueJson));
+                // Publishing keeps the authored value, so an enum arrives as the member name the catalog records and Studio
+                // offers. The input's own contract reads that, and a conversion or converter the property declares.
+                property.SetValue(activity, value is null ? null
+                    : Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
+                        .Read(JsonSerializer.SerializeToElement(value), property.PropertyType));
             }
             catch (Exception error) when (error is JsonException or NotSupportedException)
             {

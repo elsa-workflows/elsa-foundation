@@ -140,6 +140,31 @@ public sealed class KernelRunListTests
             typeData, new Dictionary<string, string> { ["definition"] = definition }), null, null, 1_000);
     }
 
+    [Fact]
+    public void A_run_reads_the_correlation_id_and_instance_name_its_labels_hold()
+    {
+        // Correlate and Set Name label the instance (Native.NativeLabels); a run read shows them where the old core did.
+        var plain = Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500);
+        var labelled = plain with
+        {
+            Header = plain.Header with
+            {
+                Labels = new Dictionary<string, string>(plain.Header.Labels)
+                {
+                    [Native.NativeLabels.CorrelationId] = "order-7", [Native.NativeLabels.InstanceName] = "Order 7"
+                }
+            }
+        };
+
+        var state = KernelRunStates.From(labelled, Kernel.WorkflowActor.WorkflowActor.DescribeRun(labelled.Header)!, null, Tenant);
+        var unlabelled = KernelRunStates.From(plain, Kernel.WorkflowActor.WorkflowActor.DescribeRun(plain.Header)!, null, Tenant);
+
+        Assert.Equal("order-7", state.CorrelationId);
+        Assert.Equal("Order 7", state.SystemMetadata[Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.InstanceName]);
+        Assert.Null(unlabelled.CorrelationId);
+        Assert.Empty(unlabelled.SystemMetadata);
+    }
+
     private static readonly ActorView[] Views =
     [
         Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500),
@@ -357,6 +382,7 @@ public sealed class KernelRunListTests
         var links = Assert.Single(declared.Capabilities, capability => capability.Id == "elsa.api.runtime").Links;
         Assert.Contains(links, link => link.Rel == "workflow-instances-page");
         Assert.Contains(links, link => link.Rel == "activity-executions");
+        Assert.Contains(links, link => link.Rel == "member-paths-split-on-dot");
         Assert.DoesNotContain(links, link => link.Rel is "runtime-diagnostics" or "workflow-dispatches" or "workflow-instance-delete");
         Assert.Equal(lateExecute, links.Any(link => link.Rel == "workflow-execute"));
         Assert.Equal(publishingPermissions, links.Any(link => link.Rel == "workflow-executable-input-sources"));
@@ -369,9 +395,17 @@ public sealed class KernelRunListTests
         client.DefaultRequestHeaders.Add("X-Fixture-Inspect", "yes");
 
         var list = await client.GetFromJsonAsync<WorkflowInstanceListView>("/runtime/workflows/instances/page");
-        Assert.Equal(Views[0].Header.Ref.Id, Assert.Single(list!.Items).WorkflowExecutionId);
+        var row = Assert.Single(list!.Items);
+        Assert.Equal(Views[0].Header.Ref.Id, row.WorkflowExecutionId);
+        // The kernel does not count a run's activities or incidents, so its rows say so instead of reporting 0 and Healthy.
+        Assert.Equal((null, null, null, null), (row.ActivityCount, row.IncidentCount, row.ActiveIncidentCount, row.BlockingIncidentCount));
+        using var health = await client.GetAsync("/runtime/workflows/instances/page?incidentHealth=none");
+        Assert.Equal(HttpStatusCode.BadRequest, health.StatusCode);
         using var detail = await client.GetAsync("/runtime/workflows/instances/" + Views[0].Header.Ref.Id);
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var instance = (await detail.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("instance");
+        Assert.Equal(JsonValueKind.Null, instance.GetProperty("activityCount").ValueKind);
+        Assert.Equal(JsonValueKind.Null, instance.GetProperty("incidentCount").ValueKind);
         if (separateLegacyReaders)
         {
             client.DefaultRequestHeaders.Add("X-Fixture-Inspect-Values", "yes");

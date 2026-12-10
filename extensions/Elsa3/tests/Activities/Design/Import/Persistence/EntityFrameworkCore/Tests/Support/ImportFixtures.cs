@@ -90,12 +90,14 @@ internal static class ImportFixtures
     {
         var registry = SerializationServices.TypeRegistry();
         registry.RegisterType(typeof(string), "String");
-        registry.RegisterType(typeof(object), "Object");
+        registry.RegisterType(typeof(System.Text.Json.JsonElement), "Any");
         // The conversion as the Elsa3Mapping feature registers it, over a catalog whose one activity every type maps to.
         var services = new ServiceCollection();
         services.AddSingleton<IActivityDefinitionLookup>(new BuiltInActivityLookup());
         services.AddSingleton(registry);
         services.AddSingleton(SerializationServices.ObjectConverter());
+        // The converter checks converted scripts with the JavaScript strategy (the feature depends on JavaScriptExpressions).
+        new Elsa.Expressions.JavaScript.JavaScriptFeature().ConfigureServices(services);
         new Elsa3MappingFeature().ConfigureServices(services);
         var scope = services.BuildServiceProvider().CreateScope();
         return new(

@@ -1,29 +1,14 @@
-using System.Data;
-using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const string PlaybackName = "FoundationJournalPlayback";
+    internal const string PlaybackName = "FoundationJournalPlayback";
     private const string PlaybackInvalidName = "FoundationJournalPlaybackInvalid";
 
-    private static string PostgresPlaybackSource(bool descendants) => $"""
-        pg_catalog.concat_ws('/', {PostgresPlaybackSourceRelations}{(descendants
-            ? $", pg_catalog.to_regclass('\"{PlaybackScopesName}\"')::oid" : "")})
-        """;
-
-    private const string PostgresPlaybackSourceRelations = """
-        pg_catalog.to_regclass('"KernelStoreVersions"')::oid,
-            pg_catalog.to_regclass('"FoundationRootBirths"')::oid, pg_catalog.to_regclass('"Instances"')::oid,
-            pg_catalog.to_regclass('"FoundationSequencedJournal"')::oid, pg_catalog.to_regclass('"FoundationJournalPlayback"')::oid,
-            pg_catalog.to_regclass('"FoundationJournalPlaybackInvalid"')::oid
-        """;
     private static readonly string TimestampRange = FormattableString.Invariant(
         $"BETWEEN {DateTimeOffset.MinValue.ToUnixTimeMilliseconds()} AND {DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()}");
     private const string PlaybackFields = "'NativeStructure', 'Kind', 'At', 'Frame', 'Node', 'Parent'";
@@ -107,7 +92,7 @@ public sealed partial class EfStore
 
     // Keep the JSON number lexemes on PostgreSQL. jsonb would normalize exponent notation before
     // validating At, making records playable that Native's integral JSON decoder refuses.
-    private static readonly string PostgresPlaybackObservations = PlaybackObservations($"""
+    internal static readonly string PostgresPlaybackObservations = PlaybackObservations($"""
         SELECT slot - 1 AS "Slot", cell
         FROM "Journal" j CROSS JOIN LATERAL json_array_elements(
             CASE WHEN json_typeof(j."Entries"::json) = 'array'
@@ -122,7 +107,7 @@ public sealed partial class EfStore
             'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
         """);
 
-    private static readonly string SqlitePlaybackObservations = PlaybackObservations($"""
+    internal static readonly string SqlitePlaybackObservations = PlaybackObservations($"""
         SELECT CAST(item.key AS INTEGER) AS "Slot", CASE WHEN item.type = 'object' THEN item.value ELSE json_object() END AS cell
         FROM "Journal" j, json_each(CASE WHEN json_type(j."Entries") = 'array' THEN j."Entries"
             ELSE json_array(json(j."Entries")) END) item
@@ -189,7 +174,7 @@ public sealed partial class EfStore
     private sealed record PlaybackRoot(int Partition, string Actor, long RetainedAfter, long Latest, long? LastRecordedAt);
     private sealed record PlaybackOrdinal(long Ordinal);
     private sealed record PlaybackInvalid(long Sequence);
-    private sealed record PlaybackSource(string? Stamp);
+    internal sealed record PlaybackSource(string? Stamp);
     private sealed record PlaybackRow(string Activity, long Ordinal, long Sequence, long Revision, int CommitOrdinal,
         string Observation, long RecordedAt);
     private const string PlaybackRowsSql = """
@@ -211,24 +196,22 @@ public sealed partial class EfStore
             throw new ArgumentException("Descendant playback requires an exact activity scope.", nameof(query));
         if (query.IncludeDescendants && !db.UsesRootPlaybackDescendants)
             throw new NotSupportedException("This store does not carry the descendant playback projection.");
-        var physicalSource = PostgresPlaybackSource(db.UsesRootPlaybackDescendants);
         string? source = null;
+        RootPlaybackStatements statements;
         if (db.UsesSqliteRootRuntime)
-            return await ReadSqliteRootSnapshotAsync(db, ReadAsync, token);
+        {
+            statements = RootPlaybackStatements.For(db);
+            return await statements.ReadPageAsync(db, ReadPinnedAsync, token);
+        }
         if (!postgres) throw new NotSupportedException("The playback projection requires a physical foundation store.");
+        statements = RootPlaybackStatements.For(db);
+        return await statements.ReadPageAsync(db, ReadPinnedAsync, token);
 
-        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var marker = await PostgresRootAdmission.PinPlaybackReadSourcesAsync(db, token);
-        var stamp = FormattableStringFactory.Create($$"""
-            SELECT CASE WHEN marker.tableoid = {0}::oid THEN {{physicalSource}} END AS "Stamp"
-            FROM "KernelStoreVersions" marker WHERE marker."Id" = {1}
-            """, marker, StoreVersionEntity.MarkerId);
-        source = (await db.Database.SqlQuery<PlaybackSource>(stamp).SingleOrDefaultAsync(token))?.Stamp
-            ?? throw new StoreFormatException("The playback read changed its physical source.");
-        var readAt = await db.Database.SqlQueryRaw<long>($"""SELECT {PostgresJournalClock} AS "Value" """).SingleAsync(token);
-        var page = await ReadAsync(readAt);
-        await snapshot.CommitAsync(token);
-        return page;
+        Task<ActorPlaybackPage?> ReadPinnedAsync(string? pinned, long readAt)
+        {
+            source = pinned;
+            return ReadAsync(readAt);
+        }
 
         async Task<ActorPlaybackPage?> ReadAsync(long asOf)
         {
@@ -313,7 +296,7 @@ public sealed partial class EfStore
             var end = Math.Min(last, start + query.Limit - 1);
             var from = Math.Max(first.Ordinal, start - 1);
             var through = Math.Min(last, end + 1);
-            var rankRange = PlaybackRankRange(root, scope, from, through, upper, query.Limit + 2);
+            var rankRange = PlaybackRankRange(statements, root, scope, from, through, upper, query.Limit + 2);
             var rows = await ReadRowsAsync<PlaybackRow>(rankRange);
             if (rows.Length != through - from + 1 || rows.Where((row, index) => row.Ordinal != from + index).Any())
                 throw new StoreFormatException("The playback index has an incomplete occurrence range.");
@@ -342,31 +325,7 @@ public sealed partial class EfStore
                     total, target, items, asOf);
         }
 
-        async Task<T[]> ReadRowsAsync<T>(FormattableString query) where T : class
-        {
-            if (source is null) return await db.Database.SqlQuery<T>(query).ToArrayAsync(token);
-            // Every data statement checks the pinned identities. A schema rename can change
-            // unqualified name resolution even while the transaction still holds table locks.
-            var sourceParameter = "{" + query.ArgumentCount.ToString(CultureInfo.InvariantCulture) + "}";
-            var guard = FormattableStringFactory.Create($$"""
-                WITH physical AS MATERIALIZED (
-                    SELECT {{physicalSource}} = {{sourceParameter}} AS "Matches"
-                )
-                SELECT CASE WHEN physical."Matches" THEN (
-                    SELECT COALESCE(pg_catalog.json_agg(hit), '[]'::json)::text FROM ({{query.Format}}) hit
-                ) END AS "Value" FROM physical
-                """, [.. query.GetArguments(), source]);
-            try
-            {
-                var payload = await db.Database.SqlQuery<string?>(guard).SingleAsync(token);
-                return payload is null ? throw new StoreFormatException("The playback read changed its physical source.")
-                    : JsonSerializer.Deserialize<T[]>(payload) ?? throw new StoreFormatException("The playback read returned invalid data.");
-            }
-            catch (PostgresException error) when (error.SqlState is "42P01" or "42703" or "3F000")
-            {
-                throw new StoreFormatException("The playback read changed its physical source.", error);
-            }
-        }
+        Task<T[]> ReadRowsAsync<T>(FormattableString query) where T : class => statements.ReadRowsAsync<T>(db, query, source, token);
 
         static ActorPlaybackEntry Entry(PlaybackRow row, long position, string? previous, string? next) =>
             new(position, row.Sequence, row.Revision, row.CommitOrdinal, row.Observation, row.RecordedAt, previous, next);

@@ -122,7 +122,7 @@ public sealed class DispatchWorkflowDesignTests
                     activityVersionId,
                     [new ArgumentState(
                         nameof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.WorkflowDefinitionId),
-                        new ArgumentValue("child-definition", "Literal"),
+                        ArgumentValue.FromClr("child-definition", "Literal"),
                         null,
                         null,
                         null,
@@ -265,11 +265,67 @@ public sealed class DispatchWorkflowDesignTests
     }
 
     [Theory]
-    [InlineData(nameof(DispatchWorkflowActivity.WorkflowDefinitionId), SecretBindingRefusalReason.FixedAtPublish)]
+    [InlineData(nameof(DispatchWorkflowActivity.WorkflowDefinitionId), SecretBindingRefusalReason.PersistedByActivity)]
     [InlineData(nameof(DispatchWorkflowActivity.Inputs), SecretBindingRefusalReason.PersistedByActivity)]
     [InlineData(nameof(DispatchWorkflowActivity.CorrelationId), SecretBindingRefusalReason.PersistedByActivity)]
     public void DispatchWorkflow_declares_the_inputs_it_pins_or_persists_as_refusing_secret_bindings(string inputKey, SecretBindingRefusalReason reason) =>
         SecretBindingTestSupport.AssertRefusesSecretBinding(typeof(DispatchWorkflowActivity), inputKey, reason);
+
+    [Fact]
+    public async Task Computed_target_gets_the_marker_and_no_pin_dependency_or_input_check()
+    {
+        // Spec 1255 FR-001, FR-010: nothing is published under 'child-definition', and the Inputs map names an input no
+        // contract could be checked against. Publication records only that the step resolves its target when it runs.
+        var node = WithComputedTarget(DispatchNodeWithLiteralInputs("dispatch-node", "unused", Json("""{"anything":1}""")));
+        var source = new DispatchPinSource(
+            new InMemoryWorkflowExecutableSourceReferenceStore(),
+            new InMemoryWorkflowExecutableStore(),
+            InputValidator(),
+            new FakeTimeProvider(Now));
+
+        var contribution = await source.GetContributionAsync(CompilationContext(node));
+
+        var metadata = Assert.Single(contribution.NodeMetadata);
+        Assert.Equal(node.ExecutableNodeId, metadata.ExecutableNodeId);
+        Assert.Equal(DispatchWorkflowConstants.ComputedTargetMetadataKey, metadata.Key);
+        Assert.Equal(DispatchWorkflowConstants.ComputedTargetMetadataValue, metadata.Value);
+        Assert.Empty(contribution.Dependencies);
+    }
+
+    [Fact]
+    public async Task Computed_target_inside_a_bulk_dispatch_slot_gets_the_marker_and_no_pin()
+    {
+        // Spec 1255 FR-014: the Dispatch slot holds an ordinary DispatchWorkflow node, so its target may be an expression.
+        var node = WithComputedTarget(DispatchNode("bulk-dispatch", "unused"));
+        var bulk = new ExecutableNode(
+            "bulk", "bulk", BulkDispatchWorkflowsConstants.ActivityType, "1.0.0", "test-descriptor",
+            JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(),
+            childSlots: [new ExecutableChildSlot(BulkDispatchWorkflowsConstants.DispatchSlotName, [node])]);
+        var source = new DispatchPinSource(
+            new InMemoryWorkflowExecutableSourceReferenceStore(),
+            new InMemoryWorkflowExecutableStore(),
+            InputValidator(),
+            new FakeTimeProvider(Now));
+
+        var contribution = await source.GetContributionAsync(CompilationContext(bulk));
+
+        var metadata = Assert.Single(contribution.NodeMetadata);
+        Assert.Equal(("bulk-dispatch", DispatchWorkflowConstants.ComputedTargetMetadataKey), (metadata.ExecutableNodeId, metadata.Key));
+        Assert.Empty(contribution.Dependencies);
+    }
+
+    [Fact]
+    public async Task Target_that_is_not_bound_is_refused_at_publication()
+    {
+        var node = DispatchNode("dispatch-node", "unused");
+        var unbound = new ExecutableNode(
+            node.ExecutableNodeId, node.AuthoredActivityId, node.ActivityType, node.ActivityTypeVersion, node.Descriptor,
+            new Dictionary<string, RuntimeInputBinding>(), node.OutputCaptures, node.Metadata, node.ChildSlots, node.Structure);
+
+        var error = await AssertPinInputFailureAsync(unbound, Contract());
+
+        Assert.Contains("requires a WorkflowDefinitionId", error.Message, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task Pin_contribution_rejects_missing_stale_and_unpublished_targets()
@@ -279,12 +335,16 @@ public sealed class DispatchWorkflowDesignTests
         var references = new InMemoryWorkflowExecutableSourceReferenceStore();
         var pinSource = new DispatchPinSource(references, executables, InputValidator(), new FakeTimeProvider(Now));
 
-        var missing = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var missing = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node)));
         Assert.Contains("accessible live Published artifact", missing.Message, StringComparison.Ordinal);
+        Assert.Equal("dispatch-node", missing.ExecutableNodeId);
+        Assert.Equal("child-definition", missing.TargetDefinitionId);
+        Assert.Same(missing, WorkflowExecutableTargetNotPublishedException.Find(
+            new WorkflowExecutableCompilationException("parent", "parent-v1", missing.Message, new AggregateException(new InvalidOperationException("other"), missing))));
 
         await references.SaveAsync(Source("child-source", "child-definition", "stale-artifact") with { ExpiresAt = Now });
-        var stale = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var stale = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node)));
         Assert.Contains("accessible live Published artifact", stale.Message, StringComparison.Ordinal);
 
@@ -293,12 +353,12 @@ public sealed class DispatchWorkflowDesignTests
             "child-definition",
             "test-run-artifact",
             WorkflowExecutableReferenceScope.TestRun));
-        var neverPublished = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var neverPublished = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node)));
         Assert.Contains("accessible live Published artifact", neverPublished.Message, StringComparison.Ordinal);
 
         await references.SaveAsync(Source("child-source", "child-definition", "retired-artifact") with { DeletedAt = Now });
-        var unpublished = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var unpublished = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node)));
         Assert.Contains("accessible live Published artifact", unpublished.Message, StringComparison.Ordinal);
     }
@@ -407,6 +467,50 @@ public sealed class DispatchWorkflowDesignTests
     }
 
     [Fact]
+    public async Task Literal_target_published_without_a_tenant_is_pinned_for_a_parent_in_a_tenant()
+    {
+        // Spec 1255 FR-004: a literal target has the candidates a computed target has when the step runs: the
+        // publications of the parent's tenant and those without a tenant.
+        var node = DispatchNode("dispatch-node", "child-definition");
+        var child = Executable("child-v1", "content-owner", DispatchNode("child-root-v1", "unused"));
+        var executables = new InMemoryWorkflowExecutableStore();
+        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
+        await executables.SaveAsync(child);
+        await references.SaveAsync(Source("child-source", "child-definition", child.Identity.ArtifactId));
+
+        var contribution = await new DispatchPinSource(references, executables, InputValidator(), new FakeTimeProvider(Now))
+            .GetContributionAsync(CompilationContext(node, tenantId: "tenant-a"));
+
+        AssertExactPin(contribution, child.Identity, "child-source");
+    }
+
+    [Fact]
+    public async Task Literal_target_published_in_the_parents_tenant_and_without_a_tenant_is_ambiguous()
+    {
+        // The same answer a computed target gets when the step runs (reason "ambiguous").
+        var node = DispatchNode("dispatch-node", "child-definition");
+        var shared = Executable("child-v1", "content-owner", DispatchNode("child-root-v1", "unused"));
+        var own = Executable("child-v2", "content-owner", DispatchNode("child-root-v2", "unused"));
+        var executables = new InMemoryWorkflowExecutableStore();
+        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
+        await executables.SaveAsync(shared);
+        await executables.SaveAsync(own);
+        await references.SaveAsync(Source("shared-source", "child-definition", shared.Identity.ArtifactId));
+        await references.SaveAsync(Source("own-source", "child-definition", own.Identity.ArtifactId, tenantId: "tenant-a"));
+        var pinSource = new DispatchPinSource(references, executables, InputValidator(), new FakeTimeProvider(Now));
+
+        var ambiguous = await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await pinSource.GetContributionAsync(CompilationContext(node, tenantId: "tenant-a")));
+        Assert.Contains("exactly one accessible live Published artifact", ambiguous.Message, StringComparison.Ordinal);
+
+        // A parent of another tenant sees only the one without a tenant.
+        AssertExactPin(
+            await pinSource.GetContributionAsync(CompilationContext(node, tenantId: "tenant-b")),
+            shared.Identity,
+            "shared-source");
+    }
+
+    [Fact]
     public async Task Pin_contribution_rejects_cross_tenant_and_legacy_targets()
     {
         var node = DispatchNode("dispatch-node", "child-definition");
@@ -421,7 +525,7 @@ public sealed class DispatchWorkflowDesignTests
             tenantId: "tenant-b"));
         var pinSource = new DispatchPinSource(references, executables, InputValidator(), new FakeTimeProvider(Now));
 
-        var inaccessible = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var inaccessible = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node, tenantId: "tenant-a")));
         Assert.Contains("accessible", inaccessible.Message, StringComparison.Ordinal);
 
@@ -559,6 +663,32 @@ public sealed class DispatchWorkflowDesignTests
         Assert.Equal("same", enriched.Metadata["shared-key"]);
     }
 
+    /// <summary>
+    /// Spec 1242 FR-003/SC-004: a DispatchWorkflow in a BulkDispatchWorkflows Dispatch slot is pinned by the unchanged pin
+    /// source like any other dispatch node.
+    /// </summary>
+    [Fact]
+    public async Task Pin_source_pins_a_Dispatch_node_inside_a_bulk_dispatch_slot()
+    {
+        var node = DispatchNode("bulk-dispatch", "child-definition");
+        var bulk = new ExecutableNode(
+            "bulk", "bulk", BulkDispatchWorkflowsConstants.ActivityType, "1.0.0", "test-descriptor",
+            JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(),
+            childSlots: [new ExecutableChildSlot(BulkDispatchWorkflowsConstants.DispatchSlotName, [node])]);
+        var executable = Executable("child-artifact", "child-definition", DispatchNode("child-root", "unrelated"));
+        var executables = new InMemoryWorkflowExecutableStore();
+        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
+        await executables.SaveAsync(executable);
+        await references.SaveAsync(Source("published-source", "child-definition", executable.Identity.ArtifactId));
+        var sourceProvider = new DispatchPinSource(references, executables, InputValidator(), new FakeTimeProvider(Now));
+
+        var contribution = Assert.Single(await sourceProvider.GetMetadataAsync(Context(bulk)));
+        var dependency = Assert.Single((await sourceProvider.GetContributionAsync(CompilationContext(bulk))).Dependencies);
+
+        Assert.Equal(("bulk-dispatch", DispatchWorkflowConstants.PinnedTargetMetadataKey), (contribution.ExecutableNodeId, contribution.Key));
+        Assert.Equal(("bulk-dispatch", executable.Identity.ArtifactId), (dependency.ExecutableNodeId, dependency.ArtifactId));
+    }
+
     private static ExecutableNodeMetadataContext Context(ExecutableNode node, string? tenantId = null)
     {
         var request = new WorkflowExecutableCompileRequest(
@@ -613,6 +743,20 @@ public sealed class DispatchWorkflowDesignTests
             },
             new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string> { ["authoredNodeId"] = nodeId });
+
+    private static ExecutableNode WithComputedTarget(ExecutableNode node)
+    {
+        var bindings = node.InputBindings.ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
+        bindings["WorkflowDefinitionId"] = new RuntimeInputBinding(
+            "WorkflowDefinitionId",
+            ValueType(typeof(string)),
+            ValueProtectionPolicy.InstanceInline,
+            RuntimeInputBindingSource.Expression,
+            expression: new RuntimeExpressionBinding("JavaScript", "return getAcmeSettings().handlerId;"));
+        return new ExecutableNode(
+            node.ExecutableNodeId, node.AuthoredActivityId, node.ActivityType, node.ActivityTypeVersion, node.Descriptor,
+            bindings, node.OutputCaptures, node.Metadata, node.ChildSlots, node.Structure);
+    }
 
     private static ExecutableNode DispatchNodeWithLiteralInputs(string nodeId, string definitionId, JsonElement inputs) =>
         DispatchNodeWithInputs(
@@ -772,7 +916,7 @@ public sealed class DispatchWorkflowDesignTests
         registry.RegisterType(typeof(string), "String");
         registry.RegisterType(typeof(int), "Int32");
         registry.RegisterType(typeof(bool), "Boolean");
-        registry.RegisterType(typeof(object), "Object");
+        registry.RegisterType(typeof(System.Text.Json.JsonElement), "Any");
         return new WorkflowExecutableInputValidator(registry);
     }
 

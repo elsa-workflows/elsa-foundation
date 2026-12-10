@@ -1,5 +1,6 @@
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
+using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Services;
 using Elsa.Expressions.Liquid.Services;
 using Elsa.Expressions.Services;
@@ -77,8 +78,9 @@ public sealed class ExpressionToolingProviderContractTests
     }
 
     [Fact]
-    public async Task JavaScript_projects_visible_variables_to_the_runtime_owned_namespace_and_getters()
+    public async Task JavaScript_projects_visible_variables_to_the_variables_namespace_without_generated_getters()
     {
+        // Spec 1222 FR-035a, FR-036: completions use variables.X; the runtime has no get<Name>() accessor to complete.
         var provider = new JavaScriptExpressionToolingProvider();
         var customerShape = new ExpressionValueShape(
             "Customer",
@@ -91,24 +93,49 @@ public sealed class ExpressionToolingProviderContractTests
 
         var root = await provider.GetCompletionsAsync(new(scope, "getCur", new(0, 6)), CancellationToken.None);
         var member = await provider.GetCompletionsAsync(new(scope, "variables.current", new(0, 17)), CancellationToken.None);
-        var getterMember = await provider.GetCompletionsAsync(
-            new(scope, "getCustomer().na", new(0, "getCustomer().na".Length)),
+        var nested = await provider.GetCompletionsAsync(
+            new(scope, "variables.customer.na", new(0, "variables.customer.na".Length)),
             CancellationToken.None);
-        var getterHover = await provider.GetHoverAsync(
-            new(scope, "getCustomer().name", new(0, "getCustomer().name".Length)),
-            CancellationToken.None);
-        var functionHover = await provider.GetHoverAsync(
-            new(scope, "getCurrentValue", new(0, "getCurrentValue".Length)),
+        var hover = await provider.GetHoverAsync(
+            new(scope, "variables.customer.name", new(0, "variables.customer.name".Length)),
             CancellationToken.None);
 
-        var rootGetter = Assert.Single(root.Payload!.Items);
-        Assert.Equal("getCurrentValue", rootGetter.Label);
-        Assert.Equal("getCurrentValue()", rootGetter.Detail);
+        Assert.DoesNotContain(root.Payload!.Items, item => item.Label.StartsWith("getCur", StringComparison.Ordinal));
         Assert.Equal("currentValue", Assert.Single(member.Payload!.Items).Label);
-        Assert.Equal("name", Assert.Single(getterMember.Payload!.Items).Label);
-        Assert.Contains("Customer name.", getterHover.Payload!.Contents, StringComparison.Ordinal);
+        Assert.Equal("name", Assert.Single(nested.Payload!.Items).Label);
+        Assert.Contains("Customer name.", hover.Payload!.Contents, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_function_hover_starts_with_its_signature()
+    {
         // A signature already names the function, so it is the whole first line.
-        Assert.Equal("getCurrentValue()", functionHover.Payload!.Contents.Split(Environment.NewLine)[0]);
+        var provider = new JavaScriptExpressionToolingProvider();
+        var scope = CreateScope("JavaScript", [
+            new("lookup", "lookup", ExpressionSymbolKind.Function, Documentation: "Looks a value up.", Signatures: [new("lookup(key)")])
+        ]);
+
+        var hover = await provider.GetHoverAsync(new(scope, "lookup", new(0, "lookup".Length)), CancellationToken.None);
+
+        Assert.Equal("lookup(key)", hover.Payload!.Contents.Split(Environment.NewLine)[0]);
+    }
+
+    [Fact]
+    public async Task Every_built_in_function_completes_and_deepClone_hovers_with_its_signature()
+    {
+        // Spec 1223 FR-003, issue #6215: the function catalog offers every built-in, so none is missing from Studio.
+        var provider = new JavaScriptExpressionToolingProvider();
+        var scope = CreateScope("JavaScript", []);
+
+        foreach (var name in JavaScriptBuiltInFunctions.Names)
+        {
+            var completion = await provider.GetCompletionsAsync(new(scope, name, new(0, name.Length)), CancellationToken.None);
+            Assert.Contains(completion.Payload!.Items, item => item.Label == name);
+        }
+
+        var hover = await provider.GetHoverAsync(new(scope, "deepClone", new(0, "deepClone".Length)), CancellationToken.None);
+        Assert.Equal("deepClone(value)", hover.Payload!.Contents.Split(Environment.NewLine)[0]);
+        Assert.Contains("deep copy", hover.Payload.Contents, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -433,6 +460,107 @@ public sealed class ExpressionToolingProviderContractTests
         Assert.Equal("JavaScript/Syntax", diagnostic.Code);
         Assert.Equal(1, diagnostic.Range!.Value.Start.Line);
         Assert.Equal(14, diagnostic.Range!.Value.Start.Character);
+    }
+
+    // Spec 1208 FR-007a: 'complete' is a reserved built-in name in every JavaScript surface, input bindings included.
+    [Theory]
+    [InlineData("const complete = 1; return complete;")]
+    [InlineData("let { complete } = { complete: 1 }; return 1;")]
+    [InlineData("const [complete] = [1]; return 1;")]
+    [InlineData("function complete() { return 1; }\nreturn complete();")]
+    [InlineData("class complete {}\nreturn 1;")]
+    [InlineData("(complete => complete)(1)")]
+    [InlineData("(function (a, complete = 2) { return a; })(1)")]
+    [InlineData("(function complete() { return 1; })()")]
+    [InlineData("try { return 1; } catch (complete) { return 2; }")]
+    public async Task JavaScript_validation_refuses_a_binding_that_declares_complete(string source)
+    {
+        var provider = new JavaScriptExpressionToolingProvider();
+
+        var result = await provider.ValidateAsync(new(CreateScope("JavaScript", []), source), CancellationToken.None);
+
+        Assert.Equal(ExpressionToolingOutcomeState.Success, result.State);
+        var diagnostic = Assert.Single(result.Payload!.Diagnostics);
+        Assert.Equal("JavaScript/ReservedName", diagnostic.Code);
+        Assert.Equal(ExpressionDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.NotNull(diagnostic.Range);
+    }
+
+    // Spec 1223 FR-017, FR-018: .NET types and PascalCase invocations are refused under the default JSON-only strategy.
+    [Theory]
+    [InlineData("TimeSpan.FromHours(1)", "TimeSpan.FromHours(1)")]
+    [InlineData("args.items.Where(x => x)", "args.items.Where(x => x)")]
+    public async Task JavaScript_validation_refuses_dotnet_usage(string source, string quoted)
+    {
+        var provider = new JavaScriptExpressionToolingProvider(new JavaScriptDotNetUsageAnalyzer());
+
+        var result = await provider.ValidateAsync(new(CreateScope("JavaScript", []), source), CancellationToken.None);
+
+        var diagnostic = Assert.Single(result.Payload!.Diagnostics);
+        Assert.Equal("JavaScript/DotNetMemberUsage", diagnostic.Code);
+        Assert.Equal(ExpressionDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains($"'{quoted}'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.NotNull(diagnostic.Range);
+    }
+
+    // Spec 1223 FR-027: a declaration that hides a built-in, a namespace root or an unused read root warns.
+    [Theory]
+    [InlineData("const newGuid = 1; return newGuid;", "newGuid")]
+    [InlineData("const input = 1; return input;", "input")]
+    [InlineData("const acme = 1; return acme;", "acme")]
+    public async Task JavaScript_validation_warns_on_a_shadowed_platform_name(string source, string name)
+    {
+        var provider = new JavaScriptExpressionToolingProvider(
+            new JavaScriptDotNetUsageAnalyzer(),
+            [new JavaScriptHostFunctionDeclaration("acme.lookup", _ => default)]);
+
+        var result = await provider.ValidateAsync(new(CreateScope("JavaScript", []), source), CancellationToken.None);
+
+        var diagnostic = Assert.Single(result.Payload!.Diagnostics);
+        Assert.Equal("JavaScript/ShadowedFunction", diagnostic.Code);
+        Assert.Equal(ExpressionDiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Contains($"'{name}'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("args.order.OrderId")]
+    [InlineData("new Intl.DateTimeFormat('en-GB').format(new Date())")]
+    [InlineData("newGuid()")]
+    public async Task JavaScript_validation_accepts_json_reads_and_native_calls(string source)
+    {
+        var provider = new JavaScriptExpressionToolingProvider(new JavaScriptDotNetUsageAnalyzer());
+
+        var result = await provider.ValidateAsync(new(CreateScope("JavaScript", []), source), CancellationToken.None);
+
+        Assert.Empty(result.Payload!.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("({ complete: true })")]
+    [InlineData("const { complete: done } = { complete: 1 }; return done;")]
+    [InlineData("args.complete")]
+    [InlineData("const completed = 1; return completed;")]
+    public async Task JavaScript_validation_accepts_complete_as_a_property_name(string source)
+    {
+        var provider = new JavaScriptExpressionToolingProvider();
+
+        var result = await provider.ValidateAsync(new(CreateScope("JavaScript", []), source), CancellationToken.None);
+
+        Assert.Equal(ExpressionToolingOutcomeState.SupportedEmpty, result.State);
+        Assert.Empty(result.Payload!.Diagnostics);
+    }
+
+    [Fact]
+    public async Task JavaScript_reserved_name_diagnostic_points_at_the_declaration()
+    {
+        var provider = new JavaScriptExpressionToolingProvider();
+
+        var result = await provider.ValidateAsync(new(CreateScope("JavaScript", []), "const value = 1;\nconst complete = value;\nreturn complete;"), CancellationToken.None);
+
+        var range = Assert.Single(result.Payload!.Diagnostics).Range!.Value;
+        Assert.Equal(1, range.Start.Line);
+        Assert.Equal(6, range.Start.Character);
+        Assert.Equal(14, range.End.Character);
     }
 
     [Fact]

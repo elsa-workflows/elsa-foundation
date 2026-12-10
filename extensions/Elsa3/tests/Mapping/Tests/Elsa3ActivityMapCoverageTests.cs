@@ -148,6 +148,118 @@ public sealed class Elsa3ActivityMapCoverageTests
     }
 
     /// <summary>
+    /// #3297: the intrinsics' side of the null table holds in their contracts. Every intrinsic input is required and
+    /// accepts no null (<see cref="Elsa3IntrinsicContracts"/>), so no intrinsic row may leave a null unbound or convert
+    /// it to a typed null, and an emitted value must fit the input's type.
+    /// </summary>
+    [Fact]
+    public void Every_intrinsic_null_conversion_fits_its_contract()
+    {
+        foreach (var entry in Map.Entries.Where(entry => entry.Target is Elsa3ActivityTarget.Intrinsic))
+        {
+            var contract = Elsa3IntrinsicContracts.Resolve(((Elsa3ActivityTarget.Intrinsic)entry.Target).ActivityVersionId, entry);
+            foreach (var rule in entry.Members.Where(rule => rule.OnNull is not null))
+            {
+                var input = contract.Inputs.Single(input => input.ReferenceKey == rule.Elsa4Key);
+                var name = $"'{entry.Elsa3TypeName}.{rule.Elsa3Name}'";
+                if (rule.OnNull is { Rule: Elsa3NullRule.TypedNull } && input.ReferenceKey == Elsa3IntrinsicContracts.ValueKey &&
+                    ((Elsa3ActivityTarget.Intrinsic)entry.Target).ActivityVersionId is "elsa.intrinsic.set@1" or "elsa.intrinsic.set-output@1")
+                    continue; // The selected target TYPE and workflow policy decide nullability (S-2), not this generic contract.
+                if (rule.OnNull is { Rule: Elsa3NullRule.TypedNull } or { Rule: Elsa3NullRule.Refuse, WhenBound: not null })
+                    Assert.True(input.IsNullable && !input.IsRequired, $"{name} converts a null to a typed null, but intrinsic input '{input.ReferenceKey}' does not accept one.");
+                if (rule.OnNull is { Rule: Elsa3NullRule.NoBinding })
+                    Assert.False(input.IsRequired, $"{name} leaves a null unbound, but intrinsic input '{input.ReferenceKey}' is required and has no default.");
+                if (rule.OnNull is { Rule: Elsa3NullRule.Emit, Value: var value })
+                    Assert.True(EmittedValueFits(value, IntrinsicClrType(input.Type)),
+                        $"{name} emits '{value}' for a null, which does not fit intrinsic input '{input.ReferenceKey}' of type '{input.Type.Alias}'.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// #3297: an emitted value (<see cref="Elsa3NullRule.Emit"/>) is bound as a literal, so it must fit the Elsa 4
+    /// input's type, or publication refuses the converted workflow.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CatalogEntries))]
+    public async Task Every_emitted_null_value_fits_the_elsa4_input_type(string elsa3Type)
+    {
+        var entry = Map.Find(elsa3Type)!;
+        var typeKey = ((Elsa3ActivityTarget.CatalogActivity)entry.Target).ActivityTypeKey;
+        var catalog = RealActivityCatalog.Create();
+        var version = await catalog.GetVersion(catalog.VersionIdOf(typeKey));
+
+        foreach (var rule in entry.Members.Where(rule => rule.OnNull is { Rule: Elsa3NullRule.Emit }))
+        {
+            var input = version.Inputs.Single(input => input.ReferenceKey == rule.Elsa4Key);
+            var value = rule.OnNull!.Value;
+            Assert.True(EmittedValueFits(value, InputProperty(typeKey, input).PropertyType),
+                $"'{elsa3Type}.{rule.Elsa3Name}' emits '{value}' for a null, which does not fit '{typeKey}.{input.ReferenceKey}' of type '{input.Type.Alias}'.");
+        }
+    }
+
+    /// <summary>
+    /// #3297: a <see cref="Elsa3NullRule.NoBinding"/> row claims that Elsa 4's default for the input equals what Elsa 3
+    /// ran with (spec 267's per-member table), so a converted null runs as before. The value an unbound input runs with
+    /// is the one publication pins for it (<see cref="UnboundValue"/>). If an Elsa 4 default changes, this fails instead
+    /// of converted workflows changing behaviour silently. The Elsa 3 values are spec 267's "what Elsa 3 ran with"
+    /// column, as JSON.
+    /// </summary>
+    [Fact]
+    public async Task Every_unbound_null_runs_with_the_value_elsa3_ran_with()
+    {
+        var elsa3RanWith = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Elsa.If.Condition"] = "false",
+            ["Elsa.While.Condition"] = "false",
+            ["Elsa.FlowDecision.Condition"] = "false",
+            ["Elsa.For.Start"] = "0",
+            ["Elsa.For.End"] = "0",
+            ["Elsa.HttpEndpoint.Authorize"] = "false",
+            ["Elsa.SendHttpRequest.Method"] = "\"GET\"",
+            ["Elsa.FlowSendHttpRequest.Method"] = "\"GET\"",
+            ["Elsa.WriteHttpResponse.StatusCode"] = "200",
+            ["Elsa.PublishEvent.IsLocalEvent"] = "false",
+            ["Elsa.DispatchWorkflow.WaitForCompletion"] = "false",
+            // Spec 1242 FR-014: a null collection dispatches no child in either.
+            ["Elsa.BulkDispatchWorkflows.Items"] = "null",
+        };
+        var catalog = RealActivityCatalog.Create();
+        var unbound = Map.Entries
+            .SelectMany(entry => entry.Members.Select(rule => (Entry: entry, Rule: rule)))
+            .Where(item => item.Rule.OnNull is { Rule: Elsa3NullRule.NoBinding })
+            .ToArray();
+
+        // Every no-binding row states what Elsa 3 ran with, and every stated value belongs to a no-binding row.
+        Assert.Equal(
+            elsa3RanWith.Keys.Order(StringComparer.Ordinal),
+            unbound.Select(item => $"{item.Entry.Elsa3TypeName}.{item.Rule.Elsa3Name}").Order(StringComparer.Ordinal));
+
+        var mismatches = new List<string>();
+        foreach (var (entry, rule) in unbound)
+        {
+            var name = $"{entry.Elsa3TypeName}.{rule.Elsa3Name}";
+            // Intrinsics are covered by Every_intrinsic_null_conversion_fits_its_contract: their inputs are required, so
+            // a no-binding row on one already fails there.
+            if (entry.Target is not Elsa3ActivityTarget.CatalogActivity { ActivityTypeKey: var typeKey })
+                continue;
+
+            var expected = JsonDocument.Parse(elsa3RanWith[name]).RootElement;
+            var input = (await catalog.GetVersion(catalog.VersionIdOf(typeKey))).Inputs.Single(input => input.ReferenceKey == rule.Elsa4Key);
+            var problem = UnboundValue(input, InputProperty(typeKey, input).PropertyType) switch
+            {
+                (null, var refusal) => refusal,
+                ({ } runsWith, _) when !JsonElement.DeepEquals(runsWith, expected) => $"runs unbound with {runsWith}",
+                _ => null
+            };
+            if (problem is not null)
+                mismatches.Add($"'{name}': Elsa 3 ran with {expected}, but '{typeKey}.{input.ReferenceKey}' {problem}.");
+        }
+
+        Assert.True(mismatches.Count == 0, string.Join(Environment.NewLine, mismatches));
+    }
+
+    /// <summary>
     /// Spec 248 D-3: an entry without a <c>canStartWorkflow</c> rule drops the flag, because Elsa 3 only uses it there to
     /// pick a flowchart's start. That is faithful only for non-triggers, so exactly the Elsa 3 triggers declare one.
     /// </summary>
@@ -236,17 +348,118 @@ public sealed class Elsa3ActivityMapCoverageTests
             .ToHashSet(StringComparer.Ordinal);
         // The terminal-placement rewrite raises the first two for reusable workflows (plan D-6, D-7); graph conversion
         // raises the third for connections Elsa 3 never follows (spec 239 G-7); the member pass raises the fourth for a null
-        // member bound by name (#3293).
+        // member bound by name (#3293); the dispatch input contract raises the fifth for a map it cannot read (#5808); the
+        // ExecuteWorkflowAsDispatch rewrite raises the last, with its suspended-child sentence (spec 1245 FR-008).
         string[] raisedByRewrites =
         [
             Elsa3ActivityDiagnosticCodes.OutcomeUndeclared,
             Elsa3ActivityDiagnosticCodes.OutcomeUnreached,
             Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved,
-            Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default
+            Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default,
+            Elsa3ActivityDiagnosticCodes.DispatchInputNames,
+            Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
+            // #6068: the workflow options pass raises these for a commit strategy and for auto-updated consumers.
+            Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried,
+            Elsa3ActivityDiagnosticCodes.ConsumersPinned,
+            // Spec 1255: the dispatch target contract and the bulk dispatch rewrite raise these for a computed target.
+            Elsa3ActivityDiagnosticCodes.DispatchTargetComputed,
+            Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed,
+            // Spec 1242: the bulk dispatch rewrite raises the item-input warning, and lowering the outer-write warning.
+            Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs,
+            Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite,
+            // Spec 1247 D7: the HttpEndpoint rewrite raises the upload-limit warning when a limit is above the inline bound.
+            Elsa3ActivityDiagnosticCodes.UploadAboveInline,
+            // Retired by spec 1247 FR-012: kept, never raised.
+            Elsa3ActivityDiagnosticCodes.FormPostNotParsed,
+            // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
+            Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime,
+            // Spec 1250: the SendHttpRequest authorization rewrite raises the first two when it folds an Authorization;
+            // the member pass raises the third for a ParsedContent capture into an Object variable and the fourth for one
+            // into a String variable.
+            Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
+            Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
+            Elsa3ActivityDiagnosticCodes.HttpParsedContentJson,
+            Elsa3ActivityDiagnosticCodes.HttpParsedContentText,
+            // Spec 1250 FR-011a: the member pass raises it for JavaScript content with a text or XML content type.
+            Elsa3ActivityDiagnosticCodes.HttpContentTextOnly
         ];
 
         Assert.All(declared, code => Assert.Contains(code, codes));
         Assert.All(codes, code => Assert.True(declared.Contains(code) || raisedByRewrites.Contains(code), $"Behaviour code '{code}' is used by no map entry."));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/>, bound as the normalizer binds an emitted null value (a JSON array or object stays
+    /// JSON, anything else is text), converts to <paramref name="clrType"/> the way publication converts a literal
+    /// (<c>RuntimeInputBindingCompiler.ConvertLiteral</c>): JSON deserializes with default options, text parses as an
+    /// enum name or converts invariantly. Publication's comma-list coercion of text into a collection is not modelled, so
+    /// an emitted collection must be written as a JSON array.
+    /// </summary>
+    private static bool EmittedValueFits(string? value, Type clrType)
+    {
+        if (value is null)
+            return false;
+
+        var target = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        try
+        {
+            if (value.TrimStart() is ['[' or '{', ..])
+                JsonDocument.Parse(value).RootElement.Deserialize(target);
+            else if (target.IsEnum)
+                return Enum.TryParse(target, value, ignoreCase: true, out _);
+            else if (target != typeof(string) && !target.IsInstanceOfType(value))
+            {
+                if (typeof(IConvertible).IsAssignableFrom(target))
+                    Convert.ChangeType(value, target, System.Globalization.CultureInfo.InvariantCulture);
+                else
+                    JsonSerializer.SerializeToElement(value).Deserialize(target);
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException or InvalidCastException or OverflowException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The value an unbound input runs with, as publication pins it (<c>RuntimeInputBindingCompiler.CompileUnbound</c>):
+    /// its declared default; else, for an optional input, null when it accepts null and its CLR type's default when that
+    /// is a value type. The activity's property initializer is never used, because hydration sets every input. Returns
+    /// the refusal instead when publication refuses the input unbound.
+    /// </summary>
+    private static (JsonElement? RunsWith, string? Refusal) UnboundValue(InputDefinition input, Type propertyType)
+    {
+        if (input.DefaultValue is { } declared)
+            return (declared, null);
+        if (input.IsRequired)
+            return (null, "is required with no declared default, so publication refuses it unbound");
+        if (input.IsNullable)
+            return (JsonSerializer.SerializeToElement<object?>(null), null);
+
+        var clrType = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
+        return clrType.IsValueType
+            ? (JsonSerializer.SerializeToElement(Activator.CreateInstance(clrType), clrType), null)
+            : (null, "has no declared default and a non-nullable reference type, so publication refuses it unbound");
+    }
+
+    /// <summary>The CLR types of the aliases the intrinsic contracts declare.</summary>
+    private static Type IntrinsicClrType(Elsa.Primitives.Models.TypeReference type) => type.Alias switch
+    {
+        "String" => typeof(string),
+        "Object" => typeof(object),
+        _ => throw new InvalidOperationException($"Intrinsic input type '{type.Alias}' has no CLR type in this test; add it.")
+    };
+
+    /// <summary>The CLR property behind a catalog input: the activity type key is the CLR type name, the input name the property.</summary>
+    private static PropertyInfo InputProperty(string activityTypeKey, InputDefinition input)
+    {
+        var type = RealActivityCatalog.Anchors
+            .Select(anchor => anchor.Assembly).Distinct()
+            .Select(assembly => assembly.GetType(activityTypeKey))
+            .Single(type => type is not null)!;
+        return type.GetProperty(input.Name) ?? throw new InvalidOperationException($"'{activityTypeKey}' has no property '{input.Name}'.");
     }
 
     private static IReadOnlySet<string> Slots(IActivityDefinitionVersion version) =>

@@ -37,13 +37,13 @@ internal sealed partial class PostgresRootAdmission
 
         using var attempt = pressure?.Begin(tenant, request.Start is null ? RootAdmissionKind.Input : RootAdmissionKind.Start);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: true, token)
+        var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: true, token)
             ?? throw new StoreFormatException("Caller keys require an exact PostgreSQL source.");
         var issuer = pin.Issuer ?? throw new StoreFormatException("The PostgreSQL root issuer is missing.");
         if (request.Start is not null && db.UsesRootPublicEventHost)
         {
-            await LockPublicEventStartTablesAsync(db, token);
-            if (await RootPublicEventHost.ReadAsync(db, sql => BindPublicEventStarts(db, sql, pin), token) is { ProtectsStarts: true })
+            await RootAdmissionStatements.For(db).LockPublicEventStartSourcesAsync(db, token);
+            if (await RootPublicEventHost.ReadAsync(db, sql => RootAdmissionStatements.For(db).BindPublicEventStartSource(db, sql, pin), token) is { ProtectsStarts: true })
                 throw new NotSupportedException("Starting a caller-key root requires a host without root start protection.");
         }
         await RootAdmissionStatements.For(db).LockCallerKeyAsync(db, tenant + "/" + FoundationRootCreator.OperationDigest(target.CallerKey), token);
@@ -52,12 +52,7 @@ internal sealed partial class PostgresRootAdmission
         if (result?.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
         return result;
 
-        FormattableString Fence(FormattableString sql) => WithAdmissionSource(sql, pin, RootKeyedAdmission.Source, 6,
-            """
-            ('"FoundationKeyBindings"'), ('"FoundationKeyReceipts"'), ('"FoundationRootBirths"'),
-            ('"Messages"'), ('"Instances"'), ('"FoundationRootChildCascades"')
-            """,
-            requirePermanentDirectRelations: true);
+        FormattableString Fence(FormattableString sql) => RootAdmissionStatements.For(db).BindKeyedSource(sql, pin);
 
         async Task<bool> CanReceiveAsync(RootKeyedAdmission.Life life, CancellationToken ct)
         {

@@ -1,32 +1,50 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { blocksMenu } from "./blockCommands";
 
 /** Real HTTP and rendered Studio against the acceptance runner's disposable stores. */
 export async function activityValidationReportingJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
+  const authoringTabs = page.getByRole("tablist", { name: "Activity Definition authoring views", exact: true });
   await page.goto("/workflows/activity-definitions");
   await page.locator(".studio-page-header").getByRole("button", { name: "New activity definition", exact: true }).click();
   await page.getByRole("textbox", { name: "Display name", exact: true }).fill(`Validation guidance ${info.project.name} ${Date.now()}`);
   const provider = page.getByRole("combobox", { name: "Implementation type", exact: true });
   if (await provider.count()) await provider.selectOption((await provider.locator('option[value^="elsa.activity-graph|"]').first().getAttribute("value"))!);
-  await page.locator("label.wf-root-card").filter({ has: page.getByRole("radio", { name: "Sequence", exact: true }) }).click();
+  const sequence = page.getByRole("radio", { name: "Sequence", exact: true });
+  await page.locator("label.wf-root-card").filter({ has: sequence }).click();
+  await expect(sequence).toBeChecked();
+  const sequenceVersionId = await sequence.inputValue();
+  expect(sequenceVersionId).not.toBe("");
   const loaded = page.waitForResponse(response => response.request().method() === "GET" && /\/design\/activities\/drafts\/[^/]+$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: "Create", exact: true }).click();
   const response = await loaded;
   expect(response.ok()).toBe(true);
   let draft = await response.json();
+  expect(draft.provider.payload.rootActivity).toMatchObject({ nodeId: "root", activityVersionId: sequenceVersionId });
+  expect(draft.provider.payload.rootActivity.structure).toEqual({ kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [] } });
   const draftUrl = response.url();
   const authorization = response.request().headers().authorization;
   const headers: Record<string, string> = authorization ? { Authorization: authorization } : {};
   await expect(page.locator("#activity-draft-title")).toContainText("Validation guidance");
-  await expect(page.getByRole("region", { name: "Provider implementation editor", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create Sequence block", exact: true })).toBeVisible();
+  const implementation = page.getByRole("region", { name: "Provider implementation editor", exact: true });
+  await expect(implementation).toBeVisible();
+  await expect(implementation.getByText("No steps yet", { exact: true })).toBeVisible();
+  await expect(implementation.getByRole("button", { name: "Add the first step", exact: true })).toBeVisible();
+  // The graph editor is ready once its canvas tools offer the Blocks menu (#5360).
+  await expect(blocksMenu(page)).toBeVisible();
   await capture(page, info, "reference");
 
+  // Validate saved revision sits in Advanced, inside the toolbar's More activity actions menu.
+  const moreActions = page.getByRole("button", { name: "More activity actions", exact: true });
   const validateSaved = async () => {
+    await moreActions.click();
     await page.locator(".ad-authoring-advanced > summary").click();
     const validated = page.waitForResponse(item => item.request().method() === "POST" && item.url() === `${draftUrl}/validate`);
-    await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
+    const validate = page.getByRole("button", { name: "Validate saved revision", exact: true });
+    await validate.click();
     expect((await validated).ok()).toBe(true);
-    await page.locator(".ad-authoring-advanced > summary").click();
+    // The menu closes on Escape at every width; on narrow layouts its open panel covers its own trigger.
+    await validate.press("Escape");
+    await expect(page.locator(".ad-authoring-advanced > summary")).toBeHidden();
     await expect(page.getByRole("button", { name: "View 1 draft error", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "View 1 draft error", exact: true }).press("Enter");
     await expect(page.locator('.ad-diagnostics-panel [aria-label="Diagnostic severity counts"]')).toHaveText("1 error");
@@ -59,7 +77,7 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   await page.getByRole("button", { name: "Edit variable initial value", exact: true }).scrollIntoViewIfNeeded();
   await capture(page, info, "variable-blocker");
   await page.getByRole("button", { name: "Edit variable initial value", exact: true }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Variables", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(authoringTabs.getByRole("tab", { name: "Variables", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("textbox", { name: "Variable default value", exact: true })).toBeFocused();
   await capture(page, info, "variable-focused");
   await page.getByRole("button", { name: "Return to diagnostic", exact: true }).click();
@@ -70,7 +88,7 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   await page.getByRole("button", { name: "Edit output value source", exact: true }).scrollIntoViewIfNeeded();
   await capture(page, info, "output-blocker");
   await page.getByRole("button", { name: "Edit output value source", exact: true }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Outputs (2)", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(authoringTabs.getByRole("tab", { name: "Outputs (2)", exact: true })).toHaveAttribute("aria-selected", "true");
   const source = page.locator('.ad-output-value-source[data-output-reference-key="second"]');
   await expect(source).toBeFocused();
   await expect(source.getByRole("button", { name: "Choose value", exact: true })).toBeVisible();

@@ -47,10 +47,12 @@ internal static class RuntimeHttpServices
     }
 }
 
+/// <summary>
+/// Supplies the Runtime HTTP generated metadata to ASP.NET Core with the host's own options, for the contracts the
+/// Runtime module owns only (spec 1207): a contract of another module keeps its owner's metadata.
+/// </summary>
 internal sealed class RuntimeHttpJsonTypeInfoResolver : IJsonTypeInfoResolver
 {
-    private readonly RuntimeHttpJsonContext _context = new();
-
     public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options) =>
-        ((IJsonTypeInfoResolver)_context).GetTypeInfo(type, options);
+        Elsa.Serialization.Core.JsonModuleMetadata.Resolve(RuntimeHttpJsonContext.WireContext, type, options, "Elsa.Workflows.Runtime");
 }

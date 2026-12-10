@@ -54,15 +54,15 @@ public sealed partial class EfStore
         internal async Task PrepareAsync(KernelDb db, uint? marker, CancellationToken token)
         {
             if (!db.UsesRootPagedPublicEvents) throw PublicationShape();
-            _bind = db.Database.IsNpgsql() ? await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token) : null;
+            _bind = await RootCheckpointStatements.For(db).PinPublicationSourceAsync(db, marker, token);
             var source = await db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == Key.Id &&
                 message.InboxScope == Key.Scope && message.Partition == Fence.Partition && message.Seq == Sequence &&
                 message.Attempts == Attempts && !message.Done, token);
             _ticket = source is null ? null : RootPublicEventTicket.Decode(source);
             if (Target is not null && _ticket is { } ticket && ticket.Target.Id != Target) throw PublicationShape();
             // The key lock precedes the fence, as in authored checkpoint and subscription commits.
-            if (_bind is not null && _ticket is { } page && Target is not null)
-                await RootEventAdmission.LockPostgresKeysAsync(db, [page.QualifiedKey], token);
+            if (_ticket is { } page && Target is not null)
+                await RootCheckpointStatements.For(db).LockPublicationKeysAsync(db, [page.QualifiedKey], token);
         }
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
@@ -139,8 +139,7 @@ public sealed partial class EfStore
 
             async Task RequireWindowAsync()
             {
-                var now = _bind is null ? await SqliteRootAdmission.ReadClockAsync(db, token) :
-                    await RootEventAdmission.ReadPostgresClockAsync(db, token);
+                var now = await RootCheckpointStatements.For(db).ReadPublicationClockAsync(db, token);
                 if (now >= Deadline!.Value) throw new StoreException(Failure.Definite, "The public Event publication page deadline elapsed.");
             }
         }

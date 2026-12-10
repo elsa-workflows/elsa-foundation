@@ -4,6 +4,7 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
+using Elsa.Primitives.Exceptions;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Microsoft.Extensions.Logging;
@@ -36,7 +37,7 @@ public sealed class ReusableActivityImportPublishPhase(
     /// </summary>
     private const string ApplyAgain = "upload the same export again and apply it under a new idempotency key";
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
 
     /// <param name="operationKey">Names this import operation in the publisher's idempotency keys: the receipt id.</param>
     public async ValueTask<IReadOnlyList<ReusableActivityPublicationState>> PublishAsync(
@@ -111,6 +112,14 @@ public sealed class ReusableActivityImportPublishPhase(
         {
             throw;
         }
+        catch (Exception exception) when (ReusableActivityImportRefusals.Find<SchemaWriteRefusedException>(exception) is { } refusal)
+        {
+            // The draft write, before the publisher runs, can be refused for its schema family too, as can a publisher that
+            // throws the refusal instead of returning it (#5972); the state says why, as a refused outcome does, not "failed
+            // unexpectedly".
+            return new(version.Id, version.SourceVersionId, ReusableActivityPublicationStatus.Refused, refusal.Code,
+                [ReusableActivityImportRefusals.SchemaWriteRefused(refusal, Subject(version))]);
+        }
         catch (Exception exception)
         {
             // One version's failure is that version's state; the versions that do not use it still publish (FR-011). The
@@ -130,8 +139,8 @@ public sealed class ReusableActivityImportPublishPhase(
         StringComparer.Ordinal.Equals(draft.DefinitionId, version.DefinitionId) &&
         StringComparer.Ordinal.Equals(draft.State.Provider.ProviderKey, ReusableActivityImportDrafts.GraphProviderKey) &&
         StringComparer.Ordinal.Equals(draft.State.Provider.SchemaVersion, ReusableActivityImportDrafts.GraphProviderSchemaVersion) &&
-        JsonNode.DeepEquals(JsonNode.Parse(draft.State.Provider.Payload.GetRawText()), JsonNode.Parse(version.GraphManifest.GetRawText())) &&
-        JsonNode.DeepEquals(JsonSerializer.SerializeToNode(draft.State.Contract, Json), JsonSerializer.SerializeToNode(version.Contract, Json));
+        Elsa.Serialization.Core.JsonCanonicalForm.EqualsNodes(JsonNode.Parse(draft.State.Provider.Payload.GetRawText()), JsonNode.Parse(version.GraphManifest.GetRawText())) &&
+        Elsa.Serialization.Core.JsonCanonicalForm.EqualsNodes(JsonSerializer.SerializeToNode(draft.State.Contract, Json), JsonSerializer.SerializeToNode(version.Contract, Json));
 
     /// <summary>
     /// The publisher's remediation speaks to a Studio author who picks the version. In an import the Elsa 3 version picks

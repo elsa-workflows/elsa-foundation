@@ -51,6 +51,9 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
   const customerVersion = await s.version("Elsa.Workbench.ActivityDataSelectionProof.GetCustomer");
   // A non-trigger String producer: a copied whole-value reference must be able to run outside a start position.
   const echo = (): Node => ({ nodeId: "producer", activityVersionId: echoVersion, inputs: [{ referenceKey: "Value", value: { expressionType: "Literal", value: "00:00:01" } }], outputs: [] });
+  // Consumers are Observe Text, which returns its Text input: a run shows what a copy received through a workflow output.
+  const observeVersion = (await s.observer()).activityVersionId;
+  const consumerLeaf = (): Node => ({ ...s.line(), activityVersionId: observeVersion });
   const member: Binding = { expressionType: "ActivityResultMember", value: { producerNodeId: "producer", projectionKey: "Customer", isOptional: false, memberPath: ["customerId"] } };
   const whole: Binding = { expressionType: "ActivityResult", value: { producerNodeId: "producer", projectionKey: "Result", isOptional: false } };
   const nodes = (node: Node): Node[] => [node, ...(node.structure?.payload.activities ?? []).flatMap(nodes),
@@ -75,7 +78,41 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     await s.select(consumerId);
     expect((await s.saved(created)).state).toEqual(before);
   }
-  async function publishRun(created: Created, consumerId: string, producerId: string | undefined, expected: string, originalNeverRuns = false) {
+  // The kernel host keeps no activity input values (#5647). Before publishing, follow each consumer with a Set Output that
+  // hands its result to a workflow output, as an author would, and reopen the editor on that document.
+  async function observe(created: Created, consumers: Record<string, string>) {
+    await s.settleContext();
+    const draft = await s.saved(created);
+    const state = structuredClone(draft.state);
+    const declared = state.outputs as { name: string }[];
+    const containing = (container: Node, id: string): Node | undefined => {
+      const children = nodes(container).filter(child => child !== container);
+      return container.structure?.payload.activities?.some(child => child.nodeId === id) ? container : children.map(child => containing(child, id)).find(Boolean);
+    };
+    for (const [consumerId, output] of Object.entries(consumers)) {
+      const setOutput = { nodeId: `observe-${consumerId}`, activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],
+        intrinsic: { kind: "SetOutput", valueType: { alias: "String", collectionKind: "Single" } },
+        inputs: [{ referenceKey: "name", value: { expressionType: "Literal", value: output } },
+          { referenceKey: "value", value: { expressionType: "ActivityResult", value: { producerNodeId: consumerId, projectionKey: "Result", isOptional: false } } }] } as unknown as Node;
+      const payload = containing(state.rootActivity, consumerId)!.structure!.payload as { activities: Node[]; connections?: unknown[] };
+      payload.activities.splice(payload.activities.findIndex(child => child.nodeId === consumerId) + 1, 0, setOutput);
+      payload.connections?.push({ id: `edge-observe-${consumerId}`, source: { nodeId: consumerId, port: "Done" }, target: { nodeId: setOutput.nodeId } });
+      declared.splice(0, declared.length, ...declared.filter(item => item.name !== output),
+        { referenceKey: output.toLowerCase(), name: output, type: { alias: "String", collectionKind: "Single" }, isNullable: true } as never);
+    }
+    await s.api(`/design/workflows/drafts/${created.draftId}`, "PUT", { ...draft, state });
+    // A copy may have removed the seeded consumer, and a copied one may sit inside a collapsed container: the reopened
+    // editor waits for the top-level activity that holds the first observed consumer.
+    const [first] = Object.keys(consumers);
+    const top = state.rootActivity.structure!.payload.activities!.find(child => nodes(child).some(item => item.nodeId === first))!;
+    await page.reload(); await expect(node(top.nodeId)).toBeAttached();
+    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  }
+  async function outputs(instance: string) {
+    return (await s.api<{ outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(instance)).outputs;
+  }
+  async function publishRun(created: Created, consumerId: string, producerId: string | undefined, expected: string, originalNeverRuns = false, more: Record<string, string> = {}) {
+    await observe(created, { [consumerId]: "Observed", ...more });
     const before = (await s.saved(created)).state;
     await page.getByRole("button", { name: "Review & publish", exact: true }).click();
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
@@ -88,17 +125,16 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const publication = await s.api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/publications/${activation}`);
     const run = await s.api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { inputs: {}, sourceReferenceId: publication.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(async () => (await s.api<{ instance: { status: string } }>(instance)).instance.status, { timeout: 60_000 }).toBe("Completed");
+    await expect.poll(() => s.runStatus(run.workflowExecutionId), { timeout: 60_000 }).toBe("Completed");
     const executions = (await s.api<{ items: { execution: Execution }[] }>(`${instance}/activity-executions`)).items.map(item => item.execution);
     const consumer = executions.find(item => item.authoredActivityId === consumerId)!;
     expect(consumer?.status).toBe("Completed");
     if (producerId) expect(executions.filter(item => item.authoredActivityId === producerId)).toEqual([expect.objectContaining({ status: "Completed" })]);
     if (originalNeverRuns) expect(executions.filter(item => item.authoredActivityId === "producer")).toEqual([]);
-    const detail = await s.api<{ valueSnapshots: { inputKey: string; evidenceId: string }[] }>(`${instance}/activity-executions/${consumer.activityExecutionId}`);
-    const evidence = detail.valueSnapshots.find(item => item.inputKey === "text")!;
-    const payload = await s.api<{ payload: { preview: string } }>(`${instance}/activity-executions/${consumer.activityExecutionId}/value-evidence/${evidence.evidenceId}/payload`);
-    expect(payload.payload.preview).toBe(expected);
-    runtime.push({ definitionId: created.definition.id, workflowExecutionId: run.workflowExecutionId, consumerId, producerId, originalNeverRuns, expected, committed: payload.payload.preview, executions });
+    const observed = (await outputs(instance)).Observed; expect(observed, "The finished run's Observed output").toBeTruthy();
+    expect(observed.isRedacted).toBe(false); expect(String(observed.value)).toBe(expected);
+    runtime.push({ definitionId: created.definition.id, workflowExecutionId: run.workflowExecutionId, consumerId, producerId, originalNeverRuns, expected,
+      committed: String(observed.value), readFrom: "workflow output Observed", executions });
     expect((await s.saved(created)).state).toEqual(before);
   }
   // #4693: a member reference card shows its type line when its own details answer arrives. Capture each
@@ -163,7 +199,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     for (const role of ["whole", "member"] as const) {
       const producer: Node = role === "whole" ? echo() : { nodeId: "producer", activityVersionId: customerVersion, inputs: [], outputs: [] };
       const created = await s.seed(`copy ${sequencePairs ? "sequence" : "flowchart"} ${role}`,
-        s.root(sequencePairs ? [canonicalLeaf(producer), canonicalLeaf(s.line())] : [producer, s.line()], sequencePairs ? "sequence" : "flowchart"));
+        s.root(sequencePairs ? [canonicalLeaf(producer), canonicalLeaf(consumerLeaf())] : [producer, consumerLeaf()], sequencePairs ? "sequence" : "flowchart"));
       await s.settleContext(); await s.open(created); await s.trigger().click();
       const projection = role === "whole" ? "Result" : "Customer";
       await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: new RegExp(`› ${projection}$`) }) }).click();
@@ -176,7 +212,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const before = await s.saved(created);
       await selectPair(); await duplicateSelected(); await waitCount(created, 5);
       const duplicated = await savedNodes(created);
-      const duplicatedConsumer = duplicated.slice(3).find(item => item.activityVersionId === s.line().activityVersionId)!;
+      const duplicatedConsumer = duplicated.slice(3).find(item => item.activityVersionId === observeVersion)!;
       const duplicatedProducer = duplicated.slice(3).find(item => item.activityVersionId === producer.activityVersionId)!;
       const expected = { ...(role === "whole" ? whole : member), value: { ...((role === "whole" ? whole : member).value as object), producerNodeId: duplicatedProducer.nodeId } };
       expect(input(duplicatedConsumer)).toEqual(expected);
@@ -195,7 +231,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       await waitCount(created, 7);
       const pasted = (await savedNodes(created)).slice(5);
       const pastedProducer = pasted.find(item => item.activityVersionId === producer.activityVersionId)!;
-      const pastedConsumer = pasted.find(item => item.activityVersionId === s.line().activityVersionId)!;
+      const pastedConsumer = pasted.find(item => item.activityVersionId === observeVersion)!;
       expect(input(pastedConsumer)).toEqual({ ...expected, value: { ...(expected.value as object), producerNodeId: pastedProducer.nodeId } });
       receipts.push({ definitionId: created.definition.id, operation: `paste-${role}`, before: sequencePairs ? beforePaste : duplicated, after: (await s.saved(created)).state,
         producerId: pastedProducer.nodeId, consumerId: pastedConsumer.nodeId });
@@ -267,12 +303,16 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
   }
 
   if (mode === "scopes") {
+    // The kernel does not map container-declared variables in 4.0 (owner decision on #4929, post-GA #6684), so Payload is
+    // a workflow variable. Copying the Sequence keeps references to it pointing at the workflow, not at the copy. Its
+    // member names hold no dot and none is empty: the kernel's Native paths split on '.' and refuse such a member. Owner
+    // decision: https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004
     const variable = { referenceKey: "payload", name: "Payload", type: { alias: "Object", collectionKind: "Single" }, storageDriverType: "elsa.json",
-      default: { expressionType: "Object", value: JSON.stringify({ "a.b": { "": "scope-copy-id" }, enabled: true }) } };
-    const consumer = canonicalLeaf(s.line()); consumer.inputs = [{ referenceKey: "text", value: { expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "group", memberPath: ["a.b", ""] } } }];
-    const portable = canonicalLeaf(s.line()); portable.nodeId = "portable";
+      default: { expressionType: "Object", value: JSON.stringify({ customer: { id: "scope-copy-id" }, enabled: true }) } };
+    const consumer = canonicalLeaf(consumerLeaf()); consumer.inputs = [{ referenceKey: "text", value: { expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["customer", "id"] } } }];
+    const portable = canonicalLeaf(consumerLeaf()); portable.nodeId = "portable";
     const portableValue = { language: "JavaScript", source: 'args.customer.customerId', resultType: { alias: "String", collectionKind: "Single" },
-      parameters: { customer: { kind: "ActivityResult", producerNodeId: "producer", projectionKey: "Customer", isOptional: false } }, options: {}, capabilityProfile: "binding-pure-v1" };
+      parameters: { customer: { kind: "ActivityResult", producerNodeId: "producer", projectionKey: "Customer", isOptional: false } }, options: {}, capabilityProfile: "binding-readonly-v1" };
     portable.inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: portableValue } }];
     const switchVersion = await s.version("Elsa.Activities.Switch.Activities.Switch");
     const caseActivity = canonicalLeaf(s.line()); caseActivity.nodeId = "case-consumer";
@@ -280,10 +320,10 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const switchNode = { nodeId: "switch", activityVersionId: switchVersion, inputs: [], outputs: [], structure: {
       kind: "elsa.switch.structure", schemaVersion: "2.0.0", payload: { cases: [{ caseId: "copy-case", match: "Approved", activity: caseActivity,
         condition: { referenceKey: "Case:copy-case:Condition", value: { expressionType: "VariableMember", value: {
-          referenceKey: "payload", declaringScopeId: "group", memberPath: ["enabled"] } } } }], default: null } } } as unknown as Node;
-    const group = s.root([canonicalLeaf({ nodeId: "producer", activityVersionId: customerVersion, inputs: [], outputs: [] }), consumer, portable, switchNode], "sequence", [variable]); group.nodeId = "group";
-    const outer = s.root([group], "sequence", [{ ...variable, default: { expressionType: "Object", value: '{"a.b":{"":"outer-shadow"}}' } }]);
-    const created = await s.seed("copy nested scope and portable", outer);
+          referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["enabled"] } } } }], default: null } } } as unknown as Node;
+    const group = s.root([canonicalLeaf({ nodeId: "producer", activityVersionId: customerVersion, inputs: [], outputs: [] }), consumer, portable, switchNode], "sequence"); group.nodeId = "group";
+    const outer = s.root([group], "sequence");
+    const created = await s.seed("copy nested scope and portable", outer, [], [variable]);
     await s.settleContext(); await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`)); await expect(node("group")).toBeAttached();
     const beforeDuplicate = (await s.saved(created)).state;
     await s.select("group"); await s.canvas(); await node("group").press("ControlOrMeta+d");
@@ -312,22 +352,22 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const [copiedProducer, copiedConsumer, copiedPortable, copiedSwitch] = copiedGroup.structure!.payload.activities;
     const copiedCase = (copiedSwitch.structure!.payload.cases as { activity: Node; condition: { value: Binding } }[])[0];
     expect(copiedCase.activity.nodeId).not.toBe("case-consumer");
-    expect(copiedCase.condition.value).toEqual({ expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: copiedGroup.nodeId, memberPath: ["enabled"] } });
-    expect(input(copiedConsumer)).toEqual({ expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: copiedGroup.nodeId, memberPath: ["a.b", ""] } });
+    expect(copiedCase.condition.value).toEqual({ expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["enabled"] } });
+    expect(input(copiedConsumer)).toEqual({ expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["customer", "id"] } });
     expect(input(copiedPortable)).toEqual({ expressionType: "JavaScript", value: { ...portableValue, parameters: { customer: { ...portableValue.parameters.customer, producerNodeId: copiedProducer.nodeId } } } });
     receipts.push({ definitionId: created.definition.id, operation: "paste-sequence-scope-portable", before: duplicatedState, after: (await s.saved(created)).state,
       producerId: copiedProducer.nodeId, consumerId: copiedConsumer.nodeId });
     await codeReopen(created, copiedGroup.nodeId, "group");
     await s.canvas(); await node(copiedGroup.nodeId).locator("..").getByRole("button", { name: /^Open Activities/ }).click();
-    await s.select(copiedConsumer.nodeId); await expect(s.reference()).toContainText('"a.b"'); await expect(s.reference()).toContainText('""');
+    await s.select(copiedConsumer.nodeId); await expect(s.reference()).toContainText("Payload (Workflow) › customer › id");
     await capture(page, info, "scope-copied-reference");
     // The case condition lives in the Slots tab; the Inputs tab only points there.
     const sections = page.getByLabel("Activity inspector sections", { exact: true });
     await s.select(copiedSwitch.nodeId); await sections.getByRole("tab", { name: "Slots", exact: true }).click();
     const condition = page.locator(".wf-slot-list .wf-data-reference-source");
     await expect(condition).toContainText("Payload"); await expect(condition).toContainText("enabled");
-    // Today this editor names the scope by its raw id (#4827); update this pin when it shows the scope's label.
-    await expect(condition).toContainText(copiedGroup.nodeId);
+    // The copied condition still reads the workflow's Payload, named with its scope.
+    await expect(condition).toContainText("Payload (Workflow)");
     await condition.scrollIntoViewIfNeeded(); await capture(page, info, "switch-copied-condition");
     await sections.getByRole("tab", { name: "Inputs", exact: true }).click();
     // The preserved body reads args.customer. Beside a canvas, keep its remapped producer, the copied Get Customer,
@@ -351,17 +391,14 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       boundaries.push({ kind: "missing-language", bodyPreservedWithRemappedIdentity: true, descriptors, features, mandatoryClosure,
         execution: "unverified: JavaScript runtime is deliberately absent; imported body remains canonical" });
     } else {
-      await publishRun(created, copiedConsumer.nodeId, copiedProducer.nodeId, "scope-copy-id");
+      await publishRun(created, copiedConsumer.nodeId, copiedProducer.nodeId, "scope-copy-id", false, { [copiedPortable.nodeId]: "Portable" });
       // The same real run must also execute the copied portable consumer with its remapped producer.
       const run = runtime.at(-1) as { workflowExecutionId: string; executions: Execution[]; portable?: unknown };
       const portableExecution = run.executions.find(item => item.authoredActivityId === copiedPortable.nodeId)!;
       expect(portableExecution.status).toBe("Completed");
-      const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-      const details = await s.api<{ valueSnapshots: { inputKey: string; evidenceId: string }[] }>(`${instance}/activity-executions/${portableExecution.activityExecutionId}`);
-      const text = details.valueSnapshots.find(item => item.inputKey === "text")!;
-      const payload = await s.api<{ payload: { preview: string } }>(`${instance}/activity-executions/${portableExecution.activityExecutionId}/value-evidence/${text.evidenceId}/payload`);
-      expect(payload.payload.preview).toBe("cust-1042");
-      run.portable = { consumerId: copiedPortable.nodeId, expected: "cust-1042", committed: payload.payload.preview };
+      const portableOutput = (await outputs(`/runtime/workflows/instances/${run.workflowExecutionId}`)).Portable;
+      expect(portableOutput, "The finished run's Portable output").toBeTruthy(); expect(String(portableOutput.value)).toBe("cust-1042");
+      run.portable = { consumerId: copiedPortable.nodeId, expected: "cust-1042", committed: String(portableOutput.value), readFrom: "workflow output Portable" };
       expect(run.executions.find(item => item.authoredActivityId === copiedCase.activity.nodeId)?.status).toBe("Completed");
     }
     return;
@@ -369,7 +406,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
 
   // Consumer-only references retain valid or invalid external identity. This does not enable cross-resource transfer.
   for (const valid of [true, false]) {
-    const consumer = s.line(); const selected = valid ? whole : { ...whole, value: { ...(whole.value as object), producerNodeId: "missing-producer" } };
+    const consumer = consumerLeaf(); const selected = valid ? whole : { ...whole, value: { ...(whole.value as object), producerNodeId: "missing-producer" } };
     consumer.inputs = [{ referenceKey: "text", value: selected }];
     const root = s.root(valid ? [echo(), consumer] : [consumer]); root.nodeId = `external-${info.project.name}-${Date.now()}`;
     const created = await s.seed(`consumer-only ${valid}`, root);
@@ -390,7 +427,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const publishedStores = JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
         process.env.UX_ACCEPTANCE_OWNED_ROOT!, created.definition.id, root.nodeId, "--require-published"], { encoding: "utf8" }));
       boundaries.push({ kind: "published-store-positive-control", definitionId: created.definition.id, rootNodeId: root.nodeId, stores: publishedStores });
-      const destination = await s.seed("resource-local same IDs", s.root([echo(), s.line()]));
+      const destination = await s.seed("resource-local same IDs", s.root([echo(), consumerLeaf()]));
       await s.settleContext(); await s.open(destination); const before = (await s.saved(destination)).state;
       await s.canvas(); await node("consumer").press("ControlOrMeta+v");
       expect((await s.saved(destination)).state).toEqual(before);

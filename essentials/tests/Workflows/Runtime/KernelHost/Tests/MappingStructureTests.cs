@@ -84,6 +84,36 @@ public sealed class MappingStructureTests
         Assert.Equal(["Value"], workflow.Root.Inputs.Keys);
     }
 
+    /// <summary>
+    /// Native's Switch takes the first matching case. A MatchAny switch (spec 1208 FR-031) is refused, so it never
+    /// publishes and then runs fewer cases than authored; MatchFirst, the default, maps as before.
+    /// </summary>
+    [Theory]
+    [InlineData("MatchAny", true)]
+    [InlineData("MatchFirst", false)]
+    [InlineData(null, false)]
+    public void A_switch_that_selects_every_matching_case_is_refused(string? mode, bool refused)
+    {
+        var structure = Structure("elsa.switch.structure", new
+        {
+            cases = new object[] { new { match = "a", activity = "a-branch" } },
+            @default = (string?)null,
+            mode,
+        }, "2.0.0");
+        var executable = Executable(Node("switch", Types.Switch, [Literal("Value", "a", "String")], structure,
+            [Slot("Switch.Case[a]", WriteLine("a-branch", Literal("text", "a")))]));
+
+        if (!refused)
+        {
+            Assert.Equal(["a"], NativeExecutableMapper.Map(executable).Root.Cases.Select(c => c.Label));
+            return;
+        }
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
+        Assert.Equal("switch", refusal.Node);
+        Assert.Contains("Switch mode 'MatchAny' does not run on this host", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(Types.For, "For", "elsa.for.structure", typeof(Native.For))]
     [InlineData(Types.ForEach, "ForEach", "elsa.foreach.structure", typeof(Native.ForEach))]
@@ -228,14 +258,14 @@ public sealed class MappingStructureTests
     /// <summary>A placed reusable activity: its boundary declares an input, a variable, two outputs and an outcome mapping.</summary>
     internal static ExecutableNode Graph(string id, out string body, string? assignedOutputReference = "result", bool isNullable = false,
         RuntimeInputBinding? amount = null, string outputDriver = WellKnownRuntimeDurableValueStorageDrivers.Json, ValueProtectionPolicy? outputPolicy = null,
-        string outputType = "Int32")
+        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total")
     {
         body = "body";
         var descriptor = new
         {
             definitionId = "approve-def", definitionVersionId = "approve-v1", version = "1", templateHash = "sha256:approve", entryNodeId = "body",
             inputs = new[] { new { referenceKey = "amount", type = new { alias = "Int32" }, storageDriverKey = "json", @default = new { syntax = "Literal", value = (object)5 } } },
-            variables = new[] { new { referenceKey = "v-total", name = "total", type = new { alias = "Int32" }, storageDriverKey = "json", initialValue = new { syntax = "Input", value = (object)new { referenceKey = "amount" } } } },
+            variables = new[] { new { referenceKey = "v-total", name = variable, type = new { alias = "Int32" }, storageDriverKey = "json", initialValue = new { syntax = "Input", value = (object)new { referenceKey = "amount" } } } },
             outputs = new[] { new { referenceKey = "result", type = new { alias = outputType }, storageDriverKey = outputDriver }, new { referenceKey = "echo", type = new { alias = "Int32" }, storageDriverKey = "json" } },
             outputMappings = new[] { new { outputReferenceKey = "echo", source = new { syntax = "Variable", value = (object)new { referenceKey = "v-total" } } } },
             requiredInputReferenceKeys = new[] { "amount" },
@@ -243,9 +273,10 @@ public sealed class MappingStructureTests
             outcomeMappings = new[] { new { sourceOutcomeName = "Done", boundaryOutcomeName = "Approved" } },
             completeOutcomes = Array.Empty<object>(),
         };
+        ExecutableNode[] before = inner is null ? [] : [inner];
         var bodyNode = Sequence("body",
-            Set("body-set", "v-total", Request("value", "amount")),
-            ScopedSetOutput(assignedOutputReference, VariableRead("value", "v-total", policy: outputPolicy), isNullable, outputDriver, outputType));
+            [Set("body-set", "v-total", Request("value", "amount")), .. before,
+            ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), isNullable, outputDriver, outputType)]);
         return Node(id, "Acme.Approve", [amount ?? Literal("amount", 7, "Int32")], slots: [Slot("activity-graph", bodyNode)],
             captures: [Capture("result", "out")], descriptorType: "elsa.graph-activity", descriptor: descriptor);
     }

@@ -26,27 +26,16 @@ public sealed partial class EfStore
                 throw new NotSupportedException("Child birth protection requires a profile with owned child births and retirement.");
             return;
         }
-        byte[] key;
-        if (db.UsesSqliteRootRuntime)
-        {
-            await RequireSqliteOperationalFormatAsync(db, token);
-            key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        }
-        else
-        {
-            await using var pinned = await BeginPinnedRootOperationAsync(db, token);
-            if (pinned is null) await RequireStoreVersionsAsync(db, token);
-            key = await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        }
+        var key = await RootChildStatements.For(db).ReadIssuerKeyAsync(db, token);
         if (ProtectChildBirths is not null) _rootChildIssuanceKey = key;
         _takesAttachedTestRuns = db.UsesRootAttachedTestRuns;
         _rootChildReference = (tenant, address) => FoundationRootCreator.ReferenceFor(key, tenant, address);
         _rootChildMessageHandle = seed => FoundationSelfSend.Handle(key, "child-" + seed);
     }
 
-    private sealed record RootChildStart(string Reference, Message Creator);
+    internal sealed record RootChildStart(string Reference, Message Creator);
 
-    private sealed record RootChildEffects(string ParentReference, string? Children, RootChildStart[] Starts, Message[] Inputs, Message? Notice,
+    internal sealed record RootChildEffects(string ParentReference, string? Children, RootChildStart[] Starts, Message[] Inputs, Message? Notice,
         IReadOnlyList<PendingChildBirth>? PendingBirths)
     {
         internal RootChildCascade? Cascade { get; init; }
@@ -71,18 +60,6 @@ public sealed partial class EfStore
             await RootChildStatements.For(db).InsertNoticeAsync(db, tenant, notice, stored, final, token);
             return true;
         }
-    }
-
-    private static FormattableString RootChildDialectQuery(KernelDb db, FormattableString query)
-    {
-        var sqlite = db.UsesSqliteRootRuntime;
-        var sql = query.Format
-            .Replace("/*seq-column*/", sqlite ? """, "Seq" """ : "", StringComparison.Ordinal)
-            .Replace("/*seq*/", sqlite ? """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages")""" : "", StringComparison.Ordinal)
-            .Replace("/*json-cast*/", sqlite ? "" : "::jsonb", StringComparison.Ordinal)
-            .Replace("/*text-cast*/", sqlite ? "" : "::text", StringComparison.Ordinal)
-            .Replace("/*lock*/", sqlite ? "" : " FOR UPDATE", StringComparison.Ordinal);
-        return FormattableStringFactory.Create(sql, query.GetArguments());
     }
 
     private static async Task<bool> BindRootChildStartsAsync(KernelDb db, string tenant, RootChildStart[] starts, CancellationToken token)
@@ -247,12 +224,8 @@ public sealed partial class EfStore
     {
         var ids = keys.Where(key => IsChildOccurrence(root, key)).Select(key => key.Id).ToArray();
         if (ids.Length == 0) return true;
-        var actor = await db.Instances.FromSqlInterpolated($"""
-            SELECT i.* FROM "Instances" i
-            WHERE i."Id" = {root.Actor} AND i."Partition" = {root.Partition}
-                AND i."FoundationTenant" = {root.Tenant} AND i."FoundationReference" = {root.Reference}
-                AND NOT i."Retired" AND i."FoundationTerminalRevision" = i."Revision" FOR UPDATE
-            """).AsNoTracking().SingleOrDefaultAsync(token);
+        var statements = RootChildStatements.For(db);
+        var actor = await statements.ReadEndedRegistryAsync(db, root, token);
         if (actor is null) return false;
         if (actor.Children is null) return true;
         var pending = await db.Messages.AsNoTracking().Where(row => row.Target == root.Actor && row.Partition == root.Partition &&
@@ -267,12 +240,7 @@ public sealed partial class EfStore
             if (envelope.Read<FoundationChildNotice>().Final)
                 registry.Remove(new(envelope.Sender!, envelope.SenderCreation));
         }
-        return registry.Count == prior || await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Children" = {ChildRegistry.Write(registry)}
-            WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {actor.Revision}
-                AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
-                AND "Children" IS NOT DISTINCT FROM {actor.Children} AND NOT "Retired" AND "FoundationTerminalRevision" = "Revision"
-            """, token) == 1;
+        return registry.Count == prior || await statements.WriteEndedRegistryAsync(db, root, actor, registry, token) == 1;
     }
 
     private static bool IsChildOccurrence(WorkerRoot root, InboxKey key) => key.Scope == InboxKey.FoundationOccurrenceScope &&
@@ -284,16 +252,16 @@ public sealed partial class EfStore
     private static string ChildNoticeOccurrence(string reference, string id, bool sqlite) =>
         sqlite ? reference + SqliteChildNoticePath + id : ChildOccurrence(reference, id);
 
-    private static string RootChildNoticePredicate(string alias) =>
+    internal static string RootChildNoticePredicate(string alias) =>
         $"""(COALESCE({alias}."Start", '') LIKE '{RootChildNoticePrefix}%' OR COALESCE({alias}."Start", '') LIKE '{RootChildInputPrefix}%' OR COALESCE({alias}."Start", '') = '{RootChildCascadeWire}')""";
 
-    private static string RootChildTerminatePredicate(string input, string target) =>
+    internal static string RootChildTerminatePredicate(string input, string target) =>
         FormattableString.Invariant($"""
             ({input}."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND {input}."Kind" = '{Kinds.Terminate}'
                 AND {input}."Start" LIKE '{RootChildInputPrefix}%' AND {input}."Sender" = {target}."Parent")
             """);
 
-    private static string RootChildParkInputs(string input, string target) => $"""
+    internal static string RootChildParkInputs(string input, string target) => $"""
         ({target}."FoundationParkAt" IS NULL OR NOT {RootChildNoticePredicate(input)} OR
             {RootChildTerminatePredicate(input, target)} AND {target}."FoundationParkClearing" IS NULL
             AND ({target}."Jobs" IS NULL OR {target}."FoundationParkJobResult" IS NOT NULL OR {target}."FoundationParkLiveJob" IS NOT NULL)
@@ -301,7 +269,7 @@ public sealed partial class EfStore
             AND NOT EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = {target}."Id"))
         """;
 
-    private static bool IsRootChildTerminate(Message message) => message.FoundationRootChildInput && message.Kind == Kinds.Terminate;
+    internal static bool IsRootChildTerminate(Message message) => message.FoundationRootChildInput && message.Kind == Kinds.Terminate;
 
     private static bool IsStoredRootChildInput(string? header) =>
         header?.StartsWith(RootChildInputPrefix, StringComparison.Ordinal) == true;

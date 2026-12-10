@@ -1,7 +1,9 @@
+import { localDateTimeToIso } from "@elsa-workflows/studio-sdk";
+import { typeAllowsNull } from "./typeNullability";
 import type { StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import type { WorkflowExecutionInputs, WorkflowInput } from "./workflowTypes";
 
-export type WorkflowRunInputDrafts = Record<string, string>;
+export type WorkflowRunInputDrafts = Record<string, string | null>;
 export type WorkflowRunInputValues = WorkflowExecutionInputs;
 
 export interface WorkflowRunInputParseResult {
@@ -60,15 +62,21 @@ export function parseWorkflowRunInputs(
       ? drafts[input.referenceKey]
       : "";
     if (!hasDraft) {
-      if (input.isRequired && !hasUsableWorkflowInputDefault(input)) {
+      if (input.isRequired) {
         errorEntries.push([input.referenceKey, `${input.displayName || input.name} is required.`]);
       }
       continue;
     }
 
+    if (draft === null) {
+      if (typeAllowsNull(input.type)) valueEntries.push([input.name, null]);
+      else errorEntries.push([input.referenceKey, `${input.displayName || input.name} cannot be null.`]);
+      continue;
+    }
+
     const editor = fallbackInputKeys.has(input.referenceKey) ? undefined : resolveWorkflowRunInputEditor(editors, input);
     if (draft === "" && !editor && !isEmptyStringInput(input)) {
-      if (input.isRequired && !hasUsableWorkflowInputDefault(input)) {
+      if (input.isRequired) {
         errorEntries.push([input.referenceKey, `${input.displayName || input.name} is required.`]);
       }
       continue;
@@ -84,11 +92,22 @@ export function parseWorkflowRunInputs(
       if (parsed.contributionFailure) contributionFailureEntries.push([input.referenceKey, parsed.contributionFailure]);
       continue;
     }
-    if (parsed.value === null && (input.isRequired || !input.isNullable)) {
+    if (parsed.value === null && !typeAllowsNull(input.type)) {
       errorEntries.push([input.referenceKey, input.isRequired
         ? `${input.displayName || input.name} is required.`
         : `${input.displayName || input.name} cannot be null.`]);
-    } else valueEntries.push([input.name, parsed.value]);
+    } else {
+      const alias = canonicalAlias(input.type.alias);
+      try {
+        const value = alias === "datetime" || alias === "datetimeoffset"
+          ? Array.isArray(parsed.value)
+            ? parsed.value.map(item => typeof item === "string" ? localDateTimeToIso(item) : item)
+            : typeof parsed.value === "string" ? localDateTimeToIso(parsed.value) : parsed.value
+          : parsed.value;
+        valueEntries.push([input.name, value]);
+      } catch (error) { errorEntries.push([input.referenceKey, error instanceof Error ? error.message : "Enter a valid date and time."]); }
+    }
+
   }
 
   return {
@@ -103,7 +122,7 @@ export function parseWorkflowRunInputs(
 function hasUsableWorkflowInputDefault(input: WorkflowInput): boolean {
   if (!Object.prototype.hasOwnProperty.call(input, "defaultValue") || input.defaultValue === undefined) return false;
   if (input.defaultSyntax && input.defaultSyntax !== "Literal") return false;
-  return input.defaultValue !== null || (!input.isRequired && input.isNullable);
+  return input.defaultValue !== null || typeAllowsNull(input.type);
 }
 
 function isEmptyStringInput(input: WorkflowInput): boolean {
@@ -199,7 +218,8 @@ function parseScalarDraft(draft: string, alias: string): { value?: unknown; erro
       return [...draft].length === 1 ? { value: draft } : { error: "Enter one character." };
     case "datetime":
     case "datetimeoffset":
-      return Number.isNaN(Date.parse(draft)) ? { error: "Enter a valid date and time." } : { value: draft };
+      try { return { value: localDateTimeToIso(draft) }; }
+      catch (error) { return { error: error instanceof Error ? error.message : "Enter a valid date and time." }; }
     case "guid":
       return guidPattern.test(draft) ? { value: draft } : { error: "Enter a valid GUID." };
     case "string":

@@ -4,15 +4,15 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record LiveRootJob(string Proof, string[] Ids);
-    private sealed record LiveRootJobRow(string Id, string Kind, long Seq, long Due, bool Valid = true);
+    internal sealed record LiveRootJob(string Proof, string[] Ids);
+    internal sealed record LiveRootJobRow(string Id, string Kind, long Seq, long Due, bool Valid = true);
 
-    private readonly record struct RecoverableRootJob(string? ConsumedId = null, LiveRootJob? Live = null)
+    internal readonly record struct RecoverableRootJob(string? ConsumedId = null, LiveRootJob? Live = null)
     {
         internal bool KeepsRegistration => Live is not null;
     }
 
-    private static async Task<RecoverableRootJob?> ReadRecoverableRootJobAsync(KernelDb db, string actor, int partition,
+    internal static async Task<RecoverableRootJob?> ReadRecoverableRootJobAsync(KernelDb db, string actor, int partition,
         string? registry, string? pinnedResult, string? pinnedLive, CancellationToken token)
     {
         if (registry is null) return pinnedResult is null && pinnedLive is null ? new RecoverableRootJob() : null;
@@ -22,28 +22,17 @@ public sealed partial class EfStore
         if (pinnedLive is null || JobRegistry.Read(registry) is not [var job]) return null;
 
         // Opening already authenticated the bodies. The reference rows protect them until timed settlement.
-        var rows = await db.Database.SqlQueryRaw<LiveRootJobRow>($"""
-            SELECT m."Id", m."Kind", m."Seq", m."Due", ({ValidLiveRootJob("m.")} AND {ReferencesLiveJob("m", sameActor: true)}) IS TRUE AS "Valid"
-            FROM "Messages" m WHERE m."Partition" = {"{0}"} AND m."Target" = {"{1}"} AND m."JobGeneration" = {"{2}"}
-                AND {IsLiveRootJob("m.")}
-            LIMIT 3
-            /* bounded-live-job-metadata */
-            """, partition, actor, job.Generation).ToArrayAsync(token);
+        var rows = await RootLiveJobStatements.For(db).ReadLiveMetadataAsync(db, actor, partition, job.Generation, token);
         var live = DescribeLiveRootJob(rows);
         return live?.Proof == pinnedLive ? new(Live: live) : null;
     }
 
-    private static async Task<LiveRootJob?> ReadLiveRootJobAsync(KernelDb db, string actor, int partition, string model,
+    internal static async Task<LiveRootJob?> ReadLiveRootJobAsync(KernelDb db, string actor, int partition, string model,
         string? registry, CancellationToken token)
     {
         if (!RecordsConsumedRootJob(db) || JobRegistry.Read(registry) is not [{ Key.Length: > 0, Generation: >= 0 and < long.MaxValue } job])
             return null;
-        var lockRows = db.Database.IsNpgsql() ? "FOR UPDATE" : "";
-        var rows = await db.Messages.FromSqlRaw($"""
-            SELECT * FROM "Messages" WHERE "Partition" = {"{0}"} AND "Target" = {"{1}"} AND "JobGeneration" = {"{2}"}
-                AND {IsLiveRootJob()}
-            ORDER BY "Seq", "Id" LIMIT 3 {lockRows}
-            """, partition, actor, job.Generation).AsNoTracking().ToArrayAsync(token);
+        var rows = await RootLiveJobStatements.For(db).ReadLiveAsync(db, actor, partition, job.Generation, token);
         var live = DescribeLiveRootJob(rows.Select(row => new LiveRootJobRow(row.Id, row.Kind, row.Seq, row.Due)).ToArray());
         if (live is null) return null;
         try
@@ -75,10 +64,10 @@ public sealed partial class EfStore
         static string Proof(LiveRootJobRow row) => FormattableString.Invariant($"{row.Id}/{row.Seq}/{row.Due}");
     }
 
-    private static string IsLiveRootJob(string prefix = "") =>
+    internal static string IsLiveRootJob(string prefix = "") =>
         $"""{prefix}"InboxScope" = {RootTimedJobScope} AND NOT {prefix}"Done" AND {prefix}"FoundationKeptBy" IS NULL""";
 
-    private static string ValidLiveRootJob(string prefix = "") => $"""
+    internal static string ValidLiveRootJob(string prefix = "") => $"""
         {prefix}"EventMatch" IS NULL AND {prefix}"Start" IS NULL AND {prefix}"Payload" IS NOT NULL
         AND {prefix}"Sender" = {prefix}"Target" AND {prefix}"ReplyTo" IS NULL AND {prefix}"KeepUntil" IS NULL
         """;
@@ -125,21 +114,15 @@ public sealed partial class EfStore
 
     // The protected membership survives Recover. A later running job transition may remove
     // the timed rows, but committing an isolated deletion leaves an outstanding reference.
-    private static string ReferencesLiveJob(string row, bool sameActor = false) => $"""
+    internal static string ReferencesLiveJob(string row, bool sameActor = false) => $"""
         EXISTS (SELECT 1 FROM "FoundationProtectedTimedJobs" p
             WHERE p."Id" = {row}."Id" AND p."InboxScope" = {row}."InboxScope"
                 {(sameActor ? $"""AND p."Actor" = {row}."Target" """ : "")})
         """;
 
     // The opener establishes membership only after validating and locking the timed envelopes.
-    private static Task ProtectLiveJobAsync(KernelDb db, string actor, int partition, LiveRootJob job, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationProtectedTimedJobs" ("Id", "InboxScope", "Actor")
-            SELECT "Id", "InboxScope", {actor} FROM "Messages"
-            WHERE "Id" IN ({job.Ids[0]}, {job.Ids[^1]}) AND "InboxScope" = {RootTimedJobScope}
-                AND "Target" = {actor} AND "Partition" = {partition}
-            ON CONFLICT ("Id", "InboxScope") DO NOTHING
-            """, token);
+    internal static Task ProtectLiveJobAsync(KernelDb db, string actor, int partition, LiveRootJob job, CancellationToken token) =>
+        RootLiveJobStatements.For(db).ProtectAsync(db, actor, partition, job.Ids, token);
 
     private static string PostgresParkLiveJobGuards() => $"""
         CREATE TABLE IF NOT EXISTS "FoundationProtectedTimedJobs" ({LiveJobReferencesColumns("bigint")});
@@ -187,20 +170,13 @@ public sealed partial class EfStore
 
     // Fenced timed settlement releases the exact rows it verified. A fault applying a result instead
     // transfers its envelope from this live reference to the consumed result pin.
-    private static Task ReleaseProtectedTimedJobsAsync(KernelDb db, string actor, string[] ids, CancellationToken token)
+    internal static Task ReleaseProtectedTimedJobsAsync(KernelDb db, string actor, string[] ids, CancellationToken token)
     {
         if (!RecordsConsumedRootJob(db) || ids.Length == 0) return Task.CompletedTask;
-        return db.UsesSqliteRootRuntime
-            ? db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {actor} AND "InboxScope" = {RootTimedJobScope}
-                    AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)}))
-                """, token)
-            : db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {actor} AND "InboxScope" = {RootTimedJobScope} AND "Id" = ANY({ids})
-                """, token);
+        return RootLiveJobStatements.For(db).ReleaseAsync(db, actor, ids, token);
     }
 
-    private static async Task<bool> BindRecoverableRootJobAsync(KernelDb db, string actor, int partition, RecoverableRootJob job,
+    internal static async Task<bool> BindRecoverableRootJobAsync(KernelDb db, string actor, int partition, RecoverableRootJob job,
         CancellationToken token)
     {
         if (job.Live is not { Ids: var ids }) return await ClearConsumedRootJobAsync(db, actor, partition, job.ConsumedId, token);

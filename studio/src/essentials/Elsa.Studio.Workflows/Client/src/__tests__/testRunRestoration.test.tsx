@@ -5,6 +5,7 @@ import { authSessionEndedEvent, authSessionStartedEvent, type StudioEndpointCont
 import type { WorkflowDraft, WorkflowTestRunView } from "../workflowTypes";
 import { getDraftSignature } from "../workflow-editor/editorHelpers";
 import { useTestRunRestoration } from "../workflow-editor/useTestRunRestoration";
+import { sha256 } from "../sha256";
 
 const api = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("../api/publishing", () => ({ getWorkflowTestRun: api.read }));
@@ -31,12 +32,8 @@ async function saveReceipt() {
 }
 beforeEach(() => {
   vi.resetAllMocks(); sessionStorage.clear();
-  // Model the digest contract deterministically; browser coverage exercises Web Crypto itself.
-  const digests = new Map<string, number>();
   vi.stubGlobal("crypto", { subtle: { digest: vi.fn(async (_algorithm: string, bytes: Uint8Array) => {
-    const input = Array.from(bytes).join(",");
-    if (!digests.has(input)) digests.set(input, digests.size + 1);
-    return new Uint8Array(32).fill(digests.get(input)!).buffer;
+    return sha256(bytes).buffer;
   }) } });
   api.read.mockResolvedValue(view);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -47,6 +44,8 @@ afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.unstub
 it("stores references and an opaque digest, then reauthorizes the same run after a reload", async () => {
   await saveReceipt();
   const stored = sessionStorage.getItem(sessionStorage.key(0)!);
+  expect(JSON.parse(stored!).snapshotDigest, "First-stable hash freeze: changes require an explicit identity/migration decision.")
+    .toBe("0afed1be51d558ebe1f7dd33386425ca48185302ffc55fc119d9c1b9225dbbf0");
   expect(stored).not.toContain("PRIVATE_AUTHORED_VALUE"); expect(stored).not.toContain("rootActivity");
   expect(stored).not.toContain("snapshot\":"); expect(api.read).not.toHaveBeenCalled();
   await current.restore();
@@ -106,9 +105,25 @@ it("avoids reading an already expired receipt and permits dismissing it", async 
   render({ testRun: { view: { ...view, expiresAt: "2000-01-01T00:00:00Z" }, snapshot: draft, draftSignature: getDraftSignature(draft), endpointContext: context } });
   await settled(() => expect(sessionStorage.length).toBe(1));
   flushSync(() => root.unmount()); root = createRoot(container); render({ testRun: null });
+  expect(current.expired).toBe(true);
   await current.restore(); await settled(() => expect(current.message).toContain("expired"));
   expect(api.read).not.toHaveBeenCalled();
   flushSync(() => current.dismiss()); expect(current.receipt).toBeNull(); expect(sessionStorage.length).toBe(0);
+});
+
+it("marks a stored receipt expired when its deadline passes while the editor stays open", async () => {
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  render({ testRun: { view: { ...view, expiresAt }, snapshot: draft, draftSignature: getDraftSignature(draft), endpointContext: context } });
+  await settled(() => expect(sessionStorage.length).toBe(1));
+  flushSync(() => root.unmount()); root = createRoot(container);
+  vi.useFakeTimers({ now: Date.now(), toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    render({ testRun: null });
+    expect(current.receipt?.expiresAt).toBe(expiresAt); expect(current.expired).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    // No forced render: the hook's own timer must flip the value.
+    await vi.waitFor(() => expect(current.expired).toBe(true));
+  } finally { vi.useRealTimers(); }
 });
 
 it("leaves observation functional when optional storage is unavailable", async () => {

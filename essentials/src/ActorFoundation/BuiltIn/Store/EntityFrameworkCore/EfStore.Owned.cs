@@ -110,7 +110,7 @@ public sealed partial class EfStore
         {
             var keys = waits.Keys.Select(wait => wait.Key);
             if (publications is { Count: > 0 }) keys = keys.Concat(publications.Select(publication => publication.Event.Key));
-            await RootEventAdmission.LockPostgresKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
+            await RootAdmissionStatements.For(db).LockKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
         }
         IReadOnlyList<SubscriptionRow> newKeeping = keeping.Length == 0 ? [] :
             await RootPublicEventLiveWaits.NewAsync(db, keeping, bindEventSource, cancellationToken);
@@ -560,7 +560,7 @@ public sealed partial class EfStore
         if (SamplesAuthoredCohortWithholding(db))
         {
             var (actors, revisions) = await ReadWithheldCohortsAsync(db, owned, limit, cancellationToken);
-            args = db.UsesSqliteRootRuntime ? [.. args, SqliteCohortDecisions(actors, revisions)] : [.. args, actors, revisions];
+            args = RootCohortStatements.For(db).WithDecisions(args, actors, revisions);
         }
         var sql = set
             ? string.Format(System.Globalization.CultureInfo.InvariantCulture, poll, "{0}", "{1}", (long)horizon.TotalMilliseconds, limit, "{2}", "{3}")

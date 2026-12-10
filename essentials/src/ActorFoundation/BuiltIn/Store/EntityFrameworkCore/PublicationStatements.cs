@@ -25,6 +25,10 @@ internal abstract class PublicationStatements
     internal abstract Task<List<RootPublicEventPublications.StoredPublication>> ReadReplayAsync(KernelDb db, string tenant, string key,
         string operation, long now, bool paged, Func<FormattableString, FormattableString> bindSource, CancellationToken token);
 
+    /// <summary>The installed virtual partition count of the root issuer, one row when the source is ready and none otherwise.</summary>
+    internal abstract Task<List<int>> ReadPartitionsAsync(KernelDb db, Func<FormattableString, FormattableString> bindSource,
+        CancellationToken token);
+
     /// <summary>Drops the receipt of the operation's earlier publications.</summary>
     internal abstract Task<int> ClearReceiptsAsync(KernelDb db, string tenant, string key, string operation,
         Func<FormattableString, FormattableString> bindSource, CancellationToken token);

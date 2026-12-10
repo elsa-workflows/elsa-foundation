@@ -252,6 +252,7 @@ export function InspectorPanel({
       visibleVariables={scopedVariableAnalysis.visibleVariables}
       scopeStatus={scopedVariableAnalysis.status}
       scopeRetry={scopedVariableAnalysis.retry}
+      scriptWrites={scopedVariableAnalysis.scriptWrites}
       showHeading={false}
       emptyLabel="This activity has no configurable inputs."
       focusInputKey={focusInputKey}
@@ -277,6 +278,7 @@ export function InspectorPanel({
       visibleVariables={scopedVariableAnalysis.visibleVariables}
       scopeStatus={scopedVariableAnalysis.status}
       scopeRetry={scopedVariableAnalysis.retry}
+      scriptWrites={scopedVariableAnalysis.scriptWrites}
       showHeading={false}
       emptyLabel="This activity has no configurable inputs."
       focusInputKey={focusInputKey}

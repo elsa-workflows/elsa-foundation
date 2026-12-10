@@ -355,7 +355,7 @@ keys together for history and replay. Only the earlier owner should open its Act
 Remove the mixed-preview setting when ready to start stock Workbench. Use a fresh dedicated Actor
 database. Keep Runtime control separate from Actor storage. If earlier work still needs its own
 delivery service, give stock Workbench a new Runtime control database as well. The
-[Curated Essentials workflow execution guidance](../docker/profiles/essentials-curated/README.md#workflow-execution)
+[Essentials workflow execution guidance](../docker/profiles/essentials/README.md#workflow-execution)
 describes the storage boundary and cutover sequence.
 
 Open an explicitly mounted classic shell with its matching immutable Workbench image and configuration.

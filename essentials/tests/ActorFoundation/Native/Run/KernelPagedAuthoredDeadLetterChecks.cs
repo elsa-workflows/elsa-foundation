@@ -72,16 +72,16 @@ internal static partial class KernelAuthoredEventChecks
                     WHERE "Tenant" = {scope.Tenant} AND "Reference" = {author.Id} AND "Creation" = 1
                     """).SingleAsync(token);
                 var key = scope.Tenant + "_dead-letter";
-                var now = db.Database.IsNpgsql() ? await RootEventAdmission.ReadPostgresClockAsync(db, token) :
+                var now = db.Database.IsNpgsql() ? await RootAdmissionStatements.For(db).ReadClockAsync(db, token) :
                     await SqliteRootAdmission.ReadClockAsync(db, token);
                 var publication = new EventRow(key, "~" + id, "an exact \"Event\" body\0after NUL", 0) { FoundationTenant = scope.Tenant };
                 var ticket = RootPublicEventTicket.Authored(publication, new(id, new(address), Kinds.Publish), now - 1000);
                 Func<FormattableString, FormattableString>? bind = null;
                 if (db.Database.IsNpgsql())
                 {
-                    var marker = await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
+                    var marker = await PostgresRootAdmissionStatements.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
                     bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
-                    await RootEventAdmission.LockPostgresKeysAsync(db, [key], token);
+                    await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
                 }
                 await ticket.EnqueueAsync(db, bind, token);
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""

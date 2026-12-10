@@ -6,15 +6,11 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The prepared-start statements PostgreSQL and SQLite both run (#6350). Their text differs only where
-/// <see cref="RootPreparedStarts.Bind"/> fills it in: the inheritance-free <c>ONLY</c> on PostgreSQL and each engine's source
-/// check, which the caller's binder adds.
+/// <see cref="RootPreparedStarts.Bind"/> fills it in: each engine's <see cref="PreparedStartStatements.PreparedOnly"/> and its
+/// source check, which the caller's binder adds.
 /// </summary>
-internal sealed class CommonPreparedStartStatements : PreparedStartStatements
+internal abstract class CommonPreparedStartStatements : PreparedStartStatements
 {
-    internal static readonly CommonPreparedStartStatements Instance = new();
-
-    private CommonPreparedStartStatements() { }
-
     /// <summary>
     /// Records the preparation with the <c>executable</c> label of the start it prepares (#6350), so that
     /// <see cref="HasLiveExecutableAsync"/> sees a start that selected the executable before its birth commits.
@@ -160,4 +156,24 @@ internal sealed class CommonPreparedStartStatements : PreparedStartStatements
     private static async Task<bool> ChangeAsync(KernelDb db, FormattableString query, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource) =>
         await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, query, bindSource), token) == 1;
+}
+
+/// <summary>The PostgreSQL prepared-start statements: the shared text, read with the inheritance-free <c>ONLY</c>.</summary>
+internal sealed class PostgresPreparedStartStatements : CommonPreparedStartStatements
+{
+    internal static readonly PostgresPreparedStartStatements Instance = new();
+
+    private PostgresPreparedStartStatements() { }
+
+    internal override string PreparedOnly => "ONLY ";
+}
+
+/// <summary>The SQLite prepared-start statements: the shared text, which SQLite reads without table inheritance.</summary>
+internal sealed class SqlitePreparedStartStatements : CommonPreparedStartStatements
+{
+    internal static readonly SqlitePreparedStartStatements Instance = new();
+
+    private SqlitePreparedStartStatements() { }
+
+    internal override string PreparedOnly => "";
 }

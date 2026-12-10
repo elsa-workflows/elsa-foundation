@@ -82,15 +82,6 @@ public sealed partial class EfStore
         FormattableStringFactory.Create(
             sql.Format.Replace("/*supported-operator*/", SqliteSupportedOperator("", db.UsesRootParkRecovery), StringComparison.Ordinal), sql.GetArguments());
 
-    private static Task<List<WorkerRoot>> ResolveSqliteWorkerRootsAsync(KernelDb db, int? partition, string[] actors,
-        string[] references, CancellationToken token) =>
-        db.Database.SqlQuery<WorkerRoot>($"""
-            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
-            WHERE ({partition} IS NULL OR "Partition" = {partition}) AND "Creation" = 1
-                AND ("Actor" IN (SELECT value FROM json_each({Json.Write(actors)}))
-                    OR "Reference" IN (SELECT value FROM json_each({Json.Write(references)})))
-            """).ToListAsync(token);
-
     private async Task<IReadOnlyList<InstanceRow>> LoadSqliteWorkerRootsAsync(KernelDb db, WorkerRoots scope,
         IReadOnlyCollection<string> ids, CancellationToken token)
     {
@@ -116,15 +107,22 @@ public sealed partial class EfStore
         return MaterializeWorkerRoots(db, scope, rows, actors.Length);
     }
 
-    private async Task<Message?> ReadSqlitePendingCreatorAsync(string tenant, string reference, CancellationToken token)
+    // The worker's pending creator read, on a context of its own (RootWorkerStatements).
+    private async Task<Message?> ReadWorkerPendingCreatorAsync(string tenant, string reference, CancellationToken token)
     {
         await using var db = create();
+        return await RootWorkerStatements.For(db).ReadPendingCreatorAsync(db, tenant, reference, token);
+    }
+
+    internal static async Task<Message?> ReadSqlitePendingCreatorAsync(KernelDb db, string tenant, string reference,
+        CancellationToken token)
+    {
         await RequireSqliteOperationalFormatAsync(db, token);
         var row = await ReadSqliteCreatorAsync(db, tenant, reference, fingerprint: null, token);
         return row is null ? null : DecodeSqliteCreator(row, db.UsesRootChildren);
     }
 
-    private static Message DecodeSqliteCreator(MessageEntity row, bool children)
+    internal static Message DecodeSqliteCreator(MessageEntity row, bool children)
     {
         if (row.ReplyTo is not null && (row.Due != 0 ||
             ReplyTo.Parse(row.ReplyTo) is not { Node.Length: > 0, Request.Length: > 0, Deadline: > 0 }))
@@ -147,7 +145,7 @@ public sealed partial class EfStore
         return db.Messages.FromSqlInterpolated(UseSqliteRootClock(sql)).AsNoTracking().SingleOrDefaultAsync(token);
     }
 
-    private static async Task<bool> BindSqliteFirstRootAsync(KernelDb db, FirstRootCheckpoint checkpoint, CancellationToken token)
+    internal static async Task<bool> BindSqliteFirstRootAsync(KernelDb db, FirstRootCheckpoint checkpoint, CancellationToken token)
     {
         var creator = checkpoint.Creator;
         var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload);
@@ -199,7 +197,7 @@ public sealed partial class EfStore
         return rows is [var message] ? message : null;
     }
 
-    private static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
+    internal static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
         var timedFault = turn.Status == InstanceStatus.Faulted && db.RootStateFamily.Ends(turn.Status);
         var terminated = db.UsesRootTermination && turn.Status == InstanceStatus.Cancelled &&
@@ -272,7 +270,7 @@ public sealed partial class EfStore
         return turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, token);
     }
 
-    private static async Task<bool> SettleSqliteRootInputsAsync(KernelDb db, string reference, CreationAddress actor,
+    internal static async Task<bool> SettleSqliteRootInputsAsync(KernelDb db, string reference, CreationAddress actor,
         IReadOnlyList<InboxKey> expected, Message[]? expectedEnvelopes, bool suspended, CancellationToken token, bool parked = false,
         FoundationSelfIssuer? issue = null, WorkerRoot? ended = null)
     {
@@ -338,30 +336,7 @@ public sealed partial class EfStore
     private static bool IsSqliteInternalChildInput(Message input) =>
         input.FoundationRootChildNotice || input.FoundationRootChildInput || input.Kind == Kinds.Cascade;
 
-    private static Task<List<long>> ReadSqliteTerminalRevisionAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
-        db.Database.SqlQuery<long>($"""
-            SELECT i."Revision" AS "Value" FROM "Instances" i JOIN "FoundationRootBirths" b
-                ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
-            WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
-                AND b."Creation" = 1 AND i."Partition" = {root.Partition} AND NOT i."Retired"
-                AND (i."Status" = {(int)InstanceStatus.Finished} OR
-                    (({db.RootStateFamily.EndsFaulted} AND i."Status" = {(int)InstanceStatus.Faulted} OR
-                        {db.RootStateFamily.EndsCancelled} AND i."Status" = {(int)InstanceStatus.Cancelled})
-                        AND instr(i."State", {db.RootStateFamily.Prefix}) = 1 AND i."FoundationParkAt" IS NULL))
-                AND i."FoundationTerminalAt" IS NOT NULL
-                AND i."FoundationTerminalRevision" = i."Revision"
-            """).ToListAsync(token);
-
     internal static FormattableString UseSqliteRootClock(FormattableString sql) =>
         FormattableStringFactory.Create(
             sql.Format.Replace("/*sqlite-root-clock*/", SqliteCommitDialect.MillisecondClock, StringComparison.Ordinal), sql.GetArguments());
-
-    private static Task<int> MarkSqliteRootAsync(KernelDb db, WorkerRoot root, long epoch, bool trial, long scope, string[] ids,
-        CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Seen" = {epoch}, "Trial" = CASE WHEN {trial} THEN {epoch} ELSE "Trial" END
-            WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {scope}
-                AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)})) AND "EventMatch" IS NULL AND NOT "Done"
-            """, token);
 }

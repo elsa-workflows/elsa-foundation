@@ -21,10 +21,11 @@ namespace Elsa3.Mapping.Resolution;
 internal sealed class Elsa3ActivityResolver(
     IElsa3ActivityMap map,
     IActivityDefinitionLookup activityLookup,
-    Elsa3ReplacedActivityTypeIndex? aliasIndex = null)
+    Elsa3ReplacedActivityTypeIndex? aliasIndex = null,
+    Elsa.Serialization.Core.IWellKnownTypeRegistry? wellKnownTypeRegistry = null)
 {
     private const string OutcomesFacetKind = "elsa.outcomes";
-    private static readonly JsonSerializerOptions FacetJsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions FacetJsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private readonly Dictionary<string, Elsa3Resolution> _byType = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Elsa3Resolution> _byTypeKey = new(StringComparer.Ordinal);
 
@@ -90,7 +91,13 @@ internal sealed class Elsa3ActivityResolver(
         return Elsa3Resolution.Failed(
             Elsa3ActivityDiagnosticCodes.UnmappedType,
             $"Elsa 3 activity type '{type}' is not mapped to an Elsa 4 activity, not claimed by a replaced-type alias and not an Elsa 4 catalog key.",
-            "Rebuild the activity for Elsa 4 and mark it [ReplacesActivityType(\"" + type + "\")], or remove the node before converting.");
+            "Rebuild the activity for Elsa 4 and mark it [ReplacesActivityType(\"" + type + "\")]. Or, in Elsa 3, remove the activity: what it did is then lost (its effect, and any output a later activity reads from it), " +
+            "so do that only when the workflow no longer needs it. Removing it also removes its connections: in a Flowchart, delete the connections whose 'source.activity' or 'target.activity' is this activity's id " +
+            "and connect each activity that led to it to each activity that followed it; in a Sequence the next activity follows by itself.",
+            // A node without a type names no component to build, so the metadata carries no ComponentName then.
+            string.IsNullOrWhiteSpace(type)
+                ? null
+                : new Dictionary<string, string>(StringComparer.Ordinal) { [Elsa3MigrationDiagnosticMetadataKeys.ComponentName] = type });
     }
 
     private async ValueTask<Elsa3Resolution> ResolveEntryAsync(Elsa3ActivityMapEntry entry, CancellationToken cancellationToken)
@@ -171,7 +178,8 @@ internal sealed class Elsa3ActivityResolver(
                 version.Outputs.ToArray(),
                 structure)
             {
-                Outcomes = outcomes
+                Outcomes = outcomes,
+                IsTrigger = Elsa3ActivityTriggerRule.IsTrigger(version, wellKnownTypeRegistry)
             });
         }
         catch (EntityNotFoundException)
@@ -198,7 +206,7 @@ internal sealed class Elsa3ActivityResolver(
             replacement.Inputs.ToArray(),
             replacement.OutputNames
                 .Order(StringComparer.Ordinal)
-                .Select(name => new OutputDefinition(name, name, new TypeReference("Object"), null, name, null, true))
+                .Select(name => new OutputDefinition(name, name, new TypeReference(TypeAliasConvention.AnyAlias), null, name, null, true))
                 .ToArray(),
             null)
         {
@@ -245,7 +253,10 @@ internal sealed class Elsa3ActivityResolver(
             var unmatched = dynamicElement.TryGetProperty("unmatched", out var unmatchedElement) && unmatchedElement.ValueKind == JsonValueKind.String
                 ? unmatchedElement.GetString()
                 : null;
-            dynamic = new Elsa3DynamicOutcomes(source.GetString()!, unmatched);
+            // A catalog without the flag predates the Done rule: its items always selected one outcome.
+            var selectsOnEveryCompletion = !dynamicElement.TryGetProperty("selectsOnEveryCompletion", out var selects) ||
+                                           selects.ValueKind != JsonValueKind.False;
+            dynamic = new Elsa3DynamicOutcomes(source.GetString()!, unmatched, selectsOnEveryCompletion);
         }
 
         return ports.Count == 0 && dynamic is null ? Elsa3ActivityOutcomes.DoneOnly : new Elsa3ActivityOutcomes(ports, dynamic);

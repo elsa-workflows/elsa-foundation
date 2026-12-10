@@ -12,13 +12,13 @@ public sealed partial class EfStore
         EXISTS (SELECT 1 FROM json_each({4}) decision
             WHERE (decision.value ->> 'Actor') = i."Id" AND (decision.value ->> 'Revision') = i."Revision")
         """;
-    private static string SqliteCohortDecisions(string[] actors, long[] revisions) =>
+    internal static string SqliteCohortDecisions(string[] actors, long[] revisions) =>
         Json.Write(actors.Zip(revisions, (actor, revision) => new { Actor = actor, Revision = revision }).ToArray());
 
     private const string SqliteCohortSource = "\"Messages\" INDEXED BY \"IX_FoundationRootInbox_CohortGroups\"";
     private const string SqliteCohortSpareSource = "\"Messages\" INDEXED BY \"IX_FoundationRootInbox_CohortSequence\"";
 
-    private static FormattableString SqliteCohortCandidates(List<CohortFence> windows, int limit) => FormattableStringFactory.Create(
+    internal static FormattableString SqliteCohortCandidates(List<CohortFence> windows, int limit) => FormattableStringFactory.Create(
         $"""
         WITH fences AS MATERIALIZED (
             SELECT f.value ->> 'Partition' AS "Partition", f.value ->> 'Epoch' AS "Epoch",

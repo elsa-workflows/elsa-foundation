@@ -1,3 +1,4 @@
+using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -12,11 +13,14 @@ using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
+using Elsa.Workflows.Design.Validations.Services;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Attributes;
+using Elsa.Workflows.Runtime.Core.Background;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
+using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Services;
@@ -33,12 +37,53 @@ public sealed class ExecutableNodeCompiler(
     RuntimeInputBindingCompiler inputBindingCompiler,
     RuntimeOutputCaptureCompiler outputCaptureCompiler,
     IEnumerable<IOperatorActivitySchedulingCapabilityProvider>? operatorSchedulingCapabilityProviders = null,
-    ValueConversionPlanResolver? conversionPlanResolver = null)
+    ValueConversionPlanResolver? conversionPlanResolver = null,
+    ScriptVariableReadResolver? scriptVariableReadResolver = null)
 {
+    private readonly IJavaScriptScriptOutcomeAnalyzer? _scriptOutcomeAnalyzer;
+
+    public ExecutableNodeCompiler(IActivityStructureService activityStructureService, IWellKnownTypeRegistry wellKnownTypeRegistry,
+        RuntimeInputBindingCompiler inputBindingCompiler, RuntimeOutputCaptureCompiler outputCaptureCompiler,
+        IEnumerable<IOperatorActivitySchedulingCapabilityProvider>? operatorSchedulingCapabilityProviders,
+        ValueConversionPlanResolver? conversionPlanResolver, ScriptVariableReadResolver? scriptVariableReadResolver,
+        IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer)
+        : this(activityStructureService, wellKnownTypeRegistry, inputBindingCompiler, outputCaptureCompiler,
+            operatorSchedulingCapabilityProviders, conversionPlanResolver, scriptVariableReadResolver)
+    {
+        _scriptOutcomeAnalyzer = scriptOutcomeAnalyzer;
+    }
+
+    internal ExecutableNodeCompiler WithInputBindingCompiler(RuntimeInputBindingCompiler compiler) =>
+        new(activityStructureService, wellKnownTypeRegistry, compiler, outputCaptureCompiler,
+            operatorSchedulingCapabilityProviders, conversionPlanResolver, scriptVariableReadResolver, _scriptOutcomeAnalyzer) { _workflowOutputTypes = _workflowOutputTypes };
+
+    /// <summary>
+    /// The scoped-variable visibility of one compilation, iteration scopes included, kept per tree projection so the
+    /// recursive node compilation reads it without threading it through every call (spec 1222 FR-001, FR-004a).
+    /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ActivityTreeProjection, ScopedVariableVisibility> ReadVisibility = new();
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ActivityTreeProjection, Elsa.Expressions.Core.Contracts.IExecutionWarningSink> _conversionWarnings = new();
+
+    internal void SetConversionWarningSink(ActivityTreeProjection projection, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings)
+    {
+        if (warnings is not null) _conversionWarnings.AddOrUpdate(projection, warnings);
+    }
+
+    private IReadOnlyDictionary<string, TypeReference> _workflowOutputTypes = new Dictionary<string, TypeReference>();
+
+    internal ExecutableNodeCompiler WithOutputDeclarations(IEnumerable<OutputDefinition> outputs)
+    {
+        _workflowOutputTypes = outputs.ToDictionary(output => output.Name, output => output.Type, StringComparer.Ordinal);
+        return this;
+    }
+
     private readonly IReadOnlyCollection<IOperatorActivitySchedulingCapabilityProvider> _operatorSchedulingCapabilityProviders =
         (operatorSchedulingCapabilityProviders ?? []).ToArray();
 
     private readonly ValueConversionPlanResolver _conversionPlanResolver = conversionPlanResolver ?? new(wellKnownTypeRegistry: wellKnownTypeRegistry);
+
+    internal RuntimeInputBindingCompiler ConversionCompilerFor(RuntimeActivityDescriptor descriptor, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings, string nodeId) =>
+        inputBindingCompiler.WithConversionBoundary(ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor), warnings, nodeId);
 
     public ExecutableNode CompileRoot(
         ActivityNode rootActivity,
@@ -46,15 +91,21 @@ public sealed class ExecutableNodeCompiler(
         IReadOnlyDictionary<string, ActivityDefinitionVersion> activityRows,
         IReadOnlyDictionary<string, ExecutableNode>? placedActivities = null,
         IEnumerable<VariableDefinition>? workflowVariables = null,
-        IEnumerable<InputDefinition>? workflowInputs = null) =>
-        CompileNode(
+        IEnumerable<InputDefinition>? workflowInputs = null)
+    {
+        var variables = workflowVariables as IReadOnlyCollection<VariableDefinition> ?? workflowVariables?.ToArray() ?? [];
+        if (scriptVariableReadResolver is not null)
+            ReadVisibility.AddOrUpdate(projection, new ScopedVariableResolver(activityStructureService)
+                .Resolve(variables, rootActivity, ScopedVariablePicker.DefaultMaxDepth, includeIterationScopes: true));
+        return CompileNode(
             rootActivity,
             projection,
             activityRows,
             placedActivities ?? new Dictionary<string, ExecutableNode>(),
-            workflowVariables as IReadOnlyCollection<VariableDefinition> ?? workflowVariables?.ToArray() ?? [],
+            variables,
             // A fresh copy per compile: the declared-input index is cached against this exact collection.
             workflowInputs?.ToArray() ?? []);
+    }
 
     /// <summary>
     /// Compiles the unbound root of a source-owned activity template through the same descriptor and
@@ -96,7 +147,8 @@ public sealed class ExecutableNodeCompiler(
             descriptor: descriptor,
             inputBindings: new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal),
             outputCaptures: new Dictionary<string, RuntimeOutputCapture>(StringComparer.Ordinal),
-            metadata: new Dictionary<string, string>(StringComparer.Ordinal),
+            metadata: ScriptResultMetadata.Pin(clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey,
+                new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), _scriptOutcomeAnalyzer, consumed: false, activityId: activity.NodeId),
             activityContract: activityContract);
     }
 
@@ -109,19 +161,18 @@ public sealed class ExecutableNodeCompiler(
         IReadOnlyCollection<InputDefinition> workflowInputs,
         ActivityChildOutcomeProjection? outcomeProjection = null)
     {
-        if (!Enum.IsDefined(activity.ExecutionPlacement))
-            throw BackgroundExecutionNotEligible(activity, $"execution placement '{activity.ExecutionPlacement}' is not defined");
+        var placedBoundary = placedActivities.TryGetValue(activity.NodeId, out var placed);
+        if (!Enum.IsDefined(activity.ExecutionPlacement) ||
+            (activity.ExecutionPlacement == ActivityExecutionPlacement.Background && (activity.Intrinsic is not null || placedBoundary)))
+            EnsureBackgroundEligible(new BackgroundEligibilitySubject(activity.NodeId)
+            {
+                Placement = activity.ExecutionPlacement,
+                IsIntrinsic = activity.Intrinsic is not null,
+                IsReusableBoundary = placedBoundary
+            });
 
-        if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background && activity.Intrinsic is not null)
-            throw BackgroundExecutionNotEligible(activity, "engine intrinsics cannot run as background activities");
-
-        if (placedActivities.TryGetValue(activity.NodeId, out var placed))
-        {
-            if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background)
-                throw BackgroundExecutionNotEligible(activity, "reusable activity boundaries are not supported");
-
-            return placed;
-        }
+        if (placedBoundary)
+            return placed!;
 
         if (activity.Intrinsic is not null)
             return CompileIntrinsicNode(activity, projection, activityRows, placedActivities, workflowVariables, workflowInputs);
@@ -142,13 +193,20 @@ public sealed class ExecutableNodeCompiler(
         var projectedInputs = ProjectInputs(activity, inputDefinitions, activityStructureService.ProjectInputs(activity));
         projectedInputs.States = LowerWorkflowInputReads(projectedInputs.States, workflowInputs);
         inputBindingCompiler.EnsureSecretBindingsAdmissible(activity.NodeId, descriptor, projectedInputs.States);
-        var inputBindings = inputBindingCompiler.CompileAll(activity.NodeId, projectedInputs.Definitions, projectedInputs.States);
+        var inputBindings = PinScriptReads(
+            activity.NodeId,
+            inputBindingCompiler.WithConversionBoundary(clrActivityType, _conversionWarnings.TryGetValue(projection, out var conversionWarnings) ? conversionWarnings : null, activity.NodeId)
+                .CompileAll(activity.NodeId, projectedInputs.Definitions, projectedInputs.States),
+            projection,
+            clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey,
+            out var bodyReadPlan,
+            out var bodyWritePlan);
         var childSlots = CompileChildSlots(activityType, activity.NodeId, projection.ChildProjections(activity), projection, activityRows, placedActivities, workflowVariables, workflowInputs);
         var executionType = clrActivityType is not null && ActivityTypeMetadata.IsTrigger(clrActivityType)
             ? TriggerNodeMetadata.TriggerExecutionType
             : activityVersion.ExecutionType.ToString();
         EnsureDeclaredStructureHasHandler(activity, activityVersion, catalogActivityType);
-        var structure = CompileStructure(activity.NodeId, activityStructureService.CompileExecutableStructure(activity));
+        var structure = CompileStructure(activity);
         var activityContract = clrActivityType is null
             ? null
             : BuildActivityContract(activity with { Inputs = projectedInputs.States }, activityVersion, projectedInputs.Definitions,
@@ -156,9 +214,24 @@ public sealed class ExecutableNodeCompiler(
                 structureInputKeys: projectedInputs.StructureKeys);
 
         if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background)
-            ValidateBackgroundExecution(activity, clrActivityType, childSlots, structure, activityContract);
+            EnsureBackgroundEligible(new BackgroundEligibilitySubject(activity.NodeId)
+            {
+                ActivityType = clrActivityType,
+                HasStructure = structure is not null,
+                HasChildren = childSlots.Count > 0,
+                Contract = activityContract,
+                InputBindings = inputBindings
+            });
+
+        EnsureConnectedOutcomesDeclared(activity, childSlots);
+        EnsureOutcomeSelectionGuaranteed(activity, clrActivityType, activityType, activityContract, outcomeProjection);
+
+        var declaresState = clrActivityType is not null && Elsa.Activities.Runtime.Core.Attributes.AccessesWorkflowStateAttribute.IsDeclaredBy(clrActivityType);
+        if (activityContract?.AccessesWorkflowState == true && structure is not null && (declaresState || (bodyWritePlan?.WorkflowState.AccessesState ?? true)))
+            throw new ArgumentException($"VF-STATE-002: Structural node '{activity.NodeId}' cannot access workflow state from its body.");
 
         var outputCaptures = CompileOutputCaptures(activity, activityContract, workflowVariables);
+        var scriptInputKey = clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey;
 
         return new ExecutableNode(
             executableNodeId: activity.NodeId,
@@ -168,20 +241,212 @@ public sealed class ExecutableNodeCompiler(
             descriptor: descriptor,
             inputBindings: inputBindings,
             outputCaptures: outputCaptures,
-            metadata: CompileNodeMetadata(activity.NodeId, executionType, clrActivityType),
+            metadata: ScriptResultMetadata.Pin(scriptInputKey, inputBindings, WithBodyReadPlan(
+                StepVariableWriteMetadata.Pin(
+                    CompileNodeMetadata(activity.NodeId, executionType, clrActivityType, activity.LostUpdateMode, activity.DisableBackgroundInputRefresh),
+                    projectedInputs.Definitions,
+                    inputBindings,
+                    activityContract,
+                    workflowVariables,
+                    bodyWritePlan,
+                    clrActivityType is not null && VariableReferenceTypes.DeclaresAccessesUndeclaredVariables(clrActivityType),
+                    declaresState),
+                bodyReadPlan), _scriptOutcomeAnalyzer, outputCaptures.ContainsKey("result"), activity.NodeId),
             childSlots: childSlots,
             structure: structure,
             activityContract: activityContract,
             executionPlacement: activity.ExecutionPlacement);
     }
 
-    private static Dictionary<string, string> CompileNodeMetadata(string nodeId, string executionType, Type? clrActivityType)
+    /// <summary>
+    /// Pins the script reads of the inputs a workflow authors on a placed reusable activity (spec 1222): they are compiled
+    /// before the node tree, so they get their pins here, against the scopes visible to the placed node.
+    /// </summary>
+    public IReadOnlyDictionary<string, RuntimeInputBinding> PinPlacedBoundaryReads(
+        ActivityNode rootActivity,
+        ActivityTreeProjection projection,
+        IEnumerable<VariableDefinition> workflowVariables,
+        string nodeId,
+        IReadOnlyDictionary<string, RuntimeInputBinding> bindings)
+    {
+        ArgumentNullException.ThrowIfNull(projection);
+        if (scriptVariableReadResolver is null)
+            return bindings;
+        if (!ReadVisibility.TryGetValue(projection, out _))
+            ReadVisibility.AddOrUpdate(projection, new ScopedVariableResolver(activityStructureService)
+                .Resolve(workflowVariables, rootActivity, ScopedVariablePicker.DefaultMaxDepth, includeIterationScopes: true));
+        return PinScriptReads(nodeId, bindings, projection, scriptBodyInputKey: null, out _, out _);
+    }
+
+    private static Dictionary<string, string> WithBodyReadPlan(Dictionary<string, string> metadata, ScriptBodyReadPlan? plan)
+    {
+        if (plan is not null)
+            metadata[RuntimeMetadataKeys.ScriptBodyReadPlan] = plan.Serialize();
+        return metadata;
+    }
+
+    /// <summary>
+    /// Pins the variable reads of every script input of a node (spec 1222 FR-001 to FR-004, FR-008, FR-009, FR-012,
+    /// FR-014, FR-017, FR-023). Each input expression in a language that reads variables by name is parsed; each name it
+    /// reads literally becomes a <c>Variable</c> parameter keyed <c>variables.&lt;name&gt;</c> that records the nearest
+    /// declaring scope, and a computed or opaque read adds the fallback marker with the conservative read report. The
+    /// authored source is never rewritten. Pins are derived, so any authored <c>variables.</c> parameter is replaced by
+    /// what publish resolves; explicit <c>args</c> parameters stay. A name that resolves to no visible declaration, or to
+    /// a transient variable, refuses publication. The script input of a script activity becomes its body read plan,
+    /// kept apart from the input snapshot (FR-004, FR-033).
+    /// </summary>
+    private IReadOnlyDictionary<string, RuntimeInputBinding> PinScriptReads(
+        string nodeId,
+        IReadOnlyDictionary<string, RuntimeInputBinding> bindings,
+        ActivityTreeProjection projection,
+        string? scriptBodyInputKey,
+        out ScriptBodyReadPlan? bodyReadPlan,
+        out ScriptVariableReadPlan? bodyWritePlan)
+    {
+        bodyReadPlan = null;
+        bodyWritePlan = null;
+        if (scriptVariableReadResolver is null || !ReadVisibility.TryGetValue(projection, out var visibility))
+            return bindings;
+
+        var scopes = visibility.GetVisibleScopes(nodeId);
+        var pinned = new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal);
+        foreach (var (key, binding) in bindings)
+        {
+            if (scriptBodyInputKey is not null &&
+                StringComparer.Ordinal.Equals(key, scriptBodyInputKey) &&
+                binding.Source == RuntimeInputBindingSource.Literal &&
+                binding.Literal?.InlineValue is { ValueKind: JsonValueKind.String } script &&
+                scriptVariableReadResolver.Resolve("JavaScript", script.GetString()!, scopes, scriptBody: true) is { } bodyPlan)
+            {
+                EnsureBodyWritesAllowed(nodeId, key, script.GetString()!, bodyPlan);
+                EnsureResolvable(nodeId, key, bodyPlan);
+                bodyWritePlan = bodyPlan;
+                if (bodyPlan.Pinned.Count > 0 || bodyPlan.NeedsFallback)
+                    bodyReadPlan = new ScriptBodyReadPlan(key, "JavaScript", bodyPlan.PinnedParameters(), bodyPlan.Fallback());
+                pinned[key] = binding;
+                continue;
+            }
+
+            if (binding.Expression is not { } expression ||
+                !scriptVariableReadResolver.Supports(expression.Language) ||
+                scriptVariableReadResolver.Resolve(expression.Language, expression.Expression, scopes) is not { } plan)
+            {
+                pinned[key] = binding;
+                continue;
+            }
+
+            EnsureReadOnly(nodeId, key, plan);
+            EnsureResolvable(nodeId, key, plan);
+            var parameters = expression.Parameters
+                .Where(parameter => !ExpressionParameterSurfaces.TryGetVariableName(parameter.Key, out _))
+                .ToDictionary(parameter => parameter.Key, parameter => parameter.Value, StringComparer.Ordinal);
+            foreach (var (name, parameter) in plan.PinnedParameters())
+                parameters[name] = parameter;
+            pinned[key] = new RuntimeInputBinding(
+                binding.InputName,
+                binding.TargetType,
+                binding.EffectivePolicy,
+                binding.Source,
+                binding.Selection,
+                binding.Literal,
+                binding.WorkflowRequest,
+                binding.Variable,
+                binding.ActivityResult,
+                new RuntimeExpressionBinding(
+                    expression.Language,
+                    expression.Expression,
+                    expression.ResultType,
+                    expression.Metadata,
+                    parameters,
+                    expression.Options,
+                    expression.CapabilityProfile,
+                    expression.ParameterConversionPlans
+                        .Where(conversion => parameters.ContainsKey(conversion.Key))
+                        .ToDictionary(conversion => conversion.Key, conversion => conversion.Value, StringComparer.Ordinal),
+                    plan.Fallback()),
+                binding.Metadata,
+                binding.ConversionPlan,
+                binding.ConversionRequest,
+                binding.Secret);
+        }
+
+        return pinned;
+    }
+
+    /// <summary>
+    /// Spec 1228 FR-006a, ADR 0083 <c>binding-readonly-v1</c>: an input expression only reads. One that the source shows
+    /// assigning a variable, or a member of one, is refused here; a write publication cannot see fails at run time.
+    /// </summary>
+    private static void EnsureReadOnly(string nodeId, string inputKey, ScriptVariableReadPlan plan)
+    {
+        if (plan.WorkflowState.ReferencesCapability)
+            throw new ArgumentException($"VF-STATE-002: Input '{inputKey}' on node '{nodeId}' cannot access body workflow state. Use an inline leaf body.");
+        if (plan.Writes.Count == 0)
+            return;
+        var write = plan.Writes[0];
+        throw new ArgumentException(
+            $"Input '{inputKey}' on activity node '{nodeId}': " +
+            ScriptVariableReadDiagnostics.DescribeInputExpressionWrite(write.Name, write.Path));
+    }
+
+    /// <summary>
+    /// Spec 1231 FR-020: a script body's literal writes name declared, durable, writable variables. Each refusal names the
+    /// position in the script and the target; a computed or opaque write publishes and is checked when it runs (FR-020a).
+    /// </summary>
+    private static void EnsureBodyWritesAllowed(string nodeId, string inputKey, string script, ScriptVariableReadPlan plan)
+    {
+        if (plan.WorkflowState.HasInvalidLiteralCall)
+            throw new ArgumentException("VF-STATE-001: A workflow-state call has an invalid literal output name, identity kind, argument count or undefined payload. Use a nonblank string output name, string/null identity, defined JSON payload and exact method arguments.");
+        foreach (var (write, code) in plan.RefusedLiteralWrites(IsTransient))
+            throw new ArgumentException(ScriptVariableReadDiagnostics.DescribeLiteralWriteRefusal(code, inputKey, nodeId, script, write));
+    }
+
+    private static bool IsTransient(VariableDefinition variable)
+    {
+        var storageProfile = StringComparer.Ordinal.Equals(variable.StorageDriverType, WellKnownRuntimeDurableValueStorageDrivers.Json)
+            ? null
+            : variable.StorageDriverType;
+        return ValuePolicyCombiner.ToProtectionPolicy(ValuePolicyCombiner.FromAuthoredStorage(storageProfile)).Lifecycle == DurableValueLifecycle.None;
+    }
+
+    private static void EnsureResolvable(string nodeId, string inputKey, ScriptVariableReadPlan plan)
+    {
+        if (plan.Unresolved.Count > 0)
+        {
+            var name = plan.Unresolved[0];
+            throw new ArgumentException(
+                $"{ScriptVariableReadDiagnostics.UnresolvedLiteralRead}: Input '{inputKey}' on activity node '{nodeId}' reads variable '{name}' by name, " +
+                "but no variable with that name is visible from the node. Declare it on the workflow or an enclosing container, " +
+                "or correct the name. A loop index is visible only inside the loop's body, and ForEach declares currentIndex only " +
+                "while ExposeIndex is not the literal false.");
+        }
+
+        foreach (var read in plan.Pinned.Where(read => !read.IsIterationValue))
+        {
+            if (IsTransient(read.Variable))
+                throw new ArgumentException(
+                    $"{ScriptVariableReadDiagnostics.TransientLiteralRead}: Input '{inputKey}' on activity node '{nodeId}' reads transient variable '{read.Name}' by name; " +
+                    "its value cannot enter the step's input snapshot. Make the variable durable or stop reading it here.");
+        }
+    }
+
+    private static Dictionary<string, string> CompileNodeMetadata(string nodeId, string executionType, Type? clrActivityType, LostUpdateMode nodeLostUpdateMode, bool disableBackgroundInputRefresh = false)
     {
         var metadata = new Dictionary<string, string>
         {
             ["authoredNodeId"] = nodeId,
             [TriggerNodeMetadata.ExecutionTypeKey] = executionType
         };
+
+        // Spec 1221 FR-012: strict read-modify-write is an opt-in, by the activity type's declaration or the node's
+        // setting (set through the design API). Either one opts the node in; the default mode is pinned by the key's
+        // absence.
+        if (nodeLostUpdateMode == LostUpdateMode.Fault ||
+            clrActivityType?.GetCustomAttribute<ActivityLostUpdateModeAttribute>(inherit: true)?.Mode == LostUpdateMode.Fault)
+            metadata[RuntimeMetadataKeys.LostUpdateMode] = RuntimeMetadataKeys.LostUpdateModeFault;
+        // Spec 1221 FR-019: the node's opt-out of the background admission refresh; refresh on is pinned by absence.
+        if (disableBackgroundInputRefresh)
+            metadata[RuntimeMetadataKeys.BackgroundInputRefresh] = RuntimeMetadataKeys.BackgroundInputRefreshOff;
 
         // Spec 258 R-3: how the node handles faults below it, read by the runtime without constructing the activity.
         if (StructuralFaultHandling(clrActivityType) is { } faultHandling)
@@ -239,64 +504,12 @@ public sealed class ExecutableNodeCompiler(
         return null;
     }
 
-    private static void ValidateBackgroundExecution(
-        ActivityNode activity,
-        Type? clrActivityType,
-        IReadOnlyCollection<ExecutableChildSlot> childSlots,
-        ExecutableActivityStructure? structure,
-        Elsa.Activities.Runtime.Core.Models.ActivityContract? activityContract)
+    // ADR 0093 decision 3: the eligibility component decides; publication only refuses what it reports.
+    private static void EnsureBackgroundEligible(BackgroundEligibilitySubject subject)
     {
-        if (clrActivityType is null)
-            throw BackgroundExecutionNotEligible(activity, "the activity type is not a registered CLR activity");
-
-        if (structure is not null || childSlots.Count > 0 ||
-            typeof(IRuntimeStructuralActivity).IsAssignableFrom(clrActivityType) ||
-            typeof(IRuntimeActivityChildCompletionHandler).IsAssignableFrom(clrActivityType) ||
-            typeof(IRuntimeActivityChildFaultHandler).IsAssignableFrom(clrActivityType) ||
-            typeof(IRuntimeActivityChildOutcomeHandler).IsAssignableFrom(clrActivityType) ||
-            typeof(IRuntimeActivityChildNotificationHandler).IsAssignableFrom(clrActivityType))
-        {
-            throw BackgroundExecutionNotEligible(activity, "structural activities and nodes with children are not supported");
-        }
-
-        if (typeof(IStatefulActivity).IsAssignableFrom(clrActivityType))
-            throw BackgroundExecutionNotEligible(activity, "stateful activities are not supported");
-
-        if (typeof(IRuntimeActivityCheckpointParticipant).IsAssignableFrom(clrActivityType))
-            throw BackgroundExecutionNotEligible(activity, "checkpoint-participating activities are not supported");
-
-        if (activityContract is null)
-            throw BackgroundExecutionNotEligible(activity, "the activity has no pinned typed result contract");
-
-        if (!activityContract.SupportsBackgroundExecution)
-            throw BackgroundExecutionNotEligible(activity, "the activity type does not declare BackgroundExecutionSafe");
-
-        var resultClrType = FindTypedActivityResult(clrActivityType);
-        if (resultClrType == typeof(object) ||
-            activityContract.Result.Type.Alias is "Object" or "Elsa.Any")
-        {
-            throw BackgroundExecutionNotEligible(activity, "untyped object results are not supported");
-        }
-
-        var resultRepresentations = activityContract.Result.Projections.Values
-            .Select(projection => projection.EffectiveSourceRepresentation)
-            .Prepend(activityContract.Result.EffectiveSourceRepresentation);
-        if (typeof(Stream).IsAssignableFrom(resultClrType) ||
-            resultRepresentations.Any(representation => representation == ValueRepresentation.TransientResource))
-            throw BackgroundExecutionNotEligible(activity, "transient result values are not supported");
-
-        var resultPolicies = activityContract.Result.Projections.Values
-            .Select(projection => projection.Policy)
-            .Prepend(activityContract.Result.Policy);
-        if (resultPolicies.Any(policy => !policy.IsPersistable))
-            throw BackgroundExecutionNotEligible(activity, "transient result values are not supported");
-
-        if (resultPolicies.Any(policy => policy.IsSensitive || policy.RequiresEncryption))
-            throw BackgroundExecutionNotEligible(activity, "sensitive or encryption-required result values are not supported");
+        if (BackgroundEligibility.CheckPublication(subject) is { } refusal)
+            throw new InvalidOperationException(refusal.Message);
     }
-
-    private static InvalidOperationException BackgroundExecutionNotEligible(ActivityNode activity, string reason) =>
-        new($"VF-BG-001: Background execution is not eligible for activity node '{activity.NodeId}': {reason}.");
 
     /// <summary>
     /// Turns a leaf activity's authored outputs (<see cref="ActivityNode.Outputs"/>) into durable output captures
@@ -364,8 +577,25 @@ public sealed class ExecutableNodeCompiler(
         var valueType = intrinsic.Variable is { } target
             ? ResolveIntrinsicVariableType(activity.NodeId, target, projection, workflowVariables)
             : intrinsic.ValueType;
+        if (runtimeKind == WorkflowIntrinsicKind.SetOutput &&
+            activity.Inputs.FirstOrDefault(input => input.ReferenceKey == WorkflowIntrinsicInputKeys.Name)?.Value is { } nameArgument &&
+            StringComparer.OrdinalIgnoreCase.Equals(nameArgument.ExpressionType, "Literal"))
+        {
+            var outputName = nameArgument.Value switch
+            {
+                JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
+                _ => null
+            };
+            if (outputName is not null && _workflowOutputTypes.TryGetValue(outputName, out var declaredType))
+                valueType = declaredType;
+        }
+        // Spec 1248: a Finish outcome may be an expression, read as the type it declares. One that declares Any lets the
+        // executor see a list or a non-string as it is and refuse it with the node's own message.
+        var computedFinish = runtimeKind == WorkflowIntrinsicKind.Finish && IsComputedOutcome(activity);
         var inputTypes = runtimeKind switch
         {
+            WorkflowIntrinsicKind.Finish when computedFinish =>
+                new Dictionary<string, TypeReference>(StringComparer.Ordinal) { [WorkflowIntrinsicInputKeys.Outcome] = ComputedOutcomeType(activity) ?? stringType },
             WorkflowIntrinsicKind.Control or WorkflowIntrinsicKind.Finish =>
                 new Dictionary<string, TypeReference>(StringComparer.Ordinal) { [WorkflowIntrinsicInputKeys.Outcome] = stringType },
             WorkflowIntrinsicKind.SetOutput =>
@@ -401,16 +631,20 @@ public sealed class ExecutableNodeCompiler(
                     StorageDriverType: null,
                     DisplayName: input.Key,
                     Category: null,
-                    IsNullable: false,
+                    IsNullable: input.Key == WorkflowIntrinsicInputKeys.Value && inputBindingCompiler.AuthoredAllowsNull(input.Value) ||
+                                computedFinish && input.Key == WorkflowIntrinsicInputKeys.Outcome,
                     IsRequired: true),
                 authoredInputs[input.Key]),
+            StringComparer.Ordinal);
+        bindings = new Dictionary<string, RuntimeInputBinding>(
+            PinScriptReads(activity.NodeId, bindings, projection, scriptBodyInputKey: null, out _, out _),
             StringComparer.Ordinal);
         if (intrinsic.Variable is not null)
         {
             var key = WorkflowIntrinsicInputKeys.Value;
             bindings[key] = PinIntrinsicSourceConversion(activity.NodeId, bindings[key], projection, workflowVariables, workflowInputs);
         }
-        foreach (var literalKey in LiteralIntrinsicKeys(runtimeKind))
+        foreach (var literalKey in LiteralIntrinsicKeys(runtimeKind).Where(key => !computedFinish || key != WorkflowIntrinsicInputKeys.Outcome))
         {
             var binding = bindings[literalKey];
             if (binding.Source != RuntimeInputBindingSource.Literal ||
@@ -446,7 +680,7 @@ public sealed class ExecutableNodeCompiler(
                 [TriggerNodeMetadata.ExecutionTypeKey] = ActivityExecutionType.Action.ToString()
             },
             childSlots: CompileChildSlots(activityType, activity.NodeId, projection.ChildProjections(activity), projection, activityRows, placedActivities, workflowVariables, workflowInputs),
-            structure: CompileStructure(activity.NodeId, activityStructureService.CompileExecutableStructure(activity)),
+            structure: CompileStructure(activity),
             activityContract: null,
             intrinsicKind: runtimeKind,
             intrinsicVariable: variable);
@@ -489,6 +723,22 @@ public sealed class ExecutableNodeCompiler(
             ?? throw new ArgumentException($"Workflow intrinsic node '{nodeId}' targets undeclared variable '{target.ReferenceKey}' in scope '{target.DeclaringScopeId}'.");
     }
 
+    /// <summary>
+    /// Whether a Finish node's outcome is bound to an expression rather than a literal (spec 1248). A literal stays the
+    /// published, checked form; an expression is evaluated when the node runs.
+    /// </summary>
+    private static bool IsComputedOutcome(ActivityNode activity) =>
+        activity.Inputs.FirstOrDefault(input => input.ReferenceKey == WorkflowIntrinsicInputKeys.Outcome)?.Value is { ExpressionType: { Length: > 0 } type } &&
+        !StringComparer.OrdinalIgnoreCase.Equals(type, "Literal") &&
+        !StringComparer.OrdinalIgnoreCase.Equals(type, "Object") &&
+        !StringComparer.OrdinalIgnoreCase.Equals(type, "Default");
+
+    private static TypeReference? ComputedOutcomeType(ActivityNode activity) =>
+        RuntimeInputBindingCompiler.TryReadPortableExpressionDefinition(
+            activity.Inputs.First(input => input.ReferenceKey == WorkflowIntrinsicInputKeys.Outcome).Value.Value, out var definition)
+            ? definition.ResultType
+            : null;
+
     private static IReadOnlyCollection<string> LiteralIntrinsicKeys(WorkflowIntrinsicKind kind) => kind switch
     {
         WorkflowIntrinsicKind.Control or WorkflowIntrinsicKind.Finish => [WorkflowIntrinsicInputKeys.Outcome],
@@ -516,10 +766,30 @@ public sealed class ExecutableNodeCompiler(
         var inputs = inputDefinitions.Select(input =>
         {
             inputStates.TryGetValue(input.ReferenceKey, out var state);
+            // Spec 1231 FR-022: a variable-reference input pins the variable it names, never a value; its value type and
+            // direction are its reference facts.
+            if (RuntimeInputBindingCompiler.IsVariableReferenceInput(input))
+            {
+                return new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+                    input.ReferenceKey,
+                    input.Name,
+                    new ValueTypeDescriptor(VariableReferenceTypes.Alias),
+                    isRequired: true,
+                    isNullable: false,
+                    hasDefault: false,
+                    defaultValue: null,
+                    ActivityValuePolicy.Default)
+                {
+                    VariableReference = new ActivityInputVariableReference(
+                        StringComparer.Ordinal.Equals(input.VariableAccess, InputVariableAccess.ReadWrite) ? ActivityVariableAccess.ReadWrite : ActivityVariableAccess.Read,
+                        ValueTypeDescriptor.FromTypeReference(input.Type))
+                };
+            }
+
             return new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
                 input.ReferenceKey,
                 input.Name,
-                new ValueTypeDescriptor(input.Type.Alias, input.Type.CollectionKind),
+                ValueTypeDescriptor.FromTypeReference(input.Type),
                 input.IsRequired,
                 input.IsNullable,
                 input.DefaultValue.HasValue,
@@ -545,10 +815,10 @@ public sealed class ExecutableNodeCompiler(
                 return new ActivityResultProjectionContract(
                     key,
                     attribute.Path ?? JsonNamingPolicy.CamelCase.ConvertName(candidate.Property.Name),
-                    new ValueTypeDescriptor(type.Alias, type.CollectionKind),
+                    ValueTypeDescriptor.FromTypeReference(type),
                     attribute.IsRequired,
                     CompileActivityPolicy(outputDefinition?.StorageDriverType, outputState, $"Result projection '{key}' on activity node '{activity.NodeId}'"),
-                    ResolveSourceRepresentation(attribute, outputDefinition, new ValueTypeDescriptor(type.Alias, type.CollectionKind)));
+                    ResolveSourceRepresentation(attribute, outputDefinition, ValueTypeDescriptor.FromTypeReference(type)));
             })
             .ToArray();
         var resultReference = TypeReferenceFactory.FromClrType(resultType, TypeAliasConvention.CanonicalAlias);
@@ -576,15 +846,73 @@ public sealed class ExecutableNodeCompiler(
             activityVersion.DescriptorPayload,
             inputs,
             new ActivityResultContract(
-                new ValueTypeDescriptor(resultReference.Alias, resultReference.CollectionKind),
+                ValueTypeDescriptor.FromTypeReference(resultReference),
                 isRequired: true,
                 resultPolicy,
                 projections,
-                ValueRepresentationDefaults.Infer(new ValueTypeDescriptor(resultReference.Alias, resultReference.CollectionKind))),
+                ValueRepresentationDefaults.Infer(ValueTypeDescriptor.FromTypeReference(resultReference))),
             outcomes,
             new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, TypeAliasConvention.CanonicalAlias(activityType)),
             ResolveSideEffectProfile(activityType),
-            supportsBackgroundExecution: activityType.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true));
+            supportsBackgroundExecution: activityType.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true),
+            accessesUndeclaredVariables: VariableReferenceTypes.AccessesUndeclaredVariables(activityType),
+            accessesWorkflowState: AccessesWorkflowStateAttribute.IsAccessedBy(activityType));
+    }
+
+    /// <summary>
+    /// <c>VF-AUTH-011</c> (spec 1208 FR-019): every connection a structure owns must leave its source child on a port in
+    /// that child's pinned outcome set. A connection on an undeclared port would publish and never be followed.
+    /// Children without a pinned contract (intrinsics, structural activities without a result) are not checked here.
+    /// </summary>
+    private void EnsureConnectedOutcomesDeclared(ActivityNode activity, IEnumerable<ExecutableChildSlot> childSlots)
+    {
+        var usages = activityStructureService.ProjectChildContractMemberUsage(activity);
+        if (usages.Count == 0)
+            return;
+
+        var children = new Dictionary<string, ExecutableNode>(StringComparer.Ordinal);
+        foreach (var child in childSlots.SelectMany(slot => slot.Activities))
+            children.TryAdd(child.ExecutableNodeId, child);
+
+        foreach (var usage in usages)
+        {
+            if (!children.TryGetValue(usage.NodeId, out var child) || child.ActivityContract is not { } contract)
+                continue;
+
+            foreach (var port in usage.MemberUsage.Where(member => member.MemberKind == "Outcome").Select(member => member.ReferenceKey))
+            {
+                if (!contract.Outcomes.Contains(port, StringComparer.Ordinal))
+                    throw new ArgumentException(
+                        $"VF-AUTH-011: A connection in activity node '{activity.NodeId}' leaves '{usage.NodeId}' on port '{port}', which is not in its " +
+                        $"outcome set [{string.Join(", ", contract.Outcomes.Select(name => $"'{name}'"))}]. Connect it from a declared outcome, or remove it.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>VF-AUTH-013</c> (spec 1208 FR-002b): a node whose pinned outcome set has no <c>Done</c> must belong to an activity
+    /// that selects an outcome on every successful completion, or an unspecified completion would fault at run time.
+    /// </summary>
+    private static void EnsureOutcomeSelectionGuaranteed(
+        ActivityNode activity,
+        Type? clrActivityType,
+        string activityTypeKey,
+        Elsa.Activities.Runtime.Core.Models.ActivityContract? contract,
+        ActivityChildOutcomeProjection? outcomeProjection)
+    {
+        if (contract is null || clrActivityType is null || contract.Outcomes.Contains(ActivityOutcomes.Done, StringComparer.Ordinal))
+            return;
+        if (clrActivityType.IsDefined(typeof(SelectsOutcomeOnEveryCompletionAttribute), inherit: true))
+            return;
+        if (clrActivityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true) is { SelectsOnEveryCompletion: true })
+            return;
+        if (outcomeProjection is not null && StringComparer.Ordinal.Equals(outcomeProjection.ActivityTypeKey, activityTypeKey))
+            return;
+
+        throw new ArgumentException(
+            $"VF-AUTH-013: Activity node '{activity.NodeId}' ({activityTypeKey}) has no 'Done' outcome, and its activity does not guarantee that every " +
+            "successful completion selects one of its outcomes, so a completion without a selection would fault. Declare 'Done' on the activity, " +
+            "or select an outcome on every path and mark it [SelectsOutcomeOnEveryCompletion].");
     }
 
     // The rule is shared with the design-time ActivitySideEffectProfileReader (spec 261 FR-513).
@@ -618,6 +946,10 @@ public sealed class ExecutableNodeCompiler(
                     yield return value;
     }
 
+    /// <summary>
+    /// A node's outcome set, resolved at publication from the activity's static declarations and its configuration
+    /// (ADR 0045 §6; spec 1208 FR-010, FR-011). The same rules drive Studio's ports.
+    /// </summary>
     private static IReadOnlyCollection<string> ResolveOutcomes(
         Type activityType,
         ExecutableActivityStructure? structure,
@@ -649,10 +981,12 @@ public sealed class ExecutableNodeCompiler(
 
     /// <summary>
     /// Pins the per-node outcome ports an activity derives from an authored collection input (see
-    /// <see cref="ActivityValueOutcomesAttribute"/>): one outcome named after each configured item plus the
-    /// unmatched catch-all. Reads the compiled literal binding so the pinned names match exactly what the runtime
-    /// emits. When the source input has no authored items the activity keeps only its statically declared outcomes,
-    /// preserving back-compat for an unconfigured node (#926).
+    /// <see cref="ActivityValueOutcomesAttribute"/>): one outcome named after each configured item plus the declared
+    /// catch-all, if any. Names are pinned exactly as written. Reads the compiled literal binding so the pinned names
+    /// match exactly what the runtime emits. When the source input has no authored items the activity keeps only its
+    /// statically declared outcomes, preserving back-compat for an unconfigured node (#926). With items configured, the
+    /// <c>Done</c> rule applies: an activity that selects on every completion has no <c>Done</c>, and one that may
+    /// complete without choosing keeps it next to the items (ADR 0045 §6; spec 1208 FR-012, FR-012a).
     /// </summary>
     private static void AddValueDerivedOutcomes(
         Type activityType,
@@ -681,8 +1015,15 @@ public sealed class ExecutableNodeCompiler(
                 added = true;
         }
 
-        if (added)
-            outcomes.Add(declaration.UnmatchedOutcome);
+        if (!added)
+            return;
+
+        if (declaration.UnmatchedOutcome is { } unmatched)
+            outcomes.Add(unmatched);
+        if (declaration.SelectsOnEveryCompletion)
+            outcomes.Remove(ActivityOutcomes.Done);
+        else
+            outcomes.Add(ActivityOutcomes.Done);
     }
 
     private static Type? FindTypedActivityResult(Type activityType)
@@ -758,25 +1099,38 @@ public sealed class ExecutableNodeCompiler(
             "Compiling the structure as opaque would publish an executable that fails at execution time.");
     }
 
-    private ExecutableActivityStructure? CompileStructure(string nodeId, ActivityNodeStructure? structure)
+    private ExecutableActivityStructure? CompileStructure(ActivityNode activity)
     {
+        var nodeId = activity.NodeId;
+        var structure = activityStructureService.CompileExecutableStructure(activity);
         if (structure is null)
             return null;
 
-        var payload = JsonNode.Parse(structure.Payload.GetRawText()) as JsonObject
-            ?? throw new ArgumentException($"Activity node '{nodeId}' has a non-object executable structure payload.");
-        if (payload["variables"] is { } variablesNode)
+        if (structure.Payload.ValueKind != JsonValueKind.Object)
+            throw new ArgumentException($"Activity node '{nodeId}' has a non-object executable structure payload.");
+        var hasVariables = structure.Payload.TryGetProperty("variables", out var variables) && variables.ValueKind != JsonValueKind.Null;
+        var iterationValues = activityStructureService.ProjectIterationVariables(activity).Select(value => value.ReferenceKey).ToArray();
+        if (!hasVariables && iterationValues.Length == 0 && !structure.Payload.TryGetProperty(CompiledStructureFields.IterationValues, out _))
+            return new ExecutableActivityStructure(structure.Kind, structure.SchemaVersion, structure.Payload);
+        var payload = structure.Payload.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
+        // Publishing owns this field: only the loop's projected iteration values may appear in it, never an owner's own.
+        payload.Remove(CompiledStructureFields.IterationValues);
+        if (hasVariables)
         {
-            var authored = variablesNode.Deserialize<IReadOnlyCollection<VariableDefinition>>(DescriptorPayloadSerializer.Options)
+            var authored = variables.Deserialize<IReadOnlyCollection<VariableDefinition>>(DescriptorPayloadSerializer.Options)
                 ?? throw new ArgumentException($"Activity node '{nodeId}' has malformed variable declarations.");
             var compiled = authored.Select(variable => CompileVariableDeclaration(nodeId, variable)).ToArray();
-            payload["variables"] = JsonSerializer.SerializeToNode(compiled, DescriptorPayloadSerializer.Options);
+            payload["variables"] = JsonSerializer.SerializeToElement(compiled, options: DescriptorPayloadSerializer.Options);
         }
+        // A loop's iteration values travel with its compiled structure, so read admission can accept a body read
+        // pinned to the loop even where the authored document is gone, as in a placed reusable body (#5849).
+        if (iterationValues.Length != 0)
+            payload[CompiledStructureFields.IterationValues] = JsonSerializer.SerializeToElement(iterationValues, options: DescriptorPayloadSerializer.Options);
 
         return new ExecutableActivityStructure(
             structure.Kind,
             structure.SchemaVersion,
-            JsonSerializer.SerializeToElement(payload, DescriptorPayloadSerializer.Options));
+            JsonSerializer.SerializeToElement(payload, options: DescriptorPayloadSerializer.Options));
     }
 
     /// <summary>

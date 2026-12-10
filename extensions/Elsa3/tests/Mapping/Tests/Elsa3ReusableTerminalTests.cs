@@ -62,7 +62,7 @@ public sealed class Elsa3ReusableTerminalTests
     [Fact]
     public async Task End_outside_the_root_flowchart_is_unconvertible()
     {
-        // Elsa 3 End ends only its enclosing flowchart, and does nothing in a Sequence (spec 239 FR-011, amends D-3).
+        // Elsa 3 End ends only its enclosing container: a flowchart, or a Sequence, whose later activities it skips (spec 239 FR-011, amends D-3).
         var result = await ConversionServices.ConvertAsync(
             RealActivityCatalog.Create(), Reusable(Sequence("root", Activity("end", "Elsa.End"))), isReusable: true);
 
@@ -72,11 +72,50 @@ public sealed class Elsa3ReusableTerminalTests
         Assert.Equal("end", error.Metadata["ActivityNodeId"]);
     }
 
+    /// <summary>
+    /// Spec 1208 FR-029 (US5 scenario 5): several literal outcomes become the graph Complete's literal <c>outcomes</c>
+    /// list of reference keys (<c>Done</c> → <c>done</c>), each declared on the contract, and the graph provider accepts
+    /// and compiles it.
+    /// </summary>
     [Theory]
-    [InlineData("[\"a\",\"b\"]", "Literal")]
-    [InlineData("pick()", "JavaScript")]
+    [InlineData("[\"Approved\",\"Audit\"]", "Literal")]
+    [InlineData("[\"Approved\",\"Audit\",\"Approved\"]", "Literal")]
+    [InlineData("[\"Approved\",\"Audit\"]", "Object")]
+    public async Task Several_literal_outcomes_become_the_complete_outcomes_list(string outcomes, string expressionType)
+    {
+        var complete = Activity("complete", "Elsa.Complete", ("outcomes", Expression(expressionType, outcomes, "Object")));
+        var catalog = RealActivityCatalog.Create();
+
+        var result = await ConversionServices.ConvertAsync(catalog, Reusable(Sequence("root", complete), outcomes: ["Approved", "Audit"]), isReusable: true);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var node = Node(result.Value!.State, "complete");
+        Assert.Equal(catalog.VersionIdOf(CompleteKey), node.ActivityVersionId);
+        Assert.DoesNotContain(node.Inputs, input => input.ReferenceKey == "outcome");
+        Assert.Equal("[\"Approved\",\"Audit\"]", Text(Input(node, "outcomes")));
+        Assert.Equal([("Approved", "Approved"), ("Audit", "Audit"), ("done", "Done")], Outcomes(result.Value));
+        Assert.Empty(Errors(await GraphProviderProof.ValidateAsync(catalog, result.Value)));
+        GraphProviderProof.AssertCompiled(await GraphProviderProof.CompileAsync(catalog, result.Value));
+    }
+
+    [Fact]
+    public async Task Several_outcomes_with_done_name_its_reference_key()
+    {
+        var complete = Activity("complete", "Elsa.Complete", ("outcomes", Literal("[\"Done\",\"Audit\"]", "Object")));
+        var catalog = RealActivityCatalog.Create();
+
+        var result = await ConversionServices.ConvertAsync(catalog, Reusable(Sequence("root", complete), outcomes: ["Audit"]), isReusable: true);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("[\"done\",\"Audit\"]", Text(Input(Node(result.Value!.State, "complete"), "outcomes")));
+        Assert.Empty(Errors(await GraphProviderProof.ValidateAsync(catalog, result.Value)));
+    }
+
+    [Theory]
+    [InlineData("{{ Pick }}", "Liquid")]
     [InlineData("done", "Literal")]
-    public async Task Several_outcomes_an_expression_or_a_done_collision_is_unconvertible(string outcomes, string expressionType)
+    [InlineData("[\"Approved\",\"done\"]", "Literal")]
+    public async Task A_non_javascript_expression_or_a_done_collision_is_unconvertible(string outcomes, string expressionType)
     {
         var complete = Activity("complete", "Elsa.Complete", ("outcomes", Expression(expressionType, outcomes, "Object")));
 
@@ -108,7 +147,7 @@ public sealed class Elsa3ReusableTerminalTests
             isReusable: true);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var warning = Assert.Single(result.Diagnostics);
+        var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.Equal(Elsa3ActivityDiagnosticCodes.OutcomeUnreached, warning.Code);
         Assert.Contains("'Rejected'", warning.Message, StringComparison.Ordinal);
         Assert.Equal([("done", "Done")], Outcomes(result.Value!));
@@ -132,17 +171,16 @@ public sealed class Elsa3ReusableTerminalTests
     {
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", Activity("end", "Elsa.End"))));
 
-        Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES").Code);
     }
 
     [Theory]
     [InlineData("Elsa.SetOutput")]
     [InlineData("Elsa.SetName")]
     [InlineData("Elsa.Correlate")]
-    public async Task An_activity_that_becomes_an_engine_intrinsic_refuses_the_reusable(string type)
+    public async Task An_activity_that_becomes_an_engine_intrinsic_converts_in_a_reusable(string type)
     {
-        // Spec 246 D-7: a graph activity resolves every node to a published version and intrinsics have none, so the
-        // conversion names the node instead of letting publish fail on an unresolved dependency.
+        // Spec 1244 FR-009: a graph body holds Set Output, Correlate and Set Name as a workflow does.
         var set = type switch
         {
             "Elsa.SetOutput" => Activity("set", type, ("outputName", Literal("CustomOutput")), ("outputValue", Literal("42"))),
@@ -155,11 +193,16 @@ public sealed class Elsa3ReusableTerminalTests
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition, isReusable: true);
 
-        Assert.False(result.Succeeded);
-        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
-        Assert.Equal(Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported, error.Code);
-        Assert.Equal("set", error.Metadata["ActivityNodeId"]);
-        Assert.Equal(type, error.Metadata["ActivityType"]);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var expected = type switch
+        {
+            "Elsa.SetOutput" => Elsa3IntrinsicContracts.SetOutput,
+            "Elsa.SetName" => Elsa3IntrinsicContracts.SetInstanceName,
+            _ => Elsa3IntrinsicContracts.SetCorrelationId
+        };
+        Assert.Equal(expected, Node(result.Value!.State, "set").ActivityVersionId);
+        // Q3: no synthesized output variable.
+        Assert.DoesNotContain(result.Value.State.Variables, variable => variable.ReferenceKey.StartsWith("output.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -182,15 +225,40 @@ public sealed class Elsa3ReusableTerminalTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal(Elsa3IntrinsicContracts.SetOutput, Node(result.Value!.State, "set").ActivityVersionId);
-        Assert.Empty(result.Value.OutputMappings);
+    }
+
+    /// <summary>
+    /// #5850: a workflow variable without a value has no initial value, so the graph manifest leaves
+    /// <c>initialValue</c> out (the manifest refuses an explicit <c>null</c>), and the graph provider accepts and compiles it.
+    /// </summary>
+    [Theory]
+    [InlineData("Object")]
+    [InlineData("String")]
+    public async Task A_variable_without_a_value_has_no_initial_value_in_the_graph_manifest(string typeName)
+    {
+        var catalog = RealActivityCatalog.Create();
+        var definition = Reusable(
+            Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Literal("x")))),
+            variables: [new Elsa3Variable { Id = "state", Name = "state", TypeName = typeName }]);
+
+        var result = await ConversionServices.ConvertAsync(catalog, definition, isReusable: true);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var variable = Assert.Single(Elsa3.Mapping.Services.Elsa3ReusableActivityImportMaterializer.BuildGraphManifest(result.Value!)
+            .GetProperty("variables").EnumerateArray());
+        Assert.Equal("state", variable.GetProperty("referenceKey").GetString());
+        Assert.False(variable.TryGetProperty("initialValue", out _));
+        Assert.Empty(Errors(await GraphProviderProof.ValidateAsync(catalog, result.Value!)));
+        GraphProviderProof.AssertCompiled(await GraphProviderProof.CompileAsync(catalog, result.Value!));
     }
 
     private static Elsa3WorkflowDefinition Reusable(
         Elsa3Activity root,
         IEnumerable<string>? outcomes = null,
-        IEnumerable<Elsa3WorkflowArgumentDefinition>? outputs = null)
+        IEnumerable<Elsa3WorkflowArgumentDefinition>? outputs = null,
+        IEnumerable<Elsa3Variable>? variables = null)
     {
-        var definition = ConversionServices.Definition(root, outputs: outputs);
+        var definition = ConversionServices.Definition(root, variables: variables, outputs: outputs);
         definition.Options = new Elsa3WorkflowOptions { UsableAsActivity = true };
         definition.Outcomes = (outcomes ?? []).ToList();
         return definition;

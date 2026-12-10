@@ -256,7 +256,9 @@ internal sealed class RealActivityCatalog : IActivityDefinitionLookup, IActivity
             model.Inputs.ToArray(),
             model.Outputs.ToArray(),
             model.DesignFacets.ToArray(),
-            model.ExecutionType));
+            model.ExecutionType,
+            // The descriptor the reconciled row stores, so a reader can find the activity's CLR type (#6312).
+            JsonSerializer.SerializeToElement(model.Descriptor, model.Descriptor.GetType(), Elsa.Serialization.Core.JsonBaseline.Options)));
     }
 
     private static IReadOnlyList<ActivityVersionReconciliationModel> Scan(IEnumerable<Assembly> assemblies)
@@ -305,10 +307,10 @@ internal sealed class RealActivityCatalog : IActivityDefinitionLookup, IActivity
         IEnumerable<InputDefinition> Inputs,
         IEnumerable<OutputDefinition> Outputs,
         IEnumerable<ActivityDesignFacet> DesignFacets,
-        ActivityExecutionType ExecutionType) : IActivityDefinitionVersion
+        ActivityExecutionType ExecutionType,
+        JsonElement DescriptorPayload) : IActivityDefinitionVersion
     {
         public string DefinitionId => Definition.Id;
-        public JsonElement DescriptorPayload => JsonSerializer.SerializeToElement(new { });
         public string SourceKind => "clr";
         public string SourceId => Definition.ActivityTypeKey;
         public string? Hash => null;

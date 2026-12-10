@@ -206,6 +206,8 @@ export function WorkflowInstanceDetailsPage({ context, ai, weaver, expressionEdi
   );
   const initialInspectorTab = requestedInspectorTab === "issues"
     ? "issues"
+    : requestedInspectorTab === "variables"
+      ? "variables"
     : requestedInspectorTab === "details"
       ? "details"
       : requestedInspectorTab === "timeline"

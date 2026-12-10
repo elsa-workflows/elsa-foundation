@@ -62,7 +62,7 @@ public sealed record BackgroundArgs(string Workflow, string Node, string Frame, 
     public string? ExecutableSelection { get; init; }
 }
 
-public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault);
+public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault, IReadOnlyList<string>? Outcomes = null);
 
 public class NativeExecutionOptions
 {
@@ -558,7 +558,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
             else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
             else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r)
-                await ApplyAsync(frame, new Transition(r.Kind, r.Result, r.Outcome, r.Fault));
+                await ApplyAsync(frame, new Transition(r.Kind, r.Result, r.Outcome, r.Fault, Outcomes: r.Outcomes));
             return;
         }
         // The wait and the frame are gone by now, so a host expression that fails here faults the frame directly.
@@ -586,6 +586,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
         {
             Scripts = options.Scripts,
+            UndefinedAsNull = _wf.UndefinedAsNull,
             Decisions = options.Decisions,
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,
@@ -699,7 +700,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         foreach (var effect in t.Effects ?? []) Do(frame, effect, children);
         switch (t.Kind)
         {
-            case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result); break;
+            case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes); break;
             case TransitionKind.Cancel: Complete(frame, "Cancelled", null); break;
             case TransitionKind.Fault: Fail(frame, t.Fault!); break;
             case TransitionKind.Suspend:
@@ -877,10 +878,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         _s.Frames.Remove(frame.Id);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         var node = _wf.Nodes[boundary.Node];
-        Guard(boundary, () => ((IExitBoundary)RestoreActivity(boundary, node)).OnExit(new CompositeContext(this, boundary, node), exit.Outcome));
+        Guard(boundary, () => ((IExitBoundary)RestoreActivity(boundary, node)).OnExit(new CompositeContext(this, boundary, node), exit));
     }
 
-    internal void Complete(Frame frame, string outcome, JsonNode? result)
+    internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
     {
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
@@ -889,19 +890,24 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (result is not null) _s.Results[frame.Node] = result;
         foreach (var (variable, path) in _wf.Nodes[frame.Node].Captures) Assign(frame, variable, Values.Path(result, path)?.DeepClone());
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
-        NotifyParent(frame, outcome, result);
+        NotifyParent(frame, outcome, result, outcomes);
     }
 
-    private void NotifyParent(Frame frame, string outcome, JsonNode? result)
+    private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
     {
         if (frame.Parent is null)
         {
             if (turn.TestScopeId is not null && _wf.ReturnGraphRootResult && frame.Node == _wf.Root.Id)
-                End(Contract.ActorStatus.Finished, null, new JsonObject
+            {
+                var tested = new JsonObject
                 {
                     ["outputs"] = result?.DeepClone() ?? new JsonObject(),
                     ["outcome"] = JsonValue.Create(outcome)
-                });
+                };
+                // A selection of several outcomes, or none, is reported whole beside the first.
+                if (outcomes is not null) tested["outcomes"] = new JsonArray([.. outcomes.Select(name => (JsonNode?)JsonValue.Create(name))]);
+                End(Contract.ActorStatus.Finished, null, tested);
+            }
             else
                 Finish();
             return;
@@ -912,7 +918,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         Guard(parent, () =>
         {
             var composite = (CompositeActivity)RestoreActivity(parent, node);
-            composite.OnChildCompleted(new CompositeContext(this, parent, node), new ChildCompleted(frame.Id, frame.Node, outcome, result, frame.Tag));
+            composite.OnChildCompleted(new CompositeContext(this, parent, node), new ChildCompleted(frame.Id, frame.Node, outcome, result, frame.Tag, outcomes));
         });
     }
 
@@ -1100,6 +1106,13 @@ public sealed partial class CompositeContext
 
     public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null) => _burst.Schedule(_frame, child, tag, scope);
     public void Complete(string outcome = "Done", JsonNode? result = null) => _burst.Complete(_frame, outcome, result);
+
+    /// <summary>Completes selecting <paramref name="outcomes"/>: one, several, or none (<see cref="Transition.Outcomes"/>).</summary>
+    public void Complete(IReadOnlyList<string> outcomes, JsonNode? result)
+    {
+        var transition = Transition.Selecting(result, outcomes);
+        _burst.Complete(_frame, transition.Outcome, result, transition.Outcomes);
+    }
     public void Join() => _burst.Join(_frame);
     public void RecordJoin(string node) => _burst.RecordJoin(_frame, node);
     public void Record(string entry) => _burst.Record(entry);

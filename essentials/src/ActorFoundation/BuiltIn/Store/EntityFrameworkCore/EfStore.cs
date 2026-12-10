@@ -1098,9 +1098,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         {
             var writesJournal = db.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null);
             if (sharedInline)
-                db.SharedInlineCommitSource = await PostgresRootAdmission.PinSharedInlineCommitSourceAsync(db, writesJournal, cancellationToken);
+                db.SharedInlineCommitSource = await RootAdmissionStatements.For(db).PinSharedInlineSourceAsync(db, writesJournal, cancellationToken);
             db.RootCommitMarker = db.SharedInlineCommitSource?.Physical.Marker ??
-                await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal, cancellationToken);
+                await RootAdmissionStatements.For(db).PinCommitNamespaceAsync(db, writesJournal, cancellationToken);
             return db.RootCommitMarker;
         }
         catch (Exception error) when (error is not OperationCanceledException &&
@@ -1149,7 +1149,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 if (SamplesAuthoredCohortWithholding(db))
                 {
                     var (actors, revisions) = await ReadWithheldCohortsAsync(db, [new(partition, epoch, 0)], limit, cancellationToken);
-                    args = db.UsesSqliteRootRuntime ? [.. args, SqliteCohortDecisions(actors, revisions)] : [.. args, actors, revisions];
+                    args = RootCohortStatements.For(db).WithDecisions(args, actors, revisions);
                 }
                 await UseGenericPollPlanAsync(db, cancellationToken);
                 var page = await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken);
@@ -1162,29 +1162,11 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     }
 
     // The poll, with {0} partition, {1} epoch, {2} horizon in milliseconds and {3} limit.
-    private string RootInputScopes => $"{InboxKey.FoundationOccurrenceScope}, {RootSelfScope}" +
+    internal string RootInputScopes => $"{InboxKey.FoundationOccurrenceScope}, {RootSelfScope}" +
         (RootTimedJobSettlementEnabled ? $", {RootTimedJobScope}" : RootJobsEnabled ? $", {RootJobScope}" : "");
     private string RootPollFilter(KernelDb db) => _ordinaryRoots is null ? "" :
-        db.UsesSqliteRootRuntime ? SqlitePollFilter(db) :
-        (_ordinaryRoots.Discover ? "" : """ AND m."Target" = ANY({4})""") + $"""
-             AND m."EventMatch" IS NULL
-             {(db.UsesRootOperatorProtocol ? PostgresOperatorPollFilter(db) : "")}
-             {(db.UsesRootChildren && _ordinaryRoots.Discover ? RootChildCascadePollFilter : "")}
-             AND (m."InboxScope" = 0 OR (m."InboxScope" IN ({RootInputScopes}) AND EXISTS (
-                 SELECT 1 FROM "Instances" i JOIN "FoundationRootBirths" life
-                     ON life."Actor" = i."Id" AND life."Partition" = i."Partition" AND life."Creation" = 1
-                     AND life."Tenant" = i."FoundationTenant" AND life."Reference" = i."FoundationReference"
-                 WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" AND NOT i."Retired"
-                   {(WithholdsParkInputs(db) ? """AND (i."FoundationParkAt" IS NULL OR m."InboxScope" = -4 AND m."Id" LIKE 'operator/%')"""
-                       : db.UsesRootParkOpening && !db.UsesRootParkArrivals ? """AND i."FoundationParkAt" IS NULL"""
-                       : ClearsParkInPages(db) ? RootClearingInputFilter : "")}
-                   {(db.UsesRootComposedParkRecovery ? $"""
-                     AND (i."FoundationParkAt" IS NULL OR m."InboxScope" IN ({ParkInputScopes(db)}) AND (m."ReplyTo" IS NULL OR m."Id" LIKE 'operator/%'))
-                     """ : "")}
-                   {(db.UsesRootChildren ? "AND " + RootChildParkInputs("m", "i") : "")}
-                   {RootPollCohortFilter(db)})))
-            """;
-    private string PostgresOperatorPollFilter(KernelDb db)
+        RootCohortStatements.For(db).PollFilter(db, this, _ordinaryRoots);
+    internal string PostgresOperatorPollFilter(KernelDb db)
     {
         var filter = db.UsesRootComposedParkRecovery ? WithReleasedCohort(RootClearingOperatorPollFilter)
             .Replace("/*held-park-predecessor*/", """
@@ -1241,7 +1223,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     private static readonly string SqliteParkRecoveryPollFilter = SqliteRootPoll(includeParkArrivals: true, recovery: true);
     private static readonly string SqliteAuthoredParkRecoveryPollFilter = SqliteRootPoll(includeParkArrivals: true, recovery: true, authoredCohort: true);
 
-    private string SqlitePollFilter(KernelDb db) => WithParkInputScopes(db,
+    internal string SqlitePollFilter(KernelDb db) => WithParkInputScopes(db,
         (SamplesAuthoredCohortWithholding(db) ? SqliteAuthoredParkRecoveryPollFilter
             : db.UsesRootParkRecovery ? SqliteParkRecoveryPollFilter
             : db.UsesRootParkArrivals ? SqliteParkArrivalsPollFilter : SqliteRootPollFilter)
@@ -1266,15 +1248,15 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         SqliteRootPollScope(includeParkArrivals, recovery, authoredCohort);
     // A parked root without Park arrivals withholds its ordinary inputs, so only an earlier operator row holds a command back.
     // A held command admitted before the Park opened passes too: the owner refuses it there and answers its caller.
-    private static bool WithholdsParkInputs(KernelDb db) => db.UsesRootParkedOperators && !db.UsesRootParkArrivals;
+    internal static bool WithholdsParkInputs(KernelDb db) => db.UsesRootParkedOperators && !db.UsesRootParkArrivals;
     private static readonly string RootParkedOperatorPollFilter = RootOperatorPollFilter.Replace("/*withheld-prior*/",
         """AND (target."FoundationParkAt" IS NULL OR prior."Id" LIKE 'operator/%')""", StringComparison.Ordinal);
     // S5b-2: while a parked root's Park is being cleared it receives only operator rows (its clearing's controls among them),
     // so nothing is kept mid-clearing; every other input stays pending in Seq order and, after the end, settles as Ended.
     // Without Park arrivals a parked root already withholds them. The standalone recovery profile admits only Recover.
-    private static bool ClearsParkInPages(KernelDb db) => db.UsesRootParkedOperators && db.UsesRootParkArrivals &&
+    internal static bool ClearsParkInPages(KernelDb db) => db.UsesRootParkedOperators && db.UsesRootParkArrivals &&
         (!db.UsesRootParkRecovery || db.UsesRootComposedParkRecovery);
-    private const string RootClearingInputFilter = """AND (i."FoundationParkClearing" IS NULL OR m."InboxScope" = -4 AND m."Id" LIKE 'operator/%')""";
+    internal const string RootClearingInputFilter = """AND (i."FoundationParkClearing" IS NULL OR m."InboxScope" = -4 AND m."Id" LIKE 'operator/%')""";
     private static readonly string RootClearingOperatorPollFilter = RootOperatorPollFilter.Replace("/*withheld-prior*/",
         """AND (target."FoundationParkClearing" IS NULL OR prior."Id" LIKE 'operator/%')""", StringComparison.Ordinal);
     // A released row of the root's current generation goes before every control: an earlier operator row waits for the cohort.
@@ -1287,11 +1269,11 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         : "";
     private string PollMessages(KernelDb db) => _ordinaryRoots is { Discover: true }
         ? $"""
-           ({RootInboxSource} m {(db.UsesRootPagedPublicEvents ? "LEFT " : "")}JOIN "FoundationRootBirths" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
+           ({RootInboxSource(db)} m {(db.UsesRootPagedPublicEvents ? "LEFT " : "")}JOIN "FoundationRootBirths" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
               AND b."Creation" = 1 AND m."EventMatch" IS NULL
               AND ((m."InboxScope" = 0 AND m."Id" = b."Creator") OR m."InboxScope" IN ({RootInputScopes})))
            """
-        : RootInboxSource + " m";
+        : RootInboxSource(db) + " m";
 
     private string PollQualifiedInputs(KernelDb db)
     {
@@ -1303,7 +1285,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 """
             : rootInputs;
     }
-    private const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
+    internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
     // Only PostgreSQL profiles with the private body column can have split historical event payloads.
     // CASE avoids inspecting row content except for the single shared numeric event slot.
     private string PollSplitEventPayload => postgres && _ordinaryRoots is null
@@ -1336,7 +1318,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     private async Task UseGenericPollPlanAsync(KernelDb db, CancellationToken cancellationToken)
     {
         if (PostgresSetPoll(db) && db.Database.CurrentTransaction is not null)
-            await db.Database.ExecuteSqlRawAsync("SELECT " + PostgresRootAdmission.GenericPlans, cancellationToken);
+            await RootAdmissionStatements.For(db).UseGenericPlansAsync(db, cancellationToken);
     }
 
     private string PollSql(KernelDb db) => Engine?.Poll ?? (PostgresSetPoll(db) ? PostgresPollSql(db) :

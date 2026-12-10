@@ -11,7 +11,7 @@ internal sealed record DecisionWorkflowPin(string Selection, string TenantId, st
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int InputProtectionVersion { get; init; }
 
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions Options = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 16

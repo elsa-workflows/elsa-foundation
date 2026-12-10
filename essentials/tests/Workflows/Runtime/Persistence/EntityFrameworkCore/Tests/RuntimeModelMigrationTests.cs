@@ -52,7 +52,7 @@ public sealed partial class RuntimeModelMigrationTests
                 Assert.Contains(table, after.Keys);
             var upgradedHistory = await History(connection);
             Assert.Equal(history, upgradedHistory.Take(history.Length));
-            Assert.Equal(["ModelExecutionState", "ModelMaterialKind", "UserTasks", "OutboxClaimDeliveredAt", "StandaloneTriggers", "RunHistoryTimeline", "TimerHistoryOwnership",
+            Assert.Equal(["ModelExecutionState", "ModelMaterialKind", "UserTasks", "OutboxClaimDeliveredAt", "StandaloneTriggers", "RunHistoryTimeline", "VariableLifecycleInspection", "TimerHistoryOwnership",
                 "KernelScheduleOccurrences", "KernelScheduleControls", "KernelScheduleOccurrenceRetirement", "KernelExecutablePins",
                 "KernelScheduleControlOrder", "KernelScheduleControlScanStamp", "KernelScheduleCutover", "KernelExecutablePinScan", "KernelEventPublications",
                 "KernelEventPublicationOrder", "AuthoredEventCohorts", "StampAuthoredEventCohorts", "KernelExecutableProtections"], upgradedHistory.Skip(history.Length).Select(x => x[(x.LastIndexOf('_') + 1)..]));
@@ -86,6 +86,12 @@ public sealed partial class RuntimeModelMigrationTests
             {
                 claimDeliveries.CommandText = $"SELECT COUNT(*) FROM \"{RuntimePostCommitOutboxEfModule.TableName}\" WHERE ClaimDeliveredAtUtcTicks IS NOT NULL";
                 Assert.Equal(0L, (long)(await claimDeliveries.ExecuteScalarAsync())!);
+            }
+            // Spec 1229: legacy activity rows get no commit range or lost-update count; inspection reads them as unnumbered.
+            await using (var lifecycleColumns = connection.CreateCommand())
+            {
+                lifecycleColumns.CommandText = $"SELECT COUNT(*) FROM \"{RuntimeActivityExecutionEfModule.ActivityExecutionStateTableName}\" WHERE FirstCommitSequence IS NOT NULL OR LastCommitSequence IS NOT NULL OR LostUpdateWarningCount IS NOT NULL";
+                Assert.Equal(0L, (long)(await lifecycleColumns.ExecuteScalarAsync())!);
             }
             await using (var workflowSources = connection.CreateCommand())
             {
@@ -127,6 +133,8 @@ public sealed partial class RuntimeModelMigrationTests
                 var columns = Enumerable.Range(0, reader.FieldCount).Where(i =>
                     (table != RuntimeArtifactEfModule.WorkflowExecutableTableName || reader.GetName(i) != "IsModelMaterial") &&
                     (table != RuntimePostCommitOutboxEfModule.TableName || reader.GetName(i) is not ("ClaimDeliveredAtUtcTicks" or "SourceId" or "SourceKeyHash" or "SourceKind" or "TriggerIdHash")) &&
+                    (table != RuntimeActivityExecutionEfModule.ActivityExecutionStateTableName ||
+                     reader.GetName(i) is not ("FirstCommitSequence" or "LastCommitSequence" or "LostUpdateWarningCount")) &&
                     (table != RuntimeOperationalStateEfModule.DurableTimerTableName || reader.GetName(i) is not ("HistoryRevision" or "HistoryPending" or "HistoryRetired")) &&
                     (table != RuntimeOperationalStateEfModule.ExecutionLivenessTableName || reader.GetName(i) != "TimerHistoryOwnerJson"))
                     .OrderBy(reader.GetName, StringComparer.Ordinal).ToArray();

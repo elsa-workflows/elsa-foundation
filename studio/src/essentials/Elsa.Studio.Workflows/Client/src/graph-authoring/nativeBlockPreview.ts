@@ -35,6 +35,11 @@ export function describeNativeBlockChange(before: NativeBlockDocument, after: Na
       for (const slot of getChildSlots(node, catalog)) for (const child of slot.activities) visit(child, node.nodeId);
     };
     visit(document.rootActivity, null);
+    for (const variable of document.workflowVariables ?? []) {
+      if (!variable || typeof variable !== "object") continue;
+      const key = typeof variable.referenceKey === "string" ? variable.referenceKey : JSON.stringify(variable);
+      variables.set(`workflow:${key}`, `${String(variable.name ?? key)} in the workflow`);
+    }
     for (const { node } of nodes.values()) {
       const payload = node.structure?.payload;
       if (Array.isArray(payload?.variables)) for (const variable of payload.variables) {

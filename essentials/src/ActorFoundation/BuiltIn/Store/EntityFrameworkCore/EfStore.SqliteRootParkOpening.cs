@@ -4,7 +4,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private static async Task<bool> BindSqliteParkOpeningAsync(KernelDb db, RootParkOpening park, CancellationToken token)
+    internal static async Task<bool> BindSqliteParkOpeningAsync(KernelDb db, RootParkOpening park, CancellationToken token)
     {
         if (park.Opening ? park.Reason != ParkKeepReason.Consumed && !park.RetriesInitialTurn : !db.UsesRootParkArrivals) return false;
         var root = park.Root;

@@ -15,7 +15,7 @@ declare const process: NodeJS.Process;
 
 // Durable source-reconciliation receipts are shared across separate host runs.
 declare module "node:fs" {
-  export function readFileSync(path: string, encoding: "utf8"): string;
+  export function readFileSync(path: string | URL, encoding: "utf8"): string;
   export function writeFileSync(path: string, data: string): void;
   export function renameSync(oldPath: string, newPath: string): void;
   export function existsSync(path: string): boolean;

@@ -34,7 +34,7 @@ def expression_fixture(syntax='JavaScript', composition='normal'):
     before_sources = ['', sources[1].removesuffix('args.data2' if syntax == 'JavaScript' else '{{ data2 }}'),
                       sources[2].removesuffix('args.escapedPayload' if whole_only else 'args.escapedPayload["a.b"][""]' if syntax == 'JavaScript' else '{{ escapedPayload["a.b"][""] }}')]
     carrier = {'language': syntax, 'source': '', 'resultType': {'alias': 'String', 'collectionKind': 'Single'},
-               'parameters': {}, 'options': {}, 'capabilityProfile': 'binding-pure-v1'}
+               'parameters': {}, 'options': {}, 'capabilityProfile': 'binding-readonly-v1'}
     insertions, contexts = [], []
     for index, (alias, path) in enumerate(zip(['data', 'data2', 'escapedPayload'], paths)):
         before = {'expressionType': syntax, 'value': {**copy.deepcopy(carrier), 'source': before_sources[index]}} if index else {'expressionType': syntax, 'value': ''}
@@ -140,14 +140,18 @@ class VerdictTests(unittest.TestCase):
                     next(item for item in test['results'][0]['attachments'] if item['name'] == 'activity-data-proof.json')['path'] = str(observed)
                 continue
             member = {'expressionType': 'ActivityResultMember', 'value': {'producerNodeId': 'producer', 'projectionKey': 'Customer', 'isOptional': False, 'memberPath': ['customerId']}}
-            scoped = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['a.b', '']}}
+            scoped = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['customer', 'id']}}
                       for key, scope in [('inner-payload', 'root'), ('outer-payload', 'workflow')]]
-            declared = {'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['a.b', '']}}
+            declared = {'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['customer', 'id']}}
             bindings = [member, member] if title == 'choose nested activity data' else scoped + [declared, declared] if title == 'choose declared and scoped activity data' else []
-            values = ['cust-1042', 'cust-1042'] if title == 'choose nested activity data' else ['inner-id', 'outer-id', 'declared-ui-id'] if bindings else []
+            values = ['cust-1042', 'cust-1042'] if title == 'choose nested activity data' else []
+            explanation = ("Couldn’t publish\nVersion 1.0.0 was retained. Channel default was not activated.\nactivity-unsupported: Node 'root': "
+                           'The container declares its own variables, which this host does not map yet. Declare them on the workflow.')
+            refusals = [{'definitionId': 'owned', 'label': label, 'explanation': explanation} for label in ['inner', 'outer', 'declared']] \
+                if title == 'choose declared and scoped activity data' else []
             proof = {'composition': 'normal', 'contexts': [{'response': {'state': 'supported', 'analysis': {'memberReadsEnabled': True, 'sources': [{'binding': {'expressionType': 'ActivityResult', 'value': {'projectionKey': 'Customer'}}}]}}}],
                      'selections': [{'binding': binding, 'offered': binding} for binding in bindings],
-                     'runtime': [{'committed': value, 'consumer': {'status': 'Completed'}, 'producers': [{'status': 'Completed'}]} for value in values], 'scripts': [],
+                     'runtime': [{'committed': value, 'consumer': {'status': 'Completed'}, 'producers': [{'status': 'Completed'}]} for value in values], 'refusals': refusals, 'scripts': [],
                      'transportControls': [{'kind': 'cancelled', 'request': {'nodeId': 'consumer', 'inputKey': 'text'}, 'failure': 'net::ERR_ABORTED'}]}
             for selection in proof['selections']:
                 before = {'definitionId': 'owned', 'nodeId': 'consumer', 'inputKey': 'text', 'documentRevision': 'before',
@@ -270,6 +274,8 @@ class VerdictTests(unittest.TestCase):
     def test_activity_data_receipts_reject_wrong_runtime_offer_scope_and_capability(self):
         for title, change in [('choose nested activity data', 'runtime'), ('choose nested activity data', 'offer'),
                               ('choose declared and scoped activity data', 'scope'), ('choose declared and scoped activity data', 'split-path'),
+                              ('choose declared and scoped activity data', 'refusal'), ('choose declared and scoped activity data', 'ran'),
+                              ('choose declared and scoped activity data', 'other-refusal'),
                               ('choose data for activity outputs', 'capability')]:
             with self.subTest(title=title, change=change):
                 file = self.root / (title.replace(' ', '-') + '.json')
@@ -278,6 +284,10 @@ class VerdictTests(unittest.TestCase):
                 if change == 'offer': proof['selections'][0]['offered'] = {'expressionType': 'Literal', 'value': 'cust-1042'}
                 if change == 'scope': proof['selections'][1]['binding']['value']['declaringScopeId'] = 'root'
                 if change == 'split-path': proof['selections'][0]['binding']['value']['memberPath'] = ['a', 'b', '']
+                if change == 'refusal': proof['refusals'].pop()
+                if change == 'other-refusal': proof['refusals'][1]['explanation'] = ("Couldn’t publish\nVersion 1.0.0 was retained.\n"
+                                                                                       "activity-unsupported: Node 'consumer': VariableMember does not map yet.")
+                if change == 'ran': proof['runtime'] = [{'committed': 'inner-id', 'consumer': {'status': 'Completed'}, 'producers': []}]
                 if change == 'capability': proof['contexts'][0]['response']['analysis']['memberReadsEnabled'] = False
                 file.write_text(json.dumps(proof))
                 try:
@@ -1151,7 +1161,7 @@ class ExpressionProofTests(unittest.TestCase):
 
     def test_expression_proof_rejects_wrong_authority_path_carrier_context_and_runtime(self):
         for change in ['canonical-identity', 'literal-path', 'requested-path', 'snapshot', 'before', 'stored-parameter', 'source', 'capability',
-                       'raw-options', 'metadata-loss', 'runtime', 'recorded-response', 'wrong-context', 'definition-mix', 'member-default']:
+                       'raw-options', 'metadata-loss', 'runtime', 'recorded-response', 'wrong-context', 'definition-mix', 'member-default', 'retired-profile']:
             with self.subTest(change=change):
                 native, proof = copy.deepcopy(expression_fixture(composition='default-off'))
                 item = proof['insertions'][2]; admission = item['admission']
@@ -1162,6 +1172,7 @@ class ExpressionProofTests(unittest.TestCase):
                 if change == 'before': admission['request']['snapshot']['rootActivity']['structure']['payload']['activities'][0]['inputs'][0]['value'] = {'expressionType': 'Literal', 'value': 'not-before'}
                 if change == 'stored-parameter': item['after']['value']['parameters']['escapedPayload']['kind'] = 'VariableMember'
                 if change == 'source': item['after']['value']['source'] = 'args.escapedPayload.a.b'
+                if change == 'retired-profile': item['after']['value']['capabilityProfile'] = 'binding-pure-v1'
                 if change == 'capability': admission['response']['analysis']['expressionParametersEnabled'] = False
                 if change == 'raw-options': proof['insertions'][0]['after']['value']['options'] = {'ambient': True}
                 if change == 'metadata-loss': item['before']['value']['metadata'] = {'manual': 'keep'}
@@ -1178,7 +1189,7 @@ class ExpressionProofTests(unittest.TestCase):
         for syntax in ['JavaScript', 'Liquid']:
             binding = {'expressionType': syntax, 'value': {'language': syntax, 'source': 'manual source',
                 'parameters': {'manual': {'kind': 'WorkflowRequest', 'memberKey': 'suffix', 'path': None}},
-                'options': {'preserve': True}, 'metadata': {'original': 'keep'}, 'capabilityProfile': 'binding-pure-v1', 'futureCarrier': {'opaque': ['keep', None, 7]}}}
+                'options': {'preserve': True}, 'metadata': {'original': 'keep'}, 'capabilityProfile': 'binding-readonly-v1', 'futureCarrier': {'opaque': ['keep', None, 7]}}}
             argument = {'referenceKey': 'text', 'value': binding, 'autoEvaluate': False,
                         'conversion': {'mode': 'profile', 'profile': {'id': 'partner.customer-json', 'version': '3'}, 'limits': {'maxDepth': 8}, 'options': {'preserved': True}}}
             proof['preserved'].append({'syntax': syntax, 'before': copy.deepcopy(binding), 'after': copy.deepcopy(binding),

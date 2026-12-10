@@ -34,7 +34,9 @@ public sealed class ClrAssemblyScanner(
     ILogger<ClrAssemblyScanner> logger) : IClrAssemblyScanner
 {
     public const string ProviderKey = "elsa.clr-activity";
-    public const string SchemaVersion = "1";
+    // 2: an input or output type names a nested collection element (spec 1228 FR-022), e.g. a dictionary of string
+    // arrays; version 1 described such a type by its value type alone.
+    public const string SchemaVersion = "2";
     private const long MaxJavaScriptSafeInteger = 9007199254740991L;
     // Matched by name: this project does not reference Elsa.Workflows.Runtime.Core, which declares the interface.
     private const string CheckpointParticipantInterfaceFullName = "Elsa.Workflows.Runtime.Core.Contracts.IRuntimeActivityCheckpointParticipant";
@@ -50,6 +52,7 @@ public sealed class ClrAssemblyScanner(
     private static readonly string ActivityChildSlotAttributeFullName = typeof(ActivityChildSlotAttribute).FullName!;
     private static readonly string ActivityOutcomeAttributeFullName = typeof(ActivityOutcomeAttribute).FullName!;
     private static readonly string ActivityValueOutcomesAttributeFullName = typeof(ActivityValueOutcomesAttribute).FullName!;
+    private static readonly string ActivityScriptOutcomesAttributeFullName = typeof(ActivityScriptOutcomesAttribute).FullName!;
     private static readonly string ActivityAttributeFullName = typeof(ActivityAttribute).FullName!;
     private static readonly string RefusesSecretBindingAttributeFullName = typeof(RefusesSecretBindingAttribute).FullName!;
     private static readonly string ReplacesActivityTypeAttributeFullName = typeof(ReplacesActivityTypeAttribute).FullName!;
@@ -57,7 +60,7 @@ public sealed class ClrAssemblyScanner(
     /// <summary>The design facet that records the activity type names an activity declares it replaces.</summary>
     public const string ReplacedActivityTypesFacetKind = "elsa.replaced-activity-types";
     private static readonly string StringTypeFullName = typeof(string).FullName!;
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
 
     public IReadOnlyList<ActivityVersionReconciliationModel> Scan(string folderPath)
     {
@@ -166,10 +169,22 @@ public sealed class ClrAssemblyScanner(
                 defaultSyntax ??= "Connection";
             }
 
+            // Spec 1231 FR-022: a VariableReference<T> or ReadOnlyVariableReference<T> input binds a declared variable. Its
+            // catalog type is T, the value type the activity reads; its direction is recorded beside it.
+            var inputType = property.PropertyType;
+            string? variableAccess = null;
+            if (VariableReferenceTypes.TryGet(property.PropertyType, out var access, out var valueType))
+            {
+                inputType = valueType;
+                variableAccess = access == ActivityVariableAccess.ReadWrite ? InputVariableAccess.ReadWrite : InputVariableAccess.Read;
+                uiHint ??= InputVariableAccess.UiHint;
+                defaultSyntax ??= InputVariableAccess.ExpressionType;
+            }
+
             inputs.Add(new InputDefinition(
                 ReferenceKey: key,
                 Name: property.Name,
-                Type: ToTypeReference(property.PropertyType),
+                Type: ToTypeReference(inputType),
                 StorageDriverType: null,
                 DisplayName: metadata.DisplayName ?? property.Name.Humanize(),
                 Category: metadata.Category,
@@ -178,7 +193,7 @@ public sealed class ClrAssemblyScanner(
                 Order: metadata.Order,
                 UiHint: uiHint,
                 UISpecifications: metadata.UiSpecifications,
-                IsRequired: HasRequired(property),
+                IsRequired: variableAccess is not null || HasRequired(property),
                 DefaultValue: metadata.DefaultValue,
                 DefaultSyntax: defaultSyntax,
                 // Null rather than false when not declared, so an input that declares nothing keeps its catalog hash.
@@ -187,7 +202,8 @@ public sealed class ClrAssemblyScanner(
                 // Presentation only, but part of the descriptor hash: a tier-only change on an existing version
                 // is refreshed in place by reconciliation instead of raising a hash mismatch.
                 Tier: metadata.Tier,
-                ConnectionType: string.IsNullOrWhiteSpace(connectionType) ? null : connectionType));
+                ConnectionType: string.IsNullOrWhiteSpace(connectionType) ? null : connectionType,
+                VariableAccess: variableAccess));
         }
 
         var resultType = FindTypedActivityResult(type);
@@ -289,6 +305,25 @@ public sealed class ClrAssemblyScanner(
         if (outcomesFacet is not null)
             facets.Add(outcomesFacet);
 
+        // Spec 1231 FR-026: the free-name marker is part of the descriptor.
+        // The marker (inherited) or an engine script activity: the same fact the runtime contract pins.
+        if (VariableReferenceTypes.AccessesUndeclaredVariables(type))
+        {
+            // A type that declares the marker itself says so, so an analyzed script body never narrows it (FR-028); the
+            // member is absent otherwise, which keeps an engine script activity's facet as it was.
+            var payload = new Dictionary<string, bool> { [VariableAccessDesignFacet.AccessesUndeclaredVariablesMember] = true };
+            if (VariableReferenceTypes.DeclaresAccessesUndeclaredVariables(type))
+                payload[VariableAccessDesignFacet.DeclaredMember] = true;
+            facets.Add(new ActivityDesignFacet(
+                VariableAccessDesignFacet.Kind,
+                VariableAccessDesignFacet.SchemaVersion,
+                Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(payload)));
+        }
+
+        if (Elsa.Activities.Runtime.Core.Attributes.AccessesWorkflowStateAttribute.IsAccessedBy(type))
+            facets.Add(new ActivityDesignFacet(WorkflowStateDesignFacet.Kind, WorkflowStateDesignFacet.SchemaVersion,
+                JsonSerializer.SerializeToElement(new { declared = Elsa.Activities.Runtime.Core.Attributes.AccessesWorkflowStateAttribute.IsDeclaredBy(type) }, Elsa.Serialization.Core.JsonBaseline.Options)));
+
         var iconFacet = BuildIconFacet(type);
         if (iconFacet is not null)
             facets.Add(iconFacet);
@@ -358,6 +393,7 @@ public sealed class ClrAssemblyScanner(
         var outcomes = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         CustomAttributeData? valueOutcomes = null;
+        string? scriptInput = null;
 
         for (var current = (Type?)type; current is not null; current = current.BaseType)
         {
@@ -366,6 +402,13 @@ public sealed class ClrAssemblyScanner(
                 if (attribute.AttributeType.FullName == ActivityValueOutcomesAttributeFullName)
                 {
                     valueOutcomes ??= attribute;
+                    continue;
+                }
+
+
+                if (attribute.AttributeType.FullName == ActivityScriptOutcomesAttributeFullName)
+                {
+                    scriptInput ??= attribute.ConstructorArguments is [{ Value: string scriptKey }] ? scriptKey : null;
                     continue;
                 }
 
@@ -378,14 +421,17 @@ public sealed class ClrAssemblyScanner(
         }
 
         var dynamicOutcomes = BuildDynamicOutcomesDescriptor(valueOutcomes);
-        if (outcomes.Count == 0 && dynamicOutcomes is null)
+        if (outcomes.Count == 0 && dynamicOutcomes is null && scriptInput is null)
             return null;
 
         var ports = outcomes.Select(name => new { name, type = "outcome" }).ToArray();
-        var payload = dynamicOutcomes is null
-            ? JsonSerializer.SerializeToElement(new { ports }, SerializerOptions)
-            : JsonSerializer.SerializeToElement(new { ports, dynamicOutcomes }, SerializerOptions);
-        return new ActivityDesignFacet("elsa.outcomes", "1", payload);
+        var payload = new Dictionary<string, object> { ["ports"] = ports };
+        if (dynamicOutcomes is not null)
+            payload["dynamicOutcomes"] = dynamicOutcomes;
+        // The input whose script selects with complete(result, outcomes); draft validation checks its literal names.
+        if (!string.IsNullOrWhiteSpace(scriptInput))
+            payload["scriptInput"] = scriptInput;
+        return new ActivityDesignFacet("elsa.outcomes", "1", JsonSerializer.SerializeToElement(payload, SerializerOptions));
     }
 
     /// <summary>
@@ -400,14 +446,26 @@ public sealed class ClrAssemblyScanner(
             string.IsNullOrWhiteSpace(sourceInput))
             return null;
 
-        var unmatched = ReadNamedStringArgument(attribute, nameof(ActivityValueOutcomesAttribute.UnmatchedOutcome));
-        return new
+        // Absent means the attribute's default catch-all; an explicit null declares none (a RunJavaScript, spec 1208).
+        // A default CustomAttributeNamedArgument has no member, so look the arguments up by name instead of FirstOrDefault.
+        var named = attribute.NamedArguments.ToDictionary(argument => argument.MemberName, argument => argument.TypedValue.Value, StringComparer.Ordinal);
+        var unmatched = named.TryGetValue(nameof(ActivityValueOutcomesAttribute.UnmatchedOutcome), out var unmatchedValue)
+            ? unmatchedValue as string
+            : "Unmatched";
+        var selectsOnEveryCompletion = !named.TryGetValue(nameof(ActivityValueOutcomesAttribute.SelectsOnEveryCompletion), out var selects) || selects is true;
+        var descriptor = new Dictionary<string, object>
         {
-            kind = "valuePerItem",
-            source = sourceInput,
-            unmatched = string.IsNullOrWhiteSpace(unmatched) ? "Unmatched" : unmatched
+            ["kind"] = "valuePerItem",
+            ["source"] = sourceInput,
+            // With items configured: true drops Done (every completion selects an item or the catch-all), false keeps
+            // Done next to the items (the Done rule, ADR 0045 §6).
+            ["selectsOnEveryCompletion"] = selectsOnEveryCompletion
         };
+        if (!string.IsNullOrWhiteSpace(unmatched))
+            descriptor["unmatched"] = unmatched;
+        return descriptor;
     }
+
 
     private static ActivityChildSlotDesignDescriptor ToSlotDescriptor(CustomAttributeData attribute) =>
         new(
@@ -725,7 +783,7 @@ public sealed class ClrAssemblyScanner(
         if (targetType?.FullName != typeof(string).FullName)
             throw InvalidInputMetadata(activityTypeName, inputName, $"String option value '{value}' is not compatible with input type '{targetType?.FullName ?? "<unknown>"}'.");
 
-        return new ActivityInputOptionSpecification(value, JsonSerializer.SerializeToElement(value));
+        return new ActivityInputOptionSpecification(value, Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(value));
     }
 
     private static ActivityInputOptionSpecification ToTypedOption(CustomAttributeData attribute, Type? targetType, string activityTypeName, string inputName)
@@ -763,18 +821,18 @@ public sealed class ClrAssemblyScanner(
             if (enumName is null)
                 throw InvalidInputMetadata(activityTypeName, inputName, $"Enum option value '{value}' is not defined by '{targetType.FullName}'.");
 
-            return JsonSerializer.SerializeToElement(enumName);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(enumName);
         }
 
         if (targetType?.FullName == typeof(string).FullName && value is string stringValue)
         {
             if (string.IsNullOrWhiteSpace(stringValue))
                 throw InvalidInputMetadata(activityTypeName, inputName, "A typed string option value cannot be blank.");
-            return JsonSerializer.SerializeToElement(stringValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(stringValue);
         }
 
         if (targetType?.FullName == typeof(bool).FullName && value is bool boolValue)
-            return JsonSerializer.SerializeToElement(boolValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(boolValue);
 
         if (targetType is not null && IsNumericType(targetType) && IsNumericType(sourceType))
         {
@@ -795,7 +853,7 @@ public sealed class ClrAssemblyScanner(
                     _ => typeof(decimal)
                 }, CultureInfo.InvariantCulture);
                 ValidateNumericFidelity(converted, targetType, activityTypeName, inputName);
-                return JsonSerializer.SerializeToElement(converted);
+                return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(converted);
             }
             catch (Exception exception) when (exception is InvalidCastException or FormatException or OverflowException)
             {
@@ -931,34 +989,67 @@ public sealed class ClrAssemblyScanner(
 
     private static JsonElement ParseDefaultValue(string value, Type? valueType)
     {
+        valueType = UnwrapNullable(valueType);
         var typeName = valueType?.FullName;
 
         if (typeName == typeof(bool).FullName && bool.TryParse(value, out var boolValue))
-            return JsonSerializer.SerializeToElement(boolValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(boolValue);
         if (typeName == typeof(byte).FullName && byte.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var byteValue))
-            return JsonSerializer.SerializeToElement(byteValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(byteValue);
         if (typeName == typeof(sbyte).FullName && sbyte.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sbyteValue))
-            return JsonSerializer.SerializeToElement(sbyteValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(sbyteValue);
         if (typeName == typeof(short).FullName && short.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var shortValue))
-            return JsonSerializer.SerializeToElement(shortValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(shortValue);
         if (typeName == typeof(ushort).FullName && ushort.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ushortValue))
-            return JsonSerializer.SerializeToElement(ushortValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(ushortValue);
         if (typeName == typeof(int).FullName && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intValue))
-            return JsonSerializer.SerializeToElement(intValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(intValue);
         if (typeName == typeof(uint).FullName && uint.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var uintValue))
-            return JsonSerializer.SerializeToElement(uintValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(uintValue);
         if (typeName == typeof(long).FullName && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var longValue))
-            return JsonSerializer.SerializeToElement(longValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(longValue);
         if (typeName == typeof(ulong).FullName && ulong.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ulongValue))
-            return JsonSerializer.SerializeToElement(ulongValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(ulongValue);
         if (typeName == typeof(float).FullName && float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var floatValue))
-            return JsonSerializer.SerializeToElement(floatValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(floatValue);
         if (typeName == typeof(double).FullName && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var doubleValue))
-            return JsonSerializer.SerializeToElement(doubleValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(doubleValue);
         if (typeName == typeof(decimal).FullName && decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var decimalValue))
-            return JsonSerializer.SerializeToElement(decimalValue);
+            return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(decimalValue);
+        if (IsJsonType(valueType) && TryParseJson(value, out var jsonValue))
+            return jsonValue;
 
-        return JsonSerializer.SerializeToElement(value);
+        return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(value);
+    }
+
+    // A JSON-typed input declares its default as JSON text (`DefaultValue = "{}"`). Read it as that JSON value,
+    // not as a JSON string holding the text: an unbound input compiles its default as a literal, so a string
+    // here would reach the activity as a string instead of an object (issue #3195).
+    private static bool IsJsonType(Type? valueType)
+    {
+        if (valueType is { IsGenericType: true } &&
+            StringComparer.Ordinal.Equals(valueType.GetGenericTypeDefinition().FullName, typeof(Nullable<>).FullName))
+            valueType = valueType.GetGenericArguments()[0];
+
+        return valueType?.FullName is "System.Text.Json.JsonElement"
+            or "System.Text.Json.Nodes.JsonNode"
+            or "System.Text.Json.Nodes.JsonObject"
+            or "System.Text.Json.Nodes.JsonArray";
+    }
+
+    private static bool TryParseJson(string value, out JsonElement element)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(value);
+            element = document.RootElement.Clone();
+            return true;
+        }
+        catch (JsonException)
+        {
+            element = default;
+            return false;
+        }
     }
 
     private sealed record ActivityInputMetadata(
@@ -981,7 +1072,7 @@ public sealed class ClrAssemblyScanner(
     // convention, so these aliases resolve back to the real CLR type at compile time.
     private static TypeReference ToTypeReference(Type? valueType) =>
         valueType is null
-            ? new TypeReference("Object")
+            ? new TypeReference(TypeAliasConvention.AnyAlias)
             : TypeReferenceFactory.FromClrType(valueType, TypeAliasConvention.CanonicalAlias);
 
     private Dictionary<string, string>.ValueCollection BuildResolverPaths(IEnumerable<string> folderDlls) =>

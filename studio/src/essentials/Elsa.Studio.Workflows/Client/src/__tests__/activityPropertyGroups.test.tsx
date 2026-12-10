@@ -2,6 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { javaScriptLanguageAdapter, StudioCodeEditor } from "@elsa-workflows/studio-code-editor";
 import type {
   StudioActivityDescriptor,
   StudioActivityInputDescriptor,
@@ -29,6 +30,7 @@ let replaceActivity: (next: ActivityNode) => void = noRenderedPanel;
 let replaceDraftId: (next: string) => void = noRenderedPanel;
 let replaceEditors: (next: StudioActivityPropertyEditorContribution[]) => void = noRenderedPanel;
 let replaceReadOnly: (next: boolean) => void = noRenderedPanel;
+let requestInputFocus: (key: string | undefined, request: number | undefined) => void = noRenderedPanel;
 
 const backendExpressionDescriptors: StudioExpressionDescriptor[] = [
   { type: "Literal", displayName: "Literal", editingMode: "literal" },
@@ -52,6 +54,7 @@ afterEach(() => {
   replaceDraftId = noRenderedPanel;
   replaceEditors = noRenderedPanel;
   replaceReadOnly = noRenderedPanel;
+  requestInputFocus = noRenderedPanel;
   unmountActivePanel();
 });
 
@@ -89,18 +92,21 @@ function renderPanel(
     customProperties: options.customProperties
   };
   const initialActivity = options.activity ?? activity();
+  const visibleVariables: React.ComponentProps<typeof ActivityPropertiesPanel>["visibleVariables"] = [];
 
   function Harness() {
     const [currentActivity, setCurrentActivity] = React.useState(initialActivity);
     const [currentDraftId, setCurrentDraftId] = React.useState(options.draftId);
     const [currentEditors, setCurrentEditors] = React.useState(options.editors ?? []);
     const [readOnly, setReadOnly] = React.useState(options.readOnly ?? false);
+    const [focus, setFocus] = React.useState({ key: options.focusInputKey, request: options.focusInputRequest });
     const optionsRef = React.useRef(options);
     optionsRef.current = options;
     replaceActivity = setCurrentActivity;
     replaceDraftId = setCurrentDraftId;
     replaceEditors = setCurrentEditors;
     replaceReadOnly = setReadOnly;
+    requestInputFocus = (key, request) => setFocus({ key, request });
     const handleChange = React.useCallback((nextActivity: ActivityNode) => {
       optionsRef.current.onChange?.(nextActivity);
       if (optionsRef.current.updateActivity !== false) setCurrentActivity(nextActivity);
@@ -118,10 +124,10 @@ function renderPanel(
         expressionDescriptors={options.expressionDescriptors ?? backendExpressionDescriptors}
         expressionDescriptorStatus={options.expressionDescriptorStatus ?? "ready"}
         onRetryDescriptors={options.onRetryDescriptors}
-        focusInputKey={options.focusInputKey}
-        focusInputRequest={options.focusInputRequest}
+        focusInputKey={focus.key}
+        focusInputRequest={focus.request}
         descriptorStatus="ready"
-        visibleVariables={[]}
+        visibleVariables={visibleVariables}
         scopeStatus="ready"
         onChange={handleChange}
       />
@@ -251,6 +257,99 @@ it("focuses the input targeted by validation navigation", async () => {
 
   await nextFrame();
   expect(document.activeElement).toBe(field);
+});
+
+describe("validation navigation to compact code editors", () => {
+  const editor: StudioExpressionEditorContribution = {
+    id: "compact-code",
+    supports: context => context.syntax === "JavaScript",
+    surfaces: {
+      inline: props => <>
+        <button type="button">Unrelated editor action</button>
+        <input aria-label="Disabled editor control" disabled />
+        <StudioCodeEditor
+          document={{ uri: "elsa://validation-focus/text", language: "javascript", value: String(props.value) }}
+          profile="compact"
+          ariaLabel="Text JavaScript"
+          languageAdapter={javaScriptLanguageAdapter}
+          onExpand={props.onExpand}
+          onChange={document => props.onChange(document.value)}
+        />
+      </>,
+      expanded: props => <StudioCodeEditor
+        document={{ uri: "elsa://validation-focus/text/expanded", language: "javascript", value: String(props.value) }}
+        ariaLabel="Expanded Text JavaScript"
+        focusOnMount
+        languageAdapter={javaScriptLanguageAdapter}
+        onChange={document => props.onChange(document.value)}
+      />
+    }
+  };
+
+  function navigateTo(source: string, focus: { key?: string; request?: number } = { key: "text", request: 1 }) {
+    return renderPanel([input("Text", { referenceKey: "text", isWrapped: true })], {
+      activity: activity({ text: { typeName: "System.String", expression: { type: "JavaScript", value: source } } }),
+      expressionEditors: [editor],
+      editors: [],
+      focusInputKey: focus.key,
+      focusInputRequest: focus.request
+    });
+  }
+
+  it("activates and focuses the real single-line rich editor without choosing header or adornment controls", async () => {
+    const container = navigateTo("return 1;");
+    await vi.waitFor(() => {
+      const richEditor = container.querySelector<HTMLElement>(".cm-content");
+      expect(richEditor).not.toBeNull();
+      expect(document.activeElement).toBe(richEditor);
+    });
+    expect(container.querySelector(".studio-code-editor-preview")).toBeNull();
+    expect(document.querySelector(".wf-property-editor-dialog")).toBeNull();
+  });
+
+  it("focuses the multiline preview and opens the expanded editor only on activation", async () => {
+    const container = navigateTo("const value = 1;\nreturn value;");
+    const preview = container.querySelector<HTMLButtonElement>(".studio-code-editor-preview")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(preview));
+    expect(preview.tagName).toBe("BUTTON");
+    expect(preview.type).toBe("button");
+    expect(document.querySelector(".wf-property-editor-dialog")).toBeNull();
+    // Native Enter/Space activation uses this button's click action; focus alone must not expand it.
+    flushSync(() => preview.click());
+    await vi.waitFor(() => {
+      const expanded = document.querySelector<HTMLElement>(".wf-property-editor-dialog .cm-content");
+      expect(expanded).not.toBeNull();
+      expect(document.activeElement).toBe(expanded);
+    });
+  });
+
+  it("honors a changed focus target on an otherwise unchanged mounted row", async () => {
+    const container = navigateTo("return 1;", { request: 1 });
+    await nextFrame();
+    expect(container.querySelector(".studio-code-editor-preview")).not.toBeNull();
+    flushSync(() => requestInputFocus("text", 1));
+    await vi.waitFor(() => {
+      const rich = container.querySelector<HTMLElement>(".cm-content");
+      expect(rich).not.toBeNull();
+      expect(document.activeElement).toBe(rich);
+    });
+  });
+
+  it("honors another request for the same unchanged mounted input after focus leaves it", async () => {
+    const container = navigateTo("return 1;", { key: "text" });
+    await nextFrame();
+    expect(container.querySelector(".studio-code-editor-preview")).not.toBeNull();
+    for (const request of [1, 2]) {
+      flushSync(() => requestInputFocus("text", request));
+      await vi.waitFor(() => {
+        const rich = container.querySelector<HTMLElement>(".cm-content");
+        expect(rich).not.toBeNull();
+        expect(document.activeElement).toBe(rich);
+      });
+      flushSync(() => container.querySelector<HTMLButtonElement>("button")!.focus());
+      await vi.waitFor(() => expect(container.querySelector(".studio-code-editor-preview")).not.toBeNull());
+    }
+  });
 });
 
 function toggleWorkflowInputBindings(container: HTMLElement) {
@@ -479,7 +578,7 @@ describe("activity property organization", () => {
             resultType: { alias: "String", collectionKind: "Single" },
             parameters: { Existing: { kind: "Literal", value: "preserve me" } },
             options: {},
-            capabilityProfile: "binding-pure-v1"
+            capabilityProfile: "binding-readonly-v1"
           }
         }
       } }),
@@ -541,7 +640,7 @@ describe("activity property organization", () => {
             resultType: { alias: "String", collectionKind: "Single" },
             parameters: { OrderId: binding },
             options: {},
-            capabilityProfile: "binding-pure-v1"
+            capabilityProfile: "binding-readonly-v1"
           }
         }
       } }),
@@ -581,7 +680,7 @@ describe("activity property organization", () => {
             resultType: { alias: "String", collectionKind: "Single" },
             parameters: { OrderId: binding },
             options: {},
-            capabilityProfile: "binding-pure-v1"
+            capabilityProfile: "binding-readonly-v1"
           }
         }
       } }),
@@ -613,7 +712,7 @@ describe("activity property organization", () => {
             resultType: { alias: "String", collectionKind: "Single" },
             parameters: { OrderId: { kind: "WorkflowRequest", memberKey: "OrderId" } },
             options: {},
-            capabilityProfile: "binding-pure-v1"
+            capabilityProfile: "binding-readonly-v1"
           }
         }
       } }),
@@ -647,7 +746,7 @@ describe("activity property organization", () => {
             resultType: { alias: "String", collectionKind: "Single" },
             parameters: { OrderId: { kind: "WorkflowRequest" } },
             options: {},
-            capabilityProfile: "binding-pure-v1"
+            capabilityProfile: "binding-readonly-v1"
           }
         }
       } }),
@@ -1930,7 +2029,7 @@ describe("activity property organization", () => {
         }
       },
       options: { strict: true },
-      capabilityProfile: "binding-pure-v1",
+      capabilityProfile: "binding-readonly-v1",
       metadata: { origin: "seeded-workflow" }
     };
     const changes: ActivityNode[] = [];
@@ -1955,9 +2054,9 @@ describe("activity property organization", () => {
       .toEqual({ ...definition, source: "args.response.code" });
   });
 
-  // Regression: ticking a checklist box saved fine, but autosave promoted the structured Literal to an
-  // "Object" expression on the wire and nothing reversed it, so the row reopened with the picker reading
-  // "Object" and the checklist replaced by the raw JSON summary.
+  // Regression: a checklist input stored as an "Object" expression with JSON text (as saves did before structured
+  // Literals stayed typed on the wire) reopened with the picker reading "Object" and the checklist replaced by the
+  // raw JSON summary.
   it("reopens a saved checklist input as Literal with its checklist intact, not the Object JSON summary", () => {
     const checklistEditor: StudioActivityPropertyEditorContribution = {
       id: "test.multiselect",
@@ -1969,7 +2068,7 @@ describe("activity property organization", () => {
     ], {
       editors: [checklistEditor],
       expressionEditors: [createObjectExpressionEditorContribution(() => [checklistEditor])],
-      // Exactly what a save round-trip leaves behind: expressionType "Object", value a JSON string.
+      // What a draft saved before typed structured Literals holds: expressionType "Object", value a JSON string.
       activity: activity({
         supportedMethods: { typeName: "", expression: { type: "Object", value: '["GET"]' } }
       })
@@ -2008,7 +2107,7 @@ describe("activity property organization", () => {
       resultType: { alias: "String", collectionKind: "Single" },
       parameters: { OrderId: { kind: "WorkflowRequest", memberKey: "OrderId" } },
       options: {},
-      capabilityProfile: "binding-pure-v1"
+      capabilityProfile: "binding-readonly-v1"
     };
     const container = renderPanel([
       input("Text", { referenceKey: "text", typeName: "System.String", isWrapped: true })
@@ -2037,7 +2136,7 @@ describe("activity property organization", () => {
       resultType: { alias: "String", collectionKind: "Single" },
       parameters: { OrderId: { kind: "WorkflowRequest", memberKey: "OrderId" } },
       options: {},
-      capabilityProfile: "binding-pure-v1"
+      capabilityProfile: "binding-readonly-v1"
     };
     const container = renderPanel([
       input("Text", { referenceKey: "text", typeName: "System.String", isWrapped: true })
@@ -2071,7 +2170,7 @@ describe("activity property organization", () => {
       resultType: { alias: "String", collectionKind: "Single" },
       parameters: { OrderId: { kind: "WorkflowRequest", memberKey: "OrderId" } },
       options: {},
-      capabilityProfile: "binding-pure-v1"
+      capabilityProfile: "binding-readonly-v1"
     };
     const container = renderPanel([
       input("Text", { referenceKey: "text", typeName: "System.String", defaultValue: "default text", isWrapped: true })
@@ -2102,7 +2201,7 @@ describe("activity property organization", () => {
       resultType: { alias: "Int32", collectionKind: "Single" },
       parameters: { Count: { kind: "WorkflowRequest", memberKey: "Count" } },
       options: {},
-      capabilityProfile: "binding-pure-v1"
+      capabilityProfile: "binding-readonly-v1"
     };
     const container = renderPanel([
       input("Count", { referenceKey: "count", typeName: "System.Int32", defaultValue: 42, isWrapped: true })

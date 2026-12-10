@@ -1,4 +1,4 @@
-import type { ActivityCatalogItem, ActivityNode, ActivityPresentationRecord, DesignMetadataRecord } from "../workflowTypes";
+import type { ActivityCatalogItem, ActivityNode, ActivityPresentationRecord, DesignMetadataRecord, VariableDefinition } from "../workflowTypes";
 import { createActivityNode, getChildSlots, resolveScope, sequenceStructureKind, flowchartStructureKind, updateScopeOwner, type ScopeFrame } from "../workflowAdapter";
 import { compensationScopeStructureKind, compensationStepsSlotId } from "../compensationScope";
 import { transferNativeBlockResults } from "./nativeBlockResultTransfers";
@@ -8,6 +8,12 @@ export interface NativeBlockDocument {
   rootActivity: ActivityNode;
   layout: DesignMetadataRecord[];
   activityPresentation: ActivityPresentationRecord[];
+  /**
+   * The resource's workflow-scoped variable declarations, present only when the host has a workflow scope.
+   * A result transferred out of a block extracted from the root is declared here, since container variables
+   * do not map on the kernel. Without it, the root container declares the result as before.
+   */
+  workflowVariables?: VariableDefinition[];
 }
 
 export interface NativeBlockContext {

@@ -97,11 +97,12 @@ public sealed partial class ArchitectureGuardTests
     {
         var policy = Path.Combine(RepoRoot, "essentials", "src", "Persistence", "EntityFramework");
         var project = XDocument.Load(Path.Join(policy, "Elsa.Persistence.EntityFramework.csproj"));
-        // Its three project references are no feature assembly: Elsa.Primitives, the root of the Line A contract baseline,
+        // These references are shared contracts and infrastructure, with no feature assembly: Elsa.Primitives, the root of the Line A contract baseline,
         // holds the write refusal's persistence-agnostic base that the domain APIs answer, and
         // Elsa.Persistence.Schema is the EF-free schema-family surface; Persistence.Core adds shared source contracts.
+        // Serialization.Core supplies ADR 0091's shared baseline for tooling/finalization JSON (spec 1207).
         Assert.Equal(
-            new[] { @"..\..\Primitives\Primitives\Elsa.Primitives.csproj", @"..\Schema\Elsa.Persistence.Schema.csproj", "../Core/Elsa.Persistence.Core.csproj" },
+            new[] { @"..\..\Primitives\Primitives\Elsa.Primitives.csproj", @"..\Schema\Elsa.Persistence.Schema.csproj", "../Core/Elsa.Persistence.Core.csproj", "../../Serialization/Core/Elsa.Serialization.Core.csproj" },
             project.Descendants("ProjectReference").Select(reference => reference.Attribute("Include")?.Value ?? string.Empty));
         Assert.DoesNotContain(project.Descendants("PackageReference"), reference =>
             (reference.Attribute("Include")?.Value ?? string.Empty).StartsWith("Elsa.", StringComparison.Ordinal));
@@ -353,8 +354,25 @@ public sealed partial class ArchitectureGuardTests
             "Elsa.Workflows.Runtime.Resumption",
             "Elsa.Workflows.Runtime.Scheduling",
         ];
-        var active = ProjectFiles().Select(project => project.Name);
+        // ADR 0101 reuses the package name for a contract-only kit in the source tree.
+        var active = ProjectFiles()
+            .Where(project => project.RelativePath != "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj")
+            .Select(project => project.Name);
         Assert.Empty(retired.Intersect(active, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Activity_contract_has_only_primitive_and_build_dependencies()
+    {
+        var contract = ProjectFiles().Single(project => project.Name == "Elsa.Activities.Contracts");
+        var reachable = ReachableProjects(contract).ToArray();
+        Assert.All(reachable, project => Assert.Equal("Elsa.Primitives", project.Name));
+        Assert.All(reachable.Prepend(contract), project => Assert.Empty(PackageReferences(project)));
+
+        var lockFile = Path.Combine(Path.GetDirectoryName(contract.FullPath)!, "packages.lock.json");
+        var targets = JsonNode.Parse(File.ReadAllText(lockFile))!["dependencies"]!.AsObject();
+        Assert.All(targets, target => Assert.All(target.Value!.AsObject(),
+            package => Assert.Contains(package.Key, new[] { "elsa.primitives", "Microsoft.CodeAnalysis.PublicApiAnalyzers" })));
     }
 
     [Fact]
@@ -646,6 +664,10 @@ public sealed partial class ArchitectureGuardTests
         if (project.Name == "Elsa.Foundation.Host")
             return "server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj";
 
+        // The temporary Elsa 3 migration host (spec 1236), beside the other hosts; removed by the cleanup on #5800.
+        if (project.Name == "Elsa.Migration.Host")
+            return "server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj";
+
         if (RelocatedProjects.TryGetValue(project.Name, out var relocated))
             return relocated;
 
@@ -710,7 +732,7 @@ public sealed partial class ArchitectureGuardTests
 
         // Deployable host app under server/apps/ (see ExpectedProjectPath): grouped directly beneath the Apps
         // solution folder, alongside Elsa.Workbench.
-        if (project.Name == "Elsa.Foundation.Host")
+        if (project.Name is "Elsa.Foundation.Host" or "Elsa.Migration.Host")
             return "/server/apps/";
 
         var directory = Path.GetDirectoryName(project.RelativePath)!.Replace('\\', '/');

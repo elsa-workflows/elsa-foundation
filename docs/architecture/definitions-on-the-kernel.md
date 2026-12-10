@@ -124,8 +124,14 @@ sequenceDiagram
 **Activity types** resolve through `NativeActivityCatalog.Resolve`, which takes the catalog key and the declared key a
 compiled node carries. A compiled intrinsic node carries `elsa.intrinsic.{kind}` and skips `Resolve`: the mapper maps
 its `IntrinsicKind` (Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and its variable target directly.
-Merge, Reduce, Return and Control intrinsics are refused. One of the eight hidden activities is refused with the node
-named. Any other CLR node whose descriptor, pinned contract and activation agree on a type alias that no built-in uses is
+Merge, Reduce, Return and Control intrinsics are refused. A reusable activity's body may hold Set on one of its own
+variables, Correlate (SetCorrelationId), Set Name (SetInstanceName) and the Set Output of a declared output (spec
+1244). The kernel host tells publication it can run these: it registers the `intrinsic` consumer for schema `1` (Set,
+Correlate, Set Name) and schema `2` (Set Output of a declared output). Correlate and Set Name in a body label the
+instance that called the activity, and a run read shows the two labels as the run's correlation ID and instance name.
+One of the hidden activities
+(`NativeActivityCatalog.Unsupported`) is refused with the node named. Any other CLR node whose descriptor, pinned
+contract and activation agree on a type alias that no built-in uses is
 an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). It maps to a Native
 `HostedActivity` whose inputs pass by their contract keys and whose result projections read at their contract paths.
 The host (`InstalledActivities`) runs it through `NativeExecutionOptions.HostedActivities`: it creates the registered
@@ -140,7 +146,8 @@ is refused as unknown.
 **Structures.** Each structure payload maps onto the Native shape:
 - Sequence's child order;
 - If's Then and Else;
-- Switch's cases, whose `conditionInputKey` bindings become `SwitchCase` conditions;
+- Switch's cases, whose `conditionInputKey` bindings become `SwitchCase` conditions. Native's Switch takes the first
+  matching case only, so a Switch in `MatchAny` mode is refused (#6726);
 - the loops' bodies;
 - Parallel's branches;
 - Flowchart's connections, start node and policy kinds as gateways;
@@ -162,7 +169,9 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
 | SecretRead | refused: secrets are outside release 1 |
 
 - **Paths.** `VariableBinding` gains a path, as `ResultBinding` has. A Native path splits on `.`, so a member segment
-  that holds a dot is refused.
+  that holds a dot, or is empty, is refused. The host advertises this as the runtime capability link
+  `member-paths-split-on-dot`, and Studio's data chooser refuses such a member name while authoring, with the same
+  guidance: read the whole value and select the member in an expression (#6692).
 - **Result projections.** A compiled read names the old core's output key. Native results have their own shapes, for
   example `{ "Value": ... }` for RunJavaScript and `{ "Interval": ... }` for Timer. The mapper holds a table, per
   activity, from projection key to Native path. Native keeps one result per node, so a read of a result an iteration
@@ -181,8 +190,29 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   the options and the parameters. Each parameter is a Literal, Variable, ActivityResult, WorkflowRequest or
   WorkflowInstance read. The model resolves the first four from the frame's scope as for any other binding, and the
   last from the instance: its id, and its correlation id, which the model keeps in its state beside the label.
-- **Ambient variables.** JavaScript reads visible variables as `variables.X` and through `getVariable`. So the model
-  passes the frame's visible variables by name with each evaluation, as the old evaluator does.
+- **Variables an expression reads (spec 1222).** Publication pins a variable the source names (`variables.X`,
+  `getVariable('X')`) as a parameter keyed `variables.<name>`, so it reaches the host as any other parameter does. The
+  host declares it on the `variables` surface, which is where the script reads it. An expression with a computed or
+  opaque read (`variables[key]`, `variables` used as a value) carries publication's fallback marker. For it the mapper
+  puts `VariableReads` on the binding: each candidate with the Native variable that serves it. The model passes the
+  frame's visible variables by name with each evaluation, and the host reads them only through that list.
+  - A name that is no candidate reads `undefined` (nil in Liquid), and the host reports `VF-READ-001`. The kernel keeps
+    no warning record on an activity execution, so the report goes to the host's log.
+  - A candidate this host does not map keeps the mapper's refusal. Mapping still succeeds. The node faults only when a
+    script reads that variable, also when the script catches the error. No publication reaches this today: a
+    container that declares variables is refused as a whole, and a compiled variable cannot be transient. The rule is
+    there for when one of the two is mapped.
+  - A marker without candidates is what placement gives a script in a reusable activity's body, whose reads
+    publication does not resolve. Every read it makes, named or computed, is served from the variables visible to the
+    node. The mapper lists them: the iteration variables of the loops around the node inside the body, then the body's
+    own variables (the workflow's, for such a marker outside a body). A ForEach whose `ExposeIndex` is the literal
+    `false` contributes no `currentIndex`.
+  - An expression without the marker gets no lookup, so it cannot read a variable it does not name.
+- **A body's variable named as a loop's own.** A bound read or a Set of a reusable activity's body variable named
+  `currentItem` or `currentIndex` inside a ForEach in that body, or `index` inside a For, is refused: Native resolves
+  a name innermost first and would use the loop's value. A workflow variable cannot have these names at all. Under a
+  marker without candidates the loop's own is listed and the body's is not, which is how publication resolves the name;
+  only `currentIndex` under a ForEach that hides its index is refused there.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings
   are evaluated synchronously inside a turn. The Workbench adapter calls the default shell's
   `IPortableExpressionEvaluator`, which applies the purity rules of the binding-pure profile and normalizes the result
@@ -193,6 +223,13 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
     strips the clock, randomness and I/O.
   - Liquid renders through the registered handler, which completes synchronously with the built-in filters and fixes
     the clock and time zone.
+- **Undefined results (spec 1232).** The mapped workflow carries the executable's `UndefinedAsNull` policy. The model
+  passes it with each host expression and each RunJavaScript program, and the host sets it on the evaluation request.
+  Without the policy an undefined JavaScript binding result fails with `VF-UNDEF-001` and an undefined member of a
+  value is dropped. With it both read as null. A migration between two versions whose policies differ is refused
+  (`ValuePolicy`): a live node keeps its bindings across a migration, and the policy would change what those
+  unchanged JavaScript bindings yield. The refusal is wider than it must be, since a workflow whose live nodes hold no
+  JavaScript could move safely.
 - **Failure.** Without an evaluator, or when the evaluation throws, the activation faults with `expression.failed`,
   naming the node and input.
 
@@ -208,7 +245,7 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 ## Slices
 
 1. This design note.
-2. The expression seam in the Native model, with `VariableBinding` paths and ambient variables, and checks on a
+2. The expression seam in the Native model, with `VariableBinding` paths and visible variables, and checks on a
    stand-in evaluator.
 3. The host evaluator in the Workbench, over `IPortableExpressionEvaluator`.
 4. The workflow actor's definition label and artifact pinning, with migration plans selecting by both, and
@@ -224,6 +261,18 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 - Secrets and Connections in bindings (refused, as above), and the old core's other binding conversions.
 - Container-scoped variables, beyond what the mapper slice settles.
+- The `DefaultOnNull` policy and the null contract of writes (spec 1232, `VF-ACT-004` and `VF-NULL-001`): the kernel
+  host checks neither on an activity input, a Set or an output capture.
+- The `VF-UNDEF-001` fault for a consumed RunJavaScript result that is undefined (spec 1232): the kernel's RunJavaScript
+  returns null for a program whose own value is undefined, under either policy.
+- The record of a computed variable read (spec 1222 FR-010): the kernel keeps no input read set and no warning record
+  on an activity execution, so a read is not recorded with its version, and `VF-READ-001` is only logged. The log line
+  names no instance or node. The kernel also holds no withheld value, so the protection checks of FR-018 and FR-020
+  have nothing to refuse here.
+- The `variables` root in a RunJavaScript body (spec 1222 FR-033): the kernel's RunJavaScript gives its program `args`
+  only, so a body that reads a variable fails.
+- The type default of an unset variable (spec 1232 FR-001c): a declared variable with no value reads null, whatever
+  its type.
 - Studio's run views on the projections, which is the rest of K10.
 - Several kernel nodes: each rebuilds its registry from the publication journal on start. Telling the other nodes of
   a new activation is a follow-up for the cluster profile.

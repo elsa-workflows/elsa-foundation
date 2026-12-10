@@ -13,56 +13,8 @@
   min-inline-size: 0;
 }
 
-.wf-properties-section:has(.wf-properties-collection-default) {
-  container: workflow-variables / inline-size;
-  min-inline-size: 0;
-  position: relative;
-}
-
-@container workflow-variables (max-width: 480px) {
-  .wf-properties-table,
-  .wf-properties-table tbody {
-    display: block;
-  }
-
-  .wf-properties-table thead {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .wf-properties-table tbody tr {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-    gap: 8px;
-    padding-block: 12px;
-    border-block-start: 1px solid var(--wf-border);
-  }
-
-  .wf-properties-table td {
-    min-inline-size: 0;
-    padding: 0;
-  }
-
+@container workflow-arguments (max-width: 600px) {
   .wf-properties-table .wf-properties-collection-default {
-    grid-column: 1 / -1;
-    min-inline-size: 0;
-  }
-
-  .wf-properties-table td:last-child {
-    justify-self: end;
-    width: auto;
-  }
-
-  .wf-properties-table td > .studio-field > .studio-form-control > .studio-form-legend {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
+    min-width: 0;
   }
 }

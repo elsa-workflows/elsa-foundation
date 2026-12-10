@@ -11,6 +11,7 @@ internal abstract class LiveEventStatements
 {
     internal sealed record WaitTarget(bool SourceReady, string? Actor, string? Reference, int? Partition, string? Wait);
     internal sealed record ReceiptState(bool SourceReady, bool Duplicate);
+    internal sealed record SavedWaitReceipt(string Request, string Cohort, int Count);
     internal sealed record LiveMatch(bool SourceReady, string? Instance, string? Wait, string? Reference, int? Partition);
 
     internal static LiveEventStatements For(KernelDb db) =>
@@ -54,6 +55,14 @@ internal abstract class LiveEventStatements
     /// </summary>
     internal abstract Task<List<LiveMatch>> ReadLiveMatchPageAsync(KernelDb db, string tenant, string key, SubscriptionPosition? after,
         Func<FormattableString, FormattableString> bindSource, CancellationToken token);
+
+    /// <summary>The saved receipt of a prepared wait handoff of the operation in the ready source, or null.</summary>
+    internal abstract Task<SavedWaitReceipt?> ReadWaitReceiptAsync(KernelDb db, string tenant, string operation,
+        Func<FormattableString, FormattableString> bindSource, CancellationToken token);
+
+    /// <summary>Saves the receipt of a prepared wait handoff in the ready source; the count of rows written.</summary>
+    internal abstract Task<int> InsertWaitReceiptAsync(KernelDb db, string tenant, string operation, string request, string cohort,
+        int count, Func<FormattableString, FormattableString> bindSource, CancellationToken token);
 
     /// <summary>
     /// Enqueues one event delivery per message in the occurrence scope, kept until <paramref name="until"/>. The messages share

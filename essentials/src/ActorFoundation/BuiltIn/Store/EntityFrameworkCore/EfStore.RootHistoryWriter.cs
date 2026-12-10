@@ -216,29 +216,24 @@ public sealed partial class EfStore
     internal static async Task<int> WriteRootHistoryAsync(KernelDb db, int partition, long position, string entries, CancellationToken token)
     {
         if (!db.UsesRootSequencedJournal) return 0;
-        var sqlite = !db.Database.IsNpgsql();
-        var written = await db.Database.ExecuteSqlRawAsync(SequencedJournalRanges(
-            JsonRows("r", [("vPartition", "integer"), ("vPosition", "bigint"), ("vCount", "bigint")], sqlite), sqlite),
+        var statements = WorkflowHistoryStatements.For(db);
+        var written = await db.Database.ExecuteSqlRawAsync(statements.JournalRanges(
+            statements.JsonRows("r", [("vPartition", "integer"), ("vPosition", "bigint"), ("vCount", "bigint")])),
             [JsonSerializer.Serialize(new object[] { new object[] { partition, position, SequencedJournalEntryCount(entries) } })], token);
         if (written == 0 || !db.UsesRootPlayback) return written;
-        var (candidates, invalid) = ClassifyPlayback(partition, position, entries, sqlite);
+        var (candidates, invalid) = statements.ClassifyPlayback(partition, position, entries);
         if (candidates.Count != 0)
         {
             var rows = JsonSerializer.Serialize(candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent }));
             (string, string)[] columns = [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer"), ("vActivity", "text"),
                 ("vObservation", "text"), ("vParent", "text")];
-            await db.Database.ExecuteSqlRawAsync(PlaybackRows(JsonRows("f", columns, sqlite), db.UsesRootPlaybackDescendants), [rows], token);
+            await db.Database.ExecuteSqlRawAsync(PlaybackRows(statements.JsonRows("f", columns), db.UsesRootPlaybackDescendants), [rows], token);
             if (db.UsesRootPlaybackDescendants)
-                await db.Database.ExecuteSqlRawAsync(PlaybackScopeRowsFromWriter(JsonRows("f", columns, sqlite)), [rows], token);
+                await db.Database.ExecuteSqlRawAsync(PlaybackScopeRowsFromWriter(statements.JsonRows("f", columns)), [rows], token);
         }
         if (invalid is not null)
-            await db.Database.ExecuteSqlRawAsync(PlaybackInvalidMarks(JsonRows("i", [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer")], sqlite)),
+            await db.Database.ExecuteSqlRawAsync(PlaybackInvalidMarks(statements.JsonRows("i", [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer")])),
                 [JsonSerializer.Serialize(new object[] { new object[] { invalid.Partition, invalid.Position, invalid.Slot } })], token);
         return written;
-
-        // A derived table over the JSON array of row arrays in parameter {0}, its columns named.
-        static string JsonRows(string alias, (string Name, string Type)[] columns, bool sqlite) => sqlite
-            ? $"(SELECT {string.Join(", ", columns.Select((column, i) => $"json_extract(j.value, '$[{i}]') AS \"{column.Name}\""))} FROM json_each({{0}}) AS j) {alias}"
-            : $"(SELECT {string.Join(", ", columns.Select((column, i) => $"(j.value ->> {i})::{column.Type} AS \"{column.Name}\""))} FROM json_array_elements({{0}}::json) AS j(value)) {alias}";
     }
 }

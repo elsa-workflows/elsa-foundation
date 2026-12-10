@@ -169,7 +169,7 @@ it.each(["catalog", "expression support", "same-primary selection"])("rechecks %
 it("refuses result-crossing preview when the composing host has no language preservation support", async () => {
   const consumer = leafNode("after");
   consumer.inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: {
-    language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1",
+    language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1",
     parameters: { prior: { kind: "ActivityResult", producerNodeId: "one", projectionKey: "$result" } }
   } } }];
   (context.document.rootActivity.structure!.payload.activities as ReturnType<typeof leafNode>[]).push(consumer);
@@ -187,7 +187,7 @@ it("refuses result-crossing preview when the composing host has no language pres
 it("preserves explicit result bindings through the expanded editor input boundary", async () => {
   const consumer = leafNode("after");
   consumer.inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: {
-    language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1",
+    language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1",
     parameters: { prior: { kind: "ActivityResult", producerNodeId: "one", projectionKey: "$result" } }
   } } }];
   (context.document.rootActivity.structure!.payload.activities as ActivityNode[]).push(consumer);

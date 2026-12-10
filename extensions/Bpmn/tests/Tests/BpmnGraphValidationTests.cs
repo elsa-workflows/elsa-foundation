@@ -681,7 +681,7 @@ public sealed class BpmnGraphValidationTests
                         BpmnTestNodes.EndEvent()
                     ],
                     sequenceFlows: [BpmnTestNodes.Flow("flow-1", "start", "mi"), BpmnTestNodes.Flow("flow-2", "mi", "end")],
-                    variables: variables))));
+                    variables: variables), Elsa.Serialization.Core.JsonBaseline.Options)));
 
     private static ExecutableNode WorkflowChild(string nodeId) =>
         BpmnTestNodes.Probe(nodeId);

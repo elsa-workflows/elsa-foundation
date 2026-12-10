@@ -26,6 +26,8 @@ export interface ActivityDataPickerLabels {
   describeScope?(scopeId: string): string | null;
   readOnly?: boolean;
   expressionType?: string;
+  /** The host splits a binding's member path on '.' (see ActivityDataSelectionHost.plainMemberNames); not set for expression insertion. */
+  plainMemberNames?: boolean;
 }
 export interface ActivityDataPickerOption {
   source: ActivityDataSourceFacts;
@@ -45,6 +47,12 @@ export const activityDataMemberDescriptors: readonly StudioExpressionDescriptor[
 export function isActivityDataMemberPath(value: unknown, allowWhole = false): value is string[] {
   return Array.isArray(value) && (allowWhole || value.length > 0) && value.length <= 64 &&
     Array.from(value).every(segment => typeof segment === "string") && value.reduce((size, segment) => size + segment.length, 0) <= 4096;
+}
+/** The guidance a host that splits member paths on '.' gives for a member it cannot name; the kernel says the same at publish. */
+export const plainMemberNameGuidance = "This host can't name a member that contains a dot or is empty. Read the whole value and select the member in an expression.";
+/** Whether a host that splits member paths on '.' can name this member segment. */
+export function isPlainMemberName(segment: string) {
+  return segment !== "" && !segment.includes(".");
 }
 export function appendActivityDataMember(path: readonly string[], segment: string): string[] | null {
   const next = [...path, segment];
@@ -148,12 +156,14 @@ export function activityDataMemberBrowser(result: ActivityDataContextResult, sou
   const allowLiteral = !reason && navigable && container && (shape?.kind === "map" || shape?.state !== "known");
   const members = reason || !container || !navigable ? [] : (shape?.members ?? []).flatMap(member => {
     const memberPath = appendActivityDataMember(path, member.serializedName);
-    return memberPath && !protectedShape(member.shape) ? [{ ...member, memberPath, key: JSON.stringify(memberPath) }] : [];
+    const unavailableReason = labels.plainMemberNames && !isPlainMemberName(member.serializedName) ? plainMemberNameGuidance : null;
+    return memberPath && !protectedShape(member.shape) ? [{ ...member, memberPath, key: JSON.stringify(memberPath), unavailableReason }] : [];
   });
   return { members, allowLiteral, reason, state: reason ? "unavailable" : shape?.state ?? "unknown",
     information: reason ?? (!navigable ? null : shape?.kind === "collection" ? "Collections are selected as a whole; indexing and fan-out are not supported."
       : shape?.kind === "scalar" ? "This value has no object members."
-      : allowLiteral ? "Enter one exact member name. Dots and empty names are kept literally; names are case-sensitive."
+      : allowLiteral ? labels.plainMemberNames ? "Enter one exact member name; names are case-sensitive. A name that contains a dot or is empty can't be named on this host."
+        : "Enter one exact member name. Dots and empty names are kept literally; names are case-sensitive."
       : shape?.state === "known" ? null : "The member shape is not known."),
     typeLabel: reason ? null : activityDataTypeLabel(shape?.type),
     typeKnowledge: !reason && identity?.role === "ActivityResult" && shape?.state === "known" && shape.type ? "known" : "deferred"

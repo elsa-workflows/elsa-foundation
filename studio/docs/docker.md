@@ -46,8 +46,8 @@ docker compose -f docker-compose.images.yml up
 ### With the Docker CLI
 
 Follow the [Docker CLI quickstart](../../docs/docker-hub-quickstart.md#start-the-containers) to start Workbench and Studio
-on a shared Docker network. For the curated server image, follow the
-[server Essentials profile deployment instructions](../../docker/profiles/essentials-curated/README.md).
+on a shared Docker network. For the Essentials server image, follow the
+[server Essentials profile deployment instructions](../../docker/profiles/essentials/README.md).
 
 ### Wiring Studio to the server
 

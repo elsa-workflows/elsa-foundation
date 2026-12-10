@@ -24,10 +24,7 @@ public sealed partial class EfStore
         if (!db.UsesRootValueProtocol || !db.Database.IsNpgsql())
             throw new StoreFormatException("Generated-root values require the PostgreSQL qualification profile.");
         await RequireStoreVersionsAsync(db, token);
-        if (!await db.Database.SqlQueryRaw<bool>("""
-            SELECT to_regclass('"FoundationRootValues"') IS NOT NULL AS "Value"
-            """).SingleAsync(token))
-            throw new StoreFormatException("The generated-root value table is missing.");
+        await RootCheckpointStatements.For(db).RequireValuesAsync(db, token);
         lock (_workerBinding)
         {
             if (_ordinaryRoots is not null)
@@ -44,21 +41,13 @@ public sealed partial class EfStore
             digest.AsSpan().IndexOfAnyExcept("0123456789ABCDEF") >= 0 || reference.Length < 0) return null;
         await using var db = create();
         await RequireStoreVersionsAsync(db, token);
-        var payload = await db.Database.SqlQuery<byte[]>($"""
-            SELECT v."Payload" AS "Value" FROM "FoundationRootValues" v
-            JOIN "FoundationRootBirths" b ON b."Actor" = v."Actor" AND b."Creation" = v."Creation"
-            JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
-            WHERE b."Reference" = {header.Reference} AND b."Tenant" = {header.Tenant}
-                AND v."Actor" = {actor.Id} AND v."Creation" = {actor.Creation} AND NOT i."Retired"
-                AND v."Digest" = {digest} AND octet_length(v."Payload") = {reference.Length}
-            """).SingleOrDefaultAsync(token);
+        var payload = await RootActorStatements.For(db).ReadValueAsync(db, header, actor, reference, digest, token);
         if (payload is not null && Convert.ToHexString(SHA256.HashData(payload)) != digest)
             throw new StoreException(Failure.Definite, "The persisted value does not match its digest.");
         return payload;
     }
 
-    private static async Task<bool> WriteRootValuesAsync(KernelDb db, CreationAddress actor,
+    internal static async Task<bool> WriteRootValuesAsync(KernelDb db, CreationAddress actor,
         IReadOnlyList<FoundationValue> values, CancellationToken token)
     {
         if (!db.UsesRootValueProtocol) return false;
@@ -66,19 +55,7 @@ public sealed partial class EfStore
         {
             var payload = value.Read();
             var digest = value.Reference.Sha256;
-            var matches = await db.Database.SqlQuery<bool>($"""
-                WITH proposed AS (
-                    SELECT {actor.Id}::text AS "Actor", {actor.Creation}::bigint AS "Creation",
-                        {digest}::text AS "Digest", {payload}::bytea AS "Payload"
-                ), inserted AS (
-                    INSERT INTO "FoundationRootValues" ("Actor", "Creation", "Digest", "Payload")
-                    SELECT "Actor", "Creation", "Digest", "Payload" FROM proposed
-                    ON CONFLICT ("Actor", "Creation", "Digest") DO NOTHING RETURNING 1
-                )
-                SELECT EXISTS (SELECT 1 FROM inserted) OR EXISTS (
-                    SELECT 1 FROM "FoundationRootValues" v JOIN proposed p ON v."Actor" = p."Actor"
-                        AND v."Creation" = p."Creation" AND v."Digest" = p."Digest" AND v."Payload" = p."Payload") AS "Value"
-                """).ToListAsync(token);
+            var matches = await RootActorStatements.For(db).WriteValueAsync(db, actor, digest, payload, token);
             if (!matches.Single()) throw new StoreException(Failure.Definite, "A stored digest must describe an immutable value.");
         }
         return true;

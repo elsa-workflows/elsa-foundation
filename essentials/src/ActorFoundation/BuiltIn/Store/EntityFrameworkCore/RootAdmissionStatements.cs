@@ -40,15 +40,22 @@ internal abstract partial class RootAdmissionStatements
 
     /// <summary>
     /// Pins the root store for the rest of the current transaction and reads its issuer when <paramref name="loadIssuer"/> is
-    /// set. Null on a profile that pins its names without a source identity.
+    /// set. Null on a profile that pins its names without a source identity. <paramref name="prove"/> takes the catalog proof in
+    /// this transaction whatever the process has proved before.
     /// </summary>
-    internal abstract Task<RootSource?> PinAsync(KernelDb db, bool loadIssuer, CancellationToken token);
+    internal abstract Task<RootSource?> PinAsync(KernelDb db, bool loadIssuer, CancellationToken token, bool prove = false);
 
     /// <summary>
     /// The issuer, read under the store's format lock when <paramref name="guarded"/> is set, so the read and the transaction's
     /// writes see one store format.
     /// </summary>
     internal abstract Task<RootIssuer> ReadIssuerAsync(KernelDb db, bool guarded, CancellationToken token);
+
+    /// <summary>
+    /// Locks the qualified event <paramref name="keys"/> for the rest of the current transaction, in one order for every
+    /// transaction that registers or publishes on them.
+    /// </summary>
+    internal abstract Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token);
 
     /// <summary>Whether <paramref name="deadline"/>, in Unix milliseconds, is still ahead of the database clock.</summary>
     internal abstract Task<bool> IsBeforeDeadlineAsync(KernelDb db, long deadline, CancellationToken token);

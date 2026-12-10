@@ -124,7 +124,7 @@ public sealed class RoleOwnedInputBindingContractTests
                 ["subtotal"] = new WorkflowRequestExpressionParameterBinding("subtotal")
             },
             JsonSerializer.SerializeToElement(new { strict = true }),
-            ExpressionCapabilityProfiles.BindingPureV1);
+            ExpressionCapabilityProfiles.BindingReadonlyV1);
         var reordered = ExpressionBinding(
             new Dictionary<string, ExpressionParameterBinding>
             {
@@ -132,11 +132,11 @@ public sealed class RoleOwnedInputBindingContractTests
                 ["tax"] = new VariableExpressionParameterBinding("workflow", "tax")
             },
             JsonSerializer.SerializeToElement(new { strict = true }),
-            ExpressionCapabilityProfiles.BindingPureV1);
+            ExpressionCapabilityProfiles.BindingReadonlyV1);
         var changedOptions = ExpressionBinding(
             first.Expression!.Parameters,
             JsonSerializer.SerializeToElement(new { strict = false }),
-            ExpressionCapabilityProfiles.BindingPureV1);
+            ExpressionCapabilityProfiles.BindingReadonlyV1);
         var changedCapability = ExpressionBinding(
             first.Expression.Parameters,
             first.Expression.Options,
@@ -182,7 +182,7 @@ public sealed class RoleOwnedInputBindingContractTests
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var input = new InputDefinition("message", "Text", new TypeReference("String"), null, "Text", null, IsNullable: false);
         using var json = JsonDocument.Parse(payload);
-        var value = new ArgumentValue(json.RootElement.Clone(), "ActivityResult");
+        var value = ArgumentValue.FromClr(json.RootElement.Clone(), "ActivityResult");
 
         if (expectedScope == "refused")
         {
@@ -208,7 +208,7 @@ public sealed class RoleOwnedInputBindingContractTests
             Category: null,
             IsNullable: false);
 
-        var binding = compiler.Compile("node-write", input, new ArgumentValue("hello", "Literal"));
+        var binding = compiler.Compile("node-write", input, ArgumentValue.FromClr("hello", "Literal"));
 
         Assert.Equal("message", binding.InputKey);
         Assert.Equal("String", binding.TargetType.Alias);
@@ -231,7 +231,7 @@ public sealed class RoleOwnedInputBindingContractTests
             IsNullable: false);
         var state = new ArgumentState(
             "message",
-            new ArgumentValue("secret", "Literal"),
+            ArgumentValue.FromClr("secret", "Literal"),
             AutoEvaluate: null,
             EvaluatorType: null,
             StorageDriverType: "encrypted-payloads",
@@ -256,9 +256,9 @@ public sealed class RoleOwnedInputBindingContractTests
         var type = new TypeReference("String", collectionKind);
         var input = new InputDefinition("message", "Text", type, null, "Text", null, false);
         var portable = new ExpressionDefinition(language, "42", type, new Dictionary<string, ExpressionParameterBinding>(),
-            JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingPureV1);
-        var raw = compiler.Compile("node", input, new ArgumentValue("42", language));
-        var promoted = compiler.Compile("node", input, new ArgumentValue(JsonSerializer.SerializeToElement(portable), language));
+            JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingReadonlyV1);
+        var raw = compiler.Compile("node", input, global::Elsa.Expressions.Core.Models.ArgumentValue.FromClr("42", language));
+        var promoted = compiler.Compile("node", input, new ArgumentValue(JsonSerializer.SerializeToElement(portable, Elsa.Serialization.Core.JsonBaseline.Options), language));
         Assert.Equal(raw.Source, promoted.Source); Assert.Equal(raw.TargetType, promoted.TargetType);
         Assert.Equal(raw.Expression!.Language, promoted.Expression!.Language);
         Assert.Equal(raw.Expression.Expression, promoted.Expression.Expression);
@@ -290,18 +290,18 @@ public sealed class RoleOwnedInputBindingContractTests
                 ["customerId"] = new WorkflowRequestExpressionParameterBinding("customer-id")
             },
             JsonSerializer.SerializeToElement(new { }),
-            ExpressionCapabilityProfiles.BindingPureV1,
+            ExpressionCapabilityProfiles.BindingReadonlyV1,
             new Dictionary<string, string> { ["origin"] = "elsa3-import" });
 
         var binding = compiler.Compile(
             "node-write",
             input,
-            new ArgumentValue(JsonSerializer.SerializeToElement(definition), "JavaScript"));
+            ArgumentValue.FromClr(Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(definition), "JavaScript"));
 
         Assert.Equal(RuntimeInputBindingSource.Expression, binding.Source);
         var expression = Assert.IsType<RuntimeExpressionBinding>(binding.Expression);
         Assert.Equal("args.customerId", expression.Expression);
-        Assert.Equal(ExpressionCapabilityProfiles.BindingPureV1, expression.CapabilityProfile);
+        Assert.Equal(ExpressionCapabilityProfiles.BindingReadonlyV1, expression.CapabilityProfile);
         Assert.Equal("customer-id", Assert.IsType<WorkflowRequestExpressionParameterBinding>(expression.Parameters["customerId"]).MemberKey);
         Assert.Equal("elsa3-import", expression.Metadata["origin"]);
     }
@@ -323,40 +323,45 @@ public sealed class RoleOwnedInputBindingContractTests
             new TypeReference("Int32"),
             new Dictionary<string, ExpressionParameterBinding>(),
             JsonSerializer.SerializeToElement(new { }),
-            ExpressionCapabilityProfiles.BindingPureV1);
+            ExpressionCapabilityProfiles.BindingReadonlyV1);
         var payload = SerializationServices.PayloadSerializer().SerializeToElement(definition);
 
         var binding = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create())
-            .Compile("node-calculate", input, new ArgumentValue(payload, "JavaScript"));
+            .Compile("node-calculate", input, ArgumentValue.FromClr(payload, "JavaScript"));
 
         Assert.Equal("alias", binding.Expression!.ResultType!.Kind);
         Assert.Equal("Int32", binding.Expression.ResultType.Id);
     }
 
     [Fact]
-    public void Compiler_RefusesScalarLiteral_ForACollection()
+    public void Compiler_requires_a_json_array_for_a_string_collection()
     {
-        // Collection literals now require JSON arrays; the former scalar convenience silently changed data.
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var input = CollectionInput("SupportedMethods", "String");
 
-        var exception = Assert.Throws<ValueConversionPublicationException>(() =>
-            compiler.Compile("node-endpoint", input, new ArgumentValue("GET", "Literal")));
+        Assert.Throws<ValueConversionPublicationException>(() => compiler.Compile("node-endpoint", input, ArgumentValue.FromClr("GET", "Literal")));
+        var binding = compiler.Compile("node-endpoint", input, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new[] { "GET" }), "Literal"));
 
-        Assert.StartsWith("VF-COER-001", exception.Message, StringComparison.Ordinal);
+        var array = binding.Literal!.InlineValue!.Value;
+        Assert.Equal(JsonValueKind.Array, array.ValueKind);
+        Assert.Equal(["GET"], array.EnumerateArray().Select(item => item.GetString()));
     }
 
     [Fact]
-    public void Compiler_RefusesCommaSeparatedScalar_ForACollection()
+    public void Compiler_refuses_comma_separated_text_and_accepts_a_numeric_json_array()
     {
-        // The issue's pre-GA contract intentionally retires the old comma-splitting behavior.
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var input = CollectionInput("ExpectedStatusCodes", "Int32");
 
         var exception = Assert.Throws<ValueConversionPublicationException>(() =>
-            compiler.Compile("node-send", input, new ArgumentValue("200, 404", "Literal")));
-
+            compiler.Compile("node-send", input, ArgumentValue.FromClr("200, 404", "Literal")));
+        Assert.Equal(ValueConversionRejectionReason.LiteralCoercionFailed, exception.ReasonCode);
         Assert.StartsWith("VF-COER-001", exception.Message, StringComparison.Ordinal);
+        var binding = compiler.Compile("node-send", input, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new[] { 200, 404 }), "Literal"));
+
+        var array = binding.Literal!.InlineValue!.Value;
+        Assert.Equal(JsonValueKind.Array, array.ValueKind);
+        Assert.Equal([200, 404], array.EnumerateArray().Select(item => item.GetInt32()));
     }
 
     [Fact]
@@ -375,7 +380,7 @@ public sealed class RoleOwnedInputBindingContractTests
             IsNullable: false);
 
         var exception = Assert.Throws<ValueConversionPublicationException>(() =>
-            compiler.Compile("node-send", input, new ArgumentValue("not-a-number", "Literal")));
+            compiler.Compile("node-send", input, ArgumentValue.FromClr("not-a-number", "Literal")));
 
         Assert.Equal(ValueConversionRejectionReason.LiteralCoercionFailed, exception.ReasonCode);
         Assert.StartsWith("VF-COER-001", exception.Message, StringComparison.Ordinal);
@@ -392,8 +397,8 @@ public sealed class RoleOwnedInputBindingContractTests
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var input = CollectionInput("SupportedMethods", "String");
 
-        var literal = compiler.Compile("node-endpoint", input, new ArgumentValue(JsonSerializer.SerializeToElement(new[] { "GET", "POST" }), "Literal"));
-        var promoted = compiler.Compile("node-endpoint", input, new ArgumentValue("[\"GET\",\"POST\"]", "Object"));
+        var literal = compiler.Compile("node-endpoint", input, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new[] { "GET", "POST" }), "Literal"));
+        var promoted = compiler.Compile("node-endpoint", input, ArgumentValue.FromClr("[\"GET\",\"POST\"]", "Object"));
 
         Assert.Equal(RuntimeInputBindingSource.Literal, literal.Source);
         var array = literal.Literal!.InlineValue!.Value;
@@ -417,7 +422,7 @@ public sealed class RoleOwnedInputBindingContractTests
             Category: null,
             IsNullable: true);
 
-        var binding = compiler.Compile("node-send", input, new ArgumentValue(JsonSerializer.SerializeToElement(new { a = 1 }), "Literal"));
+        var binding = compiler.Compile("node-send", input, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { a = 1 }), "Literal"));
 
         Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
         var value = binding.Literal!.InlineValue!.Value;
@@ -426,50 +431,74 @@ public sealed class RoleOwnedInputBindingContractTests
     }
 
     [Fact]
-    public void Compiler_StringifiedJsonArrayUnderLiteral_PreservesItsStringItems()
+    public void Compiler_refuses_a_stringified_json_array_under_literal()
     {
-        // Defaults carry JSON text. Commas and quotes belong to each item, never to a second parsing convention.
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var input = CollectionInput("SupportedMethods", "String");
 
-        var text = JsonSerializer.Serialize(new[] { "GET,POST", "quoted \"value\"" });
-        var binding = compiler.Compile("node-endpoint", input, new ArgumentValue(text, "Literal"));
+        Assert.Throws<ValueConversionPublicationException>(() => compiler.Compile("node-endpoint", input, ArgumentValue.FromClr("[\"GET\",\"POST\"]", "Literal")));
+    }
 
-        var array = binding.Literal!.InlineValue!.Value;
-        Assert.Equal(JsonValueKind.Array, array.ValueKind);
-        Assert.Equal(["GET,POST", "quoted \"value\""], array.EnumerateArray().Select(item => item.GetString()));
+    [Fact]
+    public void VariableDefault_ParsesJsonArrayTextAndPreservesStringItems()
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var type = new TypeReference("String", CollectionKind.List);
+        var items = new[] { "first,second", "quoted \"value\"" };
+        var variable = new VariableDefinition("items", "Items", type, null,
+            ArgumentValue.FromClr(JsonSerializer.Serialize(items), "Literal"));
+
+        var declaration = compiler.CompileVariableDeclaration("scope", variable);
+
+        Assert.Equal(items, declaration.InitialBinding!.Literal!.InlineValue!.Value.EnumerateArray().Select(item => item.GetString()));
     }
 
     [Theory]
     [InlineData(CollectionKind.Array)]
     [InlineData(CollectionKind.List)]
     [InlineData(CollectionKind.HashSet)]
-    public void Compiler_JsonArrayText_ProducesTheDeclaredNumericCollection(CollectionKind kind)
+    public void VariableDefault_ParsesJsonArrayTextForTheDeclaredNumericCollection(CollectionKind kind)
     {
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
-        var input = CollectionInput("values", "Int32") with { Type = new TypeReference("Int32", kind) };
+        var variable = new VariableDefinition("items", "Items", new TypeReference("Int32", kind), null,
+            ArgumentValue.FromClr("[1,2]", "Literal"));
 
-        var binding = compiler.Compile("node", input, new ArgumentValue("[1,2]", "Literal"));
+        var declaration = compiler.CompileVariableDeclaration("scope", variable);
 
-        Assert.Equal([1, 2], binding.Literal!.InlineValue!.Value.EnumerateArray().Select(item => item.GetInt32()));
+        Assert.Equal([1, 2], declaration.InitialBinding!.Literal!.InlineValue!.Value.EnumerateArray().Select(item => item.GetInt32()));
+    }
+
+    [Fact]
+    public void VariableDefault_PreservesTheAuthoredNumericTokens()
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        const string text = "[9007199254740993,1234567890.123456789012345]";
+        var variable = new VariableDefinition("items", "Items", new TypeReference("System.Text.Json.JsonElement", CollectionKind.Array), null,
+            ArgumentValue.FromClr(text, "Literal"));
+
+        var declaration = compiler.CompileVariableDeclaration("scope", variable);
+
+        Assert.Equal(text, declaration.InitialBinding!.Literal!.InlineValue!.Value.GetRawText());
     }
 
     [Theory]
     [InlineData("")]
-    [InlineData("a, b")]
+    [InlineData("1, 2")]
     [InlineData("null")]
     [InlineData("{}")]
     [InlineData("42")]
-    [InlineData("[1,\"not a number\"]")]
-    public void Compiler_InvalidCollectionText_HasTheStructuredCoercionDiagnostic(string text)
+    [InlineData("""[1,"invalid"]""")]
+    public void VariableDefault_RefusesInvalidCollectionTextWithStructuredDiagnostic(string text)
     {
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
-        var exception = Assert.Throws<ValueConversionPublicationException>(() =>
-            compiler.Compile("node", CollectionInput("values", "Int32"), new ArgumentValue(text, "Literal")));
+        var variable = new VariableDefinition("items", "Items", new TypeReference("Int32", CollectionKind.Array), null,
+            ArgumentValue.FromClr(text, "Literal"));
+
+        var exception = Assert.Throws<ValueConversionPublicationException>(() => compiler.CompileVariableDeclaration("scope", variable));
 
         Assert.Equal(ValueConversionRejectionReason.LiteralCoercionFailed, exception.ReasonCode);
         Assert.StartsWith("VF-COER-001", exception.Message, StringComparison.Ordinal);
-        Assert.Equal("values", exception.Binding!.ReferenceKey);
+        Assert.Equal("items", exception.Binding!.ReferenceKey);
     }
 
     [Fact]
