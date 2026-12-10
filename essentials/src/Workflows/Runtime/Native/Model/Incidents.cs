@@ -38,6 +38,12 @@ public sealed partial class NativeState
 }
 public sealed partial class Frame
 {
+    /// <summary>
+    /// The activity type the frame started as (<see cref="Burst.TypeKey"/>), so a turn can tell when the workflow now
+    /// runs another type under the same node id. Frames saved before it carry none and are not checked for type.
+    /// </summary>
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? ActivityType { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal NativeIntervention? Intervention { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

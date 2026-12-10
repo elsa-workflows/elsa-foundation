@@ -49,16 +49,108 @@ public sealed class SavedStateMismatchKernelTests
         Assert.Contains(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String && entry.GetString() == "recovery:operator-1:NotEligible:");
     }
 
+    [Fact]
+    public async Task A_waiting_step_moved_out_of_a_stage_that_still_exists_ends_the_run_faulted_once()
+    {
+        // The stage stays; the wait now sits after it, so the stage would hear of a child it no longer has.
+        var turn = await DeliverAfterChangeAsync(
+            Sequence("root", Sequence("stage", Warehouse(), WriteLine("noted", Literal("text", "Noted."))), WriteLine("after", Literal("text", "Imported."))),
+            Sequence("root", Sequence("stage", WriteLine("noted", Literal("text", "Noted."))), Warehouse(), WriteLine("after", Literal("text", "Imported."))));
+
+        AssertEndedOnce(turn, "warehouse");
+    }
+
+    [Fact]
+    public async Task A_waiting_step_now_of_another_type_of_the_same_kind_ends_the_run_faulted_once()
+    {
+        // An event wait replaced by a delay under the same id: both wait and resume, but the saved state is the event's.
+        var turn = await DeliverAfterChangeAsync(
+            Sequence("root", Warehouse(), WriteLine("after", Literal("text", "Imported."))),
+            Sequence("root", Node("warehouse", Types.Delay, [Literal("Duration", "00:00:05", "TimeSpan")]), WriteLine("after", Literal("text", "Imported."))));
+
+        AssertEndedOnce(turn, "warehouse");
+    }
+
+    [Fact]
+    public async Task A_job_wait_whose_node_no_longer_runs_as_a_job_ends_the_run_faulted_once()
+    {
+        // Saved before frames recorded their type, so only the wait's kind tells: a job wait on what is now an event.
+        var turn = await DeliverAfterChangeAsync(
+            Sequence("root", Node("call", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")]), WriteLine("after", Literal("text", "Sent."))),
+            Sequence("root", Node("call", Types.Event, [Literal("EventName", "acme.partner.ready", "String")]), WriteLine("after", Literal("text", "Sent."))),
+            SavedWithoutTypes);
+
+        AssertEndedOnce(turn, "call");
+    }
+
+    [Fact]
+    public async Task A_frame_with_children_whose_node_is_no_longer_a_composite_ends_the_run_faulted_once()
+    {
+        // The stage became a wait of its own; the step that waited in it now sits at the top. The stage comes first.
+        var turn = await DeliverAfterChangeAsync(
+            Sequence("root", Sequence("stage", Warehouse())),
+            Sequence("root", Node("stage", Types.Event, [Literal("EventName", "acme.stage.ready", "String")]), Warehouse()),
+            SavedWithoutTypes);
+
+        AssertEndedOnce(turn, "stage");
+    }
+
+    [Fact]
+    public async Task Scheduled_work_whose_node_is_gone_ends_the_run_faulted_once()
+    {
+        // Durable: the first turn starts the root and leaves its first step scheduled; the workflow then renames that step.
+        var saved = NativeExecutableMapper.Map(Executable(Sequence("root", WriteLine("first", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
+        var started = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(saved), new NativeExecutionOptions()), saved, mode: Modes.Durable);
+        Assert.Contains(started.Native.Agenda, work => work.Node == "first");
+
+        var changed = NativeExecutableMapper.Map(Executable(Sequence("root", WriteLine("renamed", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
+        var turn = await started.DeliverAsync(new NativeExecutionModel(new WorkflowRegistry().Add(changed), new NativeExecutionOptions()),
+            new Contract.Message("continue-1", NativeKinds.Continue, null));
+
+        AssertEndedOnce(turn, "first");
+    }
+
+    [Fact]
+    public async Task Of_two_mismatched_frames_the_first_created_is_the_one_journaled()
+    {
+        // Ten waits in parallel: frames f2 to f11. The ninth and tenth become log lines; f9 sorts after f10 as text.
+        var branches = Enumerable.Range(1, 10).Select(i => $"wait-{i}").ToArray();
+        ExecutableNode Fan(Func<string, ExecutableNode> branch) => Node("fan", Types.Parallel,
+            structure: Structure("elsa.parallel.structure", new { branches = branches.Select(b => new { name = b, activity = b }).ToArray() }),
+            slots: [.. branches.Select(b => Slot($"Parallel.Branch[{b}]", branch(b)))]);
+        ExecutableNode Wait(string id) => Node(id, Types.Event, [Literal("EventName", "acme." + id, "String")]);
+        ExecutableNode Changed(string id) => id is "wait-8" or "wait-9" ? WriteLine(id, Literal("text", "No wait.")) : Wait(id);
+        string? eighth = null, ninth = null;
+
+        var turn = await DeliverAfterChangeAsync(Fan(Wait), Fan(Changed), state =>
+        {
+            eighth = state.Frames.Values.Single(f => f.Node == "wait-8").Id;
+            ninth = state.Frames.Values.Single(f => f.Node == "wait-9").Id;
+        });
+
+        Assert.Equal(("f9", "f10"), (eighth, ninth));
+        AssertEndedOnce(turn, "wait-8");
+    }
+
+    private static void SavedWithoutTypes(NativeState state)
+    {
+        foreach (var frame in state.Frames.Values) frame.ActivityType = null;
+    }
+
     private static ExecutableNode Warehouse() => Node("warehouse", Types.Event, [Literal("EventName", "acme.warehouse.ready", "String")]);
 
-    private static async Task<NativeTurn> DeliverAfterChangeAsync(ExecutableNode before, ExecutableNode after, params Contract.Message[] also)
+    private static Task<NativeTurn> DeliverAfterChangeAsync(ExecutableNode before, ExecutableNode after, params Contract.Message[] also) =>
+        DeliverAfterChangeAsync(before, after, null, also);
+
+    private static async Task<NativeTurn> DeliverAfterChangeAsync(ExecutableNode before, ExecutableNode after, Action<NativeState>? saved, params Contract.Message[] also)
     {
-        var saved = NativeExecutableMapper.Map(Executable(before));
-        var waiting = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(saved), new NativeExecutionOptions()), saved);
+        var original = NativeExecutableMapper.Map(Executable(before));
+        var waiting = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(original), new NativeExecutionOptions()), original);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        saved?.Invoke(waiting.Native);
 
         var changed = NativeExecutableMapper.Map(Executable(after));
-        Assert.Equal(saved.Id, changed.Id);
+        Assert.Equal(original.Id, changed.Id);
         return await waiting.DeliverAsync(new NativeExecutionModel(new WorkflowRegistry().Add(changed), new NativeExecutionOptions()),
             [new Contract.Message("resume-warehouse", NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("acme.warehouse.ready", null))), .. also]);
     }

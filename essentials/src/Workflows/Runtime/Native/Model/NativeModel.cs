@@ -296,12 +296,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // A saved instance its workflow can no longer run ends faulted before anything runs (SavedStateMismatch). The turn's
         // other messages still get their answers: metadata is held as always, a retry is answered (nothing is left to
         // retry), and the rest find the run ended.
-        var ended = _s.Started && SavedStateMismatch() is { } mismatched && EndOnSavedStateMismatch(mismatched);
+        var mismatchEnded = _s.Started && SavedStateMismatch() is { } mismatched && EndOnSavedStateMismatch(mismatched);
         foreach (var message in turn.Items)
             if (HandlesMetadata(message.Kind)) turn.Hold(message);
-            else if (!ended) Accept(message);
+            else if (!mismatchEnded) Accept(message);
             else if (message.Kind == NativeRetry.Kind) Accept(message);
-        if (ended)
+        if (mismatchEnded)
         {
             if (turn.Items.Any(message => HandlesMetadata(message.Kind))) turn.SendToSelf(NativeKinds.Continue);
             return;
@@ -484,7 +484,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         if (work.Parent is not null && !_s.Frames.ContainsKey(work.Parent)) return;     // its parent was cancelled meanwhile
         var node = _wf.Nodes[work.Node!];     // a saved work item's node exists (SavedStateMismatch); a new one's always does
-        var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope };
+        var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope,
+            ActivityType = TypeKey(node) };
         // The frame starts once its inputs are admitted: an input that does not evaluate or is refused (VF-ACT-004) faults a
         // step that never started, as spec 1232 FR-003 has it (#6794). The journal then reads its fault with no start.
         if (work.RetrySource is not null)
@@ -592,26 +593,39 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     /// <summary>
     /// The first frame of a started instance that the current workflow can no longer run, checked once when a turn begins
-    /// so that no later lookup throws on every delivery: its node is gone; it waits on a job and its node no longer runs as a
-    /// background job, or on anything else and its node no longer resumes (a leaf, or a background job); it has children or
-    /// scheduled work and its node is no longer a composite. A work item that names a node the workflow lost counts against
-    /// its parent frame, or the root, which it would have joined. Recovery material is checked where it is used.
+    /// so that no later lookup throws or reads state saved for something else: its node is gone; its node now has another
+    /// parent than its parent frame's node; it started as another activity type (<see cref="Frame.ActivityType"/>); it
+    /// waits on a job and its node no longer runs as a background job, or on anything else and its node no longer resumes
+    /// (a leaf, or a background job); it has children or scheduled work and its node is no longer a composite. Frames are
+    /// checked in creation order. Then scheduled work: one whose node is gone, or now sits under another parent, is
+    /// journaled as its own frame, which never started. Recovery material is checked where it is used. The lookups are
+    /// built once, so a wide instance pays in proportion to its size on every turn.
     /// </summary>
     private Frame? SavedStateMismatch()
     {
+        var waits = _s.Waits.Values.ToLookup(w => w.Frame, StringComparer.Ordinal);
+        var withChildren = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var f in _s.Frames.Values) if (f.Parent is { } up) withChildren.Add(up);
+        foreach (var w in _s.Agenda) if (!w.Resume && w.Parent is { } up) withChildren.Add(up);
+        bool MovedUnder(string node, string? parentFrame) =>
+            parentFrame is not null && _s.Frames.TryGetValue(parentFrame, out var parent) && _wf.Parents.GetValueOrDefault(node)?.Id != parent.Node;
+
         // In creation order: frame ids are a prefix and a growing number.
         foreach (var frame in _s.Frames.Values.OrderBy(f => f.Id.Length).ThenBy(f => f.Id, StringComparer.Ordinal))
         {
-            if (!_wf.Nodes.TryGetValue(frame.Node, out var node)) return frame;
-            foreach (var wait in _s.Waits.Values.Where(w => w.Frame == frame.Id))
+            if (!_wf.Nodes.TryGetValue(frame.Node, out var node) || MovedUnder(frame.Node, frame.Parent)) return frame;
+            if (frame.ActivityType is { } started && started != TypeKey(node)) return frame;
+            foreach (var wait in waits[frame.Id])
                 if (wait.Kind == "job" ? !node.Background : node.Background || !typeof(IStateful).IsAssignableFrom(node.Type)) return frame;
-            if ((_s.Frames.Values.Any(f => f.Parent == frame.Id) || _s.Agenda.Any(w => !w.Resume && w.Parent == frame.Id)) &&
-                !typeof(CompositeActivity).IsAssignableFrom(node.Type)) return frame;
+            if (withChildren.Contains(frame.Id) && !typeof(CompositeActivity).IsAssignableFrom(node.Type)) return frame;
         }
-        foreach (var work in _s.Agenda.Where(w => !w.Resume && !_wf.Nodes.ContainsKey(w.Node!)))
+        foreach (var work in _s.Agenda.Where(w => !w.Resume && (!_wf.Nodes.ContainsKey(w.Node!) || MovedUnder(w.Node!, w.Parent))))
             return new Frame { Id = work.Frame, Node = work.Node!, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope };
         return null;
     }
+
+    /// <summary>What a frame records as its activity type: the CLR type, and for an installed activity the activity it runs.</summary>
+    internal static string TypeKey(Node node) => node.Hosted is { } hosted ? node.Type.FullName + ":" + hosted.Activity : node.Type.FullName!;
 
     private bool EndOnSavedStateMismatch(Frame frame)
     {
