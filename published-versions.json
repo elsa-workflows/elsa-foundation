@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "34ba9c56888534beab606fc36d3db979ad55f425",
+  "last_publish_commit": "c2845a9812ba1021d29262878d88b948caa543b3",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -39,8 +39,8 @@
     },
     {
       "package_id": "Elsa.Activities.Contracts",
-      "version": "4.0.0-preview",
-      "commit": "bd04c16d3ee89c37d67265d4ee2466b4fdf3857d"
+      "version": "4.0.1-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Activities.ControlFlow",
@@ -89,8 +89,8 @@
     },
     {
       "package_id": "Elsa.Activities.DispatchWorkflow.Runtime",
-      "version": "4.0.30-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.31-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Activities.Flowchart",
@@ -1109,8 +1109,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Design.Validations",
-      "version": "4.0.37-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.38-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Workflows.Design.Validations.Core",
@@ -1199,8 +1199,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Api.Http",
-      "version": "4.0.7-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.8-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Api.StandaloneTriggers",
@@ -1214,8 +1214,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Core",
-      "version": "4.0.124-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.125-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Distributed",
@@ -1229,8 +1229,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Graph",
-      "version": "4.0.4-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.5-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Http",
@@ -1249,13 +1249,13 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelApi",
-      "version": "4.0.26-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.27-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHost",
-      "version": "4.0.28-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.29-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHosting",
@@ -1264,18 +1264,18 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelInProcessHosting",
-      "version": "4.0.2-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.3-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Activities",
-      "version": "4.0.17-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.18-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Model",
-      "version": "4.0.30-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.31-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Persistence",
@@ -1344,8 +1344,8 @@
     },
     {
       "package_id": "Elsa3.Activities.Design.Import",
-      "version": "4.0.37-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.38-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore",
@@ -1364,13 +1364,13 @@
     },
     {
       "package_id": "Elsa3.Mapping",
-      "version": "4.0.47-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.48-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "Elsa3.Models",
-      "version": "4.0.28-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.29-preview",
+      "commit": "c2845a9812ba1021d29262878d88b948caa543b3"
     },
     {
       "package_id": "dotnet-elsa",
