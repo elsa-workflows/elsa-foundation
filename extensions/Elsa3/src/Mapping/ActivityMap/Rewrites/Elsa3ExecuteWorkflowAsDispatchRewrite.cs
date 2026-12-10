@@ -19,7 +19,7 @@ internal sealed class Elsa3ExecuteWorkflowAsDispatchRewrite : IElsa3NodeRewrite
 
     /// <summary>The same for a wait given by an expression, whose value the conversion cannot see.</summary>
     internal const string ComputedWaitSentence =
-        " An expression gives Wait for completion here. Whenever it gave false, Elsa 3 went on at once when the child paused (on a Delay or an Event, for example); Elsa 4 waits until the child has finished, whatever the expression gives.";
+        " Wait for completion is computed here. Whenever that gave false, Elsa 3 went on at once when the child paused (on a Delay or an Event, for example); Elsa 4 waits until the child has finished, whatever it gives.";
 
     public Elsa3NodeRewriteKind Kind => Elsa3NodeRewriteKind.ExecuteWorkflowAsDispatch;
 

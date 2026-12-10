@@ -48,6 +48,20 @@ public sealed class MappingRefusalTests
         Assert.NotNull(mapped);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void A_dispatch_that_does_not_wait_maps_with_the_removed_cancel_policy_off(bool? wait)
+    {
+        // The converter used to write false on every call. A child nobody waits for is never cancelled with its parent.
+        RuntimeInputBinding[] inputs = wait is null
+            ? [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("CancelChildOnParentCancellation", false, "Boolean")]
+            : [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait.Value, "Boolean"),
+                Literal("CancelChildOnParentCancellation", false, "Boolean")];
+
+        Assert.NotNull(NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch, inputs))));
+    }
+
     [Fact]
     public void A_hidden_activity_is_refused_with_the_node_named()
     {

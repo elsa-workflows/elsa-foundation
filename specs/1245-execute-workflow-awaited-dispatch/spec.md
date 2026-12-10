@@ -450,7 +450,8 @@ faults.
   - A child a workflow waits for MUST be cancelled when that workflow, or the waiting activity, is cancelled.
   - A child that is not waited for stays independent of its parent, as before.
   - A workflow published before this change may still carry the input. On the kernel host a literal `true` is
-    accepted and ignored, because that is what the host does. Any other value is refused when the workflow is
+    accepted and ignored, because that is what the host does, and so is a literal `false` on a dispatch that does
+    not wait. Any other value is refused when the workflow is
     published or started, with what the author can do: import the Elsa 3 workflow again, or remove the input from
     the activity in the workflow's JSON. Studio no longer shows the input.
   - The converter MUST emit no such input, and MUST raise the warning
