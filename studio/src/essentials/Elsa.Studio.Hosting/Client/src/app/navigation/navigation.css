@@ -84,6 +84,8 @@
 }
 
 @media (max-width: 1024px) {
+  /* Keep the ordinary 42px destination row occupied when top search replaces its links. */
+  html[data-nav-mode="top"] .sidebar-top { min-height: 42px; }
   .sidebar .nav-group-panel { display: flex; align-items: center; }
   .sidebar .nav-section-group { margin-top: 0; }
   .studio-shell .sidebar .nav-group-toggle { width: auto; flex: 0 0 auto; white-space: nowrap; }
