@@ -183,12 +183,12 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
                 isExpression
                     ? $"Input '{property}' has an empty expression, which names no workflow."
                     : $"Input '{property}' is neither a literal id nor an expression that gives one.",
-                $"Give '{property}' the definition id of the workflow to start, as a literal or with an expression, before converting.",
+                "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.",
                 property);
         else
             context.Error(RequiredInputUnbound,
-                $"Input '{property}' names no workflow to start; Elsa 3 rejects the activity without it.",
-                $"Set '{property}' to the literal id of the workflow to start before converting.",
+                $"Input '{property}' names no workflow to start, and the activity cannot work without one.",
+                "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.",
                 property);
         return null;
     }

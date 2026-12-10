@@ -300,7 +300,7 @@ internal static class Elsa3FlowchartGraphBuilder
                     {
                         EdgeError(NoCounterpart, edge,
                             $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which has no Elsa 4 counterpart: {rule.UnsupportedReason}",
-                            "Remove the connection, or redesign this part of the workflow, before converting.");
+                            "In Elsa 3, remove this connection, or reach the activities behind it from an outcome that does convert, and run the migration again.");
                         continue;
                     }
 
