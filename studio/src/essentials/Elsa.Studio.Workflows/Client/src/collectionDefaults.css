@@ -20,12 +20,16 @@
 }
 
 @container workflow-arguments (max-width: 250px) {
-  .wf-properties-collection-default .wf-collection-item:has(input[type="date"]) {
+  .wf-properties-collection-default .wf-collection-item:has(input[type="date"], .studio-field textarea) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .wf-properties-collection-default .wf-collection-item:has(input[type="date"]) > .wf-collection-item-button {
+  .wf-properties-collection-default .wf-collection-item:has(input[type="date"], .studio-field textarea) > .wf-collection-item-button {
     justify-self: end;
+  }
+
+  .wf-properties-collection-default .wf-collection-item-editor textarea[data-studio-field-control] {
+    min-block-size: 7em;
   }
 }

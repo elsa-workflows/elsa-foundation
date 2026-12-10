@@ -174,6 +174,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
       return Math.ceil(label.getBoundingClientRect().bottom - input.getBoundingClientRect().top
         - Number.parseFloat(getComputedStyle(input).paddingTop));
     })).toBeLessThanOrEqual(1);
+    await expect.poll(() => jsonItem.evaluate(input => input.scrollHeight - input.clientHeight)).toBeLessThanOrEqual(1);
     await capture(page, info, "collection-json");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
