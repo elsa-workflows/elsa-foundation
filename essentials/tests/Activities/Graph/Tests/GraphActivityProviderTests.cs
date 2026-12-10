@@ -1025,6 +1025,31 @@ public sealed partial class GraphActivityProviderTests
         }
     }
 
+    [Theory]
+    [InlineData("String", """{"syntax":"Literal","value":{"first":"one"}}""")]
+    [InlineData("Any", """{"syntax":"Object","value":"{\"first\":\"one\"}"}""")]
+    public async Task A_dictionary_initial_value_keeps_its_object_shape(string alias, string initial)
+    {
+        var manifest = CreateManifest(VariablesManifest($$"""
+            [{
+              "referenceKey": "values",
+              "name": "Values",
+              "type": { "alias": "{{alias}}", "collectionKind": "Dictionary" },
+              "storageDriverKey": "elsa.json",
+              "initialValue": {{initial}}
+            }]
+            """));
+
+        var compilation = await _provider.CompileAsync(new ActivityTemplateCompilationRequest(
+            "definition-1", "activity-type-1", "draft-1", 7, "2.0.0", CreateContract(), manifest,
+            [CreateDependency("graph-root", "activity-ver-root", "root-origin")], "provider-fingerprint"));
+
+        Assert.Empty(compilation.Diagnostics);
+        var value = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("variables")[0]
+            .GetProperty("initialValue").GetProperty("value");
+        Assert.Equal("one", value.GetProperty("first").GetString());
+    }
+
     private static string VariablesManifest(string variables) => $$"""
         {
           "variables": {{variables}},

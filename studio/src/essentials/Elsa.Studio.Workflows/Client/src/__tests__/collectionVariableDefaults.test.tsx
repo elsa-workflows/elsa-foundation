@@ -225,9 +225,11 @@ describe("collection variable starting values", () => {
     const { container, changed } = render("date", '["2024-02-29T12:00:00Z"]', alias);
     expect(item(container, 1).getAttribute("type")).toBe("text");
 
-    edit(item(container, 1), "2024-02-29");
-    expect(item(container, 1).getAttribute("aria-invalid")).toBe("true");
-    expect(container.querySelector("[role='alert']")?.textContent).toContain("UTC offset");
+    for (const invalid of ["2024-02-29", "2024-02-29T24:00:00Z", "2024-02-29T13:00:00+15:00"]) {
+      edit(item(container, 1), invalid);
+      expect(item(container, 1).getAttribute("aria-invalid")).toBe("true");
+      expect(container.querySelector("[role='alert']")?.textContent).toContain("UTC offset");
+    }
 
     edit(item(container, 1), "2024-02-29T13:00:00+01:00");
     expect(saved(changed)).toEqual({ expressionType: "Literal", value: '["2024-02-29T13:00:00+01:00"]' });

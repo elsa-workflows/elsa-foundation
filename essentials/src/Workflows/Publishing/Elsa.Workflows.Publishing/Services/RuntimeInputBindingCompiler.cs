@@ -256,7 +256,7 @@ public sealed class RuntimeInputBindingCompiler(
 
     private static ArgumentValue ReadVariableDefault(TypeReference type, ArgumentValue authored)
     {
-        if (type.CollectionKind == CollectionKind.Single ||
+        if (type.CollectionKind is not (CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet) ||
             !string.Equals(authored.ExpressionType, LiteralExpressionType, StringComparison.OrdinalIgnoreCase) ||
             authored.Value is not { ValueKind: JsonValueKind.String } text)
             return authored;

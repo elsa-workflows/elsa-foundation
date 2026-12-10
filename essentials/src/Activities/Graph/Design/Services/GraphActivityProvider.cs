@@ -682,7 +682,7 @@ public sealed class GraphActivityProvider(
                 duplicate.Key));
         }
 
-        using var variableTypeScope = graph.Variables.Any(x => x.Type.CollectionKind != CollectionKind.Single && x.InitialValue is not null)
+        using var variableTypeScope = graph.Variables.Any(x => UsesArrayLiteral(x.Type) && x.InitialValue is not null)
             ? scopeFactory?.CreateScope()
             : null;
         var variableTypes = variableTypeScope?.ServiceProvider.GetService<IWellKnownTypeRegistry>();
@@ -702,11 +702,11 @@ public sealed class GraphActivityProvider(
                     $"/variables/{index}/initialValue", variable.ReferenceKey));
             if (!TryStructureVariableInitialValue(variable, out var structured))
                 diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
-                    variable.Type.CollectionKind == CollectionKind.Single
-                        ? "An Object-syntax initial value must be valid JSON."
-                        : "A collection initial value must be a JSON array.",
+                    UsesArrayLiteral(variable.Type)
+                        ? "A collection initial value must be a JSON array."
+                        : "An Object-syntax initial value must be valid JSON.",
                     subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
-            else if (variable.Type.CollectionKind != CollectionKind.Single &&
+            else if (UsesArrayLiteral(variable.Type) &&
                      structured is { Value.ValueKind: JsonValueKind.Array } && variableTypes is not null &&
                      !CanReadCollectionInitialValue(structured.Value, variable.Type, variableTypes))
                 diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
@@ -1789,7 +1789,7 @@ public sealed class GraphActivityProvider(
         var source = variable.InitialValue;
         structured = source;
         if (source is null) return true;
-        var collection = variable.Type.CollectionKind != CollectionKind.Single;
+        var collection = UsesArrayLiteral(variable.Type);
         var literal = StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Literal");
         var jsonObject = StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Object") &&
                          JsonValuedTypeAliases.Contains(variable.Type.Alias);
@@ -1808,6 +1808,9 @@ public sealed class GraphActivityProvider(
             return false;
         }
     }
+
+    private static bool UsesArrayLiteral(TypeReference type) =>
+        type.CollectionKind is CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet;
 
     private static bool CanReadCollectionInitialValue(JsonElement value, TypeReference reference, IWellKnownTypeRegistry registry)
     {

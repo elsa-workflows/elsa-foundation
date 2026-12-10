@@ -356,7 +356,7 @@ function CollectionDefaultValueCell({ value, editor, alias, ariaLabel, onChange 
   };
   const add = () => {
     const row = { id: ++nextId.current, token: editor === "number" ? "0" : editor === "checkbox" ? "false" : editor === "json" ? "null" : '""',
-      text: editor === "date" && requiresDateTimeOffset(alias) ? "" : undefined };
+      text: editor === "date" ? "" : undefined };
     focusAfter.current = row.id;
     change([...rows, row]);
   };
@@ -409,6 +409,11 @@ function requiresDateTimeOffset(alias: string): boolean {
   return name === "datetime" || name === "datetimeoffset";
 }
 
+function isIsoTimestamp(value: string): boolean {
+  const dateTimeWithOffset = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,16})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/;
+  return dateTimeWithOffset.test(value) && fitsEditor("date", value.slice(0, 10));
+}
+
 function collectionItemError(token: string, editor: string, alias: string): string | null {
   let value: unknown;
   try { value = JSON.parse(token); } catch { return "Enter one valid JSON value."; }
@@ -418,9 +423,9 @@ function collectionItemError(token: string, editor: string, alias: string): stri
   if ((alias === "String" || editor === "date") && value !== null && typeof value !== "string") return "Enter a JSON string.";
   if (editor === "date" && typeof value === "string") {
     if (requiresDateTimeOffset(alias)) {
-      if (!/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) || !fitsEditor("date", value.slice(0, 10)) || !Number.isFinite(Date.parse(value)))
+      if (!isIsoTimestamp(value))
         return "Enter an ISO 8601 date and time with a UTC offset, for example 2024-02-29T12:00:00Z.";
-    } else if (value !== "" && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !fitsEditor(editor, value))) {
+    } else if ((value === "" || !fitsEditor(editor, value)) && !isIsoTimestamp(value)) {
       return "Enter a valid calendar date (YYYY-MM-DD).";
     }
   }
