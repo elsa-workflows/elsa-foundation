@@ -100,6 +100,7 @@ internal static class MaterialChangeWitness
         Apply(new("add", M: new("start", target, Kinds.Start, Start: NativeModel.Spec(wf.Id, mode) with { Creation = new(1, 0, "material-changed") }))); Drain();
         var state = Json.Read<NativeState>(world.Store.Instances[target.Id].State);
         Check(state.Frames.Values.Single(f => f.Node == "leaf").RecoveryStateful && StatefulProbe.Calls.Count == 1, "M1: the step did not suspend with recovery material");
+        var suspended = state.Frames.Values.Single(f => f.Node == "leaf").Id;
 
         var changed = Build(10); changed.InterventionRequested = true; NativeWorkflows.Registry.Add(changed);
         Apply(new("crash", owner)); Apply(new("tick", 20_000)); owner = 1 - owner; Apply(new("take", Actor().Id)); Drain();
@@ -118,7 +119,7 @@ internal static class MaterialChangeWitness
             $"M3: the instance did not end Faulted after one delivery (status {row.Status})");
         Check(StatefulProbe.Calls.Count == 1, "M4: the step ran again on changed material");
         var journal = string.Join("|", world.Store.Journal.Values.Where(j => j.Instance == target.Id).Select(j => j.Entries));
-        Check(journal.Contains(":leaf\"", StringComparison.Ordinal) && journal.Contains("\"f:", StringComparison.Ordinal) && !journal.Contains("\"x:", StringComparison.Ordinal),
+        Check(journal.Contains($"\"f:{suspended}:leaf\"", StringComparison.Ordinal) && !journal.Contains("\"x:", StringComparison.Ordinal),
             $"M9: the step that met the changed material is not journaled faulted ({journal})");
         Console.WriteLine($"PASS recovery:material-changed-ends-faulted,{mode}");
     }

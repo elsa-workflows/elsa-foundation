@@ -293,6 +293,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         LexicalScopes.Validate(_s);
         NativeInterventions.Validate(_s);
         if (AdmitPrefix()) return;
+        if (_s.Started && SavedStateMismatch() is { } mismatched)
+        {
+            EndOnChangedMaterial("Saved workflow", mismatched);
+            return;
+        }
         foreach (var message in turn.Items)
             if (HandlesMetadata(message.Kind)) turn.Hold(message);
             else Accept(message);
@@ -422,7 +427,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             }
             var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w));
             if (work is null) break;
-            if (!work.Resume && Durable && _wf.Nodes.TryGetValue(work.Node!, out var scheduled) && scheduled.External && work.Attempt == 0 && !Has(NativeFlaw.NoAttemptCommit))
+            if (!work.Resume && Durable && _wf.Nodes[work.Node!].External && work.Attempt == 0 && !Has(NativeFlaw.NoAttemptCommit))
             {
                 // Not replay-safe: commit the attempt first, run it in the next turn. After a crash the row says it may have run.
                 work.Attempt = 1;
@@ -473,13 +478,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private async ValueTask ExecuteAsync(Work work)
     {
         if (work.Parent is not null && !_s.Frames.ContainsKey(work.Parent)) return;     // its parent was cancelled meanwhile
-        if (!_wf.Nodes.TryGetValue(work.Node!, out var node))
-        {
-            // A workflow that no longer has the scheduled step cannot run it: the run ends faulted, once.
-            EndOnChangedMaterial(work.RetrySource is not null ? "Scheduled retry" : "Scheduled step", new Frame
-                { Id = work.Frame, Node = work.Node!, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope });
-            return;
-        }
+        var node = _wf.Nodes[work.Node!];     // a saved work item's node exists (SavedStateMismatch); a new one's always does
         var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope };
         // The frame starts once its inputs are admitted: an input that does not evaluate or is refused (VF-ACT-004) faults a
         // step that never started, as spec 1232 FR-003 has it (#6794). The journal then reads its fault with no start.
@@ -591,6 +590,28 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
     /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
     /// </summary>
+    /// <summary>
+    /// The first frame of a started instance that the current workflow can no longer run, checked once when a turn begins
+    /// so that no later lookup throws on every delivery: its node is gone; it waits on a job and its node no longer runs as a
+    /// background job, or on anything else and its node no longer resumes (a leaf, or a background job); it has children or
+    /// scheduled work and its node is no longer a composite. A work item that names a node the workflow lost counts against
+    /// its parent frame, or the root, which it would have joined. Recovery material is checked where it is used.
+    /// </summary>
+    private Frame? SavedStateMismatch()
+    {
+        foreach (var frame in _s.Frames.Values.OrderBy(f => f.Id, StringComparer.Ordinal))
+        {
+            if (!_wf.Nodes.TryGetValue(frame.Node, out var node)) return frame;
+            foreach (var wait in _s.Waits.Values.Where(w => w.Frame == frame.Id))
+                if (wait.Kind == "job" ? !node.Background : node.Background || !typeof(IStateful).IsAssignableFrom(node.Type)) return frame;
+            if ((_s.Frames.Values.Any(f => f.Parent == frame.Id) || _s.Agenda.Any(w => !w.Resume && w.Parent == frame.Id)) &&
+                !typeof(CompositeActivity).IsAssignableFrom(node.Type)) return frame;
+        }
+        foreach (var work in _s.Agenda.Where(w => !w.Resume && !_wf.Nodes.ContainsKey(w.Node!)))
+            return new Frame { Id = work.Frame, Node = work.Node!, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope };
+        return null;
+    }
+
     private const string MaterialChanged = " The instance was saved by an earlier build of this host, or by an earlier version of its workflow, and its saved " +
         "description of the workflow no longer matches this one, so the step cannot run again. Start a new instance.";
 
@@ -598,18 +619,17 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         if (!_s.Waits.TryGetValue(work.Wait!, out var wait) || !_s.Frames.TryGetValue(wait.Frame, out var frame)) return;
         if (frame.RecoveryStateful && frame.Id != work.Frame) throw new InvalidOperationException("Invalid native qualified resume ownership.");
-        // A workflow that no longer has the step, or no longer a step that can resume from its saved state, or whose saved
-        // material differs, cannot run it again: the run ends faulted, once. The delivered wait goes first, as delivered.
-        var known = _wf.Nodes.TryGetValue(frame.Node, out var node);
-        if (!known || frame.RecoveryStateful && (!RecoverableKind(node!) || !typeof(IStateful).IsAssignableFrom(node!.Type) ||
-            !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))))
+        // The node exists and still resumes (SavedStateMismatch, at the start of the turn). A step saved with recovery
+        // material that no longer matches, or whose kind no longer recovers, cannot run again: the run ends faulted, once.
+        // The delivered wait goes first, as delivered.
+        var node = _wf.Nodes[frame.Node];
+        if (frame.RecoveryStateful && (!RecoverableKind(node) || !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))))
         {
             _s.Waits.Remove(work.Wait!);
             Unregister(work.Wait!, wait, cancel: false);
-            EndOnChangedMaterial(frame.RecoveryStateful ? "Suspended recovery" : "Suspended step", frame);
+            EndOnChangedMaterial("Suspended recovery", frame);
             return;
         }
-        node = node!;
         _s.Waits.Remove(work.Wait!);
         // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
         if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
