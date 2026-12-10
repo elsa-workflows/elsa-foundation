@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "72dadaebf7b820e21943a1e64b5de279a11bdc13",
+  "last_publish_commit": "cdce36874d4dbe8e34424bbbaeccf2d3111a39cc",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -1124,8 +1124,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Publishing",
-      "version": "4.0.82-preview",
-      "commit": "72dadaebf7b820e21943a1e64b5de279a11bdc13"
+      "version": "4.0.83-preview",
+      "commit": "cdce36874d4dbe8e34424bbbaeccf2d3111a39cc"
     },
     {
       "package_id": "Elsa.Workflows.Publishing.Api",
