@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa.Primitives.Models;
 using Kernel.Native;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -55,6 +56,26 @@ public sealed class IncidentStrategyKernelTests
         Assert.True(Has(turn, "c:", "line-2"));
         Assert.False(Has(turn, "x:", "line-2"));
         Assert.Single(Entries(turn, "i:", "line-1"));
+    }
+
+    [Fact]
+    public async Task Under_ContinueWithIncidents_a_loop_ended_by_a_fault_writes_no_capture()
+    {
+        // acme.import-orders keeps what the poll ends with; the poll's body faults, so the loop produced nothing and the
+        // variable keeps what it held. A loop has no result a document can capture (the mapper refuses one), so the capture
+        // is put on the kernel node itself: a completion would have written its null result into the variable.
+        var poll = Node("poll", Types.While, [Literal("Condition", true, "Boolean")],
+            Structure("elsa.while.structure", new { body = "line-1" }), [Slot("While.Body", Fault("line-1"))]);
+        var root = Sequence("root", poll, SetOutput("last", "last", VariableRead("value", "v-last")));
+        var workflow = NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root, Variable("v-last", "Last", "kept")),
+            IncidentStrategyBuiltIns.ContinueWithIncidentsReference));
+        workflow.Nodes["poll"].Captures["Last"] = "";
+
+        var turn = await NativeTurn.StartAsync(workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal("\"kept\"", (turn.Output as JsonObject)?["last"]?.ToJsonString());
+        Assert.True(Has(turn, "f:", "poll"));
     }
 
     [Fact]

@@ -489,7 +489,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             frame.RecoveryInputs = (JsonObject)work.RecoveryInputs!.DeepClone(); frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
             {
-                EndOnChangedMaterial("Scheduled retry");
+                EndOnChangedMaterial("Scheduled retry", frame);
                 return;
             }
             if (!InterventionBoundary(frame)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
@@ -563,9 +563,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// Ends the instance faulted, in this turn, when the material a step was saved with no longer matches the workflow. The
     /// step cannot run again, so the run ends rather than fail every delivery.
     /// </summary>
-    private void EndOnChangedMaterial(string kind)
+    private void EndOnChangedMaterial(string kind, Frame frame)
     {
         var fault = new ActivityFault(MaterialChangedFaultCode, kind + " material is unavailable." + MaterialChanged);
+        // The step that met the changed material is journaled faulted with the run's fault; every other frame is cancelled.
+        CloseInbox(frame.Id, "faulted");
+        foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Frame == frame.Id).ToList())
+        {
+            _s.Waits.Remove(id);
+            Unregister(id, wait, cancel: true);
+        }
+        _s.Frames.Remove(frame.Id);
+        CancelChildren(frame.Id);
+        DisposeLexicalScopes(frame.Id);
+        turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
         End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
     }
 
@@ -581,14 +592,18 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         if (!_s.Waits.TryGetValue(work.Wait!, out var wait) || !_s.Frames.TryGetValue(wait.Frame, out var frame)) return;
         if (frame.RecoveryStateful && frame.Id != work.Frame) throw new InvalidOperationException("Invalid native qualified resume ownership.");
-        var node = _wf.Nodes[frame.Node];
-        if (frame.RecoveryStateful && (!RecoverableKind(node) || !typeof(IStateful).IsAssignableFrom(node.Type)))
-            throw new InvalidOperationException("Suspended recovery material is unavailable.");
-        if (frame.RecoveryStateful && !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
+        // A workflow that no longer has the step, or no longer a step that can resume from its saved state, or whose saved
+        // material differs, cannot run it again: the run ends faulted, once. The delivered wait goes first, as delivered.
+        var known = _wf.Nodes.TryGetValue(frame.Node, out var node);
+        if (!known || frame.RecoveryStateful && (!RecoverableKind(node!) || !typeof(IStateful).IsAssignableFrom(node!.Type) ||
+            !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))))
         {
-            EndOnChangedMaterial("Suspended recovery");
+            _s.Waits.Remove(work.Wait!);
+            Unregister(work.Wait!, wait, cancel: false);
+            EndOnChangedMaterial(frame.RecoveryStateful ? "Suspended recovery" : "Suspended step", frame);
             return;
         }
+        node = node!;
         _s.Waits.Remove(work.Wait!);
         // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
         if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
