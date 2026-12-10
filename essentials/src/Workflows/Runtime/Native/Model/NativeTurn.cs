@@ -6,11 +6,20 @@ namespace Kernel.Native;
 
 internal readonly record struct ChildWorkflowTarget(string Id, Workflow? Selected = null, TestRunChildSelection? TestRunChild = null)
 {
-    internal Models.WorkflowStart Start(string mode, JsonObject? input) => TestRunChild is { } exact
-        ? NativeExecutionModel.Start(exact.ArtifactId, mode, input, definition: exact.Definition) with { ExecutableSelection = exact.ExecutableSelection }
-        : Selected is { } workflow
-        ? NativeExecutionModel.Start(workflow, mode, input)
-        : NativeExecutionModel.Start(Id, mode, input);
+    /// <summary>The correlation id the child starts with; null leaves it without one.</summary>
+    internal string? CorrelationId { get; init; }
+
+    internal Models.WorkflowStart Start(string mode, JsonObject? input)
+    {
+        var start = TestRunChild is { } exact
+            ? NativeExecutionModel.Start(exact.ArtifactId, mode, input, definition: exact.Definition) with { ExecutableSelection = exact.ExecutableSelection }
+            : Selected is { } workflow
+            ? NativeExecutionModel.Start(workflow, mode, input)
+            : NativeExecutionModel.Start(Id, mode, input);
+        return CorrelationId is null
+            ? start
+            : start with { Input = System.Text.Json.JsonSerializer.Serialize(new NativeStart(mode, input) { CorrelationId = CorrelationId }) };
+    }
 }
 
 internal interface INativeTurn
@@ -51,11 +60,16 @@ internal interface INativeTurn
     void RecordFrameScheduled(string frame, int attempt) => Record($"a:{frame}:{attempt}");
     void RecordFrameStart(Frame frame) { }
     void RecordFrameOutcome(NativeJournalKind kind, Frame frame) => Record($"{OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
+    /// <summary>An incident the frame's fault raised (#6727), open under ContinueWithIncidents and blocking under Fault.</summary>
+    void RecordIncident(Frame frame, ActivityFault fault, bool open) => RecordFrameOutcome(NativeJournalKind.Incident, frame);
+    /// <summary>A warning the frame's step raised (#6795). A turn without the structural journal keeps none.</summary>
+    void RecordWarning(Frame frame, NativeWarning warning) { }
     internal static char OutcomeCode(NativeJournalKind kind) => kind switch
     {
         NativeJournalKind.Completed => 'c',
         NativeJournalKind.Faulted => 'f',
         NativeJournalKind.Cancelled => 'x',
+        NativeJournalKind.Incident => 'i',
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
     void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output);

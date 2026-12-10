@@ -8,7 +8,7 @@ import type { ActivityCatalogItem, ActivityNode } from "../workflowTypes";
 
 export const writeLine: ActivityCatalogItem = {
   activityVersionId: "activity-write-line-v1",
-  activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+  activityTypeKey: "Elsa.WriteLine",
   version: "1.0.0",
   category: "Primitives",
   displayName: "Write Line",
@@ -22,7 +22,7 @@ export const writeLine: ActivityCatalogItem = {
 export const flowchartActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-flowchart-v1",
-  activityTypeKey: "Elsa.Activities.Flowchart.Activities.Flowchart",
+  activityTypeKey: "Elsa.Flowchart",
   category: "Composition",
   displayName: "Flowchart",
   designFacets: [{
@@ -40,7 +40,7 @@ export const flowchartActivity: ActivityCatalogItem = {
 export const sequenceActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-sequence-v1",
-  activityTypeKey: "Elsa.Activities.Sequence.Activities.Sequence",
+  activityTypeKey: "Elsa.Sequence",
   category: "Composition",
   displayName: "Sequence",
   designFacets: [{
@@ -58,7 +58,7 @@ export const sequenceActivity: ActivityCatalogItem = {
 export const bpmnActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "bpmn@1",
-  activityTypeKey: "Elsa.Activities.Bpmn.Activities.BpmnProcess",
+  activityTypeKey: "Elsa.BpmnProcess",
   category: "BPMN",
   displayName: "BPMN Process",
   designFacets: [{
@@ -75,7 +75,7 @@ export const bpmnActivity: ActivityCatalogItem = {
 export const forEachActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-for-each-v1",
-  activityTypeKey: "Elsa.Activities.ForEach.Activities.ForEach",
+  activityTypeKey: "Elsa.ForEach",
   category: "Control Flow",
   displayName: "For Each",
   designFacets: [{
@@ -94,7 +94,7 @@ export const forEachActivity: ActivityCatalogItem = {
 export const ifActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-if-v1",
-  activityTypeKey: "Elsa.Activities.ControlFlow.If.Activities.If",
+  activityTypeKey: "Elsa.If",
   category: "Control Flow",
   displayName: "If",
   designFacets: [{
@@ -140,7 +140,7 @@ export function collectionActivity(kind: "switch" | "parallel"): ActivityCatalog
 export const whileActivity: ActivityCatalogItem = {
   ...writeLine,
   activityVersionId: "activity-while-v1",
-  activityTypeKey: "Elsa.Activities.ControlFlow.While.Activities.While",
+  activityTypeKey: "Elsa.While",
   category: "Control Flow",
   displayName: "While",
   designFacets: [{
@@ -176,7 +176,7 @@ export const setVariableActivity: ActivityCatalogItem = {
   executionType: "Action",
   inputs: [
     { referenceKey: "variable", name: "Variable", type: "String", typeName: "String", displayName: "Variable", order: 0, isBrowsable: true, isRequired: true, isNullable: false, uiHint: "variable-picker" },
-    { referenceKey: "value", name: "Value", type: "Elsa.Any", typeName: "Elsa.Any", displayName: "Value", order: 1, isBrowsable: true, isRequired: true, isNullable: true, uiHint: "single-line" }
+    { referenceKey: "value", name: "Value", type: "Any", typeName: "Any", displayName: "Value", order: 1, isBrowsable: true, isRequired: true, isNullable: true, uiHint: "single-line" }
   ],
   outputs: [],
   ports: [{ name: "Done", displayName: "Done", isBrowsable: true }],
@@ -196,7 +196,7 @@ export const setOutputActivity: ActivityCatalogItem = {
   executionType: "Action",
   inputs: [
     { referenceKey: "name", name: "Output Name", type: "String", typeName: "String", displayName: "Output Name", order: 0, isBrowsable: true, isRequired: true, isNullable: false, uiHint: "single-line" },
-    { referenceKey: "value", name: "Value", type: "Elsa.Any", typeName: "Elsa.Any", displayName: "Value", order: 1, isBrowsable: true, isRequired: true, isNullable: true, uiHint: "single-line" }
+    { referenceKey: "value", name: "Value", type: "Any", typeName: "Any", displayName: "Value", order: 1, isBrowsable: true, isRequired: true, isNullable: true, uiHint: "single-line" }
   ],
   outputs: [],
   ports: [{ name: "Done", displayName: "Done", isBrowsable: true }],

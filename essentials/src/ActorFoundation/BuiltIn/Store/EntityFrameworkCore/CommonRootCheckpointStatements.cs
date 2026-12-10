@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using Response = Kernel.Foundation.Hosting.PreparedRootResponse;
 
@@ -94,11 +95,48 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
 
     private PostgresRootCheckpointStatements() { }
 
-    internal override Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token) =>
-        EfStore.RequirePostgresRootTerminalOutputSchemaAsync(db, token);
+    internal override async Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token)
+    {
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                LOCK TABLE "FoundationWorkflowHistory", "FoundationWorkflowTerminalOutputs" IN ACCESS SHARE MODE
+                """, token);
+        }
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.WrongObjectType)
+        {
+            throw new StoreFormatException("The workflow terminal output history is missing from the installed root schema.", error);
+        }
+        if (!await db.Database.SqlQueryRaw<bool>("""
+            SELECT (SELECT count(*) = 2 FROM pg_catalog.pg_class source
+                WHERE source.oid IN (to_regclass('"FoundationWorkflowHistory"'), to_regclass('"FoundationWorkflowTerminalOutputs"'))
+                    AND source.relkind = 'r' AND source.relnamespace =
+                        (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid = to_regclass('"Instances"')))
+                AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint key
+                    WHERE key.contype = 'f' AND key.confdeltype = 'c' AND key.convalidated
+                        AND key.conrelid = to_regclass('"FoundationWorkflowTerminalOutputs"')
+                        AND key.confrelid = to_regclass('"FoundationWorkflowHistory"')
+                        AND key.conkey = ARRAY[1, 2]::smallint[] AND key.confkey = ARRAY[1, 2]::smallint[]) AS "Value"
+            """).SingleAsync(token))
+            throw new StoreFormatException("The workflow terminal output history is incomplete in the installed root schema.");
+    }
 
     internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) =>
         EfStore.RequirePostgresRetainedRootResponsesAsync(db, token);
+
+    internal override async Task RequireValuesAsync(KernelDb db, CancellationToken token)
+    {
+        if (!await db.Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('"FoundationRootValues"') IS NOT NULL AS "Value"
+            """).SingleAsync(token))
+            throw new StoreFormatException("The generated-root value table is missing.");
+    }
+
+    internal override Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
+        CancellationToken token) =>
+        db.Database.SqlQuery<long>($"""
+            SELECT {framing}::bigint + octet_length({state}) + octet_length({header}) + coalesce(octet_length({jobs}::text), 0) AS "Value"
+            """).SingleAsync(token);
 
     internal override async Task<Func<FormattableString, FormattableString>?> PinPublicationSourceAsync(KernelDb db, uint? marker,
         CancellationToken token) => await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
@@ -144,6 +182,13 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
     internal override Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
 
     internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
+
+    internal override Task RequireValuesAsync(KernelDb db, CancellationToken token) =>
+        throw new NotSupportedException("The generated-root value check requires PostgreSQL.");
+
+    internal override Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
+        CancellationToken token) =>
+        throw new NotSupportedException("Measuring root content in the database requires PostgreSQL.");
 
     internal override Task<Func<FormattableString, FormattableString>?> PinPublicationSourceAsync(KernelDb db, uint? marker,
         CancellationToken token) => Task.FromResult<Func<FormattableString, FormattableString>?>(null);

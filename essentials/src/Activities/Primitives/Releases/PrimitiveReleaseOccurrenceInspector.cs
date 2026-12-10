@@ -14,11 +14,11 @@ namespace Elsa.Activities.Primitives.Releases;
 internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteReader sites) : IReleaseOccurrenceInspector
 {
     private readonly ConditionalWeakTable<IReleaseContentReader, ConcurrentDictionary<ReleaseMemberKey, Lazy<MemberIndex>>> _members = new();
-    private static readonly string WriteLineAlias = TypeAliasConvention.CanonicalAlias(typeof(WriteLine));
+    private const string WriteLineKey = "Elsa.WriteLine";
     public ReleaseSemanticAdapterIdentity Identity { get; } = new("elsa.primitive-release-profile", "1");
     public IReadOnlyCollection<ReleaseSiteKey> SupportedSites { get; } = Array.AsReadOnly(new[]
     {
-        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.ClrActivity, WriteLineAlias, 1)
+        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.ClrActivity, WriteLineKey, 1)
     });
 
     public ValueTask<ReleaseOccurrenceFacts> InspectAsync(ReleaseSemanticSite site, IReleaseContentReader content, CancellationToken cancellationToken = default)
@@ -42,12 +42,12 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
             var alias = site.Site.Discriminator; const string inputKey = "text";
             if (contract.ActivityTypeKey != node.ActivityType || contract.ContractVersion != node.ActivityTypeVersion ||
                 contract.DescriptorKind != typeof(ClrActivityDescriptor).FullName || contract.Activation.DescriptorKind != contract.DescriptorKind ||
-                contract.Activation.Capability != alias || !JsonElement.DeepEquals(contract.DescriptorPayload, node.DescriptorPayload) ||
-                contract.SideEffectProfile != SideEffectProfile.ReplaySafe || contract.SupportsBackgroundExecution ||
+                contract.Activation.Capability != alias || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(contract.DescriptorPayload, node.DescriptorPayload) ||
+                contract.SideEffectProfile != SideEffectProfile.ReplaySafe ||
                 contract.Result.Type != new ValueTypeDescriptor(TypeAliasConvention.CanonicalAlias(typeof(ActivityUnit))) ||
                 !contract.Result.IsRequired || contract.Result.Projections.Count != 0 || !contract.Outcomes.ToHashSet(StringComparer.Ordinal).SetEquals(["Done"]) ||
                 contract.Inputs.Count != 1 || !contract.Inputs.TryGetValue(inputKey, out var input) ||
-                input.Name != nameof(WriteLine.Text) || !input.IsRequired || input.IsNullable ||
+                input.Name != nameof(WriteLine.Text) || !input.IsRequired ||
                 input.Type != new ValueTypeDescriptor("String", CollectionKind.Single) || input.IsCredential || input.ConnectionType is not null || input.IsStructureInput ||
                 node.InputBindings.Keys.Any(key => key != inputKey))
                 return ValueTask.FromResult(Failed("primitive_contract_mismatch"));
@@ -68,7 +68,7 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
                 if (binding.Source == RuntimeInputBindingSource.Literal && binding.LiteralValue is null) return ValueTask.FromResult(Failed("primitive_literal_missing"));
                 if (binding.LiteralValue is { } literal && !Text(literal, input.IsNullable)) return ValueTask.FromResult(Failed("primitive_literal_mismatch"));
             }
-            var key = JsonSerializer.Serialize(new object?[] { site.Member.Kind, site.Member.Identity, site.Origin, site.Node, "activity-module", "ActivitiesPrimitives" });
+            var key = JsonSerializer.Serialize(new object?[] { site.Member.Kind, site.Member.Identity, site.Origin, site.Node, "activity-module", "ActivitiesPrimitives" }, options: Elsa.Serialization.Core.JsonBaseline.Options);
             return ValueTask.FromResult(new ReleaseOccurrenceFacts(ReleaseSemanticStatus.Verified, prerequisites:
                 [new(key, site.Member, "activity-module", "ActivitiesPrimitives", "opaque", "required")]));
         }

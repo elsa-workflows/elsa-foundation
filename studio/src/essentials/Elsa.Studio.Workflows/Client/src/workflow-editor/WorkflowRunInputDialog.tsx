@@ -1,3 +1,5 @@
+import { localDateTimeToIso, resolveStudioTimeZone, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
+import { typeAllowsNull } from "../typeNullability";
 import { StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
 import { Component, useId, useRef, useState, type ErrorInfo, type FormEvent, type ReactNode } from "react";
 import type { StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
@@ -11,13 +13,15 @@ import {
   type WorkflowRunInputValues
 } from "../workflowRunInputs";
 
-export function WorkflowRunInputDialog({ inputs, editors = [], busy = false, onSubmit, onCancel }: {
+export function WorkflowRunInputDialog({ inputs, editors = [], busy = false, returnFocusTo, onSubmit, onCancel }: {
   inputs: WorkflowInput[];
   editors?: StudioWorkflowRunInputEditorContribution[];
   busy?: boolean;
+  returnFocusTo?: HTMLElement | null;
   onSubmit(values: WorkflowRunInputValues): void;
   onCancel(): void;
 }) {
+  const timeZone = useStudioTimeZone();
   const firstInput = useRef<HTMLElement | null>(null);
   const [drafts, setDrafts] = useState<WorkflowRunInputDrafts>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -40,7 +44,11 @@ export function WorkflowRunInputDialog({ inputs, editors = [], busy = false, onS
   };
 
   return (
-    <StudioDialog open title="Run workflow" description="Provide the workflow inputs for this run."
+    <StudioDialog open title="Run workflow" description={`Provide the workflow inputs for this run. Dates use ${resolveStudioTimeZone(timeZone)}. A repeated hour uses its earlier offset.`}
+      onCloseAutoFocus={returnFocusTo ? event => {
+        event.preventDefault();
+        if (document.activeElement === document.body && returnFocusTo.isConnected) returnFocusTo.focus();
+      } : undefined}
       onClose={onCancel} initialFocusRef={firstInput} dismissDisabled={busy} dismissOnOutsideClick={false}
       noValidate onSubmit={submit}
       footer={<StudioDialogFooter onCancel={onCancel} cancelDisabled={busy} confirmDisabled={busy}
@@ -54,6 +62,11 @@ export function WorkflowRunInputDialog({ inputs, editors = [], busy = false, onS
             input={input}
             editors={failedEditorKeys.has(input.referenceKey) ? [] : editors}
             value={ownValue(drafts, input.referenceKey) ?? ""}
+            isNull={ownValue(drafts, input.referenceKey) === null}
+            onNull={() => {
+              setDrafts(current => ({ ...current, [input.referenceKey]: null }));
+              setErrors(current => { const next = { ...current }; delete next[input.referenceKey]; return next; });
+            }}
             error={ownValue(errors, input.referenceKey)}
             disabled={busy}
             onEditorFailure={() => {
@@ -97,7 +110,7 @@ function describeEditorFallback(inputs: WorkflowInput[], inputKey: string, error
   return `${error} ${guidance}`;
 }
 
-export function WorkflowRunInputField({ input, editors, value, error, disabled, onEditorFailure, onChange, onOmit }: {
+export function WorkflowRunInputField({ input, editors, value, error, disabled, onEditorFailure, onChange, onOmit, isNull = false, onNull }: {
   input: WorkflowInput;
   editors: StudioWorkflowRunInputEditorContribution[];
   value: string;
@@ -106,17 +119,17 @@ export function WorkflowRunInputField({ input, editors, value, error, disabled, 
   onEditorFailure(): void;
   onChange(value: string): void;
   onOmit?(): void;
+  isNull?: boolean;
+  onNull?(): void;
 }) {
+  useStudioTimeZone();
   const fieldId = useId();
   const descriptionId = `${fieldId}-description`;
   const errorId = `${fieldId}-help`;
   const label = input.displayName || input.name;
   const describedBy = [input.description ? descriptionId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
   const hasDefault = Object.prototype.hasOwnProperty.call(input, "defaultValue") && input.defaultValue !== undefined;
-  const defaultSatisfiesRequired = hasDefault
-    && (!input.defaultSyntax || input.defaultSyntax === "Literal")
-    && (input.defaultValue !== null || (!input.isRequired && input.isNullable));
-  const requiredWithoutDefault = Boolean(input.isRequired && !defaultSatisfiesRequired);
+  const required = Boolean(input.isRequired);
   const canUseEmptyString = input.type.collectionKind === "Single" && ["string", "timespan", "uri"].includes(input.type.alias.trim().split(".").pop()?.toLowerCase() ?? "");
   const controlProps = {
     id: fieldId,
@@ -124,7 +137,7 @@ export function WorkflowRunInputField({ input, editors, value, error, disabled, 
     "data-studio-field-control": "",
     "aria-describedby": describedBy,
     "aria-invalid": Boolean(error),
-    "aria-required": requiredWithoutDefault
+    "aria-required": required
   };
   const common = {
     ...controlProps,
@@ -139,12 +152,12 @@ export function WorkflowRunInputField({ input, editors, value, error, disabled, 
     <StudioField
       className="wf-form-field"
       controlId={fieldId}
-      label={<>{label}{requiredWithoutDefault ? " *" : ""}</>}
+      label={<>{label}{required ? " *" : ""}</>}
       meta={<small className="wf-run-input-type">{formatArgumentType(input.type)}</small>}
       error={error}
       errorRole="alert"
     >
-      {EditorComponent ? (
+      {isNull ? <><input {...controlProps} value="null" readOnly disabled={disabled} /><small role="status">Sending null for {label}</small></> : EditorComponent ? (
         <WorkflowRunInputEditorBoundary
           editorId={editor.id}
           inputKey={input.referenceKey}
@@ -160,13 +173,15 @@ export function WorkflowRunInputField({ input, editors, value, error, disabled, 
           />
         </WorkflowRunInputEditorBoundary>
       ) : fallback}
+      {!isNull && getWorkflowRunInputControlKind(input) === "datetime" && value && !error ? <small>{dateOffsetPreview(value)}</small> : null}
+      {onNull && typeAllowsNull(input.type) ? <button type="button" aria-label={`${isNull ? "Enter a value" : "Send null"} for ${label}`} onClick={isNull ? () => onChange("") : onNull} disabled={disabled}>{isNull ? "Enter a value" : "Send null"}</button> : null}
       {input.description ? <small id={descriptionId}>{input.description}</small> : null}
-      {hasDefault ? <small>Uses default if omitted.</small> : null}
+      {hasDefault && !input.isRequired ? <small>Uses default if omitted.</small> : null}
       {hasDefault && canUseEmptyString ? (
         <button type="button" onClick={() => onChange("")} disabled={disabled}>Use empty string</button>
       ) : null}
-      {defaultSatisfiesRequired && onOmit ? (
-        <button type="button" aria-label={`Use default for ${label}`} onClick={onOmit} disabled={disabled}>Use default</button>
+      {!input.isRequired && onOmit ? (
+        <button type="button" aria-label={`${hasDefault ? "Use default" : "Omit"} for ${label}`} onClick={onOmit} disabled={disabled}>{hasDefault ? "Use default" : "Omit"}</button>
       ) : null}
     </StudioField>
   );
@@ -240,4 +255,8 @@ function renderInputControl(
 
 function ownValue<T>(record: Record<string, T>, key: string): T | undefined {
   return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
+function dateOffsetPreview(value: string) {
+  try { return `Sent as ${localDateTimeToIso(value)}`; } catch (error) { return error instanceof Error ? error.message : "Enter a valid date and time."; }
 }

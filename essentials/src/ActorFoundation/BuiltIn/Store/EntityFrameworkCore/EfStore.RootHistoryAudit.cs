@@ -1,7 +1,6 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -25,6 +24,7 @@ public sealed partial class EfStore
     {
         if (!db.UsesRootSequencedJournal) throw new InvalidOperationException("The store's profile has no sequenced journal to audit.");
         var sqlite = !db.Database.IsNpgsql();
+        var statements = WorkflowHistoryStatements.For(db);
         // One snapshot: the caller's transaction, or a read-only one of the audit's own (on SQLite a deferred one, which takes
         // no write lock and works on a read-only file).
         // The audit's commands carry the transaction themselves; EF's own transaction state is left alone.
@@ -42,14 +42,8 @@ public sealed partial class EfStore
             {
                 await db.Database.OpenConnectionAsync(token);
                 opened = true;
-                own = sqlite
-                    ? ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true)
-                    : await db.Database.GetDbConnection().BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-                if (!sqlite)
-                {
-                    await using var readOnly = Command(db.Database.GetDbConnection(), own, "SET TRANSACTION READ ONLY");
-                    await readOnly.ExecuteNonQueryAsync(token);
-                }
+                own = await statements.BeginAuditAsync(db, token);
+                await statements.SetAuditReadOnlyAsync(db, own, token);
             }
             return await AuditAsync();
         }
@@ -77,10 +71,10 @@ public sealed partial class EfStore
                     rows.Add(new(reader.GetInt32(0), reader.GetInt64(1), reader.GetString(2), reader.GetInt64(3),
                         reader.IsDBNull(4) ? null : reader.GetInt64(4), reader.IsDBNull(5) ? null : reader.GetInt64(5)));
 
-            var observations = sqlite ? SqlitePlaybackObservations : PostgresPlaybackObservations;
+            var observations = statements.AuditObservations;
             var checks = new List<(string Part, string Expected, string Actual)>
             {
-                ("range", "SELECT 1 AS \"Valid\"", RangeRederived(sqlite))
+                ("range", "SELECT 1 AS \"Valid\"", RangeRederived(statements.AuditEntryCount))
             };
             if (db.UsesRootPlayback)
             {
@@ -94,7 +88,7 @@ public sealed partial class EfStore
                     """));
             }
             if (db.UsesRootPlaybackDescendants)
-                checks.Add(("scopes", sqlite ? SqlitePlaybackScopeRows : PostgresPlaybackScopeRows, $"""
+                checks.Add(("scopes", statements.AuditScopeRows, $"""
                     SELECT p."Partition", p."Actor", member."Scope", p."Activity", member."Ordinal", member."Sequence", member."Known"
                     FROM "{PlaybackName}" p JOIN "{PlaybackScopesName}" member ON member."Partition" = p."Partition"
                         AND member."Actor" = p."Actor" AND member."Activity" = p."Activity"
@@ -142,11 +136,10 @@ public sealed partial class EfStore
     // One row with 1 when the range matches its raw journal row: the same actor and a qualifying revision, as many sequences as
     // the row holds entries (a JSON array's length, at least one; one for any other value), its byte count, a birth, and no
     // gap after the actor's previous retained range (by journal position). A missing raw row or any difference returns 0.
-    private static string RangeRederived(bool sqlite) => $"""
+    // entryCount is the engine's count of the raw row's entries (WorkflowHistoryStatements.AuditEntryCount).
+    private static string RangeRederived(string entryCount) => $"""
         SELECT CASE WHEN j."Instance" = s."Actor" AND j."Revision" = s."Revision" AND j."Revision" > 0
-            AND s."LastSequence" - s."FirstSequence" + 1 = {(sqlite
-                ? """max(CASE WHEN json_type(j."Entries") = 'array' THEN json_array_length(j."Entries") ELSE 1 END, 1)"""
-                : """GREATEST(CASE WHEN json_typeof(j."Entries"::json) = 'array' THEN json_array_length(j."Entries"::json) ELSE 1 END, 1)""")}
+            AND s."LastSequence" - s."FirstSequence" + 1 = {entryCount}
             AND s."EntryBytes" = octet_length(j."Entries")
             AND EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Partition" = s."Partition" AND b."Actor" = s."Actor" AND b."Creation" = 1)
             AND s."FirstSequence" = COALESCE((SELECT e."LastSequence" + 1 FROM "{SequencedJournalName}" e
@@ -157,7 +150,7 @@ public sealed partial class EfStore
         WHERE s."Partition" = NEW."Partition" AND s."Position" = NEW."Position"
         """;
 
-    private static DbCommand Command(DbConnection connection, DbTransaction transaction, string sql, params (string Name, object Value)[] parameters)
+    internal static DbCommand Command(DbConnection connection, DbTransaction transaction, string sql, params (string Name, object Value)[] parameters)
     {
         var command = connection.CreateCommand();
         command.Transaction = transaction;

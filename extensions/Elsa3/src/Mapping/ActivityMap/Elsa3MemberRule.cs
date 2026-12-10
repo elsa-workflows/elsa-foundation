@@ -30,7 +30,40 @@ public sealed record Elsa3MemberRule(
     string? Projection = null,
     string? BehaviourWarning = null,
     string? WhenBound = null,
-    Elsa3NullConversion? OnNull = null);
+    Elsa3NullConversion? OnNull = null)
+{
+    /// <summary>Conversion of a missing input or a supported defaulted Elsa 3 input wrapper.</summary>
+    public Elsa3NullConversion? OnAbsent { get; init; }
+
+    /// <summary>Conversion of authored blank text that reaches this member's legacy conversion.</summary>
+    public Elsa3NullConversion? OnBlank { get; init; }
+
+    /// <summary>Conversion of a resolved Literal expression with a null or omitted value.</summary>
+    public Elsa3NullConversion? OnLiteralNull { get; init; }
+
+    /// <summary>
+    /// For a lost output: the refusal message when it is captured, in place of the generic text. <c>{0}</c> is the
+    /// captured property's name.
+    /// </summary>
+    public string? LostMessage { get; init; }
+
+    /// <summary>For a lost output: the guidance when it is captured, in place of the generic text.</summary>
+    public string? LostGuidance { get; init; }
+
+    /// <summary>
+    /// For a lost output whose Elsa 3 value never outlived a burst of execution (Send HTTP Request's <c>Result</c>): a
+    /// capture that nothing reads has no effect, so it is dropped, and value-flow lowering refuses every read of the
+    /// variable it was captured into (#6418).
+    /// </summary>
+    public bool DropWhenUnread { get; init; }
+
+    /// <summary>
+    /// For a carried output: Elsa 3's value wrapped the Elsa 4 output in more members (ExecuteWorkflow's
+    /// <c>ExecuteWorkflowResult</c>), so value-flow lowering rewrites every read of the captured variable to the Elsa 4
+    /// value it stood for (spec 1245 FR-010).
+    /// </summary>
+    public bool WrapsResult { get; init; }
+}
 
 /// <summary>What a JSON <c>null</c> member converts to (spec 267).</summary>
 /// <param name="Rule">How it converts.</param>
@@ -113,11 +146,24 @@ public enum Elsa3ValueContract
     JsonOnly,
     EnumNameToInt,
     SecretReferenceOnly,
-    SingleHeaderValue,
     LiteralTimeSpanToString,
 
     /// <summary>An HTTP method Elsa 4 sends; PATCH and OPTIONS have no counterpart (R6).</summary>
     HttpMethodSupported,
+
+    /// <summary>
+    /// The workflow a DispatchWorkflow or ExecuteWorkflow starts (spec 1255 FR-018): a literal id is carried and pinned
+    /// at publication; an expression is carried too, and reported, because Elsa 4 then chooses the workflow when the
+    /// step runs and checks nothing at publication.
+    /// </summary>
+    DispatchTarget,
+
+    /// <summary>
+    /// An HttpEndpoint's supported methods (#6310): a fixed list of method names, whether Elsa 3 declared it
+    /// <c>String[]</c> or <c>List&lt;String&gt;</c> and held it as a literal or an Object expression. Elsa 4 fixes the
+    /// methods when the workflow is published, so a computed list is refused.
+    /// </summary>
+    HttpEndpointMethods,
 
     /// <summary>
     /// A WriteHttpResponse body (spec 256): text (a literal, or a value declared <c>String</c>) fits; any other value fits
@@ -130,14 +176,44 @@ public enum Elsa3ValueContract
     HttpResponseContentType,
 
     /// <summary>
-    /// WriteHttpResponse headers (#3202): Elsa 3 saves an empty header map, which is no Elsa 4 binding; a literal map is
-    /// bound as an object with an array of values per header, the shape of the Elsa 4 header dictionary.
+    /// WriteHttpResponse and SendHttpRequest headers (#3202, spec 1250): Elsa 3 saves an empty header map, which is no
+    /// Elsa 4 binding; a literal map is bound as an object with an array of values per header (a request header with one
+    /// value keeps it as one string), which the Elsa 4 header dictionary reads; a JavaScript request-header map parses a
+    /// string result as Elsa 3 did, a Liquid one is refused, and any other expression is carried.
     /// </summary>
-    HttpResponseHeaders,
+    HttpHeaderMap,
 
     /// <summary>
     /// A RunJavaScript body (plan D-16): rewritten in script mode, its Elsa 3 reads bound through the activity's
     /// <c>arguments</c> input and its completion value returned.
     /// </summary>
-    ScriptBody
+    ScriptBody,
+
+    /// <summary>A nonempty legacy HTTP status list; cleared lists have incompatible non-2xx routing.</summary>
+    NonemptyHttpStatusCodes,
+
+    /// <summary>A positive literal recurring interval, without changing generic custom-map time span conversion.</summary>
+    PositiveLiteralTimeSpan,
+
+    /// <summary>A literal HTTP response status whose raw positive value the target retains.</summary>
+    PositiveHttpResponseStatus,
+
+    /// <summary>Legacy request text whose body presence the target can retain.</summary>
+    HttpRequestContent,
+
+    /// <summary>
+    /// A DispatchWorkflow/ExecuteWorkflow input map (#5808): JSON as <see cref="JsonOnly"/>. Elsa 3 passed any name and
+    /// matched names case-insensitively; Elsa 4 accepts only the names the target declares, spelled as declared. A literal
+    /// map to a target in the same import is checked and its keys spelled as declared; any other binding is warned.
+    /// </summary>
+    DispatchInputs,
+
+    /// <summary>
+    /// A sequential ForEach collection. A binding Elsa 3 read as a value (a literal, an Object expression, a bare value)
+    /// converts to the JSON array of the items Elsa 3 iterated: JSON text as read, other text as its characters. A value
+    /// Elsa 3 could not load or faulted on every run, one whose items depended on the Elsa 3 host's culture, and one whose
+    /// items Elsa 4 cannot hold are refused (#6010). In a loop without a body, or with an empty Flowchart or Sequence as its
+    /// body, no activity read an item, so it converts those last two to an empty list.
+    /// </summary>
+    ForEachCollection
 }

@@ -1,10 +1,19 @@
 # Feature Specification: Dispatch a Published Workflow Fire-and-Forget
 
+> **Amended 2026-12-10 (spec 1245 FR-028).** Dispatch Workflow no longer has a `CancelChildOnParentCancellation`
+> input. A waited child is always cancelled with its parent; a fire-and-forget child never is. Read what this document
+> says about that input as history.
+
 **Feature Branch**: `codex/dispatch-workflow-program`
 
 **Created**: 2026-07-16
 
 **Status**: Approved
+
+> **Partly superseded by [spec 1245](../1245-execute-workflow-awaited-dispatch/spec.md) (2026-11-27).** Dispatch
+> Workflow no longer declares a `Result` output: its outputs are `ChildWorkflowExecutionId`, `Status` and `Output`.
+> Superseded here: FR-003 and `contracts/dispatch-workflow.md` where they reserve the `Result` output. The rest of this
+> specification is unchanged.
 
 **Input**: GitHub issue #676, “Dispatch a published workflow fire-and-forget”, under parent #674
 

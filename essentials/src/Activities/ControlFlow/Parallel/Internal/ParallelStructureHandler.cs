@@ -13,7 +13,7 @@ namespace Elsa.Activities.Parallel.Internal;
 /// </summary>
 internal sealed class ParallelStructureHandler : IActivityStructureHandler
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         // Authored ArgumentState.Conversion enums (AuthoredValueConversionMode) arrive as camelCase
         // strings from the global web JSON options; nested structure payload reads must match.
@@ -38,6 +38,22 @@ internal sealed class ParallelStructureHandler : IActivityStructureHandler
     // so a branch's run never leads to another branch's run, let alone an earlier run of the same branch.
     public ActivityChildResultFacts AssessChildResult(ActivityNode activity, string producerChildNodeId, string consumerChildNodeId) =>
         new(ActivityChildResultAvailability.Unknown) { EarlierProducerRunCanReachConsumer = false };
+
+    // Every branch is scheduled at fork time and the definition fixes no order between branches. Each branch runs
+    // once per run, so a branch never overlaps itself.
+    public ActivityChildTimeRelation RelateChildren(ActivityNode activity, string firstChildNodeId, string secondChildNodeId) =>
+        StringComparer.Ordinal.Equals(firstChildNodeId, secondChildNodeId)
+            ? ActivityChildTimeRelation.FirstBeforeSecond
+            : ActivityChildTimeRelation.Unordered;
+
+    // A threshold below the runnable branch count completes the join while the other branches keep running: Parallel
+    // does not cancel them, and their writes commit after its successor has started.
+    public bool? CompletesAfterItsChildren(ActivityNode activity)
+    {
+        var structure = ReadAuthoredStructure(activity);
+        var runnable = structure.Branches.Count(branch => branch.Activity is not null);
+        return structure.Threshold is not { } threshold || threshold < 1 || threshold >= runnable;
+    }
 
     public ActivityNode ReplaceChildren(ActivityNode activity, IReadOnlyCollection<ActivityChildProjection> childProjections)
     {

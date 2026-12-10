@@ -94,10 +94,10 @@ public sealed class ReusableActivityImportRegistrationTests
             Elsa3MigrationInputKind.WorkflowDefinitionExportJson,
             source));
 
-        var diagnostic = Assert.Single(result.Diagnostics);
+        var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.False(result.Succeeded);
         Assert.Equal(ReusableActivityImportDiagnosticCodes.SelectionInvalid, diagnostic.Code);
-        Assert.Contains("collection-aware", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("does not take a reusable workflow", diagnostic.Message, StringComparison.Ordinal);
     }
 
     private sealed class StubMaterializer : IReusableActivityImportMaterializer
@@ -106,6 +106,7 @@ public sealed class ReusableActivityImportRegistrationTests
             ReusableActivityImportCollection collection,
             ReusableActivityImportPlan plan,
             IReadOnlyList<ReusableActivityImportItem> selection,
+            string? tenantId = null,
             CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(new ReusableActivityImportMutation(plan.PlanId, plan.CollectionId, [], [], []));
     }

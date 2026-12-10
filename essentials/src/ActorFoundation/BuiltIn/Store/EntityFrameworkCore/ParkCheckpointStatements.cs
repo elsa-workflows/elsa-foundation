@@ -5,10 +5,9 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The database operations of a root's Park checkpoints for one engine (#6350 step 3): the Park opening binder and the pending
-/// creator read of a creator Park; the cohort sample, the Park facts reads and the Recover binder of Park recovery; the outcome
-/// prefix rendering and the refusal and Terminate binders of parked operators. A member
-/// owns one operation's statements, parameters and result reading. The engines share no statement text here; the SQLite
-/// statements stay with the SQLite root runtime.
+/// creator read of a creator Park; the Park facts reads and the Recover binder of Park recovery; the outcome prefix rendering
+/// and the refusal and Terminate binders of parked operators. A member owns one operation's statements, parameters and result
+/// reading. The engines share no statement text here; the SQLite statements stay with the SQLite root runtime.
 /// </summary>
 internal abstract class ParkCheckpointStatements
 {
@@ -25,12 +24,6 @@ internal abstract class ParkCheckpointStatements
 
     /// <summary>The creator message of a root that is still pending, read in its own operation on <paramref name="db"/>, or null.</summary>
     internal abstract Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token);
-
-    /// <summary>
-    /// The query that samples, in each fence's partition window, the roots whose released cohort waits on an authored decision:
-    /// at most <paramref name="limit"/> candidates a partition, with the cursor for the next sample.
-    /// </summary>
-    internal abstract FormattableString CohortCandidates(List<CohortFence> windows, int limit);
 
     /// <summary>The size a kept private input's self content adds to the row's stored bytes, where the engine stores it apart.</summary>
     internal abstract string SelfContentBytes { get; }
@@ -88,8 +81,6 @@ internal sealed partial class PostgresParkCheckpointStatements : ParkCheckpointS
         await using var pinned = await BeginPinnedRootOperationAsync(db, token);
         return await PostgresRootAdmission.ReadPendingCreatorAsync(db, tenant, reference, token);
     }
-
-    internal override FormattableString CohortCandidates(List<CohortFence> windows, int limit) => PostgresCohortCandidates(windows, limit);
 }
 
 /// <summary>The SQLite Park checkpoint statements: the SQLite root runtime's own binders and reads.</summary>
@@ -104,8 +95,6 @@ internal sealed class SqliteParkCheckpointStatements : ParkCheckpointStatements
 
     internal override Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
         ReadSqlitePendingCreatorAsync(db, tenant, reference, token);
-
-    internal override FormattableString CohortCandidates(List<CohortFence> windows, int limit) => SqliteCohortCandidates(windows, limit);
 
     internal override string SelfContentBytes => "";
 

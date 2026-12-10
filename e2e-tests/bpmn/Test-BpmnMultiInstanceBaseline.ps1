@@ -20,9 +20,9 @@ function Wait-MiChildren($Ctx, [string] $Artifact, [string] $Parent, [int] $Coun
 $receipt = @{ schemaVersion = 1; sourceRevision = $SourceRevision; phase = 'PartialMultiInstanceCalls'; passed = $false; cases = @(); failures = @() }
 try {
     $ctx = Connect-Elsa -BaseUrl $BaseUrl
-    $bpmn = Get-ActivityVersionId $ctx 'Elsa.Activities.Bpmn.Activities.BpmnProcess'
-    $dispatch = Get-ActivityVersionId $ctx 'Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow'
-    $event = Get-ActivityVersionId $ctx 'Elsa.Activities.Primitives.Activities.Event'
+    $bpmn = Get-ActivityVersionId $ctx 'Elsa.BpmnProcess'
+    $dispatch = Get-ActivityVersionId $ctx 'Elsa.DispatchWorkflow'
+    $event = Get-ActivityVersionId $ctx 'Elsa.Event'
     foreach ($mode in @('Balanced', 'Durable')) {
         foreach ($sequential in @($true, $false)) {
             $suffix = [guid]::NewGuid().ToString('N'); $eventName = "mi-baseline-$suffix"

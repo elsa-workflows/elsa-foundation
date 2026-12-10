@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
+import { blocksMenu, chooseBlockCommand, expectBlockCommandsDisabled } from "./blockCommands";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -11,7 +12,7 @@ type GraphDraft = { draftId: string; definitionId: string; revision: number; lay
 export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Capture, profile: "commands" | "expression-results" = "commands") {
   const backend = process.env.ELSA_WORKBENCH_URL!;
   const multipleKey: "Meta" | "Control" = await page.evaluate(() => /Mac/.test(navigator.platform) ? "Meta" : "Control");
-  const workflowIds: string[] = [], runIds: string[] = [], activityIds: string[] = [];
+  const workflowIds: string[] = [], runIds: string[] = [], activityIds: string[] = [], testRunIds: string[] = [];
   const creationProof: unknown[] = [];
   const proof: { host: string; kind: string; before: unknown; after?: unknown; blockId?: string; saved?: unknown; baselineVersion?: string; changedVersion?: string }[] = [];
   async function api<T>(route: string, method = "GET", data?: unknown): Promise<T> {
@@ -28,11 +29,11 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
     return entry[0].definition.headVersionId;
   }
   const versions = {
-    sequence: await version("Elsa.Activities.Sequence.Activities.Sequence"),
-    flowchart: await version("Elsa.Activities.Flowchart.Activities.Flowchart"),
-    line: await version("Elsa.Activities.Primitives.Activities.WriteLine"),
-    complete: await version("Elsa.Activities.Graph.Runtime.Activities.Complete"),
-    inline: await version("Elsa.Activities.Primitives.Activities.Inline")
+    sequence: await version("Elsa.Sequence"),
+    flowchart: await version("Elsa.Flowchart"),
+    line: await version("Elsa.WriteLine"),
+    complete: await version("Elsa.Complete"),
+    inline: await version("Elsa.Inline")
   };
   const line = (nodeId: string): Node => ({ nodeId, activityVersionId: versions.line, inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: nodeId } }], outputs: [] });
   const complete: Node = { nodeId: "complete", activityVersionId: versions.complete, inputs: [{ referenceKey: "outcome", value: { expressionType: "Literal", value: "done" } }], outputs: [] };
@@ -54,44 +55,28 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
     workflowIds.push(value.definition.id);
     return { definitionId: value.definition.id, draftId: value.draft.id };
   }
-  const expectedText: Record<string, string> = profile === "expression-results" ? { two: "two", after: "43" } : { one: "one", two: "two", after: "after", "caller-after": "caller-after" };
   async function runWorkflow(draftId: string) {
     const version = await api<{ id: string }>(`/design/workflows/drafts/${draftId}/promote`, "POST", { operationKey: crypto.randomUUID() });
     const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, "POST", {});
     const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { sourceReferenceId: publication.sourceReferenceId });
     runIds.push(started.workflowExecutionId);
     await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), started.workflowExecutionId)).toBe("Completed");
-    const result = await api<{ instance: { status: string }; activities: Record<string, unknown>[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
+    const result = await api<{ instance: { status: string }; activities: Record<string, unknown>[]; outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
     const executions = await api<{ items: { execution: { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string; startedAt?: string | null } }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`);
     expect(result.instance.status).toBe("Completed");
-    // Reusable child templates have relative authored IDs. Resolve their exact published placement
-    // through the normal inspection API; retain both raw identity and origin in the proof.
-    const activities = [];
-    for (const { execution } of executions.items) {
-      let fixtureNodeId = execution.authoredActivityId;
-      let boundaryOrigin: { kind: string; id: string }[] | undefined;
-      if (execution.authoredActivityId === "root" && execution.executableNodeId !== "root") {
-        const layout = await api<{ activityExecutionId: string; nodes: { executableNodeId: string }[]; boundaryOrigin: { kind: string; id: string }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions/${execution.activityExecutionId}/layout`);
-        expect(layout.nodes.some(node => node.executableNodeId === execution.executableNodeId)).toBe(true);
-        boundaryOrigin = layout.boundaryOrigin;
-        const placement = [...boundaryOrigin].reverse().find(segment => segment.kind === "NestedPlacement");
-        expect(placement).toBeTruthy(); fixtureNodeId = placement!.id;
-      }
-      activities.push({ ...execution, fixtureNodeId, boundaryOrigin });
+    // A step inside a reusable activity call reports the call's template root as its authored id, and the kernel host
+    // serves no layout to name the exact step (#6704). Those steps are marked as inside the call and checked by type.
+    const activities = executions.items.map(({ execution }) => ({ ...execution, fixtureNodeId: execution.authoredActivityId,
+      insideCall: execution.authoredActivityId === "root" && execution.executableNodeId !== "root" }));
+    // The kernel host keeps no activity input values (#5647). The fixture steps read literals, so their completed
+    // executions in each placement are the evidence. The declared expression result is computed, so a Set Output
+    // hands it to the workflow output Observed and the run reads it there.
+    let observed: { value: unknown; isRedacted: boolean } | undefined;
+    if (profile === "expression-results") {
+      observed = result.outputs.Observed; expect(observed, "The finished run's Observed output").toBeTruthy();
+      expect(observed.isRedacted).toBe(false); expect(observed.value).toBe(43);
     }
-    const values: { authoredActivityId: string; activityExecutionId: string; value: string }[] = [];
-    for (const execution of activities) {
-      if (execution.status !== "Completed" || !Object.hasOwn(expectedText, execution.fixtureNodeId)) continue;
-      const resource = `/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions/${execution.activityExecutionId}`;
-      const detail = await api<{ valueSnapshots: { inputKey: string; evidenceId: string }[] }>(resource);
-      const evidence = detail.valueSnapshots.find(value => value.inputKey === (profile === "expression-results" && execution.fixtureNodeId === "after" ? "Expression" : "text")); expect(evidence).toBeTruthy();
-      const payload = await api<{ payload: { kind: string; preview?: string; value?: unknown } }>(`${resource}/value-evidence/${evidence!.evidenceId}/payload`);
-      const numeric = profile === "expression-results" && execution.fixtureNodeId === "after";
-      if (numeric) { expect(payload.payload.kind).toBe("number"); expect(payload.payload.value).toBe(43); }
-      else expect(payload.payload.preview).toBe(expectedText[execution.fixtureNodeId]);
-      values.push({ authoredActivityId: execution.authoredActivityId, activityExecutionId: execution.activityExecutionId, value: numeric ? String(payload.payload.value) : payload.payload.preview! });
-    }
-    return { runId: started.workflowExecutionId, versionId: version.id, publication, activities, values };
+    return { runId: started.workflowExecutionId, versionId: version.id, publication, activities, observed };
   }
   async function publishActivity(draft: GraphDraft, expectedHead: string | null) {
     const preflight = await api<{ isPublishable: boolean; minimumVersion: string; reviewToken: string; definitionHeadVersionId: string | null; diagnostics: unknown[] }>(`/design/activities/drafts/${draft.draftId}/publication-preflight`, "POST", { expectedDraftRevision: draft.revision, expectedDefinitionHeadVersionId: expectedHead });
@@ -145,9 +130,16 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         const children = content.state.rootActivity.structure!.payload.activities as Node[];
         children[0] = { nodeId: "one", activityVersionId: versions.inline, inputs: [{ referenceKey: "Expression", value: { expressionType: "Object", value: 42 } }], outputs: [] };
         children[2] = { nodeId: "after", activityVersionId: versions.inline, outputs: [], inputs: [{ referenceKey: "Expression", value: { expressionType: "JavaScript", value: {
-          language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1",
+          language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1",
           parameters: { prior: { kind: "ActivityResult", producerNodeId: "one", projectionKey: "$result", producerScopeId: "scope:root" } }
         } } }] };
+        // The run reads the computed result from the workflow output Observed (#5647).
+        children.push({ nodeId: "observed", activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],
+          intrinsic: { kind: "SetOutput", valueType: { alias: "Object", collectionKind: "Single" } },
+          inputs: [{ referenceKey: "name", value: { expressionType: "Literal", value: "Observed" } },
+            { referenceKey: "value", value: { expressionType: "ActivityResult", value: { producerNodeId: "after", projectionKey: "$result", isOptional: false } } }] } as Node);
+        content.state.outputs = [{ referenceKey: "observed", name: "Observed", type: { alias: "Object", collectionKind: "Single" }, isNullable: true }];
+        content.layout.push({ nodeId: "observed", x: 980, y: 100 });
       }
       let definitionId: string, draftId: string, baselineVersion: string | undefined;
       let before: unknown;
@@ -193,7 +185,10 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       else await row("two").click({ modifiers: [multipleKey] });
       await expect(page.locator('.wf-sequence-step[aria-pressed="true"], .react-flow__node[aria-pressed="true"]')).toHaveCount(2);
       await capture(page, info, `${host}-${kind}-selection`);
-      await page.getByRole("button", { name: "Extract block…", exact: true }).click();
+      // The command dialog is modal, so the editor's Undo is read before it opens.
+      const undoButton = page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true });
+      const couldUndo = await undoButton.isEnabled();
+      await chooseBlockCommand(page, "Extract block…");
       const dialog = page.getByRole("dialog", { name: "Extract named block", exact: true });
       await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
       await dialog.getByRole("textbox", { name: "Summary", exact: true }).fill("Grouped order steps");
@@ -202,14 +197,12 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await expect(dialog).toContainText(name);
       await capture(page, info, `${host}-${kind}-preview`);
       const beforeCancel = host === "workflow" ? await api(`/design/workflows/drafts/${draftId}`) : await api(`/design/activities/drafts/${draftId}`);
-      const undoButton = page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true });
-      const couldUndo = await undoButton.isEnabled();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(dialog).toBeHidden();
-      await expect(page.getByRole("button", { name: "Extract block…", exact: true })).toBeFocused();
+      await expect(blocksMenu(page)).toBeFocused();
       expect(host === "workflow" ? await api(`/design/workflows/drafts/${draftId}`) : await api(`/design/activities/drafts/${draftId}`)).toEqual(beforeCancel);
       expect(await undoButton.isEnabled()).toBe(couldUndo);
-      await page.getByRole("button", { name: "Extract block…", exact: true }).click();
+      await chooseBlockCommand(page, "Extract block…");
       await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
       await dialog.getByRole("textbox", { name: "Summary", exact: true }).fill("Grouped order steps");
       await dialog.getByRole("button", { name: "Preview change", exact: true }).click();
@@ -222,30 +215,35 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       item.blockId = blockId; item.saved = persisted;
       if (profile === "expression-results") {
         const draft = persisted as Content;
-        expect(draft.state.rootActivity.structure!.payload.variables).toHaveLength(1);
+        // The kernel maps workflow variables only, so a root block's result is declared on the workflow (#6707).
+        expect(draft.state.variables).toHaveLength(1);
+        expect(draft.state.rootActivity.structure!.payload.variables ?? []).toHaveLength(0);
         const consumer = (draft.state.rootActivity.structure!.payload.activities as Node[]).find(node => node.nodeId === "after")!;
         const expression = (consumer.inputs[0] as { value: { value: { source: string; parameters: { prior: { kind: string } } } } }).value.value;
         expect(expression.source).toBe("args.prior + 1"); expect(expression.parameters.prior.kind).toBe("Variable");
       }
       await expect(row(blockId)).toBeVisible();
-      await page.getByRole("button", { name: `Open ${name} (${profile === "expression-results" ? 3 : 2} steps)`, exact: true }).click();
+      await chooseBlockCommand(page, `Open ${name} (${profile === "expression-results" ? 3 : 2} steps)`);
       await expect(row("one")).toBeVisible(); await expect(page.locator(".wf-breadcrumb")).toContainText(name);
       if (terminal) await expect(row("complete")).toContainText("Ends reusable activity");
       await capture(page, info, `${host}-${kind}-nested`);
       await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
       await expect(row(blockId)).toHaveCount(0);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(false);
+      // Undo takes the workflow-level result variable back with the block, and Redo restores it.
+      if (profile === "expression-results") expect(((await saved()) as Content).state.variables ?? []).toHaveLength(0);
       await expect(page.locator('.wf-sequence-step[aria-pressed="true"], .react-flow__node[aria-pressed="true"]')).toHaveCount(2);
       await page.getByRole("button", { name: host === "workflow" ? "Redo" : "Redo Activity Graph edit", exact: true }).click();
       await expect(page.locator(".wf-breadcrumb")).toContainText(name);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(true);
+      if (profile === "expression-results") expect(((await saved()) as Content).state.variables).toHaveLength(1);
       await page.reload(); await canvas();
       await expect(row(blockId)).toBeVisible();
       await capture(page, info, `${host}-${kind}-reopened`);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId && value.displayName === name)).toBe(true);
       if (kind === "sequence") {
         await row(blockId).click();
-        await page.getByRole("button", { name: `Open ${name} (${profile === "expression-results" ? 3 : 2} steps)`, exact: true }).click();
+        await chooseBlockCommand(page, `Open ${name} (${profile === "expression-results" ? 3 : 2} steps)`);
         await showInspector();
         const displayName = page.getByRole("textbox", { name: "Display name", exact: true });
         name = `Renamed ${name}`;
@@ -268,7 +266,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       const retainedLayout = structuredClone((await saved()).layout);
       const retainedIds = new Set(retainedLayout.map(value => (value as { nodeId: string }).nodeId));
       async function createEmptyNativeBlock(displayName: string) {
-        await page.getByRole("button", { name: `Create ${kind === "sequence" ? "Sequence" : "Flowchart"} block`, exact: true }).click();
+        await chooseBlockCommand(page, `Create ${kind === "sequence" ? "Sequence" : "Flowchart"} block`);
         const createDialog = page.getByRole("dialog", { name: `Create ${kind === "sequence" ? "Sequence" : "Flowchart"} block`, exact: true });
         await createDialog.getByRole("textbox", { name: "Name", exact: true }).fill(displayName);
         const chooseVersion = createDialog.getByRole("combobox");
@@ -311,7 +309,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
           await row(blankId).focus(); await row(blankId).press("Enter");
         }
         await expect(row(blankId)).toHaveAttribute("aria-pressed", "true");
-        await page.getByRole("button", { name: "Ungroup…", exact: true }).click();
+        await chooseBlockCommand(page, "Ungroup…");
         await ungroup.getByRole("button", { name: "Preview change", exact: true }).click();
         await expect(ungroup.getByRole("button", { name: "Apply change", exact: true })).toBeEnabled();
         await ungroup.getByRole("button", { name: "Apply change", exact: true }).click();
@@ -321,7 +319,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await expect(row(blockId)).toBeVisible();
       await capture(page, info, `${host}-${kind}-empty-ungrouped`);
       await row(blockId).click();
-      await page.getByRole("button", { name: "Ungroup…", exact: true }).click();
+      await chooseBlockCommand(page, "Ungroup…");
       const inverse = page.getByRole("dialog", { name: "Ungroup block", exact: true });
       await inverse.getByRole("button", { name: "Preview change", exact: true }).click();
       await expect(inverse.getByRole("button", { name: "Apply change", exact: true })).toBeEnabled();
@@ -341,27 +339,30 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         const original = await api<{ provider: { payload: { rootActivity: Node } } }>(`/design/activities/versions/${baselineVersion}`);
         expect(original.provider.payload).toEqual(baselinePayload);
       }
-      if (!terminal) for (const run of [item.before, item.after]) {
-        const activities = (run as { activities: Record<string, unknown>[] }).activities;
-        for (const id of ["one", "two", "after", ...(host === "activity" ? ["caller-after"] : [])]) {
-          const matched = activities.filter(value => value.fixtureNodeId === id);
+      type Run = { activities: { fixtureNodeId: string; insideCall: boolean; activityType: string; status: string; startedAt?: string | null }[] };
+      const writeLine = "Elsa.WriteLine", completeType = "Elsa.Complete";
+      // Inside a reusable activity call the steps are known by type only (#6704): its Write Lines that started, and its Complete.
+      const startedLines = (run: Run) => run.activities.filter(value => value.insideCall && value.activityType === writeLine && value.startedAt != null);
+      const completes = (run: Run) => run.activities.filter(value => value.insideCall && value.activityType === completeType);
+      if (!terminal) for (const run of [item.before, item.after] as Run[]) {
+        if (host === "workflow") for (const id of ["one", "two", "after"]) {
+          const matched = run.activities.filter(value => value.fixtureNodeId === id);
           expect(matched).toHaveLength(1); expect(matched[0].status).toBe("Completed");
-        }
+        } else expect(startedLines(run).map(value => value.status)).toEqual(["Completed", "Completed", "Completed"]);
+        if (host === "activity") expect(run.activities.filter(value => value.fixtureNodeId === "caller-after").map(value => value.status)).toEqual(["Completed"]);
       }
-      if (host === "activity" && kind === "flowchart") for (const run of [item.before, item.after]) {
-        expect((run as { activities: { fixtureNodeId: string }[] }).activities.filter(value => value.fixtureNodeId === "terminal-inspection")).toHaveLength(0);
-      }
-      // The two terminal runs must prove an actual nearest graph exit and absence of the otherwise
-      // ordered trailing step; their full execution records are retained for independent inspection.
-      if (terminal) for (const run of [item.before, item.after]) {
-        const activities = (run as { activities: Record<string, unknown>[] }).activities;
-        expect(activities.filter(value => value.fixtureNodeId === "one")).toHaveLength(1);
-        expect(activities.find(value => value.fixtureNodeId === "one")?.status).toBe("Completed");
-        expect(activities.filter(value => value.fixtureNodeId === "complete")).toHaveLength(1);
-        expect(activities.find(value => value.fixtureNodeId === "complete")?.status).toBe("Completed");
-        expect(activities.find(value => value.fixtureNodeId === "complete")?.activityType).toBe("Elsa.Activities.Graph.Runtime.Activities.Complete");
-        expect(activities.filter(value => value.fixtureNodeId === "after").every(value => value.startedAt == null && value.status === "Cancelled")).toBe(true);
-        expect(activities.find(value => value.fixtureNodeId === "caller-after")?.status).toBe("Completed");
+      // The terminal inspection node is never reached.
+      if (host === "activity" && kind === "flowchart") for (const run of [item.before, item.after] as Run[]) expect(completes(run)).toHaveLength(0);
+      // The two terminal runs must prove an actual nearest graph exit and absence of the otherwise ordered trailing step:
+      // the first Write Line ran, the Complete ended the reusable graph, and the trailing Write Line never started. Their
+      // full execution records are retained for independent inspection.
+      if (terminal) for (const run of [item.before, item.after] as Run[]) {
+        // The graph has two Write Lines. A step that never started has no execution record, so exactly one Write Line
+        // execution inside the call, started and completed, shows the trailing one never ran.
+        expect(run.activities.filter(value => value.insideCall && value.activityType === writeLine).map(value => value.status)).toEqual(["Completed"]);
+        expect(startedLines(run)).toHaveLength(1);
+        expect(completes(run).map(value => value.status)).toEqual(["Completed"]);
+        expect(run.activities.filter(value => value.fixtureNodeId === "caller-after").map(value => value.status)).toEqual(["Completed"]);
       }
       let currentDraftName: string | undefined;
       if (host === "workflow") {
@@ -373,10 +374,13 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         if (await update.isVisible()) await update.click();
         await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
         const runtime = page.getByRole("region", { name: "Test run summary", exact: true });
-        await expect(runtime.locator(".wf-runtime-heading .wf-status-badge")).toHaveText("Completed");
+        // The runtime card leads with the run's status and its outcome sentence.
+        await expect(runtime.getByText("Workflow execution completed.", { exact: true })).toBeVisible({ timeout: 25_000 });
         await runtime.getByRole("button", { name: "Technical details", exact: true }).click();
         const snapshotRunId = await runtime.locator('[aria-label^="Run ID: "]').getAttribute("title");
-        expect(snapshotRunId).toBeTruthy(); runIds.push(snapshotRunId!);
+        // A Test Run is isolated from production runs: it lives in its TestRun scope until the scope's ExpiresAt
+        // (WorkflowTestStart), and the instances API does not delete it.
+        expect(snapshotRunId).toBeTruthy(); testRunIds.push(snapshotRunId!);
         await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Return to editing", exact: true }).click();
         await collapseInspector(); await row(blockId).click(); await showInspector();
         currentDraftName = `Current draft ${name}`;
@@ -388,13 +392,13 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         await expect(page.getByRole("group", { name: "Execution controls", exact: true })).toContainText("Captured snapshot · read only");
       } else await page.goto(studioBackendLink(page, `/workflows/activity-definitions?definition=${definitionId}&section=editor&draft=${draftId}`));
       await canvas(); await expect(row(blockId)).toBeVisible();
-      for (const action of ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]) await expect(page.getByRole("button", { name: action, exact: true })).toBeDisabled();
+      await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);
       if (host === "activity" && kind === "flowchart") {
         await terminalAffordance();
         await capture(page, info, `${host}-${kind}-terminal-readonly`);
       }
       await collapseInspector(); await row(blockId).click(); await collapseInspector();
-      await page.getByRole("button", { name: `Open ${name} (${profile === "expression-results" ? 3 : 2} steps)`, exact: true }).click();
+      await chooseBlockCommand(page, `Open ${name} (${profile === "expression-results" ? 3 : 2} steps)`);
       await expect(row("one")).toBeVisible(); await expect(page.locator(".wf-breadcrumb")).toContainText(name);
       if (terminal) await expect(row("complete")).toContainText("Ends reusable activity");
       await capture(page, info, `${host}-${kind}-readonly`);
@@ -420,7 +424,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       try { await api(`${prefix}/${id}`, "DELETE"); cleanup.push({ kind, id, status: "deleted" }); }
       catch (error) { failures.push(error); cleanup.push({ kind, id, status: "failed" }); }
     }
-    await info.attach("named-blocks-proof.json", { body: JSON.stringify({ sourceSha: process.env.UX_SOURCE_SHA, proof, creationProof, terminalRefusalProof, cleanup, disposableActivityDefinitionIds: activityIds }, null, 2), contentType: "application/json" });
+    await info.attach("named-blocks-proof.json", { body: JSON.stringify({ sourceSha: process.env.UX_SOURCE_SHA, proof, creationProof, terminalRefusalProof, cleanup, disposableActivityDefinitionIds: activityIds, expiringTestRunIds: testRunIds }, null, 2), contentType: "application/json" });
   }
   if (failures.length === 1) throw failures[0];
   if (failures.length) throw new AggregateError(failures, "Named-block journey or owned fixture cleanup failed");

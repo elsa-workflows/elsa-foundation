@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { chooseBlockCommand } from "./blockCommands";
 import type { ActivityDefinitionDraftView } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitionTypes";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
@@ -12,8 +13,8 @@ export async function nativeBlockValidationJourney(page: Page, info: TestInfo, c
     return response.json() as Promise<T>;
   }
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
-  const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>("/design/activities/definitions?search=Elsa.Activities.Sequence.Activities.Sequence");
-  const sequence = catalog.items.find(item => item.definition.activityTypeKey === "Elsa.Activities.Sequence.Activities.Sequence")!.definition.headVersionId;
+  const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>("/design/activities/definitions?search=Elsa.Sequence");
+  const sequence = catalog.items.find(item => item.definition.activityTypeKey === "Elsa.Sequence")!.definition.headVersionId;
   const rootContract = await api<{ contract: { outcomes: { name: string; referenceKey: string; isEmitted: boolean }[] } }>(`/design/activities/versions/${sequence}`);
   const done = rootContract.contract.outcomes.find(item => item.isEmitted && (item.name || item.referenceKey).toLowerCase() === "done")!;
   const member = { type: { alias: "Decimal", collectionKind: "Single", supportsDurability: true }, isRequired: false, isNullable: false, durability: "Required", storageDriverKey: "elsa.json" };
@@ -31,7 +32,7 @@ export async function nativeBlockValidationJourney(page: Page, info: TestInfo, c
   await page.goto(route);
   await expect(page.getByRole("region", { name: "Provider implementation editor", exact: true })).toBeVisible();
   const beforeInvalid = await api<ActivityDefinitionDraftView>(draftPath);
-  await page.getByRole("button", { name: "Create Flowchart block", exact: true }).click();
+  await chooseBlockCommand(page, "Create Flowchart block");
   let dialog = page.getByRole("dialog", { name: "Create Flowchart block", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Test");
   const invalidResponse = page.waitForResponse(response => response.url().endsWith("/candidate-validation"));
@@ -51,7 +52,7 @@ export async function nativeBlockValidationJourney(page: Page, info: TestInfo, c
   payload.rootActivity.structure.payload.activities = [];
   await api(draftPath, "PUT", { expectedRevision: beforeInvalid.revision, contract: beforeInvalid.contract, provider, layout: beforeInvalid.layout, activityPresentation: beforeInvalid.activityPresentation });
   await page.reload();
-  await page.getByRole("button", { name: "Create Flowchart block", exact: true }).click();
+  await chooseBlockCommand(page, "Create Flowchart block");
   dialog = page.getByRole("dialog", { name: "Create Flowchart block", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Retry block");
   const beforeOutage = await api<ActivityDefinitionDraftView>(draftPath);

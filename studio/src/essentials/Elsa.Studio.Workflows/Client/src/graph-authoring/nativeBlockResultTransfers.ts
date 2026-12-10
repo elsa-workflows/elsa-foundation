@@ -1,6 +1,8 @@
-import type { ActivityNode, VariableDefinition } from "../workflowTypes";
+import type { ActivityNode, ArgumentType, VariableDefinition } from "../workflowTypes";
+import { normalizeCollectionKind } from "../workflowProperties";
 import { getChildSlots, sequenceStructureKind, flowchartStructureKind } from "../workflowAdapter";
 import { compensationScopeStructureKind, compensationStepsSlotId } from "../compensationScope";
+import { WORKFLOW_SCOPE_ID } from "../scopedVariables";
 import type { NativeBlockContext, NativeBlockDocument } from "./nativeBlocks";
 
 type Fields = Record<string, unknown>;
@@ -11,6 +13,36 @@ export interface NativeBlockResultRouting {
   reservedIds?: ReadonlySet<string>;
   assertTransfer(producerId: string, consumerId: string, hasExplicitScope: boolean, path: string): void;
   insertCaptures(body: Fields, captures: Map<string, ActivityNode[]>, allocate: (suffix: string) => string, document: NativeBlockDocument): void;
+}
+
+/**
+ * The type a transferred result variable and its capture Set take, so the Set reads the result without a conversion (the
+ * kernel host applies only identity and numeric widening): the producer's advertised whole-result type for `$result`, or
+ * its advertised output declaration for a named projection, found like promotion's `descriptorType`. Without one exact
+ * typed declaration (no advertised result type, or no single available catalog version) the result stays `Elsa.Any`.
+ */
+function advertisedResultType(catalog: NativeBlockContext["catalog"], producer: ActivityNode, projection: string): ArgumentType {
+  const fallback: ArgumentType = { alias: "Elsa.Any", collectionKind: "Single" };
+  // A collection kind Studio cannot declare (e.g. Dictionary) keeps Elsa.Any rather than narrowing to Single.
+  const kind = (value: unknown) => value == null ? "Single" : typeof value === "string"
+    && ["single", "array", "list", "hashset"].includes(value.toLowerCase()) ? normalizeCollectionKind(value) : undefined;
+  const descriptors = catalog.filter(item => item.activityVersionId === producer.activityVersionId && item.available !== false);
+  if (descriptors.length !== 1) return fallback;
+  if (projection === "$result") {
+    const result = descriptors[0].result;
+    const collectionKind = record(result) && typeof result.collectionKind === "string" ? kind(result.collectionKind) : undefined;
+    return record(result) && typeof result.alias === "string" && result.alias.trim() && collectionKind
+      ? { alias: result.alias.trim(), collectionKind } : fallback;
+  }
+  if (!Array.isArray(descriptors[0].outputs)) return fallback;
+  const declarations = descriptors[0].outputs.filter((item): item is Fields => record(item) && item.referenceKey === projection);
+  if (declarations.length !== 1) return fallback;
+  const declared = declarations[0];
+  const shape = record(declared.type) ? declared.type : { alias: declared.type ?? declared.typeName, collectionKind: declared.collectionKind };
+  const alias = typeof shape.alias === "string" ? shape.alias.trim() : typeof shape.typeName === "string" ? shape.typeName.trim() : "";
+  const collectionKind = kind(shape.collectionKind);
+  if (!alias || !collectionKind) return fallback;
+  return { alias, collectionKind };
 }
 
 /** Explicit ordinary Set/variable transfers; the server still admits the complete proposed document. */
@@ -75,14 +107,24 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
       const expression = value.value;
       if (!record(expression) || typeof expression.language !== "string" || typeof expression.source !== "string"
         || !record(expression.resultType) || !record(expression.options) || !record(expression.parameters)
-        || expression.capabilityProfile !== "binding-pure-v1"
+        || expression.capabilityProfile !== "binding-readonly-v1"
         || !context.expressionScopePreservation?.allowsVariableAddition(expression))
         refuse("opaque-result-scope", path, "Adding a result variable cannot preserve an opaque or ambient scope read. Keep the producer and reader together or use explicit expression parameters.");
       return;
     }
     Object.entries(value).forEach(([key, child]) => inspectScopeReads(child, `${path}.${key}`));
   };
+  // A root block's result is declared on the workflow when the host has a workflow scope (the kernel maps
+  // workflow variables only); a nested block's result stays on its owning container.
+  const declaredWorkflowVariables = Array.isArray(context.document.workflowVariables) ? context.document.workflowVariables : undefined;
+  const workflowVariables = owner === context.document.rootActivity ? context.document.workflowVariables : undefined;
+  // Only an extraction that writes the workflow's declarations needs them well formed; a nested one only avoids their keys.
+  if (workflowVariables !== undefined && (!Array.isArray(workflowVariables) || workflowVariables.some(item => !record(item) || typeof item.referenceKey !== "string")))
+    refuse("malformed-variables", "workflowVariables", "Repair the workflow's variable declarations before transferring a result.");
+  const declaringScopeId = workflowVariables ? WORKFLOW_SCOPE_ID : ownerId;
   inspectScopeReads(owner, `nodes.${ownerId}`);
+  // A workflow variable is also visible to the resource's declarations and bindings outside the graph.
+  if (workflowVariables) inspectScopeReads(context.referenceContext, "referenceContext");
   const setDescriptors = context.catalog.filter(item => item.available !== false && item.activityVersionId === "elsa.intrinsic.set@1"
     && typeof item.intrinsic?.kind === "string" && item.intrinsic.kind.toLowerCase() === "set" && item.intrinsic.valueInputKey === "value");
   if (setDescriptors.length !== 1)
@@ -92,7 +134,8 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
     refuse("malformed-variables", `nodes.${ownerId}.structure.payload.variables`, "Repair the enclosing variable declarations before transferring a result.");
   const transfers = new Map<string, { producerId: string; projection: string; scope?: string; key: string; nodeId: string }>();
   const occupied = new Set([...(routing?.reservedIds ?? []), ...locations.map(item => item.node.nodeId), ...context.document.layout.map(item => item.nodeId),
-    ...context.document.activityPresentation.map(item => item.nodeId), ...(Array.isArray(declarations) ? declarations.map(item => (item as Fields).referenceKey as string) : [])]);
+    ...context.document.activityPresentation.map(item => item.nodeId), ...(Array.isArray(declarations) ? declarations.map(item => (item as Fields).referenceKey as string) : []),
+    ...(declaredWorkflowVariables ?? []).flatMap(item => record(item) && typeof item.referenceKey === "string" ? [item.referenceKey] : [])]);
   for (const { node } of locations) if (node.structure?.kind === flowchartStructureKind) {
     const payload = node.structure.payload;
     for (const field of [payload.nodeMetadata, payload.connectionMetadata]) if (record(field)) Object.keys(field).forEach(id => occupied.add(id));
@@ -116,6 +159,7 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
   };
   reserveNames(context.document.rootActivity);
   reserveNames(context.referenceContext);
+  reserveNames(declaredWorkflowVariables);
   const allocateName = () => {
     let index = 1;
     while (occupiedNames.has(`BLOCK RESULT ${index}`)) index++;
@@ -183,17 +227,19 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
   const body = block.structure!.payload;
   const captures = new Map<string, ActivityNode[]>();
   const added = [...transfers.values()].map(transfer => {
-    const variable: VariableDefinition = { referenceKey: transfer.key, name: allocateName(), type: { alias: "Elsa.Any", collectionKind: "Single" }, storageDriverType: null, default: null };
+    const producer = locations.find(item => item.node.nodeId === transfer.producerId)!.node;
+    const variable: VariableDefinition = { referenceKey: transfer.key, name: allocateName(), type: advertisedResultType(context.catalog, producer, transfer.projection), storageDriverType: null, default: null };
     const capture: ActivityNode = { nodeId: transfer.nodeId, activityVersionId: setDescriptors[0].activityVersionId, inputs: [{ referenceKey: "value", value: {
       expressionType: "ActivityResult", value: { producerNodeId: transfer.producerId, projectionKey: transfer.projection, ...(transfer.scope ? { producerScopeId: transfer.scope } : {}) }
-    } }], outputs: [], intrinsic: { kind: "set", valueType: variable.type, variable: { referenceKey: transfer.key, declaringScopeId: ownerId } } };
+    } }], outputs: [], intrinsic: { kind: "set", valueType: variable.type, variable: { referenceKey: transfer.key, declaringScopeId } } };
     captures.set(transfer.producerId, [...(captures.get(transfer.producerId) ?? []), capture]);
     result.activityPresentation.push({ nodeId: transfer.nodeId, displayName: "Store block result" });
     const position = result.layout.find(item => item.nodeId === transfer.producerId);
     if (position) result.layout.push({ nodeId: transfer.nodeId, x: position.x + 120, y: position.y + 100 * captures.get(transfer.producerId)!.length });
     return variable;
   });
-  nextOwner.structure!.payload.variables = [...(Array.isArray(declarations) ? structuredClone(declarations) : []), ...added];
+  if (workflowVariables) result.workflowVariables = [...structuredClone(workflowVariables), ...added];
+  else nextOwner.structure!.payload.variables = [...(Array.isArray(declarations) ? structuredClone(declarations) : []), ...added];
   body.activities = (body.activities as ActivityNode[]).flatMap(node => [node, ...(captures.get(node.nodeId) ?? [])]);
   if (scopeKind === flowchartStructureKind) {
     const connections = body.connections as Fields[];
@@ -216,11 +262,11 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
       const oldInput = original.inputs[position];
       if (!record(oldInput) || !record(oldInput.value)) return input;
       if (!reference.parameter && oldInput.value === reference.argument)
-        return { ...(input as Fields), value: { ...oldInput.value, expressionType: "Variable", value: { referenceKey: transfer.key, declaringScopeId: ownerId } } };
+        return { ...(input as Fields), value: { ...oldInput.value, expressionType: "Variable", value: { referenceKey: transfer.key, declaringScopeId } } };
       if (reference.parameter && record(oldInput.value.value) && oldInput.value.value.parameters === reference.argument && record(input) && record(input.value) && record(input.value.value) && record(input.value.value.parameters)) {
         const parameters = { ...input.value.value.parameters };
         for (const [key, binding] of Object.entries(reference.argument)) if (binding === reference.binding)
-          parameters[key] = { kind: "Variable", declaringScopeNodeId: ownerId, variableKey: transfer.key };
+          parameters[key] = { kind: "Variable", declaringScopeNodeId: declaringScopeId, variableKey: transfer.key };
         input.value.value.parameters = parameters;
       }
       return input;

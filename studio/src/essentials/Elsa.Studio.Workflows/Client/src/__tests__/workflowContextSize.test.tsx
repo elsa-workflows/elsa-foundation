@@ -68,10 +68,7 @@ describe("workflow context snapshot size", () => {
     expect(sizes.structured).toBe(false);
   });
 
-  // The host admits at most 32 KiB of one attachment's admitted projection (WeaverContextServices), tighter than the
-  // module's 64 KiB bound, so the guard measures that projection. Measured on this chained flowchart: 100 activities admit
-  // 27,136 characters with structure and 120 admit 32,496; from 121 the structure is left out (31,695 without it) and the
-  // draft is still explained up to 125 (32,735); from 126 (32,995) even the structure-free projection exceeds the budget.
+  // The host's admission budget is smaller than the module's content limit. Measure the same projection as the server.
   const header = { workflowDefinitionId: "definition", draftId: "draft", revision: "sha256:" + "0".repeat(64), selectedNodeId: null, workingState: "draft" };
   const catalogByVersion = new Map([versionedWriteLine, versionedFlowchart].map(item => [item.activityVersionId, item]));
   it.each([50, 100, 120])("keeps the structure of a %i-activity draft that fits the host's attachment budget", count => {
@@ -80,16 +77,17 @@ describe("workflow context snapshot size", () => {
     expect(admittedSnapshotLength(content)).toBeLessThanOrEqual(workflowContextCandidateBudget);
   });
 
-  it.each([121, 125])("leaves the structure of a %i-activity draft out so that it still fits the host's attachment budget", count => {
-    const content = buildWorkflowSnapshotContent(largeDraft(count), catalogByVersion, { header });
-    expect(content).not.toHaveProperty("structure");
-    expect(admittedSnapshotLength(content)).toBeLessThanOrEqual(workflowContextCandidateBudget);
-  });
-
-  it.each([126, 150])("cannot fit a %i-activity draft, whose structure-free projection exceeds the host's attachment budget", count => {
-    // A known limit, not a guarantee: such a draft is refused by the host (weaver.context.budget_exceeded) whatever is left out.
-    const content = buildWorkflowSnapshotContent(largeDraft(count), catalogByVersion, { header });
-    expect(content).not.toHaveProperty("structure");
-    expect(admittedSnapshotLength(content)).toBeGreaterThan(workflowContextCandidateBudget);
+  it("drops optional structure at the host budget before the draft itself becomes too large", () => {
+    const nearBudget = Array.from({ length: 31 }, (_, index) => {
+      const content = buildWorkflowSnapshotContent(largeDraft(120 + index), catalogByVersion, { header });
+      return { hasStructure: content.structure !== undefined, fits: admittedSnapshotLength(content) <= workflowContextCandidateBudget };
+    });
+    const firstOmitted = nearBudget.findIndex(item => !item.hasStructure);
+    const firstOversized = nearBudget.findIndex(item => !item.fits);
+    expect(firstOmitted).toBeGreaterThan(0);
+    expect(firstOversized).toBeGreaterThan(firstOmitted);
+    expect(nearBudget.slice(0, firstOmitted)).toEqual(Array(firstOmitted).fill({ hasStructure: true, fits: true }));
+    expect(nearBudget.slice(firstOmitted, firstOversized)).toEqual(Array(firstOversized - firstOmitted).fill({ hasStructure: false, fits: true }));
+    expect(nearBudget.slice(firstOversized)).toEqual(Array(nearBudget.length - firstOversized).fill({ hasStructure: false, fits: false }));
   });
 });

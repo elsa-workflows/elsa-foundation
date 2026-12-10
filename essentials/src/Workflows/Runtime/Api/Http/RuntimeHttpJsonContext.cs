@@ -5,8 +5,8 @@ using Elsa.Workflows.Runtime.Api.Requests;
 
 namespace Elsa.Workflows.Runtime.Api;
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DictionaryKeyPolicy = JsonKnownNamingPolicy.CamelCase,
-    WriteIndented = false, GenerationMode = JsonSourceGenerationMode.Metadata)]
+// Spec 1207: the wire options are the JSON baseline, bound through WireContext.
+[JsonSourceGenerationOptions(WriteIndented = false, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(ListWorkflowExecutables))]
 [JsonSerializable(typeof(WorkflowExecutablesListView))]
 [JsonSerializable(typeof(GetWorkflowExecutable))]
@@ -39,7 +39,17 @@ namespace Elsa.Workflows.Runtime.Api;
 [JsonSerializable(typeof(RuntimeProblemDetails))]
 [JsonSerializable(typeof(RuntimeValidationProblemDetails))]
 [JsonSerializable(typeof(ActivityExecutionProblemDetailsView))]
-internal partial class RuntimeHttpJsonContext : JsonSerializerContext;
+internal partial class RuntimeHttpJsonContext : JsonSerializerContext
+{
+    internal static RuntimeHttpJsonContext WireContext { get; } = new(CreateWireOptions());
+
+    private static System.Text.Json.JsonSerializerOptions CreateWireOptions()
+    {
+        var options = Elsa.Serialization.Core.JsonBaseline.CreateCopy();
+        Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options, apiMode: true);
+        return options;
+    }
+}
 
 internal sealed record RuntimeProblemDetails(
     string Type,

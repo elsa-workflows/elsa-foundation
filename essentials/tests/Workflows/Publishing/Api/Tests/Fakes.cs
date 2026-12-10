@@ -49,7 +49,7 @@ internal static class TestWellKnownTypeRegistry
         registry.RegisterType(typeof(string), "String");
         registry.RegisterType(typeof(int), "Int32");
         registry.RegisterType(typeof(bool), "Boolean");
-        registry.RegisterType(typeof(object), "Object");
+        registry.RegisterType(typeof(System.Text.Json.JsonElement), "Any");
         registry.RegisterType(typeof(double), "Double");
         registry.RegisterType(typeof(long), "Int64");
         registry.RegisterType(typeof(decimal), "Decimal");
@@ -146,7 +146,9 @@ internal static class TestCompiler
         IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null,
         IExecutableNodeMetadataEnricher? metadataEnricher = null,
         IIncidentStrategyCatalog? incidentStrategyCatalog = null,
-        IActivityDataSelectionAnalyzer? dataSelectionAnalyzer = null)
+        IActivityDataSelectionAnalyzer? dataSelectionAnalyzer = null,
+        Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver = null,
+        Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer = null)
     {
         var publications = activityPublications ?? new EmptyActivityPublicationStore();
         var templates = activityTemplates ?? new EmptyActivityTemplateReader();
@@ -177,7 +179,9 @@ internal static class TestCompiler
                 activityStructureService,
                 wellKnownTypeRegistry,
                 inputCompiler,
-                outputCompiler),
+                outputCompiler,
+                operatorSchedulingCapabilityProviders: null, conversionPlanResolver: null,
+                scriptVariableReadResolver: scriptVariableReadResolver, scriptOutcomeAnalyzer: scriptOutcomeAnalyzer),
             placementSidecars,
             metadataEnricher,
             incidentStrategyCatalog: incidentStrategyCatalog);

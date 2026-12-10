@@ -1,11 +1,20 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Expressions;
+using Elsa.Expressions.Core.Contracts;
+using Elsa.Expressions.Core.Models;
+using Elsa.Expressions.JavaScript;
+using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Serialization.Core;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Executables;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using Native = Kernel.Native;
 
@@ -14,6 +23,173 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// <summary>Mapped workflows run on the Native model, and a Dispatch starts the artifact the host serves for its definition.</summary>
 public sealed class MappedRunTests
 {
+    [Fact]
+    public async Task A_declared_activity_runs_an_earlier_minor_pin_and_refuses_an_unregistered_major()
+    {
+        const string key = "Elsa.WriteLine";
+        var descriptor = new Activities.ActivityDescriptor(key, "1.4.0", Activities.ActivityKind.Leaf,
+            [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Write Line"));
+        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("The native bridge still executes this activity.")), typeof(Native.WriteLine), typeof(Native.WriteLine));
+        var registry = new Activities.ActivityRegistry([registration]);
+
+        var earlier = Executable(Node("line", key, [Literal("text", "earlier minor")], version: "1.2.0"));
+        var workflow = NativeExecutableMapper.Map(earlier, KernelHostCapabilities.All, null, activityRegistry: registry);
+        using var output = new StringWriter();
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { ConsoleOutput = output });
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal("earlier minor" + Environment.NewLine, output.ToString());
+
+        var differentMajor = Executable(Node("line", key, [Literal("text", "different major")], version: "2.0.0"));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(differentMajor, KernelHostCapabilities.All, null, activityRegistry: registry));
+        Assert.Equal("line", refused.Node);
+        Assert.Contains("pinned version 2.0.0", refused.Reason, StringComparison.Ordinal);
+
+        var incompatible = Executable(Node("line", key, [Literal("retiredText", "incompatible")], version: "1.2.0"));
+        var invalidPin = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(incompatible, KernelHostCapabilities.All, null, activityRegistry: registry));
+        Assert.Contains("input 'retiredText'", invalidPin.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_compatible_minor_may_not_add_an_unbound_required_input(bool defaultDeclared)
+    {
+        var node = InstalledActivityTests.Installed("producer", version: "1.0.0");
+        var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
+            [new("customerId", "String", false) { IsNullable = true }, new("currency", "String", true) { DefaultValue = defaultDeclared ? JsonSerializer.SerializeToElement("USD") : null }],
+            [new("Customer", "Object", "customer")], ["Done", "Found"], [], null, false,
+            Activities.SideEffectProfile.External, false, false, null, new("Get Customer")) { Result = new("Object") };
+        var registry = new Activities.ActivityRegistry([new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("A rejected pin cannot activate a class."))]);
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry));
+
+        Assert.Equal("producer", refused.Node);
+        Assert.Contains("adds required input 'currency'", refused.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(SideEffectProfile.ReplaySafe, Activities.SideEffectProfile.External, true)]
+    [InlineData(SideEffectProfile.ReplaySafe, Activities.SideEffectProfile.ReplaySafe, false)]
+    [InlineData(SideEffectProfile.External, Activities.SideEffectProfile.ReplaySafe, false)]
+    public void A_compatible_minor_must_preserve_the_pinned_replay_safety(
+        SideEffectProfile pinned, Activities.SideEffectProfile installed, bool refuses)
+    {
+        var node = InstalledActivityTests.Installed("producer", sideEffects: pinned, version: "1.0.0");
+        var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
+            [new("customerId", "String", false) { IsNullable = true }], [new("Customer", "Object", "customer")],
+            ["Done", "Found"], [], null, false, installed, false, false, null, new("Get Customer")) { Result = new("Object") };
+        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Mapping must not activate the installed activity.")),
+            typeof(InstalledActivityTests.GetCustomer), nativeTwin: null);
+        var registry = new Activities.ActivityRegistry([registration]);
+        var executable = Executable(node);
+
+        if (refuses)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
+                NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
+            Assert.Equal("producer", refusal.Node);
+            Assert.True(refusal.IsRegistrationRefusal);
+            Assert.Contains("pinned replay-safe guarantee", refusal.Reason, StringComparison.Ordinal);
+            return;
+        }
+
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.Equal(pinned == SideEffectProfile.External, workflow.Root.Hosted!.External);
+    }
+
+    [Theory]
+    [InlineData("200", "Done", true)]
+    [InlineData("Done", null, true)]
+    [InlineData("Done", null, false)]
+    public void A_minor_registration_checks_the_pinned_outcomes_derived_from_inputs(string authored, string? declared, bool literal)
+    {
+        const string key = "Acme.Webhook";
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
+        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, key);
+        var binding = literal ? Literal("statusCodes", new[] { authored }) : Request("statusCodes", "codes");
+        string[] outcomes = declared is null ? [authored, "Unmatched"] : [declared, authored, "Unmatched"];
+        var contract = new ActivityContract(key, "1.0.0", activation.DescriptorKind, payload,
+            [new("statusCodes", "Status codes", new ValueTypeDescriptor("String", CollectionKind.List), false, false, false, null, ActivityValuePolicy.Default)],
+            new(new("String"), true, ActivityValuePolicy.Default, []), outcomes, activation);
+        var node = new ExecutableNode("hook", "hook", key, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new Dictionary<string, RuntimeInputBinding> { [binding.InputKey] = binding }, new Dictionary<string, RuntimeOutputCapture>(),
+            new Dictionary<string, string>(), activityContract: contract);
+        var descriptor = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
+            [new("statusCodes", "String", false) { CollectionKind = "List" }], [], declared is null ? [] : [declared], [], null, false,
+            Activities.SideEffectProfile.External, false, false, null, new("Webhook"))
+        {
+            Result = new("String"),
+            ValueOutcomes = new("statusCodes")
+        };
+        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer), nativeTwin: null);
+        var registry = new Activities.ActivityRegistry([registration]);
+
+        if (!literal)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
+                NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry));
+            Assert.Equal("hook", refusal.Node);
+            Assert.True(refusal.IsRegistrationRefusal);
+            Assert.Contains("requires an authored literal collection", refusal.Reason, StringComparison.Ordinal);
+            return;
+        }
+
+        var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry);
+
+        Assert.Equal(outcomes, workflow.Root.Hosted!.Outcomes);
+        Assert.Equal("1.0.0", workflow.Root.Hosted.PinnedVersion);
+    }
+
+    [Fact]
+    public async Task A_newer_switch_minor_accepts_an_outcome_pinned_from_its_structure()
+    {
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = Types.Switch });
+        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, Types.Switch);
+        var value = Literal("Value", "Approved", "String");
+        var contract = new ActivityContract(Types.Switch, "1.0.0", activation.DescriptorKind, payload,
+            [new("Value", "Value", new ValueTypeDescriptor("String"), false, false, false, null, ActivityValuePolicy.Default)],
+            new(new("Object"), true, ActivityValuePolicy.Default, []), ["Default", "Break", "Approved"], activation);
+        var structure = Structure("elsa.switch.structure", new { cases = new[] { new { match = "Approved", activity = (string?)null } }, @default = (string?)null }, "2.0.0");
+        var node = new ExecutableNode("switch", "switch", Types.Switch, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new Dictionary<string, RuntimeInputBinding> { [value.InputKey] = value }, new Dictionary<string, RuntimeOutputCapture>(),
+            new Dictionary<string, string>(), activityContract: contract, structure: structure);
+        var descriptor = new Activities.ActivityDescriptor(Types.Switch, "1.1.0", Activities.ActivityKind.Composite,
+            [new("Value", "String", false)], [], ["Default", "Break"], [], new("elsa.switch.structure", "2.0.0"), false,
+            Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Switch")) { Result = new("Object") };
+        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("The native bridge executes the Switch.")), typeof(Native.Switch), typeof(Native.Switch));
+        var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null,
+            activityRegistry: new Activities.ActivityRegistry([registration]));
+
+        Assert.Equal("Approved", Assert.Single(workflow.Root.Cases).Label);
+        Assert.Equal(Contract.ActorStatus.Finished, (await NativeTurn.StartAsync(workflow)).Status);
+    }
+
+    [Fact]
+    public void A_registry_only_callback_has_the_same_admission_refusal_as_its_catalog_registration()
+    {
+        var descriptor = new Activities.ActivityDescriptor("Acme.Invoice", "1.0.0", Activities.ActivityKind.Leaf,
+            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
+        var registration = new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Admission cannot invoke an activity."));
+        var registry = new KernelActivityRegistry([registration], []);
+        var entry = Assert.Single(registry.All);
+        Assert.NotNull(entry.Unavailable);
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(
+            Executable(Node("invoice", "Acme.Invoice", descriptorType: Activities.ActivityRegistry.CatalogConsumer)),
+            KernelHostCapabilities.All, null, activityRegistry: registry));
+
+        Assert.Equal(entry.Unavailable, refusal.Reason);
+    }
+
     [Fact]
     public async Task A_mapped_workflow_runs_to_its_end_on_the_native_model()
     {
@@ -34,6 +210,88 @@ public sealed class MappedRunTests
         // The GraphActivity's body set its variable from its input and assigned its output, which the capture read.
         Assert.Equal(7, turn.Output["approved"]!.GetValue<int>());
         Assert.Equal("order-42", turn.Labels[Native.NativeLabels.CorrelationId]);
+    }
+
+    [Fact]
+    public async Task A_script_in_a_reusable_activitys_body_reads_the_variables_the_body_sees()
+    {
+        // Spec 1222 FR-008: placement marks a body's script without candidates, and every read it makes, named or
+        // computed, is served from the body's variables. The body sets total from its input (7). The workflow's own
+        // variable is not visible in the body, so it reads undefined, with a VF-READ-001 warning (FR-011).
+        var script = Expression("value", "JavaScript", "variables.total + variables['to' + 'tal'] + (variables.out === undefined ? 1 : 100)", "Int32",
+            fallback: new VariableReadFallback([]));
+        var root = Sequence("root", Set("seed", "v-out", Literal("value", 50, "Int32")),
+            MappingStructureTests.Graph("approve", out _, assigned: script), SetOutput("approved", "approved", VariableRead("value", "v-out")));
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
+        var services = new ServiceCollection();
+        new ExpressionsFeature().ConfigureServices(services);
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        var warnings = new Warnings();
+        var validator = new WorkflowExecutableInputValidator(new NumberTypes());
+
+        var turn = await NativeTurn.StartAsync(workflow, new()
+        {
+            ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value),
+            Expressions = new PortableNativeExpressions(() => (provider, new NoLifetime()), warnings),
+            UseStructuralJournal = true,
+        });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(15, turn.Output!["approved"]!.GetValue<int>());
+        Assert.Equal(["VF-READ-001:out"], warnings.Reported.Select(warning => $"{warning.Code}:{warning.Details!["variable"]}"));
+        // #6795: the warning is also recorded on the execution of the step that evaluated the script.
+        var recorded = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
+        Assert.Equal(("VF-READ-001", "Warning", "out"), (recorded.GetProperty("Code").GetString(), recorded.GetProperty("Severity").GetString(),
+            recorded.GetProperty("Details").GetProperty("variable").GetString()));
+        Assert.False(string.IsNullOrEmpty(recorded.GetProperty("Frame").GetString()));
+    }
+
+    [Fact]
+    public async Task A_placed_body_sets_its_own_variable_and_labels_the_calling_instance()
+    {
+        // Spec 1244 FR-005 and FR-008 (#6737): a body as placement leaves it. The Set's target, the pinned read
+        // and the plain read carry the placed boundary's id as the scope of the body's own variable. The body sets total
+        // from its input (7), doubles it, and correlates and names the instance that called it.
+        var pinned = new Dictionary<string, ExpressionParameterBinding> { ["variables.total"] = new VariableExpressionParameterBinding("approve", "v-total", ExpressionParameterSurfaces.Variables) };
+        var steps = Sequence("steps",
+            Intrinsic("double", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("v-total", "approve"),
+                Expression(WorkflowIntrinsicInputKeys.Value, "JavaScript", "variables.total * 2", "Int32", parameters: pinned)),
+            Intrinsic("correlate", WorkflowIntrinsicKind.SetCorrelationId, null, Literal(WorkflowIntrinsicInputKeys.Value, "order-7", "String")),
+            Intrinsic("name", WorkflowIntrinsicKind.SetInstanceName, null, Literal(WorkflowIntrinsicInputKeys.Value, "Order 7", "String")));
+        var root = Sequence("root",
+            MappingStructureTests.Graph("approve", out _, assigned: VariableRead("value", "v-total", scope: "approve"), inner: steps),
+            SetOutput("approved", "approved", VariableRead("value", "v-out")));
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
+        var services = new ServiceCollection();
+        new ExpressionsFeature().ConfigureServices(services);
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        var validator = new WorkflowExecutableInputValidator(new NumberTypes());
+
+        var turn = await NativeTurn.StartAsync(workflow, new()
+        {
+            ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value),
+            Expressions = new PortableNativeExpressions(() => (provider, new NoLifetime()), new Warnings()),
+        });
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.Equal(14, turn.Output!["approved"]!.GetValue<int>());
+        Assert.Equal("order-7", turn.Labels[Native.NativeLabels.CorrelationId]);
+        Assert.Equal("Order 7", turn.Labels[Native.NativeLabels.InstanceName]);
+    }
+
+    internal sealed class Warnings : IExecutionWarningSink
+    {
+        public List<ExecutionWarning> Reported { get; } = [];
+        public void Report(ExecutionWarning warning) => Reported.Add(warning);
+    }
+
+    internal sealed class NoLifetime : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Theory]
@@ -106,7 +364,7 @@ public sealed class MappedRunTests
 
     private static ExecutableNode StructureTestsGraph() => MappingStructureTests.Graph("approve", out _);
 
-    private static Native.NativeExecutionOptions GraphOutputOptions()
+    internal static Native.NativeExecutionOptions GraphOutputOptions()
     {
         var validator = new WorkflowExecutableInputValidator(new NumberTypes());
         return new() { ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value) };

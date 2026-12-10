@@ -81,7 +81,8 @@ internal static class GraphHarness
                 var probe = probes[next.NodeId];
                 status = Apply(probe.Faults
                     ? engine.OnChildFaulted(graph, run, state, next.NodeId)
-                    : engine.OnChildCompleted(graph, run, state, new FlowchartChildCompletion(next.NodeId, executionId, probe.Outcomes ?? [FlowchartOutcomes.Done], next.ExecutionPathId, next.ExecutionScopeId)));
+                    : engine.OnChildCompleted(graph, run, state, new FlowchartChildCompletion(next.NodeId, executionId, probe.Outcomes ?? [FlowchartOutcomes.Done], next.ExecutionPathId, next.ExecutionScopeId,
+                        SelectsNone: probe.Outcomes is { Length: 0 })));
             }
             catch (Exception exception) when (exception is FlowchartExecutionException or InvalidOperationException)
             {
@@ -107,7 +108,7 @@ internal static class GraphHarness
         new(new FlowchartEndpoint(sourceNodeId, sourcePort), new FlowchartEndpoint(targetNodeId));
 }
 
-/// <summary>A leaf child: completes with its one outcome, or faults.</summary>
+/// <summary>A leaf child: completes with its outcomes (an empty array selects none, as Native passes it), or faults.</summary>
 internal sealed record Probe(string NodeId, string[]? Outcomes = null, bool Faults = false, bool IsTrigger = false);
 
 internal enum GraphRunStatus { Running, Completed, Faulted }

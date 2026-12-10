@@ -41,7 +41,8 @@ internal static class SendHttpRequestTestSupport
             .ConfigurePrimaryHttpMessageHandler(() => new StubHttpMessageHandler(responder));
 
     public static async Task<IActivityCompletionTransition<SendHttpRequestResult>> SendAsync(IServiceProvider services,
-        Uri? url = null, int[]? expectedStatusCodes = null, ConnectionReference? connection = null, IDictionary<string, string>? requestHeaders = null)
+        Uri? url = null, int[]? expectedStatusCodes = null, ConnectionReference? connection = null,
+        IDictionary<string, string[]>? requestHeaders = null, string? content = null, string? contentType = null)
     {
         using var scope = services.CreateScope();
         var activity = ActivatorUtilities.CreateInstance<SendHttpRequest>(scope.ServiceProvider);
@@ -49,6 +50,8 @@ internal static class SendHttpRequestTestSupport
         activity.ExpectedStatusCodes = expectedStatusCodes;
         activity.Connection = connection;
         activity.RequestHeaders = requestHeaders;
+        activity.Content = content;
+        activity.ContentType = contentType;
         var transition = await ((IActivity)activity).ExecuteAsync(
             new("wfexec-http", "actexec-http", "attempt-http", "node-send-http", CancellationToken.None));
         return Assert.IsAssignableFrom<IActivityCompletionTransition<SendHttpRequestResult>>(transition);

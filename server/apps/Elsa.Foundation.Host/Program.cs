@@ -10,12 +10,21 @@ using Elsa.Modularity.Api.ModuleManagement;
 using Elsa.Modularity.EntityFramework.Extensions;
 using Nuplane.Admin;
 using Nuplane.Reconciliation;
+using Nuplane.Sources.Directory.Configuration;
+using Microsoft.Extensions.Options;
+using Elsa.Api.AspNetCore;
 
 // The owner every endpoint this host maps is attributed to.
 const string HostOwner = "Elsa.Foundation.Host";
 const string StudioCorsPolicy = "ElsaStudio";
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddElsaJsonResponseHeaders();
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    Elsa.Serialization.Core.JsonBaseline.Configure(options.SerializerOptions);
+    Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options.SerializerOptions, apiMode: true);
+});
 var imageProfile = ImageBuilderProfile.Open(builder.Environment.ContentRootPath);
 
 // Shell configuration is layered after appsettings, with environment variables and arguments taking precedence.

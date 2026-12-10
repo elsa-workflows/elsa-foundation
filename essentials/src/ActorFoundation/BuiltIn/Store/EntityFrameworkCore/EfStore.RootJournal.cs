@@ -19,8 +19,9 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfNegative(fromPosition);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         await using var db = create();
-        if (!postgres && !db.UsesSqliteRootRuntime)
-            throw new NotSupportedException("Qualified root journal reads require PostgreSQL or a shipped SQLite root store.");
+        if (!postgres && db.UsesSqliteRootRuntime)
+            return await RootJournalStatements.For(db).ReadPageAsync(db, tenant, reference, fromPosition, limit, cancellationToken);
+        if (!postgres) throw new NotSupportedException("Qualified root journal reads require PostgreSQL or a shipped SQLite root store.");
         return await RootJournalStatements.For(db).ReadPageAsync(db, tenant, reference, fromPosition, limit, cancellationToken);
     }
 

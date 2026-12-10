@@ -17,6 +17,7 @@
     <ProjectReference Include="../Fixtures/StandaloneTriggerConsumer/IndependentTriggers.Consumer.csproj" />
     <ProjectReference Include="../../../../src/Events/Elsa.Events/Elsa.Events.csproj" />
     <ProjectReference Include="..\..\..\..\src\Workflows\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Serialization\SystemText\Elsa.Serialization.SystemText.csproj" />
     <ProjectReference Include="../../../../src/Workflows/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
     <ProjectReference Include="../../../../src/Workflows/Runtime/Persistence/Elsa.Workflows.Runtime.Persistence/Elsa.Workflows.Runtime.Persistence.csproj" />
     <ProjectReference Include="../../../../src/Workflows/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
@@ -26,6 +27,12 @@
   <ItemGroup>
     <Compile Include="../../Fixtures/LegacyWorkflowHashFixture.cs" Link="Fixtures/LegacyWorkflowHashFixture.cs" />
     <EmbeddedResource Include="../../Fixtures/legacy-set-v1.json" LogicalName="legacy-set-v1.json" />
+    <EmbeddedResource Include="../../../../../specs/1207-json-data-integrity-baseline/evidence/variable-value-hash-vectors.json" LogicalName="variable-value-hash-vectors.json" />
+    <EmbeddedResource Include="../../../../../specs/1207-json-data-integrity-baseline/evidence/model-material-hash-vectors.json" LogicalName="model-material-hash-vectors.json" />
+    <EmbeddedResource Include="../../../../../specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json" LogicalName="checkpoint-hash-vectors.json" />
+    <EmbeddedResource Include="../../../../../specs/1207-json-data-integrity-baseline/evidence/history-hash-vectors.json" LogicalName="history-hash-vectors.json" />
+    <EmbeddedResource Include="../../../../../specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json" LogicalName="s13-integration-hash-vectors.json" />
+    <EmbeddedResource Include="../../../../../specs/1207-json-data-integrity-baseline/evidence/compiler-hash-vectors.json" LogicalName="compiler-hash-vectors.json" />
   </ItemGroup>
 
 </Project>

@@ -11,6 +11,64 @@ this page adds what differs inside a reusable workflow. Each check names the dia
 not met. Every code comes with a message and guidance
 in the API response; this page is the checklist, the response is the authority for one case.
 
+## Incident handling
+
+An explicit Elsa 3 `FaultStrategy` or `ContinueWithIncidentsStrategy` becomes the corresponding Elsa 4 workflow strategy.
+Any other strategy type on a workflow is refused with `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`. In Elsa 3, set the
+built-in that comes closest, or clear the option, and export again. To keep the custom handling, write it as an Elsa 4
+incident strategy afterwards and select it on the converted workflow. A reusable workflow imports as an activity,
+where the calling workflow's strategy applies, so its own is not read.
+
+**The host default.** A workflow that omits the option takes the default of the Elsa 4 host that publishes it, and keeps
+it: the strategy is fixed when the workflow is published. In Elsa 3 it took the host's
+`IncidentOptions.DefaultIncidentStrategy`, or `FaultStrategy` when the host set none. The unconfigured Elsa 4 host uses
+`Fault`, so nothing changes unless the Elsa 3 host set a default. The Elsa 3.6.3 example server sets
+`ContinueWithIncidentsStrategy`. When the Elsa 3 host set a default, register the same one on the Elsa 4 host before
+publishing:
+
+```csharp
+services.AddSingleton(new IncidentStrategyCatalogOptions
+{
+    DefaultStrategy = IncidentStrategyBuiltIns.ContinueWithIncidentsReference
+});
+```
+
+Or set the strategy on each workflow in Elsa 3 before exporting, so the converter fixes it on the workflow. The other
+workflow options are listed in the mapping README's [behaviour notes](../../extensions/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
+
+## Nulls and missing starting values (S-2)
+
+The [portable null policies](workflow-definition-values.md) are recorded by the converter's explicit
+`ApplyElsa3NullPolicies` option, on by default. Export/import keeps the recorded behavior. Turning the option off
+uses native rules; the conversion report always identifies the choice. SetVariable/SetOutput literal null is retained
+for a nullable target, or a supported Boolean/numeric/enum target when default-on-null is recorded. Other non-nullable
+targets are refused with `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`.
+
+Variables of date/time, TimeSpan or Guid types without a starting value report
+`ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE`. Declare a starting default or type the variable String / Any before
+converting.
+
+Elsa 3 3.6.3 has no required/default metadata on workflow inputs, so its inputs convert as optional. An input that was
+not supplied held null there. Elsa 4 needs a declared default for an optional input of a date/time, TimeSpan or Guid
+type, and an Elsa 3 input cannot declare one, so such an input reports `ELS3-INPUT-DEFAULT-REQUIRED` (#6466). To keep
+null, type the input Object in Elsa 3 before converting: it converts as Any, which accepts null. A script that reads
+the input then gets the value as its caller passed it, not converted to the date type, so review those scripts.
+
+A variable of a custom type Elsa 4 does not register converts as Any and reports the info
+`ELS3-VARIABLE-TYPE-UNREGISTERED`; to keep the type, register it in an Elsa 4 feature and convert again. Every Elsa 3
+storage driver on a variable, input or output converts to Elsa 4's default storage (`elsa.json`, with the workflow
+instance). The Memory driver reports the warning `ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED` (the value is now
+persisted) and a custom driver `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` (the value is now in the instance).
+Neither blocks the import, but decide what each driver was for before the workflow runs in production:
+[Elsa 3 storage drivers](../migration/elsa3-storage-drivers.md).
+
+Built-in null audit: WriteLine Text and SendHttpRequest Method now declare the null their implementations already
+handle (blank line and GET). URL/path, event name and workflow-definition identifiers still need real values; the
+converter retains its existing per-member refusal/default corrections. No type default is invented for a non-nullable
+String. Required-with-default CreateUserTask Title/Actions are now optional. Native Microsoft365 CreateEvent date
+members and ListEvents StartDateTime/EndDateTime require explicit values rather than unsupported implicit date defaults;
+these connector activities have no converter null workaround. Delay Duration retains its declared default.
+
 ## Status at a glance
 
 Some limits are permanent differences between Elsa 3 and Elsa 4. Others are gaps in Elsa 4 graph activities that are
@@ -20,15 +78,18 @@ differently.
 | Limit for a reusable workflow | Code | Kind |
 |---|---|---|
 | No start trigger in the body | `ELS3-REUSABLE-UNSUPPORTED-START-TRIGGER`, `ELS3-REUSABLE-UNSUPPORTED-TRIGGER` | Elsa 4 behaviour |
-| No SetVariable, SetOutput, Correlate, SetName or Finish, and no captured HTTP Endpoint headers or query string | `ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED` | Gap, [#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023) |
-| Outcomes: each Complete names one literal outcome, not `done` | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Elsa 4 behaviour |
+| No Finish in the body: it would end the whole calling workflow | `ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED` | Elsa 4 behaviour |
+| Set Output names a declared output of the reusable workflow | `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT` | Elsa 4 behaviour |
+| Outcomes: each Complete names one or several literal outcomes, or computes them in JavaScript (spec 1248); not `done` (several become the Elsa 4 Complete's `outcomes` list, spec 1208) | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Elsa 4 behaviour |
 | End only in the workflow's root flowchart | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Elsa 4 behaviour |
 
-What this means today: a reusable workflow imports as a reusable activity when its body sets no values and signals its
-result through **outcomes**. Its body reads its own inputs, its variables and other activities' results, and captures
+What this means today: a reusable workflow imports as a reusable activity when its body uses no Finish and signals its
+result through **outcomes**. Its body sets its own variables with Set Variable or a script (specs 1244, 1241), sets its
+declared outputs with Set Output, and correlates and names the calling workflow with Correlate and Set Name (spec 1244). Its body reads its own inputs, its variables and other activities' results, and captures
 outputs into its own variables, as in Elsa 3 (spec 265, [#3027](https://github.com/elsa-workflows/elsa-foundation/issues/3027);
 reading an input is proven end to end). It may wait in its body: a Delay, a mid-flow Event and a mid-flow HTTP
-Endpoint suspend and resume as in Elsa 3 (proven end to end). It cannot return output values until #3023 is done.
+Endpoint suspend and resume as in Elsa 3 (proven end to end). A caller reads the outputs its Set Output nodes set (proven
+end to end).
 
 **Publish Event and Event, every workflow:** a **Publish Event** wakes the matching Event wait, with or without a
 payload, both in a regular workflow and in a reusable activity's body (proven end to end; fixed in
@@ -37,7 +98,8 @@ payload, both in a regular workflow and in a reusable activity's body (proven en
 literal arrives as the text the author typed.
 
 How Elsa 3 runs a reusable workflow matters for the fixes below: inside the execution of the workflow that uses it.
-Its variables are its own, but Correlate, Set Name and Finish act on that calling workflow.
+Its variables are its own, but Correlate, Set Name and Finish act on that calling workflow. Elsa 4 keeps that for
+Correlate and Set Name (spec 1244), and does not for Finish.
 
 ## Checklist per reusable workflow
 
@@ -49,25 +111,35 @@ Its variables are its own, but Correlate, Set Name and Finish act on that callin
    - A custom activity type the import does not know counts as a trigger. If it is not one, clear *Can start workflow*
      on it and check that the flowchart still starts where it should: Elsa 3 then starts at the first activity nothing
      leads into.
-2. **No setting values.** Elsa 4 graph activities cannot run these yet ([#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023));
-   each is refused with `ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED`, whose guidance gives the fix for that activity:
+2. **Setting values.** A reusable body holds Set Variable, Set Output, Correlate and Set Name as a workflow does
+   (spec 1244, [#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023)):
 
-   | In the reusable body | Fix in Elsa 3 |
+   | In the reusable body | In Elsa 4 |
    |---|---|
-   | Set Variable | Nothing outside the body sees its variables. If nothing in the body reads the variable, delete the Set Variable. If a value only passes from one activity to the next, capture that activity's output into the variable instead. Otherwise wait for #3023, or make the workflow regular (below). |
-   | Set Output | If no caller reads the output, delete it. If one does, wait for #3023, or make the workflow regular (below). |
-   | Correlate | It sets the **caller's** correlation id. Delete it, and add a Correlate with the same value to each caller, directly before the activity. |
-   | Set Name | It names the **caller's** instance. Delete it, and add a Set Name with the same value to each caller, directly before or after the activity. |
-   | Finish | It ends the **whole calling workflow**. Replace it with a Complete that names a new, declared outcome (for example `Finished`), and in each caller connect that outcome to a Finish. |
-   | HTTP Endpoint with *Headers* or *Query String Data* captured | Remove the capture: Elsa 4 rebuilds these values with a set step a reusable body cannot hold yet. |
+   | Set Variable | Sets the reusable workflow's own variable for this call. It never reaches the caller's variables. |
+   | Set Output | Sets the reusable workflow's declared output for this call, which the caller reads. The name matches a declared output regardless of case, as in Elsa 3; a name the workflow does not declare is refused (`ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`): declare the output, or remove the Set Output. An output no Set Output writes reads as null, as in Elsa 3: the converted body starts with one Set Output of null per declared output whose type admits null, and a later Set Output replaces it. |
+   | Correlate | Sets the **caller's** correlation id, as in Elsa 3. Waits created before it keep the correlation they captured. |
+   | Set Name | Names the **caller's** instance, as in Elsa 3. |
+   | HTTP Endpoint with *Headers* or *Query String Data* captured | Converts: the body variable holds the rebuilt value. |
+   | Finish | Refused (`ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED`), see below. |
 
-   Do not move Correlate, Set Name or Finish into a regular workflow called by Dispatch or Execute Workflow instead:
-   there they would act on the called workflow, not the caller.
+   **Finish is an Elsa 4 behaviour, not a gap.** In Elsa 3, Finish inside a reusable workflow ends the whole workflow
+   that uses it: the caller's other branches are cut off, and the activity never completes or returns its outputs. Elsa 4
+   does not carry that over: what an activity does to its caller is visible in the caller's own graph, through the outcomes
+   the activity completes with, so a caller's control flow never ends because of something its graph does not show.
+   Replace the Finish with a Complete that names a new, declared outcome (for example `Finished`), and in each caller
+   connect that outcome to a Finish. Moving the Finish into a regular workflow called by Dispatch or Execute Workflow is
+   not equivalent: there it would end the called workflow, not the caller.
 
-   No JavaScript or Liquid assigns a value either (`setVariable`, `setOutput`, `setInput`, `setResult`, a generated
-   `set{Name}(...)`, `setCorrelationId`, `setWorkflowInstanceName`, `variables.x = ...`, Liquid `assign`): that is
-   refused in every workflow (`VF-IMP-005`), and the Set, Correlate or Set Name activity its guidance points to is not
-   available in a reusable body yet.
+   A RunJavaScript script changes the reusable workflow's own variables as in a regular workflow: `setVariable`,
+   generated setters and member changes convert (specs 1231 and 1241); see the Elsa 3 mapping README. A script that
+   sets one of the reusable workflow's inputs, which Elsa 3 held as a local variable, is refused (`VF-IMP-005`): declare
+   a variable, initialize it from the input, and set that variable. Where a variable and an input share a name (Elsa 3
+   declared the input as a variable too), a script that mentions that name, or that changes variables other than through
+   a generated setter, is refused (`VF-IMP-002`): rename one of the two. No input expression or Liquid assigns a value, and
+   no script sets the running workflow's state (`setOutput`, `setInput`, `setResult`, `setCorrelationId`,
+   `setWorkflowInstanceName`, Liquid `assign`): that is refused in a reusable workflow (`VF-IMP-005`); use a Set Output,
+   Correlate or Set Name activity in the body instead.
 3. **Reading values.** A body reads its own values as in Elsa 3 (spec 265): `getInput(...)`, a generated `get{Name}()`
    accessor, `getVariable(...)`, `variables.x`, a property bound to a variable or to another activity's output, and an
    output captured into one of its variables. These convert to the same bindings as in a regular workflow; Liquid
@@ -77,7 +149,10 @@ Its variables are its own, but Correlate, Set Name and Finish act on that callin
    - Known Elsa 4 limits that apply to every converted workflow, reusable or not: a RunJavaScript result bound straight
      to a typed input (for example a Flow Decision condition) has no automatic conversion and is refused at publish, and
      a converted RunJavaScript without arguments faults when it runs (both tracked as spec 265 follow-ups).
-4. **Outcomes.** Each Complete names exactly one literal outcome; not a list, not an expression, and not `done`, which
+4. **Outcomes.** Each Complete names one or several literal outcomes (several become the Elsa 4 Complete's `outcomes`
+   list, spec 1208), or computes them in JavaScript (spec 1248: in a reusable workflow a run whose script names an
+   outcome the workflow does not declare faults, where Elsa 3 silently followed nothing; a plain workflow finishes with
+   any one name); not an expression in another language, and not `done`, which
    collides with Elsa 4's natural outcome (rename it, and change the callers that route on it). Declare the outcomes on the workflow: an undeclared one is declared anyway with
    `ELS3-BEHAVIOUR-OUTCOME-UNDECLARED`, and a declared one no Complete reaches is dropped with
    `ELS3-BEHAVIOUR-OUTCOME-UNREACHED`. End is allowed only in the workflow's root flowchart.
@@ -96,13 +171,22 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
 
 - The import keeps the Elsa 3 definition id as the Elsa 4 workflow definition id, so the dispatching activity's
   definition id stays as it is.
-- Publish the called workflow before the caller. On the Actor host, turn on **Cancel child on parent cancellation**
-  in the imported caller before publishing. The imported classic setting leaves it off and the Actor host refuses it.
-- Execute Workflow becomes a durable dispatch in Elsa 4 rather than an in-process call
-  (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`); review whether the caller depends on in-process behaviour.
-- **Outputs do not carry over.** A captured Execute Workflow result is refused (`ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`),
-  so remove the capture before exporting. After import, a caller that needs an output reads it from the Elsa 4 Dispatch
-  Workflow's `Result`, which holds the called workflow's outputs when it waits for completion.
+- Publish the called workflow before the caller.
+- A child a workflow waits for is cancelled when that workflow is cancelled
+  (`ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`); Elsa 3 left the child running. A child that must finish
+  whatever happens to its caller is dispatched without waiting.
+- Execute Workflow starts the child as a workflow of its own in Elsa 4 and waits for it
+  (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`); Elsa 3 ran the child at once, in the same call that ran the caller. When an
+  HTTP request starts the caller, the child no longer runs inside that request: it cannot read it, and a Write HTTP
+  Response in the child does not answer it. Move the request and response handling to the caller, and pass values as
+  inputs and outputs.
+- **A captured Execute Workflow result converts** (spec 1245 FR-010). The converted Dispatch Workflow captures its
+  `Output`, the called workflow's named outputs, into the same variable, and every read of that variable is rewritten
+  to the Elsa 4 value it stood for. Dispatch Workflow has no `Result` output; its outputs are `Output`, `Status` and
+  `ChildWorkflowExecutionId`. `Output` is `{}` unless the child completed.
+  The capture is refused (`ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`) when the variable has another writer, when a read
+  uses a member Elsa 3's result did not have, when Liquid reads anything but `.Output`, or when a script in scope
+  reads variables by a computed name. The guidance names the read or the writer to change in Elsa 3.
 - Correlate, Set Name and Finish now act on the called workflow, not the caller (see item 2 of the checklist).
 
 ## Checklist per collection
@@ -129,6 +213,10 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
   publisher's dependency diagnostic.
 - The engineer who applies an import holds `elsa3-import:manage` and `workflows/publishing:manage`, because the apply
   publishes the imported activities.
+- Elsa 3 host-level defaults are not carried, because they are not part of a workflow definition and the export does
+  not hold them. Examples are a default commit strategy and a default incident strategy registered on the Elsa 3 host.
+  Set the Elsa 4 counterpart on the Elsa 4 host or on each converted workflow: the incident strategy as described under
+  [Incident handling](#incident-handling), and the persistence mode in place of a commit strategy.
 
 ## After an apply
 
@@ -161,3 +249,12 @@ runs the same import, so every check on this page applies, and it also publishes
   a changed workflow under an Elsa 3 version that is already imported. Give a changed workflow a new version in Elsa 3.
 - Publishing needs no permissions: the startup task publishes in its persistence scope's tenant.
 - The folder holds every reusable version the other workflows use (the collection checklist above).
+
+## Step workflow-state body conversion
+
+Spec 1234 adds the three direct workflow-state body setters and pending correlation/name getters documented in the
+[converter's supported body contract](../../Extensions/Elsa3/src/Mapping/README.md#workflow-state-in-supported-script-bodies-spec-1234).
+This narrows the historical setter-refusal inventory for supported inline bodies only. Input-expression writes,
+`setInput`/`setResult`, structural/background sessions, and running-workflow state set from a script in a reusable body
+remain excluded; a reusable body changes that state with its Set Output, Correlate and Set Name activities (spec 1244). A
+reusable body's script sets its own variables (spec 1241).

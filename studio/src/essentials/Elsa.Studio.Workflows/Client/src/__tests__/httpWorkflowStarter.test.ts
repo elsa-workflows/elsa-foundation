@@ -5,8 +5,8 @@ import { createHttpStarterState, httpStarterActivities } from "../workflow-edito
 import type { ActivityNode, WorkflowDefinitionState } from "../workflowTypes";
 import { flowchartActivity, writeLine } from "./fixtures";
 
-const endpoint = { ...writeLine, activityVersionId: "current-http-endpoint", activityTypeKey: "Elsa.Activities.Http.Activities.HttpEndpoint" };
-const response = { ...writeLine, activityVersionId: "current-http-response", activityTypeKey: "Elsa.Activities.Http.Activities.WriteHttpResponse" };
+const endpoint = { ...writeLine, activityVersionId: "current-http-endpoint", activityTypeKey: "Elsa.HttpEndpoint" };
+const response = { ...writeLine, activityVersionId: "current-http-response", activityTypeKey: "Elsa.WriteHttpResponse" };
 const catalog = [flowchartActivity, endpoint, response];
 
 describe("HTTP workflow starter", () => {
@@ -22,12 +22,13 @@ describe("HTTP workflow starter", () => {
     expect(payload.startNodeId).toBe(requestNode.nodeId);
     expect(payload.connections).toEqual([expect.objectContaining({ source: { nodeId: requestNode.nodeId, port: "Done" }, target: { nodeId: responseNode.nodeId } })]);
     expect(requestNode.inputs).toEqual(expect.arrayContaining([
-      { referenceKey: "CanStartWorkflow", value: { expressionType: "Literal", value: "true" } },
+      { referenceKey: "CanStartWorkflow", value: { expressionType: "Literal", value: true } },
       { referenceKey: "Path", value: { expressionType: "Literal", value: "/hello" } },
       { referenceKey: "SupportedMethods", value: { expressionType: "Object", value: '["POST"]' } }
     ]));
     expect(requestNode.inputs.some(input => (input as { referenceKey: string }).referenceKey === "ResponseMode")).toBe(false);
     expect(responseNode.inputs).toEqual(expect.arrayContaining([
+      { referenceKey: "StatusCode", value: { expressionType: "Literal", value: 200 } },
       { referenceKey: "ContentType", value: { expressionType: "Literal", value: "application/json" } },
       { referenceKey: "Body", value: { expressionType: "Literal", value: '{"message":"Hello from Elsa"}' } }
     ]));

@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The database operations of a root's private self-sends and timers for one engine (#6350 step 3): the timed job inputs and
-/// their clock, the terminal self cleanup, timer rearms, and the Park timer quote. A member owns one operation's statements,
-/// parameters and result reading.
+/// The database operations of a root's private self-sends and timers for one engine (#6350 step 3): the issuer key and its
+/// private inbox, the timed job inputs and their clock, the terminal self cleanup, timer rearms, and the Park timer quote. A
+/// member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootSelfStatements
 {
@@ -19,6 +19,12 @@ internal abstract class RootSelfStatements
         db.Database.IsNpgsql() ? PostgresRootSelfStatements.Instance
         : db.Database.IsSqlite() ? SqliteRootSelfStatements.Instance
         : throw new NotSupportedException("Root self-sends have no statements for this database engine.");
+
+    /// <summary>
+    /// Reads the root issuer key that self handles derive from, after the engine's store format check. PostgreSQL first installs
+    /// its private inbox view and insert trigger through <paramref name="create"/> where the store format allows it.
+    /// </summary>
+    internal abstract Task<byte[]> ReadIssuerKeyAsync(KernelDb db, Func<KernelDb> create, CancellationToken token);
 
     /// <summary>The relation that reads a self row with its private content, which an ordinary root with self-sends polls.</summary>
     internal abstract string PrivateInbox { get; }

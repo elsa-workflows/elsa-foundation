@@ -17,6 +17,15 @@
         <Compile Include="../../../tools/studio/Weaver.Conformance.Probe/fixtures/BackendConsumer/QualificationPrincipals.cs" Link="Qualification/QualificationPrincipals.cs" />
     </ItemGroup>
 
+  <!-- Native state acceptance activities exist only in explicitly built local QA hosts. -->
+  <ItemGroup Condition="'$(ElsaStepStateAcceptanceProbe)' == 'true'">
+    <Compile Include="../../../tools/ux-acceptance/StepStateAcceptanceActivities.cs" Link="Acceptance/StepStateAcceptanceActivities.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Optional migration composition for owned source-host import/author/run acceptance. -->
+    <ProjectReference Include="../../../extensions/Elsa3/src/Activities/Design/Import/Reconciliation/Elsa3.Activities.Design.Import.Reconciliation.csproj" />
+  </ItemGroup>
+
 	<ItemGroup>
 		<PackageReference Include="CShells.Management.Api" />
 		<PackageReference Include="CShells.Nuplane" />

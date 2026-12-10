@@ -1414,3 +1414,19 @@ Elsa.Workflows.Publishing.Core.Contracts.IActivityTemplateInputBindingCompiler.C
 Elsa.Workflows.Publishing.Core.Contracts.IActivityTemplateInputBindingCompiler.PinAssignmentSourceConversion(string! nodeId, Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding! binding, Elsa.Primitives.Models.TypeReference? sourceType) -> Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding!
 Elsa.Workflows.Publishing.Core.Contracts.IGlobalClrActivityMaterialReader
 Elsa.Workflows.Publishing.Core.Contracts.IGlobalClrActivityMaterialReader.FindAsync(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! publication, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplate! Template, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference! Reference)?>
+Elsa.Workflows.Publishing.Core.Contracts.IPublicationRecordStore.FindOriginBoundedAsync(string! publicationId, Elsa.Workflows.Runtime.Core.Models.PersistenceScope! expectedScope, Elsa.Workflows.Runtime.Core.Models.RuntimeSourceReadLimits! limits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot?>
+Elsa.Workflows.Publishing.Core.Models.CompiledStructureFields
+Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.PublicationOriginSnapshot(string! publicationId, string! slotId, string! workflowDefinitionId, string! workflowDefinitionVersionId, string! artifactId, string? sourceReferenceId, Elsa.Workflows.Publishing.Core.Models.PublicationStatus status, System.DateTimeOffset? activatedAt, Elsa.Workflows.Runtime.Core.Models.PersistenceScope! scope, int storedMetadataBytes) -> void
+Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.Scope.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceScope!
+Elsa.Workflows.Publishing.Core.Models.PublicationSourceSnapshotPersistenceException.PublicationSourceSnapshotPersistenceException(string! publicationId, Elsa.Workflows.Runtime.Core.Models.PersistenceScope! scope, System.Exception! innerException) -> void
+Elsa.Workflows.Publishing.Core.Models.PublicationSourceSnapshotPersistenceException.Scope.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceScope!
+Elsa.Workflows.Publishing.Core.Models.PublishedWorkflowView.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Publishing.Core.Models.PublishedWorkflowView.Warnings.init -> void
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableCompileRequest.Warnings.get -> Elsa.Expressions.Core.Contracts.IExecutionWarningSink?
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableCompileRequest.Warnings.init -> void
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException.ExecutableNodeId.get -> string!
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException.TargetDefinitionId.get -> string!
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException.WorkflowExecutableTargetNotPublishedException(string! executableNodeId, string! targetDefinitionId, string! message) -> void
+const Elsa.Workflows.Publishing.Core.Models.CompiledStructureFields.IterationValues = "iterationValues" -> string!
+static Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException.Find(System.Exception? exception) -> Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException?

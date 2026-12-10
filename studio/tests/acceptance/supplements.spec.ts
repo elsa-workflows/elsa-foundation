@@ -3,8 +3,7 @@ import { expect, test, type Browser, type Locator, type Page, type Route, type T
 import { isReadOnlyConsoleNegotiation } from "./consoleNegotiation.mjs";
 
 // Supplementary composed journeys for grouped navigation (#3863). Each runs once in its own project
-// (playwright.config.ts) against hosts tools/ux-acceptance/run.py owns; none creates definitions or other
-// store records, so the owned-definition cleanup in journeys.spec.ts has nothing to remove for them.
+// (playwright.config.ts) against hosts and disposable stores tools/ux-acceptance/run.py owns.
 
 interface PointerRecord { pointerType: string; x: number; y: number; target: string }
 declare global {
@@ -162,8 +161,11 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
   const group = (name: string) => sidebar.getByRole("button", { name, exact: true });
   const link = (name: string) => sidebar.getByRole("link", { name, exact: true });
   const search = sidebar.getByRole("searchbox", { name: "Search Studio", exact: true });
+  const compact = (info.project.use.viewport?.width ?? 0) <= 1024;
   const measure = async (target: Locator, label: string, minimum = true) => {
-    await target.scrollIntoViewIfNeeded();
+    // At a compact viewport, edge-aligned scrolling can leave a fraction of a CSS pixel clipped.
+    if (compact) await target.evaluate(node => node.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }));
+    else await target.scrollIntoViewIfNeeded();
     await expect(target).toBeInViewport({ ratio: 1 });
     const data = await target.evaluate(node => {
       const box = node.getBoundingClientRect();
@@ -428,6 +430,93 @@ test("restricted principal settings access", async ({ page }, info) => {
   await attachJson(info, "restricted-network.json", { signInPosts, observedRequestsAfterSignIn: observed, transportNegotiations, writes, denials, expectedWritesAfterSignIn: [] });
   expect(observed, "The browsing after sign-in made real requests").toBeGreaterThan(0);
   expect(writes, "No data write after sign-in; empty console transport negotiations are recorded separately").toEqual([]);
+});
+
+test("run actions follow the caller's manage permission", async ({ page, browser }, info) => {
+  const backend = required("ELSA_WORKBENCH_URL");
+  const listPath = "/workflows/instances";
+  const heading = (view: Page) => view.getByRole("heading", { name: "Runs", exact: true, level: 2 });
+  await signIn(page, listPath, admin.username, admin.password, heading(page));
+
+  async function api<T>(path: string, data?: object): Promise<T> {
+    const response = data === undefined ? await page.request.get(backend + path) : await page.request.post(backend + path, { data });
+    expect(response.ok(), `${path}: ${response.status()} ${await response.text()}`).toBe(true);
+    return await response.json() as T;
+  }
+  async function activityVersion(activityTypeKey: string) {
+    const { items } = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
+      "/design/activities/definitions?search=" + encodeURIComponent(activityTypeKey));
+    const item = items.find(row => row.definition.activityTypeKey === activityTypeKey);
+    expect(item, activityTypeKey).toBeDefined();
+    return item!.definition.headVersionId;
+  }
+  const [sequence, event] = await Promise.all([
+    activityVersion("Elsa.Sequence"),
+    activityVersion("Elsa.Event")
+  ]);
+  const literal = (referenceKey: string, value: unknown) => ({ referenceKey, value: { expressionType: "Literal", value } });
+  const { version } = await api<{ version: { id: string } }>("/design/workflows/definitions/submit", {
+    name: "Run action visibility",
+    state: {
+      variables: [], inputs: [], outputs: [],
+      rootActivity: {
+        nodeId: "root", activityVersionId: sequence, inputs: [], outputs: [],
+        structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [{
+          nodeId: "wait", activityVersionId: event, outputs: [],
+          inputs: [literal("EventName", "run-actions-qualification"), literal("CanStartWorkflow", false)]
+        }] } }
+      }
+    }
+  });
+  const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, {});
+  const { workflowExecutionId: run } = await api<{ workflowExecutionId: string }>(
+    `/runtime/workflows/executables/${publication.artifactId}/execute`, { sourceReferenceId: publication.sourceReferenceId });
+  const details = `/runtime/workflows/instances/${run}`;
+  await expect.poll(async () => {
+    const response = await page.request.get(backend + details);
+    return response.ok() ? (await response.json()).instance.status as string : String(response.status());
+  }, { timeout: 30_000 }).toMatch(/^(Running|Suspended)$/);
+
+  const rowAction = (view: Page) => view.getByRole("button", { name: `Actions for workflow run ${run}`, exact: true });
+  const row = (view: Page) => view.getByRole("row", { name: new RegExp(`^Inspect workflow run ${run} ·`) });
+  const detailActions = (view: Page) => view.getByRole("button", { name: "More run actions", exact: true });
+  const cancel = (view: Page) => view.getByRole("menuitem", { name: "Cancel run", exact: true });
+  async function openDetails(view: Page) {
+    await row(view).getByRole("button", { name: /^Inspect workflow run / }).click();
+    await expect(view).toHaveURL(new RegExp(`/workflows/instances/${run}(?:\\?|$)`));
+    await expect(view.locator(".wf-detail-header__identity")).toContainText(/Running|Suspended/);
+  }
+  await page.goto(listPath);
+  await expect(row(page)).toBeVisible();
+  await rowAction(page).click();
+  await expect(cancel(page)).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
+  await capture(page, info, "manager-run-actions");
+  await page.keyboard.press("Escape");
+  await openDetails(page);
+  await detailActions(page).click();
+  await expect(cancel(page)).toBeVisible();
+  await capture(page, info, "manager-run-details");
+
+  const reader = await browser.newPage({ baseURL: required("ELSA_STUDIO_URL"), viewport: page.viewportSize()!, colorScheme: "light" });
+  try {
+    await signIn(reader, listPath, "history-reader", admin.password, heading(reader));
+    const session = await reader.request.get(`${backend}/_elsa/identity/session`);
+    expect(session.status()).toBe(200);
+    expect(await session.json()).toMatchObject({ status: "authenticated", subject: "history-qa-reader",
+      permissions: expect.arrayContaining(["workflows/runtime:read", "workflows/activity-executions:inspect"]) });
+    await expect(row(reader)).toBeVisible();
+    await expect(rowAction(reader)).toHaveCount(0);
+    await expect(reader.getByRole("checkbox", { name: `Select workflow run ${run}`, exact: true })).toHaveCount(0);
+    await capture(reader, info, "reader-run-list");
+
+    await openDetails(reader);
+    if (await detailActions(reader).isVisible()) await detailActions(reader).click();
+    await expect(cancel(reader)).toHaveCount(0);
+    await capture(reader, info, "reader-run-details");
+  } finally {
+    await reader.close();
+  }
 });
 
 test("activity availability load failures and recovery", async ({ page }, info) => {

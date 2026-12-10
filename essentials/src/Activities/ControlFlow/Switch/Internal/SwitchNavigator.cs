@@ -17,9 +17,10 @@ internal sealed class SwitchNavigator
     private readonly IReadOnlyDictionary<string, SwitchCase> _casesByNodeId;
     private readonly bool _usesStructureInputs;
 
-    private SwitchNavigator(IReadOnlyList<SwitchCase> cases, ExecutableNode? @default, bool usesStructureInputs = false)
+    private SwitchNavigator(IReadOnlyList<SwitchCase> cases, ExecutableNode? @default, bool usesStructureInputs = false, bool matchesAny = false)
     {
         _cases = cases;
+        MatchesAny = matchesAny;
         Default = @default;
         _usesStructureInputs = usesStructureInputs;
 
@@ -35,6 +36,9 @@ internal sealed class SwitchNavigator
 
     public ExecutableNode? Default { get; }
     public IReadOnlyList<SwitchCase> Cases => _cases;
+
+    /// <summary>Whether the Switch selects every matching case (<see cref="SwitchModes.MatchAny"/>).</summary>
+    public bool MatchesAny { get; }
 
     public static SwitchNavigator From(ExecutableNode executableNode)
     {
@@ -74,22 +78,41 @@ internal sealed class SwitchNavigator
             structure.Default,
             SwitchActivity.DefaultSlotName);
 
-        return new SwitchNavigator(cases, @default, version == SwitchActivity.StructureSchemaVersion);
+        if (structure.Mode is { } mode && mode != SwitchModes.MatchAny)
+            throw Fail($"Unknown Switch mode '{mode}'.");
+        if (structure.MatchesAny && cases.Any(item => item.Branch is not null) && cases.Any(item => item.Match == "Done"))
+            throw Fail("A MatchAny Switch with case activities cannot use the reserved case label 'Done'. Choose another label.");
+        if (@default is not null && cases.Any(item => item.Branch?.ExecutableNodeId == @default.ExecutableNodeId))
+            throw Fail("Switch default and case branches must have distinct node identities.");
+
+        return new SwitchNavigator(cases, @default, version == SwitchActivity.StructureSchemaVersion, structure.MatchesAny);
     }
 
     public (ExecutableNode? Branch, string Outcome) Select(string? value, IReadOnlyDictionary<string, ValueEnvelope> inputs)
     {
         foreach (var item in _cases)
         {
-            var matches = item.ConditionInputKey is { } conditionKey
-                ? SwitchConditionValues.Boolean(RequireInput(inputs, conditionKey), conditionKey)
-                : StringComparer.Ordinal.Equals(item.Match, _usesStructureInputs
-                    ? SwitchConditionValues.String(RequireInput(inputs, nameof(SwitchActivity.Value)), nameof(SwitchActivity.Value))
-                    : value);
-            if (matches) return (item.Branch, item.Match);
+            if (Matches(item, value, inputs)) return (item.Branch, item.Match);
         }
         return (Default, Workflows.Runtime.Core.Constants.ActivityOutcomes.Default);
     }
+
+    /// <summary>
+    /// <see cref="SwitchModes.MatchAny"/>: every matching case's label, in case order, or none. Each case's condition is
+    /// read once, like <see cref="Select(string?, IReadOnlyDictionary{string, ValueEnvelope})"/> reads the ones it reaches.
+    /// </summary>
+    public IReadOnlyList<string> SelectAll(string? value, IReadOnlyDictionary<string, ValueEnvelope> inputs) =>
+        SelectCases(value, inputs).Select(item => item.Match).ToArray();
+
+    public IReadOnlyList<SwitchCase> SelectCases(string? value, IReadOnlyDictionary<string, ValueEnvelope> inputs) =>
+        _cases.Where(item => Matches(item, value, inputs)).ToArray();
+
+    private bool Matches(SwitchCase item, string? value, IReadOnlyDictionary<string, ValueEnvelope> inputs) =>
+        item.ConditionInputKey is { } conditionKey
+            ? SwitchConditionValues.Boolean(RequireInput(inputs, conditionKey), conditionKey)
+            : StringComparer.Ordinal.Equals(item.Match, _usesStructureInputs
+                ? SwitchConditionValues.String(RequireInput(inputs, nameof(SwitchActivity.Value)), nameof(SwitchActivity.Value))
+                : value);
 
     private static ValueEnvelope RequireInput(IReadOnlyDictionary<string, ValueEnvelope> inputs, string key) =>
         inputs.TryGetValue(key, out var value) ? value : throw Fail($"Switch input '{key}' is absent from its pinned snapshot.");

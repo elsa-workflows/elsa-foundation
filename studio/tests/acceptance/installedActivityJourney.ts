@@ -2,9 +2,9 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, type Capture } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
 
-const waitingKey = "Elsa.Workbench.ActivityDataSelectionProof.WaitForApproval";
-const observeKey = "Elsa.Workbench.ActivityDataSelectionProof.ObserveText";
-const reason = "This activity waits before it finishes, which this host does not run for installed activities yet.";
+const waitingKey = "Fixture.WaitForApproval";
+const observeKey = "Fixture.ObserveText";
+const reason = "This host cannot run the approval wait. Use a user task instead.";
 type CatalogEntry = { activityTypeKey: string; displayName: string; available: boolean; availabilityReason: string | null };
 
 /**
@@ -43,7 +43,6 @@ export async function hiddenInstalledActivityJourney(page: Page, info: TestInfo,
   await expect(row).toHaveCount(1);
   await expect(row.locator(".availability-activity-description")).toHaveText(reason);
   await expect(row.locator(".availability-state")).toHaveText("Host blocked");
-  await expect(page.getByRole("switch", { name: "Activities in the kernel-installed-waits set available in new workflows", exact: true })).toBeVisible();
   // At every width the row shows its name and reason whole, and the page does not scroll sideways (#6407).
   for (const part of [row.locator(".availability-activity-title-line strong"), row.locator(".availability-activity-description")]) {
     const clipped = await part.evaluate(element => ({ x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight }));

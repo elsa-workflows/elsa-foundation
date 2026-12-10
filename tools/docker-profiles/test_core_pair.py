@@ -104,9 +104,25 @@ class CorePairTests(unittest.TestCase):
         self.build_sets = getattr(self, "build_sets", 0) + 1
         for platform in oci_layout.PLATFORMS:
             output = self.directory / f"build-{self.build_sets}-{platform.split('/')[1]}"
-            core_pair.inventory(self.plan(platform), self.run, platform, output)
+            images = core_pair.inventory(self.plan(platform), self.run, platform, output)
+            self.smoke(output, platform, images)
             builds.append(output)
         return builds
+
+    def smoke(self, build, platform, images, server=None, studio=None):
+        """What the Core job's two smokes record for the loaded images. Docker may report either digest as the ID.
+
+        SERVER and STUDIO change the recorded fields; a None value drops the field."""
+        results = {
+            "server": {"imageId": images["server"]["config"], "network": "none",
+                       "core": {"expressionTypes": ["JavaScript"]},
+                       "identity": {"bootstrapPath": "/_elsa/identity/bootstrap", "provider": "aspnetcore-identity",
+                                    "signedInSession": "authenticated"}, **(server or {})},
+            "studio": {"imageId": images["studio"]["manifest"], "platform": platform, "profile": "core",
+                       "network": "none", "demo": {"core": {"javaScriptEditor": "x"}}, **(studio or {})},
+        }
+        for product, result in results.items():
+            write(build / f"smoke/{product}.json", {key: value for key, value in result.items() if value is not None})
 
     def test_inventory_records_each_native_image(self):
         output = self.directory / "build"
@@ -176,8 +192,52 @@ class CorePairTests(unittest.TestCase):
                                  f"core-{product}-{STUDIO_VERSION}")
         self.assertFalse((output / "core-server").exists())
         self.assertEqual(sorted(path.name for path in output.iterdir()), [
-            "core-pair.json", "core-server.oci.tar", "core-studio.oci.tar", "server-nuplane.lock.json",
+            "core-pair.json", "core-server.oci.tar", "core-studio.oci.tar", "provenance", "server-nuplane.lock.json",
             "server-packages.lock.json", "studio-nuplane.lock.json"])
+        for build in builds:
+            arch = json.loads((build / "inventory.json").read_bytes())["platform"].split("/")[1]
+            self.assertEqual(sorted(path.name for path in (output / "provenance" / arch).iterdir()),
+                             ["server-smoke.json", "studio-smoke.json"])
+            for product in REPOSITORIES:
+                self.assertEqual((output / "provenance" / arch / f"{product}-smoke.json").read_bytes(),
+                                 (build / "smoke" / f"{product}.json").read_bytes())
+
+    def test_pair_requires_core_smokes_of_the_inventoried_images(self):
+        other = "sha256:" + "9" * 64
+        cases = [
+            ({"server": {"imageId": other}}, "linux/amd64 server smoke tested"),
+            ({"studio": {"imageId": other}}, "linux/amd64 studio smoke tested"),
+            ({"server": {"network": "internal"}}, "server smoke did not run with networking disabled"),
+            ({"studio": {"network": "bridge"}}, "studio smoke did not run with networking disabled"),
+            ({"server": {"core": None}}, "server smoke did not check the Core profile"),
+            ({"server": {"identity": None}}, "server smoke did not check the sign-in the matching Studio needs"),
+            ({"server": {"identity": {"bootstrapPath": "/_elsa/identity/bootstrap", "provider": "aspnetcore-identity",
+                                      "signedInSession": "anonymous"}}},
+             "server smoke did not check the sign-in the matching Studio needs"),
+            ({"server": {"identity": {"bootstrapPath": "/elsewhere", "provider": "aspnetcore-identity",
+                                      "signedInSession": "authenticated"}}},
+             "server smoke did not check the sign-in the matching Studio needs"),
+            ({"server": {"identity": {"bootstrapPath": "/_elsa/identity/bootstrap", "provider": "",
+                                      "signedInSession": "authenticated"}}},
+             "server smoke did not check the sign-in the matching Studio needs"),
+            ({"studio": {"profile": "essentials"}}, "studio smoke did not check the Core profile"),
+            ({"studio": {"platform": "linux/arm64"}}, "studio smoke did not check the Core profile"),
+            ({"studio": {"demo": {}}}, "studio smoke did not check the Core profile"),
+        ]
+        for change, message in cases:
+            with self.subTest(message=message):
+                builds = self.builds()
+                inventory = json.loads((builds[0] / "inventory.json").read_bytes())
+                self.smoke(builds[0], inventory["platform"], inventory["images"], change.get("server"),
+                           change.get("studio"))
+                output = self.directory / "pair"
+                self.assertFails(message, core_pair.pair, self.run, builds, output, self.manifest_sha256)
+                self.assertFalse(output.exists())
+        builds = self.builds()
+        (builds[1] / "smoke/studio.json").unlink()
+        with self.assertRaises(OSError):
+            core_pair.pair(self.run, builds, self.directory / "pair", self.manifest_sha256)
+        self.assertEqual(list(self.directory.glob(".core-pair-*")), [])
 
     def test_pair_requires_identical_resolutions(self):
         for lock, contents in (("nuplane.lock.json", SERVER_LOCK), ("packages.lock.json", RESTORE_LOCK)):
@@ -240,8 +300,21 @@ class CorePairTests(unittest.TestCase):
         self.assertFalse((self.directory / "a").exists())
         self.assertEqual(list(self.directory.glob(".core-pair-*")), [])
 
+    def test_pair_refuses_an_inventory_config_the_archive_lacks(self):
+        """A smoke may name the image by its config digest, so the inventory's config must be the archive's."""
+        builds = self.builds()
+        inventory = json.loads((builds[0] / "inventory.json").read_bytes())
+        inventory["images"]["server"]["config"] = "sha256:" + "9" * 64
+        write(builds[0] / "inventory.json", inventory)
+        self.smoke(builds[0], inventory["platform"], inventory["images"])
+        output = self.directory / "pair"
+        self.assertFails("joined server child for linux/amd64 is not the inventoried image", core_pair.pair,
+                         self.run, builds, output, self.manifest_sha256)
+        self.assertFalse(output.exists())
+
     def test_pair_rechecks_an_archive_swapped_with_its_inventory(self):
-        """inventory.json travels in the same artifact as the archive, so pair checks the joined child itself."""
+        """inventory.json and the smoke results travel in the same artifact as the archive, so pair checks the joined
+        child itself."""
         foundation = foundation_payload("studio", "linux/arm64")
         cases = [({"labels": None, "base_payloads": [foundation]}, "studio image label"),
                  ({"labels": self.labels("studio"), "base_payloads": [b"another base"]},
@@ -254,6 +327,7 @@ class CorePairTests(unittest.TestCase):
                 inventory = json.loads((builds[1] / "inventory.json").read_bytes())
                 inventory["images"]["studio"] = oci_layout.describe(archive)
                 write(builds[1] / "inventory.json", inventory)
+                self.smoke(builds[1], "linux/arm64", inventory["images"])
                 output = self.directory / f"swapped-{number}"
                 self.assertFails(message, core_pair.pair, self.run, builds, output, self.manifest_sha256)
                 self.assertFalse(output.exists())

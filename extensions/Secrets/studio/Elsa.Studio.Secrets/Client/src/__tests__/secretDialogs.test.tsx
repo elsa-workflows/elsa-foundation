@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { localDateTimeToIso } from "@elsa-workflows/studio-sdk";
 import { CreateSecretDialog, RotateSecretDialog } from "../SecretDialogs";
 import type { CreateSecretRequest, RotateSecretRequest, SecretDescriptorsResponse, SecretMetadata } from "../secretTypes";
 
@@ -367,7 +368,7 @@ describe("Create dialog regression contract", () => {
       tags: ["release", "api"],
       value: "  raw-source-value  ",
       configurationKey: undefined,
-      expiresAt: new Date(localExpiry).toISOString()
+      expiresAt: localDateTimeToIso(localExpiry)
     });
   });
 

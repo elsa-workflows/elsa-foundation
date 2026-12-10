@@ -37,7 +37,7 @@ namespace Elsa.Activities.ForEach.Activities;
 /// design-side structure handler references <c>Elsa.Workflows.Design.Core</c>.
 /// </remarks>
 [RefusesSecretBinding(nameof(Collection), SecretBindingRefusalReason.PersistedByActivity)]
-[Activity(Icon = "ListRestart")]
+[Activity("Elsa.ForEach", Icon = "ListRestart")]
 [ActivityStructure("elsa.foreach.structure", "1.0.0")]
 [ActivityChildSlot("ForEach.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
@@ -162,7 +162,7 @@ public sealed class ForEach : StructuralActivity, IRuntimeStructuralActivity, IR
     private static ValueEnvelope ToItemEnvelope(IRuntimeActivityExecutionContext runtimeContext, object? value)
     {
         if (!runtimeContext.ExecutableNode.InputBindings.TryGetValue(nameof(Collection), out var collectionBinding))
-            return ToEnvelope(value, new ValueTypeDescriptor("Elsa.Any"), ValueProtectionPolicy.InstanceInline);
+            return ToEnvelope(value, new ValueTypeDescriptor(TypeAliasConvention.AnyAlias), ValueProtectionPolicy.InstanceInline);
 
         var policy = collectionBinding.EffectivePolicy;
         if (policy.Lifecycle == DurableValueLifecycle.None)
@@ -185,7 +185,7 @@ public sealed class ForEach : StructuralActivity, IRuntimeStructuralActivity, IR
             return ValueEnvelope.Null(type, policy);
         var json = value is JsonElement element
             ? element.Clone()
-            : JsonSerializer.SerializeToElement(value, value.GetType());
+            : Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(value);
         return ValueEnvelope.Inline(type, json, policy);
     }
 

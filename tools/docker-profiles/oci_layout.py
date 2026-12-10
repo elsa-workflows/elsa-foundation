@@ -10,6 +10,11 @@ against its content address before it is used.
   oci_layout.py merge --output DIR AMD64.oci.tar ARM64.oci.tar
   oci_layout.py verify DIR sha256:INDEX
   oci_layout.py archive DIR OUTPUT.oci.tar
+  oci_layout.py loadable [--tag TAG] IMAGE.oci.tar OUTPUT.tar
+
+`loadable` copies a single-platform archive and adds the Docker manifest.json
+that `docker save` writes beside the OCI layout. The classic image store's
+`docker load` needs that file; the containerd store reads the layout.
 """
 
 import argparse
@@ -236,6 +241,30 @@ def archive(layout, output):
     return sha256_file(output)
 
 
+def loadable(source, output, tag=None):
+    """Write SOURCE, a single-platform OCI archive, as a new tar that `docker load` reads on every image store.
+
+    The new tar holds the same oci-layout, index.json and blobs plus a Docker manifest.json naming the image's config
+    and layers, as `docker save` writes it. SOURCE is only read. Returns the image record and the new tar's SHA-256.
+    """
+    if output.exists():
+        raise ValueError(f"Output already exists: {output}")
+    with tempfile.TemporaryDirectory(prefix="oci-loadable-") as temporary:
+        layout = unpack(source, Path(temporary) / "layout")
+        if (layout / "manifest.json").exists():
+            raise ValueError("The OCI archive already carries a manifest.json")
+        record = single_image(layout)
+        (layout / "manifest.json").write_bytes(canonical([{
+            "Config": blob_path(Path(), record["config"]).as_posix(),
+            "RepoTags": [tag] if tag else [],
+            "Layers": [blob_path(Path(), layer).as_posix() for layer in record["layers"]],
+        }]))
+        stage = Path(temporary) / "loadable.tar"
+        digest = archive(layout, stage)
+        place(stage, output)
+    return {"image": record, "loadableSha256": digest}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -251,6 +280,10 @@ def main():
     command = commands.add_parser("archive", help="write a layout as a deterministic tar")
     command.add_argument("layout", type=Path)
     command.add_argument("output", type=Path)
+    command = commands.add_parser("loadable", help="copy a single-platform archive with a Docker manifest.json")
+    command.add_argument("--tag", help="repository tag the loaded image gets")
+    command.add_argument("archive", type=Path)
+    command.add_argument("output", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "describe":
@@ -259,6 +292,8 @@ def main():
             result = merge(args.archives, args.output, ref_name=args.ref_name)
         elif args.command == "verify":
             result = {"index": args.index, "children": verify(args.layout, args.index)}
+        elif args.command == "loadable":
+            result = loadable(args.archive, args.output, args.tag)
         else:
             result = {"archiveSha256": archive(args.layout, args.output)}
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, json.JSONDecodeError) as error:

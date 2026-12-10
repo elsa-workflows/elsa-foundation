@@ -47,6 +47,7 @@
           "StandaloneTriggersApi": false,
           "StandaloneEventTriggerAuthoring": false,
           "FoundationIdentityAbstractions": {},
+          "FoundationIdentityApi": {},
           "FoundationIdentityAspNetCoreIdentity": {
             "IsDefault": true
           },

@@ -1,0 +1,27 @@
+{
+    "elsaApi:baseUrl": "${ELSA_API_BASE_URL}",
+    "elsaApi:username": "${ADMIN_USERNAME}",
+    "elsaApi:password": "${ADMIN_PASSWORD}",
+    "elsaExecutorApi:baseUrl": "${ELSA_EXECUTOR_BASE_URL}",
+    "correlationId": "${CORRELATION_ID}",
+    "dateNowIsoString": "${DATE_NOW_ISO_STRING}",
+    "dispatch": {
+        "channels": {
+            "channel_1": "",
+            "channel_2": "",
+            "channel_3": "",
+            "channel_Default": ""
+        }
+    },
+    "dispatchWaitTimeMilliseconds": 60000,
+    "undeclaredOutcomeStatusCode": 500,
+    "awaitedDispatch": {
+        "httpStatusCode": 202,
+        "rootStatus": "Finished",
+        "rootSubStatus": "Finished",
+        "writeHttpResponseStatus": "Completed"
+    },
+    "xmlRequestBodyStatusCode": 202,
+    "aliasChangedArrayLength": 4,
+    "aliasChangeWarningCount": 2
+}

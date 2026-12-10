@@ -804,6 +804,38 @@ describe("Activity Definition authoring", () => {
     await rendered.unmount();
   }, 10_000);
 
+  it.each(["saved", null])("recovers Required with a declared default without changing that default (%s)", async value => {
+    const initial = fullDraft();
+    initial.contract.inputs = [{ referenceKey: "note", name: "Note", displayName: "Note", description: null,
+      category: null, order: 0, uiHint: null, uiSpecifications: {}, type: { alias: "String", collectionKind: "Single" },
+      isRequired: true, default: { syntax: "Literal", value }, storageDriverKey: "elsa.json", durability: "Required" }];
+    const putJson = vi.fn(async (_url: string, body: unknown) => ({ ...initial, revision: 2, contract: (body as { contract: typeof initial.contract }).contract }));
+    const rendered = renderPage({
+      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
+      contributions: [editingContribution()], putJson,
+      getJson: async (url: string) => {
+        if (url === "/capabilities") return capabilities();
+        if (url === "/design/activities/drafts/activity-draft-1") return initial;
+        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
+        if (url === "/expressions/descriptors") return { items: [] };
+        throw new Error(`Unexpected GET ${url}`);
+      }
+    });
+    await waitForText(rendered.container, "Note");
+    showContractView(rendered.container);
+    selectContractMember(rendered.container, "input", "note");
+    const action = buttonByText(rendered.container, "Make optional");
+    action.focus();
+    expect(document.activeElement).toBe(action);
+    click(action);
+    await waitFor(() => expect(putJson).toHaveBeenCalled());
+    const saved = (putJson.mock.calls.at(-1)![1] as { contract: typeof initial.contract }).contract.inputs[0];
+    expect(saved.isRequired).toBe(false);
+    expect(saved.default).toEqual({ syntax: "Literal", value });
+    expect(contractMemberPane(rendered.container, "input", "note").querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!.disabled).toBe(true);
+    await rendered.unmount();
+  });
+
   it("authors capability-backed members and preserves exact default presence plus unknown wire fields", async () => {
     let revision = 3;
     const initial = fullDraft({ revision, payload: { edit: 0 } });
@@ -864,27 +896,10 @@ describe("Activity Definition authoring", () => {
     const customerNote = selectContractMember(rendered.container, "input", "customer-note");
     expect(controlByAriaLabel<HTMLSelectElement>(rendered.container, "Storage provider").value).toBe("elsa.json");
     const required = customerNote.querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!;
-    const nullable = controlByLabel<HTMLInputElement>(rendered.container, "Allow null");
     expect(required.checked).toBe(false);
-    expect(nullable.checked).toBe(true);
-    expect(nullable.disabled).toBe(false);
-    expect(rendered.container.textContent).not.toContain("Remove or change the default value of null before turning this off");
-    click(required);
-    expect(nullable.checked).toBe(true);
-
-    await waitFor(() => expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({
-      contract: expect.objectContaining({
-        inputs: [expect.objectContaining({
-          isRequired: true,
-          isNullable: true,
-          default: { syntax: "Literal", value: "before", futureDefaultField: "retained" },
-          futureMemberField: { retained: true },
-          type: expect.objectContaining({ futureTypeField: "retained" }),
-          uiSpecifications: { futureUiField: "retained" }
-        })],
-        futureContractField: { retained: true }
-      })
-    })));
+    expect(required.disabled).toBe(true);
+    expect(rendered.container.textContent).not.toContain("Allow null");
+    expect(rendered.container.textContent).toContain("A member with a default is optional");
 
     change(controlByLabel<HTMLInputElement>(customerNote, "Value"), "present");
     click(buttonByText(customerNote, "Apply default"));
@@ -915,8 +930,9 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(putJson.mock.calls.some(([, body]) =>
       JSON.stringify((body as { contract: { inputs: Array<{ default: unknown }> } }).contract.inputs[0]?.default) === JSON.stringify({ syntax: "Literal", value: null })
     )).toBe(true));
-    expect(controlByLabel<HTMLInputElement>(customerNote, "Allow null").disabled).toBe(true);
-    expect(rendered.container.textContent).toContain("Remove or change the default value of null before turning this off");
+    expect(required.disabled).toBe(true);
+    expect(rendered.container.textContent).not.toContain("Allow null");
+    expect(rendered.container.textContent).toContain("A member with a default is optional");
 
     const defaultMode = controlByLabel<HTMLSelectElement>(customerNote, "Default");
     change(defaultMode, "expression");
@@ -943,7 +959,7 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(contractListButton(rendered.container, "output", "result").getAttribute("aria-expanded")).toBe("true"));
     const output = contractMemberPane(rendered.container, "output", "result");
     click(contractMemberRow(rendered.container, "output", "result").querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!);
-    click(controlByLabel<HTMLInputElement>(output, "Allow null"));
+    expect(output.textContent).not.toContain("Allow null");
     await waitFor(() => expect(putJson.mock.calls.some(([, body]) => {
       const value = (body as { contract: { outputs: Array<Record<string, unknown>> } }).contract.outputs[0];
       return JSON.stringify(value) === JSON.stringify({
@@ -957,7 +973,6 @@ describe("Activity Definition authoring", () => {
         uiSpecifications: null,
         type: { alias: "String", collectionKind: "Single" },
         isRequired: true,
-        isNullable: true,
         storageDriverKey: "elsa.json",
         durability: "Required"
       });
@@ -2055,6 +2070,79 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect((document.activeElement as HTMLElement).dataset.contractField).toBe("name"));
     expect(contractMemberRow(rendered.container, "output", "shared").contains(document.activeElement)).toBe(true);
     await rendered.unmount();
+  });
+
+  it.each([false, true])("reveals the mapped output before focusing its source when a frame precedes React's deferred render (delayed host: %s)", async delayedHost => {
+    const draft = fullDraft({ revision: 3 });
+    draft.contract.outputs = ["First", "Second"].map(name => ({
+      referenceKey: name.toLowerCase(), name,
+      type: { alias: "String", collectionKind: "Single" },
+      isRequired: false, isNullable: true, storageDriverKey: "elsa.json", durability: "Required"
+    }));
+    draft.provider.payload = { outputMappings: [{ outputReferenceKey: "second", source: null }] };
+    let revealHost: (() => void) | undefined;
+    const contribution = graphContribution();
+    if (delayedHost) contribution.component = function DelayedGraphHost() {
+      const host = React.useContext(ActivityDefinitionAuthoringTabsHostContext);
+      const [ready, setReady] = React.useState(false);
+      React.useEffect(() => { revealHost = () => setReady(true); }, []);
+      return <><div ref={host?.setTablistHost} /><div ref={host?.setCenterViewHost} className="ad-graph-authoring-view-host" hidden={host?.activeView === "designer" || !ready} /></>;
+    };
+    const rendered = renderPage({
+      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
+      contributions: [contribution],
+      getJson: async url => {
+        if (url === "/capabilities") return capabilities();
+        if (url === "/design/activities/drafts/activity-draft-1") return draft;
+        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
+        throw new Error(`Unexpected GET ${url}`);
+      },
+      postJson: async () => ({
+        draftId: draft.draftId, revision: draft.revision, isValid: false,
+        validatedAt: "2026-07-17T10:01:00Z",
+        diagnostics: [{ code: "activity.graph.output-source", severity: "Error", message: "Choose the output source.",
+          subject: { kind: "ActivityDraft", id: draft.draftId, revision: draft.revision },
+          location: { providerKey: draft.provider.providerKey, jsonPointer: "/outputMappings/0/source" }, metadata: {} }]
+      })
+    });
+    await waitForText(rendered.container, "Saved revision 3");
+    click(buttonByText(rendered.container, "Validate saved revision"));
+    await waitForText(rendered.container, "activity.graph.output-source");
+    await waitFor(() => expect(rendered.container.querySelector('.ad-output-value-source[data-output-reference-key="second"]')).not.toBeNull());
+    const source = rendered.container.querySelector<HTMLElement>('.ad-output-value-source[data-output-reference-key="second"]')!;
+    expect(source.closest("[hidden]")).not.toBeNull();
+    let hiddenAtFocus: boolean | undefined;
+    const originalFocus = HTMLElement.prototype.focus;
+    const focus = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, options) {
+      if (this === source) hiddenAtFocus = Boolean(this.closest("[hidden]"));
+      // JSDOM permits focus inside hidden elements; real browsers refuse it.
+      if (this.closest("[hidden]")) return;
+      originalFocus.call(this, options);
+    });
+    // A frame is allowed to arrive before React commits an async continuation's state update.
+    let hostRevealTimer: number | undefined;
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
+      queueMicrotask(() => callback(performance.now()));
+      if (delayedHost && hostRevealTimer === undefined) hostRevealTimer = window.setTimeout(() => flushSync(() => revealHost?.()), 50);
+      return 1;
+    });
+    try {
+      const diagnostic = rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.output-source']")!;
+      diagnostic.focus();
+      click(diagnostic);
+      await waitFor(() => expect(hiddenAtFocus).not.toBeUndefined());
+      expect(hiddenAtFocus).toBe(false);
+      expect(contractMemberPane(rendered.container, "output", "first").hidden).toBe(true);
+      expect(contractMemberPane(rendered.container, "output", "second").hidden).toBe(false);
+      expect(document.activeElement).toBe(source);
+      click(buttonByText(rendered.container, "Return to diagnostic"));
+      expect(document.activeElement).toBe(diagnostic);
+    } finally {
+      window.clearTimeout(hostRevealTimer);
+      frame.mockRestore();
+      focus.mockRestore();
+      await rendered.unmount();
+    }
   });
 
   it.each([[true, false], [false, false], [false, true]])("keeps empty-contract boundary mappings reachable (existing: %s, lazy: %s)", async (existingMappings, lazyMappings) => {
@@ -3182,7 +3270,7 @@ function graphContribution(providerSchemaVersion = "1"): StudioActivityDefinitio
         <div ref={authoringTabsHostRef?.setTablistHost} className="wf-canvas-tabs ad-authoring-canvas-tabs" />
         <div className="ad-graph-center-content">
           <section id={authoringTabsHostRef?.designerPanelId} className="ad-graph-designer-panel" role="tabpanel" aria-label="Designer" aria-labelledby={authoringTabsHostRef?.designerTabId} hidden={authoringTabsHostRef?.activeView !== "designer"}>Graph implementation editor</section>
-          <div ref={authoringTabsHostRef?.setCenterViewHost} className="ad-graph-authoring-view-host" />
+          <div ref={authoringTabsHostRef?.setCenterViewHost} className="ad-graph-authoring-view-host" hidden={authoringTabsHostRef?.activeView === "designer"} />
         </div>
       </main>;
     }

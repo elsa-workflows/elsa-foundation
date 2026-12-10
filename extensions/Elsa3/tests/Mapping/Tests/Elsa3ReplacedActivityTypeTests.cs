@@ -37,7 +37,7 @@ public sealed class Elsa3ReplacedActivityTypeTests
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Sequence("root", Activity("shared", "Acme.Shared"))));
 
-        var diagnostic = Assert.Single(result.Diagnostics);
+        var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.Equal(Elsa3ActivityDiagnosticCodes.AmbiguousAlias, diagnostic.Code);
         Assert.Contains(Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.DefinitionId(typeof(FirstSharedClaimActivity).FullName!)!, diagnostic.Message, StringComparison.Ordinal);
         Assert.Contains(Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.DefinitionId(typeof(SecondSharedClaimActivity).FullName!)!, diagnostic.Message, StringComparison.Ordinal);
@@ -63,7 +63,10 @@ public sealed class Elsa3ReplacedActivityTypeTests
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Sequence("root", Activity("invoice", "Acme.SendInvoice"))));
 
-        Assert.Equal(Elsa3ActivityDiagnosticCodes.UnmappedType, Assert.Single(result.Diagnostics).Code);
+        var unmapped = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != Elsa3ActivityDiagnosticCodes.NullPolicies);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.UnmappedType, unmapped.Code);
+        // Spec 1237 FR-016a: the component is named as data, not only in the message.
+        Assert.Equal("Acme.SendInvoice", unmapped.Metadata[Elsa3MigrationDiagnosticMetadataKeys.ComponentName]);
     }
 
     [Fact]
@@ -86,6 +89,6 @@ public sealed class Elsa3ReplacedActivityTypeTests
             Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Literal("hi"))))));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal(catalog.VersionIdOf("Elsa.Activities.Primitives.Activities.WriteLine"), Node(result.Value!.State, "write").ActivityVersionId);
+        Assert.Equal(catalog.VersionIdOf("Elsa.WriteLine"), Node(result.Value!.State, "write").ActivityVersionId);
     }
 }

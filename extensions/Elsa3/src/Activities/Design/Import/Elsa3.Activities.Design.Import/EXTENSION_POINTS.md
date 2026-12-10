@@ -13,7 +13,15 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
 - **Purpose:** converts a reviewed collection plan into Activity/Workflow Design mutations.
 - **Default implementation:** `Elsa3ReusableActivityImportMaterializer` from `Elsa3.Mapping`.
 - **Invariant:** exact planned reference rewrites only; recursive composition is never replaced by separate-workflow execution. A replacement must also build each reusable activity version's `GraphManifest` from the `Body` it returns beside it, because the importer judges the credential-literal rule on `Body` (see Mapped bodies). It returns the reusable versions in publish order: every version after the versions it uses, the versions of one definition ascending.
+- **Tenant:** the importer passes the tenant the import writes to (the access scope's, else the request's). Whatever an implementation reads from what is already published, it reads from that tenant only.
 - **Mapped bodies:** each `ImportedReusableActivity` carries its mapped workflow state as `Body`, so the importer can admit it before the commit. The importer judges `Body`, not the version's `GraphManifest` (the graph manifest format belongs to the graph activity module, which the import does not reference), so an implementation must build the manifest from that `Body` and put no activity input into it that the body does not hold; a manifest built otherwise is published unjudged. The default implementation builds the payload's `rootActivity` from the body's root in the same call (`ReusableActivityCollectionCredentialLiteralTests` pins it).
+
+### `IReusableActivityImportBlockedItemAnalyzer`
+
+- **Kind:** Design mapping strategy, beside `IReusableActivityImportMaterializer`.
+- **Purpose:** converts the plan items an apply left out because a reusable workflow they use was refused, for their own conversion diagnostics only, so one migration `inventory` lists every finding (#6242). The import run calls it when its request sets `AnalyzeBlockedItems` (the migration CLI does; startup reconciliation does not).
+- **Default implementation:** `Elsa3ReusableActivityImportMaterializer` from `Elsa3.Mapping`.
+- **Invariant:** writes nothing, and the items stay left out. Each diagnostic names its item by `SourceVersionId` metadata. A reference to a reusable that converts reads its converted contract; one that does not reads what its Elsa 3 definition declares, and the routing findings only the converted contract could settle are left out.
 
 ### `IReusableActivityTriggerClassifier`
 
@@ -72,7 +80,14 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
 - **Implementation:** `PublisherReusableActivityImportPublisher`, registered by `Elsa3ImportActivitiesPublishingFeature`
   (`Elsa3.Activities.Design.Import.Publishing`), which also registers `ReusableActivityImportPublishPhase`.
 - **Invariant:** a refusal is an outcome, never an exception; infrastructure failures propagate and the phase records
-  them as `activity.publication.failed` for that version only. The publisher must resolve the import's tenant.
+  them as `activity.publication.failed` for that version only. A `SchemaWriteRefusedException` is a refusal wherever it
+  is raised: the publisher returns it as an outcome, and the phase records one from its own draft write or from a
+  publisher that throws it, wrapped or not, as a refused state with the refusal's code, family and both versions
+  (`ReusableActivityImportRefusals`, #5972). The engine-start folder import skips the version with its first error's
+  message, so the family and versions reach the log; for a schema refusal or an unexpected failure it says the next
+  start tries again instead of giving the upload remediation, and any other refusal keeps its remediation. A version
+  blocked by a dependency names only that dependency, whose own skip says why.
+- **Tenant:** the publisher must resolve the import's tenant.
 - **Absence:** without an implementation, an apply that selects a reusable workflow is refused before anything is
   written with `ELS3-REUSABLE-PUBLISHING-UNAVAILABLE`.
 - **Publish phase:** after the commit, `ReusableActivityImportPublishPhase` publishes the mutation's reusable versions
@@ -87,7 +102,7 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
 
 - **Kind:** replaceable pure analysis strategy.
 - **Default implementation:** `ReusableActivityCollectionAnalyzer`.
-- **Output:** deterministic identities, exact rewrites, direct-start wrapper facts, missing/unsupported diagnostics, and complete cycle paths.
+- **Output:** deterministic identities, exact rewrites, start-trigger facts, dispatch-to-activity refusals, missing/unsupported diagnostics, and complete cycle paths.
 - **Uses:** `IReusableActivityTriggerClassifier` when registered.
 
 ## Authorized HTTP contract

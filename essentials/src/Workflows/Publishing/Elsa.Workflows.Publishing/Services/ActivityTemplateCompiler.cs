@@ -435,7 +435,7 @@ public sealed class ActivityTemplateCompiler(
             if (secretStates.Length == 0)
                 continue;
 
-            var descriptor = loadedTemplates[dependency.TemplateId].Root.Descriptor;
+            var templateRoot = loadedTemplates[dependency.TemplateId].Root;
             if (inputBindingCompiler is null)
             {
                 diagnostics.Add(new(
@@ -454,7 +454,7 @@ public sealed class ActivityTemplateCompiler(
 
             try
             {
-                inputBindingCompiler.EnsureSecretBindingsAdmissible(dependency.OccurrenceId, descriptor, inputStates);
+                inputBindingCompiler.EnsureSecretBindingsAdmissible(dependency.OccurrenceId, templateRoot, inputStates);
             }
             catch (ArgumentException exception) when (exception.Message.StartsWith("VF-ACT-012:", StringComparison.Ordinal))
             {
@@ -868,7 +868,7 @@ public sealed class ActivityTemplateCompiler(
             return local with
             {
                 ClosedNodeCount = local.LocalNodeCount + closed.Sum(x => (long)x.NodesById.Count),
-                DescriptorBytes = local.DescriptorBytes + closed.Sum(x => x.NodesById.Values.Sum(node => (long)JsonSerializer.SerializeToUtf8Bytes(node.Descriptor).Length)),
+                DescriptorBytes = local.DescriptorBytes + closed.Sum(x => x.NodesById.Values.Sum(node => (long)JsonSerializer.SerializeToUtf8Bytes(node.Descriptor, Elsa.Serialization.Core.JsonBaseline.Options).Length)),
                 LayoutBytes = layoutBytes
             };
         }

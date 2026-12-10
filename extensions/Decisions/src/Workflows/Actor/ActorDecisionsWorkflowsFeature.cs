@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using CShells.Features;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Decisions.Workflows.Api;
 using Elsa.Decisions.Workflows.Design;
 using Elsa.Foundation.Identity.Core.Authorization;
@@ -26,6 +27,11 @@ public sealed class ActorDecisionsWorkflowsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision),
+            UseNativeTwin: true, Availability: capabilities => capabilities is { Decisions: false }
+                ? "Select Actor Decision Workflows on this shell to use Evaluate Decision."
+                : null));
+
         services.AddHttpContextAccessor();
         services.TryAddScoped<INativeDecisions, ActorDecisionRunner>();
         services.TryAddScoped<IDecisionPublicationAuthorizer, DecisionPublicationAuthorizer>();

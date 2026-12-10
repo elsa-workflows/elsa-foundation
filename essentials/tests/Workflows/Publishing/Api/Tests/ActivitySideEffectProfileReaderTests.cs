@@ -56,6 +56,36 @@ public sealed class ActivitySideEffectProfileReaderTests
         Assert.Null(await NewReader().ReadAsync(activityVersionId));
     }
 
+    [Theory]
+    [InlineData("1.0.0", SideEffectProfile.ReplaySafe)]
+    [InlineData("2.0.0", SideEffectProfile.External)]
+    [InlineData("3.0.0", null)]
+    public async Task A_versioned_warning_uses_the_same_registration_as_publication(string typeVersion, SideEffectProfile? expected)
+    {
+        const string alias = "Tests.VersionedCompensationSideEffects";
+        var typeRegistry = TestWellKnownTypeRegistry.Create();
+        typeRegistry.RegisterType(typeof(ReplaySafeFirstMajor), alias);
+        var version = ClrVersion("activity-versioned", alias: alias, typeVersion: typeVersion);
+        RuntimeActivityRegistration[] registrations = [new(typeof(ReplaySafeFirstMajor)), new(typeof(ExternalSecondMajor))];
+        var reader = new ActivitySideEffectProfileReader(new VersionStore([version]), typeRegistry, registrations);
+
+        Assert.Equal(expected, await reader.ReadAsync(version.Id));
+    }
+
+    [Fact]
+    public void The_publishing_composition_hands_the_compiler_the_script_read_resolver()
+    {
+        // Spec 1222: without the resolver the compiler pins nothing, and every variables.X read fails at run time.
+        // Publishing depends on the design validations feature, which registers it.
+        var attribute = (CShells.Features.ShellFeatureAttribute)Attribute.GetCustomAttribute(typeof(WorkflowsPublishingFeature), typeof(CShells.Features.ShellFeatureAttribute))!;
+        Assert.Contains("WorkflowDesignValidations", attribute.DependsOn!.Cast<object>().Select(dependency => dependency.ToString()));
+        var services = new ServiceCollection();
+        new Elsa.Workflows.Design.Validations.WorkflowDesignValidationsFeature().ConfigureServices(services);
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver));
+        Assert.Contains(typeof(ExecutableNodeCompiler).GetConstructors().SelectMany(constructor => constructor.GetParameters()),
+            parameter => parameter.ParameterType == typeof(Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver));
+    }
+
     [Fact]
     public void The_publishing_feature_registers_the_reader()
     {
@@ -75,15 +105,15 @@ public sealed class ActivitySideEffectProfileReaderTests
         return new ActivitySideEffectProfileReader(new VersionStore([ReplaySafeVersion, UnmarkedVersion, SequenceVersion, GhostVersion, GraphVersion]), registry);
     }
 
-    private static ActivityDefinitionVersion ClrVersion(string id, Type? activityType = null, string? alias = null) =>
-        new("1.0.0", $"{id}-definition")
+    private static ActivityDefinitionVersion ClrVersion(string id, Type? activityType = null, string? alias = null, string typeVersion = "1.0.0") =>
+        new(typeVersion, $"{id}-definition")
         {
             Id = id,
             ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = JsonSerializer.SerializeToElement(new ClrActivityDescriptor(alias ?? TypeAliasConvention.CanonicalAlias(activityType!))),
+            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(alias ?? TypeAliasConvention.CanonicalAlias(activityType!))),
             Inputs = []
         };
 
@@ -98,6 +128,23 @@ public sealed class ActivitySideEffectProfileReaderTests
     {
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
             ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+    }
+
+    [Activity("Tests.VersionedCompensationSideEffects")]
+    [Version("1.0.0")]
+    [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
+    private sealed class ReplaySafeFirstMajor : Activity<ActivityUnit>
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            throw new InvalidOperationException("Reading an activity profile must not execute it.");
+    }
+
+    [Activity("Tests.VersionedCompensationSideEffects")]
+    [Version("2.0.0")]
+    private sealed class ExternalSecondMajor : Activity<ActivityUnit>
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            throw new InvalidOperationException("Reading an activity profile must not execute it.");
     }
 
     // Throws for a missing version, as the persistence stores do.

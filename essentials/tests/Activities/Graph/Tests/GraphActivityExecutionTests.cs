@@ -22,6 +22,28 @@ public sealed class GraphActivityExecutionTests
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
+    [Theory]
+    [InlineData("Int32", "0")]
+    [InlineData("Boolean", "false")]
+    [InlineData("String", "null")]
+    public async Task Unassigned_graph_variables_store_the_supported_type_default(string alias, string expected)
+    {
+        var scope = Scope();
+        var states = await scope.InitializeVariablesAsync([Variable("value", null) with { Type = Type(alias) }],
+            (_, _) => throw new InvalidOperationException("No declared initializer should be evaluated."), DateTimeOffset.UnixEpoch);
+        Assert.Equal(expected, Assert.Single(states).InlineValue!.Value.GetRawText());
+    }
+
+    [Fact]
+    public async Task Unassigned_graph_date_variable_is_refused_before_any_row_is_published()
+    {
+        var scope = Scope();
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => scope.InitializeVariablesAsync(
+            [Variable("value", null) with { Type = Type("DateTime") }], (_, _) => ValueTask.FromResult<object?>(null), DateTimeOffset.UnixEpoch).AsTask());
+        Assert.Contains("VF-ACT-003", exception.Message);
+        Assert.Empty(scope.Variables);
+    }
+
     [Fact]
     public async Task ActivationStrategy_CreatesATransientActivityFromThePinnedGraphDescriptor()
     {
@@ -172,6 +194,15 @@ public sealed class GraphActivityExecutionTests
             requiredOutputReferenceKeys: [],
             outcomeMappings: null,
             completeOutcomes: completeOutcomes);
+
+    private static GraphActivityScope Scope() =>
+        new GraphActivityScopeFactory(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]))
+            .Create(Descriptor(), "workflow-execution", "outer-execution");
+
+    private static GraphActivityVariableDescriptor Variable(string referenceKey, GraphActivityExpression? initialValue) =>
+        new(referenceKey, referenceKey, Type(), WellKnownRuntimeDurableValueStorageDrivers.Json, initialValue);
+
+    private static JsonElement Type(string alias = "Any") => JsonSerializer.SerializeToElement(new { alias });
 
     private sealed class UnusedValueStore : IDurableValueStateStore
     {

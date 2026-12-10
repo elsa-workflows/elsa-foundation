@@ -23,7 +23,8 @@ internal sealed class KernelWorkflowInstanceListService(
     KernelRuns runs,
     IWorkflowExecutableStore executables,
     IPersistenceAccessContextAccessor access,
-    IActivityInspectionContextAsync authorization) : IWorkflowInstanceListService
+    IActivityInspectionContextAsync authorization,
+    KernelRunManagementAccess management) : IWorkflowInstanceListService
 {
     public async Task<WorkflowInstanceListView> ListAsync(ListWorkflowInstances request, CancellationToken cancellationToken)
     {
@@ -43,6 +44,15 @@ internal sealed class KernelWorkflowInstanceListService(
                 states[state.WorkflowExecutionId] = state;
             }
         }
-        return await WorkflowInstanceListProjection.ListSnapshotAsync(states.Values, authorization, request, cancellationToken);
+        var page = await WorkflowInstanceListProjection.ListSnapshotAsync(states.Values, authorization, request, cancellationToken);
+        if (page.Items.Count == 0) return page;
+        var caller = await management.GetCallerAsync(cancellationToken);
+        var items = new List<WorkflowInstanceSummaryView>(page.Items.Count);
+        foreach (var item in page.Items)
+        {
+            var canManage = await management.CanManageAsync(caller, states[item.WorkflowExecutionId], cancellationToken);
+            items.Add(item with { CanManage = canManage });
+        }
+        return page with { Items = items };
     }
 }

@@ -228,7 +228,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
       const result = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(key)}`);
       const entry = result.items.find(item => item.definition.activityTypeKey === key); expect(entry, key).toBeTruthy(); return entry!.definition.headVersionId;
     }
-    const [sequence, evaluate] = await Promise.all([head("Elsa.Activities.Sequence.Activities.Sequence"), head("Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision")]);
+    const [sequence, evaluate] = await Promise.all([head("Elsa.Sequence"), head("Elsa.EvaluateDecision")]);
     const workflowName = `Decision picker ${suffix}`;
     const submitted = await api<{ definition: { id: string } }>("/design/workflows/definitions/submit", "POST", { name: workflowName,
       state: { inputs: [], outputs: [], variables: [], rootActivity: { nodeId: "root", activityVersionId: sequence, inputs: [], outputs: [],

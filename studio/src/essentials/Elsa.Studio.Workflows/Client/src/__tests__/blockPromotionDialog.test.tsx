@@ -36,7 +36,7 @@ beforeEach(() => {
         nativeContext = { ...nativeContext, catalog: [...nativeContext.catalog, descriptor("published-version", "Reusable.Reviewed")] };
       render();
     }),
-    validate: vi.fn(async () => ({ state: "validated", messages: [] })), apply: vi.fn() };
+    validate: vi.fn(async () => ({ state: "validated", messages: [] })), apply: vi.fn(), focusReplacement: vi.fn() };
   api.createActivityDefinition.mockReset().mockResolvedValue({
     definition: { definitionId: "definition-1", displayName: "Prepare shipment", activityTypeKey: "Reusable.Prepare", category: "Reusable activities", contentAuthority: "Design" },
     draft: { draftId: "draft-1", definitionId: "definition-1", revision: 1, status: "Draft", providerKey: "elsa.activity-graph", providerSchemaVersion: "2", updatedAt: "" }
@@ -96,6 +96,18 @@ it("reviews the proposed interface and changes nothing until an exact published 
   expect(selection).toEqual(["block"]);
   expect(onReplaced.mock.calls[0][0]).toContain("Undo restores the block; the reusable activity stays published.");
   expect(onReplaced.mock.calls[0][1]).toBe("published-version");
+});
+
+it("moves focus to the replacement only when the successful review closes", async () => {
+  onReplaced.mockImplementationOnce(() => {
+    expect(host.focusReplacement).not.toHaveBeenCalled();
+    flushSync(() => root.render(null));
+  });
+  await createAndPublish();
+  click("Replace block with this version");
+
+  await vi.waitFor(() => expect(host.focusReplacement).toHaveBeenCalledWith("block"), { timeout: 1_000 });
+  expect(host.focusReplacement).toHaveBeenCalledTimes(1);
 });
 
 it("keeps the document when the server refuses to create the reusable activity", async () => {

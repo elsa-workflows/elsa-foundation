@@ -16,6 +16,8 @@ describe("Executable Inspector toolbar", () => {
       return response(null, 404);
     }));
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables/artifact-1");
+    // The registered inspector route is lazy; wait for its toolbar before judging request ordering.
+    await vi.waitFor(() => expect(toolbarButton(container, "Refresh")).not.toBeNull(), { timeout: 5_000 });
     // The first read waits for the route's whole initial load, which a busy machine stretches past the default second.
     await vi.waitFor(() => expect(requests).toBe(1), { timeout: 5_000 });
     toolbarButton(container, "Refresh")!.click();
@@ -40,7 +42,7 @@ describe("Executable Inspector toolbar", () => {
       if (url.includes("/activities")) return response({
         activities: [{
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           version: "1.0.0",
           category: "Primitives",
           displayName: "Write Line",
@@ -106,14 +108,14 @@ function executableDetail() {
     artifactId: "artifact-1",
     artifactHash: "sha256:abc",
     createdAt: "2026-06-18T01:00:00Z",
-    rootActivityType: "Elsa.Activities.Primitives.Activities.WriteLine",
+    rootActivityType: "Elsa.WriteLine",
     rootActivityVersion: "1.0.0",
     nodeCount: 1,
     resumeTargetCount: 0,
     rootActivity: {
       executableNodeId: "exec-write-line-1",
       authoredActivityId: "write-line-1",
-      activityType: "Elsa.Activities.Primitives.Activities.WriteLine",
+      activityType: "Elsa.WriteLine",
       activityTypeVersion: "1.0.0",
       structureKind: null,
       inputBindings: [],

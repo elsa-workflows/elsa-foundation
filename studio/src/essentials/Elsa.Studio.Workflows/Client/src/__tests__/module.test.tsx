@@ -1179,6 +1179,57 @@ describe("workflows module", () => {
     await unmount();
   });
 
+  it.each(["Cancel", "Escape"])("restores the editor Run control after contract loading and %s", async dismiss => {
+    stubWorkflowEditorFetch();
+    const originalFetch = globalThis.fetch;
+    let releaseContract!: (value: Response) => void;
+    const contract = new Promise<Response>(resolve => { releaseContract = resolve; });
+    let requestedContract = false;
+    const requests: { url: string; method: string }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, method: init?.method ?? (input instanceof Request ? input.method : "GET") });
+      if (url.includes("/runtime/workflows/executables")) return response([
+        executable({ references: [executableReference({ definitionVersionId: "version-1" })] })
+      ]);
+      if (url.includes("/design/workflows/versions/version-1")) { requestedContract = true; return contract; }
+      return originalFetch(input, init);
+    }));
+    const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1");
+    try {
+      const run = await vi.waitFor(() => {
+        const candidate = container.querySelector<HTMLButtonElement>(".wf-run-published-button");
+        expect(candidate?.disabled).toBe(false);
+        return candidate!;
+      }, { timeout: 5_000 });
+      run.focus();
+      await click(run);
+      await vi.waitFor(() => { expect(requestedContract).toBe(true); expect(run.disabled).toBe(true); });
+      // Native browsers blur a control when it is disabled; reproduce that observable state in jsdom.
+      const previousTabIndex = document.body.getAttribute("tabindex");
+      document.body.tabIndex = -1;
+      document.body.focus();
+      if (previousTabIndex === null) document.body.removeAttribute("tabindex");
+      else document.body.setAttribute("tabindex", previousTabIndex);
+      expect(document.activeElement).toBe(document.body);
+      const version = workflowDefinitionVersionDetails();
+      releaseContract(response({ ...version, state: { ...version.state, inputs: [workflowInput()] } }));
+      const dialog = await vi.waitFor(() => {
+        const candidate = document.body.querySelector<HTMLElement>('[role="dialog"]');
+        expect(candidate?.textContent).toContain("Provide the workflow inputs");
+        return candidate!;
+      });
+      await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      if (dismiss === "Cancel") await click(buttonByText(dialog, "Cancel"));
+      else (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await vi.waitFor(() => expect(document.body.contains(dialog)).toBe(false));
+      await vi.waitFor(() => expect(document.activeElement).toBe(run));
+      expect(run.isConnected).toBe(true);
+      expect(run.disabled).toBe(false);
+      expect(requests.filter(request => request.method === "POST" && request.url.includes("/runtime/"))).toEqual([]);
+    } finally { releaseContract(response(null, 499)); await unmount(); }
+  }, 15_000);
+
   it("enables workflow editor autosave by default when not configured", async () => {
     stubWorkflowEditorFetch();
 
@@ -1216,14 +1267,14 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line",
           description: "Writes a line to the console."
         }),
         activity({
           activityVersionId: "flowchart-v1",
-          activityTypeKey: "Elsa.Activities.Flowchart.Activities.Flowchart",
+          activityTypeKey: "Elsa.Flowchart",
           category: "Composition",
           displayName: "Flowchart",
           description: "Runs activities as a graph."
@@ -1241,7 +1292,7 @@ describe("workflows module", () => {
     expect(tree?.textContent).toContain("Composition");
     expect(tree?.textContent).toContain("Primitives");
     expect(tree?.textContent).toContain("Write Line");
-    expect(tree?.textContent).not.toContain("Elsa.Activities.Primitives.Activities.WriteLine");
+    expect(tree?.textContent).not.toContain("Elsa.WriteLine");
 
     const writeLine = Array.from(container.querySelectorAll<HTMLButtonElement>(".wf-palette-activity"))
       .find(button => button.textContent?.includes("Write Line"));
@@ -1274,7 +1325,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line",
           executionType: "Action"
@@ -1295,7 +1346,7 @@ describe("workflows module", () => {
     await waitForCanvasNode(container, "Write Line");
     const first = container.querySelector<HTMLElement>(".wf-canvas .react-flow__node[data-id='write-line-1']")!;
     expect(first.getAttribute("role")).toBe("button");
-    expect(first.getAttribute("aria-label")).toContain("Activity type: Elsa.Activities.Primitives.Activities.WriteLine");
+    expect(first.getAttribute("aria-label")).toContain("Activity type: Elsa.WriteLine");
     expect(first.getAttribute("aria-label")).toContain("State: authoring");
     expect(first.getAttribute("aria-pressed")).toBe("false");
     const descriptionId = first.getAttribute("aria-describedby")!;
@@ -1338,7 +1389,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line"
         })
@@ -1390,7 +1441,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line"
         })
@@ -1511,7 +1562,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line"
         })
@@ -1573,7 +1624,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line",
           description: "Writes a line to the console."
@@ -1610,7 +1661,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "sequence-v1",
-          activityTypeKey: "Elsa.Activities.Sequence.Activities.Sequence",
+          activityTypeKey: "Elsa.Sequence",
           category: "Composition",
           displayName: "Sequence",
           designFacets: [{
@@ -1626,7 +1677,7 @@ describe("workflows module", () => {
         }),
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line"
         })
@@ -1673,7 +1724,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line",
           description: "Writes a line to the console."
@@ -1761,7 +1812,7 @@ describe("workflows module", () => {
     const subtitle = activityNodes[0].querySelector(".wf-node-copy small");
     expect(subtitle?.textContent).toBe("Action");
     expect(subtitle?.getAttribute("title")).toBe("Primitives · Action");
-    expect(activityNodes[0].textContent).not.toContain("Elsa.Activities.Primitives.Activities.WriteLine");
+    expect(activityNodes[0].textContent).not.toContain("Elsa.WriteLine");
     expect(activityNodes[0].getAttribute("data-icon")).toBe("terminal");
     expect(container.querySelectorAll(".wf-canvas .react-flow__handle")).toHaveLength(0);
     expect(buttonByText(container, "Add activity")).toBeNull();
@@ -1834,7 +1885,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line",
           description: "Writes a line to the console."
@@ -1920,7 +1971,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-lines-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLines",
+          activityTypeKey: "Elsa.WriteLines",
           category: "Primitives",
           displayName: "Write Lines"
         })
@@ -1983,14 +2034,12 @@ describe("workflows module", () => {
     const putCall = fetchMock.mock.calls.find(([url, init]) => String(url).includes("/drafts/draft-1") && init?.method === "PUT");
     expect(putCall).toBeTruthy();
     const savedRoot = JSON.parse(String(putCall?.[1]?.body)).state.rootActivity;
-    // The authored list reaches the wire as a JSON array string (the backend's ArgumentValue.Value is a
-    // string) under the "Object" expression type, so the backend JSON-deserializes it into ICollection<T>
-    // rather than failing to convert a scalar literal — and `toLiteralCollection` parses it back into rows
-    // on load.
+    // The authored list reaches the wire as a typed JSON array under Literal; the backend reads a literal as
+    // strict JSON into ICollection<T> (ADR 0091).
     expect(savedRoot.inputs).toEqual([
       {
         referenceKey: "Lines",
-        value: { value: '["First line","Second line"]', expressionType: "Object" }
+        value: { value: ["First line", "Second line"], expressionType: "Literal" }
       }
     ]);
     expect(savedRoot.lines).toBeUndefined();
@@ -2010,7 +2059,7 @@ describe("workflows module", () => {
       if (url.includes("/design/activities/catalog")) return response({ activities: [catalogActivity(writeLinesDescriptor())] });
       if (url.includes("/expressions/descriptors")) return response({ items: [{ type: "Literal", displayName: "Literal", editingMode: "literal" }] });
       if (url.includes("/activities")) return response({ activities: [
-        activity({ activityVersionId: "write-lines-v1", activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLines", category: "Primitives", displayName: "Write Lines" })
+        activity({ activityVersionId: "write-lines-v1", activityTypeKey: "Elsa.WriteLines", category: "Primitives", displayName: "Write Lines" })
       ] });
       if (url.includes("/definitions/definition-1")) return response({
         definition: definition(),
@@ -2383,6 +2432,7 @@ describe("workflows module", () => {
     });
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.endsWith("/expressions/variable-types")) return response({ items: [{ alias: "String", supportsNull: true }] });
       if (init?.method === "POST") return response({
         workflowExecutionId: "wfexec-published-1", persistenceOutcome: "Committed", actorStatus: "Faulted"
       });
@@ -2394,7 +2444,7 @@ describe("workflows module", () => {
               activityExecutionId: "root-execution",
               executableNodeId: "exec-root",
               authoredActivityId: "root",
-              activityType: "Elsa.Activities.Flowchart.Activities.Flowchart"
+              activityType: "Elsa.Flowchart"
             }),
             activityExecution(),
             activityExecution({
@@ -2407,11 +2457,11 @@ describe("workflows module", () => {
       }
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1?ref=ref-new")) {
         return response(executableDetail({
-          rootActivityType: "Elsa.Activities.Flowchart.Activities.Flowchart",
+          rootActivityType: "Elsa.Flowchart",
           rootActivity: executableWireNode({
             executableNodeId: "exec-root",
             authoredActivityId: "root",
-            activityType: "Elsa.Activities.Flowchart.Activities.Flowchart",
+            activityType: "Elsa.Flowchart",
             structureKind: "elsa.flowchart.structure",
             childSlots: [{ name: "Flowchart.Activities", activities: [
               executableWireNode(),
@@ -2436,14 +2486,14 @@ describe("workflows module", () => {
       if (url.startsWith("https://server.example/design/activities/catalog")) {
         return response({ activities: [activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line"
         })] });
       }
       expect(url).toBe("https://server.example/runtime/workflows/executables?scope=Published");
       return response({ executables: [executable({
-        rootActivityType: "Elsa.Activities.Flowchart.Activities.Flowchart",
+        rootActivityType: "Elsa.Flowchart",
         sourceKind: "WorkflowDefinitionVersion",
         sourceId: "version-1",
         references: [
@@ -2461,7 +2511,7 @@ describe("workflows module", () => {
     expect(container.textContent).toContain("Flowchart");
     expect(container.querySelector('button[aria-label^="Identifiers for"]')).not.toBeNull();
     expect(container.textContent).not.toContain("WorkflowDefinitionVersion / version-1 / 1.0.0");
-    expect(container.textContent).not.toContain("Elsa.Activities.Flowchart.Activities.Flowchart");
+    expect(container.textContent).not.toContain("Elsa.Flowchart");
 
     await click(buttonByText(container, "Run"));
     await waitForText(document.body, "Provide the workflow inputs for this run.");
@@ -2722,8 +2772,8 @@ describe("workflows module", () => {
             }));
       }
       if (url.includes("/activities")) return response({ activities: [
-        activity({ activityVersionId: "sequence-v1", activityTypeKey: "Elsa.Activities.Sequence.Activities.Sequence", displayName: "Sequence" }),
-        activity({ activityVersionId: "write-line-v1", activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine", displayName: "Write Line" })
+        activity({ activityVersionId: "sequence-v1", activityTypeKey: "Elsa.Sequence", displayName: "Sequence" }),
+        activity({ activityVersionId: "write-line-v1", activityTypeKey: "Elsa.WriteLine", displayName: "Write Line" })
       ] });
       if (url.includes("/definitions/definition-1")) return response({ definition: definition({ latestVersionId: "version-2", latestVersion: "2.0.0" }), draft: null, versions: [] });
       return response(null, 404);
@@ -2744,7 +2794,7 @@ describe("workflows module", () => {
     const inspector = container.querySelector(".wf-instance-inspector");
     expect(inspector?.querySelector("h3")).toBeNull();
     expect(inspector?.textContent).not.toContain("Executable Artifact");
-    expect(inspector?.textContent).not.toContain("Elsa.Activities.Sequence.Activities.Sequence");
+    expect(inspector?.textContent).not.toContain("Elsa.Sequence");
     const identityTerms = [...inspector?.querySelectorAll(".wf-instance-meta dt") ?? []].map(dt => dt.textContent);
     expect(identityTerms).toEqual(expect.arrayContaining([
       "Executable ID", "Executable hash", "Root activity", "Nodes", "Resume targets", "Created", "Kind", "Scope",
@@ -2862,11 +2912,11 @@ describe("workflows module", () => {
       const url = String(input);
       if (url.includes("/executables/artifact-1")) {
         return response(executableDetail({
-          rootActivityType: "Elsa.Activities.Primitives.Activities.WriteLine",
+          rootActivityType: "Elsa.WriteLine",
           rootActivity: executableWireNode({
             executableNodeId: "exec-root",
             authoredActivityId: "root",
-            activityType: "Elsa.Activities.Primitives.Activities.WriteLine",
+            activityType: "Elsa.WriteLine",
             structureKind: null,
             childSlots: []
           })
@@ -2876,7 +2926,7 @@ describe("workflows module", () => {
         return response({ activities: [
           activity({
             activityVersionId: "write-line-v1",
-            activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+            activityTypeKey: "Elsa.WriteLine",
             displayName: "Write Line"
           })
         ] });
@@ -2894,7 +2944,7 @@ describe("workflows module", () => {
     expect(container.querySelector(".wf-executable-toolbar h2")?.textContent).toBe("Invoice settlement · 2.0.0");
     expect(inspector.querySelector(".wf-executable-identity h3")).toBeNull();
     expect(inspector.textContent).not.toContain("Executable Artifact");
-    expect(inspector.textContent).not.toContain("Elsa.Activities.Primitives.Activities.WriteLine");
+    expect(inspector.textContent).not.toContain("Elsa.WriteLine");
     expect(inspector.querySelector(".wf-identity-cell")?.textContent).toContain("Write Line");
 
     const copyableValues = [...inspector.querySelectorAll(".studio-copyable-identifier")];
@@ -2956,6 +3006,7 @@ describe("workflows module", () => {
     });
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.endsWith("/expressions/variable-types")) return response({ items: [{ alias: "String", supportsNull: true }] });
       if (init?.method === "POST" && url.endsWith("/executables/artifact-1/execute")) {
         return outcomeUnknown
           ? response({ persistenceOutcome: "Unknown", reason: "InlineStartOutcomeUnknown" }, 504)
@@ -3585,7 +3636,7 @@ describe("workflows module", () => {
     expect(testRunCall).toBeTruthy();
     const requestBody = JSON.parse(testRunCall?.body ?? "{}");
     expect(requestBody.definitionId).toBe("definition-1");
-    expect(requestBody.snapshotId).toMatch(/^draft-1-[0-9a-f]{8}$/);
+    expect(requestBody.snapshotId).toMatch(/^draft-1-[0-9a-f]{64}$/);
     expect(requestBody.inputs).toEqual({ Greeting: "Hello from test run" });
     expect(requestBody.state.rootActivity).toMatchObject({
       nodeId: "root",
@@ -3687,7 +3738,7 @@ describe("workflows module", () => {
       if (url.includes("/activities")) return response({ activities: [
         activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line"
         })
@@ -3947,6 +3998,164 @@ describe("workflows module", () => {
     expect(await runContext()).toEqual([]);
   });
 
+  it.each([
+    ["a running run", "Running", true, true, true],
+    ["a suspended run", "Suspended", true, true, true],
+    ["a running run whose caller cannot manage it", "Running", false, true, false],
+    ["an older host without the evaluated hint", "Running", undefined, true, true],
+    ["a completed run", "Completed", true, true, false],
+    ["a host without the Cancel route", "Running", true, false, false]
+  ])("checks Cancel availability in the run header for %s (#6730)", async (_case, status, canManage, advertised, offered) => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null, canManage }),
+          permissions: { canManage: canManage ?? false, canInspectValues: false } }));
+      if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
+      if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
+      if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
+      return response(null, 404);
+    }));
+    const { container, unmount } = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false,
+      advertised ? withRunCancellation(capabilityDocument()) : capabilityDocument());
+    await waitForRunWorkbench(container);
+    await vi.waitFor(() => expect(container.querySelector(".wf-detail-header__identity")?.textContent).toContain(status));
+    await flushPromises();
+
+    const more = container.querySelector('button[aria-label="More run actions"]');
+    if (!offered) {
+      expect(more).toBeNull();
+    } else {
+      await click(more);
+      expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(["Cancel run"]);
+    }
+    await unmount();
+  });
+
+  it.each([true, false])("only reads and offers Park recovery for a caller who can manage the run (%s)", async canManage => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/wfexec-1/recovery")) return response({ status: "Available", parkedAt: "2026-07-01T00:00:00Z", token: "fixture" });
+      if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status: "Faulted", canManage }), permissions: { canManage, canInspectValues: false } }));
+      if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
+      if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
+      if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
+      return response(null, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const capabilities = capabilityDocument();
+    capabilities.capabilities.find(item => item.id === "elsa.api.runtime")!.links.push({
+      rel: "workflow-instance-recovery", href: "runtime/workflows/instances/{workflowExecutionId}/recovery", templated: true
+    });
+    const { container, unmount } = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false, capabilities);
+    await waitForRunWorkbench(container);
+    const recovery = () => [...container.querySelectorAll("button")].find(button => button.textContent === "Recover");
+    if (canManage) {
+      await vi.waitFor(() => expect(recovery()).toBeDefined());
+    } else {
+      await flushPromises();
+      expect(recovery()).toBeUndefined();
+      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/wfexec-1/recovery"))).toBe(false);
+    }
+    await unmount();
+  });
+
+  it("cancels the open run from its header after confirmation and shows it Cancelled (#6212)", async () => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    let status = "Running";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "https://server.example/runtime/workflows/instances/wfexec-1/cancel") {
+        expect(init?.method).toBe("POST");
+        status = "Cancelled";
+        return response({ workflowExecutionId: "wfexec-1", status: "Cancelled" });
+      }
+      if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage: true, canInspectValues: false } }));
+      if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
+      if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
+      if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
+      return response(null, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { api, container, unmount } = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false,
+      withRunCancellation(capabilityDocument()));
+    await vi.waitFor(() => expect(container.querySelector('button[aria-label="More run actions"]')).not.toBeNull());
+
+    await click(container.querySelector('button[aria-label="More run actions"]'));
+    await click([...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Cancel run")!);
+
+    await vi.waitFor(() => expect([...container.querySelectorAll(".wf-detail-header [role='status']")].map(item => item.textContent))
+      .toContain("Workflow run wfexec-1 was cancelled."));
+    expect(api.dialogs.confirm).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Cancel workflow run wfexec-1?", confirmLabel: "Cancel run", cancelLabel: "Keep running", tone: "danger"
+    }));
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/wfexec-1/cancel"))).toHaveLength(1);
+    await vi.waitFor(() => expect(container.querySelector(".wf-detail-header__identity")?.textContent).toContain("Cancelled"));
+    expect(container.querySelector('button[aria-label="More run actions"]')).toBeNull();
+    // The menu went away with its focused trigger; focus stays in the header.
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Refresh execution"));
+    // A manual refresh clears the notice.
+    await click(container.querySelector('button[aria-label="Refresh execution"]'));
+    await vi.waitFor(() => expect([...container.querySelectorAll(".wf-detail-header [role='status']")].map(item => item.textContent))
+      .not.toContain("Workflow run wfexec-1 was cancelled."));
+    await unmount();
+  }, 15_000);
+
+  it("refreshes the run after a refused cancellation and shows why (#6212)", async () => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    let status = "Running";
+    let detailReads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://server.example/runtime/workflows/instances/wfexec-1/cancel") {
+        status = "Completed";
+        return response({ title: "The run was not cancelled", detail: "This run has already ended. Only running or suspended runs can be cancelled.", status: 409 }, 409);
+      }
+      if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1")) {
+        detailReads += 1;
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage: true, canInspectValues: false } }));
+      }
+      if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
+      if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
+      if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
+      return response(null, 404);
+    }));
+    const { container, unmount } = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false,
+      withRunCancellation(capabilityDocument()));
+    await vi.waitFor(() => expect(container.querySelector('button[aria-label="More run actions"]')).not.toBeNull());
+    const readsBefore = detailReads;
+
+    await click(container.querySelector('button[aria-label="More run actions"]'));
+    await click([...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Cancel run")!);
+
+    await vi.waitFor(() => expect(container.querySelector(".wf-detail-header [role='alert']")?.textContent)
+      .toContain("Workflow run wfexec-1 was not cancelled."));
+    await vi.waitFor(() => expect(container.querySelector(".wf-detail-header__identity")?.textContent).toContain("Completed"));
+    expect(detailReads).toBeGreaterThan(readsBefore);
+    expect(container.querySelector('button[aria-label="More run actions"]')).toBeNull();
+    await unmount();
+  }, 15_000);
+
   it.each([false, true])("applies a second event and bookmark route intent without reloading run evidence (narrow: %s)", async narrow => {
     if (narrow) vi.stubGlobal("ResizeObserver", class {
       constructor(private callback: ResizeObserverCallback) {}
@@ -4101,7 +4310,7 @@ describe("workflows module", () => {
       if (url.startsWith("https://server.example/design/activities/catalog")) {
         return response({ activities: [activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line"
         })] });
@@ -4261,7 +4470,7 @@ describe("workflows module", () => {
               activityExecutionId: "root-execution",
               executableNodeId: "exec-root",
               authoredActivityId: "root",
-              activityType: "Elsa.Activities.Flowchart.Activities.Flowchart"
+              activityType: "Elsa.Flowchart"
             }),
             activityExecution(),
             activityExecution({
@@ -4275,11 +4484,11 @@ describe("workflows module", () => {
 
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) {
         return response(executableDetail({
-          rootActivityType: "Elsa.Activities.Flowchart.Activities.Flowchart",
+          rootActivityType: "Elsa.Flowchart",
           rootActivity: executableWireNode({
             executableNodeId: "exec-root",
             authoredActivityId: "root",
-            activityType: "Elsa.Activities.Flowchart.Activities.Flowchart",
+            activityType: "Elsa.Flowchart",
             structureKind: "elsa.flowchart.structure",
             childSlots: [{ name: "Flowchart.Activities", activities: [
               executableWireNode(),
@@ -4308,7 +4517,7 @@ describe("workflows module", () => {
         return response({ activities: [
           activity({
             activityVersionId: "activity-flowchart-v1",
-            activityTypeKey: "Elsa.Activities.Flowchart.Activities.Flowchart",
+            activityTypeKey: "Elsa.Flowchart",
             category: "Flowchart",
             displayName: "Flowchart",
             designFacets: [{
@@ -4324,7 +4533,7 @@ describe("workflows module", () => {
           }),
           activity({
             activityVersionId: "write-line-v1",
-            activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+            activityTypeKey: "Elsa.WriteLine",
             category: "Primitives",
             displayName: "Write Line"
           })
@@ -4372,7 +4581,7 @@ describe("workflows module", () => {
               activityExecutionId: "root-execution",
               executableNodeId: "root",
               authoredActivityId: "root",
-              activityType: "Elsa.Activities.Flowchart.Activities.Flowchart",
+              activityType: "Elsa.Flowchart",
               status: "Faulted",
               subStatus: "InputMaterializationFailed",
               incidentIds: ["incident-1"],
@@ -4398,13 +4607,13 @@ describe("workflows module", () => {
         return response({ activities: [
           activity({
             activityVersionId: "flowchart-v1",
-            activityTypeKey: "Elsa.Activities.Flowchart.Activities.Flowchart",
+            activityTypeKey: "Elsa.Flowchart",
             category: "Flowchart",
             displayName: "Flowchart"
           }),
           activity({
             activityVersionId: "write-line-v1",
-            activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+            activityTypeKey: "Elsa.WriteLine",
             category: "Primitives",
             displayName: "Write Line"
           })
@@ -4483,7 +4692,7 @@ describe("workflows module", () => {
       if (url.startsWith("https://server.example/design/activities/catalog")) {
         return response({ activities: [activity({
           activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.Activities.Primitives.Activities.WriteLine",
+          activityTypeKey: "Elsa.WriteLine",
           category: "Primitives",
           displayName: "Write Line"
         })] });
@@ -6193,7 +6402,7 @@ function executableWireNode(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     executableNodeId: "exec-write-line-1",
     authoredActivityId: "write-line-1",
-    activityType: "Elsa.Activities.Primitives.Activities.WriteLine",
+    activityType: "Elsa.WriteLine",
     activityTypeVersion: "1.0.0",
     structureKind: null,
     inputBindings: [],
@@ -6207,14 +6416,14 @@ function executableDetail(overrides: Partial<Record<string, unknown>> = {}) {
     artifactId: "artifact-1",
     artifactHash: "sha256:abc",
     createdAt: "2026-06-18T01:00:00Z",
-    rootActivityType: "Elsa.Activities.Sequence.Activities.Sequence",
+    rootActivityType: "Elsa.Sequence",
     rootActivityVersion: "1.0.0",
     nodeCount: 3,
     resumeTargetCount: 1,
     rootActivity: executableWireNode({
       executableNodeId: "exec-root",
       authoredActivityId: "root",
-      activityType: "Elsa.Activities.Sequence.Activities.Sequence",
+      activityType: "Elsa.Sequence",
       structureKind: "elsa.sequence.structure",
       childSlots: [{
         name: "Sequence.Activities",
@@ -6292,7 +6501,7 @@ function activityExecution(overrides: Partial<Record<string, unknown>> = {}) {
     workflowExecutionId: "wfexec-1",
     executableNodeId: "write-line-1",
     authoredActivityId: "write-line-1",
-    activityType: "Elsa.Activities.Primitives.Activities.WriteLine",
+    activityType: "Elsa.WriteLine",
     activityTypeVersion: "1.0.0",
     status: "Completed",
     subStatus: null,
@@ -6511,7 +6720,7 @@ function catalogActivity(descriptor: ReturnType<typeof writeLineDescriptor>) {
 
 function writeLineDescriptor() {
   return {
-    typeName: "Elsa.Activities.Primitives.Activities.WriteLine",
+    typeName: "Elsa.WriteLine",
     namespace: "Elsa.Activities.Primitives",
     name: "WriteLine",
     version: 1,
@@ -6540,7 +6749,7 @@ function writeLineDescriptor() {
 
 function writeLinesDescriptor() {
   return {
-    typeName: "Elsa.Activities.Primitives.Activities.WriteLines",
+    typeName: "Elsa.WriteLines",
     namespace: "Elsa.Activities.Primitives",
     name: "WriteLines",
     version: 1,
@@ -6801,7 +7010,7 @@ async function flushPromises() {
 }
 
 async function waitForRunWorkbench(container: HTMLElement) {
-  await vi.waitFor(() => expect(container.querySelector(".wf-instance-detail-workbench")).toBeTruthy());
+  await vi.waitFor(() => expect(container.querySelector(".wf-instance-detail-workbench")).toBeTruthy(), { timeout: 5_000, interval: 20 });
 }
 
 async function waitForText(container: HTMLElement, text: string) {
@@ -6878,4 +7087,11 @@ function folderBrowseCapabilities() {
   const capabilities = capabilityDocument();
   capabilities.capabilities[0].links.push({ rel: "workflow-folders", href: "design/workflows/folders" }, { rel: "workflow-definitions-page", href: "design/workflows/definition-pages" });
   return capabilities;
+}
+
+function withRunCancellation(document: ReturnType<typeof capabilityDocument>) {
+  const runtime = document.capabilities.find(capability => capability.id === "elsa.api.runtime")!;
+  (runtime.links as Array<{ rel: string; href: string; templated?: boolean }>).push(
+    { rel: "workflow-instance-cancel", href: "runtime/workflows/instances/{workflowExecutionId}/cancel", templated: true });
+  return document;
 }

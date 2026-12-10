@@ -157,10 +157,17 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   await expectConnectionMembers();
 
   // Applying a member inserts only its name and is saved like typed text.
-  await options().filter({ has: page.locator(".cm-completionLabel", { hasText: /^connection$/ }) }).click();
-  await expect(list()).toHaveCount(0);
-  await expect(compact).toHaveText("variables.conn.connection");
-  await expect.poll(source).toBe("variables.conn.connection");
+  const [save] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === "PUT" &&
+      new URL(response.url()).pathname === `/design/workflows/drafts/${created.draftId}`, { timeout: 30_000 }),
+    (async () => {
+      await options().filter({ has: page.locator(".cm-completionLabel", { hasText: /^connection$/ }) }).click();
+      await expect(list()).toHaveCount(0);
+      await expect(compact).toHaveText("variables.conn.connection");
+    })()
+  ]);
+  expect(save.ok(), "Studio saved the applied completion").toBe(true);
+  expect(await source()).toBe("variables.conn.connection");
   await expectNoOverscroll(compact, "Applied member");
   await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
   await capture(page, info, "typed-member-applied");
@@ -241,7 +248,7 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   const type = variable.locator(".wf-data-chooser-option-type");
   await expect(type).toHaveText(connectionAlias);
   await expectReadable(type, "Variable type");
-  await expect(variables.getByRole("option", { name: "plain Object", exact: true })).toBeVisible();
+  await expect(variables.getByRole("option", { name: "plain Any", exact: true })).toBeVisible();
   await capture(page, info, "chooser-typed-variable");
   await s.chooseWholeExpressionSource(created, variable);
   await expect(large).toBeFocused();

@@ -7,6 +7,7 @@ internal enum StructuredMigrationFinding
 {
     UnsupportedCheckpoint,
     VariableDeclarations,
+    ValuePolicy,
     LiveNode,
     LiveParent,
     AuthoredNode,
@@ -30,6 +31,12 @@ internal static class StructuredMigration
         // This slice compares the declaration set. Adding defaults to an existing scope belongs to the apply step.
         if (!SameEntries(source.Variables, target.Variables, SameJson))
             return StructuredMigrationFinding.VariableDeclarations;
+
+        // A live node keeps its bindings, and the policy would change what its unchanged JavaScript bindings and programs
+        // yield, a live loop's condition included. The check does not look for JavaScript on the live nodes, so it also
+        // refuses a workflow that has none.
+        if (source.UndefinedAsNull != target.UndefinedAsNull || source.DefaultOnNull != target.DefaultOnNull || source.IncidentStrategy != target.IncidentStrategy)
+            return StructuredMigrationFinding.ValuePolicy;
 
         var live = new HashSet<string>(state.Results.Keys, StringComparer.Ordinal);
         if (state.TriggerNode is { } trigger) live.Add(trigger);
@@ -137,6 +144,8 @@ internal static class StructuredMigration
         before.OutputAssignment == after.OutputAssignment &&
         SameEntries(before.Inputs, after.Inputs, SameBinding) &&
         SameEntries(before.Captures, after.Captures, StringComparer.Ordinal.Equals) &&
+        SameEntries(before.CaptureConversions, after.CaptureConversions, (left, right) => left == right) &&
+        SameEntries(before.NullContracts, after.NullContracts, (left, right) => left == right) &&
         before.Connections.SequenceEqual(after.Connections) &&
         SameEntries(before.Gateways, after.Gateways, (left, right) => left == right) &&
         JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeCases(before), NativeRecoveryMaterial.DescribeCases(after)) &&
@@ -152,6 +161,7 @@ internal static class StructuredMigration
             (InstanceBinding left, InstanceBinding right) => left == right,
             (HostExpressionBinding left, HostExpressionBinding right) => JsonNode.DeepEquals(
                 NativeRecoveryMaterial.DescribeBinding(left), NativeRecoveryMaterial.DescribeBinding(right)),
+            (ConvertedBinding left, ConvertedBinding right) => left.Conversion == right.Conversion && left.Part == right.Part && SameBinding(left.Source, right.Source),
             _ => false,
         };
 

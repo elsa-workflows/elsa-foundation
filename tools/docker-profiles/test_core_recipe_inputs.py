@@ -75,13 +75,15 @@ class RecipeInputs(unittest.TestCase):
         self.assert_feed(first, core, 'studio-core-packages')
         self.assertEqual(contents(first), contents(second))
 
-    def test_unmarked_essentials_and_explicit_marker_match(self):
-        legacy = STUDIO / 'essentials'
-        first = self.assemble(legacy, 'legacy')
-        self.assert_feed(first, legacy, 'studio-essentials-packages')
-        explicit = shutil.copytree(legacy, self.lab / 'explicit')
-        (explicit / 'profile-id.txt').write_text('essentials\n')
-        self.assertEqual(contents(first), contents(self.assemble(explicit, 'marked')))
+    def test_essentials_marker_and_unmarked_source_match(self):
+        essentials = STUDIO / 'essentials'
+        self.assertEqual((essentials / 'profile-id.txt').read_bytes(), b'essentials\n')
+        first = self.assemble(essentials, 'marked')
+        self.assert_feed(first, essentials, 'studio-essentials-packages')
+        # A Studio source that predates the marker still assembles as Essentials.
+        legacy = shutil.copytree(essentials, self.lab / 'legacy')
+        (legacy / 'profile-id.txt').unlink()
+        self.assertEqual(contents(first), contents(self.assemble(legacy, 'unmarked')))
 
     def test_invalid_or_conflicting_identity_leaves_no_output(self):
         core = shutil.copytree(STUDIO / 'core', self.lab / 'source')
@@ -110,10 +112,14 @@ class RecipeInputs(unittest.TestCase):
         self.assertTrue({'Elsa.Activities.Scripting', 'Elsa.Expressions.JavaScript', 'Elsa.Expressions.JavaScript.Jint',
                          'Elsa.Workflows.Runtime.JavaScript', 'Elsa.Workflows.Design.JavaScript'} <= set(roots))
         self.assertTrue({'Elsa.Activities.Http', 'Elsa.Workflows.Runtime.Http', 'Elsa.Activities.Scheduling'}.isdisjoint(roots))
+        # Studio signs in through the Foundation Identity API, so Core carries its package and enables its feature (#6619).
+        self.assertIn('Elsa.Foundation.Identity.Api', roots)
         features = data(SERVER / 'core/shells.json')['CShells']['Shells']['default']['Features']
         enabled = {k for k, v in features.items() if v is not False}
         self.assertTrue({'JavaScriptExpressions', 'JavaScriptJintEngine', 'ActivitiesScripting', 'JavaScriptWorkflowsDesign',
                          'JavaScriptEndpoints', 'ExpressionsApi', 'WorkflowsRuntimeKernelOptionalHttpHosting'} <= enabled)
+        self.assertTrue({'FoundationIdentityAbstractions', 'FoundationIdentityApi', 'FoundationIdentityAspNetCoreIdentity'} <= enabled)
+        self.assertTrue(features['FoundationIdentityAspNetCoreIdentity']['IsDefault'])
         self.assertTrue({'KernelActivitiesHttp', 'KernelActivitiesScheduling', 'StandaloneTriggersApi',
                          'StandaloneEventTriggerAuthoring', 'StandaloneHttpTriggerAuthoring', 'StandaloneScheduleTriggerAuthoring',
                          'PreparedStandaloneScheduleTriggers', 'WorkflowsRuntimeKernelUserTasksApi'}.isdisjoint(enabled))

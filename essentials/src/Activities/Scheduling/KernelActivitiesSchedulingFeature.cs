@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scheduling.Activities;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -20,6 +21,19 @@ public sealed class KernelActivitiesSchedulingFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Timer),
+            UseNativeTwin: true, Availability: capabilities => capabilities is { Schedules: false }
+                ? "Timer triggers are unavailable on this host. Choose another workflow start."
+                : null));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Cron),
+            UseNativeTwin: true, Availability: capabilities => capabilities is { Schedules: false }
+                ? "Cron triggers are unavailable on this host. Choose another workflow start."
+                : null));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Delay),
+            UseNativeTwin: true, Availability: capabilities => capabilities is { Timers: false }
+                ? "Delay is unavailable on this host. Wait for an event or an HTTP request instead."
+                : null));
+
         services.TryAddSingleton<KernelWorkflowScheduleActivities>();
         services.TryAddSingleton<KernelTimerTestRunIntervalPolicy>();
         services.TryAddEnumerable(new[]

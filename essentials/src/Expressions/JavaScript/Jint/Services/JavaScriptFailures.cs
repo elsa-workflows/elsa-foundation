@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Reflection;
 using Acornima;
 using Elsa.Expressions.JavaScript.Core.Exceptions;
 using Jint;
@@ -32,6 +34,49 @@ internal static class JavaScriptFailures
         // raises ArgumentException); those are the engine's failures too.
         _ => new JavaScriptEvaluationException($"JavaScript evaluation failed: {failure.Message}", null, null, failure)
     };
+
+    /// <summary>
+    /// As <see cref="Translate"/>, for an evaluator whose host functions and value bridge raise their own typed
+    /// failures from inside an engine call (a refused write, an invalid completion, a result over a limit): the engine's
+    /// failures are translated, and an exception the evaluator's own code raised passes through with its type.
+    /// </summary>
+    public static Exception? TranslateEngineFailure(Exception failure, PreparedJavaScript.Code code, bool serializing, CancellationToken cancellationToken) =>
+        failure is JintException or ExecutionCanceledException or TimeoutException or InsufficientExecutionStackException || RaisedByEngine(failure)
+            ? Translate(failure, code, serializing, cancellationToken)
+            : null;
+
+    /// <summary>
+    /// Runs <paramref name="evaluation"/>, whose engine setup also runs under the request's token: a cancellation that
+    /// stops the setup is reported as one that stops the program is.
+    /// </summary>
+    public static T Cancelling<T>(Func<T> evaluation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return evaluation();
+        }
+        catch (ExecutionCanceledException cancelled)
+        {
+            throw new OperationCanceledException(cancelled.Message, cancelled, cancellationToken);
+        }
+    }
+
+    // A plain .NET exception is the engine's when the engine made the call that failed: the innermost frame outside the
+    // .NET runtime's own libraries is Jint's or its parser's (String.prototype.normalize calling string.Normalize).
+    private static bool RaisedByEngine(Exception failure)
+    {
+        if (failure is OperationCanceledException or OutOfMemoryException) return false;
+        foreach (var frame in new StackTrace(failure).GetFrames())
+        {
+            if (frame.GetMethod()?.DeclaringType?.Assembly is not { } assembly || IsRuntimeLibrary(assembly)) continue;
+            return assembly == typeof(Engine).Assembly || assembly == typeof(ParseErrorException).Assembly;
+        }
+
+        return false;
+    }
+
+    private static bool IsRuntimeLibrary(Assembly assembly) =>
+        assembly == typeof(object).Assembly || assembly.GetName().Name is { } name && name.StartsWith("System.", StringComparison.Ordinal);
 
     /// <summary>
     /// The runtime position of <paramref name="error"/> in the author's source, if it has one there. Code the program

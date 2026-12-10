@@ -1,6 +1,6 @@
 # Workflow execution
 
-Curated Essentials runs published Native and Flowchart workflows on the built-in Actor Foundation.
+Essentials runs published Native and Flowchart workflows on the built-in Actor Foundation.
 This became the default in preview `4.0.0-preview.3013`. The stock Workbench source configuration
 also uses Actor Foundation. Check which host and version you are running if you started with the
 [historical quickstart image pair](quickstart.md). See the
@@ -18,9 +18,9 @@ see committed activity events. API clients can read
 | Provider | Use it with |
 | --- | --- |
 | SQLite | The local Workbench or a single server process. Use one process per Actor database file, and persist both the Actor and platform database files across container replacement. |
-| PostgreSQL | The Workbench Compose source stack or Curated Essentials configured for PostgreSQL. Use a dedicated Actor database alongside the database for workflow definitions, publications and other server data. |
+| PostgreSQL | The Workbench Compose source stack or Essentials configured for PostgreSQL. Use a dedicated Actor database alongside the database for workflow definitions, publications and other server data. |
 
-See the [Curated Essentials deployment settings](https://github.com/elsa-workflows/elsa-foundation/blob/main/docker/profiles/essentials-curated/README.md#workflow-execution)
+See the [Essentials deployment settings](https://github.com/elsa-workflows/elsa-foundation/blob/main/docker/profiles/essentials/README.md#workflow-execution)
 and [Workbench Compose setup](https://github.com/elsa-workflows/elsa-foundation/blob/main/docker/compose/README.md#2-fast-path--elsaworkbench--postgresql).
 
 If a workload still needs the earlier runtime, use the tested

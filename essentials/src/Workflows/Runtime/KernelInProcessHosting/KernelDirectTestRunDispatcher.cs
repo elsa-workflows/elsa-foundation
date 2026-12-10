@@ -80,8 +80,13 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         try
         {
             // Fire once runs on the selected test root and creates no recurring schedule.
-            workflow = NativeExecutableMapper.Map(executable, serving.Capabilities with { Children = runtime.TakesAttachedTestRuns, Schedules = true },
-                source.DefinitionId, scopedHttpTransport: true, requireTestRunChildren: runtime.TakesAttachedTestRuns);
+            var capabilities = serving.Capabilities with { Children = runtime.TakesAttachedTestRuns, Schedules = true };
+            workflow = NativeExecutableMapper.Map(executable, capabilities, source.DefinitionId,
+                scopedHttpTransport: true, requireTestRunChildren: runtime.TakesAttachedTestRuns,
+                activityRegistry: LegacyActivitySource.ForCapabilities(services, capabilities));
+            // Attached child execution is a Test Run transport capability, even on a host that normally runs Dispatch.
+            if (!runtime.TakesAttachedTestRuns && workflow.Nodes.Values.FirstOrDefault(node => node.Type == typeof(DispatchWorkflow)) is { } dispatch)
+                throw NativeMappingRefusedException.Activity(dispatch.Id, KernelHostCapabilities.DispatchUnavailable);
         }
         catch (NativeMappingRefusedException error)
         {
@@ -97,7 +102,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         var http = triggered && NativeStartTriggers.StartEndpoints(workflow).Any(node => node.Id == request.TriggerNodeId);
         if (http)
         {
-            if (request.StimulusInput?.Deserialize<HttpTestRequest>() is not { } wire)
+            if (request.StimulusInput?.Deserialize<HttpTestRequest>(Elsa.Serialization.Core.JsonBaseline.Options) is not { Method: not null, Headers: not null, Query: not null } wire)
                 return Refused("The selected HTTP Test Run is missing its request.");
             try { stimulus = Values.From(wire.ToNative()); }
             catch (HttpFieldsException error) { return Refused(error.Message); }

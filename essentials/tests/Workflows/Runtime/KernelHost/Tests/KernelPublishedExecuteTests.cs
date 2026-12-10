@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -58,6 +59,9 @@ public sealed partial class KernelPublishedExecuteTests
 
     [Fact]
     public Task Sqlite_standard_execute_admits_published_native_and_flowchart() => RunAsync(false);
+
+    [Fact]
+    public Task Sqlite_workflow_recovery_projects_reduced_history() => RunAsync(false, reducedHistoryOnly: true);
 
     [Fact]
     public Task Sqlite_direct_test_runs_use_an_isolated_prepared_root() => RunAsync(false, directTests: true);
@@ -154,7 +158,7 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     private static async Task RunAsync(bool postgres, bool directTests = false, bool inline = false, bool? recordEphemeralTestCompletion = null,
-        bool attachedTests = false, bool heldEphemeralTests = false, bool shippedTestRuns = false)
+        bool attachedTests = false, bool heldEphemeralTests = false, bool shippedTestRuns = false, bool reducedHistoryOnly = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var directory = postgres ? null : Directory.CreateDirectory(
@@ -169,13 +173,14 @@ public sealed partial class KernelPublishedExecuteTests
             if (postgres) Assert.NotEqual(new Npgsql.NpgsqlConnectionStringBuilder(foundation).Database,
                 new Npgsql.NpgsqlConnectionStringBuilder(runtime).Database);
             await RunAsync(postgres ? "PostgreSql" : "Sqlite", directory?.FullName, foundation, runtime, directTests, inline,
-                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, deadline.Token);
+                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, reducedHistoryOnly, deadline.Token);
         }
         finally { directory?.Delete(recursive: true); }
     }
 
     private static async Task RunAsync(string provider, string? directory, string? foundation, string runtime, bool directTests, bool inline,
-        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool shippedTestRuns, CancellationToken token)
+        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool shippedTestRuns, bool reducedHistoryOnly,
+        CancellationToken token)
     {
         var canonical = ExecutableOf("execute-native", "canonical-publication", Sequence("sequence",
             SetOutput("input", "message", Request("input", "message")), SetOutput("variable", "seed", VariableRead("input", "seed-key"))),
@@ -258,6 +263,7 @@ public sealed partial class KernelPublishedExecuteTests
             builder.Services.AddSingleton(new PersistenceModeOptions { RecordCompletion = record });
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
+        Compiled.RegisterFixtureActivities(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = provider,
@@ -285,6 +291,12 @@ public sealed partial class KernelPublishedExecuteTests
         else kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
+        // #6752: Cancel's Terminate replies can be scripted, so its unconfirmed (503) answers are driven through the endpoint.
+        var operatorDescriptor = builder.Services.Last(item => item.ServiceType == typeof(KernelOperatorIngress));
+        var operators = (KernelOperatorIngress)operatorDescriptor.ImplementationInstance!;
+        var terminates = new ScriptedTerminates();
+        builder.Services.Remove(operatorDescriptor);
+        builder.Services.AddSingleton(operators with { Open = async (accepts, cancel) => terminates.Wrap(await operators.Open(accepts, cancel)) });
         if (inline)
         {
             var startDescriptor = builder.Services.Last(item => item.ServiceType == typeof(IWorkflowExecutionStartService));
@@ -398,6 +410,12 @@ public sealed partial class KernelPublishedExecuteTests
                 await VerifyInlineAsync();
                 return;
             }
+            if (reducedHistoryOnly)
+            {
+                await VerifyReducedHistoryProjectionsAsync();
+                return;
+            }
+
             var target = WorkflowActivationReferenceIdentity.Create("publish-native-blue");
             using var ambiguous = await ExecuteAsync(canonical.Identity.ArtifactId, new { });
             Assert.Equal(HttpStatusCode.Conflict, ambiguous.StatusCode);
@@ -435,7 +453,7 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(alias.Identity.DefinitionId, born["definition"]);
             Assert.Equal(canonical.Identity.ArtifactId, await BirthExecutableAsync(completed));
             using var flow = await ExecuteAsync(flowchart.Identity.ArtifactId, new { inputs = new { message = "flowchart-input" } }, tenant: "default");
-            await VerifyAsync(flow, flowchart, flowchart.Identity, "default", "flowchart-input");
+            var completedFlow = await VerifyAsync(flow, flowchart, flowchart.Identity, "default", "flowchart-input");
             // The activations' open protection rows cover both published starts (#6350): neither writes a pin, and the
             // rows keep both executables rooted.
             Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
@@ -485,12 +503,15 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(HttpStatusCode.NotFound, deniedPurge.StatusCode);
             Assert.Equal(Contract.ActorStatus.Cancelled, (await reads.GetAsync(bound, new(reauthorized), token))?.Header.Status);
             await VerifyDeletedAsync(reauthorized);
+            await VerifyCancellationAsync(completedFlow);
             var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute);
             await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, nativeParkSelection);
-            await VerifyReducedHistoryProjectionsAsync();
+            if (provider == "PostgreSql") await VerifyReducedHistoryProjectionsAsync();
 
             async Task VerifyReducedHistoryProjectionsAsync()
             {
+                var bound = EmbeddedTenant.Bind(Scope.Value);
+                var reads = await shell.ReadAsync(token);
                 var serving = app.Services.GetRequiredService<KernelServing>();
                 var slot = WorkflowActivationSlotIdentity.Create(recoverable.Identity.DefinitionId, "default");
                 var workflow = (serving.Find(slot) ?? throw new InvalidOperationException("The recovery workflow is not served.")).Workflow;
@@ -789,6 +810,11 @@ public sealed partial class KernelPublishedExecuteTests
                 using var stale = await RecoveryAsync(HttpMethod.Post, selection: otherSelection ?? "stale");
                 Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
                 Assert.NotNull((await reads.GetAsync(bound, actor, token))?.Park);
+                // #6212: a parked run is not cancelled; it is recovered or deleted.
+                using var parkedCancel = await CancelAsync(actor.Id, manage: true);
+                Assert.Equal(HttpStatusCode.Conflict, parkedCancel.StatusCode);
+                Assert.Contains("parked", await parkedCancel.Content.ReadAsStringAsync(token), StringComparison.Ordinal);
+                Assert.NotNull((await reads.GetAsync(bound, actor, token))?.Park);
 
                 if (directory is not null && otherSelection is null)
                 {
@@ -891,6 +917,129 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync(token));
                 Assert.Equal(new WorkflowInstanceDeletionView(run), await response.Content.ReadFromJsonAsync<WorkflowInstanceDeletionView>(token));
                 Assert.Null(await reads.GetAsync(bound, new(run), token));
+            }
+
+            // #6212: Cancel ends a running run as Cancelled through the Terminate operator, and the Runs list filters by it.
+            async Task VerifyCancellationAsync(string ended)
+            {
+                var running = await StartWaitingAsync();
+                await VerifyRunActionHintsAsync(running, "accepted", manage: true, expected: true);
+                await VerifyRunActionHintsAsync(running, "reader", manage: false, expected: false);
+                await VerifyRunActionHintsAsync(running, "deny-cancel", manage: true, expected: false);
+                using var forbidden = await CancelAsync(running, manage: false);
+                Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+                using var foreign = await CancelAsync(running, manage: true, tenant: "another-tenant");
+                Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+                using var aliased = await CancelAsync(running, manage: true, tenant: "default", tenantAlias: "another-tenant");
+                Assert.Equal(HttpStatusCode.NotFound, aliased.StatusCode);
+                using var missing = await CancelAsync("missing-run", manage: true);
+                Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+                // The run's resource policy denies this caller, so the run is not disclosed.
+                using var denied = await CancelAsync(running, manage: true, subject: "deny-cancel");
+                Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+                Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
+                await VerifyUnconfirmedCancellationAsync(running);
+
+                // This subject may manage a live run but not a Cancelled one: the policy is asked before the Terminate only.
+                using var cancelled = await CancelAsync(running, manage: true, subject: "deny-terminal-purge");
+                Assert.True(cancelled.StatusCode == HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync(token));
+                Assert.Equal("no-store", cancelled.Headers.CacheControl?.ToString());
+                Assert.Equal(new KernelRunCancellation.CancellationView(running, "Cancelled"),
+                    await cancelled.Content.ReadFromJsonAsync<KernelRunCancellation.CancellationView>(token));
+                Assert.Equal(Contract.ActorStatus.Cancelled, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
+                using var repeated = await CancelAsync(running, manage: true);
+                Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
+                using var deniedEnded = await CancelAsync(running, manage: true, subject: "deny-terminal-purge");
+                Assert.Equal(HttpStatusCode.NotFound, deniedEnded.StatusCode);
+
+                using var completedRun = await CancelAsync(ended, manage: true);
+                Assert.Equal(HttpStatusCode.Conflict, completedRun.StatusCode);
+                Assert.Contains("already ended", await completedRun.Content.ReadAsStringAsync(token), StringComparison.Ordinal);
+                Assert.Equal(Contract.ActorStatus.Finished, (await reads.GetAsync(bound, new(ended), token))?.Header.Status);
+
+                Assert.Equal(new[] { running }, await ListRunIdsAsync("Cancelled"));
+                Assert.DoesNotContain(running, await ListRunIdsAsync("Running"));
+                await VerifyDeletedAsync(running);
+            }
+
+            async Task VerifyRunActionHintsAsync(string run, string subject, bool manage, bool expected)
+            {
+                using var details = await ReadAsync($"/runtime/workflows/instances/{run}");
+                using var list = await ReadAsync($"/runtime/workflows/instances/page?workflowExecutionId={run}");
+                Assert.Equal(expected, details.RootElement.GetProperty("permissions").GetProperty("canManage").GetBoolean());
+                Assert.Equal(expected, details.RootElement.GetProperty("instance").GetProperty("canManage").GetBoolean());
+                var row = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray());
+                Assert.Equal(run, row.GetProperty("workflowExecutionId").GetString());
+                Assert.Equal(expected, row.GetProperty("canManage").GetBoolean());
+
+                async Task<JsonDocument> ReadAsync(string path)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, path);
+                    request.Headers.Add("X-Fixture-Subject", subject);
+                    request.Headers.Add("X-Fixture-Tenant", Scope.Value);
+                    request.Headers.Add("X-Fixture-Read", "yes");
+                    request.Headers.Add("X-Fixture-Inspect", "yes");
+                    if (manage) request.Headers.Add("X-Fixture-Manage", "yes");
+                    using var response = await http.SendAsync(request, token);
+                    var json = await response.Content.ReadAsStringAsync(token);
+                    Assert.True(response.IsSuccessStatusCode, $"{path} returned {response.StatusCode}: {json}");
+                    return JsonDocument.Parse(json);
+                }
+            }
+
+            async Task<string[]> ListRunIdsAsync(string status)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, $"/runtime/workflows/instances/page?status={status}");
+                request.Headers.Add("X-Fixture-Subject", "accepted");
+                request.Headers.Add("X-Fixture-Tenant", Scope.Value);
+                request.Headers.Add("X-Fixture-Inspect", "yes");
+                request.Headers.Add("X-Fixture-Read", "yes");
+                using var response = await http.SendAsync(request, token);
+                Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync(token));
+                using var page = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
+                return [.. page.RootElement.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("workflowExecutionId").GetString()!)];
+            }
+
+            // #6752: a Terminate whose outcome is unknown answers 503; a Terminate the foundation refused answers 409.
+            async Task VerifyUnconfirmedCancellationAsync(string running)
+            {
+                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "timeout")));
+                await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.UnsettledDetail, requests: 1);
+
+                // Every Terminate meets a selection another operation moved on, so the attempts run out while the run still runs.
+                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "stale selection")));
+                await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.ChangedDetail, requests: 3);
+
+                // The foundation refuses a request it cannot hold a reply for, before admitting it: a definite refusal.
+                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "operator reply capacity")));
+                await ExpectAsync(HttpStatusCode.Conflict, "could not be cancelled yet", requests: 1);
+
+                // The 5 s budget runs on the real clock. Like the rest of the Cancel verification, it runs only in the standard rows.
+                terminates.Answer(async cancel => { await Task.Delay(Timeout.Infinite, cancel); throw new UnreachableException(); });
+                await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.UnsettledDetail, requests: 1);
+                terminates.Answer(null);
+
+                async Task ExpectAsync(HttpStatusCode status, string detail, int requests)
+                {
+                    var before = terminates.Requests;
+                    using var response = await CancelAsync(running, manage: true);
+                    var body = await response.Content.ReadAsStringAsync(token);
+                    Assert.True(response.StatusCode == status, body);
+                    Assert.Contains(detail, body, StringComparison.Ordinal);
+                    Assert.Equal(requests, terminates.Requests - before);
+                    Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
+                }
+            }
+
+            async Task<HttpResponseMessage> CancelAsync(string run, bool manage, string? tenant = null, string? tenantAlias = null,
+                string subject = "accepted")
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/instances/{run}/cancel");
+                request.Headers.Add("X-Fixture-Subject", subject);
+                if (manage) request.Headers.Add("X-Fixture-Manage", "yes");
+                if (tenantAlias is not null) request.Headers.Add("X-Fixture-Tenant-Alias", tenantAlias);
+                if (tenant is not null) request.Headers.Add("X-Fixture-Tenant", tenant);
+                return await http.SendAsync(request, token);
             }
 
             async Task<HttpResponseMessage> DeleteAsync(string run, bool manage, string? tenant = null, string subject = "accepted",
@@ -1141,7 +1290,7 @@ public sealed partial class KernelPublishedExecuteTests
                     {
                         Path = "/held/entry", Method = "POST", Body = (string?)null,
                         Headers = new Dictionary<string, string[]>(), Query = new Dictionary<string, string[]>(), RouteData = new Dictionary<string, string>()
-                    }));
+                    }, Elsa.Serialization.Core.JsonBaseline.Options)); // The wire form the HTTP Test Run middleware writes (spec 1207).
 
                 async Task RequireNoRecordAsync(WorkflowTestScope test, WorkflowExecutableSourceReference source)
                 {
@@ -1648,6 +1797,10 @@ public sealed partial class KernelPublishedExecuteTests
                         await Task.Delay(40, token);
                     Assert.Equal(Contract.ActorStatus.Running, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
                     if (expire) return;
+                    // An isolated Test Run stops through its own scope; the production Cancel route does not reach it.
+                    using var productionCancel = await CancelAsync(actor.Id, manage: true);
+                    Assert.Equal(HttpStatusCode.NotFound, productionCancel.StatusCode);
+                    Assert.Equal(Contract.ActorStatus.Running, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
                     await Assert.ThrowsAsync<Core.Exceptions.TestScopeAdmissionException>(() =>
                         dispatcher.RequestStopAsync(test, actor.Id, token).AsTask());
                     await scopeStore.CloseAsync(new(test.ScopeId, WorkflowTestScopeCloseReason.ExplicitTeardown, DateTimeOffset.UtcNow), token);
@@ -1760,13 +1913,13 @@ public sealed partial class KernelPublishedExecuteTests
         public (TaskCompletionSource Entered, TaskCompletionSource Released) AfterReply { get; } =
             (new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously));
 
-        public async ValueTask<JsonElement?> EvaluateAsync(JavaScriptScriptEvaluationRequest request)
+        public async ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request)
         {
             Interlocked.Increment(ref _calls);
             var (entered, released) = request.Source == AfterReplySource ? AfterReply : (Entered, Released);
             entered.TrySetResult();
             await released.Task.WaitAsync(request.CancellationToken);
-            return JsonSerializer.SerializeToElement(1);
+            return new JavaScriptScriptEvaluationResult(JsonSerializer.SerializeToElement(1));
         }
     }
 
@@ -1844,13 +1997,48 @@ public sealed partial class KernelPublishedExecuteTests
         }
     }
 
+    /// <summary>Answers Terminate requests with a scripted reply while one is set; every other request reaches the foundation.</summary>
+    private sealed class ScriptedTerminates
+    {
+        private Func<CancellationToken, ValueTask<Contract.Reply>>? _reply;
+        private int _requests;
+
+        public int Requests => Volatile.Read(ref _requests);
+
+        public void Answer(Func<CancellationToken, ValueTask<Contract.Reply>>? reply) => Volatile.Write(ref _reply, reply);
+
+        public Contract.IIngress Wrap(Contract.IIngress inner) => new Ingress(this, inner);
+
+        private sealed class Ingress(ScriptedTerminates script, Contract.IIngress inner) : Contract.IIngress
+        {
+            public ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
+                string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default) =>
+                inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
+
+            public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
+                string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+            {
+                if (kind != Contract.Kinds.Terminate || Volatile.Read(ref script._reply) is not { } reply)
+                    return inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
+                Interlocked.Increment(ref script._requests);
+                return reply(cancellationToken);
+            }
+
+            public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec,
+                CancellationToken cancellationToken = default) => inner.SetStartAsync(scope, key, wait, spec, cancellationToken);
+        }
+    }
+
     private sealed class FixtureRunPolicy : IPermissionResourceHandler
     {
         public ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default)
         {
+            if (context.Permission != WorkflowRuntimePermissions.WorkflowRuntimeManage)
+                return ValueTask.FromResult<PermissionEvaluationResult?>(null);
             var deny = (context.Resource, context.Principal.FindFirstValue(IdentityClaimTypes.UserId)) is
                 (WorkflowExecutionState { Status: WorkflowExecutionStatus.Cancelled }, "deny-terminal-purge") or
-                (WorkflowExecutionState { Status: WorkflowExecutionStatus.Faulted }, "deny-park-recover");
+                (WorkflowExecutionState { Status: WorkflowExecutionStatus.Faulted }, "deny-park-recover") or
+                (WorkflowExecutionState { Status: WorkflowExecutionStatus.Running or WorkflowExecutionStatus.Suspended }, "deny-cancel");
             return ValueTask.FromResult<PermissionEvaluationResult?>(deny ? PermissionEvaluationResult.Denied() : null);
         }
     }

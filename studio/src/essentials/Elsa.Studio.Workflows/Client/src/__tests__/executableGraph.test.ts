@@ -270,7 +270,7 @@ describe("buildExecutableActivityGraph", () => {
 
   it("keeps collection-backed branches available without a catalog entry", () => {
     const graph = buildExecutableActivityGraph(executableNode({
-      activityType: "Elsa.Activities.Parallel.Activities.Parallel", structureKind: "elsa.parallel.structure",
+      activityType: "Elsa.Parallel", structureKind: "elsa.parallel.structure",
       childSlots: [{ name: "Parallel.Branch[Branch 1]", activities: [executableNode({ executableNodeId: "exec-child", authoredActivityId: "child" })] }]
     }), []);
     expect(getChildSlots(graph.root, []).flatMap(slot => slot.activities.map(child => child.nodeId))).toEqual(["child"]);
@@ -527,7 +527,8 @@ describe("buildExecutableInspectorCanvas", () => {
       ariaLabel: "Connection from Write Line (write-line-1), True output, to Write Line (write-line-2). Not selected.",
       domAttributes: { "aria-pressed": false }
     });
-    expect(canvas.edges[0].data).toBeUndefined();
+    // Routing vertices stay ignored; "True" is not among the node's outcomes, so the connection is kept and flagged (spec 1208 FR-013).
+    expect(canvas.edges[0].data).toEqual({ missingPort: true });
   });
 
   it("treats a null connections projection as no flowchart edges", () => {

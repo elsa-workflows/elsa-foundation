@@ -20,10 +20,10 @@ param(
 
 Write-Host "== Reusable activity ended by a Complete node ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$completeVersion = Invoke-Step "resolve Complete" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Graph.Runtime.Activities.Complete' }
-$ifVersion = Invoke-Step "resolve If" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.If.Activities.If' }
-$flowchartVersion = Invoke-Step "resolve Flowchart" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Flowchart.Activities.Flowchart' }
-$writeLineVersion = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
+$completeVersion = Invoke-Step "resolve Complete" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Complete' }
+$ifVersion = Invoke-Step "resolve If" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.If' }
+$flowchartVersion = Invoke-Step "resolve Flowchart" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Flowchart' }
+$writeLineVersion = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
 $contract = '{"contractSchemaVersion":"1","inputs":[],"outputs":[],"outcomes":[{"referenceKey":"succeed","name":"Succeeded","isEmitted":true},{"referenceKey":"fail","name":"Failed","isEmitted":true}]}'
 
 function New-CompleteNodeJson {
