@@ -293,14 +293,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         LexicalScopes.Validate(_s);
         NativeInterventions.Validate(_s);
         if (AdmitPrefix()) return;
-        if (_s.Started && SavedStateMismatch() is { } mismatched)
-        {
-            EndOnChangedMaterial("Saved workflow", mismatched);
-            return;
-        }
+        // A saved instance its workflow can no longer run ends faulted before anything runs (SavedStateMismatch). The turn's
+        // other messages still get their answers: metadata is held as always, a retry is answered (nothing is left to
+        // retry), and the rest find the run ended.
+        var ended = _s.Started && SavedStateMismatch() is { } mismatched && EndOnSavedStateMismatch(mismatched);
         foreach (var message in turn.Items)
             if (HandlesMetadata(message.Kind)) turn.Hold(message);
-            else Accept(message);
+            else if (!ended) Accept(message);
+            else if (message.Kind == NativeRetry.Kind) Accept(message);
+        if (ended)
+        {
+            if (turn.Items.Any(message => HandlesMetadata(message.Kind))) turn.SendToSelf(NativeKinds.Continue);
+            return;
+        }
         if (_retryAccepted) turn.SendToSelf(NativeKinds.Continue);
         else { await DrainAsync(); if (!_checkpointRequested) DrainInputs(); }
         if (_checkpointRequested) turn.SendToSelf(NativeKinds.Continue);
@@ -586,11 +591,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     /// <summary>
-    /// Why saved recovery material can differ from the workflow's: the instance was saved by an earlier build, whose
-    /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
-    /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
-    /// </summary>
-    /// <summary>
     /// The first frame of a started instance that the current workflow can no longer run, checked once when a turn begins
     /// so that no later lookup throws on every delivery: its node is gone; it waits on a job and its node no longer runs as a
     /// background job, or on anything else and its node no longer resumes (a leaf, or a background job); it has children or
@@ -599,7 +599,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// </summary>
     private Frame? SavedStateMismatch()
     {
-        foreach (var frame in _s.Frames.Values.OrderBy(f => f.Id, StringComparer.Ordinal))
+        // In creation order: frame ids are a prefix and a growing number.
+        foreach (var frame in _s.Frames.Values.OrderBy(f => f.Id.Length).ThenBy(f => f.Id, StringComparer.Ordinal))
         {
             if (!_wf.Nodes.TryGetValue(frame.Node, out var node)) return frame;
             foreach (var wait in _s.Waits.Values.Where(w => w.Frame == frame.Id))
@@ -612,6 +613,17 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         return null;
     }
 
+    private bool EndOnSavedStateMismatch(Frame frame)
+    {
+        EndOnChangedMaterial("Saved workflow", frame);
+        return true;
+    }
+
+    /// <summary>
+    /// Why saved recovery material can differ from the workflow's: the instance was saved by an earlier build, whose
+    /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
+    /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
+    /// </summary>
     private const string MaterialChanged = " The instance was saved by an earlier build of this host, or by an earlier version of its workflow, and its saved " +
         "description of the workflow no longer matches this one, so the step cannot run again. Start a new instance.";
 

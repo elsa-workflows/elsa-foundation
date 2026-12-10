@@ -36,9 +36,22 @@ public sealed class SavedStateMismatchKernelTests
         AssertEndedOnce(turn, "stage");
     }
 
+    [Fact]
+    public async Task A_retry_in_the_mismatching_turn_is_answered()
+    {
+        // An operator retries in the same delivery: the run has ended, so the retry is answered as not eligible.
+        var retry = new Contract.Message("retry-1", NativeRetry.Kind, JsonSerializer.Serialize(new NativeRetry("operator-1", "f2", "i1", "dependency repaired")));
+        var turn = await DeliverAfterChangeAsync(
+            Sequence("root", Warehouse(), WriteLine("after", Literal("text", "Imported."))),
+            Sequence("root", WriteLine("warehouse", Literal("text", "No wait any more.")), WriteLine("after", Literal("text", "Imported."))), retry);
+
+        AssertEndedOnce(turn, "warehouse");
+        Assert.Contains(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String && entry.GetString() == "recovery:operator-1:NotEligible:");
+    }
+
     private static ExecutableNode Warehouse() => Node("warehouse", Types.Event, [Literal("EventName", "acme.warehouse.ready", "String")]);
 
-    private static async Task<NativeTurn> DeliverAfterChangeAsync(ExecutableNode before, ExecutableNode after)
+    private static async Task<NativeTurn> DeliverAfterChangeAsync(ExecutableNode before, ExecutableNode after, params Contract.Message[] also)
     {
         var saved = NativeExecutableMapper.Map(Executable(before));
         var waiting = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(saved), new NativeExecutionOptions()), saved);
@@ -47,7 +60,7 @@ public sealed class SavedStateMismatchKernelTests
         var changed = NativeExecutableMapper.Map(Executable(after));
         Assert.Equal(saved.Id, changed.Id);
         return await waiting.DeliverAsync(new NativeExecutionModel(new WorkflowRegistry().Add(changed), new NativeExecutionOptions()),
-            new Contract.Message("resume-warehouse", NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("acme.warehouse.ready", null))));
+            [new Contract.Message("resume-warehouse", NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("acme.warehouse.ready", null))), .. also]);
     }
 
     private static void AssertEndedOnce(NativeTurn turn, string node)
