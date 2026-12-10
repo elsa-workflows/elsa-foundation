@@ -1,5 +1,5 @@
 import { activityDataSupport, attachActivityDataJson } from "./activityDataJourneySupport";
-import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { errors, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 
@@ -56,7 +56,16 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   const definitions: string[] = [];
   // Registered before the first interaction: the spec's afterEach runs it even when this journey times out.
   registerCleanup(async () => {
-    for (const id of definitions) await api(`/design/workflows/definitions/${id}`, "DELETE", undefined, cleanupRequestTimeout);
+    for (const id of definitions) {
+      const path = `/design/workflows/definitions/${id}`;
+      try {
+        await api(path, "DELETE", undefined, cleanupRequestTimeout);
+      } catch (error) {
+        if (!(error instanceof errors.TimeoutError)) throw error;
+        const { definition } = await api<{ definition: { id: string; deletedAt: string | null } }>(path, "GET", undefined, cleanupRequestTimeout);
+        if (definition.id !== id || !definition.deletedAt) throw error;
+      }
+    }
   });
   const stamp = `${info.project.name} ${Date.now()}`;
   // The Text input starts unbound for the journey to choose, so seed an editable draft: submit refuses it (#2792).
