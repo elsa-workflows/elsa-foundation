@@ -63,6 +63,17 @@ internal sealed partial class Burst
     private static string Rekeyed(string location, string from, string to) =>
         location.StartsWith($"f:{from}/", StringComparison.Ordinal) ? $"f:{to}/{location[(from.Length + 3)..]}" : location;
 
+    /// <summary>Moves the versions of <paramref name="from"/>'s own variables to <paramref name="to"/>, a retry's successor, which carries its scope.</summary>
+    private void MoveVersions(string from, string to)
+    {
+        if (_s.VariableVersions is not { } versions) return;
+        foreach (var location in versions.Keys.Where(key => key.StartsWith($"f:{from}/", StringComparison.Ordinal)).ToArray())
+        {
+            versions[Rekeyed(location, from, to)] = versions[location];
+            versions.Remove(location);
+        }
+    }
+
     private VariableVersion VersionAt(string location) => _s.VariableVersions?.GetValueOrDefault(location) ?? new VariableVersion(0, null);
 
     /// <summary>
