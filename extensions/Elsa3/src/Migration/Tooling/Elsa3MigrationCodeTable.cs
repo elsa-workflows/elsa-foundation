@@ -222,7 +222,7 @@ internal static class Elsa3MigrationCodeTable
             FixedGuidance: "Nothing to do unless this version is the one to migrate."),
         [Elsa3MigrationToolingCodes.ImportRefused] = new(PatchDefinition,
             FixedText: "The import refused the selection as a whole, so no selected definition was applied.",
-            FixedGuidance: "Inspect the definitions for credential literals and identity collisions, fix them, and run the migration again."),
+            FixedGuidance: "The import gave no further detail. The usual causes are a definition that holds a password, key or token as fixed text, and two definitions that would get the same id in Elsa 4. Check the definitions for those in Elsa 3, fix them and run the migration again."),
         [Elsa3MigrationToolingCodes.RunRefused] = new(PatchDefinition,
             FixedText: "This definition was not applied because the import refused the run; see runFindings.",
             FixedGuidance: "Fix the run finding, then run the migration again."),

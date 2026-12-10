@@ -23,7 +23,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
     private const string HeadersKey = "RequestHeaders";
 
     private const string ConnectionGuidance =
-        "Create an http connection for this endpoint, bind it to the converted node's Connection, and clear Authorization before converting.";
+        "In Elsa 3, clear Authorization on this activity and run the migration again. Then, in Elsa 4, create an http connection that holds the credential for this endpoint and select it in the Connection input of the converted activity. Until that is done, the request goes out without the credential.";
 
     public Elsa3NodeRewriteKind Kind => Elsa3NodeRewriteKind.HttpRequestAuthorization;
 
@@ -37,7 +37,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
             if (string.IsNullOrWhiteSpace(literal))
                 return ValueTask.CompletedTask; // Elsa 3 added no header for a blank value.
             context.Error(HttpAuthorizationLiteral,
-                $"Input '{property}' holds a literal credential. Elsa 3 sent it as the Authorization header; Elsa 4 has no Authorization input, and a credential written into the definition is not carried forward.",
+                $"Input '{property}' holds a credential typed into the workflow as fixed text. Elsa 3 sent it as the Authorization header. Elsa 4 has no Authorization input, and the conversion does not copy a credential that is written in the workflow definition.",
                 ConnectionGuidance, property);
             return ValueTask.CompletedTask;
         }
@@ -46,7 +46,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
         {
             context.Error(ValueOutsideContract,
                 $"Input '{property}' {reason}, so the conversion cannot send it as the Authorization header as Elsa 3 did.",
-                ConnectionGuidance + " Or compute the value in a JavaScript expression, or read a String variable, before converting.",
+                ConnectionGuidance + " Or, in Elsa 3, compute the Authorization value with a JavaScript expression or read it from a String variable: the conversion then sends it as the Authorization header, as Elsa 3 did.",
                 property);
             return ValueTask.CompletedTask;
         }
@@ -54,8 +54,10 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
         if (!TryHeadersSource(context, out var headersSource, out var headersReason))
         {
             context.Error(ValueOutsideContract,
-                $"Input '{property}' must be sent next to the request headers, but RequestHeaders {headersReason}, so the conversion cannot combine them.",
-                "Compute RequestHeaders in a JavaScript expression (or write them as a literal map) before converting, or move the credential to an http connection.",
+                $"Input '{property}' gives the Authorization header. Elsa 4 has no Authorization input, so the conversion adds that header to RequestHeaders. It cannot do that here, because RequestHeaders {headersReason}.",
+                "In Elsa 3, make RequestHeaders a JavaScript expression or a fixed JSON map of header names and values, without an Authorization entry of its own, and run the migration again. " +
+                "Example of a fixed map: '{ \"X-Acme-Tenant\": \"acme-north\" }'. " +
+                "Or clear Authorization in Elsa 3 and keep the credential on an http connection in Elsa 4.",
                 property);
             return ValueTask.CompletedTask;
         }
@@ -90,7 +92,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
         reason = string.Empty;
         if (!Elsa3TypedValues.TryGetExpression(value, out var syntax, out var expression))
         {
-            reason = "has a shape the converter does not recognise";
+            reason = "is stored in a form the conversion does not recognise";
             return false;
         }
 
@@ -132,7 +134,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
         }
 
         reason = string.Equals(syntax, "Object", StringComparison.OrdinalIgnoreCase)
-            ? "is a static Object value, a credential written into the definition"
+            ? "is a fixed Object value, which is a credential written in the workflow definition"
             : $"is a '{syntax}' expression, and only JavaScript or a variable read is combined with the request headers";
         return false;
     }
@@ -186,7 +188,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
             return true;
         }
 
-        reason = $"is a '{syntax}' expression, and only JavaScript or a literal map is combined with the authorization";
+        reason = $"is a '{syntax}' expression, and the conversion can add the header only to a JavaScript expression or a fixed JSON map";
         return false;
     }
 

@@ -51,8 +51,8 @@ internal sealed class Elsa3ParallelBranchNamesRewrite : IElsa3NodeRewrite
                 break;
             default:
                 context.Error(UnsupportedMode,
-                    "The fork join mode is neither WaitAll nor WaitAny, so it has no Elsa 4 counterpart.",
-                    "Use WaitAll or WaitAny.",
+                    "The Fork's join mode is neither WaitAll (go on when every branch has finished) nor WaitAny (go on when the first branch has finished), so it has no Elsa 4 counterpart.",
+                    "In Elsa 3, set the join mode of this Fork to WaitAll or WaitAny and run the migration again.",
                     property);
                 break;
         }

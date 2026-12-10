@@ -183,7 +183,7 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationLiteral);
         Assert.DoesNotContain("acme-literal", error.Message);
-        Assert.Contains("bind it to the converted node's Connection", error.Guidance);
+        Assert.Contains("select it in the Connection input of the converted activity", error.Guidance);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
     }
 

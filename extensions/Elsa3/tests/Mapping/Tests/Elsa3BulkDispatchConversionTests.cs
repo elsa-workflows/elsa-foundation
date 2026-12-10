@@ -132,7 +132,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("items", Literal("[1,2,3]", "Object"))));
 
-        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "Bind 'items' to an expression that returns the collection", "raw JSON text", "dispatched no child");
+        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "give 'items' an expression that returns the collection", "raw JSON text", "dispatched no child");
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("defaultItemInputKey", Expression("JavaScript", "return 'Item';"))));
 
-        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "to a literal input name", "literal key");
+        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "type the input name as fixed text", "literal key");
         AssertItemKeyGuidance(error);
     }
 
@@ -205,7 +205,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("defaultItemInputKey", Literal(key))));
 
-        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "to a literal input name", "blank");
+        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "type the input name as fixed text", "blank");
         AssertItemKeyGuidance(error);
     }
 
