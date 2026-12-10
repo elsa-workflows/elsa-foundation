@@ -906,7 +906,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     property,
                     Elsa3ImportDiagnosticCodes.ShadowedCandidate,
                     $"JavaScript reads variables by a computed name inside a loop, so in Elsa 4 it can also read the loop's {string.Join(", ", loopValues.Select(name => $"'{name}'"))}, which Elsa 3 did not expose by that name.",
-                    "Check that the names the script builds do not match these, before import.",
+                    "No action is needed when the script never builds one of these names. Example: getVariable('Acme' + kind) is safe as long as no name it builds is one of them. Otherwise rename the Elsa 3 variable the script means and run the migration again.",
                     $"{property.JsonPath}.expression.value",
                     null,
                     Elsa3MigrationDiagnosticSeverity.Warning));
@@ -928,7 +928,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     property,
                     Elsa3ImportDiagnosticCodes.ShadowedCandidate,
                     $"JavaScript reads variables by a computed name, and {string.Join(", ", shadowed.Select(name => $"'{name}'"))} is declared in more than one visible scope; Elsa 4 reads the nearest declaration.",
-                    "Check that the script means the nearest declaration, or rename one of them, before import.",
+                    "No action is needed when the script means the variable declared closest to it. Otherwise give the two variables different names in Elsa 3 and run the migration again. Example: a workflow variable 'AcmeTotal' and a variable 'AcmeTotal' on a Sequence around the script: the script reads the Sequence's.",
                     $"{property.JsonPath}.expression.value",
                     null,
                     Elsa3MigrationDiagnosticSeverity.Warning));
