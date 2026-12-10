@@ -41,7 +41,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | Constant | Code | Activity / member |
 |---|---|---|
 | `FormPostNotParsed` | `ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED` | **Retired** 2026-11-29 (spec 1247 FR-012): never raised. HttpEndpoint.ParsedContent holds a form post's fields. Kept, never reused |
-| `RequestSizeNoOutcome` | `ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME` | HttpEndpoint.RequestSizeLimit |
+| `RequestSizeNoOutcome` | `ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME` | **Retired** 2026-12-10 (Joey: a warning only where Elsa 4 can differ): never raised. Elsa 3 answered 413 itself too, unless the endpoint exposed the outcome, and that is refused. Kept, never reused |
 | `UploadAboveInline` | `ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE` | HttpEndpoint.RequestSizeLimit / FileSizeLimit above 1 MiB on an endpoint that takes files (spec 1247 D7) |
 | `HttpOutcomeSingle` | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` | SendHttpRequest outcomes (Done no longer co-fires; non-2xx → Failed). Narrowed by spec 1208 (S-3), 2026-11: only "without expected codes, a non-2xx response goes to Failed"; with codes, `Done` maps onto every code and the unmatched status code. Narrowed by spec 1250 FR-018: only a non-flow SendHttpRequest connected from Done in a Flowchart |
 | `DispatchInputNames` | `ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES` | DispatchWorkflow/ExecuteWorkflow input map bound to an expression or captured value: Elsa 4 refuses at run time a name the target does not declare or spells in another letter case; Elsa 3 ignored the first and matched the second (#5808) |
@@ -50,10 +50,10 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `HttpParsedContentJson` | `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` | SendHttpRequest.ParsedContent captured into an Object variable as ResponseBody parsed as JSON: an empty or non-JSON body faults, and JSON under a non-JSON content type is parsed (spec 1250 FR-014) |
 | `HttpParsedContentText` | `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT` | SendHttpRequest.ParsedContent captured into a String variable as ResponseBody, the body as text: Elsa 3 stored null for an empty body and a file for a content type that is not JSON, XML, text/plain or text/html, and read the bytes as UTF-8 whatever charset the answer named, where Elsa 4 reads the named charset and fails the activity when the host does not know it (spec 1250 FR-015, 2026-12-07) |
 | `HttpContentTextOnly` | `ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY` | SendHttpRequest.Content computed by JavaScript with a text or XML content type: a string is sent as is, any other value faults the step at run time where Elsa 3 sent its .NET text or XML (spec 1250 FR-011a) |
-| `WhilePersistedCondition` | `ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION` | While.Condition |
-| `ForZeroStepFaults` | `ELS3-BEHAVIOUR-FOR-ZERO-STEP-FAULTS` | For.Step |
-| `BreakStopsAtParallel` | `ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL` | Break inside Parallel/Fork branches |
-| `ForkWaitAnyCancellation` | `ELS3-BEHAVIOUR-FORK-WAIT-ANY-CANCELLATION` | Fork.JoinMode WaitAny |
+| `WhilePersistedCondition` | `ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION` | **Retired** 2026-12-10 (Joey: a warning only where Elsa 4 can differ): never raised. Elsa 3 read the condition again after every pass too. Kept, never reused |
+| `ForZeroStepFaults` | `ELS3-BEHAVIOUR-FOR-ZERO-STEP-FAULTS` | For.Step that is literally 0 or given by an expression: Elsa 4 fails the For on 0, Elsa 3 repeated the first pass for ever. Not raised for a literal number other than 0 (2026-12-10) |
+| `BreakStopsAtParallel` | `ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL` | Break inside Parallel/Fork branches: Elsa 4 ends that branch only; Elsa 3 ended the Fork and left the loop around it |
+| `ForkWaitAnyCancellation` | `ELS3-BEHAVIOUR-FORK-WAIT-ANY-CANCELLATION` | **Retired** 2026-12-10 (Joey: a warning only where Elsa 4 can differ): never raised. Elsa 3 also completed the Fork on its first branch and cancelled the others (`Fork.cs`, 3.6.3). Kept, never reused |
 | `ExecuteWorkflowDurable` | `ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE` | ExecuteWorkflow |
 | `WaitedChildCancelledWithParent` | `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT` | every ExecuteWorkflow, and a DispatchWorkflow or BulkDispatchWorkflows that waits or may wait (not one whose wait is literally off): the child is cancelled with the waiting workflow (spec 1245 FR-028) |
 | `BulkDispatchItemInputs` | `ELS3-BEHAVIOUR-BULK-DISPATCH-ITEM-INPUTS` | every BulkDispatchWorkflows: only declared inputs, no `ParentInstanceId`, `ChildFaulted` also for cancelled and undispatchable children, an inherited correlation id without a function, a per-item wait (spec 1242 FR-016) |

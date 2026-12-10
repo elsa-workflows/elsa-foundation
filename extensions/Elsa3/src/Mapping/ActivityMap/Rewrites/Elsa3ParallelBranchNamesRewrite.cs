@@ -63,10 +63,6 @@ internal sealed class Elsa3ParallelBranchNamesRewrite : IElsa3NodeRewrite
     private static void WaitAny(Elsa3RewriteContext context, Elsa3MemberRule rule, string property)
     {
         context.Node.StructureFields["threshold"] = 1;
-        if (rule.BehaviourWarning is { } warning)
-            context.Warning(warning,
-                Elsa3ActivityNormalizer.ForkWaitAnyMessage,
-                Elsa3ActivityNormalizer.ForkWaitAnyGuidance,
-                property);
+        // No warning: Elsa 3 also completed the Fork on its first branch and cancelled the others (Fork.cs, 3.6.3).
     }
 }
