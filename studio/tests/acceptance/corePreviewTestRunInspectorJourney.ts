@@ -9,7 +9,7 @@ export async function corePreviewTestRunInspectorJourney(page: Page, info: TestI
     expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
     return await response.json() as T;
   };
-  const type = "Elsa.Activities.Scheduling.Activities.Delay";
+  const type = "Elsa.Delay";
   const catalog = await api<{ items: Array<{ definition: { activityTypeKey: string; headVersionId: string } }> }>(
     `/design/activities/definitions?search=${encodeURIComponent(type)}`);
   const delay = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;
@@ -57,5 +57,19 @@ export async function corePreviewTestRunInspectorJourney(page: Page, info: TestI
   await expect(page).toHaveURL(new RegExp(`/workflows/instances/${run.workflowExecutionId}`));
   await expect(page.getByRole("region", { name: "Executed activities", exact: true })).toBeVisible();
   await capture(page, info, "test-run-opened");
-  await receipt(info, "test-run-inspector.json", { run: details.instance, runtimeResponses, isolatedFromProductionList: true });
+
+  // Runs lists published runs only, says where Test Runs live, and offers no Kind filter that could never match.
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Runs", exact: true }).click();
+  await expect(page).toHaveURL(/\/workflows\/instances(\?|$)/);
+  const runsNote = "Test Runs are not listed here; open one from the editor that started it.";
+  await expect(page.getByText(runsNote)).toBeVisible();
+  await page.getByRole("button", { name: /^More filters/ }).click();
+  await expect(page.getByRole("combobox", { name: "Workflow run status", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Run Kind", exact: true })).toHaveCount(0);
+  // The list has loaded once its count shows, so an absent row means the run is not listed.
+  await expect(page.getByText(/^Showing \d+ of \d+ matching runs?$/)).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(run.workflowExecutionId!) })).toHaveCount(0);
+  await capture(page, info, "runs-page-without-test-runs");
+  await receipt(info, "test-run-inspector.json", { run: details.instance, runtimeResponses, isolatedFromProductionList: true,
+    runsPage: { note: runsNote, runKindFilter: false } });
 }

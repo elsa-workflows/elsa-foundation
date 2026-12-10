@@ -228,6 +228,7 @@ public sealed partial class KernelStandalonePreparedStartTests
             hosting.PostConfigureServices(services);
             var kernel = new WorkflowsRuntimeKernelFeature();
             kernel.ConfigureServices(services);
+            Compiled.RegisterFixtureActivities(services);
             kernel.PostConfigureServices(services);
             var retainedApi = new WorkflowsRuntimeKernelRetainedApiFeature();
             retainedApi.ConfigureServices(services);

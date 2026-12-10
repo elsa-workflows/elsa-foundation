@@ -1,8 +1,10 @@
 import { confirmNewResource } from "../newResourceDialog";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
-const jsonAlias = "System.Text.Json.JsonElement";
+// Spec 1228 (S-8): the type list offers the dynamic kind as "JSON", stored under the Any alias.
+const jsonAlias = "Any";
 
 // Real Studio authoring and autosave, followed by real publication, response and result reads.
 // Forms/tasks, run navigation and results use the project's viewport. Multi-pane graph wiring
@@ -153,7 +155,7 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   const outputSave = page.waitForResponse(response => response.request().method() === "PUT" && response.url().includes("/design/workflows/drafts/") && (response.request().postDataJSON().state?.outputs?.length ?? 0) > 0);
   await page.getByRole("button", { name: "Add output", exact: true }).click();
   const added = await outputSave; expect(added.status()).toBe(200);
-  expect(added.request().postDataJSON().state.outputs[0].isNullable).toBe(false);
+  expect(added.request().postDataJSON().state.outputs[0]).not.toHaveProperty("isNullable");
   await page.getByLabel("Output name", { exact: true }).fill("ReviewData");
   // A remounted editor briefly uses the text fallback while its descriptor catalog loads.
   // This composed host provides the catalog; wait for its native picker before selecting JSON.
@@ -224,7 +226,7 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   await page.setViewportSize(projectViewport); await page.goto(`/user-tasks/${taskId}`);
   await page.getByLabel(/^Note/).fill("Approved with case preserved"); await capture(page, info, "frozen-task-form");
   await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect.poll(async () => (await get(`/runtime/workflows/instances/${runId}`)).instance.status, { timeout: 30_000 }).toBe("Completed");
+  await expect.poll(() => runStatus(path => page.request.get(`${base}${path}`), runId!), { timeout: 30_000 }).toBe("Completed");
   await page.getByRole("button", { name: "Refresh task", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true })).toBeEnabled();
   const completed = await get(`/runtime/workflows/instances/${runId}`);
@@ -378,7 +380,7 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
     registerDefinition(definition.definition.id);
     const publication = await post(`/publishing/workflows/${definition.version.id}/publish`, {});
     const execution = await post(`/runtime/workflows/executables/${publication.artifactId}/execute`, { sourceReferenceId: publication.sourceReferenceId });
-    await expect.poll(async () => (await get(`/runtime/workflows/instances/${execution.workflowExecutionId}`)).instance.status, { timeout: 30_000 }).toBe("Faulted");
+    await expect.poll(() => runStatus(path => page.request.get(`${base}${path}`), execution.workflowExecutionId), { timeout: 30_000 }).toBe("Faulted");
     const fault = await get(`/runtime/workflows/instances/${execution.workflowExecutionId}`);
     const expected = variant === "assignment" ? "Select a task assignee or a group." : "Prefill must be a JSON object";
     expect(fault.incidents.some((item: { message: string }) => item.message.includes(expected))).toBe(true);

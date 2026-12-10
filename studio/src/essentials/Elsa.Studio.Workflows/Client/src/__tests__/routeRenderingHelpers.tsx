@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, vi } from "vitest";
-import { createWeaverRegistry, StudioWorkspaceTabProvider } from "@elsa-workflows/studio-sdk";
+import { createWeaverRegistry, StudioHttpError, StudioWorkspaceTabProvider } from "@elsa-workflows/studio-sdk";
 import type { ElsaStudioModuleApi, StudioBackendAwareContribution, StudioContributionRegistry, StudioSlotDefinition, StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
 import { register } from "../module";
 import { clearApiCapabilityCache } from "../api/capabilities";
@@ -241,7 +241,8 @@ function fetchHttp(baseUrl: string) {
     const response = await fetch(new URL(url, baseUrl).toString(), init);
     const text = await response.text();
     if (!response.ok) {
-      throw new Error(text || `Request failed with ${response.status}.`);
+      // Like the SDK's client, carry the status so callers can tell a refusal from a failed request.
+      throw new StudioHttpError(response.status, text || `Request failed with ${response.status}.`);
     }
     return (text ? JSON.parse(text) : {}) as T;
   }
@@ -376,15 +377,15 @@ export const runJavaScriptTypeKey = "Elsa.Workflows.Runtime.JavaScript.Activitie
 function recommendedActivityPicker() {
   const candidates = [
     ["activity-1", "Elsa.Activities.Activity"],
-    ["write-line-v1", "Elsa.Activities.Primitives.Activities.WriteLine"],
+    ["write-line-v1", "Elsa.WriteLine"],
     ["write-line-v1", "Elsa.Activities.WriteLine"],
-    ["write-lines-v1", "Elsa.Activities.Primitives.Activities.WriteLines"],
+    ["write-lines-v1", "Elsa.WriteLines"],
     ["send-email-v1", "Elsa.Activities.SendEmail"],
     ["flowchart-v1", "Elsa.Activities.Flowchart"],
-    ["flowchart-v1", "Elsa.Activities.Flowchart.Activities.Flowchart"],
+    ["flowchart-v1", "Elsa.Flowchart"],
     ["sequence-v1", "Elsa.Activities.Sequence"],
-    ["sequence-v1", "Elsa.Activities.Sequence.Activities.Sequence"],
-    ["activity-flowchart-v1", "Elsa.Activities.Flowchart.Activities.Flowchart"],
+    ["sequence-v1", "Elsa.Sequence"],
+    ["activity-flowchart-v1", "Elsa.Flowchart"],
     ["run-javascript-v1", runJavaScriptTypeKey]
   ] as const;
   return {

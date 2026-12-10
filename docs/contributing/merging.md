@@ -14,7 +14,7 @@ When work belongs to a program, the GitHub issue is the public, legible record o
 Every PR carries this evidence. It is what a reviewer checks, not permission to merge.
 
 - The PR body has `Fixes #<n>` and maps each acceptance criterion of the issue to its evidence.
-- The build passes, and the affected suites pass as whole test projects. Compare the executed test count with the `--list-tests` count, because a green summary reports only what ran.
+- The build passes, and the affected suites pass as whole test projects. Run them with [`python tools/ci/local_tests.py`](#local-affected-tests), which selects what CI selects and reports each project's executed and listed test counts; a green summary reports only what ran.
 - The architecture guard passes: run `bash tools/architecture/restore-ci-project-graph.sh`, then `dotnet test essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj`.
 - The generated-maps check passes: `dotnet run --project tools/maps/Elsa.Maps.Generator -- check`, which compares the committed solution filters. The documentation maps and the dependency map are not committed, so no PR regenerates them. See [Generated maps](generated-maps.md).
 - A PR whose every changed path is documentation, specs or agent files (`docs/**`, `specs/**`, `.specify/**`, `.agents/**`, `.claude/**`, `tools/initiatives/**` (standalone initiative gate scripts; the retired-persistence-family guard over `tools/` then runs only on `main`), root `*.md` other than `EXTENSION_POINTS.md`) gets a fast `Build & test` and `Full tier`: the Python guards and the catalog link check, with no .NET build. Build and test inputs among those paths, such as `specs/*/contracts/**` and MSBuild or analyzer config files, still get the full run, as do pushes to `main`, the nightly schedule and manual runs.
@@ -43,7 +43,7 @@ CI runs in two tiers (spec 263). [`tools/ci/test-tiers.json`](../../tools/ci/tes
   - **Building the solution.** When a PR selects shards, at least one builds the whole solution, which catches compile breaks anywhere in the solution (#543). Other runners may build a temporary solution filter for their selected whole projects and MSBuild dependencies. A shard qualifies only when its selected roots match its `qualifiedBuildRootsSha256` in `tools/ci/test-tiers.json` (SHA-256 of sorted project paths, one per line, including the final newline). Qualify a changed root set against full-build discovery, results and fixture outputs before updating its digest. Split groups and unmatched sets use the full build. Push, merge-group, nightly and dispatch builds keep their existing paths. When a PR keeps no PR shard but changes a solution project that neither Architecture guards nor Core-only builds, one PR shard still runs, cut to its quickest project.
   - **Nothing affected still reports.** `Build & test` passes on an explicit `pr_count` of 0 once Architecture guards, Core-only and Generated maps pass. `Generated maps` always runs on a pull request.
   - **The trade-off.** A dependency the selection cannot see, such as a test that builds a path from variables, is missed on the PR. Pushes to `main`, the nightly run and manual runs run every shard; the push run on `main` is where such a miss shows up.
-- **Pull requests to an initiative branch** (`initiative/*`, see [Initiatives](initiatives.md)) run the same CI as a pull request to `main`, with the initiative branch as the base the change is diffed against: the same tier selection and the same documentation-only fast path. A PR stacked on a proposal branch does not target `initiative/*` and runs no CI until it does. `test_tiers.py check-workflows` keeps the pull-request targets at exactly `main` and `initiative/**`.
+- **CI starts by itself only for `main`** (spec 1251): pull requests to it and pushes on it. A pull request to an initiative branch (`initiative/*`, see [Initiatives](initiatives.md)) starts no CI. Its test evidence is the summary of [`python tools/ci/local_tests.py`](#local-affected-tests), posted in its evidence comment. The coordinator starts CI on the initiative branch by hand, with `gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=full`, at each sync and before the branch lands; the landing PR to `main` runs every required check as any PR to `main` does. `test_tiers.py check-workflows` keeps the pull-request target at exactly `main`.
 - **The tier rule.** A test project that reaches Testcontainers, directly or through a referenced test project, is integration tier. So is one that launches a child host (a Workbench host, a child host process, a worker, a probe or the `dotnet-elsa` CLI) and takes 2 minutes or more. Every other project is PR tier. A new test project needs an entry in the manifest; `Generated maps` (and so `Build & test`) fails until it has one. Check locally with `dotnet run --project tools/maps/Elsa.Maps.Generator -- test-tiers-check`.
 
 The heavy source proofs run as jobs in `CI`'s nightly schedule: Studio browser/.NET validation and the composed
@@ -107,6 +107,29 @@ It runs both tiers, the EF container suites included, and reports in the Actions
 
 **Slow tests.** A PR-tier test that takes more than 10 seconds is reported in its shard's summary. That is a report, not a failure, until the owner switches it on (spec 263, FR-020).
 
+## Local affected tests
+
+Run the tests your changes can affect with one command, from any worktree (spec 1251):
+
+```text
+python tools/ci/local_tests.py
+```
+
+[`tools/ci/local_tests.py`](../../tools/ci/local_tests.py) uses CI's own selection ([`tools/ci/affected_tests.py`](../../tools/ci/affected_tests.py), see [CI tiers](#ci-tiers)), so a local run and `Plan tiers` agree on what a change reaches. Use it for the "affected suites" of the [PR evidence](#pr-evidence) and of the review loop, and paste its summary into the evidence comment.
+
+- **What counts as changed.** Everything between the merge base with the PR base and your working tree: committed, staged, unstaged and untracked files. The base is the open PR's base branch, else `origin/main`; `--base <ref>` overrides it, and a stacked PR needs no flag.
+- **PR tier by default.** It runs the affected PR-tier test projects as whole projects and lists the affected integration-tier projects as skipped. `--tier full` runs those too. A container suite runs only when a container runtime is reachable; the Secrets composition suite stays with CI.
+- **"Everything" asks first.** A change to a shared build input, or to CI tooling, selects every test project. The command then stops and asks for `--all`. A documentation-only change selects nothing.
+- **Look before you run.** `--select-only` prints the selection and the reason, and builds nothing. `--only <text>` runs just the selected projects whose name contains the text and lists the others as affected and not run; use it while iterating, and run without it for the evidence. `--filter "<expression>"`, together with `--only`, passes the expression to `dotnet test --filter` (and to its `--list-tests`) for those projects, to rerun a few named tests or one class at a time through the same slots, `--no-build` and timeouts; for example `--only Elsa3.Activities.Design.Import.Integration --filter "FullyQualifiedName~DispatchWorkflowCallTests"`. A filter that matches no test in a project fails that project, the summary names the filter, and a filtered run is not whole-project evidence. It does not apply to Studio packages, so the run is refused while `--only` still keeps one.
+- **One build, then tests.** It restores in locked mode, builds the selected projects once, and runs each test project with `--no-build`. The restore covers every affected server project, also the integration-tier ones it does not run and also when no test project is left to run, so a stale lock file there is found here and not in CI. `--no-fetch` skips fetching the base first.
+- **Sessions queue.** Building holds a machine-wide build slot, so a second session waits and says whose build it waits for, instead of building beside it. Test runs take one of two machine-wide test slots. Set `ELSA_LOCAL_TESTS_BUILD_SLOTS`, `ELSA_LOCAL_TESTS_TEST_SLOTS` or `ELSA_LOCAL_TESTS_BUILD_WORKERS` to change the limits. A slot whose holder died is reclaimed once the build or test it started has ended too.
+- **Hangs are bounded.** A test that makes no progress for 10 minutes is stopped and named, as in CI. A test project that runs longer than 15 minutes is stopped and reported as failed, with the last test it printed; `localRun` in [`tools/ci/test-tiers.json`](../../tools/ci/test-tiers.json) raises that for the projects that need more.
+- **Lock files stay as they are.** A locked restore never rewrites a `packages.lock.json`. When your change does alter a `ProjectReference` or a package version, the command stops and names the projects whose lock files are stale. Run `python tools/ci/local_tests.py --update-locks` to regenerate exactly those, commit the lock files that changed, and run the command again.
+- **The summary.** It lists the base, the selection reason, each project's executed and listed test counts, its duration, and the projects it skipped. A project that ran fewer tests than it lists fails the run; when its tests could not be listed, the row says the count is unchecked. An affected test project that the manifest does not name fails the run, as it does in CI. A failing test on the quarantine list is reported and does not fail the run. Logs and TRX files are under `artifacts/local-tests/`.
+- **Exit codes.** `0` passed or nothing to run, `1` a failure, `2` the run was refused (no base, "everything" without `--all`, stale lock files, a results directory that is not empty, `--filter` without `--only` or with a Studio package left to run), `130` the run was interrupted and its build or test stopped.
+
+- **Studio packages.** A change in a Studio workspace package (`studio/pnpm-workspace.yaml`, the extensions' `Client` packages included) also runs `pnpm --filter <package> test` for that package and for every workspace package that depends on it. A shared file in the Studio root, such as `tsconfig.base.json` or `pnpm-lock.yaml`, selects every package. Dependencies are installed with `pnpm install --frozen-lockfile`, through `corepack` when pnpm is not on the path. Studio's browser tests and .NET tests are not run here.
+
 ## Review and merge
 
 These steps restate [Issue Bus Lite][org-agents-review] for convenience; the org file governs.
@@ -132,8 +155,8 @@ These steps restate [Issue Bus Lite][org-agents-review] for convenience; the org
   not relax the normal Code Review approval and CI requirements on the exact head. A delivery PR that only advances an already agreed spec's lifecycle status follows
   the normal merge path without reopening its architectural agreement.
 - **Initiative branches.** A PR whose base is an `initiative/*` branch, or the branch of a proposal PR stacked on one,
-  is an initiative proposal. It carries no required CI checks (a PR to `initiative/*` still runs CI as a PR to
-  `main` does, see [CI tiers](#ci-tiers)), Code Review does not merge it, and the initiative's
+  is an initiative proposal. It carries no required CI checks and starts no CI (see [CI tiers](#ci-tiers)); an implementation PR's test
+  evidence is its [local affected-tests](#local-affected-tests) summary. Code Review does not merge it, and the initiative's
   coordinator merges it after the agreement rule and the [pre-merge gate](initiatives.md#the-pre-merge-gate) (a
   stacked child is merged into its parent by the parent's author), per the
   [org review and merge rules][org-agents-review]. Its author runs the review loop on the draft as usual, posts the

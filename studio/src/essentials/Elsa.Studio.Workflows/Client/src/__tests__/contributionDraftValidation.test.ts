@@ -71,7 +71,7 @@ describe("contributionDraftValidation", () => {
     const catalog = new Map([
       ["eval-1-v", {
         activityVersionId: "eval-1-v",
-        activityTypeKey: "Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision",
+        activityTypeKey: "Elsa.EvaluateDecision",
         version: "1.0.0",
         category: "Decisions",
         displayName: "Evaluate Decision",

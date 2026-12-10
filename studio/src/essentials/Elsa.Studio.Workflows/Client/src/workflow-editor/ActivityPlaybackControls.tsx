@@ -1,3 +1,4 @@
+import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { AnchoredPopover, StudioButton } from "@elsa-workflows/studio-ui";
@@ -62,6 +63,7 @@ function PlaybackFact({ label, value, copyValue, title, mono = false, truncate =
 export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
   playback: ActivityPlayback; scopeLabel: string; labelFor(entry: PlaybackOccurrence): string;
 }) {
+  useStudioTimeZone();
   const id = useId();
   const optionsPopoverId = useId();
   const optionsTriggerRef = useRef<HTMLButtonElement>(null);

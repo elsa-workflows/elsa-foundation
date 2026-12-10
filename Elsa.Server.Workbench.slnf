@@ -3,6 +3,7 @@
     "path": "Elsa.Server.slnx",
     "projects": [
       "essentials/src/Activities/Compensation/Elsa.Activities.Compensation.csproj",
+      "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj",
       "essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj",
       "essentials/src/Activities/Design/Api/Elsa.Activities.Design.Api.csproj",
       "essentials/src/Activities/Design/Core/Elsa.Activities.Design.Core.csproj",
@@ -173,6 +174,7 @@
       "extensions/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/Elsa3.Activities.Design.Import.csproj",
       "extensions/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj",
       "extensions/Elsa3/src/Activities/Design/Import/Publishing/Elsa3.Activities.Design.Import.Publishing.csproj",
+      "extensions/Elsa3/src/Activities/Design/Import/Reconciliation/Elsa3.Activities.Design.Import.Reconciliation.csproj",
       "extensions/Elsa3/src/Mapping/Elsa3.Mapping.csproj",
       "extensions/Elsa3/src/Models/Elsa3.Models.csproj",
       "extensions/Etl/src/Api/Elsa.Etl.Api.csproj",

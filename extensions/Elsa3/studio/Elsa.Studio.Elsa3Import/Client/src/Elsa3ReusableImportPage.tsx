@@ -1,3 +1,5 @@
+import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
+import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import "./elsa3Import.css";
 import { StudioStepper, StudioButton, TechnicalDetails, StudioShellBreadcrumbs, StudioPageHeader, StudioField, StudioSearchInput, StudioTableContainer } from "@elsa-workflows/studio-ui";
 import {
@@ -82,6 +84,7 @@ export function Elsa3ReusableImportPage({
   context: StudioEndpointContext;
   navigate(path: string): void;
 }) {
+  useStudioTimeZone();
   const [files, setFiles] = useState<File[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const exportHeading = useRef<HTMLHeadingElement>(null);
@@ -160,6 +163,8 @@ export function Elsa3ReusableImportPage({
   const newestSelectedVersions = useMemo(() => {
     const versions = new Map<string, number>();
     for (const item of selectedItems) {
+      // A reusable source imports as its Activity Definition only; it has no workflow.
+      if (!item.workflowDefinitionId) continue;
       const prior = versions.get(item.workflowDefinitionId);
       if (prior === undefined || prior < item.sourceVersion) versions.set(item.workflowDefinitionId, item.sourceVersion);
     }
@@ -786,10 +791,12 @@ export function Elsa3ReusableImportPage({
               <li key={item.sourceVersionId}>
                 <strong>{item.sourceName || item.sourceDefinitionId} v{item.sourceVersion}</strong>
                 {readiness?.addedDependencySourceVersionIds.includes(item.sourceVersionId) ? " · Required dependency" : ""}
-                {" · "}{item.isReusable && (publishImportedActivities ? "Publish activity now · " : "Save activity draft · ")}
-                {newestSelectedVersions.get(item.workflowDefinitionId) === item.sourceVersion
-                  ? item.isReusable ? "Save wrapper workflow draft" : "Save workflow draft"
-                  : "Import workflow version"}
+                {[
+                  item.isReusable ? (publishImportedActivities ? "Publish activity now" : "Save activity draft") : null,
+                  item.workflowDefinitionId
+                    ? newestSelectedVersions.get(item.workflowDefinitionId) === item.sourceVersion ? "Save workflow draft" : "Import workflow version"
+                    : null
+                ].filter(Boolean).map(outcome => ` · ${outcome}`).join("")}
               </li>
             ))}
           </ul>
@@ -810,7 +817,6 @@ export function Elsa3ReusableImportPage({
               <div><dt>Request ID</dt><dd><code>{idempotencyKey}</code></dd></div>
               <div><dt>Access scope</dt><dd>Current authorized tenant and user</dd></div>
               <div><dt>Activity definition versions</dt><dd>{summary.activityDefinitionVersions}</dd></div>
-              <div><dt>Wrapper workflows</dt><dd>{summary.wrapperWorkflows}</dd></div>
               <div><dt>Ordinary workflows</dt><dd>{summary.ordinaryWorkflows}</dd></div>
               <div><dt>Exact reusable rewrites</dt><dd>{summary.rewrites}</dd></div>
             </dl>
@@ -937,8 +943,8 @@ function SourceVersionTableRow({
               <dl className="elsa3-import-technical-ids">
                 <dt>Source version ID</dt><dd><code>{item.sourceVersionId}</code></dd>
                 {item.activityTypeKey ? <><dt>Activity type key</dt><dd><code>{item.activityTypeKey}</code></dd></> : null}
-                <dt>Workflow definition ID</dt><dd><code>{item.workflowDefinitionId}</code></dd>
-                <dt>Workflow version ID</dt><dd><code>{item.workflowVersionId}</code></dd>
+                {item.workflowDefinitionId ? <><dt>Workflow definition ID</dt><dd><code>{item.workflowDefinitionId}</code></dd></> : null}
+                {item.workflowVersionId ? <><dt>Workflow version ID</dt><dd><code>{item.workflowVersionId}</code></dd></> : null}
                 {item.activityDefinitionId ? <><dt>Activity Definition ID</dt><dd><code>{item.activityDefinitionId}</code></dd></> : null}
                 {item.activityDefinitionVersionId ? <><dt>Activity Definition version ID</dt><dd><code>{item.activityDefinitionVersionId}</code></dd></> : null}
                 <dt>Source fingerprint</dt><dd><code>{item.sourceFingerprint}</code></dd>
@@ -998,6 +1004,7 @@ function ImportReceipt({
   headingRef: Ref<HTMLHeadingElement>;
   onRestart(): void;
 }) {
+  useStudioTimeZone();
   const outcomeLabel = importReceiptOutcomeLabel(receipt);
   const unpublished = importReceiptNeedsResume(receipt);
   const sourceVersions = new Map(selectedItems.map(item => [item.sourceVersionId, item.sourceVersion]));
@@ -1028,16 +1035,18 @@ function ImportReceipt({
             <article key={source.sourceVersionId} className="elsa3-import-row" aria-label={sourceLabel}>
               <header className="elsa3-import-split">
                 <strong>{sourceLabel}</strong>
-                <span>{importResourceDisposition(source.workflowDisposition)}</span>
+                <span>{importResourceDisposition(source.workflowDisposition ?? source.activityVersionDisposition)}</span>
               </header>
               {publication && (receipt.publishImportedActivities !== false || isPublishedImportStatus(publication.status)) ? <PublicationState publication={publication} /> : null}
               <div className="elsa3-import-actions">
-                {(!source.workflowDraftSourceVersionId || source.workflowDraftSourceVersionId === source.sourceVersionId) && <StudioButton
-                  type="button"
-                  onClick={() => navigate(`/workflows/definitions?definition=${encodeURIComponent(source.workflowDefinitionId)}&version=${encodeURIComponent(source.workflowVersionId)}`)}
-                >
-                  <Network size={14} /> {receipt.publishImportedActivities != null ? "Open workflow draft" : `Open ${source.activityDefinitionId ? "wrapper " : ""}Workflow`}
-                </StudioButton>}
+                {source.workflowDefinitionId && source.workflowVersionId && (!source.workflowDraftSourceVersionId || source.workflowDraftSourceVersionId === source.sourceVersionId) ? (
+                  <StudioButton
+                    type="button"
+                    onClick={() => navigate(`/workflows/definitions?definition=${encodeURIComponent(source.workflowDefinitionId!)}&version=${encodeURIComponent(source.workflowVersionId!)}`)}
+                  >
+                    <Network size={14} /> {receipt.publishImportedActivities != null ? "Open workflow draft" : "Open Workflow"}
+                  </StudioButton>
+                ) : null}
                 {source.activityDefinitionId && source.activityDraftId && !isPublishedImportStatus(publication?.status ?? "") ? (
                   <StudioButton type="button" onClick={() => navigate(`/workflows/activity-definitions?definition=${encodeURIComponent(source.activityDefinitionId!)}&section=editor&draft=${encodeURIComponent(source.activityDraftId!)}`)}>
                     <Link2 size={14} /> Open activity draft
@@ -1054,16 +1063,18 @@ function ImportReceipt({
               <TechnicalDetails label="Source result details">
                 <small>
                   Source version ID: <code>{source.sourceVersionId}</code><br />
-                  Workflow: {importResourceDisposition(source.workflowDisposition)}
+                  {source.workflowDisposition !== null && source.workflowDisposition !== undefined
+                    ? `Workflow: ${importResourceDisposition(source.workflowDisposition)}`
+                    : ""}
                   {source.activityDefinitionDisposition !== null && source.activityDefinitionDisposition !== undefined
-                    ? ` · Activity Definition: ${importResourceDisposition(source.activityDefinitionDisposition)}`
+                    ? `${source.workflowDisposition !== null && source.workflowDisposition !== undefined ? " · " : ""}Activity Definition: ${importResourceDisposition(source.activityDefinitionDisposition)}`
                     : ""}
                   {source.activityVersionDisposition !== null && source.activityVersionDisposition !== undefined
                     ? ` · Activity Definition version: ${importResourceDisposition(source.activityVersionDisposition)}`
                     : ""}
                   <br />
-                  Workflow navigation identity: {source.workflowNavigationIdentity}
-                  {source.activityVersionNavigationIdentity ? ` · Activity version navigation identity: ${source.activityVersionNavigationIdentity}` : ""}
+                  {source.workflowNavigationIdentity ? `Workflow navigation identity: ${source.workflowNavigationIdentity}` : ""}
+                  {source.activityVersionNavigationIdentity ? `${source.workflowNavigationIdentity ? " · " : ""}Activity version navigation identity: ${source.activityVersionNavigationIdentity}` : ""}
                 </small>
               </TechnicalDetails>
             </article>
@@ -1208,5 +1219,5 @@ function formatBytes(value: number) {
 
 function formatDateTime(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? value : formatStudioDate(date);
 }

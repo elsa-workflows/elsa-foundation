@@ -1,0 +1,139 @@
+{
+  "id": "maybe-tag-v1",
+  "definitionId": "maybe-tag",
+  "name": "maybe-tag",
+  "description": "Test-owned reusable (spec 1244): sets its declared output Tag only when Flag is true.",
+  "createdAt": "1970-01-01T00:00:00Z",
+  "version": 1,
+  "toolVersion": "3.6.0",
+  "variables": [],
+  "inputs": [
+    {
+      "type": "Object",
+      "name": "Flag",
+      "displayName": "Flag"
+    }
+  ],
+  "outputs": [
+    {
+      "type": "String",
+      "name": "Tag",
+      "displayName": "Tag"
+    }
+  ],
+  "outcomes": [],
+  "customProperties": {},
+  "isReadonly": false,
+  "isSystem": false,
+  "isLatest": true,
+  "isPublished": true,
+  "options": {
+    "usableAsActivity": true
+  },
+  "root": {
+    "id": "maybe-tag-root",
+    "nodeId": "maybe-tag-root",
+    "name": "maybe-tag-root",
+    "type": "Elsa.Flowchart",
+    "version": 1,
+    "customProperties": {
+      "canStartWorkflow": false,
+      "runAsynchronously": false
+    },
+    "metadata": {
+      "designer": {
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "size": {
+          "width": 100,
+          "height": 50
+        }
+      }
+    },
+    "activities": [
+      {
+        "id": "check",
+        "nodeId": "check",
+        "name": "check",
+        "type": "Elsa.FlowDecision",
+        "version": 1,
+        "customProperties": {
+          "canStartWorkflow": false,
+          "runAsynchronously": false
+        },
+        "metadata": {
+          "designer": {
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "size": {
+              "width": 100,
+              "height": 50
+            }
+          }
+        },
+        "condition": {
+          "typeName": "Boolean",
+          "expression": {
+            "type": "JavaScript",
+            "value": "return getFlag() === true;"
+          }
+        }
+      },
+      {
+        "id": "set-tag",
+        "nodeId": "set-tag",
+        "name": "set-tag",
+        "type": "Elsa.SetOutput",
+        "version": 1,
+        "customProperties": {
+          "canStartWorkflow": false,
+          "runAsynchronously": false
+        },
+        "metadata": {
+          "designer": {
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "size": {
+              "width": 100,
+              "height": 50
+            }
+          }
+        },
+        "outputName": {
+          "typeName": "String",
+          "expression": {
+            "type": "Literal",
+            "value": "Tag"
+          }
+        },
+        "outputValue": {
+          "typeName": "String",
+          "expression": {
+            "type": "Literal",
+            "value": "tagged"
+          }
+        }
+      }
+    ],
+    "connections": [
+      {
+        "source": {
+          "activity": "check",
+          "port": "True"
+        },
+        "target": {
+          "activity": "set-tag",
+          "port": "In"
+        },
+        "vertices": []
+      }
+    ],
+    "variables": []
+  }
+}

@@ -69,7 +69,7 @@ public sealed class WorkflowsRuntimeKernelUserTasksApiFeature : IWebShellFeature
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment)
     {
-        var api = endpoints.MapEndpointGroup(RuntimeHttpApi.OwnerId, UserTaskJsonContext.Default, jsonContentType: "application/json; charset=utf-8");
+        var api = endpoints.MapEndpointGroup(RuntimeHttpApi.OwnerId, UserTaskJsonContext.WireContext, jsonContentType: "application/json; charset=utf-8");
         var available = endpoints.ServiceProvider.GetRequiredService<IServiceProviderIsService>();
         var participantActions = available.IsService(typeof(IActorUserTaskRuntime));
         UserTaskHttpApi.MapEndpoints(api, includeAssignmentTargets: participantActions, includeParticipantActions: participantActions);

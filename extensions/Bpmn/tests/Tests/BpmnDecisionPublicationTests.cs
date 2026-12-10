@@ -6,6 +6,7 @@ using Elsa.Activities.Testing;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Primitives.Activities;
+using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
@@ -57,7 +58,7 @@ public sealed class BpmnDecisionPublicationTests
             Version(typeof(WriteLine), new InputDefinition("text", "Text", new TypeReference("String"), null, "Text", null, IsNullable: false))
         }.ToDictionary(version => version.Id);
         ActivityNode Leaf(string id, Type type, string inputKey, string value) => new(id, type.FullName!,
-            [new ArgumentState(inputKey, new ArgumentValue(JsonSerializer.SerializeToElement(value), "Literal"), null, null, null, null)], []);
+            [new ArgumentState(inputKey, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(value), "Literal"), null, null, null, null)], []);
         var decision = Leaf("decision", typeof(BpmnDecision), "Outcome", outcome);
         var high = Leaf("high", typeof(WriteLine), "text", "High order");
         var low = Leaf("low", typeof(WriteLine), "text", "Default order");
@@ -78,7 +79,7 @@ public sealed class BpmnDecisionPublicationTests
         ActivityDefinitionVersion Version(Type type, params InputDefinition[] inputs) => new("1.0.0", $"definition:{type.Name}")
         {
             Id = type.FullName!,
-            Definition = new ActivityDefinition { Id = $"definition:{type.Name}", ActivityTypeKey = type.FullName!, Category = "BPMN" },
+            Definition = new ActivityDefinition { Id = $"definition:{type.Name}", ActivityTypeKey = ActivityTypeMetadata.GetDeclaredActivityType(type)!, Category = "BPMN" },
             ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,

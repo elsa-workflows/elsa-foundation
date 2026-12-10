@@ -6,7 +6,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record RootJobState(string? Jobs, long? NextGeneration);
+    internal sealed record RootJobState(string? Jobs, long? NextGeneration);
 
     internal const long RootJobScope = -6;
     internal const long RootTimedJobScope = -7;
@@ -22,17 +22,7 @@ public sealed partial class EfStore
         await using var db = create();
         if (!db.UsesRootJobProtocol || !(db.Database.IsNpgsql() || db.UsesSqliteRootRuntime))
             throw new StoreFormatException("Generated-root jobs require a qualified root runtime and job protocol.");
-        byte[] key;
-        if (db.UsesSqliteRootRuntime)
-        {
-            await RequireSqliteOperationalFormatAsync(db, token);
-            key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        }
-        else
-        {
-            await RequireStoreVersionsAsync(db, token);
-            key = await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        }
+        var key = await RootLiveJobStatements.For(db).ReadIssuerKeyAsync(db, token);
         lock (_workerBinding)
         {
             if (_ordinaryRoots is not null)
@@ -55,7 +45,7 @@ public sealed partial class EfStore
         return key.Scope == origin.Length + 1 && key.Id.StartsWith(origin + "!", StringComparison.Ordinal) ? actor : null;
     }
 
-    private static string StoredJobId(InboxKey key) =>
+    internal static string StoredJobId(InboxKey key) =>
         Convert.ToHexString(SHA256.HashData(IssuedMailKey.Encode(key.Id)));
 
     private static Message EncodeRootJob(Message message, WorkerRoot root, string model)
@@ -65,7 +55,7 @@ public sealed partial class EfStore
             { JobGeneration = message.JobGeneration }).WithInboxScope(RootJobScope).AsKernelTicket();
     }
 
-    private static Message DecodeRootJob(MessageEntity row, bool timed = false)
+    internal static Message DecodeRootJob(MessageEntity row, bool timed = false)
     {
         if (row.Kind != Kinds.Job || row.Payload is null || row.EventMatch is not null || row.Start is not null ||
             row.Sender != row.Target || row.Due != 0 || row.KeepUntil is not null || row.ReplyTo is not null ||
@@ -138,25 +128,8 @@ public sealed partial class EfStore
         if (timer.Id != StoredJobId(deadline.InboxKey) || timer.Kind != deadline.Kind || timer.Payload != deadline.Payload ||
             timer.Sender != root.Actor || timer.Due != deadline.Due || timer.JobGeneration != 0 || timer.EventMatch is not null ||
             timer.Start is not null || timer.KeepUntil is not null || timer.ReplyTo is not null) throw RootShape();
-        var now = await db.Database.SqlQueryRaw<long>($"""SELECT {RootClockMilliseconds} AS "Value" """).SingleAsync(token);
+        var now = await RootLiveJobStatements.For(db).ReadIssuanceClockAsync(db, token);
         return (ticket, deadline, now);
-    }
-
-    // A job completion takes its original row, independently of the ordinary input FIFO.
-    private static async Task<bool> ConsumeRootJobAsync(KernelDb db, CreationAddress actor, Message original, CancellationToken token)
-    {
-        if (!db.UsesRootJobProtocol || !original.HasIssuedTicket) return false;
-        var id = StoredJobId(original.InboxKey);
-        var home = new InstanceRef(actor.Id).Partition;
-        var rows = await db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "Messages" WHERE "InboxScope" = {RootJobScope} AND "Id" = {id}
-                AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done" FOR UPDATE
-            """).AsNoTracking().ToListAsync(token);
-        if (rows is not [var stored] || DecodeRootJob(stored) != original.WithoutTicketAuthority()) return false;
-        return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "InboxScope" = {RootJobScope} AND "Id" = {id}
-                AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done"
-            """, token) == 1;
     }
 
     private static void ValidateRootJobChange(RootImage? before, InstanceRow row, Message[] inputs, IReadOnlyList<Message> sends,

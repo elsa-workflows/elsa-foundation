@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { authSessionEndedEvent, authSessionStartedEvent, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, authSessionStartedEvent, hashJsonTextAsync, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { getWorkflowTestRun } from "../api/publishing";
 import type { WorkflowDraft } from "../workflowTypes";
 import { getDraftSignature, isRejectedTestRun } from "./editorHelpers";
 import type { WorkflowTestRunState } from "./editorTypes";
+import { useHasExpired } from "./useHasExpired";
 
 interface Receipt {
   testRunId: string;
@@ -35,8 +36,7 @@ function removeReceipt(key: string) {
 }
 
 async function snapshotDigest(signature: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(signature));
-  return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+  return hashJsonTextAsync(signature);
 }
 
 /** Tab-scoped references only. Reattachment requires a fresh authorized read and the exact loaded draft. */
@@ -98,6 +98,8 @@ export function useTestRunRestoration({ context, definitionId, draft, testRun, o
   }, [authority, context, definitionId, key, signature, view?.testRunId, view?.definitionVersionId, view?.artifactId, view?.workflowExecutionId, view?.expiresAt]);
 
   const receipt = !testRun && candidate.key === key ? candidate.receipt : null;
+  // An expired Test Run can no longer be restored or read, so its run page would not be found.
+  const expired = useHasExpired(receipt?.expiresAt);
   const dismiss = () => {
     generation.current++; request.current = false; removeReceipt(key);
     setCandidate({ key, receipt: null }); setState({ key, pending: false, message: "" });
@@ -133,5 +135,5 @@ export function useTestRunRestoration({ context, definitionId, draft, testRun, o
       }
     }
   };
-  return { receipt, restore, dismiss, pending: state.key === key && state.pending, message: state.key === key ? state.message : "" };
+  return { receipt, expired, restore, dismiss, pending: state.key === key && state.pending, message: state.key === key ? state.message : "" };
 }

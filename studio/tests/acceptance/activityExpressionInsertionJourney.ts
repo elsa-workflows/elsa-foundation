@@ -28,14 +28,14 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await Promise.all(pending);
     await attachActivityDataJson(info, "expression-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA, syntax, composition, contexts, insertions });
   });
-  const producerVersion = await s.version("Elsa.Workbench.ActivityDataSelectionProof.GetCustomer");
+  const producerVersion = await s.version("Fixture.GetCustomer");
   const declared = { referenceKey: "suffix-key", name: "suffix", displayName: "Suffix", category: null,
     type: { alias: "String", collectionKind: "Single" }, storageDriverType: null, isNullable: false, isRequired: true };
   const variable = { referenceKey: "escaped-payload", name: "Escaped payload", type: { alias: "Object", collectionKind: "Single" },
     storageDriverType: "elsa.json", default: { expressionType: "Object", value: JSON.stringify({ "a.b": { "": "escaped-id" } }) } };
   const consumer = await s.observer(); consumer.inputs = [{ referenceKey: "text", value: { expressionType: syntax, value: "" } }];
   const created = await s.seed(`expression ${syntax}`, s.root([{ nodeId: "producer", activityVersionId: producerVersion, inputs: [], outputs: [] }, consumer, s.observed()]),
-    [declared], [variable], [s.observedOutput], "draft");
+    [declared], [variable], [s.observedOutput]);
   expect(await s.stored(created), "The expression starts as an unfinished draft").toEqual({ expressionType: syntax, value: "" });
   const button = () => page.getByRole("button", { name: "Insert data", exact: true });
   const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
@@ -88,7 +88,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     expect(admission, "Fresh exact canonical parameter/path offer for the pre-insertion snapshot").toBeTruthy();
     const beforeInput = admission!.request.snapshot.rootActivity.structure!.payload.activities.find(node => node.nodeId === "consumer")!.inputs.find(input => input.referenceKey === "text")!.value;
     expect(beforeInput).toEqual(before);
-    expect(definition).toMatchObject({ language: syntax, resultType: { alias: "String" }, capabilityProfile: "binding-pure-v1" });
+    expect(definition).toMatchObject({ language: syntax, resultType: { alias: "String" }, capabilityProfile: "binding-readonly-v1" });
     expect(admission!.response.analysis!.memberReadsEnabled).toBe(composition !== "default-off");
     insertions.push({ definitionId: created.definition.id, alias, path, parameter: bound, before, after, admission });
   }
@@ -197,7 +197,7 @@ export async function expressionModulePreservationJourney(page: Page, info: Test
   for (const syntax of ["JavaScript", "Liquid"] as const) {
     const definition: Definition = { language: syntax, source: syntax === "JavaScript" ? 'args.manual + "-kept"' : '{{ manual | append: "-kept" }}',
       resultType: { alias: "String", collectionKind: "Single" }, parameters: { manual: { kind: "WorkflowRequest", memberKey: "suffix", path: null } },
-      options: { preserve: true }, capabilityProfile: "binding-pure-v1", metadata: { original: "keep" }, futureCarrier: { opaque: ["keep", null, 7] } };
+      options: { preserve: true }, capabilityProfile: "binding-readonly-v1", metadata: { original: "keep" }, futureCarrier: { opaque: ["keep", null, 7] } };
     const conversion = { mode: "profile", profile: { id: "partner.customer-json", version: "3" }, limits: { maxDepth: 8 }, options: { preserved: true } };
     const line = s.line(); line.inputs = [{ referenceKey: "text", value: { expressionType: syntax, value: definition }, conversion, autoEvaluate: false }];
     const created: Created = await s.seed(`missing ${syntax}`, s.root([line]), [{ referenceKey: "suffix-key", name: "suffix", type: { alias: "String", collectionKind: "Single" }, isNullable: false }]);
@@ -221,7 +221,7 @@ export async function expressionModulePreservationJourney(page: Page, info: Test
     preserved.push({ syntax, definitionId: created.definition.id, before, after: await s.stored(created), beforeArgument, afterArgument: await argument(), noWritesOpeningOrCancelling: true });
   }
   // Measure the same real source capability/menu/descriptors/graph as the existing basic native mapping control.
-  const producer = { nodeId: "producer", activityVersionId: await s.version("Elsa.Workbench.ActivityDataSelectionProof.GetCustomer"), inputs: [], outputs: [] };
+  const producer = { nodeId: "producer", activityVersionId: await s.version("Fixture.GetCustomer"), inputs: [], outputs: [] };
   const native = await s.seed("missing modules native control", s.root([producer, s.line()])); await s.open(native); await s.trigger().click();
   await expect(s.chooser().getByRole("option").first()).toBeFocused(); await capture(page, info, "missing-native-control");
   // The open chooser covers the syntax menu that assertComposition opens in minimal composition. Close it first.

@@ -16,6 +16,8 @@ const definitionCatalog = [
 ];
 
 function createRuns(): WorkflowInstanceSummary[] {
+  // A kernel host counts neither activities nor incidents for its run summaries and reports a fault's sub-status.
+  const kernelHost = new URLSearchParams(window.location.search).get("counts") === "unreported";
   return Array.from({ length: 14 }, (_, offset) => {
     const index = offset + 1;
     const longIdentity = index === 14;
@@ -40,15 +42,15 @@ function createRuns(): WorkflowInstanceSummary[] {
       status: index <= 11 ? "Running" : index === 14 ? "Faulted" : "Completed",
       runKind: index < 13 ? "PublishedRun" : "BackgroundWeaverRun",
       correlationId: `corr-${String(index).padStart(2, "0")}`,
-      subStatus: null,
+      subStatus: kernelHost && index === 14 ? "billing.payment-declined" : null,
       createdAt,
       startedAt: createdAt,
       updatedAt: index <= 11 ? createdAt : null,
       completedAt: index <= 11 ? null : new Date(Date.UTC(2026, 9, 20, 9, index, 18)).toISOString(),
-      activityCount: 8 + index,
-      incidentCount: active || inactiveIncident ? 1 : 0,
-      activeIncidentCount: active ? 1 : 0,
-      blockingIncidentCount: blocking ? 1 : 0
+      activityCount: kernelHost ? null : 8 + index,
+      incidentCount: kernelHost ? null : active || inactiveIncident ? 1 : 0,
+      activeIncidentCount: kernelHost ? null : active ? 1 : 0,
+      blockingIncidentCount: kernelHost ? null : blocking ? 1 : 0
     };
   });
 }

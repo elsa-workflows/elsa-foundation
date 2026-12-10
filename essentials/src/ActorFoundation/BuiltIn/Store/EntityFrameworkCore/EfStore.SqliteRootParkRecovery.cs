@@ -7,7 +7,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private static async Task<List<SqliteKeptRow>> ReadSqliteRecoveryRowsAsync(KernelDb db, string actor, int partition,
+    internal static async Task<List<SqliteKeptRow>> ReadSqliteRecoveryRowsAsync(KernelDb db, string actor, int partition,
         long? released, CancellationToken token)
     {
         var scope = released is null ? $"""
@@ -68,7 +68,7 @@ public sealed partial class EfStore
     private sealed record SqliteRecoverCheckpoint(long? At, long? Revision, long Generation, string? Clearing, long? NextJobGeneration,
         string? ParkJobResult, string? ParkLiveJob);
 
-    private static async Task<bool> BindSqliteRootRecoverAsync(KernelDb db, RootParkRecover turn, CancellationToken token)
+    internal static async Task<bool> BindSqliteRootRecoverAsync(KernelDb db, RootParkRecover turn, CancellationToken token)
     {
         var (root, command) = (turn.Root, turn.Command);
         var facts = command.Operator!.RootParkFacts!;

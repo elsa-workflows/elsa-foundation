@@ -206,19 +206,25 @@ internal sealed class HttpTestRunIngressMiddleware(
         var maximumBodyBytes = authoredOptions.RequestSizeLimit is { } authoredLimit
             ? Math.Min(_endpointOptions.MaxRequestBodyBytes, authoredLimit)
             : _endpointOptions.MaxRequestBodyBytes;
-        var requestModel = await HttpEndpointRequestModelReader.ReadAsync(
+        var read = await HttpEndpointRequestModelReader.ReadAsync(
             context,
             endpointPath,
             routeValues.ToDictionary(item => item.Key, item => item.Value?.ToString() ?? string.Empty, StringComparer.OrdinalIgnoreCase),
             maximumBodyBytes,
             ManagementCredentialHeaders);
-        if (requestModel is null)
+        if (read.Model is not { } requestModel)
         {
-            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            context.Response.StatusCode = read.RejectedStatus;
             return;
         }
 
-        var stimulusInput = JsonSerializer.SerializeToElement(requestModel);
+        if (authoredOptions.UploadLimits.Check(requestModel.Files ?? []) is { } rejection)
+        {
+            await HttpEndpointUploadRefusalWriter.WriteAsync(context, rejection);
+            return;
+        }
+
+        var stimulusInput = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(requestModel);
         if (authoredOptions.ResponseMode != ResponseMode.Sync)
             timeoutSource?.CancelAfter(authoredOptions.RequestTimeout!.Value);
         var cancellationToken = timeoutSource?.Token ?? context.RequestAborted;
@@ -300,7 +306,7 @@ internal sealed class HttpTestRunIngressMiddleware(
             testRunId,
             workflowExecutionId = executionId,
             alreadyDispatched = dispatchResult.AlreadyDispatched
-        }), context.RequestAborted);
+        }, Elsa.Serialization.Core.JsonBaseline.Options), context.RequestAborted);
     }
 
     private static async ValueTask<bool> EnsureAuthenticatedAsync(HttpContext context)

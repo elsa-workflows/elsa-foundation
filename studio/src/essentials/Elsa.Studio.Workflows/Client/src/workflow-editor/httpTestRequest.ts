@@ -9,7 +9,7 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { capabilityIds, resolveRelativeCapabilityUrl } from "../api/capabilities";
 import { assertSafePathSegments } from "../api/pathSegments";
 
-export const httpEndpointActivityType = "Elsa.Activities.Http.Activities.HttpEndpoint";
+export const httpEndpointActivityType = "Elsa.HttpEndpoint";
 const defaultMethods = ["GET"];
 export const publishedHttpEndpointInputsUnavailableMessage =
   "Studio could not read the published endpoint settings. Check your permission to inspect published workflow inputs, then try again.";

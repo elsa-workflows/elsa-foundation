@@ -107,9 +107,16 @@ public sealed partial class EfStore
         return MaterializeWorkerRoots(db, scope, rows, actors.Length);
     }
 
-    private async Task<Message?> ReadSqlitePendingCreatorAsync(string tenant, string reference, CancellationToken token)
+    // The worker's pending creator read, on a context of its own (RootWorkerStatements).
+    private async Task<Message?> ReadWorkerPendingCreatorAsync(string tenant, string reference, CancellationToken token)
     {
         await using var db = create();
+        return await RootWorkerStatements.For(db).ReadPendingCreatorAsync(db, tenant, reference, token);
+    }
+
+    internal static async Task<Message?> ReadSqlitePendingCreatorAsync(KernelDb db, string tenant, string reference,
+        CancellationToken token)
+    {
         await RequireSqliteOperationalFormatAsync(db, token);
         var row = await ReadSqliteCreatorAsync(db, tenant, reference, fingerprint: null, token);
         return row is null ? null : DecodeSqliteCreator(row, db.UsesRootChildren);
@@ -138,7 +145,7 @@ public sealed partial class EfStore
         return db.Messages.FromSqlInterpolated(UseSqliteRootClock(sql)).AsNoTracking().SingleOrDefaultAsync(token);
     }
 
-    private static async Task<bool> BindSqliteFirstRootAsync(KernelDb db, FirstRootCheckpoint checkpoint, CancellationToken token)
+    internal static async Task<bool> BindSqliteFirstRootAsync(KernelDb db, FirstRootCheckpoint checkpoint, CancellationToken token)
     {
         var creator = checkpoint.Creator;
         var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload);
@@ -190,7 +197,7 @@ public sealed partial class EfStore
         return rows is [var message] ? message : null;
     }
 
-    private static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
+    internal static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
         var timedFault = turn.Status == InstanceStatus.Faulted && db.RootStateFamily.Ends(turn.Status);
         var terminated = db.UsesRootTermination && turn.Status == InstanceStatus.Cancelled &&
@@ -263,7 +270,7 @@ public sealed partial class EfStore
         return turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, token);
     }
 
-    private static async Task<bool> SettleSqliteRootInputsAsync(KernelDb db, string reference, CreationAddress actor,
+    internal static async Task<bool> SettleSqliteRootInputsAsync(KernelDb db, string reference, CreationAddress actor,
         IReadOnlyList<InboxKey> expected, Message[]? expectedEnvelopes, bool suspended, CancellationToken token, bool parked = false,
         FoundationSelfIssuer? issue = null, WorkerRoot? ended = null)
     {

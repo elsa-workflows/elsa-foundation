@@ -2,7 +2,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record AuthoredRootPublication(WorkerRoot Root, EventRow Event, Message Ticket);
+    internal sealed record AuthoredRootPublication(WorkerRoot Root, EventRow Event, Message Ticket);
 
     private static class RootEventWaits
     {

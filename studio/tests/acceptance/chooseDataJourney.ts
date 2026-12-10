@@ -1,6 +1,7 @@
 import { activityDataSupport, attachActivityDataJson } from "./activityDataJourneySupport";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -30,18 +31,25 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     const entry = result.items.find(item => item.definition.activityTypeKey === key);
     expect(entry, key).toBeTruthy(); return entry!.definition.headVersionId;
   }
-  const [sequenceVersion, flowchartVersion, timerVersion, lineVersion] = await Promise.all([
-    version("Elsa.Activities.Sequence.Activities.Sequence"), version("Elsa.Activities.Flowchart.Activities.Flowchart"),
-    version("Elsa.Activities.Scheduling.Activities.Timer"), version("Elsa.Activities.Primitives.Activities.WriteLine")
+  const [sequenceVersion, flowchartVersion, timerVersion, observeVersion] = await Promise.all([
+    version("Elsa.Sequence"), version("Elsa.Flowchart"),
+    version("Elsa.Timer"), version("Fixture.ObserveText")
   ]);
   const timer = (nodeId: string): Node => ({ nodeId, activityVersionId: timerVersion, outputs: [],
     inputs: [{ referenceKey: "Interval", value: { expressionType: "Literal", value: "00:00:01" } }] });
-  const line: Node = { nodeId: "consumer", activityVersionId: lineVersion, inputs: [], outputs: [] };
+  // The kernel host keeps no activity input values (#5647), so the run shows what the consumer received through a workflow
+  // output: Observe Text returns its Text input, and a Set Output hands that to Observed.
+  const observer: Node = { nodeId: "consumer", activityVersionId: observeVersion, inputs: [], outputs: [] };
+  const observed: Node = { nodeId: "observed", activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],
+    intrinsic: { kind: "SetOutput", valueType: { alias: "String", collectionKind: "Single" } },
+    inputs: [{ referenceKey: "name", value: { expressionType: "Literal", value: "Observed" } },
+      { referenceKey: "value", value: { expressionType: "ActivityResult", value: { producerNodeId: "consumer", projectionKey: "Result", isOptional: false } } }] } as unknown as Node;
+  const observedOutput = { referenceKey: "observed", name: "Observed", type: { alias: "String", collectionKind: "Single" }, isNullable: true };
   const sequence = (activities: Node[]): Node => ({ nodeId: "root", activityVersionId: sequenceVersion, inputs: [], outputs: [],
     structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities } } });
-  const flowchart = (edges: Array<[string, string]>): Node => ({ nodeId: "root", activityVersionId: flowchartVersion, inputs: [], outputs: [],
+  const flowchart = (edges: Array<[string, string]>, activities = [timer("producer"), observer]): Node => ({ nodeId: "root", activityVersionId: flowchartVersion, inputs: [], outputs: [],
     structure: { kind: "elsa.flowchart.structure", schemaVersion: "1.0.0", payload: {
-      activities: [timer("producer"), line], startNodeId: "producer", nodeMetadata: {}, connectionMetadata: {},
+      activities, startNodeId: "producer", nodeMetadata: {}, connectionMetadata: {},
       connections: edges.map(([from, to], index) => ({ id: `edge-${index}`, source: { nodeId: from, port: "Done" }, target: { nodeId: to } }))
     } } });
 
@@ -51,12 +59,13 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     for (const id of definitions) await api(`/design/workflows/definitions/${id}`, "DELETE", undefined, cleanupRequestTimeout);
   });
   const stamp = `${info.project.name} ${Date.now()}`;
+  // The Text input starts unbound for the journey to choose, so seed an editable draft: submit refuses it (#2792).
   async function seed(name: string, root: Node) {
-    const submitted = await api<{ definition: { id: string }; draftId: string }>("/design/workflows/definitions/submit", "POST", {
-      name: `Choose data ${name} ${stamp}`, state: { rootActivity: root, variables: [], inputs: [], outputs: [] }
+    const created = await api<{ definition: { id: string }; draft: { id: string } }>("/design/workflows/definitions", "POST", {
+      name: `Choose data ${name} ${stamp}`, initialState: { rootActivity: root, variables: [], inputs: [], outputs: [observedOutput] }, layout: [], activityPresentation: []
     });
-    definitions.push(submitted.definition.id);
-    return submitted;
+    definitions.push(created.definition.id);
+    return { definition: created.definition, draftId: created.draft.id };
   }
   async function storedText(draftId: string): Promise<Binding> {
     const draft = await api<{ state: { rootActivity: Node } }>(`/design/workflows/drafts/${draftId}`);
@@ -75,7 +84,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     // Phone authoring starts with the canvas; explicitly open the selected activity's details.
     await consumer.press("Enter");
     if (page.viewportSize()!.width <= 600) await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
-    await expect(page.locator(".wf-inspector-context h3")).toHaveText("Write Line");
+    await expect(page.locator(".wf-inspector-context h3")).toHaveText("Observe Text");
     // A freshly loaded draft may autosave its normalized form; let that settle so the chooser answers the saved draft.
     await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
   }
@@ -96,7 +105,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   const reference = () => page.locator(".wf-data-reference");
 
   // Sequence: choose the Timer's Interval output on the untouched Text input.
-  const ordered = await seed("sequence", sequence([timer("producer"), line]));
+  const ordered = await seed("sequence", sequence([timer("producer"), observer, observed]));
   await openConsumer(ordered.definition.id);
   await expect(reference()).toHaveCount(0);
   // Discoverability: the Choose data action at rest beside the type, and the same choice in the syntax picker.
@@ -125,7 +134,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await publishAndRun(ordered.definition.id);
 
   // Top-level Flowchart: the same choice, saved, reopened, published and run.
-  const flow = await seed("flowchart", flowchart([["producer", "consumer"]]));
+  const flow = await seed("flowchart", flowchart([["producer", "consumer"], ["consumer", "observed"]], [timer("producer"), observer, observed]));
   await openConsumer(flow.definition.id);
   await trigger().click();
   await option("Timer", "Interval").click();
@@ -168,7 +177,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   expect(await storedText(loop.draftId)).toBeNull();
 
   // Keyboard-only choice, then Replace and Clear, with focus kept on the row's controls.
-  const twice = await seed("keyboard", sequence([timer("producer"), timer("second"), line]));
+  const twice = await seed("keyboard", sequence([timer("producer"), timer("second"), observer]));
   await openConsumer(twice.definition.id);
   await trigger().focus();
   await page.keyboard.press("Enter");
@@ -231,16 +240,16 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST",
       { inputs: {}, sourceReferenceId: publication.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(instance)).instance.status, { timeout: 60_000 }).toBe("Completed");
-    const executions = await api<{ items: { execution: { activityExecutionId: string; authoredActivityId: string } }[] }>(`${instance}/activity-executions`);
-    const consumer = executions.items.find(item => item.execution.authoredActivityId === "consumer")!.execution.activityExecutionId;
-    const detail = await api<{ valueSnapshots: { evidenceId: string; inputKey: string | null }[] }>(`${instance}/activity-executions/${consumer}`);
-    const evidence = detail.valueSnapshots.find(snapshot => snapshot.inputKey === "text");
-    expect(evidence, "Committed Text input data").toBeTruthy();
-    const payload = await api<{ payload: { preview: string } }>(`${instance}/activity-executions/${consumer}/value-evidence/${evidence!.evidenceId}/payload`);
+    await expect.poll(() => runStatus(path => page.request.fetch(`${base}${path}`), run.workflowExecutionId), { timeout: 60_000 }).toBe("Completed");
+    const executions = await api<{ items: { execution: { authoredActivityId: string; status: string } }[] }>(`${instance}/activity-executions`);
+    expect(executions.items.find(item => item.execution.authoredActivityId === "consumer")?.execution.status).toBe("Completed");
+    const finished = await api<{ outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(instance);
+    const observedValue = finished.outputs.Observed; expect(observedValue, "The finished run's Observed output").toBeTruthy();
+    expect(observedValue.isRedacted).toBe(false);
     // The consumer received the producer's committed output, not a literal or a variable.
-    expect(payload.payload.preview).toBe("00:00:01");
-    await attachActivityDataJson(info, `whole-output-runtime-${definitionId}.json`, { definitionId, workflowExecutionId: run.workflowExecutionId, expected: "00:00:01", committed: payload.payload.preview });
+    expect(String(observedValue.value)).toBe("00:00:01");
+    await attachActivityDataJson(info, `whole-output-runtime-${definitionId}.json`, { definitionId, workflowExecutionId: run.workflowExecutionId, expected: "00:00:01",
+      committed: String(observedValue.value), readFrom: "workflow output Observed" });
   }
 }
 
@@ -250,7 +259,7 @@ export async function activityDataCapabilityControl(page: Page, info: TestInfo, 
   const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "default-off";
   // The off control uses a genuinely member-capable typed object and an existing canonical member reference.
   // Flipping only the host capability to true must fail this branch: a scalar Timer alone would be vacuous.
-  const customerVersion = await support.version("Elsa.Workbench.ActivityDataSelectionProof.GetCustomer");
+  const customerVersion = await support.version("Fixture.GetCustomer");
   const memberBinding = { expressionType: "ActivityResultMember", value: { producerNodeId: "producer", projectionKey: "Customer", isOptional: false, memberPath: ["customerId"] } };
   const capable = await support.seed("capability control", support.root([
     { nodeId: "producer", activityVersionId: customerVersion, inputs: [], outputs: [] },

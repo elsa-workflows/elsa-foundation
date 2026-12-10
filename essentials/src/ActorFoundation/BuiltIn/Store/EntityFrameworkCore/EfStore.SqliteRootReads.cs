@@ -12,7 +12,7 @@ public sealed partial class EfStore
     private sealed record SqliteInboxProjection(long Seq, string Occurrence, string Kind, string? Header, long Due, int Attempts,
         long Size, bool HasReply, bool SupportedShape, short? KeptBy);
 
-    private static async Task<(RootListItem Item, long AsOf)?> ReadSqliteRootActorAsync(KernelDb db, string tenant, string reference,
+    internal static async Task<(RootListItem Item, long AsOf)?> ReadSqliteRootActorAsync(KernelDb db, string tenant, string reference,
         CancellationToken token) => await ReadSqliteRootSnapshotAsync<(RootListItem, long)?>(db, async at =>
     {
         FormattableString query = $"""
@@ -24,7 +24,7 @@ public sealed partial class EfStore
         return row is null ? null : (ToSqliteRootListItem(row), at);
     }, token);
 
-    private static Task<RootListPage> ReadSqliteRootActorListAsync(KernelDb db, string tenant, string after, string? type,
+    internal static Task<RootListPage> ReadSqliteRootActorListAsync(KernelDb db, string tenant, string after, string? type,
         int? status, KeyValuePair<string, string>[] labels, long? endedBefore, bool? parked, int limit, CancellationToken token) =>
         ReadSqliteRootSnapshotAsync(db, async at =>
         {
@@ -68,7 +68,7 @@ public sealed partial class EfStore
             qualified: true, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution) with { ParentReference = row.ParentReference };
     }
 
-    private static Task<RootInboxPage> ReadSqliteRootInboxAsync(KernelDb db, string tenant, string reference, long afterSeq,
+    internal static Task<RootInboxPage> ReadSqliteRootInboxAsync(KernelDb db, string tenant, string reference, long afterSeq,
         string afterOccurrence, int limit, CancellationToken token) => ReadSqliteRootSnapshotAsync(db, async at =>
     {
         // Inspect stored direct and operator envelopes, including commands awaiting a later runtime stage.

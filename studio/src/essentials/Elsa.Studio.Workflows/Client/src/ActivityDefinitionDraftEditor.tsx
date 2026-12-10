@@ -1,3 +1,5 @@
+import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
+import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import { activityDiagnosticSeverity } from "./activityDiagnosticSeverity";
 import { getActivityGraphOutputSetters } from "./activityGraphOutputSources";
 import { activityGraphDocumentAdapter } from "./activityGraphDocumentAdapter";
@@ -194,6 +196,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   onOpenVersion(definitionId: string, versionId: string): void;
   onOpenStudioPath(path: string): void;
 }) {
+  useStudioTimeZone();
   const initialDraftIsActive = isActiveDraft(initialDraft.status);
   const [draft, setDraft] = useState(initialDraft);
   const [publishedVersion, setPublishedVersion] = useState(initialVersion && !initialDraftIsActive ? initialVersion.version : null);
@@ -744,10 +747,18 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
           const conflicts = draft.contract.outputs.filter(output => mappings?.some(mapping => mapping.outputReferenceKey === output.referenceKey) && setters.some(setter => setter.outputName === output.name));
           if (conflicts.length === 1) key = conflicts[0].referenceKey;
         }
-        if (key) contractEditorHandle.current?.revealMember("output", key);
+        if (key) flushSync(() => contractEditorHandle.current?.revealMember("output", key));
         await waitForAuthoringView();
-        const target = key ? [...(contractEditorRef.current?.querySelectorAll<HTMLElement>(".ad-output-value-source") ?? [])].find(element => element.dataset.outputReferenceKey === key) : contractEditorRef.current;
-        if (target) { target.tabIndex = -1; target.focus(); target.scrollIntoView?.({ block: "center" }); result = { kind: "focused", announcement: key ? "Focused the output value source." : "Focused Outputs. Select an output to review its value source; this diagnostic does not identify a single output." }; }
+        if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
+        const target = await waitForSettingTarget(() => {
+          const candidate = key ? [...(contractEditorRef.current?.querySelectorAll<HTMLElement>(".ad-output-value-source") ?? [])].find(element => element.dataset.outputReferenceKey === key) : contractEditorRef.current;
+          if (!candidate?.isConnected || candidate.closest("[hidden], [inert]")) return null;
+          candidate.tabIndex = -1;
+          candidate.focus();
+          return candidate.ownerDocument.activeElement === candidate ? candidate : null;
+        }, () => request === diagnosticFocusRequestRef.current);
+        if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
+        if (target) { target.scrollIntoView?.({ block: "center" }); result = { kind: "focused", announcement: key ? "Focused the output value source." : "Focused Outputs. Select an output to review its value source; this diagnostic does not identify a single output." }; }
         else result = unsupportedDiagnosticFocus();
       } else {
         await waitForSettingTarget(() => providerPublicInterfaceRef.current?.querySelector<HTMLElement>("[data-output-source], .ad-graph-outcome-mappings") ?? null, () => request === diagnosticFocusRequestRef.current);
@@ -1190,6 +1201,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       publishedRunAvailability={publishedTestRunAvailability}
       definitionLabel={definitionLabel}
       inputEditors={inputEditors}
+      typeCapabilities={capabilitiesQuery.data?.types ?? []}
       expressionEditors={expressionEditors}
       prepareExactRevision={prepareExactTestRunRevision}
       onFocusDiagnostic={focusDiagnostic}
@@ -1554,7 +1566,7 @@ function saveStatusDescription(status: SaveStatus, blocked: boolean) {
 
 function formatRecoveryTime(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "at an unknown time" : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? "at an unknown time" : formatStudioDate(date);
 }
 
 function formatRecoveryPreview(recovery: ActivityDefinitionRecoverySnapshot) {

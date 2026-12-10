@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
+using Elsa.Primitives.Models;
 
 namespace Elsa.Activities.Http.Models;
 
@@ -22,6 +23,8 @@ namespace Elsa.Activities.Http.Models;
 /// <param name="Query">The request query-string values, keyed by parameter name.</param>
 /// <param name="Body">The raw request body as a string, if any.</param>
 /// <param name="RouteData">Route parameters extracted from the matched route template, e.g. <c>{ id = "42" }</c> for <c>orders/{id}</c>; empty when the template has none. Optional on the wire (older payloads deserialize with null; consumers coalesce to empty).</param>
+/// <param name="Form">The form fields of a <c>multipart/form-data</c> or <c>application/x-www-form-urlencoded</c> request, keyed by field name (spec 1247); null when there are none.</param>
+/// <param name="Files">The files of a <c>multipart/form-data</c> request, in request order, each with its bytes inline (spec 1247); null when there are none. A multipart request keeps no raw <see cref="Body"/>, so the bytes are stored once.</param>
 /// <remarks>
 /// <para>
 /// <b>Parsed content is not on the wire.</b> The parsed body is <em>derived</em> at the
@@ -41,14 +44,18 @@ public sealed class HttpRequestModel
         IDictionary<string, string[]> Headers,
         IDictionary<string, string[]> Query,
         string? Body,
-        IDictionary<string, string>? RouteData = null)
+        IDictionary<string, string>? RouteData = null,
+        IDictionary<string, string[]>? Form = null,
+        IReadOnlyList<WorkflowFile>? Files = null)
         : this(
             Path,
             Method,
             Headers.ToDictionary(item => item.Key, item => (IReadOnlyList<string>)item.Value, StringComparer.OrdinalIgnoreCase),
             Query.ToDictionary(item => item.Key, item => (IReadOnlyList<string>)item.Value, StringComparer.OrdinalIgnoreCase),
             Body,
-            RouteData is null ? null : new Dictionary<string, string>(RouteData, StringComparer.OrdinalIgnoreCase))
+            RouteData is null ? null : new Dictionary<string, string>(RouteData, StringComparer.OrdinalIgnoreCase),
+            Form?.ToDictionary(item => item.Key, item => (IReadOnlyList<string>)item.Value, StringComparer.Ordinal),
+            Files)
     {
     }
 
@@ -60,7 +67,9 @@ public sealed class HttpRequestModel
         IReadOnlyDictionary<string, IReadOnlyList<string>>? Headers,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? Query,
         string? Body,
-        IReadOnlyDictionary<string, string>? RouteData = null)
+        IReadOnlyDictionary<string, string>? RouteData = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? Form = null,
+        IReadOnlyList<WorkflowFile>? Files = null)
     {
         this.Path = Path;
         this.Method = Method;
@@ -68,6 +77,10 @@ public sealed class HttpRequestModel
         this.Query = SnapshotValues(Query);
         this.Body = Body;
         this.RouteData = Snapshot(RouteData);
+        // Field names keep their case: a form field is data the author named, unlike a header. Both stay off the wire
+        // when empty, so a request without form content serializes exactly as before.
+        this.Form = Form is { Count: > 0 } ? SnapshotValues(Form, StringComparer.Ordinal) : null;
+        this.Files = Files is { Count: > 0 } ? Array.AsReadOnly(Files.ToArray()) : null;
     }
 
     public string Path { get; }
@@ -76,15 +89,21 @@ public sealed class HttpRequestModel
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Query { get; }
     public string? Body { get; }
     public IReadOnlyDictionary<string, string> RouteData { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? Form { get; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorkflowFile>? Files { get; }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> SnapshotValues(
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? source)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? source,
+        StringComparer? comparer = null)
     {
         var snapshot = (source ?? new Dictionary<string, IReadOnlyList<string>>())
             .ToDictionary(
                 item => item.Key,
                 item => (IReadOnlyList<string>)Array.AsReadOnly(item.Value?.ToArray() ?? []),
-                StringComparer.OrdinalIgnoreCase);
+                comparer ?? StringComparer.OrdinalIgnoreCase);
         return new ReadOnlyDictionary<string, IReadOnlyList<string>>(snapshot);
     }
 

@@ -212,6 +212,19 @@ it("stops on unavailable capabilities and reports expired runs without reading r
   expect(current.status).toBe("expired"); expect(current.waits).toEqual([]); expect(api.instance).not.toHaveBeenCalled();
 });
 
+it("reports a finished run expired when its deadline passes, without another read", async () => {
+  api.instance.mockResolvedValue(details("Completed"));
+  render({ testRun: { view: { ...view, expiresAt: new Date(Date.now() + 60_000).toISOString() }, draftSignature: "snapshot", endpointContext: context } });
+  await settle();
+  expect(current.status).toBe("connected"); expect(current.details?.instance.status).toBe("Completed");
+  await vi.advanceTimersByTimeAsync(30_000); await settle();
+  expect(api.run).toHaveBeenCalledTimes(1); expect(current.status).toBe("connected");
+  await vi.advanceTimersByTimeAsync(30_000);
+  for (let round = 0; round < 5 && current.status !== "expired"; round++) { await vi.advanceTimersByTimeAsync(1); await settle(); }
+  expect(current.status).toBe("expired"); expect(current.details).toBeNull();
+  expect(api.run).toHaveBeenCalledTimes(1); expect(api.instance).toHaveBeenCalledTimes(1);
+});
+
 it("backs off disconnected reads and does not overlap a slow reconciliation", async () => {
   api.run.mockRejectedValueOnce(new Error("connection dropped")); render(); await settle();
   expect(current.status).toBe("disconnected"); await vi.advanceTimersByTimeAsync(3999);

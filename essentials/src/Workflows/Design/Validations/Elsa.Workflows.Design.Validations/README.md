@@ -23,8 +23,9 @@ also compose `EventsFeature`; the shared analyzer requires the canonical inline 
 
 The feature installs one scoped `IActivityDataSelectionAnalyzer` with `TryAddScoped`. Discovery,
 draft diagnostics and headless publication/test-run admission consume the same authority over the
-actual canonical candidate. `ValueFlowValidator` retains separate concurrent-write policy while
-structure handlers own entry/order/join/backedge facts. Providers can contribute their exact closed
+actual canonical candidate. Write order is a separate service: the singleton `IUnorderedVariableWriteAnalyzer`
+(spec 266) reads only the structures' `RelateChildren` and `CompletesAfterItsChildren` declarations, and
+`ValueFlowValidator` reports its findings as warnings that never block promotion. Providers can contribute their exact closed
 body through `IActivityDataSelectionDocumentProjector`; Graph Design ships that cross-domain projection.
 
 Catalog-backed target analysis publishes `InputConstraintsCollecting` inline (Sequential).
@@ -78,7 +79,9 @@ All of the following implement `IDraftValidator` and are registered via DI
 (`services.AddScoped<IDraftValidator, X>()`). Each **returns** its `ValidationError` set from
 `Validate(...)`; the single `ExecuteValidations : IEventHandler<DraftValidating>` handler
 (registered here) resolves `IEnumerable<IDraftValidator>`, runs each, and adds every returned
-error to `event.Errors`. The publishing command reads `event.Errors` back after dispatch and
+error to `event.Errors`. Before any validator runs it walks the tree: a node whose `inputs` or
+`outputs` list is missing or null is refused with `{NodeId}/inputs` or `{NodeId}/outputs` ·
+`Graph/MalformedArgumentList`, and no validator runs. The publishing command reads `event.Errors` back after dispatch and
 surfaces them on `DraftValidated` / uses them as the promotion gate; the errors are not
 persisted.
 
@@ -90,13 +93,27 @@ persisted.
 | `VariableUniquenessValidator` | Workflow-scope | `$workflow/variables/{Name}` · `Variables/Uniqueness` |
 | `RequiredInputOutputValidator` | Catalog-backed root + nested (recurses) | `{NodeId}/inputs/{ReferenceKey}` · `InputOutput/MissingRequired` |
 | `VariableExpressionResolverValidator` | Root + nested (recurses) | `{NodeId}/inputs|outputs/{ReferenceKey}` · `Expressions/UnresolvedVariable` |
-| `ValueFlowValidator` | Workflow-scope graph | `$workflow/variables/{Name}` etc. · `ValueFlow/*` (ConcurrentWrite, UnavailableProducer, ScopeBoundary, CyclicBackEdge, UnstableCollectionIdentity) |
-| `CredentialLiteralValidator` | Catalog-backed root + nested (recurses) | `{NodeId}/inputs/{ReferenceKey}` · `Inputs/CredentialLiteral` (reporting only here; see below) |
+| `ValueFlowValidator` | Workflow-scope graph | `$workflow/variables/{Name}` etc. · `ValueFlow/*` (UnavailableProducer, ScopeBoundary, CyclicBackEdge, UnstableCollectionIdentity, VariableReference (spec 1231: a variable-reference input not bound to a declared variable); ConcurrentWrite, DuplicateCaptureTarget (spec 266) and StepWriteOverlapsCapture (spec 1231) are warnings). Step-write checks need the activity catalog (`IActivityDefinitionLookup`); without it they are skipped |
+| `CredentialLiteralValidator` | Catalog-backed root + nested (recurses) | `{NodeId}/inputs/{ReferenceKey}` · `Inputs/CredentialLiteral` (reporting only here; see below); for a state with a missing argument list, only `{NodeId}/inputs\|outputs` · `Graph/MalformedArgumentList` (whole tree) |
+| `ScriptOutcomeValidator` | Catalog-backed root + nested (recurses); nodes whose `elsa.outcomes` facet names a `scriptInput` with a literal script | `{NodeId}/inputs/{scriptInput}` · `Scripts/UnknownOutcome` (`VF-AUTH-010`, error), `Scripts/ReturnedOutcomeName` (`VF-AUTH-012`, warning), `Scripts/ReservedName` (error) (see below) |
 
 Catalog-consulting validators resolve `ActivityVersionId`s through the scoped, memoizing
 `CatalogVersionResolver` (Internal), which translates the version store's throwing Get contract
 into a nullable result — see the Faulting note in `EXTENSION_POINTS.md` before writing a new
 catalog-consulting validator.
+
+## Script outcome checks (spec 1208)
+
+`ScriptOutcomeValidator` checks the script of an activity that selects outcomes by returning
+`complete(result, outcomes)` (the input its `elsa.outcomes` facet names as `scriptInput`, such as `RunJavaScript`'s
+`script`): a literal outcome name outside the node's outcome set (`VF-AUTH-010`, FR-015), a top-level returned string
+equal to a connected outcome (`VF-AUTH-012`, a warning: a returned value selects nothing, FR-008a) and a declaration of
+the reserved name `complete` (FR-007a). The outcome set follows the publish compiler's rule; a set an expression decides
+is not checked. Computed names are left to the run-time check (`VF-ACT-006`).
+
+The script is read through `IJavaScriptScriptOutcomeAnalyzer` (`Elsa.Expressions.JavaScript.Core`), which the
+JavaScript feature registers, so this project holds no JavaScript parser. The dependency is optional: in a host without
+the JavaScript feature the validator returns nothing.
 
 ## The credential-literal rule (spec 188, FR-008, FR-009)
 
@@ -130,6 +147,9 @@ item.
 Publication applies the predicate itself, because it already holds each input's declaration. Draft save blocking on this rule is the one deliberate exception to "draft save records validation
 errors without blocking": the exception is the Design API's admission, and `DraftValidating` stays non-blocking for
 every validator, this one included.
+
+A state with a node whose `inputs` or `outputs` list is missing or null is not judged: the validator returns only one
+`Graph/MalformedArgumentList` finding per such list, at any depth, so every admitting writer refuses the state.
 
 The validator judges only a node whose activity version the catalog holds, down to `MaxRecursionDepth`, as the other
 tree-walking validators do, and reaches only the children a registered structure handler projects. A child under a

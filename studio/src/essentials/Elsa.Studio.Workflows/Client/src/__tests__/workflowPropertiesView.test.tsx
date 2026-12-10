@@ -77,7 +77,7 @@ function variable(alias: string, collectionKind = "Single") {
 }
 
 describe("argument row editor", () => {
-  it.each(["Single", "Array", "List", "HashSet"])("authors %s JSON defaults as raw JSON syntax without narrowing numeric tokens", kind => {
+  it.each(["Single"])("authors %s JSON defaults as raw JSON syntax without narrowing numeric tokens", kind => {
     const onChange = vi.fn();
     const container = render(<VariablesEditor items={[variable("System.Text.Json.JsonElement", kind)]}
       typeOptions={[{ value: "System.Text.Json.JsonElement", label: "JSON" }]}
@@ -192,11 +192,12 @@ describe("argument row editor", () => {
     expect(typeSelect.value).toBe("Some.Unresolved.Type");
   });
 
-  it("falls back to a free-text default for a non-Single collection kind", () => {
+  it("offers an empty item list for a non-Single collection kind", () => {
     const container = render(
       <VariablesEditor items={[variable("Boolean", "List")]} typeOptions={typeOptions} storageOptions={null} editorForAlias={editorForAlias} onChange={vi.fn()} />
     );
-    expect(container.querySelector("input[aria-label='Variable default value']")?.getAttribute("type")).toBe("text");
+    expect(container.querySelector("input[aria-label='Variable default value']")).toBeNull();
+    expect(container.querySelector(".wf-collection-add")?.textContent).toContain("Add item");
   });
 
   it("changing the collection kind of a blank-alias row does not invent a 'String' alias", () => {
@@ -378,6 +379,57 @@ describe("properties view", () => {
     flushSync(() => value.dispatchEvent(new Event("input", { bubbles: true })));
     const producer = onStateChange.mock.calls.at(-1)![0] as (state: WorkflowDraft["state"]) => WorkflowDraft["state"];
     expect(producer(workflow.state).inputs![0]).toMatchObject({ defaultValue: { id: 10 }, defaultSyntax: "Literal" });
+  });
+
+  it("reads an Object input's string default as JSON text and keeps the author's layout once saved (#3190)", async () => {
+    const workflow = draft();
+    workflow.state.inputs = [{
+      referenceKey: "input-1",
+      name: "Order",
+      type: { alias: "Object", collectionKind: "Single" },
+      displayName: "Order",
+      description: "",
+      category: "",
+      uiHint: "singleline",
+      storageDriverType: null,
+      isRequired: false,
+      isNullable: true,
+      defaultValue: "text",
+      defaultSyntax: "Literal"
+    } as WorkflowInput];
+    const getJson = vi.fn(async (url: string) => {
+      if (url === "/capabilities") return { capabilities: [{
+        id: "elsa.api.expressions",
+        contractVersion: "1",
+        links: [{ rel: "variable-types", href: "expressions/variable-types" }]
+      }] };
+      if (url === "/expressions/variable-types") return { items: [{ alias: "Object", defaultEditor: "json" }] };
+      return { items: [] };
+    });
+    const context = { baseUrl: "test://workflow-input-object-default", http: { getJson } } as never;
+    let latest = workflow;
+    function Host() {
+      const [current, setCurrent] = React.useState(workflow);
+      latest = current;
+      return <WorkflowDataView section="inputs" draft={current} context={context}
+        onStateChange={producer => setCurrent(value => ({ ...value, state: producer(value.state) }))} />;
+    }
+    const container = render(<Host />);
+    const field = () => container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Input default value']");
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+    // A stored string is JSON text in the JSON editor, so it parses back to the same string.
+    expect(field()!.value).toBe('"text"');
+    expect(container.textContent).not.toContain("Invalid JSON.");
+
+    const formatted = '{\n  "id": 10,\n  "lines": [1, 2]\n}';
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    setter.call(field()!, formatted);
+    flushSync(() => field()!.dispatchEvent(new Event("input", { bubbles: true })));
+    await vi.waitFor(() => expect(latest.state.inputs![0]).toMatchObject({ defaultValue: { id: 10, lines: [1, 2] }, defaultSyntax: "Literal" }));
+    // Let the saved input re-render the cell and run its effects before reading the field.
+    await new Promise(resolve => setTimeout(resolve, 20));
+    flushSync(() => undefined);
+    expect(field()!.value).toBe(formatted);
   });
 
   it("uses the renamed default input display name in the run dialog", () => {

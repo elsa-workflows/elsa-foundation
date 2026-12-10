@@ -750,7 +750,7 @@ internal static partial class WorkbenchPostgresPreview
             WaitForOutputAsync(output.KernelServing.Task, "serving its publications on the kernel", token);
 
         internal static WorkbenchProcess StartStock(string executable, DirectoryInfo workspace, string? sqlitePath,
-            IReadOnlyDictionary<string, string>? kernelSettings = null)
+            TimeSpan? requestTimeout = null, IReadOnlyDictionary<string, string>? kernelSettings = null)
         {
             const string features = "CShells__Shells__default__Features__";
             const string kernel = features + "WorkflowsRuntimeKernelHosting__";
@@ -780,6 +780,9 @@ internal static partial class WorkbenchPostgresPreview
 
             if (kernelSettings is not null)
                 foreach (var (name, value) in kernelSettings) settings[kernel + name] = value;
+            if (requestTimeout is { } timeout)
+                settings[features + "KernelActivitiesHttp__SyncRequestTimeout"] = timeout.ToString("c");
+
             return Start(executable, "", enabled: false, profile: null, releaseFile: null, retainedWorkspace: workspace, stockSettings: settings);
         }
 

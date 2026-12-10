@@ -57,7 +57,10 @@ public enum WorkflowActivationStep
     /// A kernel host refused what the executable would serve beside the rest of its serving set: a route that conflicts,
     /// or a recurring start trigger it does not accept. Nothing was minted.
     /// </summary>
-    ServingCheck
+    ServingCheck,
+
+    /// <summary>A persisted node no longer has a compatible installed activity and its slot needs republishing.</summary>
+    ActivityRegistration
 }
 
 /// <summary>Where one activation's serving projection stands in a projection store.</summary>

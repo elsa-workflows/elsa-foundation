@@ -129,7 +129,8 @@ def inspect_run(container, fixture):
     instance = read_json(container, path)["instance"]
     for key in ("workflowExecutionId", "definitionId", "definitionVersionId", "artifactId", "sourceReferenceId"):
         require(instance.get(key) == fixture[key], f"Actor fixture run changed its {key}")
-    require(instance["incidentCount"] == 0 and instance["status"] not in ("Faulted", "Cancelled"),
+    require(instance["incidentCount"] in (None, 0), "Actor fixture run reported incidents")
+    require(instance["status"] not in ("Faulted", "Cancelled"),
             f"Actor fixture run failed in state {instance['status']}")
     history = read_json(container, f"{path}/history?limit=100")
     require(history["coverage"]["policyId"] == "kernel-activity-journal-v1" and history["scopeComplete"]

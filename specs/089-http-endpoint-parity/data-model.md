@@ -37,6 +37,10 @@ String map, today always empty. Keys written by the HTTP provider (namespaced to
 | `http:requestTimeout` | `00:00:30` | no |
 | `http:requestSizeLimit` | `1048576` | no |
 | `http:responseMode` | `sync` | no |
+| `http:fileSizeLimit` | `1048576` (invariant long; spec 1247) | no |
+| `http:allowedFileExtensions` | `[".pdf"]` (JSON string array; spec 1247) | no |
+| `http:blockedFileExtensions` | `[".exe"]` (JSON string array; spec 1247) | no |
+| `http:allowedMimeTypes` | `["application/pdf"]` (JSON string array; spec 1247) | no |
 
 Identity rule: only (template, method) participate in `StimulusHash`; options ride as metadata (elsa-core `[ExcludeFromHash]` equivalent). Delete-and-resave-per-artifact indexing (existing) keeps republish semantics correct.
 
@@ -46,7 +50,7 @@ Reuses `src/Elsa/Http` `RouteTable`/`HttpRouteData`. Content = `http:template` v
 
 ## BookmarkState (as-built, D)
 
-Mid-flow `HttpEndpoint` bookmarks use the existing `BookmarkState` shape with no schema change: `StimulusType = HttpEndpointRouting.StimulusType` (`"HttpEndpoint"`), `StimulusHash = HttpEndpointStimulus.Hash(template, method)`, `ExpiresAt = null`. **One bookmark per supported method** (`bookmarkId = "http-endpoint:{activityExecutionId}:{method}"`), each carrying the SAME `Metadata` payload the trigger provider stamps on bindings — `http:template` + `http:method` + the non-identity endpoint options (`http:authorize`/`http:policy`/`http:requestTimeout`/`http:requestSizeLimit`/`http:responseMode`) via `HttpEndpointStimulusOptions.ToMetadata()` (so a mid-flow resume reads its authored `ResponseMode` back — scenario 5.5). The metadata is what the route-table resolver reads (template) and the middleware reads for options on a resume-only match (D-D5). Expiry is enforced only in the `IGlobalBookmarkStimulusLookup` layer; the raw `IBookmarkStimulusIndex` type scan is unfiltered.
+Mid-flow `HttpEndpoint` bookmarks use the existing `BookmarkState` shape with no schema change: `StimulusType = HttpEndpointRouting.StimulusType` (`"HttpEndpoint"`), `StimulusHash = HttpEndpointStimulus.Hash(template, method)`, `ExpiresAt = null`. **One bookmark per supported method** (`bookmarkId = "http-endpoint:{activityExecutionId}:{method}"`), each carrying the SAME `Metadata` payload the trigger provider stamps on bindings — `http:template` + `http:method` + the non-identity endpoint options (`http:authorize`/`http:policy`/`http:requestTimeout`/`http:requestSizeLimit`/`http:responseMode`, and since spec 1247 the upload limits `http:fileSizeLimit`/`http:allowedFileExtensions`/`http:blockedFileExtensions`/`http:allowedMimeTypes`, each omitted when unset) via `HttpEndpointStimulusOptions.ToMetadata()` (so a mid-flow resume reads its authored `ResponseMode` back — scenario 5.5). The metadata is what the route-table resolver reads (template) and the middleware reads for options on a resume-only match (D-D5). Expiry is enforced only in the `IGlobalBookmarkStimulusLookup` layer; the raw `IBookmarkStimulusIndex` type scan is unfiltered.
 
 ## HttpResponseInstruction (unchanged, E)
 

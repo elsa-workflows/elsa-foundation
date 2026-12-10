@@ -6,6 +6,7 @@ import { useWorkflowNativeBlockCommit } from "./useWorkflowNativeBlockCommit";
 import type { GraphAuthoringView } from "../graph-authoring/GraphAuthoringView";
 import { presentationScopeFrames } from "../graph-authoring/presentationScopeFrames";
 import { NativeBlockCommands } from "../graph-authoring/NativeBlockCommands";
+import { nativeBlockWorkflowState } from "../graph-authoring/nativeBlockEditorContext";
 import { nextNativeBlockPosition } from "../graph-authoring/nativeBlockPlacement";
 import { composeExpressionScopePreservation } from "../graph-authoring/expressionScopePreservation";
 import { composePromotionExpressionSupport } from "../graph-authoring/promotionExpressionSupport";
@@ -39,6 +40,9 @@ import {
   updateActivity,
   type ChildSlot
 } from "../workflowAdapter";
+import { VariableRenameContext } from "../variableRenameContext";
+import { workflowVariableScopeId } from "../variableRename";
+import { VariableRenameNotice, useVariableRename } from "./VariableRenameNotice";
 import {
   indexActivityPresentation,
   resolveActivityLabel,
@@ -86,6 +90,7 @@ import { ValidationPanel, WorkflowRuntimePanel } from "./editorPanels";
 import { AttachedTestRunControls } from "./AttachedTestRunControls";
 import { useTestRunObservation } from "./useTestRunObservation";
 import { useTestRunRestoration } from "./useTestRunRestoration";
+import { useTestRunExpired } from "./useHasExpired";
 import { usePinnedEditorDocument } from "./usePinnedEditorDocument";
 import { useEditorRunCanvas } from "./useEditorRunCanvas";
 import { useAttachedExecutionSelection } from "./useAttachedExecutionSelection";
@@ -268,6 +273,7 @@ export function WorkflowEditor({
   const { draft: editableDraft, testRun, publishedArtifactId } = editableDoc.state;
   const observation = useTestRunObservation({ context, testRun, onRunViewUpdated: editableDoc.updateTestRunView });
   const restoration = useTestRunRestoration({ context, definitionId, draft: editableDraft, testRun, onRestore: editableDoc.startTestRun });
+  const testRunExpired = useTestRunExpired(testRun?.view, observation.status);
   const [error, setErrorState] = useState<WorkflowEditorError | null>(null);
   const setError = useCallback((value: WorkflowErrorInput) => setErrorState(normalizeWorkflowError(value)), []);
   const [status, setStatus] = useState("");
@@ -354,6 +360,7 @@ export function WorkflowEditor({
   // scoped-variable analysis) from the raw draft/frames/selection and the loaded catalog + descriptors.
   const {
     catalogByVersion,
+    describeActivity,
     availabilityLookup,
     scopeOwner,
     isUnsupportedDesigner,
@@ -619,6 +626,8 @@ export function WorkflowEditor({
     });
   }, [catalogByVersion, runCanvas.nodes, scope?.slot.activities, scopeOwner]);
   const edges = runCanvas.edges;
+  // An expired Test Run cannot be read any more, so the Inspector stops offering its run data.
+  const runDataOffered = runCanvas.eligible && !testRunExpired;
   // Selecting an activity while a run is attached reveals the Inspector and keeps the activity view the
   // author chose (#4845).
   const revealEditorInspector = () => {
@@ -1213,6 +1222,49 @@ export function WorkflowEditor({
     repairVariableReference(targetNodeId);
   }, [draft?.state.rootActivity, catalogByVersion, repairVariableReference]);
 
+  // Spec 1222 FR-021/FR-022: a committed variable rename updates the scripts that read the variable and lists the
+  // references to repair by hand. Container variables are renamed in the inspector (scope = the inspected node); the
+  // Variables tab re-provides the workflow scope.
+  const variableRename = useVariableRename({ context, state: draft?.state, catalog: catalogByVersion, updateState: updateDraftState });
+  const inspectorRenameScope = useMemo(
+    () => documentAdapter || !inspectedNode ? null : { scopeId: inspectedNode.nodeId, onVariableRenamed: variableRename.onVariableRenamed },
+    [documentAdapter, inspectedNode, variableRename.onVariableRenamed]);
+  const variableRenameLabel = useCallback((nodeId: string, inputKey: string) => {
+    const node = findActivityNode(draft?.state.rootActivity, nodeId, catalogByVersion);
+    if (!node) return { activity: nodeId, input: inputKey };
+    const item = catalogByVersion.get(node.activityVersionId);
+    const input = describeActivity(node)?.inputs.find(candidate => candidate.name.toLowerCase() === inputKey.toLowerCase());
+    return {
+      activity: resolveActivityLabel(
+        draft?.activityPresentation?.find(record => record.nodeId === nodeId),
+        item,
+        item?.activityTypeKey ?? node.activityVersionId),
+      input: input ? input.displayName || input.name : inputKey
+    };
+  }, [draft?.state.rootActivity, draft?.activityPresentation, catalogByVersion, describeActivity]);
+  // Selects the activity and moves focus into the flagged input's editor once the inspector shows it. An input the
+  // inspector does not list (a structure-owned one, such as a Switch case condition) leaves focus on the activity.
+  const goToRenamedReference = useCallback((nodeId: string, inputKey: string) => {
+    setCanvasView("designer");
+    repairVariableReference(nodeId);
+    setActiveInspectorTabId("inputs");
+    const label = variableRenameLabel(nodeId, inputKey).input;
+    let attempts = 0;
+    const focusInput = () => {
+      const row = [...(editorRootRef.current?.querySelectorAll<HTMLElement>(".wf-property-row") ?? [])]
+        .find(candidate => candidate.getAttribute("aria-label") === `${label} property`);
+      const target = row && [...row.querySelectorAll<HTMLElement>("button, input, textarea, select, [contenteditable='true']")]
+        .find(element => !element.closest(".wf-property-row-header, .studio-field-caption-actions, .studio-form-adornment") && !element.matches(":disabled"));
+      if (target) target.focus();
+      else if (++attempts < 30) requestAnimationFrame(focusInput);
+    };
+    requestAnimationFrame(focusInput);
+  }, [repairVariableReference, variableRenameLabel]);
+  // Dismissing removes the focused button; focus returns to the editor view tabs rather than the page.
+  const dismissVariableRename = useCallback(() => {
+    variableRename.dismiss();
+    editorRootRef.current?.querySelector<HTMLElement>("[role='tablist'][aria-label='Editor view tabs'] [role='tab'][aria-selected='true']")?.focus();
+  }, [variableRename]);
   const locatablePublicationValidation = useCallback((message: string) => {
     const matches = combinedValidationErrors.filter(error => error.message === message);
     if (matches.length !== 1) return null;
@@ -1369,9 +1421,9 @@ export function WorkflowEditor({
       order: 0,
       icon: <ListTree size={15} />,
       render: () => <>
-        {runCanvas.eligible ? <div className="wf-attached-inspector-views"><PanelTabList label="Activity view" activeTabId={inspectorView} onSelect={value => setInspectorView(value as "configuration" | "run-data")}
+        {runDataOffered ? <div className="wf-attached-inspector-views"><PanelTabList label="Activity view" activeTabId={inspectorView} onSelect={value => setInspectorView(value as "configuration" | "run-data")}
           tabs={[{ id: "configuration", title: "Configuration", order: 0, icon: null, render: () => null }, { id: "run-data", title: "Run data", order: 1, icon: null, render: () => null }]} /></div> : null}
-        {inspectorView === "run-data" && runCanvas.eligible ? <div className="wf-inspector-tab-panel">
+        {inspectorView === "run-data" && runDataOffered ? <div className="wf-inspector-tab-panel">
           <React.Suspense fallback={<p role="status">Loading activity inspection…</p>}>
             <AttachedRunActivityInspector observationRevision={observation.revision} backendSession={backendSession} runRelatedLinks={runRelatedLinks} context={context} canvas={runCanvas} selection={runSelection} activityId={inspectedNode?.nodeId ?? null}
               ownerId={scopeOwner?.nodeId ?? null} catalog={catalog} expressionEditors={expressionEditors} onEnter={execution => {
@@ -1385,6 +1437,7 @@ export function WorkflowEditor({
         </div> : bpmnInspectorProps && !selectedNode ? (
         <BpmnElementInspector {...bpmnInspectorProps} />
       ) : (
+        <VariableRenameContext.Provider value={inspectorRenameScope}>
         <InspectorPanel
           bpmnRoutingPanel={bpmnInspectorProps && selectedNode ? <BpmnElementConfiguration {...bpmnInspectorProps} showElementName={false} /> : undefined}
           bpmnDetailsPanel={bpmnInspectorProps && selectedNode ? <BpmnElementNameField element={bpmnInspectorProps.element} onChangeElement={bpmnInspectorProps.onChangeElement} readOnly={bpmnInspectorProps.readOnly} label="BPMN element name" /> : undefined}
@@ -1444,6 +1497,7 @@ export function WorkflowEditor({
             onOpen: () => { if (inspectedNode) setHttpTestRequestActivityId(inspectedNode.nodeId); }
           } : undefined}
         />
+        </VariableRenameContext.Provider>
       )}
       </>
     },
@@ -1452,14 +1506,16 @@ export function WorkflowEditor({
       title: "Runtime",
       order: 5,
       icon: <Play size={15} />,
-      render: () => <WorkflowRuntimePanel testRun={testRun} context={context} observation={observation} currentDraftSignature={draft ? getDraftSignature(draft) : ""} stimulusEditors={testStimulusEditors} publishedEquivalent={publishedEquivalent} onOpenRun={openWorkflowRun} activityLabels={activityLabels} onRunViewUpdated={editorDoc.updateTestRunView} onWaitDraftUpdated={editorDoc.updateTestRunWaitDraft} executionControls={renderedTestRun ? <AttachedTestRunControls canvas={{ ...runCanvas,
+      render: () => <WorkflowRuntimePanel testRun={testRun} context={context} observation={observation} currentDraftSignature={draft ? getDraftSignature(draft) : ""} stimulusEditors={testStimulusEditors} publishedEquivalent={publishedEquivalent} onOpenRun={openWorkflowRun} activityLabels={activityLabels} onRunViewUpdated={editorDoc.updateTestRunView} onWaitDraftUpdated={editorDoc.updateTestRunWaitDraft} executionControls={renderedTestRun ? <AttachedTestRunControls expired={testRunExpired} canvas={{ ...runCanvas,
           attach: () => { if (!runCanvas.stale || editorDoc.showSnapshot()) { runCanvas.attach(); setInspectorView("run-data"); } },
           detach: () => { editorDoc.returnToEditing(); runCanvas.detach(); } }} /> : restoration.receipt ? <div className="wf-attached-test-run" role="group" aria-label="Previous Test Run">
-          <span>Restore the previous Test Run after verifying the saved design and current access.</span>
-          <button type="button" disabled={restoration.pending} onClick={() => void restoration.restore()}>{restoration.pending ? "Verifying Test Run…" : "Restore Test Run"}</button>
-          {restoration.receipt.workflowExecutionId ? <button type="button" onClick={() => openWorkflowRun(restoration.receipt!.workflowExecutionId!)}>Open run</button> : null}
+          {restoration.expired ? <span role="status">The previous Test Run has expired. Start a new Test Run to test this draft.</span> : <>
+            <span>Restore the previous Test Run after verifying the saved design and current access.</span>
+            <button type="button" disabled={restoration.pending} onClick={() => void restoration.restore()}>{restoration.pending ? "Verifying Test Run…" : "Restore Test Run"}</button>
+            {restoration.receipt.workflowExecutionId ? <button type="button" onClick={() => openWorkflowRun(restoration.receipt!.workflowExecutionId!)}>Open run</button> : null}
+          </>}
           <button type="button" onClick={restoration.dismiss}>Dismiss</button>
-          {restoration.message ? <span role="status">{restoration.message}</span> : null}
+          {restoration.message && !restoration.expired ? <span role="status">{restoration.message}</span> : null}
         </div> : null} />
     },
     {
@@ -1516,7 +1572,7 @@ export function WorkflowEditor({
   const blockPromotion: BlockPromotionHost = {
     resourceKind: "workflow-definition",
     publicInputs: (draft.state.inputs ?? []).filter((input): input is WorkflowInput => Boolean(input) && typeof input === "object")
-      .map(input => ({ referenceKey: input.referenceKey, name: input.name, type: input.type, isRequired: input.isRequired, isNullable: input.isNullable })),
+      .map(input => ({ referenceKey: input.referenceKey, name: input.name, type: input.type, isRequired: input.isRequired })),
     capabilities: promotionCapabilities.data ?? null,
     capabilitiesState: promotionCapabilities.isPending ? "loading" : promotionCapabilities.isError ? "failed" : "ready",
     expressionBoundary: promotionExpressionSupport,
@@ -1533,8 +1589,8 @@ export function WorkflowEditor({
       const applied = await commitNativeBlock(draft, frames, selectedNodeId, next, selection, () => isCurrent() && editorDoc.canEdit());
       if (!applied) throw new Error("The source changed before the edit could be committed.");
       canvas.selectNodes(selection);
-      if (selection[0]) queueCanvasNodeFocus(selection[0]);
-    }
+    },
+    focusReplacement: queueCanvasNodeFocus
   };
 
   const hasUnsavedChanges = !documentAdapter && !!editableDraft && !!persistedDraft
@@ -1652,6 +1708,7 @@ export function WorkflowEditor({
         inputs={publishedRun.pending.inputs}
         editors={runInputEditors}
         busy={!!publishedRun.runningArtifactId}
+        returnFocusTo={publishedRun.pending.opener}
         onSubmit={inputs => { void publishedRun.confirm(inputs); }}
         onCancel={publishedRun.cancel}
       /> : null}
@@ -1724,6 +1781,12 @@ export function WorkflowEditor({
             confirmType="button" onConfirm={() => { void confirmUnavailableExpressionValidation(); }} />} />
       ) : null}
 
+      <VariableRenameNotice
+        outcome={variableRename.outcome}
+        labelFor={variableRenameLabel}
+        onSelectReference={goToRenamedReference}
+        onDismiss={dismissVariableRename}
+      />
       <GraphAuthoringWorkbench
         resourceKind="workflow-definition"
         layout={sidePanelLayout}
@@ -1776,7 +1839,9 @@ export function WorkflowEditor({
             </div>
           ) : canvasView !== "designer" ? (
             <fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}>
+              <VariableRenameContext.Provider value={documentAdapter ? null : { scopeId: workflowVariableScopeId, onVariableRenamed: variableRename.onVariableRenamed }}>
               <WorkflowDataView section={canvasView} draft={draft} context={context} onStateChange={updateDraftState} />
+              </VariableRenameContext.Provider>
             </fieldset>
           ) : (
           <>
@@ -1787,7 +1852,7 @@ export function WorkflowEditor({
             bpmnImportFile={frames.length === 0 ? bpmnImportFile : null}
             onBpmnImportFileConsumed={() => setBpmnImportFile(null)}
             context={{
-              document: { rootActivity: draft.state.rootActivity, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] },
+              document: { rootActivity: draft.state.rootActivity, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [], workflowVariables: draft.state.variables ?? [] },
               catalog, scope: frames, canEdit: editorDoc.canEdit() && canAddActivitiesToCanvas && !isUnsupportedDesigner && !editorDoc.pinned,
               referenceContext: [Object.fromEntries(Object.entries(draft.state).filter(([key]) => key !== "rootActivity"))],
               sourceKey: JSON.stringify([draft, persistedDraft, selectedCanvasNodeIds, documentAdapter?.weaverResource?.revision(), descriptorStatus]),
@@ -1797,12 +1862,12 @@ export function WorkflowEditor({
             createPosition={nextNativeBlockPosition(authoringNodes, selectedNodeId)}
             validate={async document => {
               if (!editorDoc.canEdit() || editorDoc.pinned || (!documentAdapter && !persistedDraft)) return { state: "unavailable", messages: ["Candidate validation is unavailable for this resource."] };
-              const candidate = { ...draft, state: { ...draft.state, rootActivity: document.rootActivity }, layout: document.layout, activityPresentation: document.activityPresentation };
+              const candidate = { ...draft, state: nativeBlockWorkflowState(draft.state, document), layout: document.layout, activityPresentation: document.activityPresentation };
               if (documentAdapter) return documentAdapter.validateCandidate?.(context, candidate) ?? { state: "unavailable", messages: ["This resource does not provide candidate validation."] };
               return validateWorkflowCandidate(context, persistedDraft!, candidate);
             }}
             apply={async (document, selection, isCurrent) => {
-              const next = { ...draft, state: { ...draft.state, rootActivity: document.rootActivity }, layout: document.layout, activityPresentation: document.activityPresentation };
+              const next = { ...draft, state: nativeBlockWorkflowState(draft.state, document), layout: document.layout, activityPresentation: document.activityPresentation };
               if (!editorDoc.canEdit()) throw new Error("The resource is no longer editable.");
               const applied = await commitNativeBlock(draft, frames, selectedNodeId, next, selection, () => isCurrent() && editorDoc.canEdit());
               if (!applied) throw new Error("The source changed before the edit could be committed.");

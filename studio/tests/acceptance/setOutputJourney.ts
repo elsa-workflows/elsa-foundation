@@ -23,7 +23,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
     const entry = catalog.items.filter(item => item.definition.activityTypeKey === key);
     expect(entry).toHaveLength(1); return entry[0].definition.headVersionId;
   }
-  const sequence = await version("Elsa.Activities.Sequence.Activities.Sequence");
+  const sequence = await version("Elsa.Sequence");
   const rootContract = await api<{ contract: { outcomes: { referenceKey: string; name: string; isEmitted: boolean }[] } }>(`/design/activities/versions/${sequence}`);
   const done = rootContract.contract.outcomes.find(item => item.isEmitted && item.name.toLowerCase() === "done")!;
   const type = { alias: "Double", collectionKind: "Single" };
@@ -82,8 +82,8 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   await expect(conversion).toBeVisible();
   await value.getByRole("button", { name: /^Value expression syntax:/ }).click();
   await page.getByRole("listbox", { name: "Value expression syntax" }).getByRole("option", { name: "JavaScript", exact: true }).click();
-  await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
   const expression = page.getByRole("textbox", { name: "JavaScript expression", exact: true });
+  await expect(expression).toBeFocused();
   await expression.fill("args.A + args.B");
   await value.getByRole("button", { name: "Activity input bindings", exact: true }).click();
   const inputBindings = value.getByRole("combobox", { name: "Bind as JavaScript argument", exact: true });

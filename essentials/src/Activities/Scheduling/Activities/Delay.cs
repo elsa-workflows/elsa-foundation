@@ -19,7 +19,7 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// </remarks>
 [RefusesSecretBinding("Duration", SecretBindingRefusalReason.PersistedByActivity)]
 [ActivityOutcome("Done")]
-[Activity(Icon = "Hourglass")]
+[Activity("Elsa.Delay", Icon = "Hourglass")]
 public sealed class Delay(IDurableTimerScheduler scheduler, TimeProvider timeProvider) :
     StatefulActivity<ActivityUnit, DelayState, DurableTimerElapsed>
 {
@@ -51,7 +51,7 @@ public sealed class Delay(IDurableTimerScheduler scheduler, TimeProvider timePro
                 StimulusHash: timerId,
                 DueTime: dueTime,
                 CreatedAt: now,
-                Input: JsonSerializer.SerializeToElement(trigger),
+                Input: Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(trigger),
                 PayloadType: registration.PayloadType,
                 ProviderId: TimerTriggerProviderId,
                 ActivityExecutionId: context.InvocationId),

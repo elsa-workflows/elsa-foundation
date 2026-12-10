@@ -1,4 +1,4 @@
-import type { ActivityCatalogItem, ActivityNode, ActivityPresentationRecord, DesignMetadataRecord } from "../workflowTypes";
+import type { ActivityCatalogItem, ActivityNode, ActivityPresentationRecord, DesignMetadataRecord, VariableDefinition } from "../workflowTypes";
 import { createActivityNode, getChildSlots, resolveScope, sequenceStructureKind, flowchartStructureKind, updateScopeOwner, type ScopeFrame } from "../workflowAdapter";
 import { compensationScopeStructureKind, compensationStepsSlotId } from "../compensationScope";
 import { transferNativeBlockResults } from "./nativeBlockResultTransfers";
@@ -8,6 +8,12 @@ export interface NativeBlockDocument {
   rootActivity: ActivityNode;
   layout: DesignMetadataRecord[];
   activityPresentation: ActivityPresentationRecord[];
+  /**
+   * The resource's workflow-scoped variable declarations, present only when the host has a workflow scope.
+   * A result transferred out of a block extracted from the root is declared here, since container variables
+   * do not map on the kernel. Without it, the root container declares the result as before.
+   */
+  workflowVariables?: VariableDefinition[];
 }
 
 export interface NativeBlockContext {
@@ -62,9 +68,9 @@ interface Connection extends RecordValue { id?: string; source: Endpoint; target
 interface Region { ordered: ActivityNode[]; internal: Connection[]; incoming: Connection[]; outgoing: Connection[] }
 
 const kinds = { sequence: sequenceStructureKind, flowchart: flowchartStructureKind };
-const typeKeys = {
-  sequence: "Elsa.Activities.Sequence.Activities.Sequence",
-  flowchart: "Elsa.Activities.Flowchart.Activities.Flowchart"
+export const nativeBlockTypeKeys = {
+  sequence: "Elsa.Sequence",
+  flowchart: "Elsa.Flowchart"
 };
 const record = (value: unknown): value is RecordValue => value !== null && typeof value === "object" && !Array.isArray(value);
 const empty = (value: unknown) => value == null || (Array.isArray(value) ? value.length === 0 : record(value) && Object.keys(value).length === 0);
@@ -176,7 +182,7 @@ function prepare(context: NativeBlockContext) {
 function nativeCatalog(context: NativeBlockContext, kind: NativeBlockKind, versionId: string) {
   const matches = context.catalog.filter(item => item.activityVersionId === versionId);
   const item = matches[0];
-  if (matches.length !== 1 || item.available === false || item.activityTypeKey !== typeKeys[kind])
+  if (matches.length !== 1 || item.available === false || item.activityTypeKey !== nativeBlockTypeKeys[kind])
     refuse("unavailable-composite", "activityVersionId", "Choose an exact available native composite version from the current catalog.");
   const template = createActivityNode(item, "new-block");
   if (template.structure?.kind !== kinds[kind] || template.structure.schemaVersion !== "1.0.0")

@@ -5,7 +5,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record RootPublicationPark(Message Input, long Sequence, int Attempts)
+    internal sealed record RootPublicationPark(Message Input, long Sequence, int Attempts)
     {
         internal async Task<bool> KeepAsync(KernelDb db, WorkerRoot root, CancellationToken token)
         {
@@ -20,7 +20,7 @@ public sealed partial class EfStore
         }
     }
 
-    private static async Task<bool> RequeueParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
+    internal static async Task<bool> RequeueParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
     {
         if (!db.UsesRootPagedPublicEvents) return true;
         var bind = await PinParkPublicationSourceAsync(db, token);
@@ -29,7 +29,7 @@ public sealed partial class EfStore
         return await ParkPublicationStatements.For(db).RequeueAsync(db, row, bind, token) == 1;
     }
 
-    private static async Task<bool> AbandonParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
+    internal static async Task<bool> AbandonParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
     {
         if (!db.UsesRootPagedPublicEvents) return true;
         var bind = await PinParkPublicationSourceAsync(db, token);

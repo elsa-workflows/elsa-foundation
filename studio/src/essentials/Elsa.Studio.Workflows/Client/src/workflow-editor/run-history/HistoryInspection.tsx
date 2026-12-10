@@ -1,3 +1,4 @@
+import { formatStudioDate, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowLeft, BookmarkCheck, ChevronRight, CircleAlert, Compass, ExternalLink, GitBranch, ListTree, RefreshCw } from "lucide-react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -27,6 +28,7 @@ export function HistoryInspection({ context, workflowExecutionId, selection, onS
   variant?: "panel" | "inline";
   currentActivityExecutionId?: string;
 }) {
+  useStudioTimeZone();
   const container = useRef<HTMLDivElement>(null);
   const focusedSelection = useRef<string | null>(null);
   const focusRequest = useExecutionFocusRequest();
@@ -329,9 +331,7 @@ function BookmarkRecord({ item, onSelect }: { item: RuntimeHistoryBookmark; onSe
 
 function bookmarkMoment(value: string) {
   const time = new Date(value);
-  return Number.isFinite(time.getTime()) ? new Intl.DateTimeFormat(undefined, {
-    year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short"
-  }).format(time) : "Invalid recorded time";
+  return Number.isFinite(time.getTime()) ? formatStudioDate(time) : "Invalid recorded time";
 }
 
 function HistoryBookmarkInspection({ context, workflowExecutionId, bookmarkId, onSelect, onBack, onActivity, refreshKey, onReady }: {
@@ -444,6 +444,7 @@ function BookmarkEventJournal({ context, workflowExecutionId, bookmarkId, onSele
 export function ActivityBookmarkHistory({ context, workflowExecutionId, activityExecutionId, onSelect, refreshKey = 0 }: {
   context: StudioEndpointContext; workflowExecutionId: string; activityExecutionId: string; onSelect(selection: RunHistorySelection): void; refreshKey?: string | number;
 }) {
+  useStudioTimeZone();
   const [cursor, setCursor] = useState<string | null>(null);
   const [accumulated, setAccumulated] = useState<{ key: string; items: RuntimeHistoryBookmark[]; scopeComplete: boolean; scopeLimitation?: string | null; page: RuntimeHistoryBookmarkPage } | null>(null);
   const resource = useHistoryResource<RuntimeHistoryBookmarkPage>(context, JSON.stringify([workflowExecutionId, activityExecutionId, "bookmarks", cursor]),
@@ -496,6 +497,7 @@ export function ActivityHistoryJournal({ context, workflowExecutionId, activityE
   navigate?(path: string): void;
   refreshKey?: string | number;
 }) {
+  useStudioTimeZone();
   const [includeDescendants, setIncludeDescendants] = useState(false);
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const sectionRef = useRef<HTMLElement>(null);

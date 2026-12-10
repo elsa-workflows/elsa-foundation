@@ -94,7 +94,7 @@ async function keyboardTo(page: Page, target: Locator, limit = 150) {
 
 // Settings uses links on desktop and a native section selector on compact layouts.
 // Keyboard journeys reach the real control with Tab; no direct route or scripted focus substitutes for it.
-async function activateSettingsSection(page: Page, label: "Appearance" | "Runtime diagnostics", touch?: (target: Locator, label: string, changed?: boolean) => Promise<void>) {
+async function activateSettingsSection(page: Page, label: "Appearance" | "Activity availability" | "Runtime diagnostics", touch?: (target: Locator, label: string, changed?: boolean) => Promise<void>) {
   const select = page.getByRole("combobox", { name: "Settings section", exact: true });
   if ((page.viewportSize()?.width ?? 0) <= 800) {
     await expect(select).toBeVisible();
@@ -103,7 +103,9 @@ async function activateSettingsSection(page: Page, label: "Appearance" | "Runtim
       await page.keyboard.press("Escape");
     }
     await keyboardTo(page, select);
-    await select.press(label === "Appearance" ? "Home" : "r");
+    // Appearance is the first section; the other sections used here are reached by type-ahead on their first word.
+    if (label === "Appearance") await select.press("Home");
+    else await select.pressSequentially(label.split(" ")[0]);
     await select.press("Enter");
     await expect(select.locator("option:checked")).toHaveText(label);
   } else {
@@ -160,8 +162,11 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
   const group = (name: string) => sidebar.getByRole("button", { name, exact: true });
   const link = (name: string) => sidebar.getByRole("link", { name, exact: true });
   const search = sidebar.getByRole("searchbox", { name: "Search Studio", exact: true });
+  const compact = (info.project.use.viewport?.width ?? 0) <= 1024;
   const measure = async (target: Locator, label: string, minimum = true) => {
-    await target.scrollIntoViewIfNeeded();
+    // At a compact viewport, edge-aligned scrolling can leave a fraction of a CSS pixel clipped.
+    if (compact) await target.evaluate(node => node.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }));
+    else await target.scrollIntoViewIfNeeded();
     await expect(target).toBeInViewport({ ratio: 1 });
     const data = await target.evaluate(node => {
       const box = node.getBoundingClientRect();
@@ -214,22 +219,24 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
   await tap(group("Build"), "Build expand");
   await expect(group("Build")).toHaveAttribute("aria-expanded", "true");
   await tap(link("Workflows"), "Workflows");
-  const views = page.getByRole("navigation", { name: "Workflows views", exact: true });
-  await tap(views.getByRole("link", { name: "Definitions", exact: true }), "Definitions view");
-  await tap(views.getByRole("link", { name: "Executables", exact: true }), "Executables view");
+  // Workflows lists its destinations as sidebar child links (childDisplay "links"); the parent marks the active child.
+  await tap(link("Definitions"), "Definitions view");
+  await tap(link("Executables"), "Executables view");
   await expect(page).toHaveURL(/\/workflows\/executables(?:\?|$)/);
-  await expect(link("Workflows")).toHaveAttribute("aria-current", "page");
+  await expect(link("Executables")).toHaveAttribute("aria-current", "page");
+  await expect(link("Workflows")).toHaveClass(/(^|\s)has-active-child(\s|$)/);
   await expect(page.getByRole("main").getByRole("heading", { name: "Executables", level: 2, exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Workflow executables", exact: true })
     .or(page.getByRole("heading", { name: "No workflow executables", exact: true }))).toBeVisible();
   await capture(page, info, "touch-local-views");
 
   await tap(link("Settings"), "Settings entry");
-  // Settings controls are tapped and recorded, outside the changed shell targets' 44px rule.
-  await activateSettingsSection(page, "Runtime diagnostics", tap);
-  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Runtime diagnostics", exact: true })).toBeVisible();
+  // Settings controls are tapped and recorded, outside the changed shell targets' 44px rule. The stock host offers no
+  // Runtime diagnostics section (its runtime API omits that relation, #4704), so a Workflow authoring section stands in.
+  await activateSettingsSection(page, "Activity availability", tap);
+  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
   await expect(link("Settings")).toHaveAttribute("aria-current", "page");
-  await capture(page, info, "touch-settings-runtime");
+  await capture(page, info, "touch-settings-section");
 
   await activateSettingsSection(page, "Appearance", tap);
   await tap(page.getByRole("radiogroup", { name: "Navigation", exact: true }).getByRole("radio", { name: "Top", exact: true }), "Top navigation choice", false);
@@ -250,7 +257,9 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
   await measure(templates, "Templates search result");
   await capture(page, info, "touch-top-search");
   await tap(templates, "Templates search result");
-  await expect(page.getByRole("navigation", { name: "Library views", exact: true }).getByRole("link", { name: "Templates", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/\/workflows\/templates(?:\?|$)/);
+  // Top navigation keeps Build as a closed menu, so the page header shows where the result led.
+  await expect(page.getByRole("banner").getByRole("heading", { name: "Templates", level: 1, exact: true })).toBeVisible();
 
   await tap(search, "Search Studio input again", false);
   const stripHeight = await sidebar.evaluate(node => node.getBoundingClientRect().height);

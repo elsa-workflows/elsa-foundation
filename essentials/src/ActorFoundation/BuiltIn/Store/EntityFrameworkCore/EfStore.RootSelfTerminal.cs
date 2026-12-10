@@ -11,11 +11,11 @@ public sealed partial class EfStore
     private static string TerminalRootSelfIndex(KernelDb db) =>
         $"""("Partition", "Target", "Id" COLLATE {TerminalRootSelfCollation(db)}) WHERE {UnkeptRootSelf}""";
 
-    private static string TerminalRootSelfCollation(KernelDb db) => db.Database.IsSqlite() ? "BINARY" : "\"C\"";
+    private static string TerminalRootSelfCollation(KernelDb db) => RootDefinitionStatements.For(db).TerminalSelfCollation;
 
     // End removes this creation's timers. Retirement also removes its immediate private sends. Kept rows stay with the Park.
     // Read small pages of the signed headers, without transferring any private content, in the locked terminal checkpoint.
-    private static async Task<bool> ClearTerminalRootSelfAsync(KernelDb db, CreationAddress actor, int partition, long revision,
+    internal static async Task<bool> ClearTerminalRootSelfAsync(KernelDb db, CreationAddress actor, int partition, long revision,
         FoundationSelfIssuer? issuer, bool includeImmediate, CancellationToken token)
     {
         if (!db.UsesRootPrivateParkInputs) return true;

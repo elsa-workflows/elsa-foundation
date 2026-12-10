@@ -21,7 +21,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class InstalledActivityTests
 {
-    internal const string Alias = "Tests.Installed.GetCustomer";
+    internal const string Alias = "Tests.GetCustomer";
 
     [Fact]
     public void An_installed_activity_maps_to_a_hosted_node_with_its_inputs_by_key()
@@ -156,6 +156,42 @@ public sealed class InstalledActivityTests
         Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
     }
 
+    /// <summary>
+    /// Publishing keeps the value as it was authored, and the catalog and Studio write an enum by its member's name. The
+    /// number is the form the conversion contract writes.
+    /// </summary>
+    [Theory]
+    [InlineData("\"Express\"")]
+    [InlineData("1")]
+    public async Task An_enum_input_is_read_by_its_member_name_and_by_its_number(string authored)
+    {
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = JsonNode.Parse(authored) }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal("""{"delivery":1,"postalCode":null}""", transition.Result!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task An_enum_input_that_names_no_member_faults_the_activity()
+    {
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = "express" }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+        Assert.Contains("Expected one of: Standard, Express", transition.Fault.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_input_is_read_with_the_conversion_its_property_declares()
+    {
+        var address = new JsonObject { ["street"] = "Dam 1", ["postal_code"] = "1012" };
+
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["address"] = address }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal("""{"delivery":0,"postalCode":"1012"}""", transition.Result!.ToJsonString());
+    }
+
     [Fact]
     public async Task A_mapped_workflow_runs_its_installed_activity_and_reads_its_result()
     {
@@ -239,22 +275,14 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
-    public void The_toolbox_hides_each_installed_activity_the_host_does_not_run_in_a_set_that_says_why()
+    public void The_legacy_host_reports_why_it_cannot_run_an_installed_activity()
     {
-        var services = new ServiceCollection();
-        services.AddSingleton<Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingExtractor, KernelTriggerBindingExtractor>();
-        services.AddSingleton(new InstalledActivities(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
-            ("Tests.Installed.Credential", typeof(CredentialInput)))));
-        Elsa.Workflows.Runtime.KernelHosting.KernelToolbox.Register(services);
-        using var provider = services.BuildServiceProvider();
+        var installed = new InstalledActivities(new Registry((Alias, typeof(GetCustomer)),
+            ("Tests.Waiting", typeof(WaitingActivity)), ("Tests.Credential", typeof(CredentialInput))));
 
-        var sets = provider.GetServices<RuntimeActivityExclusion>().ToDictionary(set => set.SetName);
-
-        Assert.Equal(["Tests.Installed.Waiting"], sets["kernel-installed-waits"].ActivityTypeKeys);
-        Assert.Equal("This activity waits before it finishes, which this host does not run for installed activities yet.", sets["kernel-installed-waits"].Reason);
-        Assert.Equal(["Tests.Installed.Credential"], sets["kernel-installed-credential-input"].ActivityTypeKeys);
-        Assert.Empty(sets["kernel-installed-structure-input"].ActivityTypeKeys);
-        Assert.DoesNotContain(Alias, sets.Values.SelectMany(set => set.ActivityTypeKeys));
+        Assert.Contains("waits before it finishes", installed.Refusal("Tests.Waiting"), StringComparison.Ordinal);
+        Assert.Contains("has a credential input", installed.Refusal("Tests.Credential"), StringComparison.Ordinal);
+        Assert.Null(installed.Refusal(Alias));
     }
 
     [Fact]
@@ -336,7 +364,64 @@ public sealed class InstalledActivityTests
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = null }), CancellationToken.None);
 
-        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+        // Spec 1232 FR-003 (#6794): the activity faults before it runs, naming the input.
+        Assert.Equal("VF-ACT-004", transition.Fault!.Code);
+        Assert.Equal("VF-ACT-004: GetCustomer's input 'customerId' does not accept null.", transition.Fault.Message);
+    }
+
+    [Theory]
+    [InlineData(false, "args.address[\"extra\"]")]
+    [InlineData(true, "args.address")]
+    public async Task A_member_the_input_type_does_not_match_is_a_warning_on_the_step(bool isProtected, string path)
+    {
+        // Spec 1207 FR-012 (#6795): the conversion goes on and the step records json-unmatched-member, naming the member's
+        // path and the type; with a protected value it names the input only.
+        var warnings = new List<Native.NativeWarning>();
+        var call = ShipCall(new JsonObject { ["delivery"] = "Standard", ["address"] = new JsonObject { ["street"] = "Main 1", ["postal_code"] = "1012", ["extra"] = 1 } })
+            with { Warn = warnings.Add, ProtectedInputs = isProtected ? ["address"] : [] };
+
+        var transition = await ShipRunner().RunAsync(NoServices, call, CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        var warning = Assert.Single(warnings);
+        Assert.Equal("json-unmatched-member", warning.Code);
+        Assert.Equal(path, warning.Details!["path"]);
+        Assert.Equal("address", warning.Details["input"]);
+        Assert.Equal(isProtected, !warning.Message.Contains("extra", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Under_DefaultOnNull_an_installed_activitys_substitution_is_recorded()
+    {
+        var warnings = new List<Native.NativeWarning>();
+
+        await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = null }) with { DefaultOnNull = true, Warn = warnings.Add },
+            CancellationToken.None);
+
+        Assert.Equal(("VF-NULL-001", true), (Assert.Single(warnings).Code, warnings[0].Information));
+    }
+
+    [Fact]
+    public async Task A_null_for_a_type_with_no_default_faults_under_DefaultOnNull_too()
+    {
+        var (runner, services) = Runner();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = null }) with { DefaultOnNull = true }, CancellationToken.None);
+
+        Assert.Equal("VF-ACT-004", transition.Fault!.Code);
+    }
+
+    [Theory]
+    [InlineData(false, "VF-ACT-004", null)]
+    [InlineData(true, null, "0")]
+    public async Task A_null_enum_input_takes_its_zero_value_only_under_DefaultOnNull(bool defaultOnNull, string? faultCode, string? delivery)
+    {
+        // Spec 1232 FR-013: under DefaultOnNull an enum input reads its zero value, which the result carries as its number.
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = null }) with { DefaultOnNull = defaultOnNull },
+            CancellationToken.None);
+
+        Assert.Equal(faultCode, transition.Fault?.Code);
+        Assert.Equal(delivery, transition.Result?["delivery"]?.ToString());
     }
 
     [Fact]
@@ -373,41 +458,36 @@ public sealed class InstalledActivityTests
     }
 
     [Theory]
-    [InlineData("Elsa.Activities.Primitives.Activities.WriteLine", true)]
+    [InlineData("Elsa.WriteLine", true)]
+    [InlineData("Elsa.Activities.Primitives.Activities.WriteLine", false)]
     [InlineData("Elsa.HttpEndpoint", true)]
     [InlineData("Elsa.SetVariable", true)]
-    [InlineData("Elsa.Activities.Compensation.Activities.CompensationScope", true)]
+    [InlineData("Elsa.CompensationScope", false)]
     [InlineData(Alias, false)]
     public void Built_in_keys_are_never_installed_activities(string key, bool builtIn) =>
         Assert.Equal(builtIn, Native.NativeActivityCatalog.IsBuiltIn(key));
 
     [Fact]
-    public void Installed_activities_the_host_does_not_run_are_listed_by_what_they_need()
+    public void Installed_activities_the_legacy_runner_does_not_run_are_refused_with_the_need_named()
     {
         var installed = new InstalledActivities(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
             ("Tests.Installed.Trigger", typeof(TriggerOnly)), ("Tests.Installed.Credential", typeof(CredentialInput)),
-            ("Tests.Installed.Connection", typeof(ConnectionInput)), ("Tests.Installed.Structure", typeof(StructureActivity)),
-            ("Elsa.Activities.Primitives.Activities.WriteLine", typeof(ShadowsBuiltIn)), ("Tests.Installed.Customer", typeof(Customer))));
+            ("Tests.Installed.Connection", typeof(ConnectionInput)), ("Tests.Installed.Structure", typeof(StructureActivity))));
 
-        Assert.Equal(
-        [
-            ("Tests.Installed.Connection", InstalledActivityGap.ConnectionInput),
-            ("Tests.Installed.Credential", InstalledActivityGap.CredentialInput),
-            ("Tests.Installed.Structure", InstalledActivityGap.StructureInput),
-            ("Tests.Installed.Trigger", InstalledActivityGap.Waits),
-            ("Tests.Installed.Waiting", InstalledActivityGap.Waits),
-        ], installed.Gaps().ToArray());
         Assert.Null(installed.Refusal(Alias));
+        Assert.Contains("has a connection input", installed.Refusal("Tests.Installed.Connection"), StringComparison.Ordinal);
+        Assert.Contains("takes child activities", installed.Refusal("Tests.Installed.Structure"), StringComparison.Ordinal);
+        Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Trigger"), StringComparison.Ordinal);
+        Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Waiting"), StringComparison.Ordinal);
         Assert.Equal("CredentialInput has a credential input, which this host does not run for installed activities yet. " +
             "Remove the node, or replace it with an activity this host runs.", installed.Refusal("Tests.Installed.Credential"));
     }
 
     [Fact]
-    public async Task An_installed_activity_that_cannot_be_loaded_is_refused_and_left_out_of_the_toolbox_scan()
+    public async Task An_installed_activity_that_cannot_be_loaded_is_refused()
     {
         var installed = new InstalledActivities(new Registry(("Tests.Installed.Unloadable", new Unloadable())));
 
-        Assert.Empty(installed.Gaps());
         const string refusal = "NeedsMissingDependency cannot be loaded on this host (Could not load file or assembly 'Missing.Dependency'). " +
             "Deploy what it needs, or remove the node.";
         Assert.Equal(refusal, installed.Refusal("Tests.Installed.Unloadable"));
@@ -421,6 +501,31 @@ public sealed class InstalledActivityTests
 
     private static Native.NativeHostedCall Call(JsonObject inputs) => new(Alias, inputs, "instance-1", "frame-1", "producer", 0, "effect-1");
 
+    [Theory]
+    [InlineData(false, "off")]
+    [InlineData(true, "on")]
+    public async Task An_installed_activity_sees_the_workflows_UndefinedAsNull_policy(bool undefinedAsNull, string seen)
+    {
+        // Spec 1232: an installed activity that evaluates a script itself passes the workflow's policy to its evaluator.
+        var root = Sequence("root", Installed("producer", Literal("customerId", "policy", "String")),
+            SetOutput("name", "name", ResultMember("value", "producer", "Customer", "display_name")));
+        var workflow = NativeExecutableMapper.Map(WithUndefinedAsNull(Executable(root), undefinedAsNull));
+        var (runner, services) = Runner();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(seen, turn.Output!["name"]!.GetValue<string>());
+    }
+
+    private const string ShipAlias = "Tests.Installed.Ship";
+
+    private static IServiceProvider NoServices => new ServiceCollection().BuildServiceProvider();
+
+    private static InstalledActivities ShipRunner() => new(new Registry((ShipAlias, typeof(Ship))));
+
+    private static Native.NativeHostedCall ShipCall(JsonObject inputs) => Call(inputs) with { Activity = ShipAlias };
+
     private static (InstalledActivities Runner, IServiceProvider Services) Runner()
     {
         var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
@@ -429,7 +534,8 @@ public sealed class InstalledActivityTests
 
     internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, SideEffectProfile sideEffects = SideEffectProfile.External,
         ActivityExecutionPlacement placement = ActivityExecutionPlacement.Inline, ActivityInputContract[]? extraInputs = null,
-        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false, bool projectionRequired = false, string alias = Alias)
+        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false, bool projectionRequired = false, string alias = Alias,
+        string version = "1.0.0")
     {
         var kind = typeof(ClrActivityDescriptor).FullName!;
         var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = alias });
@@ -437,9 +543,9 @@ public sealed class InstalledActivityTests
             JsonSerializer.SerializeToElement("cust-1042"), ActivityValuePolicy.Default);
         var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), resultRequired, ActivityValuePolicy.Default,
             [new ActivityResultProjectionContract("Customer", projectionPath, new ValueTypeDescriptor("Object"), projectionRequired, ActivityValuePolicy.Default)]);
-        var contract = new ActivityContract(alias, "1.0.0", kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
+        var contract = new ActivityContract(alias, version, kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
             new ActivityActivationRequirement(kind, alias), sideEffects);
-        return new(id, id, alias, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
+        return new(id, id, alias, version, new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
             input is null ? new Dictionary<string, RuntimeInputBinding>() : new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input },
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), placement, activityContract: contract);
     }
@@ -455,6 +561,8 @@ public sealed class InstalledActivityTests
         public string DisplayName => "Customer from directory";
     }
 
+    [Activity(Alias)]
+    [Version("1.0.0")]
     [ActivityOutcome("Found")]
     public sealed class GetCustomer(CustomerDirectory directory) : Activity<CustomerResult>
     {
@@ -468,12 +576,37 @@ public sealed class InstalledActivityTests
                 "missing" => ValueTask.FromResult(ActivityTransition.Fault<CustomerResult>(new ActivityFault("customer.missing", "No customer 'missing'."))),
                 "empty" => ValueTask.FromResult(ActivityTransition.Complete<CustomerResult>(null!, "Found")),
                 "no-customer" => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(null!, context.AttemptId, context.OperationKey), "Found")),
+                "policy" => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(
+                    new Customer(CustomerId, context.UndefinedAsNull ? "on" : "off", null), context.AttemptId, context.OperationKey), "Found")),
                 _ => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(new Customer(CustomerId, directory.DisplayName, null), context.AttemptId,
                     context.OperationKey), "Found")),
             };
     }
 
     public sealed record CustomerResult(Customer Customer, string Attempt, string OperationKey);
+
+    public enum Delivery
+    {
+        Standard,
+        Express,
+    }
+
+    public sealed record Address(string Street, string PostalCode);
+
+    public sealed record ShipResult(Delivery Delivery, string? PostalCode);
+
+    public sealed class Ship : Activity<ShipResult>
+    {
+        [ActivityInput(Key = "delivery")]
+        public Delivery Delivery { get; set; }
+
+        [ActivityInput(Key = "address")]
+        [JsonConversion(NamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+        public Address? Address { get; set; }
+
+        protected override ValueTask<ActivityTransition<ShipResult>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(new ShipResult(Delivery, Address?.PostalCode)));
+    }
 
     public sealed record Customer(string CustomerId, [property: JsonPropertyName("display_name")] string DisplayName, string? Nickname);
 

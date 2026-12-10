@@ -6,8 +6,9 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The database operations of the root worker for one engine (#6350 step 3): resolving the roots a batch names, marking the
-/// inputs a turn has seen, and reading an ended root's terminal revision. A member owns one operation's statements,
-/// parameters and result reading. The engines share no statement text here.
+/// inputs a turn has seen, reading an ended root's terminal revision and settling its inputs, and reading a root's pending
+/// creator. A member owns one operation's statements, parameters and result reading. The PostgreSQL ended-root settle is the
+/// one every engine takes for a root without children (EfStore.RootWorker.cs).
 /// </summary>
 internal abstract class RootWorkerStatements
 {
@@ -36,6 +37,31 @@ internal abstract class RootWorkerStatements
     /// ends where the engine locks rows.
     /// </summary>
     internal abstract Task<List<long>> ReadTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken token);
+
+    /// <summary>The first births of the roots that the pairs of <paramref name="tenants"/> and <paramref name="references"/> name.</summary>
+    internal abstract Task<List<WorkerRoot>> BindRootsAsync(KernelDb db, string[] tenants, string[] references, CancellationToken token);
+
+    /// <summary>
+    /// The first birth of each of <paramref name="actors"/> with its unretired checkpoint, in request order, in
+    /// <paramref name="partition"/> when it is set.
+    /// </summary>
+    internal abstract Task<List<WorkerRootLoad>> LoadRootsAsync(KernelDb db, int? partition, string[] actors, CancellationToken token);
+
+    /// <summary>
+    /// The messages a self-issuing worker turn reads its inputs from: the private root inbox where the engine has one, otherwise
+    /// the inbox table.
+    /// </summary>
+    internal abstract IQueryable<MessageEntity> TurnInputs(KernelDb db);
+
+    /// <summary>
+    /// Reads the pending creator of the root <paramref name="reference"/> for a worker turn that holds no pinned scope.
+    /// </summary>
+    internal abstract Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token);
+
+    /// <summary>
+    /// Settles an ended root's inputs where the store carries child workflows, and drains its child cascade.
+    /// </summary>
+    internal abstract Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, CancellationToken token);
 }
 
 /// <summary>The PostgreSQL root worker statements: array parameters, the pinned inbox anchor and a share lock.</summary>
@@ -98,6 +124,46 @@ internal sealed class PostgresRootWorkerStatements : RootWorkerStatements
                 AND i."FoundationTerminalAt" IS NOT NULL AND i."FoundationTerminalRevision" = i."Revision" FOR SHARE OF i
             """).ToListAsync(token);
     }
+
+    internal override Task<List<WorkerRoot>> BindRootsAsync(KernelDb db, string[] tenants, string[] references,
+        CancellationToken token) =>
+        db.Database.SqlQuery<WorkerRoot>($"""
+            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
+            WHERE ("Tenant", "Reference") IN (SELECT * FROM unnest({tenants}::text[], {references}::text[])) AND "Creation" = 1
+            """).ToListAsync(token);
+
+    // Pending and retired actors retain a birth but have no loadable checkpoint. An unknown birth is a malformed worker lookup.
+    // Seek the checkpoint using the Instances primary-key collation, then require the exact ordinal birth address.
+    internal override Task<List<WorkerRootLoad>> LoadRootsAsync(KernelDb db, int? partition, string[] actors,
+        CancellationToken token) =>
+        db.Database.SqlQuery<WorkerRootLoad>(WithPhysicalRootColumns(db, $"""
+            SELECT b."Tenant", b."Reference", b."Actor", b."Partition", b."Fingerprint",
+                i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision",
+                i."FoundationHeader" AS "Header", i."History", i."Status", i."Suspended",
+                i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationTerminalAt" AS "TerminalAt",
+                /*root-read-clock*/ AS "AsOf", i."Jobs", i."NextJobGeneration", i."Fault", /*root-park-at*/ AS "ParkAt",
+                i."Parent", i."Children"
+            FROM unnest({actors}::text[]) WITH ORDINALITY AS request(actor, ordinal)
+            JOIN "FoundationRootBirths" b ON b."Actor" = request.actor AND b."Creation" = 1
+            LEFT JOIN "Instances" i ON i."Id" = b."Actor" COLLATE pg_catalog."default"
+                AND i."Id" COLLATE pg_catalog."C" = b."Actor" AND i."Partition" = b."Partition"
+                AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant" AND NOT i."Retired"
+            WHERE ({partition}::integer IS NULL OR b."Partition" = {partition})
+            ORDER BY request.ordinal
+            """)).ToListAsync(token);
+
+    internal override IQueryable<MessageEntity> TurnInputs(KernelDb db) =>
+        db.Messages.FromSqlRaw("""SELECT * FROM "FoundationRootMessages" """);
+
+    internal override async Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference,
+        CancellationToken token)
+    {
+        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
+        return await PostgresRootAdmission.ReadPendingCreatorAsync(db, tenant, reference, token);
+    }
+
+    internal override Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, CancellationToken token) =>
+        inputs.SettleAsync(db, token);
 }
 
 /// <summary>The SQLite root worker statements: JSON list parameters and the shipped terminal read without a lock.</summary>
@@ -138,4 +204,25 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
                 AND i."FoundationTerminalAt" IS NOT NULL
                 AND i."FoundationTerminalRevision" = i."Revision"
             """).ToListAsync(token);
+
+    // BindWorkerRootsAsync refuses every store but PostgreSQL before it reads.
+    internal override Task<List<WorkerRoot>> BindRootsAsync(KernelDb db, string[] tenants, string[] references,
+        CancellationToken token) =>
+        throw new NotSupportedException("The worker root bind requires PostgreSQL.");
+
+    // The SQLite runtime loads its worker roots through LoadSqliteWorkerRootsAsync.
+    internal override Task<List<WorkerRootLoad>> LoadRootsAsync(KernelDb db, int? partition, string[] actors,
+        CancellationToken token) =>
+        throw new NotSupportedException("The pinned worker root load requires PostgreSQL.");
+
+    internal override IQueryable<MessageEntity> TurnInputs(KernelDb db) => db.Messages;
+
+    internal override Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
+        ReadSqlitePendingCreatorAsync(db, tenant, reference, token);
+
+    internal override async Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs,
+        CancellationToken token) =>
+        await SettleSqliteRootInputsAsync(db, inputs.Root.Reference, new(inputs.Root.Actor, 1), inputs.Keys,
+            inputs.HeldOperator is null ? null : [inputs.HeldOperator], false, token, issue: inputs.Issue, ended: inputs.Root) &&
+            await DrainRootChildCascadeAsync(db, inputs.Root, inputs.Keys, inputs.ChildReference, inputs.ChildHandle, token);
 }

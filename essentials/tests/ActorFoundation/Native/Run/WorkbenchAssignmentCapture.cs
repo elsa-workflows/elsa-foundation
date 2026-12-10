@@ -20,7 +20,6 @@ internal static partial class WorkbenchPostgresPreview
         const string variable = "synthetic-balance";
         const string result = "independent terminal result";
         const string journalValue = "9876543210";
-        var type = new { alias = "Int64", collectionKind = "single" };
         var settings = new Dictionary<string, string>
         {
             ["AssignmentCaptureVariable"] = variable,
@@ -182,7 +181,7 @@ internal static partial class WorkbenchPostgresPreview
         finally { workspace.Delete(recursive: true); }
 
         WorkbenchProcess Start(IReadOnlyDictionary<string, string>? policy = null) =>
-            WorkbenchProcess.StartStock(executable, workspace, sqlite, policy);
+            WorkbenchProcess.StartStock(executable, workspace, sqlite, kernelSettings: policy);
 
         KernelDb OpenDatabase()
         {
@@ -253,9 +252,10 @@ internal static partial class WorkbenchPostgresPreview
 
         async Task<string> PublishAsync(HttpClient client, string name, bool capture, bool lifecycle = true)
         {
-            var start = await NodeAsync("entry", "Elsa.Activities.Http.Activities.HttpEndpoint",
+            var type = new { alias = lifecycle ? "System.Int64?" : "Int64", collectionKind = "single" };
+            var start = await NodeAsync("entry", "Elsa.HttpEndpoint",
                 [("Path", $"core-preview/{name}"), ("CanStartWorkflow", true), ("SupportedMethods", new[] { "POST" })]);
-            var answer = await NodeAsync("answer", "Elsa.Activities.Http.Activities.WriteHttpResponse", [("StatusCode", 200), ("Body", "done")]);
+            var answer = await NodeAsync("answer", "Elsa.WriteHttpResponse", [("StatusCode", 200), ("Body", "done")]);
             var setOutput = new
             {
                 nodeId = "result", activityVersionId = "elsa.intrinsic.set-output@1", outputs = Array.Empty<object>(),
@@ -265,14 +265,14 @@ internal static partial class WorkbenchPostgresPreview
                     expressionType = "JavaScript",
                     value = new { language = "JavaScript", source = $"({{ message: {JsonSerializer.Serialize(result)}, finalBalance: args.balance }})",
                         resultType = new { alias = "System.Text.Json.JsonElement?", collectionKind = "single" },
-                        options = new { }, capabilityProfile = "binding-pure-v1",
+                        options = new { }, capabilityProfile = "binding-readonly-v1",
                         parameters = new { balance = new { kind = "Variable", declaringScopeNodeId = "workflow", variableKey = variable } } }
                 } } }
             };
             List<object> activities = [start, Assign("one", 110), Assign("two", 125), Assign("three", 120)];
             if (lifecycle) activities.AddRange([Assign("clear", null), Assign("over-budget", 9876543210L)]);
             activities.AddRange([setOutput, answer]);
-            var root = await NodeAsync("root", "Elsa.Activities.Sequence.Activities.Sequence", [], new
+            var root = await NodeAsync("root", "Elsa.Sequence", [], new
             {
                 kind = "elsa.sequence.structure", schemaVersion = "1.0.0", payload = new { activities }
             });
@@ -281,7 +281,7 @@ internal static partial class WorkbenchPostgresPreview
             {
                 name, state = new
                 {
-                    rootActivity = root, variables = new[] { new { referenceKey = variable, name = "Balance", type,
+                    rootActivity = root, variables = new[] { new { referenceKey = variable, name = "@Balance", type,
                         @default = Literal(0), captureAssignments = capture } },
                     inputs = Array.Empty<object>(), outputs = Array.Empty<object>()
                 }
@@ -297,7 +297,7 @@ internal static partial class WorkbenchPostgresPreview
                 inputs = value is null
                     ? new[] { new { referenceKey = "value", value = new { expressionType = "JavaScript", value = new
                         { language = "JavaScript", source = "null", resultType = type, options = new { },
-                            capabilityProfile = "binding-pure-v1", parameters = new { } } } } }
+                            capabilityProfile = "binding-readonly-v1", parameters = new { } } } } }
                     : new[] { Input("value", value) }
             };
 
@@ -316,7 +316,7 @@ internal static partial class WorkbenchPostgresPreview
             const string eventName = "variable-capture-s15-result";
             const string message = "Hello from event publisher!";
             var payloadType = new { alias = "System.Text.Json.JsonElement?", collectionKind = "single" };
-            var listenerStart = await NodeAsync("event", "Elsa.Activities.Primitives.Activities.Event",
+            var listenerStart = await NodeAsync("event", "Elsa.Event",
                 [("EventName", Literal(eventName)), ("CanStartWorkflow", Literal(true))]);
             var assignResult = new
             {
@@ -326,7 +326,7 @@ internal static partial class WorkbenchPostgresPreview
                     { expressionType = "ActivityResult", value = new { producerNodeId = "event", projectionKey = "Payload", isOptional = false } } } }
             };
             var listener = await PublishAsync("capture-s15-listener", [listenerStart, assignResult]);
-            var emit = await NodeAsync("emit", "Elsa.Activities.Primitives.Activities.PublishEvent",
+            var emit = await NodeAsync("emit", "Elsa.PublishEvent",
                 [("EventName", Literal(eventName)), ("Payload", Literal(new { message }))]);
             var published = await PublishAsync("capture-s15-publisher", [emit]);
             var artifact = published.Publication.GetProperty("artifactId").GetString()!;
@@ -351,7 +351,7 @@ internal static partial class WorkbenchPostgresPreview
 
             async Task<(string Definition, JsonElement Publication)> PublishAsync(string name, object[] activities)
             {
-                var root = await NodeAsync("root", "Elsa.Activities.Sequence.Activities.Sequence", [], new
+                var root = await NodeAsync("root", "Elsa.Sequence", [], new
                 {
                     kind = "elsa.sequence.structure", schemaVersion = "1.0.0", payload = new { activities }
                 });

@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// Compiled executables, as <c>WorkflowExecutableCompiler</c> writes them: CLR activities by their catalog type keys,
 /// intrinsics by their kind, structures and descriptors in the activity modules' payload shapes, and bindings by source.
 /// </summary>
-internal static class Compiled
+internal static partial class Compiled
 {
     public const string ArtifactId = "artifact-7";
     public const string DefinitionId = "orders";
@@ -20,30 +20,50 @@ internal static class Compiled
 
     public static class Types
     {
-        public const string Sequence = "Elsa.Activities.Sequence.Activities.Sequence";
-        public const string If = "Elsa.Activities.If.Activities.If";
-        public const string Switch = "Elsa.Activities.Switch.Activities.Switch";
-        public const string For = "Elsa.Activities.For.Activities.For";
-        public const string ForEach = "Elsa.Activities.ForEach.Activities.ForEach";
-        public const string While = "Elsa.Activities.While.Activities.While";
-        public const string Do = "Elsa.Activities.Do.Activities.Do";
-        public const string Parallel = "Elsa.Activities.Parallel.Activities.Parallel";
-        public const string Flowchart = "Elsa.Activities.Flowchart.Activities.Flowchart";
-        public const string Complete = "Elsa.Activities.Graph.Runtime.Activities.Complete";
-        public const string WriteLine = "Elsa.Activities.Primitives.Activities.WriteLine";
-        public const string Event = "Elsa.Activities.Primitives.Activities.Event";
-        public const string Delay = "Elsa.Activities.Scheduling.Activities.Delay";
+        public const string Sequence = "Elsa.Sequence";
+        public const string If = "Elsa.If";
+        public const string Switch = "Elsa.Switch";
+        public const string For = "Elsa.For";
+        public const string ForEach = "Elsa.ForEach";
+        public const string While = "Elsa.While";
+        public const string Do = "Elsa.Do";
+        public const string Parallel = "Elsa.Parallel";
+        public const string Flowchart = "Elsa.Flowchart";
+        public const string Complete = "Elsa.Complete";
+        public const string WriteLine = "Elsa.WriteLine";
+        public const string Event = "Elsa.Event";
+        public const string Fault = "Elsa.Fault";
+        public const string Delay = "Elsa.Delay";
         public const string Timer = "Elsa.Timer";
-        public const string Dispatch = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow";
+        public const string Dispatch = "Elsa.DispatchWorkflow";
         public const string HttpEndpoint = "Elsa.HttpEndpoint";
-        public const string SendHttpRequest = "Elsa.Activities.Http.Activities.SendHttpRequest";
-        public const string WriteHttpResponse = "Elsa.Activities.Http.Activities.WriteHttpResponse";
+        public const string SendHttpRequest = "Elsa.SendHttpRequest";
+        public const string WriteHttpResponse = "Elsa.WriteHttpResponse";
         public const string RunJavaScript = "Elsa.RunJavaScript";
-        public const string CompensationScope = "Elsa.Activities.Compensation.Activities.CompensationScope";
+        public const string PublishEvent = "Elsa.PublishEvent";
+        public const string CompensationScope = "Elsa.CompensationScope";
     }
 
     public static WorkflowExecutable Executable(ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         ExecutableOf(ArtifactId, DefinitionId, root, variables);
+
+    /// <summary>The same executable with the UndefinedAsNull policy (spec 1232) set.</summary>
+    public static WorkflowExecutable WithUndefinedAsNull(WorkflowExecutable model, bool undefinedAsNull) =>
+        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
+            model.WorkflowVariables, new WorkflowValuePolicies(UndefinedAsNull: undefinedAsNull));
+
+    /// <summary>The same executable with other value policies (spec 1232) pinned.</summary>
+    public static WorkflowExecutable WithValuePolicies(WorkflowExecutable model, WorkflowValuePolicies policies) =>
+        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
+            model.WorkflowVariables, policies);
+
+    /// <summary>The same executable with another incident strategy pinned (#6727).</summary>
+    public static WorkflowExecutable WithIncidentStrategy(WorkflowExecutable model, IncidentStrategyReference strategy) =>
+        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, strategy, model.PersistenceMode,
+            model.WorkflowVariables, model.ValuePolicies);
 
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,
@@ -58,8 +78,8 @@ internal static class Compiled
 
     public static ExecutableNode Node(string id, string type, RuntimeInputBinding[]? inputs = null, ExecutableActivityStructure? structure = null,
         ExecutableChildSlot[]? slots = null, RuntimeOutputCapture[]? captures = null, string descriptorType = WellKnownRuntimeActivityConsumers.ClrActivity,
-        object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null) =>
-        new(id, id, type, "1.0.0", descriptorType, JsonSerializer.SerializeToElement(descriptor ?? new { }),
+        object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null, string version = "1.0.0") =>
+        new(id, id, type, version, descriptorType, JsonSerializer.SerializeToElement(descriptor ?? new { }),
             (inputs ?? []).ToDictionary(input => input.InputKey, StringComparer.Ordinal),
             metadata ?? (displayName is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["displayName"] = displayName }), slots, structure,
             outputCaptures: (captures ?? []).ToDictionary(capture => capture.OutputName, StringComparer.Ordinal));
@@ -87,14 +107,20 @@ internal static class Compiled
 
     public static ExecutableChildSlot Slot(string name, params ExecutableNode[] children) => new(name, children);
 
-    public static RuntimeOutputCapture Capture(string output, string variableName) =>
-        new(output, $"variable:{variableName}", new RuntimeValueTypeDescriptor("Object", null, null), DurableValueLifecycle.Instance, DurableValueStorage.Inline, true);
+    public static RuntimeOutputCapture Capture(string output, string variableName, ValueConversionPlan? plan = null) =>
+        new(output, $"variable:{variableName}", new RuntimeValueTypeDescriptor("Object", null, null), DurableValueLifecycle.Instance, DurableValueStorage.Inline, true,
+            conversionPlan: plan);
+
+    /// <summary>A capture into a variable of the reusable activity the node is in, by the variable's reference key.</summary>
+    public static RuntimeOutputCapture BodyCapture(string output, string variableKey) =>
+        new(output, $"graph-variable:{variableKey}", new RuntimeValueTypeDescriptor("Object", null, null), DurableValueLifecycle.Instance, DurableValueStorage.Inline, true);
 
     // ---- bindings ------------------------------------------------------------------------------------------------------
 
-    public static RuntimeInputBinding Literal(string input, object? value, string alias = "Object") =>
+    public static RuntimeInputBinding Literal(string input, object? value, string alias = "Object", ValueConversionPlan? plan = null) =>
         new(input, new ValueTypeDescriptor(alias), Durable, RuntimeInputBindingSource.Literal,
-            literal: value is null ? ValueEnvelope.Null(new ValueTypeDescriptor(alias), Durable) : ValueEnvelope.Inline(new ValueTypeDescriptor(alias), JsonSerializer.SerializeToElement(value), Durable));
+            literal: value is null ? ValueEnvelope.Null(new ValueTypeDescriptor(alias), Durable) : ValueEnvelope.Inline(new ValueTypeDescriptor(alias), JsonSerializer.SerializeToElement(value), Durable),
+            conversionPlan: plan);
 
     public static RuntimeInputBinding VariableRead(string input, string variableKey, string scope = WorkflowScope, ValueProtectionPolicy? policy = null,
         ValueConversionPlan? plan = null) =>
@@ -105,16 +131,17 @@ internal static class Compiled
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.VariableMember, Selection(segments),
             variable: new RuntimeVariableReference(variableKey, WorkflowScope));
 
-    public static RuntimeInputBinding Request(string input, string member) =>
-        new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.WorkflowRequest, workflowRequest: new RuntimeWorkflowRequestReference(member));
+    public static RuntimeInputBinding Request(string input, string member, ValueConversionPlan? plan = null) =>
+        new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.WorkflowRequest, workflowRequest: new RuntimeWorkflowRequestReference(member),
+            conversionPlan: plan);
 
     public static RuntimeInputBinding RequestMember(string input, string member, params string[] segments) =>
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.WorkflowRequestMember, Selection(segments),
             workflowRequest: new RuntimeWorkflowRequestReference(member));
 
-    public static RuntimeInputBinding Result(string input, string producer, string projection) =>
+    public static RuntimeInputBinding Result(string input, string producer, string projection, ValueConversionPlan? plan = null) =>
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.ActivityResult,
-            activityResult: new RuntimeActivityResultReference(producer, projection, null));
+            activityResult: new RuntimeActivityResultReference(producer, projection, null), conversionPlan: plan);
 
     public static RuntimeInputBinding ResultMember(string input, string producer, string projection, params string[] segments) =>
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.ActivityResultMember, Selection(segments),
@@ -122,10 +149,10 @@ internal static class Compiled
 
     public static RuntimeInputBinding Expression(string input, string language, string text, string alias,
         IReadOnlyDictionary<string, ExpressionParameterBinding>? parameters = null, IReadOnlyDictionary<string, ValueConversionPlan>? plans = null,
-        object? options = null) =>
+        object? options = null, VariableReadFallback? fallback = null, ValueConversionPlan? plan = null) =>
         new(input, new ValueTypeDescriptor(alias), Durable, RuntimeInputBindingSource.Expression,
             expression: new RuntimeExpressionBinding(language, text, parameters: parameters, parameterConversionPlans: plans,
-                options: options is null ? null : JsonSerializer.SerializeToElement(options)));
+                options: options is null ? null : JsonSerializer.SerializeToElement(options), variableReadFallback: fallback), conversionPlan: plan);
 
     public static RuntimeInputBinding Secret(string input, string name) =>
         new(input, new ValueTypeDescriptor("String"), Durable, RuntimeInputBindingSource.SecretRead, secret: new RuntimeSecretReference(name));
@@ -134,9 +161,25 @@ internal static class Compiled
         new(input, binding.TargetType, binding.EffectivePolicy, binding.Source, binding.Selection, binding.Literal, binding.WorkflowRequest,
             binding.Variable, binding.ActivityResult, binding.Expression, binding.Metadata, binding.ConversionPlan, binding.ConversionRequest, binding.Secret);
 
+    /// <summary>The plan publication pins for a Double bound to a String (Studio's "Double → String · automatic").</summary>
     public static ValueConversionPlan NumericToString() =>
-        new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.TypedValue, new ValueTypeDescriptor("Int32"), new ValueTypeDescriptor("String"),
-            ValueConversionMode.Auto, ValueConversionOperation.NumericToString, null, null, null);
+        Plan("Double", "String", ValueConversionOperation.NumericToString);
+
+    /// <summary>A plan as publication pins it: an operation, or a profile under the Profile operation.</summary>
+    public static ValueConversionPlan Plan(string source, string target, ValueConversionOperation operation,
+        ValueRepresentation representation = ValueRepresentation.TypedValue, string? profile = null, ValueConversionLimits? limits = null,
+        CollectionKind sourceKind = CollectionKind.Single, CollectionKind targetKind = CollectionKind.Single) =>
+        new(ValueConversionPlan.CurrentSchemaVersion, representation, new ValueTypeDescriptor(source, sourceKind), new ValueTypeDescriptor(target, targetKind),
+            ValueConversionMode.Auto, operation, profile is null ? null : new ValueConversionProfileReference(profile, "1"), limits, null);
+
+    /// <summary>The plan publication pins for a JSON value, such as a script result, read into <paramref name="target"/>.</summary>
+    public static ValueConversionPlan JsonPlan(string target, string source = "Any") =>
+        Plan(source, target, ValueConversionOperation.Profile, ValueRepresentation.StructuredValue, "elsa.json");
+
+    /// <summary>The plan publication pins for formatted content, such as a response body, captured as JSON into <paramref name="target"/>.</summary>
+    public static ValueConversionPlan JsonText(string target = "Object") =>
+        new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.FormattedContent, new ValueTypeDescriptor("String"), new ValueTypeDescriptor(target),
+            ValueConversionMode.Auto, ValueConversionOperation.Profile, new ValueConversionProfileReference("elsa.json", "1"), null, null);
 
     public static ValueConversionPlan NumericWidening() =>
         new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.TypedValue, new ValueTypeDescriptor("Int32"), new ValueTypeDescriptor("Int64"),

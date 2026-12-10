@@ -65,7 +65,7 @@ public sealed partial class EfStore
         return done;
     }
 
-    private static async Task<bool> BindRootTimerRearmsAsync(KernelDb db, WorkerRoot root, long revision, FoundationSelfIssuer? issuer,
+    internal static async Task<bool> BindRootTimerRearmsAsync(KernelDb db, WorkerRoot root, long revision, FoundationSelfIssuer? issuer,
         IReadOnlyList<ParkTimerRecipe> recipes, string? restorableTimers, CancellationToken token)
     {
         if (recipes.Count == 0) return true;

@@ -1,6 +1,7 @@
 import { confirmNewResource } from "../newResourceDialog";
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -37,7 +38,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     { key: "Note", label: "Note", kind: "multiline", required: true, readOnly: false }
   ] };
   await post("/runtime/user-task-forms", form);
-  const key = "Elsa.Activities.Primitives.Activities.CreateUserTask";
+  const key = "Elsa.CreateUserTask";
   const catalog = await get(`/design/activities/definitions?search=${encodeURIComponent(key)}`);
   const activity = catalog.items.find((item: { definition: { activityTypeKey: string } }) => item.definition.activityTypeKey === key);
   expect(activity).toBeTruthy();
@@ -95,7 +96,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await detail.getByRole("button", { name: "Approve", exact: true }).scrollIntoViewIfNeeded(); await capture(page, info, "task-actions");
     await detail.getByRole("button", { name: "Approve", exact: true }).press("Enter");
     await expect.poll(async () => (await get(`/runtime/user-tasks/${id}`)).status, { timeout: 30_000 }).toBe("Completed");
-    await expect.poll(async () => (await get(`/runtime/workflows/instances/${run.workflowExecutionId}`)).instance.status, { timeout: 30_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(path => request.get(`${base}${path}`), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
     const completed = await get(`/runtime/user-tasks/${id}`);
     expect(completed.history.filter((entry: { operation: string }) => entry.operation === "accepted")).toHaveLength(1);
     expect(completed.history.filter((entry: { operation: string }) => entry.operation === "completed")).toHaveLength(1);

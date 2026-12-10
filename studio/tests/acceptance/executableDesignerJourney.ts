@@ -23,8 +23,8 @@ export async function executableActivityBindingsJourney(page: Page, info: TestIn
     return match!.definition.headVersionId;
   };
   const [sequenceVersion, requestVersion] = await Promise.all([
-    version("Elsa.Activities.Sequence.Activities.Sequence"),
-    version("Elsa.Activities.Http.Activities.SendHttpRequest")
+    version("Elsa.Sequence"),
+    version("Elsa.SendHttpRequest")
   ]);
   const expression = JSON.stringify("https://example.test/products/" + "longsegment".repeat(24) + "?id=1&preview=true");
   const textLiteral = "Example request content. ".repeat(7).trim();
@@ -58,6 +58,12 @@ export async function executableActivityBindingsJourney(page: Page, info: TestIn
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
   await expect(page.getByText("Select an activity in the graph to inspect its details.", { exact: true })).toBeVisible();
   await capture(page, info, "executable-activity-empty");
+  if ((info.project.use.viewport?.width ?? 1440) <= 768) {
+    // At phone width (studioPhoneWorkbenchMaximumWidth) the open inspector is a sheet over the canvas (#4779). Return to the canvas to choose the
+    // activity; choosing it opens the sheet again on its Activity tab.
+    await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
+    await expect(canvas).toBeVisible();
+  }
   await canvas.getByRole("button", { name: "1. Send Http Request", exact: true }).press("Enter");
   const panel = page.locator(".wf-executable-activity");
   await expect(panel.getByRole("heading", { name: "Inputs", exact: true })).toBeVisible();
@@ -117,8 +123,8 @@ export async function executableDesignerJourney(page: Page, info: TestInfo, capt
     return item!.definition.headVersionId;
   }
   const [sequenceVersion, lineVersion, flowVersion, compensationVersion, bpmnVersion] = await Promise.all([
-    version("Elsa.Activities.Sequence.Activities.Sequence"), version("Elsa.Activities.Primitives.Activities.WriteLine"),
-    version("Elsa.Activities.Flowchart.Activities.Flowchart"), version("Elsa.Activities.Compensation.Activities.CompensationScope"),
+    version("Elsa.Sequence"), version("Elsa.WriteLine"),
+    version("Elsa.Flowchart"), version("Elsa.Activities.Compensation.Activities.CompensationScope"),
     version("Elsa.Activities.Bpmn.Activities.BpmnProcess")
   ]);
   const line = (id: string, text: string): Node => ({ nodeId: id, activityVersionId: lineVersion, inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: text } }], outputs: [] });

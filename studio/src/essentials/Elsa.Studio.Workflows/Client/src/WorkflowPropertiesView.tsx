@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import "./collectionDefaults.css";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { listVariableTypeDescriptors } from "./api/expressions";
 import { getActivityAuthoringCapabilities } from "./api/activityDesign";
+import { isJsonTypeName } from "./jsonType";
 import type { ActivityAuthoringCapabilities } from "./activityDefinitionTypes";
 import { IncidentStrategySection } from "./IncidentStrategySection";
 import { PersistenceModeSection } from "./PersistenceModeSection";
@@ -29,9 +31,12 @@ import {
   updateOutput,
   updatePersistenceMode,
   updateVariable,
+  variableDefaultFromEditor,
   variableNameKeys
 } from "./workflowProperties";
 import { collectionKinds } from "./workflowTypes";
+import { VariableRenameContext, useVariableRenameScope } from "./variableRenameContext";
+import { workflowVariableScopeId } from "./variableRename";
 import type {
   CollectionKind,
   VariableDefinition,
@@ -233,7 +238,10 @@ function fitsEditor(editor: string, value: string): boolean {
   if (value === "") return true;
   if (editor === "checkbox") return value === "true" || value === "false" || value === "True" || value === "False";
   if (editor === "number") return Number.isFinite(Number(value.trim())) && value.trim() !== "";
-  if (editor === "date") return /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (editor === "date") {
+    const date = new Date(value);
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) && date.getUTCFullYear() > 0 && date.toISOString().slice(0, 10) === value;
+  }
   return true;
 }
 
@@ -241,21 +249,24 @@ function fitsEditor(editor: string, value: string): boolean {
 // (checkbox for bool, number, date, else text). Unknown hints fall back to text; `none` renders a
 // disabled field so a non-editable type's stored default is preserved but not edited. A stored value
 // that doesn't fit the specialized control degrades to text so it stays visible and isn't clobbered.
-function DefaultValueCell({ value, editor, ariaLabel, onChange }: {
+function DefaultValueCell({ value, editor, ariaLabel, fieldLabel = ariaLabel, invalid, describedBy, onChange }: {
   value: string;
   editor: string;
   ariaLabel: string;
+  fieldLabel?: string;
+  invalid?: boolean;
+  describedBy?: string;
   onChange(value: string): void;
 }) {
   if (editor === "json") {
     let error: string | null = null;
-    if (value.trim()) {
+    if (invalid === undefined && value.trim()) {
       try { JSON.parse(value); } catch { error = "Enter a valid JSON value."; }
     }
     return (
-      <StudioField label={ariaLabel} error={error ?? undefined} errorRole="alert">
+      <StudioField label={fieldLabel} error={error ?? undefined} errorRole="alert">
         <textarea aria-label={ariaLabel} value={value} rows={3} placeholder="(empty)"
-          aria-invalid={error ? true : undefined} onChange={event => onChange(event.target.value)} />
+          aria-invalid={Boolean(error || invalid) || undefined} aria-describedby={describedBy} onChange={event => onChange(event.target.value)} />
       </StudioField>
     );
   }
@@ -265,6 +276,7 @@ function DefaultValueCell({ value, editor, ariaLabel, onChange }: {
       <input
         type="checkbox"
         aria-label={ariaLabel}
+        aria-invalid={invalid || undefined} aria-describedby={describedBy}
         checked={value === "true" || value === "True"}
         onChange={event => onChange(event.target.checked ? "true" : "false")}
       />
@@ -272,10 +284,11 @@ function DefaultValueCell({ value, editor, ariaLabel, onChange }: {
   }
   if (specialized && (editor === "number" || editor === "date")) {
     return (
-      <StudioField label={ariaLabel}>
+      <StudioField label={fieldLabel}>
         <input
           type={editor}
           aria-label={ariaLabel}
+          aria-invalid={invalid || undefined} aria-describedby={describedBy}
           value={value}
           placeholder="(empty)"
           onChange={event => onChange(event.target.value)}
@@ -284,10 +297,11 @@ function DefaultValueCell({ value, editor, ariaLabel, onChange }: {
     );
   }
   return (
-    <StudioField label={ariaLabel}>
+    <StudioField label={fieldLabel}>
       <input
         type="text"
         aria-label={ariaLabel}
+        aria-invalid={invalid || undefined} aria-describedby={describedBy}
         value={value}
         placeholder="(empty)"
         disabled={editor === "none"}
@@ -297,6 +311,172 @@ function DefaultValueCell({ value, editor, ariaLabel, onChange }: {
   );
 }
 
+interface CollectionDefaultItem { id: number; token: string; text?: string; rawEditing?: boolean }
+
+function CollectionDefaultValueCell({ value, editor, alias, ariaLabel, onChange }: {
+  value: string;
+  editor: string;
+  alias: string;
+  ariaLabel: string;
+  onChange(value: string): void;
+}) {
+  const errorId = useId();
+  const nextId = useRef(0);
+  const container = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<number | "add" | null>(null);
+  const parsed = useMemo<CollectionDefaultItem[] | null>(() => {
+    const tokens = collectionDefaultTokens(value);
+    return tokens?.map(token => ({ id: ++nextId.current, token })) ?? null;
+  }, [value]);
+  // Keep an item's incomplete JSON draft in its own field while the parent retains the authored text.
+  const [edited, setEdited] = useState<{ value: string; editor: string; alias: string; rows: CollectionDefaultItem[] } | null>(null);
+  const rows = edited?.value === value && edited.editor === editor && edited.alias === alias ? edited.rows : parsed;
+  useEffect(() => {
+    if (focusAfter.current === null) return;
+    const target = focusAfter.current === "add"
+      ? container.current?.querySelector<HTMLButtonElement>(".wf-collection-add")
+      : container.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-default-item-id='${focusAfter.current}'] input, [data-default-item-id='${focusAfter.current}'] textarea`);
+    focusAfter.current = null;
+    target?.focus();
+  }, [rows]);
+
+  if (rows === null) {
+    return <div>
+      <textarea aria-label={ariaLabel} value={value} rows={3} aria-invalid="true"
+        onChange={event => onChange(event.target.value)} />
+      <span role="alert">Enter a JSON array. Comma-separated text is not a collection.</span>
+    </div>;
+  }
+  const change = (next: CollectionDefaultItem[]) => {
+    // A blank token or an unquoted comma belongs to one incomplete item. Keep its text visible
+    // and mark the stored array invalid so it cannot publish as a shorter or longer collection.
+    const incomplete = next.some(row => !isJsonToken(row.token));
+    const text = `[${next.map(row => row.token).join(",")}${incomplete ? "," : ""}]`;
+    setEdited({ value: text, editor, alias, rows: next });
+    onChange(text);
+  };
+  const add = () => {
+    const row = { id: ++nextId.current, token: editor === "number" ? "0" : editor === "checkbox" ? "false" : editor === "json" ? "null" : '""',
+      text: editor === "date" ? "" : undefined };
+    focusAfter.current = row.id;
+    change([...rows, row]);
+  };
+  const remove = (index: number) => {
+    focusAfter.current = rows[index + 1]?.id ?? rows[index - 1]?.id ?? "add";
+    change(rows.filter((_, position) => position !== index));
+  };
+  return <div ref={container} className="wf-collection-editor" role="group" aria-label={ariaLabel}>
+    {rows.length === 0 ? <p className="wf-collection-empty">No items yet.</p> : <ul className="wf-collection-items">
+      {rows.map((row, index) => {
+        const error = collectionItemError(row.token, editor, alias);
+        // A loaded token must fit its control before decoding it. In particular, "true" is not true.
+        // Keep a raw correction in its textarea until blur, and an incomplete typed edit in its input.
+        const raw = row.rawEditing || (row.text === undefined && collectionItemNeedsRaw(row.token, editor, error));
+        const description = error ? `${errorId}-${row.id}` : undefined;
+        const fieldLabel = `Item ${index + 1}`;
+        return <li key={row.id} className="wf-collection-item" data-default-item-id={row.id}>
+          <div className="wf-collection-item-editor">
+            {raw ? <textarea aria-label={`${ariaLabel} item ${index + 1}`} value={row.token} rows={2}
+              aria-invalid={error ? true : undefined} aria-describedby={description} disabled={editor === "none"}
+              onChange={event => change(rows.map(current => current.id === row.id
+                ? { ...current, token: event.target.value, rawEditing: true } : current))}
+              onBlur={() => {
+                if (!error) setEdited({ value, editor, alias, rows: rows.map(current => current.id === row.id
+                  ? { ...current, rawEditing: false } : current) });
+              }} /> : <DefaultValueCell value={row.text ?? collectionItemText(row.token, editor)} editor={editor === "date" && requiresDateTimeOffset(alias) ? "text" : editor}
+              ariaLabel={`${ariaLabel} item ${index + 1}`} fieldLabel={fieldLabel}
+              invalid={!!error} describedBy={description}
+              onChange={text => change(rows.map(current => current.id === row.id
+                ? { ...current, token: collectionItemToken(text, editor), text } : current))} />}
+            {error ? <span id={description} role="alert">{error} Stored JSON: <code>{row.token}</code></span> : null}
+          </div>
+          <button type="button" className="wf-collection-item-button danger" disabled={editor === "none"}
+            aria-label={`Remove ${ariaLabel} item ${index + 1}`} onClick={() => remove(index)}>
+            <Trash2 size={13} aria-hidden="true" />
+          </button>
+        </li>;
+      })}
+    </ul>}
+    <button type="button" className="wf-collection-add" aria-label={`Add ${ariaLabel} item`}
+      disabled={editor === "none"} onClick={add}><Plus size={13} aria-hidden="true" /> Add item</button>
+  </div>;
+}
+
+function isJsonToken(token: string): boolean {
+  try { JSON.parse(token); return true; } catch { return false; }
+}
+
+function requiresDateTimeOffset(alias: string): boolean {
+  const name = alias.split(".").at(-1)?.toLowerCase();
+  return name === "datetime" || name === "datetimeoffset";
+}
+
+function isIsoTimestamp(value: string): boolean {
+  const dateTimeWithOffset = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,16})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/;
+  return dateTimeWithOffset.test(value) && fitsEditor("date", value.slice(0, 10));
+}
+
+function collectionItemError(token: string, editor: string, alias: string): string | null {
+  let value: unknown;
+  try { value = JSON.parse(token); } catch { return "Enter one valid JSON value."; }
+  if (editor === "checkbox" && typeof value !== "boolean") return "Enter a JSON boolean (true or false).";
+  if (editor === "number" && typeof value !== "number") return "Enter a JSON number.";
+  // Null handling and custom type conversion remain the publisher's responsibility.
+  if ((alias === "String" || editor === "date") && value !== null && typeof value !== "string") return "Enter a JSON string.";
+  if (editor === "date" && typeof value === "string") {
+    if (requiresDateTimeOffset(alias)) {
+      if (!isIsoTimestamp(value))
+        return "Enter an ISO 8601 date and time with a UTC offset, for example 2024-02-29T12:00:00Z.";
+    } else if ((value === "" || !fitsEditor(editor, value)) && !isIsoTimestamp(value)) {
+      return "Enter a valid calendar date (YYYY-MM-DD).";
+    }
+  }
+  return null;
+}
+
+function collectionItemNeedsRaw(token: string, editor: string, error: string | null): boolean {
+  if (error) return true;
+  if (editor === "json" || editor === "number" || editor === "checkbox") return false;
+  try { return typeof JSON.parse(token) !== "string"; } catch { return true; }
+}
+
+// Validate once, then retain each top-level token's source. JSON.parse is never used to save numbers.
+function collectionDefaultTokens(value: string): string[] | null {
+  if (value === "") return [];
+  const source = value.trim();
+  try { if (!Array.isArray(JSON.parse(source))) return null; } catch { return null; }
+  const items: string[] = [];
+  let start = 1, depth = 0, quoted = false, escaped = false;
+  for (let index = 1; index < source.length - 1; index += 1) {
+    const character = source[index];
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === '"') quoted = false;
+    } else if (character === '"') quoted = true;
+    else if (character === "[" || character === "{") depth += 1;
+    else if (character === "]" || character === "}") depth -= 1;
+    else if (character === "," && depth === 0) { items.push(source.slice(start, index).trim()); start = index + 1; }
+  }
+  const last = source.slice(start, -1).trim();
+  if (last) items.push(last);
+  return items;
+}
+
+function collectionItemText(token: string, editor: string): string {
+  if (editor === "json") return token;
+  try {
+    const value: unknown = JSON.parse(token);
+    return typeof value === "string" ? value : token;
+  } catch { return token; }
+}
+
+function collectionItemToken(text: string, editor: string): string {
+  if (editor === "json" || editor === "checkbox") return text;
+  if (editor === "number" && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(text.trim())) return text.trim();
+  return JSON.stringify(text);
+}
+
 function WorkflowInputDefaultCell({ input, editor, onChange }: {
   input: WorkflowInput;
   editor: string;
@@ -304,15 +484,23 @@ function WorkflowInputDefaultCell({ input, editor, onChange }: {
 }) {
   const enabledFromInput = Object.prototype.hasOwnProperty.call(input, "defaultValue") && input.defaultValue !== undefined;
   const [enabled, setEnabled] = useState(enabledFromInput);
-  const [draft, setDraft] = useState(() => readWorkflowInputDefault(input.defaultValue));
+  // Collection defaults keep their raw text until #3191 settles how they are edited.
+  const readEditor = input.type.collectionKind === "Single" ? editor : undefined;
+  const [draft, setDraft] = useState(() => readWorkflowInputDefault(input.defaultValue, readEditor));
   const unsupportedSyntax = Boolean(input.defaultSyntax && input.defaultSyntax !== "Literal");
   const [error, setError] = useState(() => defaultInputError(input, editor, enabledFromInput));
 
   useEffect(() => {
     setEnabled(enabledFromInput);
-    setDraft(readWorkflowInputDefault(input.defaultValue));
+    // Keep the author's text, with its spacing and line breaks, while it still parses to the stored default.
+    setDraft(current => {
+      const kept = parseWorkflowInputDefault(input, current, editor);
+      return !kept.error && JSON.stringify(kept.value) === JSON.stringify(input.defaultValue)
+        ? current
+        : readWorkflowInputDefault(input.defaultValue, readEditor);
+    });
     setError(defaultInputError(input, editor, enabledFromInput));
-  }, [enabledFromInput, editor, input]);
+  }, [enabledFromInput, editor, readEditor, input]);
 
   const commit = (nextDraft: string) => {
     setDraft(nextDraft);
@@ -411,10 +599,10 @@ function initialWorkflowInputDefault(input: WorkflowInput, editor: string): stri
 function defaultInputError(input: WorkflowInput, editor: string, enabled: boolean): string | undefined {
   if (!enabled) return undefined;
   if (input.defaultSyntax && input.defaultSyntax !== "Literal") return "Literal defaults only.";
-  return parseWorkflowInputDefault(input, readWorkflowInputDefault(input.defaultValue), editor).error;
+  return parseWorkflowInputDefault(input, readWorkflowInputDefault(input.defaultValue, input.type.collectionKind === "Single" ? editor : undefined), editor).error;
 }
 
-export function WorkflowPropertySection({ title, headingLevel = 3, description, addLabel, addDisabled, emptyLabel, headers, isEmpty, keepMountedChildren, onAdd, children, afterTable }: {
+export function WorkflowPropertySection({ title, headingLevel = 3, description, addLabel, addDisabled, emptyLabel, headers, isEmpty, keepMountedChildren, onAdd, children, afterTable, className }: {
   title: string;
   headingLevel?: 2 | 3;
   description?: ReactNode;
@@ -427,10 +615,11 @@ export function WorkflowPropertySection({ title, headingLevel = 3, description, 
   onAdd(): void;
   children: ReactNode;
   afterTable?: ReactNode;
+  className?: string;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
-    <section className="wf-properties-section">
+    <section className={`wf-properties-section${className ? ` ${className}` : ""}`}>
       <div className="wf-properties-section-head">
         <div><Heading>{title}</Heading>{description ? <p className="wf-muted">{description}</p> : null}</div>
         <StudioButton variant="default" size="md" className="wf-properties-add" onClick={onAdd} disabled={addDisabled}><Plus size={14} aria-hidden="true" />{addLabel}</StudioButton>
@@ -493,7 +682,7 @@ interface ArgumentColumns {
 function ArgumentsEditor({
   items, typeOptions, storageOptions, storageOptionsStatus, editorForAlias,
   namePrefix, nameKeys, title, addLabel, emptyLabel,
-  create, patch, columns, warnings, onChange
+  create, patch, columns, warnings, onNameCommitted, onChange
 }: {
   items: Record<string, unknown>[];
   typeOptions: PickerOption[] | null;
@@ -509,8 +698,25 @@ function ArgumentsEditor({
   patch(existing: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown>;
   columns: ArgumentColumns;
   warnings?: Map<string, string>;
+  /** Called once a row's name edit is committed (on blur) with the name it had when editing began. */
+  onNameCommitted?(referenceKey: string, oldName: string, newName: string): void;
   onChange(next: unknown[]): void;
 }) {
+  // The name each row had when its name field took focus: a rename is reported once, when the edit ends — on blur, or
+  // when the editor unmounts while a name field still has focus (a view switch), so no rename goes unreported.
+  const namesAtFocus = useRef(new Map<number, string>());
+  const latestRows = useRef({ items, nameKeys, onNameCommitted });
+  latestRows.current = { items, nameKeys, onNameCommitted };
+  useEffect(() => () => {
+    const { items: rows, nameKeys: keys, onNameCommitted: report } = latestRows.current;
+    for (const [index, before] of namesAtFocus.current) {
+      const row = rows[index];
+      const after = row ? readStringField(row, keys) : "";
+      const key = row ? readStringField(row, referenceKeyKeys) : "";
+      if (report && key && before && after.trim() && before !== after) report(key, before, after);
+    }
+    namesAtFocus.current.clear();
+  }, []);
   const { add, update, remove } = buildCollectionOps<Record<string, unknown>>(items, onChange, {
     namePrefix,
     nameKeys,
@@ -523,6 +729,7 @@ function ArgumentsEditor({
 
   return (
     <EditorSection
+      className="wf-arguments-section"
       title={title}
       addLabel={addLabel}
       emptyLabel={emptyLabel}
@@ -536,20 +743,31 @@ function ArgumentsEditor({
         const rowStorageOptions = storageChoices(storageOptions, argType.alias);
         const referenceKey = readStringField(item, referenceKeyKeys);
         const warning = referenceKey ? warnings?.get(referenceKey) : undefined;
-        const typeEditor = editorForAlias(argType.alias);
-        // JSON defaults keep their raw syntax for scalar values and collections alike.
-        const editor = columns.workflowInputDefault && argType.collectionKind !== "Single"
+        const typeEditor = isJsonTypeName(argType.alias) && argType.collectionKind !== "Single"
           ? "json"
-          : argType.collectionKind === "Single" || typeEditor === "json" ? typeEditor : "text";
+          : editorForAlias(argType.alias);
+        const isCollection = argType.collectionKind !== "Single";
+        const editor = columns.workflowInputDefault && isCollection ? "json" : typeEditor;
         return (
           <tr key={index} data-variable-index={columns.default && !columns.workflowInputDefault ? index : undefined}>
-            <td>
+            <td data-label="Name">
               <StudioField label={`${namePrefix} name`}>
-                <input type="text" aria-label={`${namePrefix} name`} value={name} onChange={event => update(index, { name: event.target.value })} />
+                <input
+                type="text"
+                aria-label={`${namePrefix} name`}
+                value={name}
+                onFocus={() => namesAtFocus.current.set(index, name)}
+                onBlur={() => {
+                  const before = namesAtFocus.current.get(index);
+                  namesAtFocus.current.delete(index);
+                  if (onNameCommitted && referenceKey && before && name.trim() && before !== name) onNameCommitted(referenceKey, before, name);
+                }}
+                onChange={event => update(index, { name: event.target.value })}
+              />
               </StudioField>
               {warning ? <span className="wf-properties-warning" role="note" title={warning}>{warning}</span> : null}
             </td>
-            <td>
+            <td data-label="Type">
               <PickerCell
                 ariaLabel={`${namePrefix} type`}
                 value={argType.alias}
@@ -558,7 +776,7 @@ function ArgumentsEditor({
                 onChange={value => update(index, { type: { alias: value, collectionKind: argType.collectionKind } })}
               />
             </td>
-            <td>
+            <td data-label="Collection">
               <CollectionKindCell
                 ariaLabel={`${namePrefix} collection kind`}
                 value={argType.collectionKind}
@@ -566,7 +784,12 @@ function ArgumentsEditor({
               />
             </td>
             {columns.default ? (
-              <td data-variable-default={!columns.workflowInputDefault || undefined} data-workflow-input-default={columns.workflowInputDefault || undefined}>
+              <td
+                className={isCollection && !columns.workflowInputDefault ? "wf-properties-collection-default" : undefined}
+                data-label="Default"
+                data-variable-default={!columns.workflowInputDefault || undefined}
+                data-workflow-input-default={columns.workflowInputDefault || undefined}
+              >
                 {columns.workflowInputDefault ? (
                   <WorkflowInputDefaultCell
                     input={item as unknown as WorkflowInput}
@@ -575,20 +798,26 @@ function ArgumentsEditor({
                       ? { defaultValue: value, defaultSyntax: "Literal" }
                       : { defaultValue: undefined, defaultSyntax: undefined })}
                   />
-                ) : (
-                  <DefaultValueCell
+                ) : isCollection ? (
+                  <CollectionDefaultValueCell
                     ariaLabel={`${namePrefix} default value`}
                     value={readVariableDefault((item as VariableDefinition).default)}
                     editor={editor}
-                    onChange={value => update(index, { default: editor === "json" && value !== ""
-                      ? { value, expressionType: "Object" }
-                      : literalDefault(value) })}
+                    alias={argType.alias}
+                    onChange={value => update(index, { default: literalDefault(value) })}
+                  />
+                ) : (
+                  <DefaultValueCell
+                    ariaLabel={`${namePrefix} default value`}
+                    value={readVariableDefault((item as VariableDefinition).default, editor)}
+                    editor={editor}
+                    onChange={value => update(index, { default: variableDefaultFromEditor(value, editor) })}
                   />
                 )}
               </td>
             ) : null}
             {columns.storage ? (
-              <td>
+              <td data-label="Storage">
                 <PickerCell
                   ariaLabel={`${namePrefix} storage driver`}
                   value={readStringField(item, storageDriverKeys)}
@@ -601,7 +830,7 @@ function ArgumentsEditor({
               </td>
             ) : null}
             {columns.required ? (
-              <td>
+              <td data-label="Required">
                 <RequiredCell
                   ariaLabel={`${namePrefix} required`}
                   checked={item.isRequired === true}
@@ -629,6 +858,9 @@ export function VariablesEditor({ items, typeOptions, storageOptions, storageOpt
   warnings?: Map<string, string>;
   onChange(next: unknown[]): void;
 }) {
+  // A committed rename is reported to the nearest workflow editor, which updates the scripts that read the variable
+  // (spec 1222 FR-022); outside one, a rename changes the declaration alone.
+  const renameScope = useVariableRenameScope();
   return (
     <ArgumentsEditor
       items={items}
@@ -636,6 +868,9 @@ export function VariablesEditor({ items, typeOptions, storageOptions, storageOpt
       storageOptions={storageOptions}
       storageOptionsStatus={storageOptionsStatus}
       editorForAlias={editorForAlias}
+      onNameCommitted={renameScope
+        ? (referenceKey, oldName, newName) => renameScope.onVariableRenamed(renameScope.scopeId, referenceKey, oldName, newName)
+        : undefined}
       namePrefix="Variable"
       nameKeys={variableNameKeys}
       title={title}
@@ -853,16 +1088,20 @@ export function WorkflowDataView({ section, draft, context, onStateChange }: {
   onStateChange(producer: StateProducer): void;
 }) {
   const { typeOptions, storageOptions, storageOptionsStatus, editorForAlias } = useDescriptorOptions(context);
+  const renameScope = useVariableRenameScope();
+  const workflowRenameScope = useMemo(
+    () => renameScope ? { ...renameScope, scopeId: workflowVariableScopeId } : null,
+    [renameScope]);
   return (
     <div className="wf-properties-view">
-      {section === "variables" ? <VariablesEditor
+      {section === "variables" ? <VariableRenameContext.Provider value={workflowRenameScope}><VariablesEditor
         items={toRecords(draft.state.variables)}
         typeOptions={typeOptions}
         storageOptions={storageOptions}
         storageOptionsStatus={storageOptionsStatus}
         editorForAlias={editorForAlias}
         onChange={next => onStateChange(state => ({ ...state, variables: next as VariableDefinition[] }))}
-      /> : section === "inputs" ? <InputsEditor
+      /></VariableRenameContext.Provider> : section === "inputs" ? <InputsEditor
         items={toRecords(draft.state.inputs)}
         typeOptions={typeOptions}
         storageOptions={storageOptions}

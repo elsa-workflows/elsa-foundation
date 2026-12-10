@@ -128,7 +128,7 @@ public sealed partial class EfStore
     {
         RequireHistoryVersion(version, WorkflowHistoryVersion(db));
         await RequireRootWorkflowHistorySourceAsync(db, installed: true, token, verifyActorList);
-        if (db.UsesRootTerminalOutput) await RequirePostgresRootTerminalOutputSchemaAsync(db, token);
+        if (db.UsesRootTerminalOutput) await RootCheckpointStatements.For(db).RequireTerminalOutputsAsync(db, token);
         if (db.UsesRootAssignmentCapture) await RequirePostgresAssignmentSchemaAsync(db, token);
         if (db.UsesRootSequencedJournal) await RequirePostgresSequencedJournalAsync(db, token);
         if (db.UsesRootPlayback) await RequirePostgresPlaybackAsync(db, token);

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using static Kernel.EntityFramework.EfStore;
 
@@ -35,6 +36,42 @@ internal abstract class CommonLiveJobStatements : RootLiveJobStatements
             ON CONFLICT ("Id", "InboxScope") DO NOTHING
             """, token);
 
+    // Verify the stored result identity and kept reason without opening the consumed body.
+    internal override Task<string?> ReadConsumedAsync(KernelDb db, string id, string actor, int partition, long generation,
+        CancellationToken token) =>
+        db.Database.SqlQuery<string>($"""
+            SELECT "Id" AS "Value" FROM "Messages"
+            WHERE "Id" = {id} AND "Target" = {actor} AND "Partition" = {partition} AND "InboxScope" = {RootTimedJobScope}
+                AND "Kind" = {Kinds.JobFinished} AND "JobGeneration" = {generation}
+                AND "EventMatch" IS NULL AND "Done" AND "Due" = 0 AND "Start" IS NULL AND "Payload" IS NOT NULL
+                AND "Sender" = "Target" AND "ReplyTo" IS NULL AND "KeepUntil" IS NULL
+                AND "FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
+            """).SingleOrDefaultAsync(token);
+
+    internal override Task<int> ClearConsumedAsync(KernelDb db, string consumedId, string actor, int partition,
+        CancellationToken token) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM "Messages" WHERE "Id" = {consumedId} AND "Target" = {actor} AND "Partition" = {partition}
+                AND "InboxScope" = {RootTimedJobScope} AND "EventMatch" IS NULL AND "Done"
+                AND "FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
+            """, token);
+
+    internal override FormattableString WithParkJobResult(FormattableString update, string consumedId) =>
+        FormattableStringFactory.Create(
+            update.Format.Replace("/*park-job-result*/", $$""", "FoundationParkJobResult" = {{{update.ArgumentCount}}}""", StringComparison.Ordinal),
+            [.. update.GetArguments(), consumedId]);
+
+    internal override FormattableString WithLiveParkJob(FormattableString update, string proof) =>
+        FormattableStringFactory.Create(
+            update.Format.Replace("/*park-live-job*/", $$""", "FoundationParkLiveJob" = {{{update.ArgumentCount}}}""", StringComparison.Ordinal),
+            [.. update.GetArguments(), proof]);
+
+    internal override FormattableString ClearParkJobPins(FormattableString update) =>
+        FormattableStringFactory.Create(
+            update.Format.Replace("/*park-job-result*/", """, "FoundationParkJobResult" = NULL, "FoundationParkLiveJob" = NULL""",
+                StringComparison.Ordinal),
+            update.GetArguments());
+
     /// <summary>The suffix that holds the read rows until the transaction ends, where the engine locks rows.</summary>
     private protected abstract string LockRows { get; }
 }
@@ -47,6 +84,15 @@ internal sealed class PostgresLiveJobStatements : CommonLiveJobStatements
     private PostgresLiveJobStatements() { }
 
     private protected override string LockRows => "FOR UPDATE";
+
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
+    {
+        await RequireStoreVersionsAsync(db, token);
+        return await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
+    }
+
+    internal override Task<long> ReadIssuanceClockAsync(KernelDb db, CancellationToken token) =>
+        db.Database.SqlQueryRaw<long>($"""SELECT {RootClockMilliseconds} AS "Value" """).SingleAsync(token);
 
     internal override Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -62,6 +108,16 @@ internal sealed class SqliteLiveJobStatements : CommonLiveJobStatements
     private SqliteLiveJobStatements() { }
 
     private protected override string LockRows => "";
+
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
+    {
+        await RequireSqliteOperationalFormatAsync(db, token);
+        return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+    }
+
+    // Timed job issuance is a PostgreSQL qualification profile (StoreFormat.RootTimedJobIssuance); no SQLite profile carries it.
+    internal override Task<long> ReadIssuanceClockAsync(KernelDb db, CancellationToken token) =>
+        throw new NotSupportedException("Timed job issuance requires PostgreSQL.");
 
     internal override Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""

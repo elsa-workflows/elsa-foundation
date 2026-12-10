@@ -51,7 +51,7 @@ export function ClrActivityDefinitionOverview({ context, version, contract, capa
   };
   const renderValue = (port: ValuePort) => {
     const alias = findContractType(capabilities, port.type.alias)?.displayName ?? port.type.alias;
-    return <>{formatType(port.type, alias, port.isNullable)}{port.isRequired ? " · Required" : ""}</>;
+    return <>{formatType(port.type, alias)}{port.isRequired ? " · Required" : ""}</>;
   };
 
   return <div className="ad-clr-overview">
@@ -102,18 +102,18 @@ function PortGroup<T extends ValuePort | ActivityOutcomeContract>({ title, kind,
   </section>;
 }
 
-function formatType(type: ActivityTypeReference, alias: string, nullable: boolean) {
+// A contract member carries no nullable flag (spec 1206): it is required or optional, and its type reads as it is.
+function formatType(type: ActivityTypeReference, alias: string) {
   const kind = type.collectionKind?.toLowerCase();
-  const collection = !kind || kind === "single" ? alias
+  return !kind || kind === "single" ? alias
     : kind === "dictionary" ? `Dictionary<string, ${alias}>`
       : `${type.collectionKind}<${alias}>`;
-  return nullable && !collection.endsWith("?") ? `${collection}?` : collection;
 }
 
 function formatSignature(activityTypeKey: string, contract: ActivityContract) {
   const memberName = (port: ValuePort | ActivityOutcomeContract) =>
     port.name && port.name !== port.referenceKey ? `${port.name} [key ${port.referenceKey}]` : port.referenceKey;
-  const value = (port: ValuePort) => `${memberName(port)}: ${formatType(port.type, port.type.alias, port.isNullable)}${port.isRequired ? " (required)" : ""}`;
+  const value = (port: ValuePort) => `${memberName(port)}: ${formatType(port.type, port.type.alias)}${port.isRequired ? " (required)" : ""}`;
   const input = (port: ActivityInputContract) => {
     if (!port.default) return value(port);
     const { syntax, value: defaultValue } = port.default;

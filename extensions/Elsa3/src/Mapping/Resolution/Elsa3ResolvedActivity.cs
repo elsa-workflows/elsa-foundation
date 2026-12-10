@@ -48,6 +48,12 @@ internal sealed record Elsa3ResolvedActivity(
     /// <summary>The outcomes the Elsa 4 activity emits, which graph conversion routes connections by (spec 239 R-3).</summary>
     public Elsa3ActivityOutcomes Outcomes { get; init; } = Elsa3ActivityOutcomes.DoneOnly;
 
+    /// <summary>
+    /// Whether the catalog activity is a trigger (<see cref="Elsa3ActivityTriggerRule"/>). Read for a node without a map
+    /// entry (alias, catalog key), where the entry's <c>canStartWorkflow</c> rule cannot say (#6312).
+    /// </summary>
+    public bool IsTrigger { get; init; }
+
     /// <summary>The input whose reference key is <paramref name="key"/> (ordinal), else whose name matches ignoring case.</summary>
     public InputDefinition? FindInput(string key) =>
         Inputs.FirstOrDefault(input => StringComparer.Ordinal.Equals(input.ReferenceKey, key))
@@ -80,8 +86,12 @@ internal sealed record Elsa3ActivityOutcomes(IReadOnlyList<string> Ports, Elsa3D
     public bool HasPort(string port) => Ports.Contains(port, StringComparer.Ordinal);
 }
 
-/// <summary>Outcomes named by the items of the node's <paramref name="SourceInputKey"/> input, plus an unmatched outcome.</summary>
-internal sealed record Elsa3DynamicOutcomes(string SourceInputKey, string? UnmatchedOutcome);
+/// <summary>
+/// Outcomes named by the items of the node's <paramref name="SourceInputKey"/> input, plus an optional unmatched outcome.
+/// <paramref name="SelectsOnEveryCompletion"/>: with items configured, the node has no <c>Done</c> when true and keeps
+/// <c>Done</c> next to the items when false (the <c>Done</c> rule, spec 1208).
+/// </summary>
+internal sealed record Elsa3DynamicOutcomes(string SourceInputKey, string? UnmatchedOutcome, bool SelectsOnEveryCompletion = true);
 
 /// <summary>A native structure a catalog activity version declares through its structure design facet.</summary>
 internal sealed record Elsa3StructureContract(
@@ -89,14 +99,17 @@ internal sealed record Elsa3StructureContract(
     string SchemaVersion,
     ActivityStructureDesignFacetPayload Payload);
 
-/// <summary>Why a node could not be resolved: a stable code, a message and guidance.</summary>
-internal sealed record Elsa3ResolutionFailure(string Code, string Message, string Guidance);
+/// <summary>
+/// Why a node could not be resolved: a stable code, a message, guidance and, for a component diagnostic, its metadata
+/// (<see cref="Elsa3.Models.Elsa3MigrationDiagnosticMetadataKeys.ComponentName"/>).
+/// </summary>
+internal sealed record Elsa3ResolutionFailure(string Code, string Message, string Guidance, IReadOnlyDictionary<string, string>? Metadata = null);
 
 /// <summary>The outcome of resolving one node: exactly one of <see cref="Activity"/> or <see cref="Failure"/>.</summary>
 internal sealed record Elsa3Resolution(Elsa3ResolvedActivity? Activity, Elsa3ResolutionFailure? Failure)
 {
     public static Elsa3Resolution Resolved(Elsa3ResolvedActivity activity) => new(activity, null);
 
-    public static Elsa3Resolution Failed(string code, string message, string guidance) =>
-        new(null, new Elsa3ResolutionFailure(code, message, guidance));
+    public static Elsa3Resolution Failed(string code, string message, string guidance, IReadOnlyDictionary<string, string>? metadata = null) =>
+        new(null, new Elsa3ResolutionFailure(code, message, guidance, metadata));
 }

@@ -23,7 +23,7 @@ test("direct graph Variable source survives Studio publication and returns the f
     const r = await page.request.fetch(backend + path, { method, data }); const text = await r.text();
     expect(r.ok(), method + " " + path + ": " + text).toBe(true); return text ? JSON.parse(text) as T : undefined as T;
   }
-  const key = "Elsa.Activities.Sequence.Activities.Sequence";
+  const key = "Elsa.Sequence";
   const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>("/design/activities/definitions?search=" + encodeURIComponent(key));
   const sequence = catalog.items.find(i => i.definition.activityTypeKey === key)!.definition.headVersionId;
   const sequenceNode = (nodeId: string, activities: ActivityNode[]): ActivityNode => ({ nodeId, activityVersionId: sequence, inputs: [], outputs: [], structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities, variables: [] } } });
@@ -36,7 +36,7 @@ test("direct graph Variable source survives Studio publication and returns the f
     });
     return { ...g, route: `/workflows/activity-definitions?backend=legacy&definition=${g.definition.definitionId}&section=editor&draft=${g.draft.draftId}` };
   }
-  const inner = await graph("producer", [{ nodeId: "produce", activityVersionId: "elsa.intrinsic.set-output@1", inputs: [literal("name", "Sum"), { referenceKey: "value", value: { expressionType: "JavaScript", value: { language: "JavaScript", source: "args.A + args.B", resultType: type, parameters: { A: { kind: "WorkflowRequest", memberKey: "a" }, B: { kind: "WorkflowRequest", memberKey: "b" } }, options: {}, capabilityProfile: "binding-pure-v1" } } }], outputs: [], intrinsic: { kind: "SetOutput", valueType: { alias: "Elsa.Any", collectionKind: "Single" } } }]);
+  const inner = await graph("producer", [{ nodeId: "produce", activityVersionId: "elsa.intrinsic.set-output@1", inputs: [literal("name", "Sum"), { referenceKey: "value", value: { expressionType: "JavaScript", value: { language: "JavaScript", source: "args.A + args.B", resultType: type, parameters: { A: { kind: "WorkflowRequest", memberKey: "a" }, B: { kind: "WorkflowRequest", memberKey: "b" } }, options: {}, capabilityProfile: "binding-readonly-v1" } } }], outputs: [], intrinsic: { kind: "SetOutput", valueType: { alias: "Elsa.Any", collectionKind: "Single" } } }]);
   const innerDraft = await api<ActivityDefinitionDraftView>(`/design/activities/drafts/${inner.draft.draftId}`);
   const review = await api<{ isPublishable: boolean; minimumVersion: string; reviewToken: string; diagnostics: unknown[] }>(`/design/activities/drafts/${innerDraft.draftId}/publication-preflight`, "POST", { expectedDraftRevision: innerDraft.revision, expectedDefinitionHeadVersionId: null });
   expect(review.isPublishable, JSON.stringify(review.diagnostics)).toBe(true);

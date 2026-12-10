@@ -42,10 +42,10 @@ try {
     if ((Invoke-WebRequest "$BaseUrl/health/ready" -TimeoutSec 10).StatusCode -ne 200) { throw 'The supplied owned host is not ready.' }
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
     if ($Phase -ceq 'Prepare') {
-        $bpmn = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Bpmn.Activities.BpmnProcess'
-        $dispatch = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow'
-        $event = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Event'
-        $write = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+        $bpmn = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.BpmnProcess'
+        $dispatch = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.DispatchWorkflow'
+        $event = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Event'
+        $write = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
         $receipt.catalogVersions = @{ bpmn = $bpmn; dispatch = $dispatch; event = $event; write = $write }
         $suffix = [guid]::NewGuid().ToString('N'); $emit = "ack-emit-$suffix"; $finish = "ack-finish-$suffix"; $warn = "ack-warning-$suffix"
         $childRoot = New-ActivityNode -NodeId 'child-bpmn' -VersionId $bpmn -Structure (New-ControlStructure @(

@@ -6,13 +6,17 @@ using Elsa3.Models;
 
 using Elsa3.Mapping.Resolution;
 
+using Elsa3.Mapping.ActivityMap;
+using Elsa3.Mapping.ActivityMap.Rewrites;
+
 namespace Elsa3.Mapping.Conversion;
 
 /// <summary>
 /// Converts one Elsa 3 definition: clone → normalize → collect the memory-reference graph and lower value flow → map
-/// to Elsa 4 state (spec FR-015, research R-8). Lowering runs once the activity diagnostics are clear, so an unresolved
-/// node never yields value-flow noise on top of its own error; a deferred graph-level node (Flowchart) does not stop it,
-/// so its children are lowered too. Whole-definition and node conversion share that preparation, so one rule lowers or
+/// to Elsa 4 state (spec FR-015, research R-8). Lowering runs after an activity refusal too: the definition stays
+/// refused, but every script, variable and other node is still analysed, so one run reports every finding (#6231). An
+/// unresolved node has no contract, so lowering reads only its expressions, and a check of the lowered tree adds nothing
+/// on a node already refused. Whole-definition and node conversion share that preparation, so one rule lowers or
 /// refuses every expression on both paths. Diagnostics are ordered by (JSON path, code).
 /// </summary>
 internal sealed class Elsa3DefinitionConverter(
@@ -46,7 +50,7 @@ internal sealed class Elsa3DefinitionConverter(
                 ? [new Elsa3GraphOutcomeMapping(RootDoneKey(plan), Elsa3OutcomeKey.DoneKey)]
                 : [];
             return Elsa3MigrationResult<Elsa3ConvertedDefinition>.Success(
-                new Elsa3ConvertedDefinition(state, plan.OutputMappings.ToArray(), boundaryOutcomes, outcomeMappings)
+                new Elsa3ConvertedDefinition(state, boundaryOutcomes, outcomeMappings)
                 {
                     Layout = layout
                 },
@@ -59,43 +63,26 @@ internal sealed class Elsa3DefinitionConverter(
     }
 
     /// <summary>
-    /// A graph activity resolves every node to a published activity version, and engine intrinsics have none, so a
-    /// reusable body that uses one cannot be published (spec 246 D-7). Refusing it here names the Elsa 3 node, where the
-    /// publisher would only report an unresolved dependency.
+    /// A reusable body holds Set Variable, Set Output, Correlate and Set Name as a workflow does (spec 1244). Finish is the
+    /// one engine intrinsic it cannot hold: in Elsa 3 it ends the whole calling workflow from inside the activity, which
+    /// Elsa 4 does not carry over (FR-013). Refusing it here names the Elsa 3 node and says how to restructure.
     /// </summary>
-    private static void RefuseIntrinsics(Elsa3ConversionPlan plan)
+    private static void RefuseFinish(Elsa3ConversionPlan plan)
     {
         // A node already refused for its own reason (an End outside the root flowchart) is reported once.
-        var refused = plan.Diagnostics
-            .Where(diagnostic => diagnostic.IsError && diagnostic.Metadata.ContainsKey("ActivityNodeId"))
-            .Select(diagnostic => diagnostic.Metadata["ActivityNodeId"])
-            .ToHashSet(StringComparer.Ordinal);
+        var refused = RefusedNodeIds(plan);
         foreach (var node in plan.Nodes.Values
-                     .Where(node => node.Intrinsic is not null || node.Resolved?.Source == Elsa3ResolvedSource.Intrinsic)
+                     .Where(node => node.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Finish ||
+                                    node.Resolved is { Source: Elsa3ResolvedSource.Intrinsic, ActivityVersionId: Elsa3IntrinsicContracts.Finish })
                      .Where(node => !refused.Contains(node.Node.NodeId))
                      .OrderBy(node => node.JsonPath, StringComparer.Ordinal))
         {
-            // A step conversion synthesized after an HTTP Endpoint (plan D-12) is reported on the endpoint the engineer
-            // knows, with the capture that caused it.
-            if (node.SynthesizedFrom is var (endpoint, output))
-            {
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(
-                    plan,
-                    Elsa3MigrationDiagnosticSeverity.Error,
-                    Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported,
-                    $"Reusable workflow node '{endpoint.NodeId}' ({endpoint.Type}) captures its '{output}' output, which needs a step a graph activity cannot hold yet.",
-                    Elsa3ReusableGuidance.HttpProjection(output),
-                    node.JsonPath,
-                    new Dictionary<string, string> { ["ActivityNodeId"] = endpoint.NodeId, ["ActivityType"] = endpoint.Type }));
-                continue;
-            }
-
             plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(
                 plan,
                 Elsa3MigrationDiagnosticSeverity.Error,
-                Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported,
-                $"Reusable workflow node '{node.Node.NodeId}' ({node.Node.Type}) becomes an Elsa 4 engine intrinsic, which a graph activity cannot hold yet.",
-                Elsa3ReusableGuidance.Intrinsic(node.Node.Type),
+                Elsa3ActivityDiagnosticCodes.ReusableFinishUnsupported,
+                $"Reusable workflow node '{node.Node.NodeId}' ({node.Node.Type}) ends the whole workflow that uses this activity; Elsa 4 does not let an activity end its caller.",
+                Elsa3ReusableGuidance.Finish,
                 node.JsonPath,
                 new Dictionary<string, string> { ["ActivityNodeId"] = node.Node.NodeId, ["ActivityType"] = node.Node.Type }));
         }
@@ -233,8 +220,9 @@ internal sealed class Elsa3DefinitionConverter(
         var plan = await normalizer.NormalizeAsync(request, clone, cancellationToken);
         var boundaryOutcomes = request.IsReusable ? Elsa3OutcomeKey.Assemble(plan) : [];
         await LowerAsync(plan, cancellationToken);
+        CheckBesideRefusals(plan, Elsa3SwitchSafety.Validate);
         if (request.IsReusable)
-            RefuseIntrinsics(plan);
+            RefuseFinish(plan);
         return (plan, boundaryOutcomes);
     }
 
@@ -246,22 +234,173 @@ internal sealed class Elsa3DefinitionConverter(
 
     private async ValueTask LowerAsync(Elsa3ConversionPlan plan, CancellationToken cancellationToken)
     {
-        if (plan.Definition.Root is null || plan.HasErrors)
+        if (plan.Definition.Root is null)
             return;
 
-        var jsonPaths = plan.JsonPaths;
-        var inventory = await memoryReferenceGraph.CollectAsync(
-            plan.Definition.Root, node => ContractOf(plan, node), jsonPaths, cancellationToken, plan.SourceName);
-        plan.Diagnostics.AddRange(valueFlowLowerer.Lower(
-            plan.Definition,
-            inventory,
-            plan.Request.DiagnosticMetadata,
-            jsonPaths,
-            plan.SourceName,
-            (node, property) => plan.Find(node)?.ScriptProperty is { } script && StringComparer.Ordinal.Equals(script, property),
-            plan.Nodes.Values.SelectMany(node => node.Variables).Select(variable => variable.ReferenceKey).ToHashSet(StringComparer.Ordinal),
-            plan.MemoryAliases,
-            plan.Request.IsReusable));
+        // A refusal before lowering (an unmapped activity, say) still refuses the definition, but the scan goes on, so
+        // one migration run reports every script and component finding (#6231). A plan refused for its shape (duplicate
+        // node ids) may not lower at all; its own refusal then stands for what lowering would have found.
+        var refused = plan.HasErrors;
+        Elsa3MemoryReferenceInventory inventory;
+        IReadOnlyList<Elsa3MigrationDiagnostic> lowered;
+        try
+        {
+            inventory = await memoryReferenceGraph.CollectAsync(
+                plan.Definition.Root, node => ContractOf(plan, node), plan.JsonPaths, cancellationToken, plan.SourceName);
+            lowered = valueFlowLowerer.Lower(plan, inventory, node => AncestorScopeNames(plan, node));
+        }
+        catch (Exception) when (refused && !cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        plan.Diagnostics.AddRange(refused ? WithoutContractlessNoise(plan, inventory, lowered) : lowered);
+        WarnBulkDispatchOuterWrites(plan);
+    }
+
+    /// <summary>
+    /// A node the converter did not resolve (an unmapped activity, or a node inside one) has no contract, so lowering
+    /// cannot tell its inputs from its outputs. It would read a memory reference the node carries, such as a captured
+    /// output, as an unsupported shape, and a read of that output elsewhere as dangling. The node's refusal already says
+    /// it needs an Elsa 4 activity, and that guidance would point elsewhere, so those findings are left out. A
+    /// dangling reference no unresolved node could produce is still reported.
+    /// </summary>
+    private static IEnumerable<Elsa3MigrationDiagnostic> WithoutContractlessNoise(
+        Elsa3ConversionPlan plan,
+        Elsa3MemoryReferenceInventory inventory,
+        IEnumerable<Elsa3MigrationDiagnostic> lowered)
+    {
+        var resolved = plan.Nodes.Values
+            .Where(node => node.Resolved is not null)
+            .Select(node => Elsa3ConversionDiagnostics.NodeId(node.Node))
+            .ToHashSet(StringComparer.Ordinal);
+        var unresolved = inventory.Nodes.Select(node => node.ActivityNodeId).Where(nodeId => !resolved.Contains(nodeId)).ToHashSet(StringComparer.Ordinal);
+        if (unresolved.Count == 0)
+            return lowered;
+        var contractless = inventory.Occurrences
+            .Where(occurrence => occurrence.Direction == Elsa3PropertyDirection.Unknown && unresolved.Contains(occurrence.ActivityNodeId))
+            .ToArray();
+        var contractlessMemory = contractless.Select(occurrence => occurrence.MemoryReferenceId).ToHashSet(StringComparer.Ordinal);
+        var contractlessKeys = contractless.Select(occurrence => Elsa3ValueFlowLowerer.ToStableKey(occurrence.StablePropertyKey)).ToHashSet(StringComparer.Ordinal);
+        return lowered.Where(diagnostic => diagnostic.Code switch
+        {
+            Elsa3ImportDiagnosticCodes.UnsupportedShape =>
+                !diagnostic.Metadata.TryGetValue("ActivityNodeId", out var nodeId) || !unresolved.Contains(nodeId),
+            Elsa3ImportDiagnosticCodes.DanglingReference =>
+                !(diagnostic.Metadata.TryGetValue("MemoryReferenceId", out var memoryId) && contractlessMemory.Contains(memoryId)) &&
+                !(diagnostic.Metadata.TryGetValue(Elsa3ValueFlowLowerer.AmbientKindKey, out var kind) && kind == nameof(Elsa3AmbientReferenceKind.ActivityResult) &&
+                  diagnostic.Metadata.TryGetValue(Elsa3ValueFlowLowerer.AmbientKeyKey, out var key) && contractlessKeys.Contains(key)),
+            _ => true
+        });
+    }
+
+    /// <summary>
+    /// Runs a check of the lowered tree after a refusal too, keeping only what it finds on nodes not already refused: a
+    /// check that reads an unresolved node as unproven would otherwise repeat that node's own refusal.
+    /// </summary>
+    private static void CheckBesideRefusals(Elsa3ConversionPlan plan, Action<Elsa3ConversionPlan> check)
+    {
+        var refusedNodes = RefusedNodeIds(plan);
+        var before = plan.Diagnostics.Count;
+        check(plan);
+        if (refusedNodes.Count == 0)
+            return;
+        for (var index = plan.Diagnostics.Count - 1; index >= before; index--)
+            if (plan.Diagnostics[index].Metadata.TryGetValue("ActivityNodeId", out var nodeId) && refusedNodes.Contains(nodeId))
+                plan.Diagnostics.RemoveAt(index);
+    }
+
+    /// <summary>The node ids an error diagnostic already names.</summary>
+    private static HashSet<string> RefusedNodeIds(Elsa3ConversionPlan plan) =>
+        plan.Diagnostics
+            .Where(diagnostic => diagnostic.IsError && diagnostic.Metadata.ContainsKey("ActivityNodeId"))
+            .Select(diagnostic => diagnostic.Metadata["ActivityNodeId"])
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Spec 1242 FR-020a: Elsa 3 ran a bulk dispatch's branches one at a time, Elsa 4 runs them concurrently, so a branch
+    /// that writes a variable declared outside the bulk node can now lose updates. Elsa 4 allows the write and warns at
+    /// publish (spec 266), so the conversion warns too and still converts. A variable a composite inside the branch
+    /// declares is not an outer write.
+    /// </summary>
+    private static void WarnBulkDispatchOuterWrites(Elsa3ConversionPlan plan)
+    {
+        foreach (var bulk in plan.BulkDispatches.Values)
+        {
+            var inside = Descendants(bulk.Bulk).Select(Elsa3ConversionDiagnostics.NodeId).ToHashSet(StringComparer.Ordinal);
+            foreach (var node in bulk.Branches.SelectMany(Descendants))
+            {
+                if (plan.Find(node) is not { Resolved: { } resolved } nodePlan)
+                    continue;
+
+                var written = new List<string>();
+                if (nodePlan.Intrinsic is { Kind: AuthoredWorkflowIntrinsicKind.Set, Variable: { } variable } &&
+                    (variable.DeclaringScopeId is null || !inside.Contains(variable.DeclaringScopeId)))
+                    written.Add($"variable '{variable.ReferenceKey}'");
+                // An output can only be captured into a workflow variable (the lowerer refuses a container variable).
+                written.AddRange(node.AdditionalProperties
+                    .Where(property => resolved.Outputs.Any(output => StringComparer.Ordinal.Equals(output.ReferenceKey, property.Key)) &&
+                                       Elsa3TypedValues.TryGetExpression(property.Value, out var type, out _) &&
+                                       StringComparer.Ordinal.Equals(type, "Variable"))
+                    .Select(property => $"output '{plan.SourceName(node, property.Key)}' into a workflow variable"));
+                if (plan.BulkDispatchBranchScriptWrites.Contains(node))
+                    written.Add("variables from its script");
+                if (written.Count == 0)
+                    continue;
+
+                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Warning(plan, nodePlan,
+                    Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite,
+                    $"'{Elsa3ConversionDiagnostics.NodeId(node)}' in a branch of bulk dispatch '{bulk.BulkNodeId}' writes {string.Join(", ", written)}, declared outside the bulk dispatch. Elsa 3 ran the branches one at a time; Elsa 4 runs them concurrently, so a shared counter or list can lose updates.",
+                    "Record each child's result in the child workflow, or compute the total after the bulk dispatch. Publishing adds Elsa 4's own ValueFlow/ConcurrentWrite warning."));
+            }
+        }
+
+        static IEnumerable<Elsa3Activity> Descendants(Elsa3Activity root)
+        {
+            var stack = new Stack<Elsa3Activity>();
+            stack.Push(root);
+            while (stack.Count > 0)
+            {
+                var node = stack.Pop();
+                yield return node;
+                foreach (var child in node.Activities ?? [])
+                    stack.Push(child);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The names an Elsa 4 script can read from <paramref name="node"/> other than the workflow's own variables, nearest
+    /// scope first, each with the node that declares it (spec 1222 FR-031): an enclosing For's <c>index</c>, an enclosing
+    /// ForEach's <c>currentItem</c> and <c>currentIndex</c>, and an enclosing container's variables.
+    /// </summary>
+    private static IReadOnlyList<(string Name, string ScopeNodeId)> AncestorScopeNames(Elsa3ConversionPlan plan, Elsa3Activity node)
+    {
+        var names = new List<(string Name, string ScopeNodeId)>();
+        var parent = plan.Find(node)?.Parent;
+        while (parent is not null && plan.Find(parent) is { } parentPlan)
+        {
+            var scopeNodeId = !string.IsNullOrWhiteSpace(parent.NodeId) ? parent.NodeId : parent.Id;
+            if (parentPlan.Resolved?.ActivityTypeKey is { } typeKey &&
+                Elsa3LoopVariableReferencesRewrite.CurrentValueVariables.TryGetValue(typeKey, out var loopValue))
+            {
+                names.Add((loopValue, scopeNodeId));
+                if (loopValue == "currentItem")
+                    names.Add(("currentIndex", scopeNodeId));
+            }
+            // A bulk dispatch gives its Dispatch node and branches each pass's currentItem and currentIndex (spec 1242).
+            else if (StringComparer.Ordinal.Equals(parentPlan.Resolved?.ActivityTypeKey, Elsa3BuiltInActivityMap.BulkDispatchWorkflows))
+            {
+                names.Add(("currentItem", scopeNodeId));
+                names.Add(("currentIndex", scopeNodeId));
+            }
+
+            names.AddRange(parentPlan.Variables.Select(variable => (variable.Name, scopeNodeId)));
+            parent = parentPlan.Parent;
+        }
+
+        return names;
+
     }
 
     /// <summary>The node's declared contract, plus its Elsa 4 loop variables as outputs so lowering can resolve them.</summary>
@@ -273,14 +412,14 @@ internal sealed class Elsa3DefinitionConverter(
             return new Elsa3NodeContract(resolved.Inputs, resolved.Outputs);
 
         var loopOutputs = nodePlan.LoopVariables.Select(item => new Elsa.Activities.Design.Core.Models.OutputDefinition(
-            item.Value, item.Key, new Elsa.Primitives.Models.TypeReference("Object"), null, item.Value, null, true));
+            item.Value, item.Key, new Elsa.Primitives.Models.TypeReference(Elsa.Primitives.Models.TypeAliasConvention.AnyAlias), null, item.Value, null, true));
         return new Elsa3NodeContract(resolved.Inputs, resolved.Outputs.Concat(loopOutputs).ToArray());
     }
 
     private static Elsa3WorkflowDefinition Clone(Elsa3WorkflowDefinition definition) =>
         // Never mutate the caller's Elsa 3 DTO. The clone is an importer-only transition object; successful mapping
         // publishes only ordinary Elsa 4 authored state.
-        JsonSerializer.SerializeToElement(definition).Deserialize<Elsa3WorkflowDefinition>()
+        JsonSerializer.SerializeToElement(definition, Elsa.Serialization.Core.JsonBaseline.Options).Deserialize<Elsa3WorkflowDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)
         ?? throw new JsonException("Elsa 3 workflow definition clone produced no value.");
 
     private static IReadOnlyList<Elsa3MigrationDiagnostic> Ordered(IEnumerable<Elsa3MigrationDiagnostic> diagnostics) =>
@@ -299,8 +438,8 @@ internal sealed class Elsa3DefinitionConverter(
         return new Elsa3MigrationDiagnostic(
             Elsa3MigrationDiagnosticSeverity.Error,
             Elsa3MigrationDiagnosticCodes.DefinitionMappingFailed,
-            $"Elsa 3 workflow definition '{definitionId}' could not be mapped: {exception.Message}",
-            guidance: "Review the Elsa 3 definition and installed Elsa 4 activity catalog before retrying import.",
+            $"Elsa 3 workflow definition '{definitionId}' could not be converted: the converter stopped on an error it did not expect ({exception.GetType().Name}). The cause is a definition it cannot read at all (one without a root activity, for example) or a fault in the converter, not a setting of the workflow.",
+            guidance: "Check that the definition is a complete Elsa 3 export with a root activity, and export it from Elsa 3 again when it is not. Check also that the Elsa 4 host has the activities the workflow uses. When both are in order, report this finding with the definition and the error name above: the converter should have named the cause.",
             metadata: metadata);
     }
 }

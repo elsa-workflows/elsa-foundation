@@ -62,7 +62,7 @@ public sealed class ReusableActivityCollectionImporter(
         var plan = await analyzer.AnalyzeAsync(request.Collection, cancellationToken);
         if (!StringComparer.Ordinal.Equals(request.PlanId, plan.PlanId))
             throw Validation(
-                "The Elsa 3 collection changed after analysis.",
+                "The export changed after it was analyzed: the analysis that was reviewed no longer matches the uploaded workflows.",
                 ReusableActivityImportDiagnosticCodes.PlanChanged,
                 plan.CollectionId,
                 new Dictionary<string, string>(StringComparer.Ordinal)
@@ -74,13 +74,13 @@ public sealed class ReusableActivityCollectionImporter(
         var selectedIds = request.SelectedSourceVersionIds.ToHashSet(StringComparer.Ordinal);
         if (selectedIds.Count == 0)
             throw Validation(
-                "The Elsa 3 import selection is empty.",
+                "No workflow version is selected for import. Select at least one.",
                 ReusableActivityImportDiagnosticCodes.SelectionInvalid,
                 plan.CollectionId);
 
         if (selectedIds.Count != request.SelectedSourceVersionIds.Count)
             throw Validation(
-                "The Elsa 3 import selection contains duplicate source version identities.",
+                "The selection names the same workflow version more than once. Select each version once.",
                 ReusableActivityImportDiagnosticCodes.SelectionInvalid,
                 plan.CollectionId);
 
@@ -88,7 +88,7 @@ public sealed class ReusableActivityCollectionImporter(
         var unknown = selectedIds.Where(x => !itemsById.ContainsKey(x)).Order(StringComparer.Ordinal).ToArray();
         if (unknown.Length != 0)
             throw Validation(
-                $"The Elsa 3 import selection contains unknown source versions: {string.Join(", ", unknown)}.",
+                $"The selection names workflow versions that the analyzed export does not hold: {string.Join(", ", unknown)}.",
                 ReusableActivityImportDiagnosticCodes.SelectionInvalid,
                 plan.CollectionId,
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["unknownSourceVersionIds"] = string.Join("|", unknown) });
@@ -97,7 +97,7 @@ public sealed class ReusableActivityCollectionImporter(
         var blocking = selection.SelectMany(x => x.Diagnostics).Where(x => x.IsError).ToArray();
         if (blocking.Length != 0)
             throw new ReusableActivityImportValidationException(
-                "The selected Elsa 3 import closure contains blocking analysis diagnostics.",
+                "One or more of the selected workflow versions have errors in the analysis, so nothing was imported. Fix the errors listed, or select only versions without errors.",
                 blocking);
 
         var missingClosure = selection
@@ -111,8 +111,8 @@ public sealed class ReusableActivityCollectionImporter(
             var diagnostics = missingClosure.Select(x => new Elsa3MigrationDiagnostic(
                 Elsa3MigrationDiagnosticSeverity.Error,
                 ReusableActivityImportDiagnosticCodes.SelectionNotClosed,
-                $"Selected source version '{x.OwnerSourceVersionId}' depends on unselected reusable source version '{x.TargetSourceVersionId}'.",
-                guidance: "Select the complete reusable dependency closure and retry the atomic application.",
+                $"Selected workflow version '{x.OwnerSourceVersionId}' uses reusable workflow version '{x.TargetSourceVersionId}' as an activity, and that version is not selected.",
+                guidance: $"Select '{x.TargetSourceVersionId}' as well, together with every reusable workflow version it uses in turn, and apply again. The import applies a selection as a whole or not at all.",
                 metadata: new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["OwnerSourceVersionId"] = x.OwnerSourceVersionId,
@@ -126,11 +126,15 @@ public sealed class ReusableActivityCollectionImporter(
                     new(Elsa3MigrationPathSegmentKind.DependencySourceVersion, x.TargetSourceVersionId)
                 ])).ToArray();
             throw new ReusableActivityImportValidationException(
-                "The selected Elsa 3 import set is not dependency-closed.",
+                "The selection is incomplete: a selected workflow version uses a reusable workflow version that is not selected. Nothing was imported.",
                 diagnostics);
         }
 
-        var mutation = await materializer.MaterializeAsync(request.Collection, plan, selection, cancellationToken);
+        var mutation = await materializer.MaterializeAsync(
+            request.Collection, plan, selection,
+            // The tenant stamped on the rows below and published under.
+            request.AccessScope is not null ? request.AccessScope.TenantId : request.TenantId,
+            cancellationToken);
         if (request.PublishImportedActivities.HasValue && command is not IReusableActivityDraftImportCommand)
             throw new ReusableActivityDraftImportUnavailableException("The configured import command does not support current drafts.");
         mutation = mutation with { PublishImportedActivities = request.PublishImportedActivities };
@@ -242,7 +246,7 @@ public sealed class ReusableActivityCollectionImporter(
             Elsa3MigrationDiagnosticSeverity.Error,
             code,
             message,
-            guidance: guidance ?? "Re-analyze the collection and apply a reviewed dependency-closed selection.",
+            guidance: guidance ?? "Analyze the export again, review the new analysis, and apply a selection that includes every reusable workflow version the selected versions use.",
             metadata: new Dictionary<string, string>(metadata ?? new Dictionary<string, string>(), StringComparer.Ordinal)
             {
                 ["CollectionId"] = subject

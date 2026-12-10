@@ -138,7 +138,7 @@ internal class EfUserTaskArchiveStore(RuntimeDbContext context, IPersistenceAcce
         if (draft is not null && ReadDraft(draft, scope).Deleted) return false;
         var row = new UserTaskFormEntity { Id = CompositeId(scope, version.TenantId, version.Form.Id, version.Form.Version),
             ScopeKey = Encode(scope), ScopeHash = Hash(scope), TenantKey = Encode(version.TenantId), TenantHash = Hash(version.TenantId), FormKey = Encode(version.Form.Id),
-            VersionKey = Encode(version.Form.Version), ContentJson = JsonSerializer.Serialize(version) };
+            VersionKey = Encode(version.Form.Version), ContentJson = JsonSerializer.Serialize(version, Elsa.Serialization.Core.JsonBaseline.Options) };
         context.UserTaskForms.Add(row);
         try { await context.SaveChangesAsync(cancellationToken); return true; }
         catch (Exception exception) when (EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.UniqueKey)) { return false; }
@@ -249,14 +249,14 @@ internal class EfUserTaskArchiveStore(RuntimeDbContext context, IPersistenceAcce
     {
         Id = CompositeId(scope, version.TenantId, version.Form.Id, version.Form.Version), ScopeKey = Encode(scope), ScopeHash = Hash(scope),
         TenantKey = Encode(version.TenantId), TenantHash = Hash(version.TenantId), FormKey = Encode(version.Form.Id),
-        VersionKey = Encode(version.Form.Version), ContentJson = JsonSerializer.Serialize(version)
+        VersionKey = Encode(version.Form.Version), ContentJson = JsonSerializer.Serialize(version, options: Elsa.Serialization.Core.JsonBaseline.Options)
     };
 
     private static UserTaskFormEntity ToDraftRow(UserTaskFormDraft draft, string scope) => new()
     {
         Id = CompositeId(scope, draft.TenantId, draft.Id, UserTaskProtocol.FormDraftVersion), ScopeKey = Encode(scope), ScopeHash = Hash(scope),
         TenantKey = Encode(draft.TenantId), TenantHash = Hash(draft.TenantId), FormKey = Encode(draft.Id),
-        VersionKey = Encode(UserTaskProtocol.FormDraftVersion), ContentJson = JsonSerializer.Serialize(draft)
+        VersionKey = Encode(UserTaskProtocol.FormDraftVersion), ContentJson = JsonSerializer.Serialize(draft, options: Elsa.Serialization.Core.JsonBaseline.Options)
     };
 
     private static UserTaskFormDefinition Definition(string tenantId, string id, IReadOnlyCollection<UserTaskFormEntity> rows, string scope)
@@ -290,14 +290,14 @@ internal class EfUserTaskArchiveStore(RuntimeDbContext context, IPersistenceAcce
         ScopeHash = Hash(actorJournal ? ActorScopeKey(scope) : scope), TenantKey = Encode(task.TenantId), TenantHash = Hash(task.TenantId),
         ClaimantHash = task.ClaimantId is null ? null : Hash(task.ClaimantId), TaskId = task.Id, ExecutionHash = Hash(task.WorkflowExecutionId), AssigneeHash = task.AssigneeId is null ? null : Hash(task.AssigneeId), GroupHash = task.GroupId is null ? null : Hash(task.GroupId), ExecutionKey = Encode(task.WorkflowExecutionId), AssigneeKey = task.AssigneeId is null ? null : Encode(task.AssigneeId),
         GroupKey = task.GroupId is null ? null : Encode(task.GroupId), ClaimantKey = task.ClaimantId is null ? null : Encode(task.ClaimantId),
-        SearchTitle = task.Title.ToUpperInvariant(), Revision = task.Revision, ContentJson = JsonSerializer.Serialize(task),
+        SearchTitle = task.Title.ToUpperInvariant(), Revision = task.Revision, ContentJson = JsonSerializer.Serialize(task, Elsa.Serialization.Core.JsonBaseline.Options),
         Status = actorJournal && task.Status == UserTaskStatus.Completed && !task.ActorAcknowledged
             ? CompletionAwaitingAcknowledgement : (int)task.Status
     };
     protected static UserTaskRecord Read(UserTaskEntity row, string scope, bool actorJournal = false)
     {
         var content = UserTasksEfModule.Chain.Upcast<UserTaskEntity>(row.SchemaVersion, (nameof(row.ContentJson), row.ContentJson))[nameof(row.ContentJson)]!;
-        var value = JsonSerializer.Deserialize<UserTaskRecord>(content) ?? throw new InvalidDataException("The task journal is invalid.");
+        var value = JsonSerializer.Deserialize<UserTaskRecord>(content, Elsa.Serialization.Core.JsonBaseline.Options) ?? throw new InvalidDataException("The task journal is invalid.");
         if (actorJournal && (!IsActorTaskId(value.Id) || value.ActorRecipient is not { } actor ||
             actor.ActorId != value.WorkflowExecutionId || actor.FrameId != value.InvocationId ||
             string.IsNullOrWhiteSpace(actor.WaitId) || value.OperationKey != value.Id || value.Recipient is not null))
@@ -313,7 +313,7 @@ internal class EfUserTaskArchiveStore(RuntimeDbContext context, IPersistenceAcce
     private static UserTaskFormVersion ReadForm(UserTaskFormEntity row, string scope)
     {
         var content = UserTasksEfModule.Chain.Upcast<UserTaskFormEntity>(row.SchemaVersion, (nameof(row.ContentJson), row.ContentJson))[nameof(row.ContentJson)]!;
-        var value = JsonSerializer.Deserialize<UserTaskFormVersion>(content) ?? throw new InvalidDataException("The form version is invalid.");
+        var value = JsonSerializer.Deserialize<UserTaskFormVersion>(content, Elsa.Serialization.Core.JsonBaseline.Options) ?? throw new InvalidDataException("The form version is invalid.");
         if (row.ScopeKey != Encode(scope) || row.ScopeHash != Hash(scope) || row.TenantKey != Encode(value.TenantId) || row.TenantHash != Hash(value.TenantId) ||
             row.FormKey != Encode(value.Form.Id) || row.VersionKey != Encode(value.Form.Version) || row.Id != CompositeId(scope, value.TenantId, value.Form.Id, value.Form.Version))
             throw new InvalidDataException("The form identity or projection differs.");
@@ -322,7 +322,7 @@ internal class EfUserTaskArchiveStore(RuntimeDbContext context, IPersistenceAcce
     private static UserTaskFormDraft ReadDraft(UserTaskFormEntity row, string scope)
     {
         var content = UserTasksEfModule.Chain.Upcast<UserTaskFormEntity>(row.SchemaVersion, (nameof(row.ContentJson), row.ContentJson))[nameof(row.ContentJson)]!;
-        var value = JsonSerializer.Deserialize<UserTaskFormDraft>(content) ?? throw new InvalidDataException("The form draft is invalid.");
+        var value = JsonSerializer.Deserialize<UserTaskFormDraft>(content, options: Elsa.Serialization.Core.JsonBaseline.Options) ?? throw new InvalidDataException("The form draft is invalid.");
         if (row.ScopeKey != Encode(scope) || row.ScopeHash != Hash(scope) || row.TenantKey != Encode(value.TenantId) || row.TenantHash != Hash(value.TenantId) ||
             row.FormKey != Encode(value.Id) || row.VersionKey != Encode(UserTaskProtocol.FormDraftVersion) || row.Id != CompositeId(scope, value.TenantId, value.Id, UserTaskProtocol.FormDraftVersion) ||
             value.Revision < 1 || value.Form is { } form && form.Id != value.Id)

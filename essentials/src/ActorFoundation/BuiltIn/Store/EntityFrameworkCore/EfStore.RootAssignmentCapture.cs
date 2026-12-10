@@ -97,7 +97,7 @@ public sealed partial class EfStore
             throw new StoreFormatException("The assignment capture tables are missing or incomplete in the installed root schema.");
     }
 
-    private sealed record RootAssignmentCheckpoint(WorkerRoot Root, long Revision, IReadOnlyList<Contract.ActorAssignmentCapture> Assignments)
+    internal sealed record RootAssignmentCheckpoint(WorkerRoot Root, long Revision, IReadOnlyList<Contract.ActorAssignmentCapture> Assignments)
         : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)

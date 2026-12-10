@@ -1,9 +1,12 @@
+import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowDownToLine, Info, ListFilter, ListTree, Pause, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { AnchoredPopover, StudioButton, StudioField, StudioSearchInput } from "@elsa-workflows/studio-ui";
 import type { RuntimeHistoryEvent } from "../../runtimeHistoryTypes";
+import type { ActivityExecutionStateSummary } from "../../workflowTypes";
+import { AcceptedWorkflowChanges } from "./AcceptedWorkflowChanges";
 import { HistoryCoverage, HistoryEventList, historyClock, historyCoverageSummaryLabel, historyEventLabel, historyZone, isHistoryCoverageDegraded, matchesHistoryDetail } from "./historyPresentation";
 import { useRunHistory } from "./useRunHistory";
 import { defaultHistoryFilters, type RunHistoryDetailLevel, type RunHistoryFilters } from "./historyLocation";
@@ -19,7 +22,7 @@ const categories = [["WorkflowLifecycle", "Run lifecycle"], ["ActivityLifecycle"
   ["OperationalLifecycle", "Operations"], ["ValueLifecycle", "Value observations"]];
 
 export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFiltersChange, selectedActivityExecutionId,
-  selectedActivityLabel, selectedEventId, selectedEvent, onSelectEvent, labelForEvent, enabled = true, onManualNavigation, onCommittedAdvance, headerActions, overviewContent, embedded = false }: {
+  selectedActivityLabel, selectedEventId, selectedEvent, onSelectEvent, labelForEvent, enabled = true, onManualNavigation, onCommittedAdvance, headerActions, overviewContent, embedded = false, activities = [], labelForActivity }: {
   context: StudioEndpointContext; workflowExecutionId: string; filters: RunHistoryFilters;
   onFiltersChange(filters: RunHistoryFilters): void; selectedActivityExecutionId?: string | null; selectedActivityLabel?: string;
   selectedEventId?: string | null; onSelectEvent(event: RuntimeHistoryEvent): void;
@@ -27,10 +30,13 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
   labelForEvent?(event: RuntimeHistoryEvent): string | null; enabled?: boolean;
   onManualNavigation?(): void;
   onCommittedAdvance?(): void;
+  activities?: readonly ActivityExecutionStateSummary[];
+  labelForActivity?(activity: ActivityExecutionStateSummary): string;
   headerActions?: ReactNode;
   overviewContent?: ReactNode;
   embedded?: boolean;
 }) {
+  useStudioTimeZone();
   const history = useRunHistory(context, workflowExecutionId, { activityExecutionId: filters.activityExecutionId,
     includeDescendants: filters.includeDescendants, category: filters.category, name: filters.name, search: filters.search }, enabled, onCommittedAdvance);
   const [search, setSearch] = useState(filters.search);
@@ -287,6 +293,8 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
         ) : null}
       </aside>
     ) : null}
+
+    <AcceptedWorkflowChanges activities={activities} selectedActivityExecutionId={selectedActivityExecutionId} labelForActivity={labelForActivity ?? (() => "Activity")} />
 
     {pending ? <div className="wf-history-new" role="status"><StudioButton type="button" size="sm" onClick={revealNew}>{pending} new recorded events · Show</StudioButton>{history.bufferLimited ? <span>Load these events to continue live catch-up.</span> : null}</div> : null}
 

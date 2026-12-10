@@ -1,8 +1,9 @@
+using Elsa.Serialization.Core;
+using Elsa.Workflows.Runtime.Core.Services;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
@@ -33,15 +34,53 @@ namespace Elsa.Activities.Graph.Design.Services;
 public sealed class GraphActivityProvider(
     IActivityStructureService activityStructureService,
     ActivityContractAuthoringValidator contractCapabilities,
-    IServiceScopeFactory? scopeFactory = null,
-    IEnumerable<IPortableExpressionSourceValidator>? expressionValidators = null) : IActivityProvider, IActivityTemplateProviderCompiler, IActivityTemplateDependencyDiscoverer, IActivityDataSelectionDocumentProjector, IActivityProviderDiagnosticCatalog
+    IServiceScopeFactory? scopeFactory,
+    IUnorderedVariableWriteAnalyzer? writeOrderAnalyzer,
+    IEnumerable<IPortableExpressionSourceValidator>? expressionValidators) : IActivityProvider, IActivityTemplateProviderCompiler, IActivityTemplateDependencyDiscoverer, IActivityDataSelectionDocumentProjector, IActivityProviderDiagnosticCatalog
 {
+    /// <summary>
+    /// Preserves the earlier constructor shape. Without a write-order analyzer the provider reports no unordered-write
+    /// warning; the graph design feature composes the provider with the one the workflow design validations supply.
+    /// </summary>
+    public GraphActivityProvider(
+        IActivityStructureService activityStructureService,
+        ActivityContractAuthoringValidator contractCapabilities,
+        IServiceScopeFactory? scopeFactory = null)
+        : this(activityStructureService, contractCapabilities, scopeFactory, null, null) { }
+
+    public GraphActivityProvider(
+        IActivityStructureService activityStructureService,
+        ActivityContractAuthoringValidator contractCapabilities)
+        : this(activityStructureService, contractCapabilities, null, null, null) { }
+
+    public GraphActivityProvider(
+        IActivityStructureService activityStructureService,
+        ActivityContractAuthoringValidator contractCapabilities,
+        IServiceScopeFactory? scopeFactory,
+        IUnorderedVariableWriteAnalyzer? writeOrderAnalyzer)
+        : this(activityStructureService, contractCapabilities, scopeFactory, writeOrderAnalyzer, null) { }
+
+    public GraphActivityProvider(
+        IActivityStructureService activityStructureService,
+        ActivityContractAuthoringValidator contractCapabilities,
+        IServiceScopeFactory? scopeFactory = null,
+        IEnumerable<IPortableExpressionSourceValidator>? expressionValidators = null)
+        : this(activityStructureService, contractCapabilities, scopeFactory, null, expressionValidators) { }
+
     /// <summary>The catalog type key of the activity that ends the nearest graph boundary from any depth (spec 237).</summary>
-    public const string CompleteActivityTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
+    public const string CompleteActivityTypeKey = "Elsa.Complete";
 
     private const string CompleteOutcomeInputKey = "outcome";
+    private const string CompleteOutcomesInputKey = "outcomes";
+    private const string CompleteComputedOutcomeInputKey = "computedOutcome";
     private const string ArgumentMalformedCode = "activity.graph.argument-malformed";
-    private static readonly JsonSerializerOptions NodeSerializerOptions = new(JsonSerializerDefaults.Web)
+    private const string UnorderedWriteCode = "activity.graph.unordered-variable-write";
+    private const string DuplicateCaptureTargetCode = "activity.graph.duplicate-capture-target";
+    private const string StepVariableReferenceCode = "activity.graph.variable-reference";
+    private const string StepScriptWriteCode = "activity.graph.script-write";
+    private const string StepWriteOverlapsCaptureCode = "activity.graph.step-write-overlaps-capture";
+    private const string StepScriptComputedWriteCode = "activity.graph.script-computed-write";
+    private static readonly JsonSerializerOptions NodeSerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
@@ -53,7 +92,7 @@ public sealed class GraphActivityProvider(
     public static readonly string CompleteDefinitionId = ActivityCatalogStableIds.DefinitionId(CompleteActivityTypeKey)!;
 
     public const string Key = "elsa.activity-graph";
-    public const string Fingerprint = "elsa.activity-graph/compiler/5.1.0";
+    public const string Fingerprint = "elsa.activity-graph/compiler/5.4.0";
     public const string RuntimeConsumerKey = "elsa.graph-activity";
     public const string RuntimeDescriptorSchemaVersion = "1";
 
@@ -65,8 +104,10 @@ public sealed class GraphActivityProvider(
 
     IReadOnlyList<ActivityProviderDiagnosticDescriptor> IActivityProviderDiagnosticCatalog.DiagnosticDescriptors { get; } =
     [
-        new("activity.graph.set-local-target-invalid", "Set must target a declared variable of an enclosing native body container.",
-            "Choose a body-local variable below this reusable activity's boundary."),
+        new("activity.graph.set-local-target-invalid", "Set must target a declared variable of this activity or of an enclosing native body container.",
+            "Choose one of this reusable activity's own variables, or a variable of a container that encloses the Set inside the body."),
+        new("activity.graph.identity-intrinsic-invalid", "Correlate or Set Name inside a graph activity has an unsupported shape.",
+            "Provide exactly one value and no child structure or output captures."),
         new("activity.graph.set-local-invalid", "Set of a body-local variable has an unsupported shape.",
             "Provide exactly one storable value without child structure or output captures."),
         new("activity.graph.local-value-invalid", "A body-local value could not be compiled to its declared contract.",
@@ -90,7 +131,27 @@ public sealed class GraphActivityProvider(
         new("activity.graph.manifest.value-required", "The expression value is missing.",
             "Choose a value for the expression in the activity settings."),
         new("activity.graph.manifest.string-required", "A required graph setting is missing or has an unsupported format.",
-            "Review the variable and output settings and supply the required value.")
+            "Review the variable and output settings and supply the required value."),
+        new(StepVariableReferenceCode, "A variable-reference input is not bound to a declared variable of a fitting type.",
+            "Bind the input to a variable this activity declares, or one of an enclosing container, whose type fits the input."),
+        new(StepScriptWriteCode, "A script writes a variable it cannot write.",
+            "Declare the variable on this activity or an enclosing container, or write another variable. A loop's item and index are read-only."),
+        new(StepWriteOverlapsCaptureCode, "A step writes a variable that its own output capture also writes; the capture wins.",
+            "Write the variable in one place: in the step, or through the output capture."),
+        new(StepScriptComputedWriteCode, "A script writes variables by a computed name, so it may write any variable of this activity.",
+            "Write variables by a literal name (variables.total = …) to keep the write set exact; a name that is not declared faults the step."),
+        new(GraphBodyReferenceValidator.InputUnknown, "A step in the body reads an input this activity does not declare.",
+            "Declare the input on this activity, or bind the step to one of its declared inputs."),
+        new(GraphBodyReferenceValidator.VariableUnknown, "A step in the body reads a variable this activity does not declare.",
+            "Declare the variable on this activity, or bind the step to one of its declared variables."),
+        new(GraphBodyReferenceValidator.VariableScopeInvisible, "A step in the body reads a variable of a container that is not around it.",
+            "Bind the step to a variable of this activity or of a container that encloses the step."),
+        new(GraphBodyReferenceValidator.ProducerUnknown, "A step in the body reads a result that no step of this body produces.",
+            "Bind the step to a result of a step inside this activity's body."),
+        new(GraphBodyReferenceValidator.CaptureTargetUnknown, "A step in the body captures an output into something other than a variable of this activity.",
+            "Capture the output into one of this activity's declared variables."),
+        new(GraphBodyReferenceValidator.CaptureTypeIncompatible, "A step in the body captures an output into a variable of another type without a conversion.",
+            "Change the variable's type to the output's type or to Object, or capture the output into a variable whose type fits.")
     ];
 
     public string ProviderKey => Key;
@@ -151,13 +212,13 @@ public sealed class GraphActivityProvider(
         return ValueTask.FromResult<ActivityDataSelectionDocument?>(new(
             "ActivityDefinition", resourceId, contractRevision, root,
             contract.Inputs.Select(x => new InputDefinition(x.ReferenceKey, x.Name, x.Type, x.StorageDriverKey,
-                x.DisplayName ?? x.Name, x.Category, x.IsNullable, Description: x.Description, Order: x.Order,
+                x.DisplayName ?? x.Name, x.Category, contractCapabilities.AllowsNull(x.Type), Description: x.Description, Order: x.Order,
                 UiHint: x.UiHint, UISpecifications: x.UiSpecifications, IsRequired: x.IsRequired,
                 DefaultValue: x.Default?.Value, DefaultSyntax: x.Default?.Syntax)).ToImmutableArray(),
             graph.Variables.Select(x => new VariableDefinition(x.ReferenceKey, x.Name, x.Type, x.StorageDriverKey,
-                x.InitialValue is null ? null : new ArgumentValue(x.InitialValue.Value, x.InitialValue.Syntax))).ToImmutableArray(),
+                x.InitialValue is null ? null : ArgumentValue.FromClr(x.InitialValue.Value, x.InitialValue.Syntax))).ToImmutableArray(),
             contract.Outputs.Select(x => new OutputDefinition(x.ReferenceKey, x.Name, x.Type, x.StorageDriverKey,
-                x.DisplayName ?? x.Name, x.Category, x.IsNullable, Description: x.Description, Order: x.Order,
+                x.DisplayName ?? x.Name, x.Category, contractCapabilities.AllowsNull(x.Type), Description: x.Description, Order: x.Order,
                 UiHint: x.UiHint, UISpecifications: x.UiSpecifications, IsRequired: x.IsRequired,
                 SourceRepresentation: x.SourceRepresentation)).ToImmutableArray()));
     }
@@ -204,12 +265,13 @@ public sealed class GraphActivityProvider(
             ValidateGraph(graph, contract, subject, diagnostics, completeNodes);
             // A draft has no resolved dependencies yet, so producer results and capture types are checked at compile.
             ValidateBodyReferences(graph, contract, nodes, dependencyContracts: null, subject, diagnostics);
+            await ValidateWriteOrderAsync(graph, nodes, subject, diagnostics, cancellationToken);
         }
 
         return ActivityDiagnosticOrderer.Order(diagnostics);
     }
 
-    public ValueTask<ActivityTemplateCompilation> CompileAsync(
+    public async ValueTask<ActivityTemplateCompilation> CompileAsync(
         ActivityTemplateCompilationRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -240,11 +302,12 @@ public sealed class GraphActivityProvider(
                     .ToDictionary(x => x.Key, x => x.First().Contract, StringComparer.Ordinal),
                 subject,
                 diagnostics);
+            await ValidateWriteOrderAsync(graph, nodes, subject, diagnostics, cancellationToken);
         }
 
         var orderedDiagnostics = ActivityDiagnosticOrderer.Order(diagnostics);
         if (graph is null || orderedDiagnostics.Any(x => x.Severity == ActivityDiagnosticSeverity.Error))
-            return ValueTask.FromResult(EmptyCompilation(request.ProviderFingerprint, orderedDiagnostics));
+            return EmptyCompilation(request.ProviderFingerprint, orderedDiagnostics);
 
         var directDependencies = request.ResolvedDirectDependencies
             .OrderBy(x => x.OccurrenceId, StringComparer.Ordinal)
@@ -266,7 +329,9 @@ public sealed class GraphActivityProvider(
                 if (node.IsSetOutput)
                     localNodes.Add(CompileSetOutput(node, request.Contract.Outputs.Single(output => output.Name == ReadLiteralInput(node, WorkflowIntrinsicInputKeys.Name)), compiler!));
                 else if (node.IsSetVariable)
-                    localNodes.Add(CompileLocalSet(node, LocalVariableTarget(node, nodes)!, graph, nodes, request.Contract, compiler!));
+                    localNodes.Add(CompileLocalSet(node, LocalVariableTarget(node, graph, nodes)!, graph, nodes, request.Contract, compiler!));
+                else if (node.IsIdentityIntrinsic)
+                    localNodes.Add(CompileIdentity(node, compiler!));
                 else
                     structures.Add(node.NodeId, CompileBodyStructure(node, compiler));
             }
@@ -277,7 +342,7 @@ public sealed class GraphActivityProvider(
             }
         }
         if (diagnostics.Any(diagnostic => diagnostic.Severity == ActivityDiagnosticSeverity.Error))
-            return ValueTask.FromResult(EmptyCompilation(request.ProviderFingerprint, ActivityDiagnosticOrderer.Order(diagnostics)));
+            return EmptyCompilation(request.ProviderFingerprint, ActivityDiagnosticOrderer.Order(diagnostics));
         var occupied = nodes.Select(node => node.NodeId).Concat(localNodes.Select(node => node.ExecutableNodeId)).ToHashSet(StringComparer.Ordinal);
         var boundaryId = "graph-boundary";
         for (var suffix = 1; occupied.Contains(boundaryId); suffix++) boundaryId = $"graph-boundary:{suffix}";
@@ -310,11 +375,11 @@ public sealed class GraphActivityProvider(
                 EffectiveInputArray(node),
                 structures[node.NodeId],
                 // A body node's captures into graph variables; absent when it captures nothing.
-                ReadCanonicalArray(node.Element, "outputs") is { } outputs && outputs.GetArrayLength() > 0 ? outputs : null)
+                ReadCarriedArray(node.Element, "outputs") is { } outputs && outputs.GetArrayLength() > 0 ? outputs : null)
             { StructureInputs = OptionalInputProjection(node.Activity) })
             .ToArray();
 
-        return ValueTask.FromResult(new ActivityTemplateCompilation(
+        return new ActivityTemplateCompilation(
             executableRoot,
             new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
             directDependencies,
@@ -330,7 +395,7 @@ public sealed class GraphActivityProvider(
             request.ProviderFingerprint,
             [],
             orderedDiagnostics,
-            occurrences));
+            occurrences);
     }
 
     public ValueTask<ActivityTemplateDependencyDiscovery> DiscoverDependenciesAsync(
@@ -364,13 +429,13 @@ public sealed class GraphActivityProvider(
 
     private JsonElement EffectiveInputArray(GraphNode node) => OptionalInputProjection(node.Activity) is { } projection
         ? JsonSerializer.SerializeToElement(projection.ApplyToInputs(node.Activity.Inputs), NodeSerializerOptions)
-        : ReadCanonicalArray(node.Element, "inputs");
+        : ReadCarriedArray(node.Element, "inputs");
 
     private JsonElement EffectiveReferenceElement(GraphNode node)
     {
         if (OptionalInputProjection(node.Activity) is null) return node.Element;
-        var element = JsonNode.Parse(node.Element.GetRawText())!.AsObject();
-        element["inputs"] = JsonNode.Parse(EffectiveInputArray(node).GetRawText());
+        var element = node.Element.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.Clone(), StringComparer.Ordinal);
+        element["inputs"] = EffectiveInputArray(node);
         return JsonSerializer.SerializeToElement(element, NodeSerializerOptions);
     }
 
@@ -379,7 +444,7 @@ public sealed class GraphActivityProvider(
         ActivityNode? node;
         try
         {
-            node = element.Deserialize<ActivityNode>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            node = element.Deserialize<ActivityNode>(new JsonSerializerOptions(Elsa.Serialization.Core.JsonBaseline.Options));
         }
         catch (JsonException)
         {
@@ -388,6 +453,9 @@ public sealed class GraphActivityProvider(
 
         if (node is null)
             return [];
+        // Exact reads leave a missing or wrongly cased argument list null; MalformedArguments refuses both.
+        // Structure projections and the usage below read it as empty so the walk can finish.
+        node = node with { Inputs = node.Inputs ?? [], Outputs = node.Outputs ?? [] };
 
         var projection = activityStructureService.ProjectInputs(node);
         var consumedUnused = projection.ConsumedInputKeys.Except(projection.Inputs.Where(input => input.Definition is null).Select(input => input.ReferenceKey), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
@@ -436,7 +504,7 @@ public sealed class GraphActivityProvider(
                 OutcomeMappings = []
             }
             : graph;
-        var migrated = new ActivityProviderManifest(Key, request.TargetSchemaVersion, migratedGraph.ToCanonicalJsonElement());
+        var migrated = new ActivityProviderManifest(Key, request.TargetSchemaVersion, migratedGraph.ToJsonElement());
         return ValueTask.FromResult(new ActivityManifestMigration(migrated, diagnostics));
     }
 
@@ -519,21 +587,24 @@ public sealed class GraphActivityProvider(
                 {
                     diagnostics.Add(Diagnostic(
                         ArgumentMalformedCode,
-                        $"A graph node's '{propertyName}' must be a list of arguments, each with a non-empty 'referenceKey' and, when bound, an expression 'value' object.",
+                        $"A graph node's '{propertyName}' must be a list of arguments ([] when it has none), each with a non-empty 'referenceKey' and, when bound, an expression 'value' object.",
                         subject,
                         $"{candidate.JsonPointer}{pointer}"));
                 }
             }
 
-            // Only boundary output assignment and writes to native body-local frames are supported.
+            // Spec 1244: boundary output assignment, writes to the graph's own variables and to native body-local frames,
+            // and the running workflow's correlation ID and instance name are supported.
             if (TryGetPropertyIgnoreCase(candidate.Element, "intrinsic", out var intrinsic) &&
                 intrinsic.Value.ValueKind != JsonValueKind.Null &&
                 !(TryReadRootNode(candidate.Element, out var activity) && (activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetOutput && activity.ActivityVersionId == "elsa.intrinsic.set-output@1" ||
-                   activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Set && activity.ActivityVersionId == "elsa.intrinsic.set@1")))
+                   activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Set && activity.ActivityVersionId == "elsa.intrinsic.set@1" ||
+                   activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetCorrelationId && activity.ActivityVersionId == "elsa.intrinsic.set-correlation-id@1" ||
+                   activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetInstanceName && activity.ActivityVersionId == "elsa.intrinsic.set-instance-name@1")))
             {
                 diagnostics.Add(Diagnostic(
                     "activity.graph.intrinsic-unsupported",
-                    "Only Set Output and Set of a declared enclosing body-local variable are supported inside a graph activity.",
+                    "Only Set Output, Set of a variable of this activity or of an enclosing body container, Correlate and Set Name are supported inside a graph activity.",
                     subject,
                     $"{candidate.JsonPointer}/{EscapePointer(intrinsic.Name)}"));
             }
@@ -566,14 +637,24 @@ public sealed class GraphActivityProvider(
 
         foreach (var node in nodes.Where(node => node.IsSetVariable))
         {
-            if (LocalVariableTarget(node, nodes) is null)
+            if (LocalVariableTarget(node, graph, nodes) is null)
                 diagnostics.Add(Diagnostic("activity.graph.set-local-target-invalid",
-                    $"Set '{node.NodeId}' must target one declared variable of an enclosing native body container, below this graph boundary.",
+                    $"Set '{node.NodeId}' must target one declared variable of this activity, or of a native body container that encloses it.",
                     subject, $"{node.JsonPointer}/intrinsic/variable", node.NodeId));
             if (node.Activity.Inputs.Count() != 1 || node.Activity.Inputs.SingleOrDefault()?.ReferenceKey != WorkflowIntrinsicInputKeys.Value ||
                 node.Activity.Inputs.FirstOrDefault()?.Value is null || node.Activity.Outputs.Any() || node.Activity.Structure is not null ||
                 node.Activity.ExecutionPlacement != default || node.Activity.Inputs.Any(input => string.Equals(input.Value?.ExpressionType, "Secret", StringComparison.OrdinalIgnoreCase)))
                 diagnostics.Add(Diagnostic("activity.graph.set-local-invalid", "Set of a body-local variable requires exactly one storable value and no child structure or captures.",
+                    subject, node.JsonPointer, node.NodeId));
+        }
+
+        foreach (var node in nodes.Where(node => node.IsIdentityIntrinsic))
+        {
+            if (node.Activity.Inputs.Count() != 1 || node.Activity.Inputs.SingleOrDefault()?.ReferenceKey != WorkflowIntrinsicInputKeys.Value ||
+                node.Activity.Inputs.FirstOrDefault()?.Value is null || node.Activity.Outputs.Any() || node.Activity.Structure is not null ||
+                node.Activity.ExecutionPlacement != default || node.Activity.Inputs.Any(input => string.Equals(input.Value?.ExpressionType, "Secret", StringComparison.OrdinalIgnoreCase)))
+                diagnostics.Add(Diagnostic("activity.graph.identity-intrinsic-invalid",
+                    $"{(node.Activity.Intrinsic!.Kind == AuthoredWorkflowIntrinsicKind.SetCorrelationId ? "Correlate" : "Set Name")} '{node.NodeId}' requires exactly one value and no child structure or captures.",
                     subject, node.JsonPointer, node.NodeId));
         }
 
@@ -601,6 +682,10 @@ public sealed class GraphActivityProvider(
                 duplicate.Key));
         }
 
+        using var variableTypeScope = graph.Variables.Any(x => UsesArrayLiteral(x.Type) && x.InitialValue is not null)
+            ? scopeFactory?.CreateScope()
+            : null;
+        var variableTypes = variableTypeScope?.ServiceProvider.GetService<IWellKnownTypeRegistry>();
         for (var index = 0; index < graph.Variables.Count; index++)
         {
             var variable = graph.Variables[index];
@@ -610,8 +695,23 @@ public sealed class GraphActivityProvider(
                          subject,
                          $"/variables/{index}",
                          variable.ReferenceKey,
-                         variable.InitialValue?.Value.ValueKind == JsonValueKind.Null))
+                         variable.InitialValue?.Value.ValueKind == JsonValueKind.Null && !contractCapabilities.AllowsNull(variable.Type)))
                 diagnostics.Add(diagnostic);
+            if (variable.InitialValue is null && !contractCapabilities.AllowsNull(variable.Type) && !TryGraphVariableDefault(variable.Type, out _))
+                diagnostics.Add(Diagnostic("VF-ACT-003", $"Variable '{variable.Name}' requires a declared default.", subject,
+                    $"/variables/{index}/initialValue", variable.ReferenceKey));
+            if (!TryStructureVariableInitialValue(variable, out var structured))
+                diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
+                    UsesArrayLiteral(variable.Type)
+                        ? "A collection initial value must be a JSON array."
+                        : "An Object-syntax initial value must be valid JSON.",
+                    subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
+            else if (UsesArrayLiteral(variable.Type) &&
+                     structured is { Value.ValueKind: JsonValueKind.Array } && variableTypes is not null &&
+                     !CanReadCollectionInitialValue(structured.Value, variable.Type, variableTypes))
+                diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
+                    "Every initial value item must match the declared element type.",
+                    subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
         }
 
         ValidateBoundaryInputReads(graph, contract, subject, diagnostics);
@@ -704,8 +804,9 @@ public sealed class GraphActivityProvider(
         }
     }
 
-    // Every Complete node names exactly one emitted boundary outcome by reference key, as a literal. Returns the
-    // reference keys the valid nodes name, which count as reaching those outcomes.
+    // Every Complete node names one emitted boundary outcome by reference key, or several (spec 1208 FR-032), as
+    // literals, or computes them (spec 1248): a computed outcome may name any emitted outcome, so it reaches them all and
+    // the boundary checks the value at run time. Returns the reference keys the valid nodes reach.
     private static IReadOnlySet<string> ValidateCompleteNodes(
         IReadOnlyList<GraphNode> completeNodes,
         IReadOnlyCollection<ActivityOutcomeContract> emittedOutcomes,
@@ -716,36 +817,178 @@ public sealed class GraphActivityProvider(
         var reached = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in completeNodes)
         {
-            var referenceKey = ReadCompleteOutcome(node);
-            if (referenceKey is null)
+            if (HasComputedOutcome(node))
+            {
+                if (IsCompleteInputSet(node, CompleteOutcomeInputKey) || IsCompleteInputSet(node, CompleteOutcomesInputKey))
+                {
+                    diagnostics.Add(Diagnostic(
+                        "activity.graph.complete.outcome-conflict",
+                        $"Complete node '{node.NodeId}' sets '{CompleteComputedOutcomeInputKey}' and a literal outcome. Compute the outcome, or name it in '{CompleteOutcomeInputKey}' or '{CompleteOutcomesInputKey}', not both.",
+                        subject,
+                        $"{node.JsonPointer}/inputs",
+                        node.NodeId));
+                    continue;
+                }
+
+                if (!IsComputedOutcomeExpression(node))
+                {
+                    diagnostics.Add(Diagnostic(
+                        "activity.graph.complete.computed-outcome-expression-required",
+                        $"Complete node '{node.NodeId}' sets '{CompleteComputedOutcomeInputKey}' to a literal. Bind it to an expression, or name literal outcomes in '{CompleteOutcomeInputKey}' or '{CompleteOutcomesInputKey}', which publish checks.",
+                        subject,
+                        $"{node.JsonPointer}/inputs",
+                        node.NodeId));
+                    continue;
+                }
+
+                reached.UnionWith(emittedReferenceKeys);
+                continue;
+            }
+
+            if (IsCompleteInputSet(node, CompleteOutcomeInputKey) && IsCompleteInputSet(node, CompleteOutcomesInputKey))
             {
                 diagnostics.Add(Diagnostic(
-                    "activity.graph.complete.outcome-literal-required",
-                    $"Complete node '{node.NodeId}' must set '{CompleteOutcomeInputKey}' to one literal boundary outcome reference key.",
+                    "activity.graph.complete.outcome-conflict",
+                    $"Complete node '{node.NodeId}' sets both '{CompleteOutcomeInputKey}' and '{CompleteOutcomesInputKey}'. Set '{CompleteOutcomeInputKey}' for one boundary outcome, or '{CompleteOutcomesInputKey}' for several, not both.",
                     subject,
                     $"{node.JsonPointer}/inputs",
                     node.NodeId));
                 continue;
             }
 
-            if (!emittedReferenceKeys.Contains(referenceKey))
+            var referenceKeys = ReadCompleteOutcomes(node);
+            if (referenceKeys is null)
             {
                 diagnostics.Add(Diagnostic(
-                    "activity.graph.complete.outcome-unknown",
-                    $"Complete node '{node.NodeId}' names boundary outcome '{referenceKey}', which is not an emitted public outcome.",
+                    "activity.graph.complete.outcome-literal-required",
+                    $"Complete node '{node.NodeId}' must set '{CompleteOutcomeInputKey}' to one literal boundary outcome reference key, or '{CompleteOutcomesInputKey}' to a literal list of them.",
                     subject,
                     $"{node.JsonPointer}/inputs",
-                    referenceKey));
+                    node.NodeId));
                 continue;
             }
 
-            reached.Add(referenceKey);
+            foreach (var referenceKey in referenceKeys)
+            {
+                if (!emittedReferenceKeys.Contains(referenceKey))
+                {
+                    diagnostics.Add(Diagnostic(
+                        "activity.graph.complete.outcome-unknown",
+                        $"Complete node '{node.NodeId}' names boundary outcome '{referenceKey}', which is not an emitted public outcome.",
+                        subject,
+                        $"{node.JsonPointer}/inputs",
+                        referenceKey));
+                    continue;
+                }
+
+                reached.Add(referenceKey);
+            }
         }
 
         return reached;
     }
 
+    /// <summary>
+    /// The literal reference keys a Complete node names: its <c>outcomes</c> list when set, else its one <c>outcome</c>;
+    /// null when neither is a literal. An outcome given by an expression stays refused. An empty <c>outcomes</c> list is
+    /// unset, as it is when the Complete activity runs, so <c>outcome</c> applies.
+    /// </summary>
+    private static IReadOnlyList<string>? ReadCompleteOutcomes(GraphNode node)
+    {
+        var list = node.Activity.Inputs
+            .Where(x => StringComparer.Ordinal.Equals(x.ReferenceKey, CompleteOutcomesInputKey) && x.Value.Value is not null)
+            .ToArray();
+        if (list.Length == 1 && IsCompleteInputSet(node, CompleteOutcomesInputKey))
+        {
+            if (!string.Equals(list[0].Value.ExpressionType, "Literal", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(list[0].Value.ExpressionType, "Object", StringComparison.OrdinalIgnoreCase))
+                return null;
+            try
+            {
+                var element = list[0].Value.Value switch
+                {
+                    JsonElement { ValueKind: JsonValueKind.String } text => JsonDocument.Parse(text.GetString()!).RootElement,
+                    JsonElement json => json,
+                    var other => Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(other)
+                };
+                if (element.ValueKind != JsonValueKind.Array)
+                    return null;
+                var keys = element.EnumerateArray()
+                    .Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() : null)
+                    .ToArray();
+                return keys.Length == 0 || keys.Any(string.IsNullOrWhiteSpace)
+                    ? null
+                    : keys.Select(key => key!).Distinct(StringComparer.Ordinal).ToArray();
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        return ReadCompleteOutcome(node) is { } single ? [single] : null;
+    }
+
+    /// <summary>
+    /// Whether a Complete input is set the way the Complete activity reads it when it runs: a blank <c>outcome</c> and an
+    /// empty <c>outcomes</c> list are unset. A value given by an expression counts as set.
+    /// </summary>
+    private static bool IsCompleteInputSet(GraphNode node, string inputKey) =>
+        node.Activity.Inputs
+            .Where(x => StringComparer.Ordinal.Equals(x.ReferenceKey, inputKey))
+            .Any(x => !IsUnsetCompleteValue(x.Value.Value, isList: StringComparer.Ordinal.Equals(inputKey, CompleteOutcomesInputKey)));
+
+    private static bool IsUnsetCompleteValue(object? value, bool isList)
+    {
+        var text = value switch
+        {
+            null => null,
+            string s => s,
+            JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
+            JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
+            JsonElement { ValueKind: JsonValueKind.Array } element => element.GetArrayLength() == 0 ? null : element.GetRawText(),
+            JsonElement element => element.GetRawText(),
+            _ => Elsa.Serialization.Core.JsonConversionContract.Serialize(value)
+        };
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+        if (!isList)
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement is { ValueKind: JsonValueKind.Array } array && array.GetArrayLength() == 0;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private static string? ReadCompleteOutcome(GraphNode node) => ReadLiteralInput(node, CompleteOutcomeInputKey);
+
+    /// <summary>
+    /// Whether the node binds <c>computedOutcome</c> to anything but null. Even a blank literal counts, because the Complete
+    /// activity reads any bound value as computed when it runs; publication then refuses it as a literal.
+    /// </summary>
+    private static bool HasComputedOutcome(GraphNode node) =>
+        node.Activity.Inputs.Any(x => StringComparer.Ordinal.Equals(x.ReferenceKey, CompleteComputedOutcomeInputKey) &&
+                                      x.Value?.Value is not null and not JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined });
+
+    /// <summary>Whether the node's computed outcome is bound to an expression (not a literal), as spec 1248 requires.</summary>
+    private static bool IsComputedOutcomeExpression(GraphNode node) =>
+        node.Activity.Inputs
+            .Where(x => StringComparer.Ordinal.Equals(x.ReferenceKey, CompleteComputedOutcomeInputKey))
+            .Any(x => x.Value?.ExpressionType is { Length: > 0 } type &&
+                      !string.Equals(type, "Literal", StringComparison.OrdinalIgnoreCase) &&
+                      !string.Equals(type, "Object", StringComparison.OrdinalIgnoreCase) &&
+                      !string.Equals(type, "Default", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The emitted outcomes a Complete node can complete with: all of them when it computes its outcome.</summary>
+    private static IEnumerable<string> CompleteRouteReferenceKeys(GraphNode node, IEnumerable<string> emittedReferenceKeys) =>
+        HasComputedOutcome(node)
+            ? emittedReferenceKeys
+            : ReadCompleteOutcomes(node) ?? [];
 
     private static string? ReadLiteralInput(GraphNode node, string key)
     {
@@ -758,7 +1001,6 @@ public sealed class GraphActivityProvider(
         var value = inputs[0].Value.Value switch
         {
             JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
-            string text => text,
             _ => null
         };
         return string.IsNullOrWhiteSpace(value) ? null : value;
@@ -893,10 +1135,17 @@ public sealed class GraphActivityProvider(
         entry.IsLocalIntrinsic ? [new("done", "Done", true)] :
             dependencies.FirstOrDefault(x => x.OccurrenceId == entry.NodeId)?.Contract.Outcomes ?? [];
 
-    private VariableDefinition? LocalVariableTarget(GraphNode node, IReadOnlyList<GraphNode> nodes)
+    private VariableDefinition? LocalVariableTarget(GraphNode node, ActivityGraphManifest graph, IReadOnlyList<GraphNode> nodes)
     {
         var target = node.Activity.Intrinsic?.Variable;
-        if (target is null || target.IsWorkflowScope || target.DeclaringScopeId == "activity-graph") return null;
+        if (target is null) return null;
+        // Spec 1244 FR-001: the graph's own variables, addressed inside the body as scope `workflow` (or Studio's legacy
+        // `activity-graph`). Placement remaps that scope to the placed boundary; nothing outside the body is reachable.
+        if (target.IsWorkflowScope || target.DeclaringScopeId == "activity-graph")
+        {
+            var own = graph.Variables.Where(variable => variable.ReferenceKey == target.ReferenceKey).ToArray();
+            return own.Length == 1 ? new VariableDefinition(own[0].ReferenceKey, own[0].Name, own[0].Type, own[0].StorageDriverKey, null) : null;
+        }
         var parentId = node.ParentOccurrenceId;
         var visited = new HashSet<string>(StringComparer.Ordinal);
         while (parentId is not null && visited.Add(parentId))
@@ -918,9 +1167,18 @@ public sealed class GraphActivityProvider(
     {
         var structure = activityStructureService.CompileExecutableStructure(node.Activity);
         var variables = activityStructureService.ProjectScopedVariables(node.Activity);
-        if (structure is null || variables.Count == 0) return structure;
-        var payload = JsonNode.Parse(structure.Payload.GetRawText())!.AsObject();
-        payload["variables"] = JsonNode.Parse(compiler!.CompileGraphVariables(node.NodeId, variables).GetRawText());
+        var iterationValues = activityStructureService.ProjectIterationVariables(node.Activity).Select(value => value.ReferenceKey).ToArray();
+        if (structure is null || variables.Count == 0 && iterationValues.Length == 0 &&
+            (structure.Payload.ValueKind != JsonValueKind.Object || !structure.Payload.TryGetProperty(CompiledStructureFields.IterationValues, out _))) return structure;
+        var payload = structure.Payload.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.Clone(), StringComparer.Ordinal);
+        // Publishing owns this field: only the loop's projected iteration values may appear in it, never an owner's own.
+        payload.Remove(CompiledStructureFields.IterationValues);
+        if (variables.Count != 0)
+            payload["variables"] = compiler!.CompileGraphVariables(node.NodeId, variables);
+        // Same Publishing-owned field ExecutableNodeCompiler writes: a loop in a reusable body keeps its iteration
+        // values in the template, so the caller's placed-tree read admission can see them (#5849).
+        if (iterationValues.Length != 0)
+            payload[CompiledStructureFields.IterationValues] = JsonSerializer.SerializeToElement(iterationValues, NodeSerializerOptions);
         return new ActivityNodeStructure(structure.Kind, structure.SchemaVersion, JsonSerializer.SerializeToElement(payload, NodeSerializerOptions));
     }
 
@@ -930,7 +1188,7 @@ public sealed class GraphActivityProvider(
         // argument envelope's storage or sensitivity hints as new requirements.
         var bindings = compiler.CompileGraphIntrinsicInputs(node.NodeId,
             [new InputDefinition(WorkflowIntrinsicInputKeys.Value, WorkflowIntrinsicInputKeys.Value, target.Type, null,
-                target.Name, null, IsNullable: false, IsRequired: true)], node.Activity.Inputs).ToDictionary(binding => binding.Key, binding => binding.Value, StringComparer.Ordinal);
+                target.Name, null, IsNullable: contractCapabilities.AllowsNull(target.Type), IsRequired: true)], node.Activity.Inputs).ToDictionary(binding => binding.Key, binding => binding.Value, StringComparer.Ordinal);
         var value = bindings[WorkflowIntrinsicInputKeys.Value];
         TypeReference? sourceType = null;
         if (value.Source == RuntimeInputBindingSource.VariableRead && value.Variable is { } variable)
@@ -951,22 +1209,47 @@ public sealed class GraphActivityProvider(
         return new ExecutableNode($"set-local:{node.NodeId}", node.NodeId, "elsa.intrinsic.set", "1.0.0",
             WellKnownRuntimeActivityConsumers.Intrinsic, payload, bindings, new Dictionary<string, string>(),
             intrinsicKind: WorkflowIntrinsicKind.Set,
-            intrinsicVariable: new RuntimeVariableReference(target.ReferenceKey, node.Activity.Intrinsic!.Variable!.DeclaringScopeId!));
+            intrinsicVariable: new RuntimeVariableReference(target.ReferenceKey,
+                node.Activity.Intrinsic!.Variable!.IsWorkflowScope ? VariableReference.WorkflowScopeId : node.Activity.Intrinsic.Variable.DeclaringScopeId!));
     }
 
-    private static ExecutableNode CompileSetOutput(GraphNode node, ActivityOutputContract output, IActivityTemplateInputBindingCompiler compiler)
+    /// <summary>
+    /// Spec 1244 FR-005: Correlate and Set Name in a body change the running workflow's correlation ID and instance name
+    /// (the caller's), as at workflow level. Parent, slot and index let placement attach the leaf in the body.
+    /// </summary>
+    private static ExecutableNode CompileIdentity(GraphNode node, IActivityTemplateInputBindingCompiler compiler)
+    {
+        var authoredKind = node.Activity.Intrinsic!.Kind;
+        var kind = authoredKind == AuthoredWorkflowIntrinsicKind.SetCorrelationId
+            ? WorkflowIntrinsicKind.SetCorrelationId
+            : WorkflowIntrinsicKind.SetInstanceName;
+        var bindings = compiler.CompileGraphIntrinsicInputs(node.NodeId,
+            [new InputDefinition(WorkflowIntrinsicInputKeys.Value, WorkflowIntrinsicInputKeys.Value, new TypeReference("String"), null,
+                WorkflowIntrinsicInputKeys.Value, null, IsNullable: true, IsRequired: true)], node.Activity.Inputs)
+            .ToDictionary(binding => binding.Key, binding => binding.Value, StringComparer.Ordinal);
+        var payload = JsonSerializer.SerializeToElement(new
+        {
+            kind = authoredKind.ToString(), schemaVersion = "1.0.0", node.ParentOccurrenceId, node.ChildSlotName, node.ChildIndex
+        }, NodeSerializerOptions);
+        var prefix = kind == WorkflowIntrinsicKind.SetCorrelationId ? "set-correlation-id" : "set-instance-name";
+        return new ExecutableNode($"{prefix}:{node.NodeId}", node.NodeId, $"elsa.intrinsic.{authoredKind.ToString().ToLowerInvariant()}", "1.0.0",
+            WellKnownRuntimeActivityConsumers.Intrinsic, payload, bindings, new Dictionary<string, string>(),
+            intrinsicKind: kind);
+    }
+
+    private ExecutableNode CompileSetOutput(GraphNode node, ActivityOutputContract output, IActivityTemplateInputBindingCompiler compiler)
     {
         InputDefinition Input(string key, TypeReference type, bool nullable) =>
             new(key, key, type, null, key, null, IsNullable: nullable, IsRequired: true);
         var bindings = compiler.CompileGraphInputs(node.NodeId,
-            [Input(WorkflowIntrinsicInputKeys.Name, new TypeReference("String"), false), Input(WorkflowIntrinsicInputKeys.Value, output.Type, output.IsNullable)],
+            [Input(WorkflowIntrinsicInputKeys.Name, new TypeReference("String"), false), Input(WorkflowIntrinsicInputKeys.Value, output.Type, contractCapabilities.AllowsNull(output.Type))],
             node.Activity.Inputs);
         // Parent, slot and index let placement attach this local leaf alongside exact catalog dependencies.
         var payload = JsonSerializer.SerializeToElement(new
         {
             kind = "SetOutput", output.ReferenceKey, output.Type, output.StorageDriverKey,
-            isNullable = output.IsNullable, node.ParentOccurrenceId, node.ChildSlotName, node.ChildIndex
-        }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            isNullable = contractCapabilities.AllowsNull(output.Type), node.ParentOccurrenceId, node.ChildSlotName, node.ChildIndex
+        }, new JsonSerializerOptions(Elsa.Serialization.Core.JsonBaseline.Options));
         return new ExecutableNode($"set-output:{node.NodeId}", node.NodeId, "elsa.intrinsic.setoutput", "1.0.0",
             WellKnownRuntimeActivityConsumers.Intrinsic, payload, bindings, new Dictionary<string, string>(),
             intrinsicKind: WorkflowIntrinsicKind.SetOutput, descriptorSchemaVersion: WorkflowIntrinsicDescriptorSchemas.ActivityOutput);
@@ -1171,6 +1454,10 @@ public sealed class GraphActivityProvider(
         {
             if (string.IsNullOrWhiteSpace(item.Node.NodeId) || string.IsNullOrWhiteSpace(item.Node.ActivityVersionId))
                 continue;
+            // The exact node reader leaves a missing or wrongly cased argument list null. MalformedArguments refuses
+            // both; every later read sees an empty list instead of failing.
+            if (item.Node.Inputs is null || item.Node.Outputs is null)
+                item.Node = item.Node with { Inputs = item.Node.Inputs ?? [], Outputs = item.Node.Outputs ?? [] };
             var pointer = pointers.GetValueOrDefault(item.Node.NodeId, "/rootActivity");
             var element = FindNodeElement(root, item.Node.NodeId) ?? root;
             var memberUsage = PublicMemberUsage(element)
@@ -1379,16 +1666,32 @@ public sealed class GraphActivityProvider(
         return node is not null;
     }
 
-    // The relative pointer of each argument the activity node reader cannot read, or that has no reference key.
+    // The relative pointer of a missing or null argument list, or of each argument the activity node reader cannot
+    // read or that has no reference key. A node with no arguments carries an empty list.
     private static IEnumerable<string> MalformedArguments(JsonElement node, string propertyName)
     {
-        if (!TryGetPropertyIgnoreCase(node, propertyName, out var property) ||
-            property.Value.ValueKind == JsonValueKind.Null)
+        if (node.ValueKind != JsonValueKind.Object)
             yield break;
 
-        var name = EscapePointer(property.Name);
-        var arguments = property.Value;
-        if (arguments.ValueKind != JsonValueKind.Array)
+        // The node reader is exact (spec 1207): a list under any other casing would be silently ignored, so it is refused.
+        var misnamed = false;
+        foreach (var variant in node.EnumerateObject())
+            if (string.Equals(variant.Name, propertyName, StringComparison.OrdinalIgnoreCase) && !string.Equals(variant.Name, propertyName, StringComparison.Ordinal))
+            {
+                misnamed = true;
+                yield return $"/{EscapePointer(variant.Name)}";
+            }
+
+        // A missing list is refused too, unless a wrongly cased one already stands in its place.
+        if (!node.TryGetProperty(propertyName, out var arguments))
+        {
+            if (!misnamed)
+                yield return $"/{EscapePointer(propertyName)}";
+            yield break;
+        }
+
+        var name = EscapePointer(propertyName);
+        if (arguments.ValueKind != JsonValueKind.Array) // null included
         {
             yield return $"/{name}";
             yield break;
@@ -1461,14 +1764,66 @@ public sealed class GraphActivityProvider(
         _ => false
     };
 
-    private static JsonElement Canonicalize(JsonElement element)
+    private bool TryGraphVariableDefault(TypeReference type, out object? value)
     {
-        using var document = JsonDocument.Parse(element.GetRawText());
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-            ActivityGraphCanonicalJson.Write(writer, document.RootElement);
-        using var canonical = JsonDocument.Parse(stream.ToArray());
-        return canonical.RootElement.Clone();
+        value = null;
+        if (type.CollectionKind != CollectionKind.Single) return false;
+        if (NullPolicyDefaults.TryGetTypeDefault(type.Alias, out value)) return true;
+        using var scope = scopeFactory?.CreateScope();
+        return scope?.ServiceProvider.GetService<IWellKnownTypeRegistry>() is { } types &&
+            types.TryGetTypeOrDefault(type.Alias, out var clrType) && NullPolicyDefaults.TryGetTypeDefault(clrType, out value);
+    }
+
+    // The graph runtimes consume the compiled literal JSON directly. Studio's JSON editor carries the source text
+    // under Object syntax for scalar JSON variables and under Literal syntax for collection defaults.
+    private static readonly IReadOnlySet<string> JsonValuedTypeAliases = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Object",
+        // The dynamic kind that replaces Object as a variable type (spec 1228 FR-017, FR-018).
+        Elsa.Primitives.Models.TypeAliasConvention.AnyAlias,
+        "System.Text.Json.JsonElement"
+    };
+
+    private static bool TryStructureVariableInitialValue(ActivityGraphVariable variable, out ActivityInputDefault? structured)
+    {
+        var source = variable.InitialValue;
+        structured = source;
+        if (source is null) return true;
+        var collection = UsesArrayLiteral(variable.Type);
+        var literal = StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Literal");
+        var jsonObject = StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Object") &&
+                         JsonValuedTypeAliases.Contains(variable.Type.Alias);
+        if (!(collection && literal) && !jsonObject) return true;
+        if (source.Value.ValueKind != JsonValueKind.String)
+            return !collection || source.Value.ValueKind is JsonValueKind.Array or JsonValueKind.Null;
+        try
+        {
+            using var document = JsonDocument.Parse(source.Value.GetString()!);
+            if (collection && document.RootElement.ValueKind != JsonValueKind.Array) return false;
+            structured = source with { Value = document.RootElement.Clone() };
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool UsesArrayLiteral(TypeReference type) =>
+        type.CollectionKind is CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet;
+
+    private static bool CanReadCollectionInitialValue(JsonElement value, TypeReference reference, IWellKnownTypeRegistry registry)
+    {
+        var type = TypeReferenceFactory.Resolve(reference, registry.GetTypeOrDefault);
+        try
+        {
+            JsonConversionContract.For(type).Read(value, type);
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or ArgumentException or FormatException or OverflowException)
+        {
+            return false;
+        }
     }
 
     private JsonElement BuildBoundaryPayload(
@@ -1510,10 +1865,19 @@ public sealed class GraphActivityProvider(
                     childIndex = dependency.ChildIndex,
                     authoredDepth = node.Depth,
                     inputBindings = EffectiveInputArray(node),
-                    outputBindings = ReadCanonicalArray(node.Element, "outputs")
+                    outputBindings = ReadCarriedArray(node.Element, "outputs")
                 };
             }).ToArray(),
-            variables = graph.Variables,
+            variables = graph.Variables.Select(variable =>
+            {
+                var structured = TryStructureVariableInitialValue(variable, out var initialValue)
+                    ? variable with { InitialValue = initialValue }
+                    : variable;
+                return structured.InitialValue is null &&
+                    !contractCapabilities.AllowsNull(structured.Type) && TryGraphVariableDefault(structured.Type, out var initial)
+                    ? structured with { InitialValue = new ActivityInputDefault("Literal", JsonSerializer.SerializeToElement(initial, initial!.GetType(), Elsa.Serialization.Core.JsonBaseline.Options)) }
+                    : structured;
+            }).ToArray(),
             outputMappings = graph.OutputMappings,
             inputs = contract.Inputs
                 .OrderBy(x => x.ReferenceKey, StringComparer.Ordinal)
@@ -1543,24 +1907,23 @@ public sealed class GraphActivityProvider(
             requiredInputReferenceKeys = contract.Inputs.Where(x => x.IsRequired).Select(x => x.ReferenceKey).Order(StringComparer.Ordinal).ToArray(),
             requiredOutputReferenceKeys = contract.Outputs.Where(x => x.IsRequired).Select(x => x.ReferenceKey).Order(StringComparer.Ordinal).ToArray()
         };
-        var serializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var serializerOptions = new JsonSerializerOptions(Elsa.Serialization.Core.JsonBaseline.Options);
         var payload = JsonSerializer.SerializeToElement(plan, serializerOptions);
-        var closedPayload = JsonNode.Parse(payload.GetRawText())!.AsObject();
+        var closedPayload = payload.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.Clone(), StringComparer.Ordinal);
         // The body is a closed value scope. Placement reads this to remap body references and mark the
         // boundary; versions compiled before it keep resolving their body against the caller.
-        closedPayload["scopeModel"] = Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ActivityExecutionScopeClosed;
+        closedPayload["scopeModel"] = JsonSerializer.SerializeToElement(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ActivityExecutionScopeClosed, serializerOptions);
         if (!StringComparer.Ordinal.Equals(graph.ManifestSchemaVersion, ActivityGraphManifest.MultipleOutcomesSchemaVersion))
-            return Canonicalize(JsonSerializer.SerializeToElement(closedPayload, serializerOptions));
+            return JsonSerializer.SerializeToElement(closedPayload, serializerOptions);
 
         var schemaTwoPayload = closedPayload;
-        schemaTwoPayload["outcomeMappings"] = JsonSerializer.SerializeToNode(outcomeMappings, serializerOptions);
+        schemaTwoPayload["outcomeMappings"] = JsonSerializer.SerializeToElement(outcomeMappings, serializerOptions);
 
-        // Written only when the body has a Complete node, so every other graph compiles to the same bytes as before.
+        // Only graphs with a Complete node need explicit completion routes.
         if (completeNodes.Count != 0)
         {
             var completeOutcomes = completeNodes
-                .Select(ReadCompleteOutcome)
-                .OfType<string>()
+                .SelectMany(node => CompleteRouteReferenceKeys(node, contract.Outcomes.Where(outcome => outcome.IsEmitted).Select(outcome => outcome.ReferenceKey)))
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
                 .Select(referenceKey => new
@@ -1569,13 +1932,13 @@ public sealed class GraphActivityProvider(
                     boundaryOutcomeName = boundaryOutcomes[referenceKey].Name
                 })
                 .ToArray();
-            schemaTwoPayload["completeOutcomes"] = JsonSerializer.SerializeToNode(completeOutcomes, serializerOptions);
+            schemaTwoPayload["completeOutcomes"] = JsonSerializer.SerializeToElement(completeOutcomes, serializerOptions);
         }
 
-        return Canonicalize(JsonSerializer.SerializeToElement(schemaTwoPayload, serializerOptions));
+        return JsonSerializer.SerializeToElement(schemaTwoPayload, serializerOptions);
     }
 
-    private static Elsa.Activities.Runtime.Core.Models.ActivityContract BuildRuntimeContract(
+    private Elsa.Activities.Runtime.Core.Models.ActivityContract BuildRuntimeContract(
         ActivityTemplateCompilationRequest request,
         JsonElement descriptorPayload)
     {
@@ -1586,7 +1949,7 @@ public sealed class GraphActivityProvider(
             input.Name,
             new ValueTypeDescriptor(input.Type.Alias, input.Type.CollectionKind),
             input.IsRequired,
-            input.IsNullable,
+            contractCapabilities.AllowsNull(input.Type),
             input.Default is not null,
             input.Default?.Value,
             inputPolicy));
@@ -1611,7 +1974,7 @@ public sealed class GraphActivityProvider(
             descriptorPayload,
             inputs,
             new ActivityResultContract(
-                new ValueTypeDescriptor("Object"),
+                new ValueTypeDescriptor(TypeAliasConvention.AnyAlias),
                 isRequired: true,
                 resultPolicy,
                 projections,
@@ -1622,11 +1985,11 @@ public sealed class GraphActivityProvider(
                 WellKnownRuntimeActivityConsumers.GraphActivity));
     }
 
-    private static JsonElement ReadCanonicalArray(JsonElement node, string propertyName)
+    private static JsonElement ReadCarriedArray(JsonElement node, string propertyName)
     {
         if (!node.TryGetProperty(propertyName, out var value) || value.ValueKind != JsonValueKind.Array)
             return EmptyArray();
-        return Canonicalize(value);
+        return value.Clone();
     }
 
     private static ActivityTemplateCompilation EmptyCompilation(
@@ -1666,6 +2029,124 @@ public sealed class GraphActivityProvider(
             diagnostics.Add(Diagnostic(finding.Code, finding.Message, subject, finding.JsonPointer, finding.ReferenceKey));
     }
 
+    // Spec 266: captures into the activity's own variables whose order the body does not fix are reported as warnings,
+    // alongside any errors; compilation still succeeds when there are no errors. Spec 1241 FR-009: the body's step writes
+    // are checked as a workflow draft's are, and its step writers join the concurrent-write rule.
+    private async ValueTask ValidateWriteOrderAsync(
+        ActivityGraphManifest graph,
+        IReadOnlyList<GraphNode> nodes,
+        ActivityDiagnosticSubject subject,
+        List<ActivityDiagnostic> diagnostics,
+        CancellationToken cancellationToken)
+    {
+        if (nodes.FirstOrDefault(x => x.ParentOccurrenceId is null)?.Activity is not { } root)
+            return;
+
+        var pointers = nodes.GroupBy(x => x.NodeId, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.First().JsonPointer, StringComparer.Ordinal);
+        var stepWrites = await AnalyzeStepWritesAsync(graph, root, cancellationToken);
+        // A reference to a variable the body does not declare, or to a scope that is not around the node, is already
+        // refused by the body-reference check for that input; one mistake gets one error.
+        bool IsReportedByBodyReferences(ValidationError finding, string nodeId) =>
+            finding.Type == StepVariableWriteRules.VariableReference &&
+            finding.Path.Split('/') is [_, "inputs", var inputKey] &&
+            pointers.GetValueOrDefault(nodeId) is { } nodePointer &&
+            diagnostics.Any(diagnostic =>
+                diagnostic.Code is GraphBodyReferenceValidator.VariableUnknown or GraphBodyReferenceValidator.VariableScopeInvisible &&
+                StringComparer.Ordinal.Equals(diagnostic.Location?.ReferenceKey, inputKey) &&
+                diagnostic.Location?.JsonPointer?.StartsWith($"{nodePointer}/inputs/", StringComparison.Ordinal) == true);
+        foreach (var finding in stepWrites.Findings)
+        {
+            var nodeId = finding.Path.Split('/')[0];
+            var (code, severity) = finding.Type switch
+            {
+                StepVariableWriteRules.VariableReference => (StepVariableReferenceCode, ActivityDiagnosticSeverity.Error),
+                StepVariableWriteRules.RefusedScriptWrite => (StepScriptWriteCode, ActivityDiagnosticSeverity.Error),
+                StepVariableWriteRules.StepWriteOverlapsCapture => (StepWriteOverlapsCaptureCode, ActivityDiagnosticSeverity.Warning),
+                StepVariableWriteRules.ComputedScriptWrite => (StepScriptComputedWriteCode, ActivityDiagnosticSeverity.Warning),
+                // Workflow-state findings (VF-STATE-*) are out of this check's scope (spec 1241): a workflow that places
+                // the body refuses them (ActivityTemplatePlacer, VF-STATE-002).
+                _ => (null, ActivityDiagnosticSeverity.Warning)
+            };
+            if (code is null || IsReportedByBodyReferences(finding, nodeId))
+                continue;
+            diagnostics.Add(new ActivityDiagnostic(
+                code,
+                severity,
+                finding.Message,
+                subject,
+                new ActivityDiagnosticLocation(Key, pointers.GetValueOrDefault(nodeId)),
+                Metadata: new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["validationType"] = finding.Type,
+                    ["validationPath"] = finding.Path
+                }));
+        }
+
+        if (writeOrderAnalyzer is null)
+            return;
+
+        // Spec 1244 FR-007: a body Set is a writer, as in a workflow.
+        var result = writeOrderAnalyzer.Analyze(root, activityStructureService, includeIntrinsics: true, stepWrites.Facts, cancellationToken);
+        foreach (var finding in result.UnorderedWrites)
+        {
+            diagnostics.Add(Warning(
+                UnorderedWriteCode,
+                finding.Message,
+                subject,
+                pointers.GetValueOrDefault(finding.WriterNodeIds[0]),
+                "ValueFlow/ConcurrentWrite",
+                finding.ScopeId == "workflow" ? $"$workflow/variables/{finding.ReferenceKey}" : $"{finding.ScopeId}/variables/{finding.ReferenceKey}"));
+        }
+
+        foreach (var duplicate in result.DuplicateCaptureTargets)
+        {
+            diagnostics.Add(Warning(
+                DuplicateCaptureTargetCode,
+                duplicate.Message,
+                subject,
+                pointers.GetValueOrDefault(duplicate.NodeId),
+                "ValueFlow/DuplicateCaptureTarget",
+                $"{duplicate.NodeId}/outputs/{duplicate.OutputKeys[^1]}"));
+        }
+    }
+
+    // Spec 1241 FR-009: the step-write checks a graph body shares with a workflow draft. GraphActivitiesDesignFeature
+    // composes the provider with the shell's scope factory, where DataSelectionAnalyzerCompositionCheck guarantees one
+    // analyzer; only a provider built directly without one checks captures only.
+    private async ValueTask<StepVariableWriteAnalysis> AnalyzeStepWritesAsync(ActivityGraphManifest graph, ActivityNode root, CancellationToken cancellationToken)
+    {
+        if (scopeFactory is null)
+            return StepVariableWriteAnalysis.None;
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        if (scope.ServiceProvider.GetService<IStepVariableWriteAnalyzer>() is not { } analyzer)
+            return StepVariableWriteAnalysis.None;
+
+        var variables = graph.Variables
+            .Select(x => new VariableDefinition(x.ReferenceKey, x.Name, x.Type, x.StorageDriverKey,
+                x.InitialValue is null ? null : new ArgumentValue(x.InitialValue.Value, x.InitialValue.Syntax)))
+            .ToArray();
+        return await analyzer.AnalyzeAsync(root, variables, cancellationToken);
+    }
+
+    private static ActivityDiagnostic Warning(
+        string code,
+        string message,
+        ActivityDiagnosticSubject subject,
+        string? jsonPointer,
+        string validationType,
+        string validationPath) => new(
+        code,
+        ActivityDiagnosticSeverity.Warning,
+        message,
+        subject,
+        new ActivityDiagnosticLocation(Key, jsonPointer),
+        Metadata: new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["validationType"] = validationType,
+            ["validationPath"] = validationPath
+        });
+
     private static ActivityDiagnostic Diagnostic(
         string code,
         string message,
@@ -1696,7 +2177,8 @@ public sealed class GraphActivityProvider(
     {
         public bool IsSetOutput => Activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetOutput;
         public bool IsSetVariable => Activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Set;
-        public bool IsLocalIntrinsic => IsSetOutput || IsSetVariable;
+        public bool IsIdentityIntrinsic => Activity.Intrinsic?.Kind is AuthoredWorkflowIntrinsicKind.SetCorrelationId or AuthoredWorkflowIntrinsicKind.SetInstanceName;
+        public bool IsLocalIntrinsic => IsSetOutput || IsSetVariable || IsIdentityIntrinsic;
     }
     private sealed record NodeCandidate(JsonElement Element, string JsonPointer);
 }

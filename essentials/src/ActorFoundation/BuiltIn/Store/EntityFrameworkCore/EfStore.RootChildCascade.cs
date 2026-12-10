@@ -5,9 +5,9 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     internal const string RootChildCascadeWire = "!kernel-child-cascade/1";
-    private static readonly string RootChildCascadeRow =
+    internal static readonly string RootChildCascadeRow =
         FormattableString.Invariant($"""(m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Start" = '{RootChildCascadeWire}')""");
-    private static readonly string RootChildCascadePollFilter = $"""
+    internal static readonly string RootChildCascadePollFilter = $"""
         AND ({RootChildCascadeRow} OR NOT EXISTS (
             SELECT 1 FROM "FoundationRootChildCascades" children WHERE children."Reference" = b."Reference"))
         """;
@@ -16,7 +16,7 @@ public sealed partial class EfStore
             WHERE child."Id" = m."Target" AND child."Partition" = m."Partition" AND child."Suspended"
             AND {RootChildTerminatePredicate("m", "child")}) OR
         """;
-    private sealed record RootChildCascade(WorkerRoot Parent, long Revision, int Cursor, CreationAddress[] Children);
+    internal sealed record RootChildCascade(WorkerRoot Parent, long Revision, int Cursor, CreationAddress[] Children);
 
     private static RootChildEffects WithPendingChildCascade(WorkerRoot root, InstanceRow next, RootImage current,
         CascadeCommit cascade, RootChildEffects? effects)
@@ -36,7 +36,7 @@ public sealed partial class EfStore
                 "Children" jsonb NOT NULL CHECK ("Cursor" < jsonb_array_length("Children")));
             """, token);
 
-    private static string ChildCascadePrefix(string reference) => reference + "/child/cascade/";
+    internal static string ChildCascadePrefix(string reference) => reference + "/child/cascade/";
 
     private static string ChildCascadeKey(string reference, long revision, int cursor) =>
         ChildCascadePrefix(reference) + FormattableString.Invariant($"{revision}.{cursor}");
@@ -65,7 +65,7 @@ public sealed partial class EfStore
             token) == 1;
     }
 
-    private static async Task<bool> DrainRootChildCascadeAsync(KernelDb db, WorkerRoot parent, IReadOnlyList<InboxKey> keys,
+    internal static async Task<bool> DrainRootChildCascadeAsync(KernelDb db, WorkerRoot parent, IReadOnlyList<InboxKey> keys,
         Func<string, CreationAddress, string>? reference, Func<string, string>? handle, CancellationToken token)
     {
         var controls = keys.Where(key => key.Scope == InboxKey.FoundationOccurrenceScope &&

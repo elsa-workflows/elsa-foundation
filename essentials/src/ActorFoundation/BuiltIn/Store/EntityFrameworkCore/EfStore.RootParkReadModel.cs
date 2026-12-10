@@ -4,8 +4,8 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const string ParkTerminating = "terminating";
-    private const string ParkDeleting = "deleting";
+    internal const string ParkTerminating = "terminating";
+    internal const string ParkDeleting = "deleting";
 
     internal static Task InstallRootParkReadModelAsync(KernelDb db, CancellationToken token)
     {
@@ -74,11 +74,11 @@ public sealed partial class EfStore
         return db.Database.ExecuteSqlRawAsync(sql, token);
     }
 
-    private static string ParkResolutionSql(string row) => $"""
+    internal static string ParkResolutionSql(string row) => $"""
         CASE {row}."FoundationParkClearingKind" WHEN '{Kinds.Terminate}' THEN '{ParkTerminating}' WHEN '{Kinds.Delete}' THEN '{ParkDeleting}' END
         """;
 
-    private static string? ParkResolutionFor(string? kind) => kind switch
+    internal static string? ParkResolutionFor(string? kind) => kind switch
     {
         Kinds.Terminate => ParkTerminating,
         Kinds.Delete => ParkDeleting,

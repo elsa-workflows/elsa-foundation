@@ -234,17 +234,14 @@ public sealed partial class EfStore
         var tenants = requested.Select(r => r.Tenant).ToArray();
         await using var db = create();
         await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
-        var bindings = await db.Database.SqlQuery<WorkerRoot>($"""
-            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
-            WHERE ("Tenant", "Reference") IN (SELECT * FROM unnest({tenants}::text[], {references}::text[])) AND "Creation" = 1
-            """).ToListAsync(cancellationToken);
+        var bindings = await RootWorkerStatements.For(db).BindRootsAsync(db, tenants, references, cancellationToken);
         if (bindings.Count != requested.Count || !requested.ToHashSet().SetEquals(bindings.Select(r => (r.Tenant, r.Reference))) ||
             bindings.Any(r => r.Partition != bindings[0].Partition || new InstanceRef(r.Actor).Partition != r.Partition))
             throw new InvalidOperationException("The supplied roots must resolve exactly in their tenant and share one partition.");
         return InstallWorkerScope(new(bindings[0].Partition, bindings));
     }
 
-    private sealed record WorkerRootLoad(string Tenant, string Reference, string Actor, int Partition, string Fingerprint,
+    internal sealed record WorkerRootLoad(string Tenant, string Reference, string Actor, int Partition, string Fingerprint,
         string? Id, long Creation, string? State, byte[]? Wire, int? StateVersion, long? Revision, string? Header,
         History? History, InstanceStatus? Status, bool? Suspended, long? TerminalRevision, long? TerminalAt, long AsOf,
         string? Jobs, long? NextJobGeneration, string? Fault, long? ParkAt, string? Parent, string? Children);
@@ -324,7 +321,7 @@ public sealed partial class EfStore
         }
     }
 
-    private sealed record TerminalRootInputs(WorkerRoot Root, IReadOnlyList<InboxKey> Keys, FoundationSelfIssuer? Issue,
+    internal sealed record TerminalRootInputs(WorkerRoot Root, IReadOnlyList<InboxKey> Keys, FoundationSelfIssuer? Issue,
         Message? HeldOperator, string[] SettledJobs, Func<string, CreationAddress, string>? ChildReference,
         Func<string, string>? ChildHandle) : QualifiedRootCheckpoint(0)
     {
@@ -334,15 +331,17 @@ public sealed partial class EfStore
             if (terminal.Count != 1) return false;
             if (SettledJobs.Length > 0 && await db.Messages.AnyAsync(m => m.Target == Root.Actor && m.Partition == Root.Partition &&
                     m.InboxScope == RootTimedJobScope && SettledJobs.Contains(m.Id) && !m.Done, cancellationToken)) return false;
-            if (db.UsesSqliteRootRuntime && db.UsesRootChildren)
-                return await SettleSqliteRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), Keys,
-                    HeldOperator is null ? null : [HeldOperator], false, cancellationToken, issue: Issue, ended: Root) &&
-                    await DrainRootChildCascadeAsync(db, Root, Keys, ChildReference, ChildHandle, cancellationToken);
-            return (!db.UsesRootChildren || await CloseEndedChildRegistryAsync(db, Root, Keys, cancellationToken)) &&
+            if (db.UsesRootChildren)
+                return await RootWorkerStatements.For(db).SettleEndedRootWithChildrenAsync(db, this, cancellationToken);
+            return await SettleAsync(db, cancellationToken);
+        }
+
+        // The settle every engine shares. PostgreSQL also takes it for a root with children (RootWorkerStatements).
+        internal async Task<bool> SettleAsync(KernelDb db, CancellationToken cancellationToken) =>
+            (!db.UsesRootChildren || await CloseEndedChildRegistryAsync(db, Root, Keys, cancellationToken)) &&
                 await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), Keys,
                     HeldOperator is null ? null : [HeldOperator], Issue, false, cancellationToken) &&
                 (!db.UsesRootChildren || await DrainRootChildCascadeAsync(db, Root, Keys, ChildReference, ChildHandle, cancellationToken));
-        }
     }
 
     private sealed record PreparedRoot(TurnCommit? JournalTurn, QualifiedRootCheckpoint Checkpoint);
@@ -391,7 +390,7 @@ public sealed partial class EfStore
                 db.UsesRootValueProtocol != ValueProfile)
                 return false;
             if (Commands.Count > 0 && Commands.All(command => command is InlineRootCheckpoint { SharedStart: not null }))
-                return await BindSharedInlineAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
+                return await RootCheckpointStatements.For(db).BindSharedInlineAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
             foreach (var command in Commands)
                 if (!await command.BindCheckpointAsync(db, cancellationToken)) return false;
             return true;
@@ -1023,9 +1022,7 @@ public sealed partial class EfStore
                 row.Status is InstanceStatus.Finished or InstanceStatus.Faulted && (turn.Sent.Count != 0 || row.Jobs is not null)) throw RootShape();
             var creator = observedCreator?.Creator ?? (pinnedScope is not null
                 ? await PostgresRootAdmission.ReadPendingCreatorAsync(pinnedScope, root.Tenant, root.Reference, cancellationToken)
-                : postgres
-                    ? await new PostgresRootAdmission(create, TimeSpan.Zero).ReadPendingCreatorAsync(root.Tenant, root.Reference, cancellationToken)
-                    : await ReadSqlitePendingCreatorAsync(root.Tenant, root.Reference, cancellationToken));
+                : await ReadWorkerPendingCreatorAsync(root.Tenant, root.Reference, cancellationToken));
             if (creator is null) return null;
             if (row.Model != creator.Start!.Model || row.Definition != creator.Start.Definition || row.History != creator.Start.History || row.Parent != creator.Start.Parent) throw RootShape();
             return WithSends(PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, state, row.StateVersion,
@@ -1068,7 +1065,7 @@ public sealed partial class EfStore
         var db = pinnedScope ?? owned!;
         await using var pinned = owned is null ? null : await BeginPinnedRootOperationAsync(owned, cancellationToken);
         var ids = turn.Done.Concat(inputKeys).Select(key => key.Scope > 0 ? StoredJobId(key) : key.Id).ToArray();
-        var messages = postgres && RootSelfIssuer is not null ? db.Messages.FromSqlRaw("""SELECT * FROM "FoundationRootMessages" """) : db.Messages;
+        var messages = RootSelfIssuer is not null ? RootWorkerStatements.For(db).TurnInputs(db) : db.Messages;
         var records = await messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
             (m.InboxScope == InboxKey.FoundationOccurrenceScope || m.InboxScope == RootSelfScope || RootJobsEnabled && !RootTimedJobPreviewEnabled && m.InboxScope == RootJobScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
         var inputs = records.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer, RootJobsEnabled)).ToArray();

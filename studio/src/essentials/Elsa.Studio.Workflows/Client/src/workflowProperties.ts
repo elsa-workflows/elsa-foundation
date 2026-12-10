@@ -1,3 +1,4 @@
+import { typeAllowsNull } from "./typeNullability";
 import type {
   ArgumentType,
   ArgumentValue,
@@ -164,15 +165,27 @@ export function literalDefault(value: string): ArgumentValue | null {
   return value === "" ? null : { value, expressionType: "Literal" };
 }
 
-// Read a variable's literal default as a string for the editor (non-literal defaults show their raw value).
-export function readVariableDefault(value: ArgumentValue | null | undefined): string {
-  if (value == null || value.value == null) return "";
-  return typeof value.value === "object" ? JSON.stringify(value.value) : String(value.value);
+// The default a variable's editor saves. JSON text goes under the Object syntax, which publication compiles to the
+// structured value; JSON that is only whitespace clears the default, since it is not a value.
+export function variableDefaultFromEditor(value: string, editor: string): ArgumentValue | null {
+  if (editor !== "json") return literalDefault(value);
+  return value.trim() === "" ? null : { value, expressionType: "Object" };
 }
 
-export function readWorkflowInputDefault(value: unknown): string {
+// Read a variable's default as a string for the editor: structured values as JSON, other values as their raw text.
+// The JSON editor gets text saved under any syntax but Object (a Literal from before #3190) as a JSON string, so it
+// reads as text rather than as an object and parses without an error.
+export function readVariableDefault(value: ArgumentValue | null | undefined, editor?: string): string {
+  if (value == null || value.value == null) return "";
+  if (typeof value.value === "object") return JSON.stringify(value.value);
+  if (editor === "json" && typeof value.value === "string" && value.expressionType?.toLowerCase() !== "object") return JSON.stringify(value.value);
+  return String(value.value);
+}
+
+// The JSON editor shows a stored string as JSON text ("\"text\""), so parsing the draft gives the same string back.
+export function readWorkflowInputDefault(value: unknown, editor?: string): string {
   if (value === null) return "null";
-  if (typeof value === "object") return JSON.stringify(value) ?? "";
+  if (typeof value === "object" || (editor === "json" && typeof value === "string")) return JSON.stringify(value) ?? "";
   return value === undefined ? "" : String(value);
 }
 
@@ -184,8 +197,8 @@ export function parseWorkflowInputDefault(input: WorkflowInput, draft: string, e
     if (!hasSafeJsonNumbers(draft)) return { error: "Unsafe JSON number." };
     try {
       const value = JSON.parse(draft) as unknown;
-      if (input.type.collectionKind !== "Single" && !Array.isArray(value)) return { error: "Enter an array." };
-      if (value === null && (input.isRequired || !input.isNullable)) return { error: "Null requires optional nullable." };
+      if (value !== null && input.type.collectionKind !== "Single" && !Array.isArray(value)) return { error: "Enter an array." };
+      if (value === null && !typeAllowsNull(input.type)) return { error: "This type does not accept null." };
       return { value };
     } catch {
       return { error: "Invalid JSON." };
@@ -258,7 +271,6 @@ export function createInput(options: { name: string; alias?: string; storageDriv
     uiHint: defaultInputUiHint,
     storageDriverType: options.storageDriver ?? null,
     isRequired: false,
-    isNullable: false
   };
 }
 
@@ -281,7 +293,6 @@ export function createOutput(options: { name: string; alias?: string }): Workflo
     displayName: options.name,
     description: "",
     category: "",
-    isNullable: false
   };
 }
 

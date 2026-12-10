@@ -33,6 +33,8 @@ internal static class HostExpressionChecks
                     "first" => parameters["p"]?.DeepClone(),
                     "pair" => JsonValue.Create($"{parameters["id"]}|{parameters["corr"]}"),
                     "typed" => JsonValue.Create($"{expression.Language}:{expression.ResultType}"),
+                    "policy" => JsonValue.Create(expression.UndefinedAsNull ? "null" : "fails"),
+                    "reads" => JsonValue.Create(expression.VariableReads is { } reads ? string.Join(",", reads.Select(read => $"{read.Name}={read.Variable ?? "refused"}")) : "none"),
                     "below-two" => JsonValue.Create(Number(variables["i"]) < 2),
                     "loop-items" => ++owner.Collections == 1 ? new JsonArray(3, 5) : throw new InvalidOperationException("collection rebound"),
                     "fail-second" => ++_counts < 2 ? JsonValue.Create(true) : throw new InvalidOperationException("second read"),
@@ -68,6 +70,18 @@ internal static class HostExpressionChecks
                 Set("typed", "typed", new HostExpressionBinding("Liquid", "typed", [], "String")),
                 Set("out", "output", Expr("'' + sum + ' ' + ambient + ' ' + member + ' ' + typed")), Hold()),
             ("x", null), ("sum", null), ("ambient", null), ("member", null), ("typed", null), ("output", null));
+        // The workflow's UndefinedAsNull policy (spec 1232) reaches the host with each expression.
+        foreach (var policy in new[] { false, true })
+        {
+            var root = Sequence("root", Set("s", "output", Host("JavaScript", "policy")), Hold());
+            yield return new Workflow($"hx-policy-{policy}", root, new Dictionary<string, JsonNode?> { ["output"] = null }) { UndefinedAsNull = policy };
+        }
+        // What an expression may read by a computed name (spec 1222 FR-008) reaches the host with it; one without any has none.
+        yield return Workflow("hx-reads", Sequence("root",
+                Set("marked", "marked", new HostExpressionBinding("JavaScript", "reads", [], "String") { VariableReads = [new("x", "x"), new("scratch", null, "unmapped")] }),
+                Set("plain", "plain", Host("JavaScript", "reads")),
+                Set("out", "output", Expr("marked + '|' + plain")), Hold()),
+            ("x", null), ("marked", null), ("plain", null), ("output", null));
         // The correlation id once a model sets it is checked where labels are projected (Kernel.Sim --label-check).
         yield return Workflow("hx-instance", Sequence("root",
                 Set("pair", "output", Host("JavaScript", "pair", ("id", Instance(InstanceField.Id)), ("corr", Instance(InstanceField.CorrelationId)))), Hold()),
@@ -121,13 +135,17 @@ internal static class HostExpressionChecks
                 return on.State($"0/{id}");
             }
             string? Output(NativeState? state) => state?.Variables.GetValueOrDefault("output")?.GetValue<string>();
-            ActivityFault? Fault(NativeState? parent) => Values.To<ActivityFault>(Values.To<DispatchResult>(parent?.Variables.GetValueOrDefault("result"))?.Output);
+            ActivityFault? Fault(NativeState? parent) => Values.To<ActivityFault>(Values.To<DispatchResult>(parent?.Variables.GetValueOrDefault("result"))?.Fault);
 
             var values = Output(await Run(owner, "hx-values", new JsonObject { ["order"] = new JsonObject { ["id"] = "o-7" } }));
             check(values == "8 5 o-7 Liquid:String",
                 $"{mode}: a host expression gets its resolved parameters (a variable, a member of the input), the visible variables, its language and result type ('{values}')");
             if (mode == Modes.Balanced)
                 check(evaluator.Opened == 1 && evaluator.Closed == 1, $"{mode}: a burst opens one evaluation session, and closes it ({evaluator.Opened} opened, {evaluator.Closed} closed)");
+            var policies = (Output(await Run(owner, "hx-policy-False")), Output(await Run(owner, "hx-policy-True")));
+            check(policies == ("fails", "null"), $"{mode}: a host expression gets the workflow's UndefinedAsNull policy ({policies})");
+            var reads = Output(await Run(owner, "hx-reads"));
+            check(reads == "x=x,scratch=refused|none", $"{mode}: a host expression gets the variables it may read by a computed name, and one without any gets none ('{reads}')");
             var instance = Output(await Run(owner, "hx-instance"));
             check(instance == $"0/hx-instance-{mode}|", $"{mode}: an instance parameter reads the instance's id, and a correlation id it never set as null ('{instance}')");
             var closed = Output(await Run(owner, "hx-closed"));

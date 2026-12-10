@@ -21,7 +21,7 @@ public sealed partial class EfStore
     internal const int RootContentBytes = 16 * 1024 * 1024 - 24 * 1024;
 
     // The capability set chooses the one prefix (RootStateFamily.Of).
-    private static string RootStatePrefix(KernelDb db) => db.RootStateFamily.Prefix;
+    internal static string RootStatePrefix(KernelDb db) => db.RootStateFamily.Prefix;
 
     internal sealed record RootImage(CreationAddress Actor, string Model, string Definition, string TypeData,
         IReadOnlyDictionary<string, string> Labels, string? State, int StateVersion, long Revision)
@@ -48,11 +48,11 @@ public sealed partial class EfStore
     private static readonly int RootVariableHeaderBytes = 6 * HeaderLimits.VariableHeaderReserve +
         DurableKeyJson.Write(Enumerable.Repeat(new KeyValuePair<string, string>("", ""), HeaderLimits.MaxLabels).ToArray()).Length - 2;
 
-    private static int RootTerminalHeaderBytes(string model, string definition) =>
+    internal static int RootTerminalHeaderBytes(string model, string definition) =>
         Encoding.UTF8.GetByteCount(DurableKeyJson.Write(new RootHeader(model, definition, "", [], false))) + RootVariableHeaderBytes;
 
 
-    private abstract record QualifiedRootCheckpoint(long JournalRevision)
+    internal abstract record QualifiedRootCheckpoint(long JournalRevision)
     {
         internal virtual long RevisionFor(string actor) => JournalRevision;
         internal virtual bool WritesJournal(string actor) => false;
@@ -60,7 +60,7 @@ public sealed partial class EfStore
         internal abstract Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken);
     }
 
-    private sealed record FirstRootCheckpoint(string Tenant, string Reference, Message Creator, InstanceRow Row, string Header,
+    internal sealed record FirstRootCheckpoint(string Tenant, string Reference, Message Creator, InstanceRow Row, string Header,
         byte[]? Wire, long Growth) : QualifiedRootCheckpoint(Row.Revision)
     {
         internal RootChildEffects? ChildEffects { get; init; }
@@ -79,51 +79,8 @@ public sealed partial class EfStore
             if (bytes > RootContentBytes) throw new StoreException(Failure.Definite, RootContentFailure);
         }
 
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
-        {
-            if (db.UsesSqliteRootRuntime) return await BindSqliteFirstRootAsync(db, this, cancellationToken);
-            if (db.UsesRootChildren && Row is { Status: InstanceStatus.Faulted, Fault: not null })
-                return await BindPostgresCreatorParkAsync(db, this, cancellationToken);
-            // The existing transaction owns the fence. Return the exact deleted envelope for application-side
-            // comparison. A missing bind or changed envelope returns false and rolls back all effects.
-            var family = RootStatePrefix(db);
-            var fingerprint = CreationProtocol.Fingerprint(Creator.Start, Creator.Kind, Creator.Payload);
-            // A first turn that ends the root marks it terminal: Finished, or a Faulted or Cancelled end of a family that ends it.
-            var finished = Row.Status == InstanceStatus.Finished ||
-                Row.Status is InstanceStatus.Faulted or InstanceStatus.Cancelled && db.RootStateFamily.Ends(Row.Status);
-            // Seek the candidate through the Instances primary key's collation, then verify the exact birth join.
-            var candidates = await db.Messages.FromSqlInterpolated(AddRootWire(db, $"""
-                WITH consumed AS (
-                    DELETE FROM "Messages" m USING "FoundationRootBirths" b
-                    WHERE b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
-                        AND b."Reference" = {Reference} AND b."Tenant" = {Tenant} AND b."Creation" = 1
-                        AND ({CreatorSource?.BirthTableOid}::bigint IS NULL OR b.tableoid::bigint = {CreatorSource?.BirthTableOid}
-                            AND m."Seq" = {CreatorSource?.Sequence}::bigint)
-                        AND m."Id" = {Creator.InboxKey.Id} AND m."InboxScope" = 0 AND NOT m."Done"
-                        AND m."KeepUntil" IS NULL AND m."EventMatch" IS NULL
-                        AND m."Due" <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-                    RETURNING m.*
-                ), bound AS (
-                    UPDATE "Instances" i SET "FoundationReference" = b."Reference", "FoundationTenant" = b."Tenant",
-                        "FoundationHeader" = {Header}, "State" = {family} || i."State", /*root-wire*/
-                        "FoundationTerminalRevision" = CASE WHEN {finished} THEN {JournalRevision} ELSE NULL END,
-                        "FoundationTerminalAt" = CASE WHEN {finished} THEN floor(extract(epoch from clock_timestamp()) * 1000)::bigint ELSE NULL END
-                    FROM "FoundationRootBirths" b JOIN consumed m ON b."Creator" = m."Id" AND b."Actor" = m."Target"
-                    WHERE b."Reference" = {Reference} AND b."Tenant" = {Tenant}
-                        AND b."Actor" = {Creator.Target.Id} AND b."Creation" = 1 AND b."Creator" = {Creator.InboxKey.Id}
-                        AND b."Fingerprint" = {fingerprint} AND i."Id" = {Creator.Target.Id}
-                        AND i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                        AND i."Revision" = {JournalRevision} AND i."Status" = {(int)Row.Status} AND i."FoundationReference" IS NULL
-                        AND (NOT {finished} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = i."Id"))
-                    RETURNING i."Id"
-                )
-                SELECT consumed.* FROM consumed JOIN bound ON bound."Id" = consumed."Target"
-                """, Wire)).AsNoTracking().ToListAsync(cancellationToken);
-            if (candidates.Count != 1) return false;
-            await WriteRootListAsync(db, Creator.Target.Id, Header, cancellationToken);
-            return MatchesCreator(PostgresRootAdmission.DecodeCreator(candidates[0], db.UsesRootChildren)) &&
-                (ChildEffects is null || await ChildEffects.BindAsync(db, Tenant, cancellationToken));
-        }
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken) =>
+            RootCheckpointStatements.For(db).BindFirstRootAsync(db, this, cancellationToken);
 
         internal bool MatchesCreator(Message admitted) =>
             admitted.Id == Creator.Id && admitted.Target == Creator.Target && admitted.InboxKey == Creator.InboxKey &&
@@ -191,7 +148,7 @@ public sealed partial class EfStore
         return (storedState, header);
     }
 
-    private const string RootContentFailure = "The encoded PostgreSQL checkpoint exceeds its storage budget.";
+    internal const string RootContentFailure = "The encoded PostgreSQL checkpoint exceeds its storage budget.";
 
     internal static ValueTask<long> MeasureRootContentAsync(KernelDb db, int framing, string state, string header,
         string? jobs, CancellationToken cancellationToken, bool comparePriorSize = false)
@@ -212,12 +169,10 @@ public sealed partial class EfStore
         var asciiBytes = framing + Math.Max(0, 2 * units - utf8);
         if (!comparePriorSize && asciiBytes > RootContentBytes)
             return new(asciiBytes);
-        return new(db.Database.SqlQuery<long>($"""
-            SELECT {framing}::bigint + octet_length({state}) + octet_length({header}) + coalesce(octet_length({jobs}::text), 0) AS "Value"
-            """).SingleAsync(cancellationToken));
+        return new(RootCheckpointStatements.For(db).MeasureContentAsync(db, framing, state, header, jobs, cancellationToken));
     }
 
-    private static FormattableString AddRootWire(KernelDb db, FormattableString sql, byte[]? wire) =>
+    internal static FormattableString AddRootWire(KernelDb db, FormattableString sql, byte[]? wire) =>
         db.UsesRootStableBody ? FormattableStringFactory.Create(
             sql.Format.Replace("/*root-wire*/", $$""" "FoundationStateWire" = {{{sql.ArgumentCount}}}, """, StringComparison.Ordinal),
             [.. sql.GetArguments(), wire]) : sql;
@@ -248,9 +203,13 @@ public sealed partial class EfStore
         return await ReadFirstRootImageAsync(db, tenant, reference, cancellationToken);
     }
 
-    private static async Task<RootImage?> ReadFirstRootImageAsync(KernelDb db, string tenant, string reference,
+    internal static async Task<RootImage?> ReadFirstRootImageAsync(KernelDb db, string tenant, string reference,
         CancellationToken cancellationToken)
     {
+        // A SQLite store reads roots only through the SQLite root runtime.
+        RefuseSqliteShippedRuntime(db);
+        if (db.Database.IsSqlite() && !db.UsesSqliteRootRuntime)
+            throw new NotSupportedException("Root reads require the SQLite root runtime.");
         FormattableString query = $"""
             SELECT i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision", i."FoundationHeader" AS "Header",
                 i."History", i."Status", i."Suspended", i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationTerminalAt" AS "TerminalAt",
@@ -261,28 +220,13 @@ public sealed partial class EfStore
             WHERE /*root-tenant*/ = {tenant} AND /*root-reference*/ = {reference}
                 AND i."Partition" = b."Partition" AND NOT i."Retired"
             """;
-        // PostgreSQL can seek the birth by its logical key and the checkpoint by its primary key.
-        // Keep the ordinal comparison as well, since the primary-key collation need not be ordinal.
-        var postgres = db.Database.IsNpgsql();
-        query = FormattableStringFactory.Create(query.Format
-            .Replace("/*root-actor-address*/", postgres
-                ? """i."Id" = b."Actor" COLLATE pg_catalog."default" AND i."Id" COLLATE pg_catalog."C" = b."Actor" """
-                : """b."Actor" = i."Id" """, StringComparison.Ordinal)
-            .Replace("/*root-tenant*/", postgres ? """b."Tenant" """ : """i."FoundationTenant" """, StringComparison.Ordinal)
-            .Replace("/*root-reference*/", postgres ? """b."Reference" """ : """i."FoundationReference" """, StringComparison.Ordinal),
-            query.GetArguments());
+        query = RootCheckpointStatements.For(db).BindFirstRootImage(query);
         var physical = await db.Database.SqlQuery<PhysicalRoot>(WithPhysicalRootColumns(db, query)).SingleOrDefaultAsync(cancellationToken);
         return physical is null ? null : DecodePhysicalRoot(db, physical);
     }
 
-    private static FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
-        FormattableStringFactory.Create(
-            query.Format.Replace("/*root-wire*/", db.UsesRootStableBody ? """i."FoundationStateWire" """ : "NULL::bytea", StringComparison.Ordinal)
-                .Replace("/*root-park-at*/", db.UsesSqliteRootRuntime || db.UsesRootParkOpening && db.UsesRootTimedJobSettlement
-                    ? """i."FoundationParkAt" """ : "NULL::bigint", StringComparison.Ordinal)
-                .Replace("/*root-read-clock*/", db.UsesSqliteRootRuntime ? SqliteCommitDialect.MillisecondClock : "floor(extract(epoch from statement_timestamp()) * 1000)::bigint",
-                    StringComparison.Ordinal),
-            query.GetArguments());
+    internal static FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
+        RootCheckpointStatements.For(db).WithPhysicalRootColumns(db, query);
 
     private static RootImage DecodePhysicalRoot(KernelDb db, PhysicalRoot physical)
     {

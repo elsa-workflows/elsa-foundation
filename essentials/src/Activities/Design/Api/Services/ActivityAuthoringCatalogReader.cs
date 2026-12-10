@@ -10,6 +10,8 @@ using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.Options;
 
@@ -24,7 +26,8 @@ public sealed class ActivityAuthoringCatalogReader(
     IEnumerable<IBuiltInAuthoringDescriptorProvider> builtInDescriptorProviders,
     IActivityFeatureAttributionResolver featureAttributionResolver,
     IWellKnownTypeRegistry? wellKnownTypeRegistry = null,
-    IOptions<ActivityAvailabilityOptions>? availability = null) : IActivityAuthoringCatalogReader
+    IOptions<ActivityAvailabilityOptions>? availability = null,
+    IActivityRegistry? activityRegistry = null) : IActivityAuthoringCatalogReader
 {
     public async Task<ActivityAuthoringCatalogView> ListAsync(ListActivityAuthoringCatalog request, CancellationToken cancellationToken)
     {
@@ -35,11 +38,15 @@ public sealed class ActivityAuthoringCatalogReader(
         var addableKeys = availabilityEvaluator.FilterAddable(definitions, settings)
             .Select(x => x.ActivityTypeKey)
             .ToHashSet(StringComparer.Ordinal);
+        var registry = activityRegistry is null ? null : new ActivityRegistry(activityRegistry.All);
 
         var persistedItems = versions
             .Where(version => definitionsById.ContainsKey(version.DefinitionId))
             .Select(version => (Version: version, Definition: definitionsById[version.DefinitionId]))
-            .Where(item => request.Availability == ActivityCatalogAvailability.All || addableKeys.Contains(item.Definition.ActivityTypeKey))
+            .Select(item => (item.Version, item.Definition, RuntimeRefusal: RuntimeRefusal(item.Definition.ActivityTypeKey,
+                item.Version.Version, item.Version.ConsumerKey)))
+            .Where(item => request.Availability == ActivityCatalogAvailability.All ||
+                (item.RuntimeRefusal is null && addableKeys.Contains(item.Definition.ActivityTypeKey)))
             .OrderBy(item => item.Definition.Category, StringComparer.Ordinal)
             .ThenBy(item => item.Definition.DisplayName, StringComparer.Ordinal)
             .ThenBy(item => item.Version.Id, StringComparer.Ordinal)
@@ -54,8 +61,15 @@ public sealed class ActivityAuthoringCatalogReader(
             var featureId = string.Equals(item.Version.ConsumerKey, ActivityProvenanceConstants.ClrActivityConsumerKey, StringComparison.Ordinal)
                 ? await featureAttributionResolver.ResolveProvidingFeatureAsync(item.Definition.ActivityTypeKey, cancellationToken)
                 : null;
-            persisted.Add(ToView(item.Version, item.Definition, addableKeys.Contains(item.Definition.ActivityTypeKey), featureId,
-                ResolveDeclaredActivityType(item.Definition.ActivityTypeKey), availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)));
+            var clrType = ResolveClrType(item.Definition.ActivityTypeKey);
+            var available = item.RuntimeRefusal is null && addableKeys.Contains(item.Definition.ActivityTypeKey);
+            var registration = registry?.Find(item.Definition.ActivityTypeKey, item.Version.Version);
+            var result = registration?.Descriptor.Result is { } registeredResult
+                ? new ActivityTypeReferenceView(registeredResult.Type, registeredResult.CollectionKind ?? CollectionKind.Single.ToString())
+                : ResolveResultType(clrType);
+            persisted.Add(ToView(item.Version, item.Definition, available, featureId,
+                clrType is null ? null : ActivityTypeMetadata.GetDeclaredActivityType(clrType),
+                item.RuntimeRefusal ?? availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)) with { Result = result });
         }
 
         // Built-in engine intrinsics (Set Variable, Set Output, …) are code-owned and always addable: they
@@ -66,16 +80,32 @@ public sealed class ActivityAuthoringCatalogReader(
             .ThenBy(descriptor => descriptor.DisplayName, StringComparer.Ordinal);
 
         return new ActivityAuthoringCatalogView(persisted.Concat(builtIns).ToArray());
+
+        string? RuntimeRefusal(string type, string version, string? consumer)
+        {
+            if (registry is null || consumer == WellKnownRuntimeActivityConsumers.GraphActivity)
+                return null;
+
+            return registry.Find(type, version) is { } registered
+                ? registered.Unavailable
+                : $"Install a compatible registration for {type} at pinned version {version}.";
+        }
     }
 
-    // The runtime identity a compiled node carries for a CLR activity that declares `public const string ActivityType`
-    // (e.g. Elsa.HttpEndpoint). The catalog key stays the CLR full name for compatibility; clients use this to find the
-    // catalog row for a node whose stamped type is the declared one.
-    private string? ResolveDeclaredActivityType(string activityTypeKey)
+    // Legacy hosts can still expose reflective result metadata for their installed CLR catalog rows.
+    private Type? ResolveClrType(string activityTypeKey) =>
+        wellKnownTypeRegistry is not null && wellKnownTypeRegistry.TryGetTypeOrDefault(activityTypeKey, out var clrType) && clrType != typeof(object)
+            ? clrType
+            : null;
+
+    // The type publication pins for `$result` (ExecutableNodeCompiler): the single IActivityResult<TResult> argument,
+    // aliased by TypeAliasConvention. Clients type a value read from the whole result with it.
+    private static ActivityTypeReferenceView? ResolveResultType(Type? clrType)
     {
-        if (wellKnownTypeRegistry is null || !wellKnownTypeRegistry.TryGetTypeOrDefault(activityTypeKey, out var clrType) || clrType == typeof(object))
+        if (clrType is null || ActivityTypeMetadata.GetAtomicResultType(clrType) is not { } resultType)
             return null;
-        return ActivityTypeMetadata.GetDeclaredActivityType(clrType);
+        var reference = TypeReferenceFactory.FromClrType(resultType, TypeAliasConvention.CanonicalAlias);
+        return new ActivityTypeReferenceView(reference.Alias, reference.CollectionKind.ToString());
     }
 
     private static ActivityAuthoringDescriptorView ToView(
@@ -123,7 +153,8 @@ public sealed class ActivityAuthoringCatalogReader(
         {
             DesignFacets = version.DesignFacets.Select(facet => new ActivityDesignFacet(facet.Kind, facet.SchemaVersion, facet.Payload.Clone())).ToArray(),
             PaletteHints = paletteHints?.Clone(),
-            RuntimeActivityType = runtimeActivityType
+            RuntimeActivityType = runtimeActivityType,
+            AccessesUndeclaredVariables = VariableAccessDesignFacet.AccessesUndeclaredVariables(version.DesignFacets)
         };
     }
 
@@ -147,7 +178,8 @@ public sealed class ActivityAuthoringCatalogReader(
             IsSensitive: input.IsSensitive == true || input.IsCredential == true,
             IsCredential: input.IsCredential == true,
             Tier: ActivityInputTiers.NormalizeOrNull(input.Tier),
-            ConnectionType: string.IsNullOrWhiteSpace(input.ConnectionType) ? null : input.ConnectionType);
+            ConnectionType: string.IsNullOrWhiteSpace(input.ConnectionType) ? null : input.ConnectionType,
+            VariableAccess: string.IsNullOrWhiteSpace(input.VariableAccess) ? null : input.VariableAccess);
 
     private static ActivityOutputDescriptorView ToView(OutputDefinition output) =>
         new(

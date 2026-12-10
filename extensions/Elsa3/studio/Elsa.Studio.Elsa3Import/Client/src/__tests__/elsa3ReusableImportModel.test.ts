@@ -87,7 +87,6 @@ describe("Elsa 3 reusable import model", () => {
       exactSourceVersions: 2,
       activityDefinitions: 2,
       activityDefinitionVersions: 2,
-      wrapperWorkflows: 2,
       ordinaryWorkflows: 0,
       rewrites: 1
     });

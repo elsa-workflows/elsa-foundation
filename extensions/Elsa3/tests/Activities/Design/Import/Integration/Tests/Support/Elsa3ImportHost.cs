@@ -24,6 +24,7 @@ using Elsa.Activities.Primitives;
 using Elsa.Activities.Runtime;
 using Elsa.Activities.Sequence;
 using Elsa.Api.Capabilities;
+using Elsa.Api.AspNetCore;
 using Elsa.Events;
 using Elsa.Expressions;
 using Elsa.Expressions.JavaScript;
@@ -136,9 +137,9 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The built-in activities an imported body converts to; reconciliation must have published them.</summary>
     private static readonly string[] RequiredCatalogTypes =
     [
-        "Elsa.Activities.Sequence.Activities.Sequence",
-        "Elsa.Activities.Flowchart.Activities.Flowchart",
-        "Elsa.Activities.Graph.Runtime.Activities.Complete"
+        "Elsa.Sequence",
+        "Elsa.Flowchart",
+        "Elsa.Complete"
     ];
 
     private readonly WebApplication _app;
@@ -146,17 +147,21 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     private readonly bool _withPublishing;
     private readonly bool _withPublishSeam;
     private readonly bool _withHttp;
+    private readonly bool _withConverter;
+    private readonly IReadOnlyList<(string Namespace, string Text)> _javaScriptLibraries;
     private bool _ownsRoot = true;
     private bool _disposed;
 
     private Elsa3ImportHost(WebApplication app, IShell shell, DirectoryInfo root, WarningLog warnings,
-        bool withPublishing, bool withPublishSeam, bool withHttp)
+        bool withPublishing, bool withPublishSeam, bool withHttp, bool withConverter, IReadOnlyList<(string Namespace, string Text)> javaScriptLibraries)
     {
         _app = app;
         _root = root;
         _withPublishing = withPublishing;
         _withPublishSeam = withPublishSeam;
         _withHttp = withHttp;
+        _withConverter = withConverter;
+        _javaScriptLibraries = javaScriptLibraries;
         Shell = shell;
         Warnings = warnings;
         Client = withHttp ? new HttpClient { BaseAddress = new Uri(app.Urls.Single()) } : app.GetTestClient();
@@ -174,7 +179,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         _ownsRoot = false;
         await DisposeAsync();
-        return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root);
+        return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root,
+            withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
     }
 
     public IShell Shell { get; }
@@ -200,7 +206,9 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <c>/workflows/http</c>. With <paramref name="reconcileFolder"/> the shell composes <c>Elsa3JsonReconciliation</c> on
     /// that folder (spec 235), strict when <paramref name="strict"/>, so the folder is imported while the shell activates.
     /// With <paramref name="refuseAllPublications"/> the publish seam refuses every reusable from the first publication on
-    /// (it needs <paramref name="withPublishSeam"/>).
+    /// (it needs <paramref name="withPublishSeam"/>). With <paramref name="javaScriptLibraries"/> the shell's settings hold
+    /// those inline libraries under the <c>Libraries</c> setting of the <c>JavaScriptJintEngine</c> feature, where an
+    /// operator configures them (spec 1252).
     /// </summary>
     public static async Task<Elsa3ImportHost> StartAsync(
         bool withPublishing = true,
@@ -211,8 +219,12 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         bool refuseAllPublications = false,
         DirectoryInfo? existingRoot = null,
         Func<string, CancellationToken, Task>? beforeAcquireLock = null,
-        int? converterRevision = null)
+        int? converterRevision = null,
+        Action<IServiceCollection>? configureServices = null,
+        bool withConverter = true,
+        IReadOnlyList<(string Namespace, string Text)>? javaScriptLibraries = null)
     {
+        var libraries = javaScriptLibraries?.ToArray() ?? [];
         var root = existingRoot ?? Directory.CreateTempSubdirectory("elsa3-import-");
         var warnings = new WarningLog();
         var refusals = new PublishRefusals();
@@ -221,12 +233,24 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         try
         {
             var settings = ShellSettings(root.FullName, withPublishing, withPublishSeam, withHttp);
+            if (!withConverter)
+            {
+                if (reconcileFolder is not null) throw new ArgumentException("Reconciliation requires the converter feature.", nameof(reconcileFolder));
+                foreach (var key in settings.Keys.Where(key => key.StartsWith($"CShells:Shells:{ShellName}:Features:Elsa3", StringComparison.Ordinal)).ToArray())
+                    settings.Remove(key);
+            }
             if (reconcileFolder is not null)
             {
                 var reconciliation = $"CShells:Shells:{ShellName}:Features:Elsa3JsonReconciliation:Options:";
                 settings[$"{reconciliation}SourceId"] = "elsa3-test";
                 settings[$"{reconciliation}FolderPath"] = reconcileFolder;
                 settings[$"{reconciliation}FailOnUnconvertible"] = strict ? "true" : "false";
+            }
+            foreach (var (library, index) in libraries.Select((library, index) => (library, index)))
+            {
+                var entry = $"CShells:Shells:{ShellName}:Features:JavaScriptJintEngine:Libraries:{index}:";
+                settings[$"{entry}Namespace"] = library.Namespace;
+                settings[$"{entry}Text"] = library.Text;
             }
 
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
@@ -240,6 +264,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             builder.Logging.AddProvider(warnings);
             builder.Configuration.AddConfiguration(configuration);
             builder.Services.AddSingleton<IConfiguration>(configuration);
+            builder.Services.AddElsaJsonResponseHeaders();
             if (converterRevision is { } revision)
                 builder.Services.AddSingleton<IElsa3ConverterRevision>(new FixedConverterRevision(revision));
             builder.Services.AddSingleton<IDistributedLockProvider>(new ProcessLockProvider(beforeAcquireLock));
@@ -302,6 +327,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(Elsa3ImportPublishSeamFeature).Assembly)
                 .WithConfigurationProvider(configuration));
 
+            configureServices?.Invoke(builder.Services);
             var app = builder.Build();
             app.MapShells();
             // Select the shell before authentication/authorization resolve its services. Explicit calls
@@ -322,7 +348,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             }
 
             // A restarted host takes over the stores and deletes them when it is disposed.
-            var host = new Elsa3ImportHost(app, shell, root, warnings, withPublishing, withPublishSeam, withHttp);
+            var host = new Elsa3ImportHost(app, shell, root, warnings, withPublishing, withPublishSeam, withHttp, withConverter, libraries);
             try
             {
                 await host.RequireCatalogAsync();
@@ -441,10 +467,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     }
 
     /// <summary>Uploads the named fixtures as one collection and returns its handle.</summary>
-    public async Task<string> UploadCollectionAsync(params string[] fixtureNames)
+    public Task<string> UploadCollectionAsync(params string[] fixtureNames) => UploadCollectionJsonAsync(Collection(fixtureNames));
+
+    /// <summary>Uploads an export given as JSON text (a fixture a test adapted, such as a stub server's URL); returns its handle.</summary>
+    public async Task<string> UploadCollectionJsonAsync(string collection)
     {
         using var request = Request(HttpMethod.Post, $"{ImportRoute}/collections");
-        request.Content = new StringContent(Collection(fixtureNames), Encoding.UTF8, "application/json");
+        request.Content = new StringContent(collection, Encoding.UTF8, "application/json");
         using var response = await Client.SendAsync(request);
         return Required(await ReadSuccessAsync(response, "upload"), "collectionHandle");
     }
@@ -487,18 +516,120 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         return (await ApplyAsync(handle, planId, idempotencyKey, all), items);
     }
 
+    /// <summary>The Elsa 3 source version id of the caller <see cref="CallerOf"/> generates for a reusable version.</summary>
+    public static string CallerSourceVersionId(string reusableSourceVersionId) => $"{reusableSourceVersionId}-caller-v1";
+
+    /// <summary>
+    /// The Elsa 4 workflow version id that caller imports as on a host running the current converter revision
+    /// (spec 235 R-8: above revision 0 the id is derived from the source version id and the revision).
+    /// </summary>
+    public static string CallerVersionId(string reusableSourceVersionId) =>
+        ReusableActivityImportIdentity.WorkflowVersion(
+            CallerSourceVersionId(reusableSourceVersionId),
+            Elsa3.Mapping.Services.Elsa3ConverterRevision.CurrentRevision);
+
+    /// <summary>
+    /// A generated Elsa 3 caller of reusable version <paramref name="reusableSourceVersionId"/> in
+    /// <paramref name="collection"/>: a workflow whose flowchart holds one step <c>call</c>, that reusable, with each of
+    /// <paramref name="inputs"/> bound to a literal of the type the reusable declares. A reusable imports as an activity
+    /// only, so a test runs its body from a workflow that uses it (running an activity directly is #6325).
+    /// </summary>
+    public static JsonObject CallerOf(string reusableSourceVersionId, JsonArray collection, IReadOnlyDictionary<string, string>? inputs = null)
+    {
+        var reusable = collection.Single(definition => Required(definition, "id") == reusableSourceVersionId)!;
+        var declared = (reusable["inputs"]?.AsArray() ?? []).ToDictionary(input => Required(input, "name"), input => Required(input, "type"), StringComparer.Ordinal);
+        var call = Node("call", Required(reusable, "definitionId"));
+        call["version"] = (int)reusable["version"]!;
+        call["workflowDefinitionVersionId"] = reusableSourceVersionId;
+        foreach (var (name, literal) in inputs ?? new Dictionary<string, string>())
+            call[name] = new JsonObject { ["typeName"] = declared[name], ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = literal } };
+        var root = Node("caller-root", "Elsa.Flowchart");
+        root["activities"] = new JsonArray(call);
+        root["connections"] = new JsonArray();
+        var definitionId = $"{reusableSourceVersionId}-caller";
+        return new JsonObject
+        {
+            ["id"] = CallerSourceVersionId(reusableSourceVersionId),
+            ["definitionId"] = definitionId,
+            ["name"] = definitionId,
+            ["createdAt"] = "1970-01-01T00:00:00Z",
+            ["version"] = 1,
+            ["toolVersion"] = "3.6.0",
+            ["variables"] = new JsonArray(),
+            ["inputs"] = new JsonArray(),
+            ["outputs"] = new JsonArray(),
+            ["outcomes"] = new JsonArray(),
+            ["customProperties"] = new JsonObject(),
+            ["isReadonly"] = false,
+            ["isSystem"] = false,
+            ["isLatest"] = true,
+            ["isPublished"] = true,
+            ["options"] = new JsonObject { ["usableAsActivity"] = false },
+            ["root"] = root
+        };
+
+        static JsonObject Node(string id, string type) => new()
+        {
+            ["id"] = id,
+            ["nodeId"] = id,
+            ["name"] = id,
+            ["type"] = type,
+            ["version"] = 1,
+            ["customProperties"] = new JsonObject { ["canStartWorkflow"] = false, ["runAsynchronously"] = false },
+            ["metadata"] = new JsonObject
+            {
+                ["designer"] = new JsonObject
+                {
+                    ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+                    ["size"] = new JsonObject { ["width"] = 100, ["height"] = 50 }
+                }
+            }
+        };
+    }
+
+    /// <summary>
+    /// Imports every source version of the named fixtures together with a generated caller of reusable version
+    /// <paramref name="reusableSourceVersionId"/> (<see cref="CallerOf"/>), then publishes the caller. The items leave the
+    /// caller out.
+    /// </summary>
+    public async Task<(ApplyResponse Apply, IReadOnlyList<JsonNode> Items, PublishedWorkflow Caller)> ImportCalledAsync(
+        string idempotencyKey,
+        string reusableSourceVersionId,
+        IReadOnlyDictionary<string, string>? inputs,
+        params string[] fixtureNames)
+    {
+        var collection = JsonNode.Parse(Collection(fixtureNames))!.AsArray();
+        collection.Add(CallerOf(reusableSourceVersionId, collection, inputs));
+        var handle = await UploadCollectionJsonAsync(collection.ToJsonString());
+        var (planId, items) = await AnalyzeAsync(handle);
+        var all = items.Select(item => Required(item, "sourceVersionId")).ToArray();
+        await SelectAsync(handle, planId, all);
+        var apply = await ApplyAsync(handle, planId, idempotencyKey, all);
+        if ((int)apply.StatusCode >= 300)
+            throw new Xunit.Sdk.XunitException($"The import with the caller of '{reusableSourceVersionId}' was refused: {apply.Body.ToJsonString()}");
+        var callerSourceVersionId = CallerSourceVersionId(reusableSourceVersionId);
+        var callerItem = items.Single(item => Required(item, "sourceVersionId") == callerSourceVersionId);
+        var caller = await PublishWorkflowAsync(Required(callerItem, "workflowVersionId"));
+        return (apply, items.Where(item => Required(item, "sourceVersionId") != callerSourceVersionId).ToArray(), caller);
+    }
+
     /// <summary>
     /// Uploads the named fixtures, analyzes them and applies <paramref name="sourceVersionIds"/> (every analyzed source
     /// version when none are named) under <paramref name="idempotencyKey"/>; <paramref name="beforeApply"/> runs between
-    /// the analysis and the apply.
+    /// the analysis and the apply. With <paramref name="callerOf"/>, the collection also holds the generated caller of that
+    /// reusable version (<see cref="CallerOf"/>).
     /// </summary>
     public async Task<ImportAttempt> ImportSelectionAsync(
         string idempotencyKey,
         string[] fixtureNames,
         string[]? sourceVersionIds = null,
-        Action<IReadOnlyList<JsonNode>>? beforeApply = null)
+        Action<IReadOnlyList<JsonNode>>? beforeApply = null,
+        string? callerOf = null)
     {
-        var handle = await UploadCollectionAsync(fixtureNames);
+        var collection = JsonNode.Parse(Collection(fixtureNames))!.AsArray();
+        if (callerOf is not null)
+            collection.Add(CallerOf(callerOf, collection));
+        var handle = await UploadCollectionJsonAsync(collection.ToJsonString());
         var (planId, items) = await AnalyzeAsync(handle);
         var selection = sourceVersionIds ?? items.Select(item => Required(item, "sourceVersionId")).ToArray();
         beforeApply?.Invoke(items);
@@ -570,7 +701,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         await WaitForSettledAsync(await ExecuteAsync(workflow, inputs));
 
     /// <summary>The exact run and its bounded committed activity summaries.</summary>
-    private async Task<RunState> ReadRunAsync(string workflowExecutionId)
+    public async Task<RunState> ReadRunAsync(string workflowExecutionId)
     {
         await using var scope = await Shell.ServiceProvider.GetRequiredService<IPersistenceOperationScopeFactory>()
             .CreateAsync(new PersistenceScope(TenantId));
@@ -648,6 +779,49 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                 return Assert.Single(candidates);
             await Task.Delay(100, deadline.Token);
         }
+    }
+
+    /// <summary>
+    /// The fault a faulted run ended with, as the Actor committed it: its retained code and message, else its fault
+    /// description, else its fault code; null for any other run.
+    /// </summary>
+    public async Task<string?> ReadFaultAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var actor = new ActorRef(workflowExecutionId);
+        var (_, run) = await runs.GetAsync(actor);
+        if (run is not { View.Header: { Status: ActorStatus.Faulted } header } faulted)
+            return null;
+        if (header.EndedAt is { } endedAt && await runs.ReadTerminalOutputAsync(actor, endedAt, includeValues: true) is { Values: { } values })
+            return Encoding.UTF8.GetString(values);
+        return header.Fault ?? faulted.Run.SubStatus;
+    }
+
+    /// <summary>The run's committed journal entries, in order.</summary>
+    public async Task<IReadOnlyList<string>> ReadJournalAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var entries = new List<string>();
+        PageToken? from = null;
+        do
+        {
+            var page = await runs.TailAsync(new ActorRef(workflowExecutionId), from);
+            entries.AddRange(page.Items.Select(item => item.Entry));
+            from = page.Next;
+        } while (from is not null);
+        return entries;
+    }
+
+    /// <summary>The workflow outputs the completed run committed, by name; null for a run that has not completed or committed none.</summary>
+    public async Task<JsonObject?> ReadOutputsAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var actor = new ActorRef(workflowExecutionId);
+        var (_, run) = await runs.GetAsync(actor);
+        if (run?.View.Header is not { Status: ActorStatus.Finished, EndedAt: { } endedAt })
+            return null;
+        var output = await runs.ReadTerminalOutputAsync(actor, endedAt, includeValues: true);
+        return output?.Values is { } values ? JsonNode.Parse(values)?.AsObject() : null;
     }
 
     // ---- HTTP ----------------------------------------------------------------------------------------------------

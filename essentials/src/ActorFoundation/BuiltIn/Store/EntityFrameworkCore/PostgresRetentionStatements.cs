@@ -148,7 +148,7 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
         PostgresRetentionQuote row;
         try
         {
-            row = await db.Database.SqlQuery<PostgresRetentionQuote>(ActorListQuery(db, ActorListProjection.Of(db), $"""
+            row = await db.Database.SqlQuery<PostgresRetentionQuote>(PostgresRootActorStatements.ActorListQuery(db, ActorListProjection.Of(db), $"""
                 WITH clock AS (SELECT floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "ProviderNow"),
                 quote AS (SELECT "ProviderNow", coalesce({asOf}::bigint, "ProviderNow") AS "AsOf" FROM clock),
                 readiness AS (SELECT /*actor-list-ready*/ AND

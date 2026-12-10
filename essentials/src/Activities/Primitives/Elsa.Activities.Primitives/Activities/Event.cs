@@ -35,7 +35,7 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(EventName), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(CanStartWorkflow), SecretBindingRefusalReason.FixedAtPublish)]
-[Activity(Icon = "Bell")]
+[Activity("Elsa.Event", Icon = "Bell")]
 [TriggerActivity]
 public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState, EventReceived>
 {
@@ -150,7 +150,7 @@ internal sealed class EventReceivedJsonConverter : JsonConverter<EventReceived>
     public override void Write(Utf8JsonWriter writer, EventReceived value, JsonSerializerOptions options)
     {
         if (value?.Payload is { ValueKind: not (JsonValueKind.Undefined or JsonValueKind.Null) } payload)
-            payload.WriteTo(writer);
+            JsonSerializer.Serialize(writer, payload, options);
         else
             writer.WriteNullValue();
     }
