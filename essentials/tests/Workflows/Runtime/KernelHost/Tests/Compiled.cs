@@ -40,6 +40,7 @@ internal static class Compiled
         public const string SendHttpRequest = "Elsa.Activities.Http.Activities.SendHttpRequest";
         public const string WriteHttpResponse = "Elsa.Activities.Http.Activities.WriteHttpResponse";
         public const string RunJavaScript = "Elsa.RunJavaScript";
+        public const string PublishEvent = "Elsa.Activities.Primitives.Activities.PublishEvent";
         public const string CompensationScope = "Elsa.Activities.Compensation.Activities.CompensationScope";
     }
 
@@ -51,6 +52,12 @@ internal static class Compiled
         new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
             model.WorkflowVariables, new WorkflowValuePolicies(UndefinedAsNull: undefinedAsNull));
+
+    /// <summary>The same executable with other value policies (spec 1232) pinned.</summary>
+    public static WorkflowExecutable WithValuePolicies(WorkflowExecutable model, WorkflowValuePolicies policies) =>
+        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
+            model.WorkflowVariables, policies);
 
     /// <summary>The same executable with another incident strategy pinned (#6727).</summary>
     public static WorkflowExecutable WithIncidentStrategy(WorkflowExecutable model, IncidentStrategyReference strategy) =>

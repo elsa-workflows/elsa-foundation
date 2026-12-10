@@ -474,7 +474,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (work.Parent is not null && !_s.Frames.ContainsKey(work.Parent)) return;     // its parent was cancelled meanwhile
         var node = _wf.Nodes[work.Node!];
         var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope };
-        turn.RecordFrameStart(frame);
+        // The frame starts once its inputs are admitted: an input that does not evaluate or is refused (VF-ACT-004) faults a
+        // step that never started, as spec 1232 FR-003 has it (#6794). The journal then reads its fault with no start.
         if (work.RetrySource is not null)
         {
             frame.RetrySource = work.RetrySource; frame.OperationKey = work.OperationKey;
@@ -491,10 +492,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             _s.Frames[frame.Id] = frame;
             var wait = NewId("w");
             var path = IterationPath(frame);
-            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope)), path, EffectKeyOf(frame, path))
+            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull), path, EffectKeyOf(frame, path))
             {
                 ExecutableSelection = executable?.ExecutableSelection
             };
+            turn.RecordFrameStart(frame);
             var jobTimeout = node.JobTimeout ?? TimeoutInput(node, arguments.Inputs);
             _s.Waits[wait] = new WaitEntry(frame.Id, "job", wait)
             {
@@ -509,10 +511,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var pinned = frame.RecoveryInputs is { } saved ? (JsonObject)saved.DeepClone() : PinRecoveryInputs(frame, node, scope);
         var activity = CreateActivity(frame, node, pinned, scope);
         if (activity is null) return;
+        turn.RecordFrameStart(frame);
         switch (activity)
         {
             case IIntrinsic set:
-                Assign(frame, set.Name, set.Value);
+                if (!Admits(frame, set.Name, set.Value, out var written)) return;
+                Assign(frame, set.Name, written);
                 Complete(frame, "Done", null);
                 break;
             case var other when Intrinsic(frame, other):
@@ -600,6 +604,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             Scripts = options.Scripts,
             UndefinedAsNull = _wf.UndefinedAsNull,
+            DefaultOnNull = _wf.DefaultOnNull,
             Decisions = options.Decisions,
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,
@@ -921,19 +926,24 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             }
         }
-        CloseInbox(frame.Id, "completed");
-        _s.Frames.Remove(frame.Id);
-        CancelChildren(frame.Id);
-        DisposeLexicalScopes(frame.Id);
-        if (result is not null) _s.Results[frame.Node] = result;
         var node = _wf.Nodes[frame.Node];
+        // A capture's null contract is checked with its conversion, before anything is written (spec 1232, #6794).
+        var captured = new List<(string Variable, JsonNode? Value)>();
         foreach (var (variable, path) in node.Captures)
         {
             // A Dispatch Workflow that did not wait has no Output; its capture leaves the variable as it is (spec 1245 FR-002).
             if (node.Type == typeof(DispatchWorkflow) && result is JsonObject produced && !produced.ContainsKey(OutputMember) &&
                 (path == OutputMember || path.StartsWith(OutputMember + ".", StringComparison.Ordinal))) continue;
-            Assign(frame, variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone());
+            if (!Admits(frame, variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone(), out var written))
+                return;
+            captured.Add((variable, written));
         }
+        CloseInbox(frame.Id, "completed");
+        _s.Frames.Remove(frame.Id);
+        CancelChildren(frame.Id);
+        DisposeLexicalScopes(frame.Id);
+        if (result is not null) _s.Results[frame.Node] = result;
+        foreach (var (variable, value) in captured) Assign(frame, variable, value);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         NotifyParent(frame, outcome, result, outcomes);
     }
@@ -1137,6 +1147,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         foreach (var scope in VisibleScopes(frame))
             if (scope.ContainsKey(name)) { scope[name] = value; return; }
         (BodyScope(frame) ?? _s.Variables)[name] = value;
+    }
+
+    /// <summary>
+    /// A write's null contract (spec 1232, #6794): a null written to a variable whose contract the node carries faults the node
+    /// with <c>VF-ACT-004</c>, or, where DefaultOnNull gave the contract a default, writes that.
+    /// </summary>
+    private bool Admits(Frame frame, string variable, JsonNode? value, out JsonNode? written)
+    {
+        written = value;
+        if (value is not null && value.GetValueKind() != System.Text.Json.JsonValueKind.Null ||
+            !_wf.Nodes[frame.Node].NullContracts.TryGetValue(variable, out var contract)) return true;
+        if (contract.Default is { } fallback) { written = fallback.DeepClone(); return true; }
+        Fail(frame, new ActivityFault(NullContract.RefusedCode, $"{NullContract.RefusedCode}: {contract.Target} does not accept null."));
+        return false;
     }
 }
 

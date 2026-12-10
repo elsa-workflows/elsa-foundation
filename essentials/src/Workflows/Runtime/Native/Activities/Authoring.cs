@@ -237,6 +237,9 @@ public class ActivityContext
     /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
+    /// <summary>The workflow's <see cref="Workflow.DefaultOnNull"/>, which a hosted activity's inputs are admitted under.</summary>
+    public bool DefaultOnNull { get; internal init; }
+
     internal INativeDecisions? Decisions { get; init; }
     internal NativeDecisionSource? ExactDecisionSource { get; init; }
 
@@ -266,6 +269,12 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 {
     /// <summary>The workflow's <see cref="ActivityContext.UndefinedAsNull"/>, for an activity that evaluates a script itself.</summary>
     public bool UndefinedAsNull { get; init; }
+
+    /// <summary>
+    /// The workflow's DefaultOnNull policy (spec 1232, #6794): a null for an input that does not accept null takes the
+    /// input type's default where it has one, and otherwise the activity faults with <c>VF-ACT-004</c> before it runs.
+    /// </summary>
+    public bool DefaultOnNull { get; init; }
 }
 
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
@@ -307,7 +316,7 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         try
         {
             transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
-                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath) { UndefinedAsNull = context.UndefinedAsNull }, context.CancellationToken);
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath) { UndefinedAsNull = context.UndefinedAsNull, DefaultOnNull = context.DefaultOnNull }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
         catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }

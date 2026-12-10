@@ -532,6 +532,25 @@ the coordinator's review. All are accepted. The requirements follow the answers.
 - **SC-006**: Explicit null and absent round-trip through every store a declared member is persisted in, in tests for
   each provider.
 
+## On a kernel host
+
+*Amendment of 2026-12-10 (#6794).* Every host runs on the kernel (`Kernel.Native`) since the merge of `main` into the
+initiative branch (#6716).
+
+| Requirement | On a kernel host |
+|---|---|
+| FR-001c | A workflow variable declared `Boolean` or a number type, with no value, starts at its type default (`false`, `0`). A `String`, `Any`, object or collection variable starts at `null`. |
+| FR-003 | A `null` bound to an activity input that does not accept `null` faults the step with `VF-ACT-004` before it runs: "Node '…', input '…': VF-ACT-004: {Activity}'s input '{input}' does not accept null." An input accepts `null` as its own declaration states (a nullable value type, or a reference type not declared non-null), for the kernel's own activities and for installed .NET activities alike. A kernel activity refused so records no start
+(its run read shows no `startedAt`); an installed .NET activity reads its inputs as it runs, so its refusal follows its
+start. A `null` written by a Set or an output capture to a `Boolean`, number, date, time, `TimeSpan` or `Guid` workflow variable faults the step with "VF-ACT-004: Variable '{name}' does not accept null."; a capture is checked before any of the step's captures is written. |
+| FR-012, FR-013 | Under the workflow's DefaultOnNull policy the `null` is replaced by the type's default (`false`, `0`, an enum's zero value for an input) on an activity input, a Set and an output capture. A date, time, `TimeSpan` or `Guid` target has none and still faults with `VF-ACT-004`. The `VF-NULL-001` record of a substitution is the step warning of #6795. |
+| FR-014 | A nullable target keeps its `null` under either policy. |
+| Not applied | An enum-typed or other registered value-type *variable* is treated as accepting `null`, because the kernel maps a publication without the type registry, which a restart does not have (open decision, #6794). A reusable activity's own variables and a Set Output's value keep no null contract. A consumed Run JavaScript result that is `undefined` reads `null` on a kernel host as on the designer's runtime, whose script evaluator materializes it so; `VF-UNDEF-001` is the publication refusal of a bound result whose script has no return statement. |
+
+Tests: `NullPolicyKernelTests`, and in `NullPolicyNativeConversionParityTests` the PublishEvent `EventName` and the
+no-return refusal cases. The tests that read a workflow variable's value or an input's value snapshot after a run stay
+skipped on #6764, which gives the kernel's run read those values.
+
 ## Assumptions
 
 - Elsa 3 workflow inputs carry no required flag that the converter must honour; converted inputs are optional unless

@@ -117,7 +117,7 @@ internal sealed partial class Burst
         // Unbound CLR defaults do not supply recovery material; policy5 handles activation only after this snapshot.
         if (!_s.InterventionEnabled || !RecoverableKind(node) || node.Background || !InterventionBoundary(frame) ||
             Hydrator.Of(node.Type).Any(p => !node.Inputs.ContainsKey(p.Name))) return null;
-        var snapshot = Hydrator.Snapshot(node, b => Evaluate(b, scope));
+        var snapshot = Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull);
         frame.RecoveryStateful = typeof(IStateful).IsAssignableFrom(node.Type);
         frame.RecoveryMaterial = NativeRecoveryMaterial.Describe(_wf);
         frame.RecoveryInputs = (JsonObject)snapshot.DeepClone();

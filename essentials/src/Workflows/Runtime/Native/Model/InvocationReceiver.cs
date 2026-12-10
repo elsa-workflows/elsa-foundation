@@ -16,7 +16,7 @@ internal sealed partial class Burst
         if (node.Type == typeof(ForEach)) return new ForEach();
         return typeof(IInvocationInputReceiver).IsAssignableFrom(node.Type)
             ? (ActivityBase)Activator.CreateInstance(node.Type)!
-            : Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)));
+            : Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)), _wf.DefaultOnNull);
     }
 
     private void DrainInputs()

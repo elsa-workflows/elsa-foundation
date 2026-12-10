@@ -117,6 +117,20 @@ public sealed record GraphVariable(string Name, Binding? Value = null);
 public sealed record GraphOutput(string Name, Binding? Value = null, bool Required = false);
 
 /// <summary>The value contract pinned on a Set Output assignment in a placed reusable activity.</summary>
+/// <summary>
+/// A write target that does not accept null (spec 1232): <paramref name="Target"/> names it in the fault,
+/// "<c>VF-ACT-004: {Target} does not accept null.</c>"; <paramref name="Default"/>, when DefaultOnNull applies and the type has
+/// one, is written instead.
+/// </summary>
+public sealed record NullContract(string Target, JsonNode? Default = null)
+{
+    public const string RefusedCode = "VF-ACT-004";
+    public const string DefaultedCode = "VF-NULL-001";
+
+    public bool Equals(NullContract? other) => other is not null && Target == other.Target && JsonNode.DeepEquals(Default, other.Default);
+    public override int GetHashCode() => Target.GetHashCode();
+}
+
 public sealed record GraphOutputAssignment(string TypeAlias, string CollectionKind, bool IsNullable);
 
 /// <summary>A flowchart connection from a source's outcome to a target.</summary>
@@ -145,6 +159,11 @@ public sealed class Node(string id, Type type)
     /// A value that does not convert faults the activity, and none of its captures is written.
     /// </summary>
     public Dictionary<string, Conversion> CaptureConversions { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The null contracts of the variables this node writes, by variable name: its Set's target or its captures (spec 1232,
+    /// #6794). A null written to one faults the node with <c>VF-ACT-004</c>, or writes the contract's default.
+    /// </summary>
+    public Dictionary<string, NullContract> NullContracts { get; } = new(StringComparer.Ordinal);
     /// <summary>The named child slot this node fills in its parent, where the parent has slots (If: Then, Else).</summary>
     public string? Slot { get; set; }
     /// <summary>The time allowed for a background activity's job.</summary>
@@ -244,6 +263,14 @@ public sealed class Workflow
     public bool UndefinedAsNull { get; init; }
 
     /// <summary>
+    /// The published executable's DefaultOnNull policy (spec 1232, #6794). On, a null bound to an activity input that does not
+    /// accept null takes the input type's default where it has one (Boolean, a number, an enum); off, or without a default,
+    /// the activity faults with <c>VF-ACT-004</c> before it runs. Writes to typed variables follow
+    /// <see cref="Node.NullContracts"/>, which the mapper pins with this policy applied.
+    /// </summary>
+    public bool DefaultOnNull { get; init; }
+
+    /// <summary>
     /// The incident strategy a published workflow pinned (#6727), or null for a workflow authored on this model, whose fault
     /// ends the run at once. With one, a faulting activity records an incident and stays faulted where it is, its parent is
     /// told as without one, and what is already scheduled runs on; <see cref="IncidentStrategy.Fault"/> then ends the run
@@ -331,7 +358,7 @@ internal static class Hydrator
 
     public static PropertyInfo[] Of(Type type) => Inputs.GetOrAdd(type, t => t.GetProperties().Where(p => p.IsDefined(typeof(InputAttribute))).ToArray());
 
-    public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate)
+    public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false)
     {
         if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = HostedInputs(node, evaluate) };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
@@ -339,22 +366,47 @@ internal static class Hydrator
             if (node.Inputs.TryGetValue(property.Name, out var binding))
             {
                 JsonNode? value;
-                try { value = evaluate(binding); }
+                try { value = Admit(property, evaluate(binding), defaultOnNull); }
                 catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(property.Name); }
                 property.SetValue(activity, Values.To(value, property.PropertyType));
             }
         return activity;
     }
 
+    private static readonly ConcurrentDictionary<PropertyInfo, bool> NullAccepting = new();
+
+    /// <summary>
+    /// An input's own null contract (spec 1232, #6794), as its declaration states it: a nullable value type or a reference
+    /// type not declared non-null accepts null. A null for one that does not takes the type's default under DefaultOnNull,
+    /// where it has one, and otherwise faults the node before it runs.
+    /// </summary>
+    internal static JsonNode? Admit(PropertyInfo property, JsonNode? value, bool defaultOnNull)
+    {
+        if (value is not null && value.GetValueKind() != System.Text.Json.JsonValueKind.Null) return value;
+        if (NullAccepting.GetOrAdd(property, static input => Nullable.GetUnderlyingType(input.PropertyType) is not null ||
+                !input.PropertyType.IsValueType && new NullabilityInfoContext().Create(input).WriteState is not NullabilityState.NotNull))
+            return value;
+        if (defaultOnNull && TypeDefault(property.PropertyType) is { } fallback) return fallback;
+        throw new NativeExpressionException($"{NullContract.RefusedCode}: {property.DeclaringType!.Name}'s input '{property.Name}' does not accept null.")
+            { Code = NullContract.RefusedCode };
+    }
+
+    /// <summary>The default of a Boolean, a number or an enum, as spec 1232 gives one; null for any other type.</summary>
+    internal static JsonNode? TypeDefault(Type type) =>
+        type.IsEnum ? JsonValue.Create(Enum.GetName(type, Activator.CreateInstance(type)!) ?? "0")
+        : type == typeof(bool) ? JsonValue.Create(false)
+        : type.IsPrimitive && type != typeof(char) && type != typeof(IntPtr) && type != typeof(UIntPtr) || type == typeof(decimal) ? JsonValue.Create(0)
+        : null;
+
     /// <summary>The materialized inputs of a leaf, for a background job that cannot read variables.</summary>
-    public static JsonObject Snapshot(Node node, Func<Binding, JsonNode?> evaluate)
+    public static JsonObject Snapshot(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false)
     {
         if (node.Hosted is not null) return HostedInputs(node, evaluate);
         var snapshot = new JsonObject();
         foreach (var property in Of(node.Type))
             if (node.Inputs.TryGetValue(property.Name, out var binding))
             {
-                try { snapshot[property.Name] = evaluate(binding)?.DeepClone(); }
+                try { snapshot[property.Name] = Admit(property, evaluate(binding), defaultOnNull)?.DeepClone(); }
                 catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(property.Name); }
             }
         return snapshot;

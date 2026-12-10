@@ -325,18 +325,22 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 - Secrets and Connections in bindings (refused, as above), and the conversions listed as refused under "Conversions".
 - Container-scoped variables, beyond what the mapper slice settles.
-- The `DefaultOnNull` policy and the null contract of writes (spec 1232, `VF-ACT-004` and `VF-NULL-001`): the kernel
-  host checks neither on an activity input, a Set or an output capture.
-- The `VF-UNDEF-001` fault for a consumed RunJavaScript result that is undefined (spec 1232): the kernel's RunJavaScript
-  returns null for a program whose own value is undefined, under either policy.
+- The null contract of an enum-typed or other registered value-type workflow variable, of a reusable activity's own
+  variables and of a Set Output's value (spec 1232, #6794): the mapper reads no type registry, so these accept `null`.
+  Activity inputs, Sets and captures into `Boolean`, number, date, time, `TimeSpan` and `Guid` variables apply
+  `VF-ACT-004` and `DefaultOnNull` (see spec 1232, "On a kernel host").
+- A `VF-UNDEF-001` fault for a consumed RunJavaScript result that is undefined (spec 1232): the kernel's RunJavaScript
+  returns null for a program whose own value is undefined, under either policy, as the script evaluator it shares with
+  the designer's runtime gives it. Publication refuses a bound result whose script has no return statement
+  (`VF-UNDEF-001`).
 - The record of a computed variable read (spec 1222 FR-010): the kernel keeps no input read set and no warning record
   on an activity execution, so a read is not recorded with its version, and `VF-READ-001` is only logged. The log line
   names no instance or node. The kernel also holds no withheld value, so the protection checks of FR-018 and FR-020
   have nothing to refuse here.
 - The `variables` root in a RunJavaScript body (spec 1222 FR-033): the kernel's RunJavaScript gives its program `args`
   only, so a body that reads a variable fails.
-- The type default of an unset variable (spec 1232 FR-001c): a declared variable with no value reads null, whatever
-  its type.
+- The type default of an unset enum-typed variable (spec 1232 FR-001c): it reads null. A `Boolean` or number variable
+  starts at `false` or `0` (#6794).
 - Studio's run views on the projections, which is the rest of K10.
 - Several kernel nodes: each rebuilds its registry from the publication journal on start. Telling the other nodes of
   a new activation is a follow-up for the cluster profile.

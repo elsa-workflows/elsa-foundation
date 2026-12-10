@@ -87,7 +87,7 @@ public sealed class ScriptOutcomeValidator(
 
             if (!analysis.HasReturnStatement && node.Outputs.Any(output => output.ReferenceKey == "result"))
                 errors.Add(new ValidationError($"{node.NodeId}/inputs/{scriptInput}", "VF-UNDEF-001",
-                    "A script with a bound result must contain a return statement. Return the value to capture."));
+                    "VF-UNDEF-001: A script with a bound result must contain a return statement. Return the value to capture."));
 
             if (analysis.ReservedNameDeclarations.Count > 0)
                 errors.Add(new ValidationError($"{node.NodeId}/inputs/{scriptInput}", ReservedNameType,

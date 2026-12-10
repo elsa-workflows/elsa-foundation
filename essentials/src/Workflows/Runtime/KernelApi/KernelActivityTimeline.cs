@@ -28,6 +28,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         var source = run.IsolatedReads ?? runs;
         var frames = new Dictionary<string, JournalFrame>(StringComparer.Ordinal);
         var scheduled = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        var started = new HashSet<string>(StringComparer.Ordinal);
         long sequence = 0;
         long? revision = null;
         DateTimeOffset? turnTime = null;
@@ -115,7 +116,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 typedRevision = true;
                 if (record is { Kind: NativeJournalKind.Incident, Frame: { } faulted })
                 {
-                    AddIncident(faulted, record.Code, record.Message, record.Open, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
+                    AddIncident(faulted, record.Node, record.Parent, record.Code, record.Message, record.Open, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
                     return false;
                 }
                 return record is { Frame: { } frame } &&
@@ -144,7 +145,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             }
             if (text[0] == 'i')
             {
-                AddIncident(id, null, null, false, time);
+                AddIncident(id, value, null, null, null, false, time);
                 return false;
             }
             var kind = text[0] switch
@@ -159,12 +160,26 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
 
         // An incident the frame's fault raised under the workflow's incident strategy (#6727), as spec 140 FR-010/FR-011 leave
         // it: blocking under Fault, open under ContinueWithIncidents. This host resolves none.
-        void AddIncident(string id, string? code, string? message, bool open, DateTimeOffset time)
+        void AddIncident(string id, string? node, string? parent, string? code, string? message, bool open, DateTimeOffset time)
         {
-            if (!frames.TryGetValue(id, out var frame)) return;
+            if (!frames.TryGetValue(id, out var frame))
+                if (node is null || NeverStarted(id, node, parent, time) is not { } refused) return;
+                else frame = refused;
             var incident = new ActivityExecutionIncidentSummary($"{id}:incident:{(frame.Incidents?.Count ?? 0) + 1}", IncidentSeverity.Error,
                 open ? IncidentStatus.Open : IncidentStatus.Blocking, null, code ?? "", message ?? "", time, null, !open, FrozenDictionary<string, string>.Empty);
             frames[id] = frame with { Incidents = [.. frame.Incidents ?? [], incident] };
+        }
+
+        // A frame whose fault (or incident) the journal records with no start: its inputs were refused before it started. It
+        // takes its place in the sequence here, once, whichever activity the read is for.
+        JournalFrame? NeverStarted(string id, string node, string? parent, DateTimeOffset time)
+        {
+            if (!started.Add(id)) return null;
+            sequence++;
+            if (activity is not null && activity != id) return null;
+            var frame = new JournalFrame(id, node, parent, sequence, scheduled.Remove(id, out var at) ? at : time, null);
+            frames[id] = frame;
+            return frame;
         }
 
         bool ApplyFrame(NativeJournalKind kind, string id, string? node, string? parent, DateTimeOffset time)
@@ -176,6 +191,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             }
             if (kind == NativeJournalKind.Started && node is not null)
             {
+                started.Add(id);
                 sequence++;
                 if (activity is null || activity == id)
                 {
@@ -191,8 +207,12 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 NativeJournalKind.Cancelled => ActivityExecutionStatus.Cancelled,
                 _ => ActivityExecutionStatus.Running
             };
-            if (status == ActivityExecutionStatus.Running || !frames.TryGetValue(id, out var frame) ||
-                frame.Node != node || frame.CompletedAt is not null)
+            if (status == ActivityExecutionStatus.Running) return false;
+            // A step whose inputs were refused faults before it starts (spec 1232 FR-003, #6794).
+            if (!frames.TryGetValue(id, out var frame))
+                if (status != ActivityExecutionStatus.Faulted || node is null || NeverStarted(id, node, parent, time) is not { } refused) return false;
+                else frame = refused;
+            if (frame.Node != node || frame.CompletedAt is not null)
                 return false;
             frames[id] = frame with { Status = status, CompletedAt = time };
             return activity is not null;
@@ -207,7 +227,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds)
             : null;
 
-    private sealed record JournalFrame(string Id, string Node, string? Parent, long Sequence, DateTimeOffset ScheduledAt, DateTimeOffset StartedAt,
+    private sealed record JournalFrame(string Id, string Node, string? Parent, long Sequence, DateTimeOffset ScheduledAt, DateTimeOffset? StartedAt,
         ActivityExecutionStatus Status = ActivityExecutionStatus.Running, DateTimeOffset? CompletedAt = null,
         IReadOnlyList<ActivityExecutionIncidentSummary>? Incidents = null);
 }
