@@ -268,6 +268,12 @@ public sealed class Workflow
     public bool UndefinedAsNull { get; init; }
 
     /// <summary>
+    /// The name an author gave a workflow variable that the host keeps under another, by the name it is kept under. A
+    /// fault or a warning that names such a variable shows the author's name. It changes no behaviour.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> VariableLabels { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
     /// The published executable's DefaultOnNull policy (spec 1232, #6794). On, a null bound to an activity input that does not
     /// accept null takes the input type's default where it has one (Boolean, a number, an enum); off, or without a default,
     /// the activity faults with <c>VF-ACT-004</c> before it runs. Writes to typed variables follow

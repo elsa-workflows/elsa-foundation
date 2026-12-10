@@ -74,6 +74,7 @@ public static class NativeExecutableMapper
                 {
                     ExecutableSelection = JsonSerializer.Serialize(executable.Identity),
                     UndefinedAsNull = executable.ValuePolicies.UndefinedAsNull,
+                    VariableLabels = mapping.VariableLabels(),
                     DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
                     ReturnGraphRootResult = root.Type == typeof(Native.GraphActivity) &&
@@ -178,6 +179,12 @@ public static class NativeExecutableMapper
 
         // The names of container-declared variables, by their container and key, for refusals that name them.
         private readonly Dictionary<(string Scope, string Key), string> _containerVariables = ContainerVariables(executable);
+
+        /// <summary>The declared name of each workflow variable that is kept under another (<see cref="NativeName"/>), for the texts that name it.</summary>
+        public IReadOnlyDictionary<string, string> VariableLabels() => executable.WorkflowVariables
+            .Where(declaration => NativeName(declaration.Name) != declaration.Name)
+            .GroupBy(declaration => NativeName(declaration.Name), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Name, StringComparer.Ordinal);
 
         public IReadOnlyDictionary<string, JsonNode?> WorkflowVariables()
         {
@@ -817,7 +824,12 @@ public static class NativeExecutableMapper
                 string variable;
                 if (capture.ValueId.StartsWith(GraphVariableValueIdPrefix, StringComparison.Ordinal) && scope.Graph is { } graph &&
                     graph.Variables.TryGetValue(capture.ValueId[GraphVariableValueIdPrefix.Length..], out var graphVariable))
+                {
+                    // A capture writes by name too, so inside a loop that declares the name it would write the loop's own.
+                    if (HidingLoop(graphVariable, scope) is { } hiding)
+                        throw NativeMappingRefusedException.Binding(id, capture.OutputName, HiddenBodyVariable(graphVariable, graph.Node, hiding));
                     variable = graphVariable;
+                }
                 else if (capture.ValueId.StartsWith(WorkflowVariableValueIdPrefix, StringComparison.Ordinal) && scope.Graph is null &&
                          executable.WorkflowVariables.Any(declaration => declaration.Name == capture.ValueId[WorkflowVariableValueIdPrefix.Length..]))
                     variable = NativeName(capture.ValueId[WorkflowVariableValueIdPrefix.Length..]);
@@ -843,7 +855,16 @@ public static class NativeExecutableMapper
 
         /// <summary>The Native binding for a compiled one, or null for an absent literal, which leaves the Native input unbound.</summary>
         private Native.Binding? MapBinding(RuntimeInputBinding binding, string node, string input, Scope scope) =>
-            Converted(MapSource(binding, node, input, scope), ConversionOf(binding.ConversionPlan, node, input), node, input);
+            Converted(MapSource(binding, node, input, scope), ConversionOf(binding.ConversionPlan, node, input), node, input) switch
+            {
+                // The designer's run time reads an expression's result as the plan's source type before it widens it, so
+                // a script that gives 2^40 under an Int32 to Int64 plan fails there. This host's evaluator checks no
+                // result against its type, so the widening checks the number against the source type itself.
+                Native.ConvertedBinding { Source: Native.HostExpressionBinding, Conversion: { Kind: Native.ConversionKind.Number } widening } converted
+                    when ValueConversionCompatibility.NormalizeAlias(binding.ConversionPlan!.SourceType.Alias).TrimEnd('?') is var scalar && Native.Conversions.Scalars.Contains(scalar) =>
+                    converted with { Conversion = widening with { Scalar = scalar } },
+                var mapped => mapped,
+            };
 
         /// <summary>
         /// A binding with its pinned conversion. A literal is converted here, so that what the mapper reads as a literal
@@ -923,8 +944,9 @@ public static class NativeExecutableMapper
             }
             var options = ToNode(expression.Options) as JsonObject;
             // The result type is required: the host's evaluator normalizes the result by the type the reading input expects.
-            // A result that is converted afterwards is evaluated as the type the conversion reads, as the designer's run time does.
-            var resultType = ConversionOf(binding.ConversionPlan, node, input) is null ? binding.TargetType.Alias : binding.ConversionPlan!.SourceType.Alias;
+            // An expression with a pinned plan is evaluated as the plan's source type, as the designer's run time does,
+            // whether or not the plan changes the value.
+            var resultType = binding.ConversionPlan is { } pinned ? pinned.SourceType.Alias : binding.TargetType.Alias;
             return new Native.HostExpressionBinding(expression.Language, expression.Expression, parameters, resultType, options is { Count: > 0 } ? options : null)
             {
                 VariableReads = VariableReads(expression.VariableReadFallback, scope),
@@ -980,10 +1002,8 @@ public static class NativeExecutableMapper
                 {
                     // Native reads a name innermost first, and its loops always declare their iteration variables. A body
                     // variable of such a name is not reserved, as a workflow's is, so a read or Set of it inside that loop is refused.
-                    var hiding = scope.Loops.FirstOrDefault(enclosing =>
-                        IterationVariables.TryGetValue(enclosing.Type, out var names) && names.Contains(local, StringComparer.Ordinal));
-                    if (hiding.Node is null) return local;
-                    refusal = $"Variable '{local}' of the reusable activity '{graph.Node}' is used inside loop '{hiding.Node}', which declares '{local}' on this host, and this host would use the loop's. Rename the variable.";
+                    if (HidingLoop(local, scope) is not { } hiding) return local;
+                    refusal = HiddenBodyVariable(local, graph.Node, hiding);
                     return null;
                 }
                 refusal = $"Variable '{VariableLabel(key, declaringScope)}' is not a variable of the reusable activity '{graph.Node}', whose body sees only its own. Read one of its inputs or variables.";
@@ -1001,6 +1021,13 @@ public static class NativeExecutableMapper
                 return NativeName(declaration.Name);
             return null;
         }
+
+        /// <summary>The nearest loop around a node that declares <paramref name="name"/> as an iteration variable on this host, if any.</summary>
+        private static string? HidingLoop(string name, Scope scope) => scope.Loops.FirstOrDefault(enclosing =>
+            IterationVariables.TryGetValue(enclosing.Type, out var names) && names.Contains(name, StringComparer.Ordinal)).Node;
+
+        private static string HiddenBodyVariable(string name, string graph, string loop) =>
+            $"Variable '{name}' of the reusable activity '{graph}' is used inside loop '{loop}', which declares '{name}' on this host, and this host would use the loop's. Rename the variable.";
 
         /// <summary>
         /// What an expression may read by a computed name (spec 1222 FR-008): each candidate publication reported, with the
@@ -1149,8 +1176,8 @@ public static class NativeExecutableMapper
 
         /// <summary>
         /// The Native conversion of a plan publication pinned (spec 1228), with the plan's limits; null for a plan that
-        /// changes no value (identity, a nullable target of the same type, a numeric widening, which JSON carries as it
-        /// is). The Native model applies it where the input is read or the capture is written. A plan this host cannot
+        /// changes no value (identity, a nullable target of the same type). The Native model applies it where the input
+        /// is read or the capture is written. A plan this host cannot
         /// apply as the designer's run time does is refused, naming the operation: a profile other than
         /// <c>elsa.json</c> and <c>elsa.json-string</c> (so <c>elsa.xml</c>), <c>elsa.json</c> into a type other than
         /// Any, JsonObject, Boolean, String or a number, which needs the host's type registry, and a plan whose source
@@ -1181,7 +1208,9 @@ public static class NativeExecutableMapper
                 case ValueConversionOperation.NullableCompatibility:
                     return ValueConversionCompatibility.IsNullableCompatibility(source, target) ? null : throw Refuse("the target is not the nullable form of the source");
                 case ValueConversionOperation.NumericWidening:
-                    return ValueConversionCompatibility.IsSafeNumericWidening(source, target) ? null : throw Refuse("the target does not hold every value of the source");
+                    return ValueConversionCompatibility.IsSafeNumericWidening(source, target)
+                        ? Limited(new(Native.ConversionKind.Number))
+                        : throw Refuse("the target does not hold every value of the source");
                 case ValueConversionOperation.NumericToString:
                     return ValueConversionCompatibility.CanFormatNumericAsString(source, representation, target)
                         ? Limited(new(Native.ConversionKind.NumberToText))

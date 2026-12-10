@@ -168,7 +168,9 @@ under `currentItem`, `currentIndex` and `index`. A workflow variable may have an
 keeps it under the name with an `@` in front (`@index`), and a name that starts with `@` gets one more, so no two
 variables share a Native name. Every bound read, Set, capture and script read of the variable maps to that name, by
 the key and declaring scope publication bound, so a read of the loop's `index` and a read of the workflow's variable
-`index` inside the same For each reach their own. A capture fault names the variable as it is kept.
+`index` inside the same For each reach their own. A fault or a warning that names the variable shows the name its
+author gave it. A reusable activity's own variable keeps its name; a read, Set or capture of one named as a loop's
+iteration value, inside that loop, is refused at publication.
 
 **Incident strategy (spec 140, #6727).** The mapped workflow carries the strategy publication pinned. Under `Fault/1`,
 as the designer's runtime runs it, a faulted activity raises a blocking incident and stays faulted, without cancelling
@@ -227,7 +229,10 @@ section lists what is applied.
   capture is written (#6694). The mapper turns a plan into a `Conversion` of the Native model, which does not know the
   designer's plan types: a binding becomes a `ConvertedBinding` around its source, a capture an entry of
   `Node.CaptureConversions`. A literal is converted where it is mapped. Null converts to null.
-  - Identity, nullable compatibility and numeric widening change no value and map to the plain binding.
+  - Identity and nullable compatibility change no value and map to the plain binding.
+  - `NumericWidening`: a number stays the number it is; any other value does not convert. An expression's result
+    must also be a number the source type holds (2^40 under an Int32 to Int64 plan does not convert), as on the
+    designer's runtime, which reads the result as the source type.
   - `NumericToString`: a Double as its round-trip text (`10.50` gives `"10.5"`).
   - `RecursiveCollection`: an array, each element kept; under a numeric element plan every element must be a number.
   - `CanonicalAny`: the value as canonical JSON, object members in ordinal order at every depth. Text stays text.
@@ -240,10 +245,11 @@ section lists what is applied.
     runtime checked them: a collection conversion counts the items of its own array and does not walk into them. A plan that
     changes none is not checked where the value is read: its limits, and for an identity plan its types, are
     publication's to hold.
-  - A value in which an object names one member twice, formatted content or a value read as it arrived, does not
-    convert on this host in a conversion that reads members (canonical JSON, `elsa.json@1`, `elsa.json-string@1`) ("malformed JSON content: an object names one member twice"); the designer's runtime kept
-    both members.
-  - An expression with a result conversion is evaluated as the plan's source type, then converted.
+  - A value in which an object names one member twice does not convert into a JSON value ("an object names member
+    'a' twice, which a value on this host does not hold"): a value on this host holds one member of a name. The
+    designer's runtime kept both members; neither spec 1228 nor ADR 0091 speaks of repeated names. `elsa.json-string@1`,
+    whose result is text, keeps both.
+  - An expression with a pinned plan is evaluated as the plan's source type, whatever the plan, then converted.
   - A value that does not convert faults its node and writes nothing: `input.conversion.failed` for an input or a
     parameter ("Node 'check', input 'Condition': The value does not convert: ..."), `capture.conversion.failed` for a
     capture ("The value captured into variable 'reply' does not convert: ...").

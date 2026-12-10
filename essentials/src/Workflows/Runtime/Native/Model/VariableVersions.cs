@@ -95,6 +95,10 @@ internal sealed partial class Burst
     /// value than the step read faults the step with the lost update, and none of its writes apply. A stale base whose
     /// value came back applies. Returns whether the step faulted.
     /// </summary>
+    /// <summary>The name to show for the variable at <paramref name="location"/>: the author's, where the host keeps a workflow variable under another.</summary>
+    private string Shown(string location, string name) =>
+        location.StartsWith(WorkflowLocation, StringComparison.Ordinal) && _wf.VariableLabels.TryGetValue(name, out var declared) ? declared : name;
+
     private bool RefusesLostUpdate(Frame frame, IEnumerable<string> names)
     {
         if (frame.VariableReadValues is not { } readValues) return false;
@@ -106,7 +110,7 @@ internal sealed partial class Burst
                 !readValues.TryGetValue(location, out var read) || JsonNode.DeepEquals(read, scope.GetValueOrDefault(name)))
                 continue;
             Fail(frame, new ActivityFault(LostUpdateCode,
-                $"Variable '{name}' was read on version {seen}, which {Replacer(current)} replaced with version {current.Version} before this step wrote it. " +
+                $"Variable '{Shown(location, name)}' was read on version {seen}, which {Replacer(current)} replaced with version {current.Version} before this step wrote it. " +
                 "This step is strict about read-modify-write, so it faulted and none of its writes applied. A retry keeps the values this step read, so it would fault the same way."));
             return true;
         }
@@ -125,7 +129,7 @@ internal sealed partial class Burst
         var current = VersionAt(location);
         if (frame.VariableReads?.TryGetValue(location, out var seen) == true && seen != current.Version &&
             _wf.Nodes.GetValueOrDefault(frame.Node)?.FaultsOnLostUpdate != true)
-            Warn(frame, LostUpdate(frame, name, seen, current));
+            Warn(frame, LostUpdate(frame, Shown(location, name), seen, current));
         var unchanged = scope.TryGetValue(name, out var previous) && JsonNode.DeepEquals(previous, value);
         scope[name] = value;
         var resulting = unchanged ? current : new VariableVersion(checked(current.Version + 1), frame.Node);

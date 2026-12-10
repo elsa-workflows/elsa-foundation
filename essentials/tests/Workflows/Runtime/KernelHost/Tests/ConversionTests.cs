@@ -121,23 +121,51 @@ public sealed class ConversionTests
     [Fact]
     public void Json_content_that_names_one_member_twice_is_refused()
     {
-        // The designer's runtime kept both members. This host's JSON model holds one member of a name, so it refuses the
-        // content where it reads it, and the node faults as for any content that does not convert.
+        // The designer's run time kept both members. A value on this host holds one member of a name and throws where a
+        // second is read, so the conversion refuses the content and the node faults, as for any content that does not convert.
         var json = new Native.Conversion(Native.ConversionKind.Json) { Formatted = true };
 
-        Assert.Equal("malformed JSON content: an object names one member twice",
-            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(json, JsonValue.Create("{\"a\":1,\"nested\":{\"b\":1,\"b\":2}}"))).Message);
+        Assert.Equal("an object names member 'b' twice, which a value on this host does not hold",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(json, JsonValue.Create("{\"nested\":{\"b\":1,\"b\":2},\"a\":1}"))).Message);
+        Assert.Equal("malformed JSON content: text that is not valid Unicode",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(json, JsonValue.Create("{\"a\":\"\\ud800\"}"))).Message);
+        Assert.Equal("malformed JSON content: text that is not valid Unicode",
+            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(json with { Shape = Native.JsonShape.Scalar, Scalar = "String" }, JsonValue.Create("\"\\ud800\""))).Message);
     }
 
     [Theory]
     [InlineData(Native.ConversionKind.Canonical)]
     [InlineData(Native.ConversionKind.Json)]
     [InlineData(Native.ConversionKind.JsonText)]
-    public void A_value_that_names_one_member_twice_is_refused_by_every_conversion_that_reads_its_members(Native.ConversionKind kind)
+    [InlineData(Native.ConversionKind.Collection)]
+    public void A_value_that_names_one_member_twice_converts_to_text_only(Native.ConversionKind kind)
     {
-        // A value parsed from text reads its members when first asked for them, so a run input can carry such an object.
-        Assert.Equal("malformed JSON content: an object names one member twice",
-            Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(kind), JsonNode.Parse("{\"order\":{\"a\":1,\"a\":2}}"))).Message);
+        // A value parsed from text, such as a run input, can carry such an object. Its text keeps both members; a
+        // conversion whose result is a JSON value refuses it, since that value would throw where it is next read.
+        const string json = "[{\"order\":{\"a\":1,\"a\":2}}]";
+
+        if (kind == Native.ConversionKind.JsonText)
+            Assert.Equal(json, Native.Conversions.Apply(new(kind), JsonNode.Parse(json))!.GetValue<string>());
+        else
+            Assert.Equal("an object names member 'a' twice, which a value on this host does not hold",
+                Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(kind), JsonNode.Parse(json))).Message);
+    }
+
+    [Theory]
+    [InlineData("12", null)]
+    [InlineData("9007199254740993", null)]
+    [InlineData("12.50", null)]
+    [InlineData("\"abc\"", "numeric widening requires a JSON number source value")]
+    [InlineData("true", "numeric widening requires a JSON number source value")]
+    [InlineData("[1]", "numeric widening requires a JSON number source value")]
+    public void A_widened_number_stays_the_number_it_is_and_another_value_does_not_convert(string json, string? refusal)
+    {
+        var widening = new Native.Conversion(Native.ConversionKind.Number);
+
+        if (refusal is null)
+            Assert.Equal(json, Native.Conversions.Text(Native.Conversions.Apply(widening, JsonNode.Parse(json))));
+        else
+            Assert.Equal(refusal, Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(widening, JsonNode.Parse(json))).Message);
     }
 
     [Fact]
@@ -153,7 +181,7 @@ public sealed class ConversionTests
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.Canonical), within)).Message);
         Assert.Equal("typed JSON conversion failed at '$': a JSON array is not a Double",
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.Json) { Shape = Native.JsonShape.Scalar, Scalar = "Double", MaxDepth = 128 }, within)).Message);
-        Assert.Equal("the value is nested deeper than the 1000 levels this host writes",
+        Assert.Equal("the value is nested deeper than the 1000 levels this host writes, or holds text that is not valid Unicode",
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.JsonText) { MaxDepth = 2_000 }, beyond)).Message);
         Assert.Equal("the value holds a number that JSON does not write",
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(new(Native.ConversionKind.Canonical), new JsonArray(JsonValue.Create(double.NaN)))).Message);
@@ -216,6 +244,7 @@ public sealed class ConversionTests
     [InlineData(Native.ConversionKind.Canonical)]
     [InlineData(Native.ConversionKind.Json)]
     [InlineData(Native.ConversionKind.JsonText)]
+    [InlineData(Native.ConversionKind.Number)]
     public void Null_converts_to_null(Native.ConversionKind kind) =>
         Assert.Null(Native.Conversions.Apply(new(kind), null));
 
@@ -226,12 +255,11 @@ public sealed class ConversionTests
     {
         var root = Sequence("root",
             WriteLine("same", VariableRead("text", "v-n", plan: ValueConversionPlan.Identity(new ValueTypeDescriptor("String"), ValueRepresentation.TextValue))),
-            WriteLine("nullable", VariableRead("text", "v-n", plan: Plan("Int32", "Int32?", ValueConversionOperation.NullableCompatibility))),
-            WriteLine("wider", VariableRead("text", "v-n", plan: NumericWidening())));
+            WriteLine("nullable", VariableRead("text", "v-n", plan: Plan("Int32", "Int32?", ValueConversionOperation.NullableCompatibility))));
 
         var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-n", "n")));
 
-        Assert.All(new[] { "same", "nullable", "wider" }, node => Assert.Equal(new Native.VariableBinding("n"), workflow.Nodes[node].Inputs["Text"]));
+        Assert.All(new[] { "same", "nullable" }, node => Assert.Equal(new Native.VariableBinding("n"), workflow.Nodes[node].Inputs["Text"]));
     }
 
     [Fact]
@@ -242,6 +270,7 @@ public sealed class ConversionTests
             Assert.IsType<Native.ConvertedBinding>(NativeExecutableMapper.Map(Executable(Reading(VariableRead("text", "v-n", plan: plan)), Variable("v-n", "n"))).Nodes["reader"].Inputs["Text"]).Conversion;
 
         Assert.Equal(new Native.Conversion(Native.ConversionKind.NumberToText), Mapped(NumericToString()));
+        Assert.Equal(new Native.Conversion(Native.ConversionKind.Number), Mapped(NumericWidening()));
         Assert.Equal(new Native.Conversion(Native.ConversionKind.NumberToText) { MaxDepth = 8, MaxItems = 20, MaxBytes = 512 },
             Mapped(Plan("Double", "String", ValueConversionOperation.NumericToString, limits: limits)));
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Collection) { NumericElements = true },
@@ -407,6 +436,54 @@ public sealed class ConversionTests
         {
             Assert.Equal((Contract.ActorStatus.Faulted, "input.conversion.failed"), (turn.Status, turn.SubStatus));
             Assert.Equal(fault, turn.Output!["Message"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
+    public async Task A_value_that_is_no_number_does_not_pass_a_numeric_widening()
+    {
+        // A value read as an Int32 can be text, such as a run input; the designer's run time faulted the widened read.
+        var root = Sequence("root", SetOutput("write", "wide", Request("value", "n", NumericWidening())));
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+
+        var number = await NativeTurn.StartAsync(workflow, input: new JsonObject { ["n"] = 12 });
+        var text = await NativeTurn.StartAsync(workflow, input: new JsonObject { ["n"] = "abc" });
+
+        Assert.Equal("{\"wide\":12}", Native.Conversions.Text(number.Output));
+        Assert.Equal((Contract.ActorStatus.Faulted, "input.conversion.failed"), (text.Status, text.SubStatus));
+        Assert.Equal("Node 'write', input 'Value': The value does not convert: numeric widening requires a JSON number source value.", text.Output!["Message"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("2 ** 20", true)]
+    [InlineData("2 ** 40", false)]
+    public async Task An_expression_with_a_plan_is_evaluated_as_the_plans_source_type(string script, bool fits)
+    {
+        // The designer's run time evaluates the expression as the plan's source type, then applies the plan. Under an
+        // Int32 to Int64 plan a script that gives 2^40 therefore fails, though the target would hold it. This host's
+        // evaluator checks no result against its type, so the widening checks the number against the source type.
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root",
+            SetOutput("write", "wide", Expression("value", "JavaScript", script, "Int64", plan: NumericWidening())),
+            SetOutput("maybe", "maybe", Expression("value", "JavaScript", "1", "Int32?", plan: Plan("Int32", "Int32?", ValueConversionOperation.NullableCompatibility))))));
+        var services = new ServiceCollection();
+        new ExpressionsFeature().ConfigureServices(services);
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+
+        var turn = await NativeTurn.StartAsync(workflow, new() { Expressions = new PortableNativeExpressions(() => (provider, new MappedRunTests.NoLifetime()), new MappedRunTests.Warnings()) });
+
+        var widened = Assert.IsType<Native.ConvertedBinding>(workflow.Nodes["write"].Inputs["Value"]);
+        Assert.Equal(new Native.Conversion(Native.ConversionKind.Number) { Scalar = "Int32" }, widened.Conversion);
+        Assert.Equal("Int32", Assert.IsType<Native.HostExpressionBinding>(widened.Source).ResultType);
+        Assert.Equal("Int32", Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["maybe"].Inputs["Value"]).ResultType);
+        if (fits)
+            Assert.Equal("{\"wide\":1048576,\"maybe\":1}", Native.Conversions.Text(turn.Output));
+        else
+        {
+            Assert.Equal((Contract.ActorStatus.Faulted, "input.conversion.failed"), (turn.Status, turn.SubStatus));
+            Assert.Equal("Node 'write', input 'Value': The value does not convert: typed JSON conversion failed at '$': a JSON number of that value is not a Int32.",
+                turn.Output!["Message"]!.GetValue<string>());
         }
     }
 
