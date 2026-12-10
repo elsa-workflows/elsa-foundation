@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5",
+  "last_publish_commit": "34ba9c56888534beab606fc36d3db979ad55f425",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -99,13 +99,13 @@
     },
     {
       "package_id": "Elsa.Activities.Graph.Design",
-      "version": "4.0.34-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.35-preview",
+      "commit": "34ba9c56888534beab606fc36d3db979ad55f425"
     },
     {
       "package_id": "Elsa.Activities.Graph.Releases",
-      "version": "4.0.10-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.11-preview",
+      "commit": "34ba9c56888534beab606fc36d3db979ad55f425"
     },
     {
       "package_id": "Elsa.Activities.Graph.Runtime",
@@ -1124,8 +1124,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Publishing",
-      "version": "4.0.80-preview",
-      "commit": "a9dbc4d477f006e44b972f652933aa67bbd8d0e5"
+      "version": "4.0.81-preview",
+      "commit": "34ba9c56888534beab606fc36d3db979ad55f425"
     },
     {
       "package_id": "Elsa.Workflows.Publishing.Api",
