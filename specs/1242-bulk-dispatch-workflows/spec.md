@@ -181,8 +181,9 @@ correlation id and reach `Finished`.
 1. **Given** the `Dispatch` node does not wait, **When** the activity runs, **Then** each pass ends with `Dispatched`,
    the activity completes with `Done` without waiting for any child, and no slot runs.
 2. **Given** the parent instance is cancelled after the activity completed, **When** children are still running,
-   **Then** the children are not cancelled. A child is cancelled only through `CancelChildOnParentCancellation`, which
-   applies while the activity is still waiting, exactly as for `DispatchWorkflow`.
+   **Then** the children are not cancelled. A child is cancelled with its parent only while the activity is still
+   waiting for it, exactly as for `DispatchWorkflow` (amended 2026-12-10, spec 1245 FR-028: the
+   `CancelChildOnParentCancellation` input is gone).
 
 ### User Story 3 - The converter maps Elsa 3 BulkDispatchWorkflows one to one (Priority: P1)
 
