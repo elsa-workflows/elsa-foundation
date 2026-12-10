@@ -312,11 +312,14 @@ internal sealed partial class Elsa3BuiltInActivityMap
         // Spec 1245 FR-007, FR-009: Elsa 3 continued on Done after a child that finished, and a faulted child counts as
         // finished. A cancelled child never resumed an awaited Elsa 3 parent, so Cancelled stays unmapped (FR-011).
         Catalog("DispatchWorkflow", DispatchWorkflow, DispatchMembers(executeWorkflow: false),
-            [Outcome("Done", "Dispatched", "Completed", "Faulted")]),
+            [Outcome("Done", "Dispatched", "Completed", "Faulted")],
+            null,
+            WaitedChildCancelledWithParent),
         // The rewrite always waits and raises ExecuteWorkflowDurable itself (FR-008).
         Catalog("ExecuteWorkflow", DispatchWorkflow, DispatchMembers(executeWorkflow: true),
             [Outcome("Done", "Completed", "Faulted")],
-            Elsa3NodeRewriteKind.ExecuteWorkflowAsDispatch),
+            Elsa3NodeRewriteKind.ExecuteWorkflowAsDispatch,
+            WaitedChildCancelledWithParent),
         // Spec 1242: a structural activity whose Dispatch slot holds a DispatchWorkflow the rewrite generates from the
         // dispatch members, which are therefore structure here; the branches are ports the rewrite adds as slot children.
         Catalog("BulkDispatchWorkflows", BulkDispatchWorkflows,
@@ -334,7 +337,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
             ],
             [],
             Elsa3NodeRewriteKind.BulkDispatchChild,
-            BulkDispatchCapped),
+            BulkDispatchCapped,
+            WaitedChildCancelledWithParent),
         NoCounterpart("RunTask", "Elsa 4 has no run-task activity."),
     ];
 
@@ -347,8 +351,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
             Narrow("Input", "Inputs", Elsa3ValueContract.DispatchInputs) with { OnNull = NullAsNull },
             // Spec 1245 FR-006: an awaited Dispatch Result is the child's output dictionary, Elsa 4's Output. Execute
             // Workflow's Result wrapped it (FR-010): its reads are rewritten by value-flow lowering.
-            executeWorkflow ? CarryOutput("Result", "Output") with { WrapsResult = true } : CarryOutput("Result", "Output"),
-            Synthetic("CancelChildOnParentCancellation", "false")
+            executeWorkflow ? CarryOutput("Result", "Output") with { WrapsResult = true } : CarryOutput("Result", "Output")
         };
         if (executeWorkflow)
         {

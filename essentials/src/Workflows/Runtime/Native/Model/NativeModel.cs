@@ -53,16 +53,6 @@ public sealed record NativeStart(string Mode = Modes.Balanced, JsonObject? Input
     /// <summary>The correlation id a Dispatch Workflow gave this child: its own, or its parent's.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CorrelationId { get; init; }
-
-    /// <summary>
-    /// The key this instance publishes its end under. A Dispatch Workflow that waits for a child it does not cancel with
-    /// its parent starts the child detached, and waits on this key in place of the foundation's child-finished message.
-    /// The instance reports an end its own model reaches: completed or faulted. A cancelled end is not reported (an
-    /// operator's cancel ends it in a foundation commit that may publish nothing), nor is an end the model has no turn
-    /// for, such as a turn that throws.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ReportEndTo { get; init; }
 }
 
 public sealed record TimerFired(string Wait);
@@ -211,9 +201,6 @@ public sealed partial class NativeState
     /// <summary>The correlation id Set Correlation Id set, which an expression's instance parameter reads; the label holds it too.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? CorrelationId { get; set; }
-    /// <summary>The key this instance publishes its end under, for the parent that waits on it without owning it; see <see cref="NativeStart.ReportEndTo"/>.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ReportEndTo { get; set; }
     public Dictionary<string, JsonNode?> Results { get; set; } = new(StringComparer.Ordinal);
     public string? TriggerNode { get; set; }
     public JsonNode? Trigger { get; set; }
@@ -342,7 +329,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 foreach (var (name, value) in _wf.Variables) _s.Variables[name] = value?.DeepClone();
                 if (start.Input is { } input) _s.Variables["input"] = input.DeepClone();
                 (_s.TriggerNode, _s.Trigger) = (start.TriggerNode, start.Trigger ?? turn.Ambient as JsonNode);
-                _s.ReportEndTo = start.ReportEndTo;
                 if (start.CorrelationId is { } correlation)
                 {
                     // The dispatching parent checked the length. A turn that holds no labels still lets expressions read the id.
@@ -777,22 +763,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             case ChildTrigger c:
                 var target = children![c.Workflow] with { CorrelationId = c.CorrelationId ?? _s.CorrelationId };
-                // A Test Run owns every child it starts, so there the child stays attached whatever the policy says.
-                if (c.CancelWithParent || turn.TestScopeId is not null)
-                {
-                    var child = turn.StartChild(frame.Id, target, c.Mode, c.Input as JsonObject);
-                    _s.Waits[id] = child;
-                    turn.Record($"s:{frame.Id}:{child.Key}");
-                    break;
-                }
-                // The foundation terminates every attached child of a cancelled parent, and an attached child's wait is
-                // cancelled with its activity. A child that must outlive both is detached, and reports its end under a
-                // key only this wait listens on.
-                var report = IndependentChildReport.Key(turn.Actor.Id, id, turn.Now);
-                var independent = turn.StartDetached(target with { ReportEndTo = report }, c.Mode, c.Input as JsonObject);
-                _s.Waits[id] = new WaitEntry(frame.Id, "event", report);
-                turn.Subscribe(report, id);
-                turn.Record($"d:{frame.Id}:{independent.Id}");
+                var child = turn.StartChild(frame.Id, target, c.Mode, c.Input as JsonObject);
+                _s.Waits[id] = child;
+                turn.Record($"s:{frame.Id}:{child.Key}");
                 break;
         }
     }
@@ -1102,13 +1075,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         _s.Agenda.Clear();
         _status = status;
         turn.SetStatus(status, subStatus, output);
-        // A cancelled end is the foundation's cascading commit, which may publish nothing; only a parent's own child is
-        // cancelled from inside, and that child reports nothing.
-        if (_s.ReportEndTo is { } report && status != Contract.ActorStatus.Cancelled)
-        {
-            _s.ReportEndTo = null;
-            turn.Publish(report, IndependentChildReport.Payload(status, output, turn.Actor.Id), options.EventWindow);
-        }
     }
 
     // ---- variables and bindings --------------------------------------------------------------------------------------

@@ -1588,6 +1588,10 @@ internal sealed partial class Elsa3ActivityNormalizer(
             "Before (Elsa 3): message 'Acme order {OrderId}' with arguments { OrderId: 42 } wrote 'Acme order [OrderId, 42]'. After (Elsa 4): 'Acme order 42'. " +
             "Two more cases differ: a single number or Boolean a script returns filled nothing in Elsa 3 (the message was written as it is) and fills the first placeholder in Elsa 4; " +
             "a list written as literal text was one value in Elsa 3 and fills the placeholders by position in Elsa 4. A list an expression returns fills them by position in both.",
+        [WaitedChildCancelledWithParent] = "No action is needed when the child's work has no use once its caller is cancelled. To keep a child running after its caller is cancelled, as Elsa 3 did: " +
+            "in Elsa 3, set Wait for completion to false on this activity and run the migration again; a child that is not waited for is not cancelled with its caller. " +
+            "Before: Dispatch Workflow 'AcmeStartCreditCheck' with Wait for completion true. After: Wait for completion false, and the caller no longer reads the child's result. " +
+            "Check: a caller that needs the child's result cannot do this; there the child is cancelled with its caller.",
         [BulkDispatchCapped] = "For more than 1,000 items, split them into batches and run one bulk dispatch per batch from a sequential ForEach over the batches.",
     };
 
@@ -1610,6 +1614,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         [BreakStopsAtParallel] = "In Elsa 4, Break does not cross a Parallel branch.",
         [ForkWaitAnyCancellation] = "Fork WaitAny becomes a Parallel with threshold 1; cancellation of the other branches may differ.",
         [ExecuteWorkflowDurable] = ExecuteWorkflowDurableMessage,
+        [WaitedChildCancelledWithParent] = "When this activity waits for the child workflow, Elsa 4 cancels the child when the waiting workflow is cancelled; Elsa 3 left the child running.",
         [OutcomeUndeclared] = "The reusable workflow completes with an outcome its definition does not declare; it is declared in the converted contract.",
         [OutcomeUnreached] = "The reusable workflow declares an outcome that nothing completes with; it is left out of the converted contract.",
         [BulkDispatchCapped] = "Elsa 4 faults a bulk dispatch of more than 1,000 items, and keeps at most 16 item passes open at once (a waiting pass ends when its child ends and its branch has run; a fire-and-forget pass ends once its child is dispatched), starting the next as one ends; Elsa 3 dispatched every child at once, with no cap.",

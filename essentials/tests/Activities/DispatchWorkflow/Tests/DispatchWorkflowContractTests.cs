@@ -36,7 +36,7 @@ public sealed class DispatchWorkflowContractTests
             .ToDictionary(property => property.Name, StringComparer.Ordinal);
 
         Assert.Equal(
-            new[] { nameof(Activity.WorkflowDefinitionId), nameof(Activity.Inputs), nameof(Activity.WaitForCompletion), nameof(Activity.CancelChildOnParentCancellation), nameof(Activity.CorrelationId) },
+            new[] { nameof(Activity.WorkflowDefinitionId), nameof(Activity.Inputs), nameof(Activity.WaitForCompletion), nameof(Activity.CorrelationId) },
             inputs.Keys.OrderBy(InputOrder).ToArray());
         Assert.Equal(
             new[] { nameof(DispatchWorkflowActivityResult.ChildWorkflowExecutionId), nameof(DispatchWorkflowActivityResult.Output), nameof(DispatchWorkflowActivityResult.Status) },
@@ -51,7 +51,8 @@ public sealed class DispatchWorkflowContractTests
         Assert.Equal(DispatchWorkflowConstants.WorkflowDefinitionOptionsKey, workflowId.OptionsProvider);
 
         Assert.Equal("false", inputs[nameof(Activity.WaitForCompletion)].GetCustomAttribute<ActivityInputAttribute>()?.DefaultValue);
-        Assert.Equal("true", inputs[nameof(Activity.CancelChildOnParentCancellation)].GetCustomAttribute<ActivityInputAttribute>()?.DefaultValue);
+        // A waited child is always cancelled with its parent: no input turns that off (spec 100 FR-010 as amended).
+        Assert.Null(typeof(Activity).GetProperty("CancelChildOnParentCancellation"));
         Assert.Equal(typeof(string), outputs[nameof(DispatchWorkflowActivityResult.ChildWorkflowExecutionId)].PropertyType);
         Assert.Equal(typeof(string), outputs[nameof(DispatchWorkflowActivityResult.Status)].PropertyType);
         Assert.Equal(typeof(System.Text.Json.JsonElement?), outputs[nameof(DispatchWorkflowActivityResult.Output)].PropertyType);
@@ -83,7 +84,7 @@ public sealed class DispatchWorkflowContractTests
 
             var model = Assert.Single(scanner.Scan(folder.FullName), candidate => candidate.ActivityTypeKey == typeof(Activity).FullName);
 
-            Assert.Equal(5, model.Inputs.Count());
+            Assert.Equal(4, model.Inputs.Count());
             Assert.Equal(
                 new[] { "ChildWorkflowExecutionId", "Output", "Status" },
                 model.Outputs.Select(output => output.Name).Order(StringComparer.Ordinal).ToArray());
@@ -93,7 +94,7 @@ public sealed class DispatchWorkflowContractTests
                 DispatchWorkflowConstants.WorkflowDefinitionOptionsKey,
                 workflowId.UISpecifications?.GetProperty("optionsProvider").GetProperty("key").GetString());
             Assert.False(model.Inputs.Single(input => input.Name == nameof(Activity.WaitForCompletion)).DefaultValue?.GetBoolean());
-            Assert.True(model.Inputs.Single(input => input.Name == nameof(Activity.CancelChildOnParentCancellation)).DefaultValue?.GetBoolean());
+            Assert.DoesNotContain(model.Inputs, input => input.Name == "CancelChildOnParentCancellation");
         }
         finally
         {
@@ -296,8 +297,7 @@ public sealed class DispatchWorkflowContractTests
         nameof(Activity.WorkflowDefinitionId) => 0,
         nameof(Activity.Inputs) => 1,
         nameof(Activity.WaitForCompletion) => 2,
-        nameof(Activity.CancelChildOnParentCancellation) => 3,
-        nameof(Activity.CorrelationId) => 4,
+        nameof(Activity.CorrelationId) => 3,
         _ => int.MaxValue
     };
 }

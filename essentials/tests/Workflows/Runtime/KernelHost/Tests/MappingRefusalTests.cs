@@ -25,6 +25,18 @@ public sealed class MappingRefusalTests
     private static ExecutableNode Reading(RuntimeInputBinding read) => Sequence("root", WriteLine("reader", read));
 
     [Fact]
+    public void A_dispatch_that_still_sets_the_removed_cancel_policy_is_refused()
+    {
+        // Spec 1245 FR-028: the input is gone. An executable published before that names it, and says what to do.
+        var refused = Refused(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
+                Literal("CancelChildOnParentCancellation", false, "Boolean")]));
+
+        AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
+        Assert.Contains("DispatchWorkflow has no such input on this host. Clear the input.", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_hidden_activity_is_refused_with_the_node_named()
     {
         var refused = Refused(Sequence("root", WriteLine("ok", Literal("text", "hi")),

@@ -840,26 +840,19 @@ public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, Dispatch
     [Input] public JsonObject? Input { get; set; }
     [Input] public bool WaitForCompletion { get; set; }
 
-    /// <summary>
-    /// With a wait: whether the child is cancelled when the parent, or this activity, is cancelled. Unbound it is on, as
-    /// the designer's activity declares. Without a wait the child is detached and nothing cancels it with its parent,
-    /// whatever this says (spec 100 FR-010).
-    /// </summary>
-    [Input] public JsonNode? CancelChildOnParentCancellation { get; set; }
-
     /// <summary>The child's correlation id. Unbound or blank, the child gets the parent's, as the designer's activity gives it.</summary>
     [Input] public JsonNode? CorrelationId { get; set; }
     [Input] public string Mode { get; set; } = Modes.Balanced;
 
     protected override ValueTask<Transition> ExecuteAsync(StartContext<ChildDone> context)
     {
-        if (!TryReadFlag(CancelChildOnParentCancellation, fallback: true, out var cancelWithParent))
-            return new(Fault(InvalidInputFaultCode, "Cancel child on parent cancellation is neither on nor off."));
         if (!TryReadCorrelationId(CorrelationId, out var correlationId))
             return new(Fault(InvalidInputFaultCode,
                 $"The correlation id is not text of at most {NativeLabels.MaxValueBytes:N0} UTF-8 bytes."));
         return new(WaitForCompletion
-            ? Suspend(new DispatchState(Workflow), new ChildTrigger(Workflow, Input, Mode) { CorrelationId = correlationId, CancelWithParent = cancelWithParent })
+            // A waited child is the parent's own: cancelling the parent, or this activity, cancels it. Without a wait
+            // the child is detached and nothing cancels it with its parent.
+            ? Suspend(new DispatchState(Workflow), new ChildTrigger(Workflow, Input, Mode) { CorrelationId = correlationId })
             // The model adds the child's id when the effect starts it.
             : Complete(new DispatchResult(null, DispatchResult.Dispatched), DispatchResult.Dispatched).With(new DispatchEffect(Workflow, Input, Mode) { CorrelationId = correlationId }));
     }
@@ -872,19 +865,6 @@ public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, Dispatch
         var output = status == DispatchResult.Completed && context.Trigger.Output is { } outputs ? outputs : new JsonObject();
         var fault = status == "Faulted" ? context.Trigger.Output : null;
         return new(Complete(new DispatchResult(output, status, context.Trigger.Child) { Fault = fault }, status));
-    }
-
-    // A literal arrives as publishing wrote it: a JSON boolean, or its text.
-    private static bool TryReadFlag(JsonNode? value, bool fallback, out bool flag)
-    {
-        flag = fallback;
-        return value switch
-        {
-            null => true,
-            JsonValue v when v.TryGetValue(out flag) => true,
-            JsonValue v when v.TryGetValue<string>(out var text) => bool.TryParse(text.Trim(), out flag),
-            _ => false,
-        };
     }
 
     // Null for an unbound or blank id, which leaves the child with the parent's.

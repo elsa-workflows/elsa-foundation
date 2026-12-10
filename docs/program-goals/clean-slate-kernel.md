@@ -362,7 +362,7 @@ the table adds no obligation beyond issue [#4859](https://github.com/elsa-workfl
 | Cancel-admission equivalence (unknown on the old core) | FC-9 (commands, for every actor type) and FC-16 (the exemption of the load-shedding commands from `InboxFull`), applied to the native model and StateMachine at K6 and K7 |
 
 The Native model's waited `DispatchWorkflow` resumes the exact child wait on its final `ChildFinished` notice.
-A waited child that is not cancelled with its parent is detached; it publishes its end itself and the parent waits on that.
+A waited child is always the parent's own, so it is cancelled with its parent; a child that is not waited for is detached.
 The parent receives the child's terminal status, its model output and its id as `DispatchResult.Status`,
 `DispatchResult.Output` and `DispatchResult.ChildWorkflowExecutionId`, the outputs the designer's activity declares
 (spec 1245).

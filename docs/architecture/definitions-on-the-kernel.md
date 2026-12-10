@@ -227,14 +227,10 @@ the key and declaring scope publication bound, so a read of the loop's `index` a
   `NativeExecutionOptions.ServedWorkflow` for the artifact that serves the definition, and starts the id itself when
   the host has none.
   - The child starts with the Dispatch Workflow's correlation id, or with its parent's when none is set.
-  - A waited child is the parent's own (attached) when Cancel child on parent cancellation is on, the default. The
-    foundation ends it with a cancelled parent, and a cancelled Dispatch Workflow cancels it.
-  - With the policy off, a waited child starts detached. Its start carries a key (`NativeStart.ReportEndTo`), the
-    Dispatch Workflow subscribes to that key, and the child publishes its status and output under it when its model
-    ends. An operator's cancel ends the child in a foundation commit that can publish nothing, so the parent is not
-    told of that end and keeps waiting. The same holds for an end the child's model has no turn for, such as a turn
-    that throws because its executable is gone.
-  - A Test Run owns every run it starts, so there a waited child is attached whatever the policy says.
+  - A waited child is the parent's own (attached). The foundation ends it with a cancelled parent, a cancelled
+    Dispatch Workflow cancels it, and the parent is told of every end of the child, an operator's cancel included.
+    No input turns this off: Dispatch Workflow has no Cancel child on parent cancellation (spec 1245 FR-028).
+  - A child that is not waited for is detached, and nothing cancels it with its parent.
 
 ## Expressions (decision 2)
 

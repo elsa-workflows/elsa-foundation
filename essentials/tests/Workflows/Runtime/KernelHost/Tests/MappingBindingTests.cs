@@ -343,14 +343,12 @@ public sealed class MappingBindingTests
     }
 
     [Fact]
-    public void A_dispatch_keeps_its_cancel_policy_and_its_correlation_id()
+    public void A_dispatch_keeps_its_correlation_id()
     {
-        // Every converted Elsa 3 call turns the policy off, and may set a correlation id (spec 1245).
         var workflow = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
-                Literal("CancelChildOnParentCancellation", false, "Boolean"), Literal("CorrelationId", "acme-42", "String")])));
+                Literal("CorrelationId", "acme-42", "String")])));
 
-        Assert.False(Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["CancelChildOnParentCancellation"]).Value!.GetValue<bool>());
         Assert.Equal("acme-42", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["CorrelationId"]).Value!.GetValue<string>());
     }
 }

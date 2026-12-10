@@ -46,8 +46,8 @@ public sealed class Elsa3BuiltInConversionTests
         // #3202: the empty header map Elsa 3 saves is no binding; Elsa 4 then sends no extra headers, as Elsa 3 did.
         Assert.DoesNotContain(Node(state, "respond").Inputs, input => input.ReferenceKey == "Headers");
         Assert.Equal("{}", Text(Input(Node(state, "dispatch"), "Inputs")));
-        // R2: Elsa 4 cancels the child by default; Elsa 3 did not.
-        Assert.Equal("false", Text(Input(Node(state, "dispatch"), "CancelChildOnParentCancellation")));
+        // Elsa 4 cancels a waited child with its caller and nothing turns that off (spec 1245 FR-028).
+        Assert.DoesNotContain(Node(state, "dispatch").Inputs, input => input.ReferenceKey == "CancelChildOnParentCancellation");
     }
 
     [Fact]

@@ -154,8 +154,7 @@ internal sealed class NativeActivityShape
         // (NativeExecutionOptions.ServedWorkflow).
         dispatch.Rules["WorkflowDefinitionId"] = new InputRule.Pass("Workflow");
         dispatch.Rules["Inputs"] = new InputRule.Pass("Input");
-        // Cancel child on parent cancellation and the correlation id pass by name: Native's Dispatch reads both as the
-        // designer's activity does (a waited child that is not cancelled with its parent runs detached and reports its end).
+        // The correlation id passes by name: Native's Dispatch reads it as the designer's activity does.
         // The designer's outputs (spec 1245 FR-004), which Native's result names alike.
         dispatch.Results["Output"] = new(nameof(Native.DispatchResult.Output));
         dispatch.Results["Status"] = new(nameof(Native.DispatchResult.Status));

@@ -34,10 +34,15 @@ public sealed class DispatchWorkflowCallTests : IAsyncDisposable
         Assert.True(callerRun.Workflow?.Status == WorkflowExecutionStatus.Completed, callerRun.Describe());
         Assert.True(targetRun.Workflow?.Status == WorkflowExecutionStatus.Completed, targetRun.Describe());
         Assert.Contains("after", callerRun.ExecutedNodeIds);
-        // Elsa 3 never cancels a child with its parent, so neither call owns the child it started.
-        Assert.Null(targetRun.Workflow!.ParentWorkflowExecutionId);
-        if (callerFixture == "execute-caller")
+        if (callerFixture == "dispatch-caller")
         {
+            // A child that is not waited for is nobody's own.
+            Assert.Null(targetRun.Workflow!.ParentWorkflowExecutionId);
+        }
+        else
+        {
+            // A waited child is its caller's own (spec 1245 FR-028).
+            Assert.Equal(callerRun.Workflow!.WorkflowExecutionId, targetRun.Workflow!.ParentWorkflowExecutionId);
             // Execute Workflow waits for the target, so the caller completes after it.
             Assert.True(targetRun.Workflow!.CompletedAt <= callerRun.Workflow!.CompletedAt,
                 $"target {targetRun.Workflow.CompletedAt:O}, caller {callerRun.Workflow.CompletedAt:O}");
@@ -145,10 +150,9 @@ public sealed class DispatchWorkflowCallTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Cancelling_the_caller_leaves_the_child_it_waits_for_running()
+    public async Task Cancelling_the_caller_cancels_the_child_it_waits_for()
     {
-        // Spec 1245, "Raised with #4229" item 4: Elsa 3 never cancelled a child with its parent, so the converted call
-        // turns Cancel child on parent cancellation off.
+        // Spec 1245 FR-028: a waited child is its caller's own. Elsa 3 left it running; the conversion warns of that.
         await using var host = await Elsa3ImportHost.StartAsync();
         var caller = await PublishPairAsync(host, "execute-caller", (target, _) => WaitForEvent(target));
 
@@ -159,20 +163,17 @@ public sealed class DispatchWorkflowCallTests : IAsyncDisposable
 
         await CancelAsync(host, callerId);
         var callerRun = await host.WaitForSettledAsync(callerId);
-        var childRun = await host.ReadRunAsync(childId);
+        var childRun = await host.WaitForSettledAsync(childId);
 
         Assert.True(callerRun.Workflow?.Status == WorkflowExecutionStatus.Cancelled, callerRun.Describe());
-        // The foundation ends an owned child in the commit that cancels its parent, so a child that still runs is not owned.
-        Assert.True(childRun.Workflow?.Status == WorkflowExecutionStatus.Running, childRun.Describe());
-        Assert.Null(childRun.Workflow!.ParentWorkflowExecutionId);
-        await CancelAsync(host, childId);
+        Assert.True(childRun.Workflow?.Status == WorkflowExecutionStatus.Cancelled, childRun.Describe());
+        Assert.Equal(callerId, childRun.Workflow!.ParentWorkflowExecutionId);
     }
 
-    [Fact(Skip = "#6723: a child that is not cancelled with its parent is not the parent's own, so the foundation sends the parent no child-finished message, and the commit that ends an operator-cancelled run may publish nothing. The caller keeps waiting until it is cancelled too.")]
+    [Fact]
     public async Task Cancelling_the_child_a_caller_waits_for_lets_the_caller_go_on()
     {
-        // The child is not the caller's own, so the foundation sends the caller no child-finished message. The child
-        // reports its own end; an operator's cancel should be reported too.
+        // The child is the caller's own, so the foundation tells the caller of every end, an operator's cancel included.
         await using var host = await Elsa3ImportHost.StartAsync();
         var caller = await PublishPairAsync(host, "execute-caller", (target, _) => WaitForEvent(target));
 

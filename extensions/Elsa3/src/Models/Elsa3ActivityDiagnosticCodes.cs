@@ -234,6 +234,12 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string ExecuteWorkflowDurable = "ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE";
 
     /// <summary>
+    /// A child a workflow waits for is cancelled when the waiting workflow is cancelled; Elsa 3 left it running
+    /// (spec 1245 FR-028).
+    /// </summary>
+    public const string WaitedChildCancelledWithParent = "ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT";
+
+    /// <summary>
     /// A null member of an alias or a verbatim catalog key gets the Elsa 4 input's default; Elsa 3 ran it with its own
     /// activity's default, which the conversion cannot see (#3293).
     /// </summary>
