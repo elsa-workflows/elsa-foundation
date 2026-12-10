@@ -1242,12 +1242,13 @@ public sealed partial class CompositeContext
         var transition = Transition.Selecting(result, outcomes);
         _burst.Complete(_frame, transition.Outcome, result, transition.Outcomes);
     }
+    /// <summary>A step under this composite faulted under ContinueWithIncidents (ADR 0101 decision 3), however deep.</summary>
+    public bool DescendantFaulted => _frame.DescendantFaulted;
+
     /// <summary>
     /// Ends this composite with no outcome, as a faulted child under ContinueWithIncidents ends (ADR 0101 decision 3): its
     /// parent hears <c>Faulted</c> with an empty selection. A loop whose body faulted ends so, rather than start another pass.
     /// </summary>
-    /// <summary>A step under this composite faulted under ContinueWithIncidents (ADR 0101 decision 3), however deep.</summary>
-    public bool DescendantFaulted => _frame.DescendantFaulted;
     public void CompleteFaulted() => _burst.Complete(_frame, Burst.FaultedOutcome, null, [], faulted: true);
     public void Join() => _burst.Join(_frame);
     public void RecordJoin(string node) => _burst.RecordJoin(_frame, node);
