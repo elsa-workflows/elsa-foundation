@@ -32,6 +32,7 @@ internal static class Compiled
         public const string Complete = "Elsa.Activities.Graph.Runtime.Activities.Complete";
         public const string WriteLine = "Elsa.Activities.Primitives.Activities.WriteLine";
         public const string Event = "Elsa.Activities.Primitives.Activities.Event";
+        public const string Fault = "Elsa.Activities.Primitives.Activities.Fault";
         public const string Delay = "Elsa.Activities.Scheduling.Activities.Delay";
         public const string Timer = "Elsa.Timer";
         public const string Dispatch = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow";
@@ -50,6 +51,12 @@ internal static class Compiled
         new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
             model.WorkflowVariables, new WorkflowValuePolicies(UndefinedAsNull: undefinedAsNull));
+
+    /// <summary>The same executable with another incident strategy pinned (#6727).</summary>
+    public static WorkflowExecutable WithIncidentStrategy(WorkflowExecutable model, IncidentStrategyReference strategy) =>
+        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, strategy, model.PersistenceMode,
+            model.WorkflowVariables, model.ValuePolicies);
 
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,

@@ -434,7 +434,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             }
             var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w));
-            if (work is null) return;
+            if (work is null) break;
             if (!work.Resume && Durable && _wf.Nodes[work.Node!].External && work.Attempt == 0 && !Has(NativeFlaw.NoAttemptCommit))
             {
                 // Not replay-safe: commit the attempt first, run it in the next turn. After a crash the row says it may have run.
@@ -456,6 +456,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 Fail(frame, ExpressionFault(frame, failed));
             }
         }
+        EndOnPendingFault();
     }
 
     internal const string BurstLimitFaultCode = "native.burst.limit";
@@ -983,7 +984,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 Finish();
             return;
         }
-        if (!_s.Frames.TryGetValue(frame.Parent, out var parent)) return;
+        // A parent that ended in an incident (#6727) hears of no child.
+        if (!_s.Frames.TryGetValue(frame.Parent, out var parent) || parent.Incident is not null) return;
         var node = _wf.Nodes[parent.Node];
         // A composite that rebinds its inputs can fail here during expression evaluation.
         Guard(parent, () =>
@@ -1022,7 +1024,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Fail(Frame frame, ActivityFault fault)
     {
-        if (CaptureIntervention(frame, fault)) return;
+        if (CaptureIntervention(frame, fault) || RaiseIncident(frame, fault)) return;
         CloseInbox(frame.Id, "faulted");
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
@@ -1056,14 +1058,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     /// <summary>The children of a frame that run or are scheduled, with the tags they were scheduled with.</summary>
     internal IReadOnlyList<(string Frame, string? Tag)> RunningWithTags(string frame) =>
-        [.. _s.Frames.Values.Where(f => f.Parent == frame).Select(f => (f.Id, f.Tag)), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => (w.Frame, w.Tag))];
+        [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => (f.Id, f.Tag)), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => (w.Frame, w.Tag))];
 
     /// <summary>The node whose start trigger is still to be delivered, if any.</summary>
     internal string? PendingTrigger =>
         _s.Trigger is not null || _s.EmptyEventStartPending ? _s.TriggerNode : null;
 
     internal IReadOnlyList<string> Running(string frame) =>
-        [.. _s.Frames.Values.Where(f => f.Parent == frame).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
+        [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
 
     internal void Cancel(string frame)
     {
@@ -1077,7 +1079,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             }
             CancelChildren(frame);
             DisposeLexicalScopes(frame);
-            turn.RecordFrameOutcome(NativeJournalKind.Cancelled, f);
+            // A frame that ended in an incident (#6727) keeps its faulted outcome.
+            if (f.Incident is null) turn.RecordFrameOutcome(NativeJournalKind.Cancelled, f);
         }
         _s.Agenda.RemoveAll(w => !w.Resume && w.Frame == frame);
     }
@@ -1094,7 +1097,17 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         End(Contract.ActorStatus.Cancelled, "cancelled", null);
     }
 
-    private void Finish() => End(Contract.ActorStatus.Finished, null, _s.Variables.GetValueOrDefault("output"));
+    private void Finish()
+    {
+        // Under Fault (#6727) a run whose root completes after an incident ends with the first incident's fault.
+        if (_s.PendingFault is { } fault)
+        {
+            _s.PendingFault = null;
+            End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
+            return;
+        }
+        End(Contract.ActorStatus.Finished, null, _s.Variables.GetValueOrDefault("output"));
+    }
 
     private void End(Contract.ActorStatus status, string? subStatus, JsonNode? output)
     {

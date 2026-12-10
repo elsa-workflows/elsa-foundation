@@ -904,7 +904,8 @@ public sealed class KernelRunListTests
         Assert.Equal("child:with-colon", child.ExecutableNodeId);
         Assert.Equal((1_000L, 1_100L, 1_300L), (child.ScheduledAt.ToUnixTimeMilliseconds(),
             child.StartedAt!.Value.ToUnixTimeMilliseconds(), child.CompletedAt!.Value.ToUnixTimeMilliseconds()));
-        Assert.Equal(5, reads.Tails.Count);
+        // f2 faulted, so its turn is read to the end, where an incident it raised would be (#6727): two pages more.
+        Assert.Equal(7, reads.Tails.Count);
         Assert.Null(await point.GetAsync(new("run-1", "old"), CancellationToken.None));
         var minimal = (await browse.FindWorkflowAsync("minimal", CancellationToken.None))!;
         Assert.Empty((await minimal.BrowseAsync(new("minimal", 10), null, CancellationToken.None))!.Page.Items);

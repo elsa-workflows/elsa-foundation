@@ -17,6 +17,8 @@ internal static class NativeRecoveryMaterial
         };
         // The policy changes what an expression or a script yields; a workflow without it describes as before.
         if (workflow.UndefinedAsNull) material["undefinedAsNull"] = true;
+        // The strategy changes what a fault does to the run; a workflow without one describes as before.
+        if (workflow.IncidentStrategy is { } strategy) material["incidentStrategy"] = strategy.ToString();
         return material;
     }
 

@@ -25,7 +25,7 @@ public sealed class IncidentStrategyRunTests
     /// and the run carries on: once the strategy has handled the incident, a separate workflow publishes the approval, and
     /// the run resumes and imports line 2.
     /// </summary>
-    [Fact(Skip = "#6664: the kernel host faults the whole run when 'line-1' faults, whatever the incident strategy, and records no incident (workflow Faulted, root=Faulted, line-1=Faulted, IncidentCount 0; line-2 never runs).")]
+    [Fact]
     public async Task A_failing_line_raises_an_incident_and_the_run_continues()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -58,7 +58,7 @@ public sealed class IncidentStrategyRunTests
     /// The Elsa 3.6.3 reference matrix: explicit Fault on a ContinueWithIncidents host faults, explicit
     /// ContinueWithIncidents on a Fault host keeps running, and an omitted strategy follows the host either way.
     /// </summary>
-    [Theory(Skip = "#6664: the kernel host faults the whole run when 'line-1' faults, whatever the incident strategy, and records no incident (workflow Faulted, root=Faulted, line-1=Faulted, IncidentCount 0; line-2 never runs).")]
+    [Theory]
     [InlineData(Fault, "ContinueWithIncidents", true)]
     [InlineData(Continue, "Fault", false)]
     [InlineData(null, "ContinueWithIncidents", false)]

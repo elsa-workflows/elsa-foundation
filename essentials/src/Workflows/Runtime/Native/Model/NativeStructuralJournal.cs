@@ -4,12 +4,26 @@ namespace Kernel.Native;
 
 internal enum NativeJournalKind
 {
-    Turn = 0, Scheduled = 1, Started = 2, Completed = 3, Faulted = 4, Cancelled = 5
+    Turn = 0, Scheduled = 1, Started = 2, Completed = 3, Faulted = 4, Cancelled = 5,
+    /// <summary>An incident the frame's fault raised under the workflow's incident strategy (#6727), with the fault's code and message.</summary>
+    Incident = 6
 }
 
 // Model-owned object records have a distinct wire shape. CompositeContext.Record can contribute only strings.
 internal sealed record NativeStructuralJournal(int NativeStructure, NativeJournalKind Kind, long At, string? Frame, string? Node, string? Parent)
 {
+    /// <summary>An incident's fault code; absent on every other kind.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Code { get; init; }
+
+    /// <summary>An incident's fault message; absent on every other kind.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Message { get; init; }
+
+    /// <summary>An incident that ContinueWithIncidents left open rather than blocking; absent on every other record.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Open { get; init; }
+
     private const int Version = 1;
 
     internal static NativeStructuralJournal Create(NativeJournalKind kind, long at, string? frame = null, string? node = null,
@@ -37,7 +51,8 @@ internal sealed record NativeStructuralJournal(int NativeStructure, NativeJourna
                 NativeJournalKind.Turn when decoded.Frame is null && decoded.Node is null && decoded.Parent is null => decoded,
                 NativeJournalKind.Scheduled when !string.IsNullOrEmpty(decoded.Frame) && decoded.Node is null && decoded.Parent is null => decoded,
                 NativeJournalKind.Started or NativeJournalKind.Completed or NativeJournalKind.Faulted or NativeJournalKind.Cancelled
-                    when !string.IsNullOrEmpty(decoded.Frame) && !string.IsNullOrEmpty(decoded.Node) => decoded,
+                    when !string.IsNullOrEmpty(decoded.Frame) && !string.IsNullOrEmpty(decoded.Node) && decoded.Code is null && decoded.Message is null && !decoded.Open => decoded,
+                NativeJournalKind.Incident when !string.IsNullOrEmpty(decoded.Frame) && !string.IsNullOrEmpty(decoded.Node) && !string.IsNullOrEmpty(decoded.Code) => decoded,
                 _ => null
             };
         }

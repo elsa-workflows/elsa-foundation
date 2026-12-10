@@ -77,11 +77,14 @@ internal interface INativeTurn
     void RecordFrameScheduled(string frame, int attempt) => Record($"a:{frame}:{attempt}");
     void RecordFrameStart(Frame frame) { }
     void RecordFrameOutcome(NativeJournalKind kind, Frame frame) => Record($"{OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
+    /// <summary>An incident the frame's fault raised (#6727), open under ContinueWithIncidents and blocking under Fault.</summary>
+    void RecordIncident(Frame frame, ActivityFault fault, bool open) => RecordFrameOutcome(NativeJournalKind.Incident, frame);
     internal static char OutcomeCode(NativeJournalKind kind) => kind switch
     {
         NativeJournalKind.Completed => 'c',
         NativeJournalKind.Faulted => 'f',
         NativeJournalKind.Cancelled => 'x',
+        NativeJournalKind.Incident => 'i',
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
     void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output);

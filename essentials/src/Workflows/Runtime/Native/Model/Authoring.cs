@@ -243,6 +243,14 @@ public sealed class Workflow
     /// </summary>
     public bool UndefinedAsNull { get; init; }
 
+    /// <summary>
+    /// The incident strategy a published workflow pinned (#6727), or null for a workflow authored on this model, whose fault
+    /// ends the run at once. With one, a faulting activity records an incident and stays faulted where it is, its parent is
+    /// told as without one, and what is already scheduled runs on; <see cref="IncidentStrategy.Fault"/> then ends the run
+    /// faulted once nothing more can run, and <see cref="IncidentStrategy.ContinueWithIncidents"/> keeps it running.
+    /// </summary>
+    public IncidentStrategy? IncidentStrategy { get; init; }
+
     public Node Root { get; }
     public IReadOnlyDictionary<string, JsonNode?> Variables { get; }
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.Ordinal);

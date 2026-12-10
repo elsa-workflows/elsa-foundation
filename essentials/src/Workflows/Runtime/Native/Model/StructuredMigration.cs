@@ -35,7 +35,7 @@ internal static class StructuredMigration
         // A live node keeps its bindings, and the policy would change what its unchanged JavaScript bindings and programs
         // yield, a live loop's condition included. The check does not look for JavaScript on the live nodes, so it also
         // refuses a workflow that has none.
-        if (source.UndefinedAsNull != target.UndefinedAsNull)
+        if (source.UndefinedAsNull != target.UndefinedAsNull || source.IncidentStrategy != target.IncidentStrategy)
             return StructuredMigrationFinding.ValuePolicy;
 
         var live = new HashSet<string>(state.Results.Keys, StringComparer.Ordinal);

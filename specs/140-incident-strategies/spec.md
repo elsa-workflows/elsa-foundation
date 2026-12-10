@@ -4,7 +4,7 @@
 
 **Created**: 2026-07-24
 
-**Status**: Approved
+**Status**: Approved; amended 2026-12-10 for a kernel host (#6727, see "On a kernel host")
 
 **Input**: User description: "Fix GitHub issue #1015 end to end with Elsa 3 parity for automatic incident handling, while replacing finite resolution actions with extensible decision objects."
 
@@ -148,6 +148,24 @@ As an operator, I can distinguish the execution fault from the durable incident 
 - **SC-007**: Runtime project-reference checks prove that no Runtime project gains a dependency on a Design project.
 - **SC-008**: Discovery endpoint tests prove read permission enforcement, capability advertisement, deterministic output, exact default reference, and zero strategy construction.
 - **SC-009**: Existing structural child-fault absorption, cancellation suppression, ordinary fault handling, persistence querying, and supported full-solution test suites remain green.
+
+## On a kernel host
+
+*Amendment of 2026-12-10 (#6727).* A kernel host runs the two built-in strategies the publication pinned (FR-003),
+with the designer's runtime's propagation: the faulted activity raises an incident and stays faulted, its parent is
+told and may fault with its own incident, and work already scheduled runs on.
+
+| Requirement | On a kernel host |
+|---|---|
+| FR-009 | The strategy read is the executable's pinned reference only. |
+| FR-010 `Fault/1` | The incident is blocking; the run ends faulted with the first incident's fault once nothing more can run, or when its root completes. |
+| FR-011 `ContinueWithIncidents/1` | The incident is open; the fault goes no further than the composites it faults; scheduled work runs on, and the run stays Running. |
+| FR-005, FR-012 | A strategy other than the two built-ins, version 1, is refused at publication, on the root node: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault and ContinueWithIncidents (version 1). Choose one of them." |
+| FR-013 to FR-027, FR-045 | Not run: there is no strategy call, action, resolution batch or outcome. The built-ins are applied by the model as each incident is raised. |
+| FR-029 | A run read shows each incident on its activity, with the fault's code and message and its status; no resolution outcome. |
+| FR-034 `WaitForIntervention` | Not run, since no built-in strategy selects it. |
+
+Tests: `IncidentStrategyKernelTests` (kernel host) and `IncidentStrategyRunTests` (Elsa 3 import, real run).
 
 ## Assumptions
 

@@ -167,6 +167,18 @@ variables share a Native name. Every bound read, Set, capture and script read of
 the key and declaring scope publication bound, so a read of the loop's `index` and a read of the workflow's variable
 `index` inside the same For each reach their own. A capture fault names the variable as it is kept.
 
+**Incident strategy (spec 140, #6727).** The mapped workflow carries the strategy publication pinned. `Fault/1` and
+`ContinueWithIncidents/1` run as the designer's runtime runs them: a faulted activity raises an incident and stays
+faulted, without cancelling its children; its parent is told and may fault in turn with its own incident (a Parallel
+whose threshold can no longer be met does); the work already scheduled runs on, and a child that ends under a faulted
+parent tells it nothing. Under `Fault` the incident is blocking and the run ends faulted, with the first incident's
+fault, once nothing more can run, or when its root completes. Under `ContinueWithIncidents` the incident is open and
+the run carries on; with nothing left to run it stays Running. The journal records the incident with its code and
+message, and a run read shows it on the activity. Any other strategy, a custom one or another version, is refused at
+publication on the root: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault
+and ContinueWithIncidents (version 1). Choose one of them." Strategy resolution batches (FR-023 to FR-027), custom
+strategies and actions, and incident resolution are not run on a kernel host.
+
 **Inputs** become Native bindings:
 
 | Compiled source | Native binding |

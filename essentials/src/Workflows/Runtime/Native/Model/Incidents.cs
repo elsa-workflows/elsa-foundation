@@ -1,10 +1,11 @@
 using System.Reflection;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native;
 
-// Private opt-in recovery profile; no product incident strategy or operator API.
+// Private opt-in recovery profile, no operator API; the product incident strategies are RaiseIncident below (#6727).
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 internal sealed class InterventionParentAttribute(int version) : Attribute
 {
@@ -14,6 +15,15 @@ internal interface IInterventionParent
 {
     JsonNode? PrepareRetry(Node definition, JsonNode? state, RetryChild child);
 }
+/// <summary>The incident strategies a published workflow may pin and this model runs (#6727).</summary>
+public enum IncidentStrategy
+{
+    /// <summary>The run ends faulted, with the first incident's fault, once nothing more can run.</summary>
+    Fault,
+    /// <summary>The run carries on; the faulted activity and what waited for it stay where they are.</summary>
+    ContinueWithIncidents,
+}
+
 internal sealed record NativeIntervention(string Id, ActivityFault Fault, string Outcome = "WaitForIntervention", int Version = 1);
 
 public sealed partial class NativeState
@@ -22,6 +32,9 @@ public sealed partial class NativeState
     internal bool InterventionEnabled { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal int InterventionPolicy { get; set; } // absent/zero is the v5/v6 child-only policy, never latest-host capability
+    /// <summary>Under <see cref="IncidentStrategy.Fault"/>: the first incident's fault, which ends the run once nothing more can run.</summary>
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal ActivityFault? PendingFault { get; set; }
 }
 public sealed partial class Frame
 {
@@ -31,6 +44,9 @@ public sealed partial class Frame
     internal JsonObject? RecoveryInputs { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? OperationKey { get; set; }
+    /// <summary>The fault of an activity that ended in an incident (#6727): the frame stays, faulted, and hears of no child.</summary>
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal ActivityFault? Incident { get; set; }
 }
 
 internal static class NativeInterventions
@@ -118,6 +134,46 @@ internal sealed partial class Burst
         turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
         turn.Record($"intervention:{frame.Id}:{frame.Intervention.Id}");
         return true;
+    }
+
+    /// <summary>
+    /// Under a workflow's incident strategy (#6727), as the designer's runtime: the faulted activity records an incident and
+    /// stays where it is, faulted; its parent is told, as without a strategy, and may fault in turn (its own incident); the
+    /// children of a faulted composite and the work already scheduled run on, and a child that ends under a faulted parent
+    /// tells it nothing. Under Fault the first incident's fault ends the run once nothing more can run (DrainAsync).
+    /// </summary>
+    private bool RaiseIncident(Frame frame, ActivityFault fault)
+    {
+        if (_wf.IncidentStrategy is not { } strategy) return false;
+        CloseInbox(frame.Id, "faulted");
+        foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Frame == frame.Id).ToList())
+        {
+            _s.Waits.Remove(id);
+            Unregister(id, wait, cancel: true);
+        }
+        _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
+        frame.Incident = fault;
+        _s.Frames[frame.Id] = frame;
+        turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
+        turn.RecordIncident(frame, fault, open: strategy == IncidentStrategy.ContinueWithIncidents);
+        if (strategy == IncidentStrategy.Fault) _s.PendingFault ??= fault;
+        if (frame.Parent is null || !_s.Frames.TryGetValue(frame.Parent, out var parent) || parent.Incident is not null) return true;
+        var node = _wf.Nodes[parent.Node];
+        Guard(parent, () =>
+        {
+            var composite = (CompositeActivity)RestoreActivity(parent, node);
+            composite.OnChildFaulted(new CompositeContext(this, parent, node), new ChildFaulted(frame.Id, frame.Node, fault, frame.Tag));
+        });
+        return true;
+    }
+
+    /// <summary>Under Fault: ends the run with the first incident's fault once no work that is not held can run.</summary>
+    private void EndOnPendingFault()
+    {
+        if (_s.PendingFault is not { } fault || _status != Contract.ActorStatus.Running || _checkpointRequested ||
+            _s.Agenda.Exists(w => !w.Gone && Runnable(w))) return;
+        _s.PendingFault = null;
+        End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
     }
 
     private bool Blocked(string? frame)

@@ -35,6 +35,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         DateTimeOffset? cancelledAt = null;
         PageToken? from = null;
         var finished = false;
+        var ended = false;
         while (!finished)
         {
             var page = await source.TailAsync(actor, from, cancellationToken);
@@ -61,14 +62,25 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 }
                 if (entry.Revision != revision)
                 {
+                    // A faulted activity read alone is read to the end of the turn that faulted it: its incident follows
+                    // its end (#6727).
+                    if (ended)
+                    {
+                        finished = true;
+                        break;
+                    }
                     revision = entry.Revision;
                     turnTime = null;
                     typedRevision = false;
                 }
                 if (Apply(entry.Entry))
                 {
-                    finished = true;
-                    break;
+                    ended = true;
+                    if (activity is not null && frames.GetValueOrDefault(activity)?.Status != ActivityExecutionStatus.Faulted)
+                    {
+                        finished = true;
+                        break;
+                    }
                 }
             }
             if (page.Next is null) break;
@@ -91,7 +103,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             await result.SaveAsync(new ActivityExecutionInspectionProjection(
                 frame.Id, actor.Id, frame.Node, node?.AuthoredActivityId ?? frame.Node, node?.ActivityType ?? "", node?.ActivityTypeVersion ?? "",
                 frame.Status, null, frame.Sequence, frame.ScheduledAt, frame.StartedAt, frame.CompletedAt, null, null,
-                frame.CompletedAt ?? frame.StartedAt, provenance, [], [], [], [], FrozenDictionary<string, string>.Empty), cancellationToken);
+                frame.CompletedAt ?? frame.StartedAt, provenance, [], [], frame.Incidents ?? [], [], FrozenDictionary<string, string>.Empty), cancellationToken);
         }
         return new Snapshot(result, upperRevision);
 
@@ -101,6 +113,11 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             if (NativeStructuralJournal.Read(json.RootElement, out var record))
             {
                 typedRevision = true;
+                if (record is { Kind: NativeJournalKind.Incident, Frame: { } faulted })
+                {
+                    AddIncident(faulted, record.Code, record.Message, record.Open, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
+                    return false;
+                }
                 return record is { Frame: { } frame } &&
                     ApplyFrame(record.Kind, frame, record.Node, record.Parent, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
             }
@@ -125,6 +142,11 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 var parent = parentAt == value.Length - 1 ? null : value[(parentAt + 1)..];
                 return ApplyFrame(NativeJournalKind.Started, id, value[..parentAt], parent, time);
             }
+            if (text[0] == 'i')
+            {
+                AddIncident(id, null, null, false, time);
+                return false;
+            }
             var kind = text[0] switch
             {
                 'c' => NativeJournalKind.Completed,
@@ -133,6 +155,16 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 _ => NativeJournalKind.Turn
             };
             return ApplyFrame(kind, id, value, null, time);
+        }
+
+        // An incident the frame's fault raised under the workflow's incident strategy (#6727), as spec 140 FR-010/FR-011 leave
+        // it: blocking under Fault, open under ContinueWithIncidents. This host resolves none.
+        void AddIncident(string id, string? code, string? message, bool open, DateTimeOffset time)
+        {
+            if (!frames.TryGetValue(id, out var frame)) return;
+            var incident = new ActivityExecutionIncidentSummary($"{id}:incident:{(frame.Incidents?.Count ?? 0) + 1}", IncidentSeverity.Error,
+                open ? IncidentStatus.Open : IncidentStatus.Blocking, null, code ?? "", message ?? "", time, null, !open, FrozenDictionary<string, string>.Empty);
+            frames[id] = frame with { Incidents = [.. frame.Incidents ?? [], incident] };
         }
 
         bool ApplyFrame(NativeJournalKind kind, string id, string? node, string? parent, DateTimeOffset time)
@@ -176,5 +208,6 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             : null;
 
     private sealed record JournalFrame(string Id, string Node, string? Parent, long Sequence, DateTimeOffset ScheduledAt, DateTimeOffset StartedAt,
-        ActivityExecutionStatus Status = ActivityExecutionStatus.Running, DateTimeOffset? CompletedAt = null);
+        ActivityExecutionStatus Status = ActivityExecutionStatus.Running, DateTimeOffset? CompletedAt = null,
+        IReadOnlyList<ActivityExecutionIncidentSummary>? Incidents = null);
 }
