@@ -186,7 +186,7 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
   `ChildWorkflowExecutionId`. `Output` is `{}` unless the child completed.
   The capture is refused (`ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`) when the variable has another writer, when a read
   uses a member Elsa 3's result did not have, when Liquid reads anything but `.Output`, or when a script in scope
-  reads variables by a computed name. The guidance names the read to change in Elsa 3.
+  reads variables by a computed name. The guidance names the read or the writer to change in Elsa 3.
 - Correlate, Set Name and Finish now act on the called workflow, not the caller (see item 2 of the checklist).
 
 ## Checklist per collection
