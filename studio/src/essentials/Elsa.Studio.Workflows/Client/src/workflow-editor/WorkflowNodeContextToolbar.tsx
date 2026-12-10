@@ -24,7 +24,7 @@ export function WorkflowNodeContextToolbar({ nodeId, data, selected, position = 
   const menuRef = React.useRef<HTMLDivElement>(null);
   const openAtEndRef = React.useRef(false);
   const menuId = React.useId();
-  const outcomes = actions?.canAddAfter ? data.sourcePorts : [];
+  const outcomes = actions?.canAddAfter ? data.sourcePorts.filter(port => !port.missing) : [];
   const canToggleStart = Boolean(actions?.setWorkflowStart && data.workflowStartEnabled !== undefined);
   const canSetAsStartNode = Boolean(actions?.setAsStartNode);
   const toggleIndex = outcomes.length > 0 ? 1 : 0;

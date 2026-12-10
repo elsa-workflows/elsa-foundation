@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa3.Mapping.Conversion;
 using Elsa3.Mapping.Resolution;
 using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
@@ -6,11 +7,19 @@ using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
 namespace Elsa3.Mapping.ActivityMap.Rewrites;
 
 /// <summary>
-/// Complete and End. In a plain workflow, a node in the workflow's root flowchart with at most one literal outcome
-/// becomes the <c>finish</c> intrinsic (End finishes with <c>Done</c>); anywhere else it is unconvertible, because
-/// <c>finish</c> ends the whole workflow. Reusable workflows emit the graph <c>Complete</c> activity instead (plan
-/// D-1 to D-4), handled by <see cref="ApplyReusableAsync"/>.
+/// Complete and End. In a plain workflow a Complete with at most one literal outcome becomes the <c>finish</c>
+/// intrinsic wherever it sits, and so does an End in the workflow's root flowchart (it finishes with <c>Done</c>).
+/// Reusable workflows emit the graph <c>Complete</c> activity instead (plan D-1 to D-4), handled by
+/// <see cref="ApplyReusableAsync"/>, with one literal outcome or several (spec 1208 FR-029).
 /// </summary>
+/// <remarks>
+/// Elsa 3.6.3: Complete sends <c>CompleteCompositeSignal</c> up its ancestors. Only a composite handles it and stops it:
+/// the workflow itself, or a reusable workflow used as an activity. Flowchart, Sequence, If and Switch pass it on, and a
+/// loop completes itself and passes it on. So a Complete at any depth ends the nearest composite and cancels what still
+/// runs inside it: in a plain workflow that is the whole workflow, which is what Elsa 4 <c>finish</c> does; in a reusable
+/// one it is the activity, with its outcomes, which is what the graph <c>Complete</c> does. End is different: it ends
+/// only the flowchart it sits in.
+/// </remarks>
 internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 {
     internal const string Done = "Done";
@@ -21,7 +30,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
     public async ValueTask ApplyAsync(Elsa3RewriteContext context, CancellationToken cancellationToken)
     {
-        if (!TryReadOutcome(context, out var outcome, out var property))
+        if (!TryReadOutcomes(context, out var outcomes, out var property, out var script))
             return;
 
         var parent = context.Node.Parent;
@@ -34,38 +43,57 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
         if (StringComparer.Ordinal.Equals(context.Activity.Type, EndType) && !inRootFlowchart)
         {
             context.Error(UnsupportedMode,
-                "Elsa 3 'End' ends only its enclosing flowchart, and outside a flowchart it does nothing; Elsa 4 has no activity that does either.",
-                "Remove the End, and let the flowchart end when its last activity completes, before converting.");
+                "Elsa 3 'End' ends only the container it sits in: a flowchart stops there, and a Sequence skips the activities after it; the workflow goes on after that container. Elsa 4 has no activity that ends one container: its 'finish' ends the whole workflow.",
+                "In Elsa 3, choose what the End is for and run the migration again. " +
+                "To end only this container: remove the End and its connection (in a Sequence, also remove the activities after the End, which never ran), and make sure no other branch of the flowchart is still waiting at that point, because an End also cuts those off and a flowchart without it waits for them. " +
+                "To end the whole workflow: replace the End with a Complete activity; a Complete ends the whole workflow from any depth (in a workflow usable as an activity: that activity), in Elsa 3 and after conversion. " +
+                "Before: a For Each body flowchart 'AcmeCheckOrder -> End'. After, ending only the body: 'AcmeCheckOrder' with nothing connected after it. " +
+                "Check: run the workflow in Elsa 3 after the change and confirm the activities after the container still run (first choice) or no longer run (second choice), as intended.");
             return;
         }
 
         if (context.IsReusable)
         {
-            await ApplyReusableAsync(context, outcome, cancellationToken);
+            await ApplyReusableAsync(context, outcomes, script, cancellationToken);
             return;
         }
 
-        if (!inRootFlowchart)
+        // A workflow that is not reusable ends with Elsa 4 'finish', which names one outcome. Several outcomes convert
+        // only in a reusable workflow, whose graph Complete passes all of them to its caller (spec 1208 FR-029).
+        if (script is { } computed)
+        {
+            // Spec 1248: 'finish' takes the script as its outcome expression. Nothing routes on a plain workflow's outcome,
+            // so any non-empty name finishes it; a list or another value stops the run with an incident.
+            context.SetProperty(Elsa3IntrinsicContracts.OutcomeKey, Elsa3TypedValues.CreateExpression("Object", "JavaScript", computed.GetProperty("expression").GetProperty("value").GetString()!));
+            return;
+        }
+
+        if (outcomes.Count > 1)
         {
             context.Error(UnsupportedMode,
-                $"Elsa 3 '{context.Activity.Type}' ends only its enclosing container here; Elsa 4 'finish' would end the whole workflow.",
-                "Move the node into the workflow's root flowchart, or end the container with its natural completion.",
+                $"Elsa 3 completes with several outcomes ({string.Join(", ", outcomes)}); a workflow that is not reusable ends with Elsa 4 'finish', which names one outcome.",
+                "Complete with one outcome, or mark the workflow usable as an activity, so its callers route on every outcome it completes with.",
                 property);
             return;
         }
 
-        context.SetProperty(Elsa3IntrinsicContracts.OutcomeKey, Elsa3TypedValues.CreateLiteral("String", outcome));
+        context.SetProperty(Elsa3IntrinsicContracts.OutcomeKey, Elsa3TypedValues.CreateLiteral("String", outcomes[0]));
     }
 
     /// <summary>The graph Complete activity spec 237 adds: it ends the nearest reusable activity from any depth.</summary>
     internal const string CompleteActivityTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
 
+    private const string CompleteOutcomeKey = "outcome";
+    private const string CompleteOutcomesKey = "outcomes";
+    private const string CompleteComputedOutcomeKey = "computedOutcome";
+
     /// <summary>
     /// The reusable-workflow branch (plan D-1 to D-4): at any depth, one graph <c>Complete</c> node whose literal
-    /// <c>outcome</c> is the outcome's reference key (<c>Done</c> → <c>done</c>). The outcome is recorded so the
-    /// converter declares it on the activity contract (D-5 to D-7).
+    /// <c>outcome</c> is the outcome's reference key (<c>Done</c> → <c>done</c>), or whose literal <c>outcomes</c> list
+    /// holds the reference keys of several outcomes (spec 1208 FR-029). Each outcome is recorded so the converter declares
+    /// it on the activity contract (D-5 to D-7).
     /// </summary>
-    private static async ValueTask ApplyReusableAsync(Elsa3RewriteContext context, string outcome, CancellationToken cancellationToken)
+    private static async ValueTask ApplyReusableAsync(Elsa3RewriteContext context, IReadOnlyList<string> outcomes, JsonElement? script, CancellationToken cancellationToken)
     {
         var resolution = await context.Resolver.ResolveCatalogTypeKeyAsync(CompleteActivityTypeKey, cancellationToken);
         if (resolution.Failure is { } failure)
@@ -75,40 +103,75 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
         }
 
         context.Activity.AdditionalProperties.Remove(Elsa3IntrinsicContracts.OutcomeKey);
+        // The Elsa 3 member shares its name with the Elsa 4 'outcomes' input; the Elsa 4 value replaces it.
+        context.RemoveProperty("Outcomes");
         context.Node.Resolved = resolution.Activity! with { Entry = context.Node.Resolved?.Entry };
         context.Node.Intrinsic = null;
-        context.SetProperty("outcome", Elsa3TypedValues.CreateLiteral("String", Elsa3OutcomeKey.ReferenceKey(outcome)));
-        context.Plan.CompleteOutcomes.Add((outcome, Elsa3ConversionDiagnostics.NodeId(context.Activity), context.Node.JsonPath));
+        if (script is { } computed)
+        {
+            // Spec 1248: the Elsa 3 script carries over to the computed outcome, converted as every script is. It may name
+            // any declared outcome, so each one (and Done) is recorded: the activity declares exactly those, and none is
+            // dropped as unreached. The boundary faults a value that names none of them.
+            context.SetProperty(CompleteComputedOutcomeKey, computed);
+            foreach (var outcome in (context.Plan.Definition.Outcomes ?? []).Where(outcome => !string.IsNullOrEmpty(outcome)).Append(Done).Distinct(StringComparer.Ordinal))
+                context.Plan.CompleteOutcomes.Add((outcome, Elsa3ConversionDiagnostics.NodeId(context.Activity), context.Node.JsonPath));
+            return;
+        }
+
+        if (outcomes.Count == 1)
+        {
+            context.SetProperty(CompleteOutcomeKey, Elsa3TypedValues.CreateLiteral("String", Elsa3OutcomeKey.ReferenceKey(outcomes[0])));
+        }
+        else
+        {
+            var keys = new JsonArray(outcomes.Select(outcome => (JsonNode?)Elsa3OutcomeKey.ReferenceKey(outcome)).ToArray());
+            context.SetProperty(CompleteOutcomesKey, Elsa3TypedValues.CreateLiteral("List<String>", keys));
+        }
+
+        foreach (var outcome in outcomes)
+            context.Plan.CompleteOutcomes.Add((outcome, Elsa3ConversionDiagnostics.NodeId(context.Activity), context.Node.JsonPath));
     }
 
-    /// <summary>The single literal outcome a Complete names (Done when none; End always Done), or reports why there is none.</summary>
-    private static bool TryReadOutcome(Elsa3RewriteContext context, out string outcome, out string property)
+    /// <summary>
+    /// The literal outcomes a Complete names, distinct and in order (<c>Done</c> when none; End always <c>Done</c>), or
+    /// reports why they cannot be read. A JavaScript outcome is returned as <paramref name="script"/>, typed as the
+    /// graph Complete's computed outcome (spec 1248); an outcome given by an expression in another language stays refused.
+    /// </summary>
+    private static bool TryReadOutcomes(Elsa3RewriteContext context, out IReadOnlyList<string> outcomes, out string property, out JsonElement? script)
     {
-        outcome = Done;
+        outcomes = [Done];
+        script = null;
         if (!context.TryGetProperty("Outcomes", out property, out var value) || !Elsa3TypedValues.IsBound(value))
             return true;
 
-        if (!TryReadNameList(value, out var text, out var outcomes))
+        if (!TryReadNameList(value, out var text, out var names))
         {
+            if (Elsa3TypedValues.TryGetExpression(value, out var type, out var source) &&
+                string.Equals(type, "JavaScript", StringComparison.OrdinalIgnoreCase) &&
+                source.ValueKind == JsonValueKind.String)
+            {
+                script = Elsa3TypedValues.CreateExpression("Object", "JavaScript", source.GetString()!);
+                return true;
+            }
+
             context.Error(UnsupportedMode,
-                "The outcome is set by an expression; Elsa 4 needs one literal outcome.",
-                "Use one literal outcome.",
+                "The outcome is set by an expression that is not JavaScript; Elsa 4 computes an outcome only from JavaScript.",
+                "Name the outcomes literally, or compute them with JavaScript.",
                 property);
             return false;
         }
 
-        if (outcomes is null || outcomes.Count > 1)
+        if (names is null)
         {
             context.Error(UnsupportedMode,
-                outcomes is null
-                    ? $"The outcomes '{text}' cannot be read as one outcome."
-                    : $"Elsa 3 completes with several outcomes ({string.Join(", ", outcomes)}); Elsa 4 completes with exactly one.",
-                "Complete with one outcome, and route the others from the caller.",
+                "The outcomes cannot be read as a list of outcome names.",
+                "Name one outcome, or a JSON list of outcome names.",
                 property);
             return false;
         }
 
-        outcome = outcomes.Count == 0 ? Done : outcomes[0];
+        var distinct = names.Distinct(StringComparer.Ordinal).ToArray();
+        outcomes = distinct.Length == 0 ? [Done] : distinct;
         return true;
     }
 

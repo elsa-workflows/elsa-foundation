@@ -437,6 +437,71 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     }
 
     [Fact]
+    public async Task DraftTestRunOptionsRefuseANodeWithoutArgumentListsBeforeCompiling()
+    {
+        var compiled = 0;
+        var handler = DraftSnapshotHandler(onCompile: _ => compiled++);
+
+        var options = await handler.GetDraftOptionsAsync(
+            new DraftTestRunOptionsRequest("definition-1", "snapshot-missing-lists", StateWithoutArgumentLists()),
+            CancellationToken.None);
+
+        Assert.Equal(0, compiled);
+        Assert.Empty(options.Options);
+        Assert.Equal(
+            [("Graph/MalformedArgumentList", "write-one"), ("Graph/MalformedArgumentList", "write-one")],
+            options.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.NodeId)));
+        Assert.Contains(options.Diagnostics, diagnostic => diagnostic.Message.StartsWith("write-one/inputs", StringComparison.Ordinal));
+        Assert.Contains(options.Diagnostics, diagnostic => diagnostic.Message.StartsWith("write-one/outputs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DraftTestRunRejectsANodeWithoutArgumentListsBeforeCompiling()
+    {
+        var compiled = 0;
+        var handler = DraftSnapshotHandler(onCompile: _ => compiled++);
+
+        var rejected = await handler.Handle(
+            new StartWorkflowDraftTestRun("definition-1", "snapshot-missing-lists", StateWithoutArgumentLists()),
+            CancellationToken.None);
+
+        Assert.Equal("Rejected", rejected.Status);
+        Assert.StartsWith("write-one/inputs", rejected.Reason, StringComparison.Ordinal);
+        Assert.Contains("Graph/MalformedArgumentList", rejected.Reason, StringComparison.Ordinal);
+        Assert.Contains("write-one/outputs", rejected.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, compiled);
+        Assert.Empty(await _executableStore.ListAllAsync());
+        Assert.Empty(await _sourceReferenceStore.ListAllAsync());
+        Assert.Null(await _testScopeStore.FindAsync(rejected.TestRunId));
+    }
+
+    [Fact]
+    public async Task DraftTestRunOptionsRefuseANestedNodeWithoutAnArgumentList()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<IActivityStructureService, DefaultActivityStructureService>();
+        new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        var compiled = 0;
+        var handler = DraftSnapshotHandler(onCompile: _ => compiled++, activityStructures: provider.GetRequiredService<IActivityStructureService>());
+        var state = JsonSerializer.Deserialize<WorkflowDefinitionState>("""
+            {"variables":[],"inputs":[],"outputs":[],"rootActivity":{"nodeId":"root","activityVersionId":"sequence","inputs":[],"outputs":[],
+             "structure":{"kind":"elsa.sequence.structure","schemaVersion":"1.0.0","payload":{"variables":[],"activities":[
+               {"nodeId":"child","activityVersionId":"activity-write-line","inputs":[],"outputs":null}]}}}}
+            """, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+
+        var options = await handler.GetDraftOptionsAsync(new DraftTestRunOptionsRequest("definition-1", "snapshot-nested", state), CancellationToken.None);
+
+        Assert.Equal(0, compiled);
+        var diagnostic = Assert.Single(options.Diagnostics);
+        Assert.Equal(("Graph/MalformedArgumentList", "child"), (diagnostic.Code, diagnostic.NodeId));
+        Assert.StartsWith("child/outputs", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    private static WorkflowDefinitionState StateWithoutArgumentLists() =>
+        new([], new ActivityNode("write-one", "activity-write-line", null!, null!), [], [], null);
+
+    [Fact]
     public async Task DraftTestRunWithInputContractFailsClosedWhenInputValidatorIsUnavailable()
     {
         var state = new WorkflowDefinitionState(
@@ -659,7 +724,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             [],
             Node("write-one", new WorkflowArgumentState(
                 "Text",
-                new ArgumentValue(document.RootElement.Clone(), "JavaScript"),
+                ArgumentValue.FromClr(document.RootElement.Clone(), "JavaScript"),
                 null,
                 null,
                 null,
@@ -812,7 +877,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     [Fact]
     public async Task DispatchesNonLiteralExpressionInput()
     {
-        var handler = Handler(WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", new ArgumentValue("\"Hello \" + \"World\"", "JavaScript"), null, null, null, null))));
+        var handler = Handler(WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("\"Hello \" + \"World\"", "JavaScript"), null, null, null, null))));
 
         var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
@@ -825,7 +890,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     [Fact]
     public async Task RejectsExpressionInputWithoutExpressionTextWithoutDispatchingExecution()
     {
-        var handler = Handler(WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", new ArgumentValue("", "JavaScript"), null, null, null, null))));
+        var handler = Handler(WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("", "JavaScript"), null, null, null, null))));
 
         var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
@@ -1117,6 +1182,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         bool inputValidatorUnavailable = false,
         Action<WorkflowExecutableCompileRequest>? onCompile = null,
         IServiceProvider? ambientServices = null,
+        IActivityStructureService? activityStructures = null,
         TimeProvider? timeProvider = null,
         ITestRunRootCanceller? rootCanceller = null,
         InMemoryWorkflowTestRunStore? presentationStore = null)
@@ -1148,6 +1214,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             accessContextAccessor: accessContextAccessor,
             partitionAccessor: partitionAccessor,
             ambientServices: ambientServices,
+            activityStructures: activityStructures ?? _activityStructureService,
             rootCanceller: rootCanceller);
     }
 
@@ -1263,6 +1330,11 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
 
     private sealed class RejectingInputValidator : IWorkflowExecutableInputValidator
     {
+        public WorkflowExecutableInputValidation Validate(WorkflowExecutableInputContract contract,
+            IEnumerable<KeyValuePair<string, JsonElement>> inputs, WorkflowValuePolicies policies) => Validate(contract, inputs);
+        public WorkflowExecutableInputValidation ValidateKnownInputs(WorkflowExecutableInputContract contract,
+            IEnumerable<KeyValuePair<string, JsonElement>> inputs, WorkflowValuePolicies policies) => ValidateKnownInputs(contract, inputs);
+
         public WorkflowExecutableInputValidation Validate(
             WorkflowExecutableInputContract contract,
             IEnumerable<KeyValuePair<string, JsonElement>> inputs) =>
@@ -1311,7 +1383,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         new(nodeId, "activity-write-line", inputs, Outputs: []);
 
     private static WorkflowArgumentState Text(string value) =>
-        new("Text", new ArgumentValue(value, "Literal"), null, null, null, null);
+        new("Text", ArgumentValue.FromClr(value, "Literal"), null, null, null, null);
 
     private static ActivityDefinitionVersion ActivityVersion(string id, string inputName, TypeReference inputType) =>
         new("1.0.0", "activity-definition-1")
@@ -1327,7 +1399,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = JsonSerializer.SerializeToElement(new ClrActivityDescriptor(TestActivityAliases.ForActivityVersionId(id))),
+            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(TestActivityAliases.ForActivityVersionId(id))),
             Inputs = [new InputDefinition(inputName, inputName, inputType, null, inputName, null, false)]
         };
 

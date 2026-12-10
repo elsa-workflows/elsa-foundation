@@ -47,7 +47,8 @@ public sealed class ActivityAuthoringCatalogRuntimeTypeTests
 
     // #6707: a client typing a value read from an activity's whole result (`$result`) needs the type publication pins for it.
     [Theory]
-    [InlineData(typeof(ObjectResultActivity), "Object", "Single")]
+    // An object result is pinned as Any: Object reads as Any (spec 1228 FR-018).
+    [InlineData(typeof(ObjectResultActivity), "Any", "Single")]
     [InlineData(typeof(ListResultActivity), "Int32", "List")]
     public async Task Catalog_exposes_the_whole_result_type_publication_pins(Type activityType, string alias, string collectionKind)
     {

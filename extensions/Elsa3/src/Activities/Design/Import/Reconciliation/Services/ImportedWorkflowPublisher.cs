@@ -1,4 +1,4 @@
-﻿using Elsa.Mediator.Core.Contracts;
+using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
@@ -25,6 +25,10 @@ internal enum WorkflowPublicationStatus
     Failed
 }
 
+/// <summary>What happened to one imported workflow definition's newest version, with the exception a failed publication stopped at.</summary>
+/// <param name="Failure">For <see cref="WorkflowPublicationStatus.Failed"/>: the first error the publication stopped at.</param>
+internal sealed record WorkflowPublicationOutcome(WorkflowPublicationStatus Status, Exception? Failure = null);
+
 /// <summary>
 /// Publishes the newest imported version of each workflow definition at most once (spec 235 research R-6). A version
 /// its target slot has published before (an <see cref="PublicationStatus.Active"/> or <see cref="PublicationStatus.Retired"/>
@@ -46,17 +50,58 @@ internal sealed class ImportedWorkflowPublisher(
     public async Task<IReadOnlyDictionary<string, WorkflowPublicationStatus>> PublishAsync(
         IEnumerable<ReusableActivityImportedWorkflowVersion> versions,
         string tenantId,
+        CancellationToken cancellationToken) =>
+        (await PublishWithOutcomesAsync(versions, tenantId, cancellationToken))
+        .ToDictionary(entry => entry.Key, entry => entry.Value.Status, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Like <see cref="PublishAsync"/>, keyed by the published version's source version id; a failed publication also
+    /// carries the exception it stopped at (spec 1237 FR-014).
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, WorkflowPublicationOutcome>> PublishWithOutcomesAsync(
+        IEnumerable<ReusableActivityImportedWorkflowVersion> versions,
+        string tenantId,
         CancellationToken cancellationToken)
     {
-        var results = new Dictionary<string, WorkflowPublicationStatus>(StringComparer.Ordinal);
-        foreach (var newest in versions
-                     .GroupBy(version => version.WorkflowDefinitionId, StringComparer.Ordinal)
-                     .Select(group => group.OrderByDescending(version => SemVer(version.Version)).First()))
+        var results = new Dictionary<string, WorkflowPublicationOutcome>(StringComparer.Ordinal);
+        var pending = versions
+            .GroupBy(version => version.WorkflowDefinitionId, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(version => SemVer(version.Version)).First())
+            .ToList();
+        // A workflow can target another one of the same run (a Dispatch Workflow), which compiles only once that one is
+        // published. The versions come in import order, not in that order, so one refused for an unpublished target is
+        // tried again, in import order, once a round published its target (#6315); a chain of dispatches publishes one
+        // link per round. Each further round follows a round that published at least one version, so it ends.
+        var attempted = pending.ToArray();
+        while (pending.Count > 0)
         {
-            var status = await PublishOnceAsync(newest, tenantId, cancellationToken);
-            if (status != WorkflowPublicationStatus.Failed)
-                await EnsureDraftAsync(newest, cancellationToken);
-            results[newest.SourceVersionId] = status;
+            var published = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var newest in pending)
+            {
+                var outcome = await PublishOnceAsync(newest, tenantId, cancellationToken);
+                if (outcome.Status != WorkflowPublicationStatus.Failed)
+                {
+                    published.Add(newest.WorkflowDefinitionId);
+                    await EnsureDraftAsync(newest, cancellationToken);
+                }
+                results[newest.SourceVersionId] = outcome;
+            }
+
+            pending = attempted
+                .Where(version => results[version.SourceVersionId].Status == WorkflowPublicationStatus.Failed
+                                  && WorkflowExecutableTargetNotPublishedException.Find(results[version.SourceVersionId].Failure) is { } target
+                                  && published.Contains(target.TargetDefinitionId))
+                .ToList();
+        }
+
+        // Only the final outcome of a version is a failure; a refusal a later round got past is not (#6315).
+        foreach (var version in attempted)
+        {
+            if (results[version.SourceVersionId] is not { Status: WorkflowPublicationStatus.Failed } outcome)
+                continue;
+            logger.LogWarning(outcome.Failure,
+                "Publishing imported workflow '{DefinitionId}' version {Version} failed: {Message}",
+                version.WorkflowDefinitionId, version.Version, outcome.Failure?.Message);
         }
         return results;
     }
@@ -81,7 +126,7 @@ internal sealed class ImportedWorkflowPublisher(
         }
     }
 
-    private async Task<WorkflowPublicationStatus> PublishOnceAsync(
+    private async Task<WorkflowPublicationOutcome> PublishOnceAsync(
         ReusableActivityImportedWorkflowVersion version,
         string tenantId,
         CancellationToken cancellationToken)
@@ -90,14 +135,14 @@ internal sealed class ImportedWorkflowPublisher(
         {
             var slot = await FindTargetSlotAsync(version.WorkflowDefinitionId, version.WorkflowVersionId, cancellationToken);
             if (await WasPublishedAsync(slot, version.WorkflowVersionId, cancellationToken))
-                return WorkflowPublicationStatus.AlreadyPublished;
+                return new(WorkflowPublicationStatus.AlreadyPublished);
 
             var published = await requestSender.Send(
                 new PublishWorkflow(version.WorkflowVersionId, ExpectedPublicationId: slot?.ActiveActivationId, TenantId: tenantId),
                 cancellationToken);
             // When the slot already serves this artifact (another node got there first), PublishWorkflow answers with the
             // existing publication instead of refusing.
-            return published.WasCreated ? WorkflowPublicationStatus.Published : WorkflowPublicationStatus.AlreadyPublished;
+            return new(published.WasCreated ? WorkflowPublicationStatus.Published : WorkflowPublicationStatus.AlreadyPublished);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -109,10 +154,27 @@ internal sealed class ImportedWorkflowPublisher(
             // several forms (an expected-publication mismatch, a slot revision conflict, an artifact the slot already
             // serves), so the journal decides, not the exception type.
             if (!await PublishedByAnotherNodeAsync(version, cancellationToken))
-                return Failed(version, exception);
+                return Failed(exception);
             logger.LogDebug(exception, "Publishing imported workflow version {VersionId} failed, but its slot's journal now holds it.", version.WorkflowVersionId);
-            return WorkflowPublicationStatus.AlreadyPublished;
+            return new(WorkflowPublicationStatus.AlreadyPublished);
         }
+    }
+
+    /// <summary>
+    /// The workflow version id the definition's target slot serves now, whichever import or operator published it;
+    /// <c>null</c> when the slot serves nothing (never published, or retired). A start never takes back a slot, so a
+    /// served version stays live even when a newer source version supersedes it. <paramref name="versionId"/> only
+    /// resolves the slot's publication policy.
+    /// </summary>
+    public async Task<string?> ServedVersionIdAsync(string definitionId, string versionId, CancellationToken cancellationToken)
+    {
+        var slot = await FindTargetSlotAsync(definitionId, versionId, cancellationToken);
+        if (slot?.ActiveActivationId is not { } active)
+            return null;
+        var records = await recordStore.ListBySlotAsync(slot.SlotId, cancellationToken);
+        return records.FirstOrDefault(record =>
+            StringComparer.Ordinal.Equals(record.PublicationId, active) &&
+            record.Status != PublicationStatus.Failed)?.WorkflowDefinitionVersionId;
     }
 
     private async Task<bool> PublishedByAnotherNodeAsync(ReusableActivityImportedWorkflowVersion version, CancellationToken cancellationToken)
@@ -180,11 +242,6 @@ internal sealed class ImportedWorkflowPublisher(
         return (Part(core, 0), Part(core, 1), Part(core, 2), version);
     }
 
-    private WorkflowPublicationStatus Failed(ReusableActivityImportedWorkflowVersion version, Exception exception)
-    {
-        logger.LogWarning(exception,
-            "Publishing imported workflow '{DefinitionId}' version {Version} failed: {Message}",
-            version.WorkflowDefinitionId, version.Version, exception.Message);
-        return WorkflowPublicationStatus.Failed;
-    }
+    /// <summary>A failed attempt; <see cref="PublishWithOutcomesAsync"/> logs it once no later round gets past it.</summary>
+    private static WorkflowPublicationOutcome Failed(Exception exception) => new(WorkflowPublicationStatus.Failed, exception);
 }

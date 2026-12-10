@@ -31,5 +31,16 @@ namespace Elsa.Workflows.Runtime.Api.UserTasks;
 [JsonSerializable(typeof(Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFieldPresentation))]
 [JsonSerializable(typeof(Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormVersion))]
 [JsonSerializable(typeof(IReadOnlyList<Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormVersion>))]
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DictionaryKeyPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = false, GenerationMode = JsonSourceGenerationMode.Metadata)]
-internal sealed partial class UserTaskJsonContext : JsonSerializerContext;
+// Spec 1207: the wire options are the JSON baseline, bound through WireContext.
+[JsonSourceGenerationOptions(WriteIndented = false, GenerationMode = JsonSourceGenerationMode.Metadata)]
+internal sealed partial class UserTaskJsonContext : JsonSerializerContext
+{
+    internal static UserTaskJsonContext WireContext { get; } = new(CreateWireOptions());
+
+    private static System.Text.Json.JsonSerializerOptions CreateWireOptions()
+    {
+        var options = Elsa.Serialization.Core.JsonBaseline.CreateCopy();
+        Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options, apiMode: true);
+        return options;
+    }
+}

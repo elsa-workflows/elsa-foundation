@@ -21,6 +21,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
     private const string Scheduling = "Elsa.Activities.Scheduling.Activities.";
     private const string Http = "Elsa.Activities.Http.Activities.";
     private const string DispatchWorkflow = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow";
+    internal const string BulkDispatchWorkflows = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows";
     private const string RunJavaScript = "Elsa.Activities.Scripting.Activities.RunJavaScript";
 
     private static IEnumerable<Elsa3ActivityMapEntry> BuildEntries() =>
@@ -44,13 +45,13 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Carry("Start", "Start") with { OnNull = NullUnbound },
                 Carry("End", "End") with { OnNull = NullUnbound },
                 Carry("Step", "Step", ForZeroStepFaults) with { OnNull = NullRefused("Elsa 3 ran the loop with a step of 0, so it never advanced.") },
-                DefaultFlip("OuterBoundInclusive", "EndInclusive", "true"),
+                DefaultFlip("OuterBoundInclusive", "EndInclusive", "true") with { OnLiteralNull = NullEmits("false"), OnBlank = NullEmits("false") },
                 Slot("Body", "For.Body"),
                 Lost("CurrentValue")
             ],
             rewrite: Elsa3NodeRewriteKind.LoopVariableReferences),
         Catalog("ForEach", ForEach,
-            [Carry("Items", "Collection") with { OnNull = NullRefused("Elsa 3 faults on a null collection.") }, Slot("Body", "ForEach.Body"), Lost("CurrentValue")],
+            [Narrow("Items", "Collection", Elsa3ValueContract.ForEachCollection) with { OnNull = NullRefused("Elsa 3 faults on a null collection.") }, Slot("Body", "ForEach.Body"), Lost("CurrentValue")],
             rewrite: Elsa3NodeRewriteKind.LoopVariableReferences),
         NoCounterpart("ParallelForEach", "Elsa 4 has no parallel for-each.",
             Removed("Items"), Removed("Body", kind: Elsa3MemberKind.Port)),
@@ -91,6 +92,20 @@ internal sealed partial class Elsa3BuiltInActivityMap
     [
         Catalog("WriteLine", Primitives + "WriteLine", [DefaultFlip("Text", "text", "")]),
         Catalog("ReadLine", Primitives + "ReadLine", [CarryOutput("Result", "Result")]),
+        // Spec 1254: Elsa.Log of the Elsa.Logging module (elsa-extensions). Elsa 4 writes to the host's logging by
+        // category and has no named sinks, so a step that names sinks is refused; unset, Elsa 3 used the host's defaults.
+        Catalog("Log", Primitives + "Log",
+            [
+                // A null is not the unset default: Elsa 3 faulted the step on a null message ("Message is required.")
+                // and ran a null level as the type's first value, Trace.
+                DefaultFlip("Message", "message", "") with { OnNull = NullRefused("Elsa 3 faults the step on a null message.") },
+                DefaultFlip("Level", "level", "Information") with { OnNull = NullEmits("Trace") },
+                DefaultFlip("Category", "category", "Process"),
+                Narrow("Arguments", "arguments", Elsa3ValueContract.JsonOnly) with { BehaviourWarning = LogArgumentsByName, OnNull = NullAsNull },
+                Carry("Attributes", "attributes") with { OnNull = NullAsNull },
+                Removed("SinkNames")
+            ],
+            warnings: LogDestination),
         Catalog("Fault", Primitives + "Fault",
             [
                 DefaultFlip("Code", "code", "0"),
@@ -101,7 +116,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
         Intrinsic("SetVariable", Elsa3IntrinsicContracts.Set,
             [Structure("Variable", Elsa3MemberKind.Input), Carry("Value", Elsa3IntrinsicContracts.ValueKey) with
                 {
-                    OnNull = NullRefused("Elsa 3 sets the variable to null, which Elsa 4 cannot publish as a value (#3280).")
+                    OnNull = NullAsNull
                 }
             ],
             Elsa3NodeRewriteKind.VariableReference),
@@ -110,7 +125,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Narrow("OutputName", Elsa3IntrinsicContracts.NameKey, Elsa3ValueContract.LiteralOnly) with { OnNull = NullRequired },
                 Carry("OutputValue", Elsa3IntrinsicContracts.ValueKey) with
                 {
-                    OnNull = NullRefused("Elsa 3 sets the workflow output to null, which Elsa 4 cannot publish as a value (#3280).")
+                    OnNull = NullAsNull
                 }
             ],
             Elsa3NodeRewriteKind.ReusableOutputWrite),
@@ -137,44 +152,50 @@ internal sealed partial class Elsa3BuiltInActivityMap
         Catalog("HttpEndpoint", Http + "HttpEndpoint",
             [
                 Narrow("Path", "Path", Elsa3ValueContract.LiteralOnly) with { OnNull = NullRefused("Elsa 3 cannot route an endpoint without a path.") },
-                Carry("SupportedMethods", "SupportedMethods") with { OnNull = NullAsNull },
+                Narrow("SupportedMethods", "SupportedMethods", Elsa3ValueContract.HttpEndpointMethods) with { OnNull = NullAsNull },
                 Carry("Authorize", "Authorize") with { OnNull = NullUnbound },
                 Carry("Policy", "Policy") with { OnNull = NullAsNull },
                 Carry("RequestTimeout", "RequestTimeout") with { OnNull = NullAsNull },
                 Carry("RequestSizeLimit", "RequestSizeLimit", RequestSizeNoOutcome) with { OnNull = NullAsNull },
-                Removed("FileSizeLimit"),
-                Removed("AllowedFileExtensions"),
-                Removed("BlockedFileExtensions"),
-                Removed("AllowedMimeTypes"),
+                // Spec 1247: the upload limits carry over and are checked before dispatch, as Elsa 3 did without the outcomes.
+                Carry("FileSizeLimit", "FileSizeLimit") with { OnNull = NullAsNull },
+                Carry("AllowedFileExtensions", "AllowedFileExtensions") with { OnNull = NullAsNull },
+                Carry("BlockedFileExtensions", "BlockedFileExtensions") with { OnNull = NullAsNull },
+                Carry("AllowedMimeTypes", "AllowedMimeTypes") with { OnNull = NullAsNull },
                 Removed("ExposeRequestTooLargeOutcome", "false"),
                 Removed("ExposeFileTooLargeOutcome", "false"),
                 Removed("ExposeInvalidFileExtensionOutcome", "false"),
                 Removed("ExposeInvalidFileMimeTypeOutcome", "false"),
                 Lost("Result", "Request"),
-                CarryOutput("ParsedContent", "ParsedContent", FormPostNotParsed),
+                CarryOutput("ParsedContent", "ParsedContent"),
                 CarryOutput("RouteData", "RouteData"),
                 Structure("QueryStringData", Elsa3MemberKind.Output),
                 Structure("Headers", Elsa3MemberKind.Output),
-                Lost("Files"),
-                Lost("File"),
+                CarryOutput("Files", "Files"),
+                CarryOutput("File", "File"),
                 CanStartWorkflowCarried(),
                 Synthetic("ResponseMode", "Sync")
             ],
             [
                 UnsupportedOutcome("Request too large", "Elsa 4 has no request-size outcome."),
-                UnsupportedOutcome("File too large", "Elsa 4 does not validate uploaded files."),
-                UnsupportedOutcome("Invalid file extension", "Elsa 4 does not validate uploaded files."),
-                UnsupportedOutcome("Invalid file MIME type", "Elsa 4 does not validate uploaded files.")
+                UnsupportedOutcome("File too large", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115)."),
+                UnsupportedOutcome("Invalid file extension", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115)."),
+                UnsupportedOutcome("Invalid file MIME type", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115).")
             ],
             Elsa3NodeRewriteKind.HttpTriggerResponseMode),
         SendHttpRequest("SendHttpRequest", flow: false),
         SendHttpRequest("FlowSendHttpRequest", flow: true),
         Catalog("WriteHttpResponse", Http + "WriteHttpResponse",
             [
-                Narrow("StatusCode", "StatusCode", Elsa3ValueContract.EnumNameToInt) with { OnNull = NullUnbound },
+                Narrow("StatusCode", "StatusCode", Elsa3ValueContract.PositiveHttpResponseStatus) with
+                {
+                    OnNull = NullUnbound,
+                    OnLiteralNull = NullRefused("Elsa 3 assigns raw status 0; Elsa 4 would replace it with 200."),
+                    OnBlank = NullRefused("Blank enum text is not a supported legacy HTTP response status; it must not become 200.")
+                },
                 Narrow("Content", "Body", Elsa3ValueContract.HttpResponseBody) with { BehaviourWarning = HttpResponseJsonVariant, OnNull = NullAsNull },
                 Narrow("ContentType", "ContentType", Elsa3ValueContract.HttpResponseContentType) with { OnNull = NullAsNull },
-                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpResponseHeaders) with { OnNull = NullRefused("Elsa 3 faults on null response headers.") }
+                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 faults on null response headers.") }
             ]),
         NoCounterpart("DownloadHttpFile", "Elsa 4 has no file download activity."),
         NoCounterpart("WriteFileHttpResponse", "Elsa 4 has no file response activity."),
@@ -185,24 +206,44 @@ internal sealed partial class Elsa3BuiltInActivityMap
         var members = new List<Elsa3MemberRule>
         {
             Carry("Url", "Url") with { OnNull = NullRequired },
-            Narrow("Method", "Method", Elsa3ValueContract.HttpMethodSupported) with { OnNull = NullUnbound },
-            Narrow("Content", "Content", Elsa3ValueContract.StringOnly) with { OnNull = NullAsNull },
+            Narrow("Method", "Method", Elsa3ValueContract.HttpMethodSupported) with
+            {
+                OnNull = NullUnbound, OnLiteralNull = NullUnbound,
+                OnBlank = NullRefused("Elsa 3 passes the authored blank to HttpMethod; Elsa 4 would normalize it to GET.")
+            },
+            Narrow("Content", "Content", Elsa3ValueContract.HttpRequestContent) with { OnNull = NullAsNull },
             DefaultFlip("ContentType", "ContentType", "application/json", whenBound: "Content") with
             {
-                OnNull = NullRefused("Elsa 3 sends no body when the content type is null.", whenBound: "Content")
+                OnNull = NullRefused("Elsa 3 sends no body when the content type is null.", whenBound: "Content"),
+                OnAbsent = NullRefused("Elsa 3 sends no body without a content type; Elsa 4 can send the bound Content.", whenBound: "Content"),
+                OnLiteralNull = NullRefused("Elsa 3 sends no body when the content type is null.", whenBound: "Content"),
+                OnBlank = NullRefused("Elsa 3.6's JSON writer sends application/json without a charset parameter; Elsa 4 appends charset=utf-8, changing the request header.", whenBound: "Content")
             },
-            Removed("Authorization", warning: HttpAuthorizationUseConnection),
-            Removed("DisableAuthorizationHeaderValidation", "true", warning: AuthHeaderUnvalidated),
-            Narrow("RequestHeaders", "RequestHeaders", Elsa3ValueContract.SingleHeaderValue) with { OnNull = NullRefused("Elsa 3 faults on null request headers.") },
+            // Spec 1250 FR-004 … FR-007: read by the authorization rewrite, which folds a computed value into RequestHeaders.
+            Structure("Authorization", Elsa3MemberKind.Input),
+            Structure("DisableAuthorizationHeaderValidation", Elsa3MemberKind.Input),
+            Narrow("RequestHeaders", "RequestHeaders", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 faults on null request headers.") },
             Removed("EnableResiliency", "false"),
             CarryOutput("StatusCode", "StatusCode"),
-            SemanticsChanged("ParsedContent"),
+            // Spec 1250 FR-014 … FR-016: the member pass decides by the capturing workflow variable's type.
+            ParsedContentCapture("ParsedContent", "ResponseBody"),
             CarryOutput("ResponseHeaders", "ResponseHeaders"),
-            Lost("Result")
+            // #6418: a Result capture that nothing reads is dropped; a use of the captured variable is refused where it is used.
+            Lost("Result") with
+            {
+                DropWhenUnread = true,
+                LostMessage = "Output '{0}' is captured. In Elsa 3 it was the live HTTP response object, which only lived within one burst of execution; Elsa 4 has no such output.",
+                LostGuidance = "Read StatusCode, ResponseBody or ResponseHeaders instead of the response object, and remove the Result capture before converting."
+            }
         };
         if (flow)
         {
-            members.Add(Carry("ExpectedStatusCodes", "ExpectedStatusCodes") with { OnNull = NullEmits("[200]") });
+            members.Add(Narrow("ExpectedStatusCodes", "ExpectedStatusCodes", Elsa3ValueContract.NonemptyHttpStatusCodes) with
+            {
+                OnNull = NullEmits("[200]"), OnAbsent = NullEmits("[200]"),
+                OnLiteralNull = NullRefused("Elsa 3 selects Done for every response with a cleared list; Elsa 4 selects Failed for non-2xx responses."),
+                OnBlank = NullRefused("Elsa 3 evaluates this blank to a cleared list and selects Done for every response; Elsa 4 selects Failed for non-2xx responses.")
+            });
         }
         else
         {
@@ -215,25 +256,37 @@ internal sealed partial class Elsa3BuiltInActivityMap
         return Catalog(elsa3Type, Http + "SendHttpRequest",
             members.ToArray(),
             [
-                Outcome("Done", "Done"),
+                // Elsa 3 fires Done with every response, next to the code or "Unmatched status code", but not on "Failed
+                // to connect" or "Timeout" (FlowSendHttpRequest). With expected codes the Elsa 4 node has no Done, so
+                // Done maps onto every response outcome; without codes Done stays Done (spec 1208 FR-029a).
+                Outcome("Done", ValueOutcomesPlaceholder),
                 Outcome("Failed to connect", "Failed"),
                 Outcome("Timeout", "Timeout"),
                 Outcome("Unmatched status code", "Unmatched status code")
             ],
-            null,
+            Elsa3NodeRewriteKind.HttpRequestAuthorization,
             HttpOutcomeSingle);
     }
 
     private static IEnumerable<Elsa3ActivityMapEntry> SchedulingActivities() =>
     [
-        Catalog("Delay", Scheduling + "Delay", [DefaultFlip("TimeSpan", "Duration", "00:01:00")]),
+        Catalog("Delay", Scheduling + "Delay", [DefaultFlip("TimeSpan", "Duration", "00:01:00") with
+        {
+            OnLiteralNull = NullEmits("00:00:00"), OnBlank = NullEmits("00:00:00")
+        }]),
         Catalog("Timer", Scheduling + "Timer",
-            [Narrow("Interval", "Interval", Elsa3ValueContract.LiteralTimeSpanToString, "00:01:00"), StartOnly()]),
+            [Narrow("Interval", "Interval", Elsa3ValueContract.PositiveLiteralTimeSpan, "00:01:00") with
+            {
+                OnLiteralNull = NullRefused("Elsa 3 evaluates this interval to zero; Elsa 4 requires a positive recurring interval."),
+                OnBlank = NullRefused("Elsa 3 can evaluate a blank interval to zero; Elsa 4 requires a positive recurring interval.")
+            }, StartOnly()]),
         Catalog("Cron", Scheduling + "Cron",
             [
                 Narrow("CronExpression", "Expression", Elsa3ValueContract.LiteralOnly) with
                 {
-                    OnNull = NullRefused("Elsa 3 runs a Cron without an expression as a disabled trigger, which Elsa 4 has no counterpart for.")
+                    OnNull = NullRefused("Elsa 3.6 completes without scheduling for a blank expression; the converted Cron contract requires an expression."),
+                    OnAbsent = NullRefused("Elsa 3.6 completes without scheduling for a missing expression; the converted Cron contract requires an expression."),
+                    OnBlank = NullRefused("Elsa 3.6 completes without scheduling for a blank expression; the converted Cron contract requires an expression.")
                 },
                 StartOnly()
             ]),
@@ -256,13 +309,32 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Carry("IsLocalEvent", "IsLocalEvent") with { OnNull = NullUnbound },
                 Narrow("Payload", "Payload", Elsa3ValueContract.JsonOnly) with { OnNull = NullAsNull }
             ]),
+        // Spec 1245 FR-007, FR-009: Elsa 3 continued on Done after a child that finished, and a faulted child counts as
+        // finished. A cancelled child never resumed an awaited Elsa 3 parent, so Cancelled stays unmapped (FR-011).
         Catalog("DispatchWorkflow", DispatchWorkflow, DispatchMembers(executeWorkflow: false),
-            [Outcome("Done", "Dispatched", "Completed")]),
+            [Outcome("Done", "Dispatched", "Completed", "Faulted")]),
+        // The rewrite always waits and raises ExecuteWorkflowDurable itself (FR-008).
         Catalog("ExecuteWorkflow", DispatchWorkflow, DispatchMembers(executeWorkflow: true),
-            [Outcome("Done", "Completed")],
-            Elsa3NodeRewriteKind.ExecuteWorkflowAsDispatch,
-            ExecuteWorkflowDurable),
-        NoCounterpart("BulkDispatchWorkflows", "Elsa 4 has no bulk dispatch."),
+            [Outcome("Done", "Completed", "Faulted")],
+            Elsa3NodeRewriteKind.ExecuteWorkflowAsDispatch),
+        // Spec 1242: a structural activity whose Dispatch slot holds a DispatchWorkflow the rewrite generates from the
+        // dispatch members, which are therefore structure here; the branches are ports the rewrite adds as slot children.
+        Catalog("BulkDispatchWorkflows", BulkDispatchWorkflows,
+            [
+                Carry("Items", "Items") with { OnNull = NullUnbound },
+                Structure("WorkflowDefinitionId", Elsa3MemberKind.Input),
+                Structure("DefaultItemInputKey", Elsa3MemberKind.Input),
+                Structure("CorrelationIdFunction", Elsa3MemberKind.Input),
+                Structure("Input", Elsa3MemberKind.Input),
+                Structure("WaitForCompletion", Elsa3MemberKind.Input),
+                Structure("StartNewTrace", Elsa3MemberKind.Input),
+                Structure("ChannelName", Elsa3MemberKind.Input),
+                Structure("ChildCompleted", Elsa3MemberKind.Port),
+                Structure("ChildFaulted", Elsa3MemberKind.Port)
+            ],
+            [],
+            Elsa3NodeRewriteKind.BulkDispatchChild,
+            BulkDispatchCapped),
         NoCounterpart("RunTask", "Elsa 4 has no run-task activity."),
     ];
 
@@ -270,15 +342,18 @@ internal sealed partial class Elsa3BuiltInActivityMap
     {
         var members = new List<Elsa3MemberRule>
         {
-            Narrow("WorkflowDefinitionId", "WorkflowDefinitionId", Elsa3ValueContract.LiteralOnly) with { OnNull = NullRequired },
+            Narrow("WorkflowDefinitionId", "WorkflowDefinitionId", Elsa3ValueContract.DispatchTarget) with { OnNull = NullRequired },
             Carry("CorrelationId", "CorrelationId") with { OnNull = NullAsNull },
-            Narrow("Input", "Inputs", Elsa3ValueContract.JsonOnly) with { OnNull = NullAsNull },
-            Lost("Result"),
+            Narrow("Input", "Inputs", Elsa3ValueContract.DispatchInputs) with { OnNull = NullAsNull },
+            // Spec 1245 FR-006: an awaited Dispatch Result is the child's output dictionary, Elsa 4's Output. Execute
+            // Workflow's Result wrapped it (FR-010): its reads are rewritten by value-flow lowering.
+            executeWorkflow ? CarryOutput("Result", "Output") with { WrapsResult = true } : CarryOutput("Result", "Output"),
             Synthetic("CancelChildOnParentCancellation", "false")
         };
         if (executeWorkflow)
         {
-            members.Add(DefaultFlip("WaitForCompletion", "WaitForCompletion", "true"));
+            // FR-008: always literal true, emitted by the ExecuteWorkflowAsDispatch rewrite.
+            members.Add(Structure("WaitForCompletion", Elsa3MemberKind.Input));
         }
         else
         {
@@ -294,12 +369,17 @@ internal sealed partial class Elsa3BuiltInActivityMap
     [
         Catalog("RunJavaScript", RunJavaScript,
             [
-                Narrow("Script", "script", Elsa3ValueContract.ScriptBody) with { OnNull = NullRefused("Elsa 3 runs nothing without a script, and Elsa 4 requires one.") },
-                Carry("PossibleOutcomes", "possibleOutcomes", ScriptOutcomeRouting) with { OnNull = NullAsNull },
+                Narrow("Script", "script", Elsa3ValueContract.ScriptBody) with
+                {
+                    OnNull = NullRefused("Elsa 3 runs nothing without a script; the converted catalog input requires a bound script."),
+                    OnAbsent = NullRefused("Elsa 3 runs nothing without a script; the converted catalog input requires a bound script."),
+                    OnBlank = NullRefused("Elsa 3 runs nothing for a blank script; the converted catalog input requires a bound script.")
+                },
+                Carry("PossibleOutcomes", "possibleOutcomes") with { OnNull = NullAsNull },
                 CarryOutput("Result", "result")
-            ],
-            // Elsa 3 completes with Done unless the script calls setOutcome (refused, #2717); Elsa 4 completes with
-            // Unmatched when the return value names no possible outcome (spec 239 R-3).
-            [Outcome("Done", "Unmatched")]),
+            ]),
+            // Elsa 3 completes with Done unless the script calls setOutcome; Elsa 4 completes with Done unless the
+            // converted script returns complete(result, outcomes) (spec 1208 FR-026, FR-027). Done maps to Done, so no
+            // outcome rule: every Elsa 3 port the node emits is the same Elsa 4 port.
     ];
 }

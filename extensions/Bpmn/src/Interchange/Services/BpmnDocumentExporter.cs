@@ -37,7 +37,7 @@ namespace Elsa.Activities.Bpmn.Interchange.Services;
 /// </summary>
 public sealed class BpmnDocumentExporter(IActivityDefinitionLookup? catalog = null) : IBpmnDocumentExporter
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
@@ -241,7 +241,9 @@ public sealed class BpmnDocumentExporter(IActivityDefinitionLookup? catalog = nu
             {
                 // The bound DispatchWorkflow is what says which Elsa workflow this call runs; BPMN has no standard
                 // attribute for that, so it also rides the vendor namespace for a lossless round trip.
-                var workflowDefinitionId = ReadLiteralString(child, "WorkflowDefinitionId");
+                // A target given by an expression (spec 1255 FR-015) names no workflow the document can carry: its text is
+                // a script, not an id, so nothing is written for it.
+                var workflowDefinitionId = IsLiteral(child, "WorkflowDefinitionId") ? ReadLiteralString(child, "WorkflowDefinitionId") : null;
                 bindings.Add(new LibInterchange.BpmnWorkBinding.CallProcess(
                     processId, element.ElementId, child.NodeId, LibInterchange.BpmnBindingSlot.Primary,
                     workflowDefinitionId, ReadLiteralBool(child, "WaitForCompletion") ?? true));
@@ -417,26 +419,32 @@ public sealed class BpmnDocumentExporter(IActivityDefinitionLookup? catalog = nu
     private static double ReadNumber(JsonElement element, string property, double fallback = 0) =>
         element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : fallback;
 
-    /// <summary>Reads a synthesized child's literal string input, tolerating both the in-memory raw value and the round-tripped <see cref="JsonElement"/> form.</summary>
+    /// <summary>
+    /// True when the input is unbound or holds a literal (Object compiles to a literal too); false when an expression
+    /// gives its value.
+    /// </summary>
+    private static bool IsLiteral(ActivityNode node, string referenceKey) =>
+        node.Inputs.FirstOrDefault(input => StringComparer.Ordinal.Equals(input.ReferenceKey, referenceKey))?.Value.ExpressionType is not { } type ||
+        string.IsNullOrWhiteSpace(type) || StringComparer.OrdinalIgnoreCase.Equals(type, "Literal") ||
+        StringComparer.OrdinalIgnoreCase.Equals(type, "Object");
+
+    /// <summary>Reads a synthesized child's JSON literal string input.</summary>
     private static string? ReadLiteralString(ActivityNode node, string referenceKey) =>
         node.Inputs.FirstOrDefault(input => StringComparer.Ordinal.Equals(input.ReferenceKey, referenceKey))?.Value.Value switch
         {
             null => null,
-            string text => text,
             JsonElement { ValueKind: JsonValueKind.String } json => json.GetString(),
             { } other => other.ToString()
         };
 
-    /// <summary>Reads a synthesized child's literal bool input, tolerating both the in-memory raw value and the round-tripped <see cref="JsonElement"/> form.</summary>
+    /// <summary>Reads a synthesized child's JSON literal bool input.</summary>
     private static bool? ReadLiteralBool(ActivityNode node, string referenceKey) =>
         node.Inputs.FirstOrDefault(input => StringComparer.Ordinal.Equals(input.ReferenceKey, referenceKey))?.Value.Value switch
         {
             null => null,
-            bool value => value,
             JsonElement { ValueKind: JsonValueKind.True } => true,
             JsonElement { ValueKind: JsonValueKind.False } => false,
             JsonElement { ValueKind: JsonValueKind.String } json => bool.TryParse(json.GetString(), out var parsed) ? parsed : null,
-            string text => bool.TryParse(text, out var parsed) ? parsed : null,
             _ => null
         };
 

@@ -38,7 +38,18 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables = null,
         IncidentStrategyReference? incidentStrategy = null) =>
         ComputeBehavioralHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables,
-            incidentStrategy, includeInputContracts: true);
+            incidentStrategy);
+
+    public string ComputeHash(
+        ExecutableNode rootActivity,
+        WorkflowExecutableInputContract inputContract,
+        IReadOnlyCollection<WorkflowExecutableDependency> dependencies,
+        PersistenceMode? persistenceMode,
+        IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
+        IncidentStrategyReference? incidentStrategy,
+        WorkflowValuePolicies valuePolicies) =>
+        ComputeBehavioralHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables,
+            incidentStrategy, valuePolicies);
 
     public bool MatchesHash(WorkflowExecutable executable)
     {
@@ -46,31 +57,13 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         if (executable.InputContract is not { } contract)
             return false;
 
-        // V1 artifacts retain their original identities. Only verification may use the historical
-        // rendering; every new publication uses V2 so it cannot deduplicate onto a stale V1 body.
-        // Check V1 first so its verification does not depend on serializing fields it never covered.
-        // Member selections and behavioral Decision pins require current verification.
-        var decisionPins = executable.Nodes.Where(node => node.Metadata.ContainsKey(ExecutableDecisionPinMetadata.BehavioralKey));
-        if (decisionPins.Any(node => ExecutableDecisionPinMetadata.Read(node.Metadata) is null))
+        // A behavioral Decision pin that does not read never matches.
+        if (executable.Nodes.Any(node => node.Metadata.ContainsKey(ExecutableDecisionPinMetadata.BehavioralKey) && ExecutableDecisionPinMetadata.Read(node.Metadata) is null))
             return false;
-        if (ReadsAnyMember(executable) || decisionPins.Any())
-            return StringComparer.Ordinal.Equals(ComputeHash(executable.RootActivity, contract, executable.Dependencies,
-                executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy), executable.Identity.ArtifactHash);
 
-        var historical = ComputeBehavioralHash(executable.RootActivity, contract, executable.Dependencies,
-            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy,
-            includeInputContracts: false);
-        if (StringComparer.Ordinal.Equals(historical, executable.Identity.ArtifactHash))
-            return true;
-
-        var current = ComputeHash(executable.RootActivity, contract, executable.Dependencies,
-            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy);
-        return StringComparer.Ordinal.Equals(current, executable.Identity.ArtifactHash);
+        return StringComparer.Ordinal.Equals(ComputeHash(executable.RootActivity, contract, executable.Dependencies,
+            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies), executable.Identity.ArtifactHash);
     }
-
-    private static bool ReadsAnyMember(WorkflowExecutable executable) =>
-        executable.Nodes.SelectMany(node => node.InputBindings.Values).Any(binding => binding.Selection is not null) ||
-        executable.WorkflowVariables.Any(variable => variable.InitialBinding?.Selection is not null);
 
     private static string ComputeBehavioralHash(
         ExecutableNode rootActivity,
@@ -79,7 +72,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference? incidentStrategy,
-        bool includeInputContracts)
+        WorkflowValuePolicies? valuePolicies = null)
     {
         ArgumentNullException.ThrowIfNull(rootActivity);
         ArgumentNullException.ThrowIfNull(inputContract);
@@ -95,7 +88,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 persistenceMode,
                 workflowVariables,
                 incidentStrategy ?? IncidentStrategyBuiltIns.FaultReference,
-                includeInputContracts);
+                valuePolicies);
 
         return Hash(stream.ToArray());
     }
@@ -113,14 +106,12 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
 
     private static string Hash(string payload)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
-        return $"sha256:{Convert.ToHexString(hash).ToLowerInvariant()}";
+        return ArtifactHashPrefix + Elsa.Serialization.Core.JsonHashInput.HashFramed(Encoding.UTF8.GetBytes(payload));
     }
 
     private static string Hash(byte[] payload)
     {
-        var hash = SHA256.HashData(payload);
-        return $"sha256:{Convert.ToHexString(hash).ToLowerInvariant()}";
+        return ArtifactHashPrefix + Elsa.Serialization.Core.JsonHashInput.HashUtf8(payload);
     }
 
     public string CreateArtifactId(string artifactIdPrefix, string artifactHash)
@@ -215,12 +206,18 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             : $"{expression.ResultType.Kind}:{expression.ResultType.Id}:{CanonicalJson(expression.ResultType.Schema)}";
         var parameters = string.Join(',', expression.Parameters
             .OrderBy(item => item.Key, StringComparer.Ordinal)
-            .Select(item => $"{item.Key}={CanonicalJson(JsonSerializer.SerializeToElement(item.Value, typeof(Elsa.Expressions.Core.Models.ExpressionParameterBinding)))}"));
-        return $"expression:{expression.Language}:{expression.Expression}:{resultType}:{expression.CapabilityProfile}:{CanonicalJson(expression.Options)}:({parameters})[{metadata}]";
+            .Select(item => $"{item.Key}={CanonicalJson(Elsa.Serialization.Core.JsonHashInput.SerializeToElement(item.Value, typeof(Elsa.Expressions.Core.Models.ExpressionParameterBinding)))}"));
+        // The fallback marker changes what the runtime loads and records (spec 1222), so it is behavior; it is appended
+        // only when present, so an expression without one hashes as before.
+        var fallback = expression.VariableReadFallback is { } marker
+            ? $":fallback({string.Join(',', marker.Candidates.Select(candidate => $"{candidate.Name}={candidate.DeclaringScopeNodeId}/{candidate.VariableKey}"))})"
+            : string.Empty;
+        return $"expression:{expression.Language}:{expression.Expression}:{resultType}:{expression.CapabilityProfile}:{CanonicalJson(expression.Options)}:({parameters})[{metadata}]{fallback}";
     }
 
     private static string FormatType(Elsa.Primitives.Models.ValueTypeDescriptor type) =>
-        $"{type.Alias}:{type.CollectionKind}:{type.SchemaVersion}:{CanonicalJson(type.Schema)}";
+        $"{type.Alias}:{type.CollectionKind}:{type.SchemaVersion}:{CanonicalJson(type.Schema)}" +
+        (type.Element is null ? string.Empty : $":element:{type.Element.ToDisplayString()}");
 
     private static string FormatPolicy(ValueProtectionPolicy policy)
     {
@@ -236,7 +233,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         var metadata = string.Join(',', capture.Metadata
             .OrderBy(item => item.Key, StringComparer.Ordinal)
             .Select(item => $"{item.Key}={item.Value}"));
-        var schema = capture.Type.Schema?.GetRawText() ?? string.Empty;
+        var schema = CanonicalJson(capture.Type.Schema);
         var conversion = capture.ConversionPlan is null ? string.Empty : $":conversion={capture.ConversionPlan.Fingerprint}";
         return $"{output.Key}={capture.OutputName}:{capture.ValueId}:{capture.Type.Kind}:{capture.Type.Id}:{schema}:" +
                $"{capture.Lifecycle}:{capture.Storage}:{capture.StorageDriverKey}:{capture.CaptureOnSuccessfulCompletion}[{metadata}]{conversion}";
@@ -268,7 +265,9 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             ? string.Empty
             : $":executionPlacement={node.ExecutionPlacement}";
         var legacyShape = $"{node.ExecutableNodeId}:{node.ActivityType}:{node.ActivityTypeVersion}:{node.Descriptor.ConsumerKey}:{node.Descriptor.SchemaVersion}:{CanonicalJson(node.Descriptor.Payload)}:{structure}:{string.Join(',', node.InputBindings.OrderBy(input => input.Key, StringComparer.Ordinal).Select(FormatInputBinding))}:{childSlots}{outputCapturePayload}{executionPlacement}";
-        var nodeShape = intrinsic.Length == 0 ? legacyShape : $"{legacyShape}:{intrinsic}";
+        var behaviorMetadata = RuntimeJsonHashProjection.ProjectExecutableMetadata(node.Metadata);
+        var metadataPayload = behaviorMetadata.EnumerateObject().Any() ? $":behaviorMetadata:{CanonicalJson(behaviorMetadata)}" : string.Empty;
+        var nodeShape = (intrinsic.Length == 0 ? legacyShape : $"{legacyShape}:{intrinsic}") + metadataPayload;
         var shape = node.ActivityContract is null
             ? nodeShape
             : $"{nodeShape}:contract:{node.ActivityContract.SchemaFingerprint}";
@@ -286,11 +285,19 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference incidentStrategy,
-        bool includeInputContracts)
+        WorkflowValuePolicies? valuePolicies)
     {
         writer.WriteStartObject();
-        writer.WriteNumber("schemaVersion", includeInputContracts ? 2 : 1);
+        writer.WriteNumber("schemaVersion", inputContract.Inputs.Count == 0 ? 2 : 3);
         writer.WriteString("rootNodeId", rootActivity.ExecutableNodeId);
+
+        if (valuePolicies is { DefaultOnNull: true } or { UndefinedAsNull: true })
+        {
+            writer.WriteStartObject("valuePolicies");
+            writer.WriteBoolean("defaultOnNull", valuePolicies.DefaultOnNull);
+            writer.WriteBoolean("undefinedAsNull", valuePolicies.UndefinedAsNull);
+            writer.WriteEndObject();
+        }
 
         writer.WriteStartObject("incidentStrategy");
         writer.WriteString("alias", incidentStrategy.Alias);
@@ -327,7 +334,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
 
         writer.WriteStartArray("nodes");
         foreach (var node in FlattenExecutableActivities(rootActivity).OrderBy(node => node.ExecutableNodeId, StringComparer.Ordinal))
-            WriteNode(writer, node, includeInputContracts);
+            WriteNode(writer, node);
         writer.WriteEndArray();
 
         writer.WriteStartObject("inputContract");
@@ -341,8 +348,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             writer.WriteString("collectionKind", input.Type.CollectionKind.ToString());
             writer.WriteBoolean("isRequired", input.IsRequired);
             writer.WriteBoolean("hasDefaultValue", input.DefaultValue.HasValue);
-            if (input.IsNullable)
-                writer.WriteBoolean("isNullable", true);
+            if (!input.IsNullable)
+                writer.WriteBoolean("isNullable", false);
             writer.WritePropertyName("defaultValue");
             if (input.DefaultValue is { } defaultValue)
                 WriteCanonicalJson(writer, defaultValue);
@@ -371,7 +378,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         writer.WriteEndObject();
     }
 
-    private static void WriteNode(Utf8JsonWriter writer, ExecutableNode node, bool includeInputContracts)
+    private static void WriteNode(Utf8JsonWriter writer, ExecutableNode node)
     {
         writer.WriteStartObject();
         writer.WriteString("nodeId", node.ExecutableNodeId);
@@ -382,7 +389,21 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         if (node.ExecutionPlacement != ActivityExecutionPlacement.Inline)
             writer.WriteString("executionPlacement", node.ExecutionPlacement.ToString());
         if (node.ActivityContract is { } activityContract)
+        {
             writer.WriteString("sideEffectProfile", activityContract.SideEffectProfile.ToString());
+            if (activityContract.SupportsBackgroundExecution)
+                writer.WriteBoolean("supportsBackgroundExecution", true);
+            if (activityContract.AccessesUndeclaredVariables)
+                writer.WriteBoolean("accessesUndeclaredVariables", true);
+            if (activityContract.AccessesWorkflowState)
+                writer.WriteBoolean("accessesWorkflowState", true);
+        }
+        var behaviorMetadata = RuntimeJsonHashProjection.ProjectExecutableMetadata(node.Metadata);
+        if (behaviorMetadata.EnumerateObject().Any())
+        {
+            writer.WritePropertyName("behaviorMetadata");
+            WriteCanonicalJson(writer, behaviorMetadata);
+        }
         writer.WriteStartObject("descriptor");
         writer.WriteString("consumerKey", node.Descriptor.ConsumerKey);
         writer.WriteString("schemaVersion", node.Descriptor.SchemaVersion);
@@ -408,15 +429,12 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         {
             writer.WriteStartObject();
             writer.WriteString("name", inputName);
-            if (includeInputContracts)
-            {
-                // Canonical structured JSON covers the complete binding, including destination type,
-                // policy, source reference and portable expression contracts. Explicit metadata keeps
-                // this independent of host serializer options and available without reflection.
-                writer.WritePropertyName("contract");
-                WriteCanonicalJson(writer, JsonSerializer.SerializeToElement(binding,
-                    WorkflowExecutableHashJsonContext.Default.RuntimeInputBinding));
-            }
+
+            // Canonical structured JSON covers the complete binding, including destination type,
+            // policy, source reference and portable expression contracts. Explicit metadata keeps
+            // this independent of host serializer options and available without reflection.
+            writer.WritePropertyName("contract");
+            WriteCanonicalJson(writer, Elsa.Serialization.Core.JsonHashInput.SerializeToElement(binding));
             writer.WriteString("source", binding.Source.ToString());
             writer.WritePropertyName("payload");
             if (binding.Source == RuntimeInputBindingSource.Expression)
@@ -495,46 +513,13 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
 
     private static void WriteCanonicalJson(Utf8JsonWriter writer, JsonElement element)
     {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in element.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
-                {
-                    writer.WritePropertyName(property.Name);
-                    WriteCanonicalJson(writer, property.Value);
-                }
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in element.EnumerateArray())
-                    WriteCanonicalJson(writer, item);
-                writer.WriteEndArray();
-                break;
-            default:
-                element.WriteTo(writer);
-                break;
-        }
+        writer.WriteRawValue(Elsa.Serialization.Core.JsonHashInput.CanonicalBytes(element), skipInputValidation: true);
     }
 
     private static string CanonicalJson(JsonElement? element)
     {
-        if (!element.HasValue)
-            return string.Empty;
-
-        var node = JsonNode.Parse(element.Value.GetRawText());
-        return node is null ? "null" : SortNode(node).ToJsonString();
+        return element.HasValue ? Encoding.UTF8.GetString(Elsa.Serialization.Core.JsonHashInput.CanonicalBytes(element.Value)) : string.Empty;
     }
-
-    private static JsonNode SortNode(JsonNode node) => node switch
-    {
-        JsonObject obj => new JsonObject(obj
-            .OrderBy(item => item.Key, StringComparer.Ordinal)
-            .Select(item => KeyValuePair.Create(item.Key, item.Value is null ? null : SortNode(item.Value)))),
-        JsonArray array => new JsonArray(array.Select(item => item is null ? null : SortNode(item)).ToArray()),
-        _ => node.DeepClone()
-    };
 
     private static IEnumerable<ExecutableNode> FlattenExecutableActivities(ExecutableNode rootActivity)
     {

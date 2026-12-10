@@ -70,6 +70,29 @@ public sealed class StandaloneHttpTriggerTests
         Assert.Empty(fixture.Observer.Items);
     }
 
+    [Theory]
+    // A standalone trigger delivers the parsed body only: an upload has none, and a malformed one is no 413 (spec 1247 D5).
+    [InlineData("upload")]
+    [InlineData("empty")]
+    [InlineData("malformed")]
+    public async Task Multipart_body_is_refused_with_400_and_has_no_admission_effect(string kind)
+    {
+        const string crlf = "\r\n";
+        var body = kind switch
+        {
+            "upload" => "--x" + crlf + "Content-Disposition: form-data; name=\"f\"; filename=\"a.txt\"" + crlf + crlf + "A" + crlf + "--x--" + crlf,
+            "empty" => "--x--" + crlf,
+            _ => "--x" + crlf + "not a part"
+        };
+        using var fixture = new Fixture();
+        fixture.Http.Request.ContentType = "multipart/form-data; boundary=x";
+        fixture.Http.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        await fixture.InvokeAsync();
+        Assert.Equal(400, fixture.Http.Response.StatusCode);
+        Assert.Equal(0, fixture.Port.Calls);
+        Assert.Empty(fixture.Observer.Items);
+    }
+
     [Fact]
     public async Task Source_authentication_precedes_disclosure_of_ambiguous_reservations()
     {
@@ -152,7 +175,7 @@ public sealed class StandaloneHttpTriggerTests
         var invocation = fixture.Port.Invocation!;
         await Assert.ThrowsAsync<TriggerOperationException>(() => fixture.SourceContext.GetAsync().AsTask());
         Assert.NotNull(invocation.WaitCandidate);
-        var input = invocation.WaitCandidate.Input!.Value.Deserialize<HttpRequestModel>()!;
+        var input = invocation.WaitCandidate.Input!.Value.Deserialize<HttpRequestModel>(Elsa.Serialization.Core.JsonBaseline.Options)!;
         Assert.Equal("{\"amount\":18446744073709551615}", input.Body);
         Assert.False(input.Headers.ContainsKey("Authorization"));
         Assert.False(input.Headers.ContainsKey("Cookie"));

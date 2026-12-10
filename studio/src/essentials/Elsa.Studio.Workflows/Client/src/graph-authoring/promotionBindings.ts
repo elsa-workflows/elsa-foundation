@@ -59,7 +59,7 @@ export function rewritePromotionArgument(argument: unknown, path: string, suppor
     const expression = binding.value;
     if (!record(expression) || typeof expression.language !== "string" || typeof expression.source !== "string"
       || !record(expression.parameters) || !record(expression.resultType) || !record(expression.options)
-      || expression.capabilityProfile !== "binding-pure-v1" || !support?.allows(expression))
+      || expression.capabilityProfile !== "binding-readonly-v1" || !support?.allows(expression))
       refuse("opaque-expression", path, "This expression has no language-owned proof of closed explicit parameter reads. Keep the block embedded.");
     for (const [key, value] of Object.entries(expression.parameters)) {
       const at = `${path}.value.value.parameters.${key}`;

@@ -71,7 +71,8 @@ internal static class SecretBindingCompilerFixture
         IReadOnlyCollection<VariableDefinition>? variables = null,
         bool includeDeclaredInputDefaults = false,
         IActivityStructureService? structures = null,
-        IReadOnlyCollection<InputDefinition>? workflowInputs = null)
+        IReadOnlyCollection<InputDefinition>? workflowInputs = null,
+        Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer = null)
     {
         var registry = TestWellKnownTypeRegistry.Create();
         foreach (var activityType in activityTypes)
@@ -86,7 +87,7 @@ internal static class SecretBindingCompilerFixture
             }),
             new FakeActivityVersionStore([.. activityTypes.Select(type => ClrActivityVersion(type, includeDeclaredInputDefaults)), .. otherVersions ?? []]),
             structures ?? StructureService,
-            registry);
+            registry, scriptOutcomeAnalyzer: scriptOutcomeAnalyzer);
         return await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
             "version-1",
             WorkflowExecutableReferenceScope.Published,
@@ -128,14 +129,17 @@ internal static class SecretBindingCompilerFixture
         ActivityVersion(
             activityType.FullName!,
             WellKnownRuntimeActivityConsumers.ClrActivity,
-            JsonSerializer.SerializeToElement(new ClrActivityDescriptor(TypeAliasConvention.CanonicalAlias(activityType))),
+            Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(TypeAliasConvention.CanonicalAlias(activityType))),
             activityType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Select(property => (Property: property, Attribute: property.GetCustomAttribute<ActivityInputAttribute>(inherit: true)))
                 .Where(candidate => candidate.Attribute is not null)
                 .Select(candidate => new InputDefinition(
                     candidate.Attribute!.Key ?? candidate.Property.Name,
                     candidate.Property.Name,
-                    TypeReferenceFactory.FromClrType(candidate.Property.PropertyType, TypeAliasConvention.CanonicalAlias),
+                    // As the scanner does (spec 1231): a variable-reference input's catalog type is its value type.
+                    TypeReferenceFactory.FromClrType(
+                        VariableReferenceTypes.TryGet(candidate.Property.PropertyType, out _, out var valueType) ? valueType : candidate.Property.PropertyType,
+                        TypeAliasConvention.CanonicalAlias),
                     StorageDriverType: null,
                     DisplayName: candidate.Property.Name,
                     Category: null,
@@ -143,7 +147,10 @@ internal static class SecretBindingCompilerFixture
                     IsSensitive: candidate.Attribute.IsSensitive || candidate.Attribute.IsCredential ? true : null,
                     IsCredential: candidate.Attribute.IsCredential ? true : null,
                     DefaultValue: includeDeclaredInputDefaults ? ReadDefaultValue(candidate.Attribute.DefaultValue, candidate.Property.PropertyType) : null,
-                    DefaultSyntax: includeDeclaredInputDefaults ? candidate.Attribute.DefaultSyntax : null))
+                    DefaultSyntax: includeDeclaredInputDefaults ? candidate.Attribute.DefaultSyntax : null,
+                    VariableAccess: VariableReferenceTypes.TryGet(candidate.Property.PropertyType, out var access, out _)
+                        ? access == ActivityVariableAccess.ReadWrite ? InputVariableAccess.ReadWrite : InputVariableAccess.Read
+                        : null))
                 .ToArray());
 
     private static JsonElement? ReadDefaultValue(string? value, Type valueType)

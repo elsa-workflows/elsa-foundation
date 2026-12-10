@@ -1,3 +1,4 @@
+using Elsa.Api.AspNetCore;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -14,12 +15,22 @@ namespace Elsa.Studio.Hosting.Nuplane;
 
 internal static class ModuleManagementEndpoints
 {
+    private static readonly System.Text.Json.JsonSerializerOptions WireJson = CreateWireJson();
+
+    private static System.Text.Json.JsonSerializerOptions CreateWireJson()
+    {
+        var options = Elsa.Serialization.Core.JsonBaseline.CreateCopy();
+        Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options, apiMode: true);
+        options.MakeReadOnly();
+        return options;
+    }
+
     internal const string FeedPrefix = "Nuplane:Setup:Feeds";
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
 
     public static void Map(IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/_elsa/module-management");
+        var group = endpoints.MapGroup("/_elsa/module-management").WithElsaJsonResponseHeaders();
         group.MapGet("/registry", RegistryAsync).RequireAuthorization(StudioBridgeAuthorization.ModuleManagementReadPolicyName);
         group.MapPost("/packages/upload", UploadAsync).RequireAuthorization(StudioBridgeAuthorization.ModuleManagementManagePolicyName)
             .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery();
@@ -47,13 +58,13 @@ internal static class ModuleManagementEndpoints
             var feedDeclarations = StudioNuplaneSettings.ReadFeeds(configuration.GetSection(FeedPrefix));
             var canManageFeeds = management.CanWrite(FeedPrefix) &&
                 feedDeclarations.All(feed => feed.IsArray);
-            return Results.Ok(new ModuleManagementRegistryResponse(
+            return Results.Json(new ModuleManagementRegistryResponse(
                 new("studio", "Studio", environment.ApplicationName, environment.ContentRootPath), DateTimeOffset.UtcNow,
                 modules.Modules.Select(module => ModuleManagementModule.FromStudioModule(module, environment.ApplicationName)).ToArray(),
                 packages, DropFolderPackages(settings.DropFolder), ReadFeeds(feedDeclarations),
                 new(policy.KeepNewestInactiveVersionsPerPackage, policy.Status),
                 new(true, canManageFeeds, true, true, true,
-                    management.CanWrite(ManagementConfigurationStore.RetentionPrefix)), diagnostics));
+                    management.CanWrite(ManagementConfigurationStore.RetentionPrefix)), diagnostics), options: WireJson);
         }
         catch (StudioModuleDiscoveryBusyException)
         {
@@ -62,7 +73,7 @@ internal static class ModuleManagementEndpoints
         catch (PackageStoreAdmissionException error)
         {
             context.Response.Headers.RetryAfter = "1";
-            return Results.Json(new { Error = "The package registry is temporarily unavailable.", Reason = error.Reason.ToString() }, statusCode: 503);
+            return Results.Json(new { Error = "The package registry is temporarily unavailable.", Reason = error.Reason.ToString() }, statusCode: 503, options: WireJson);
         }
     }
 
@@ -95,8 +106,8 @@ internal static class ModuleManagementEndpoints
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         QueueReconciliation(scopes, lifetime, logs, "package upload");
-        return Results.Ok(new ModuleManagementUploadResponse(file.FileName, destination, file.Length,
-            ModuleManagementReconcileResponse.Deferred("Package uploaded; Nuplane reconciliation is scheduled. Discovery and activation depend on the configured sources and loading policy."), true, false));
+        return Results.Json(new ModuleManagementUploadResponse(file.FileName, destination, file.Length,
+            ModuleManagementReconcileResponse.Deferred("Package uploaded; Nuplane reconciliation is scheduled. Discovery and activation depend on the configured sources and loading policy."), true, false), options: WireJson);
     }
 
     private static Task<IResult> DeleteAsync(string fileName, StudioNuplaneSettings settings, IServiceScopeFactory scopes,
@@ -104,18 +115,18 @@ internal static class ModuleManagementEndpoints
     {
         if (FileNameError(fileName) is { } invalid) return Task.FromResult(Error(invalid));
         var path = Path.Combine(settings.DropFolder, fileName);
-        if (!File.Exists(path)) return Task.FromResult<IResult>(Results.NotFound(new ModuleManagementErrorResponse("Package was not found in the installed drop folder.")));
+        if (!File.Exists(path)) return Task.FromResult<IResult>(Results.Json(new ModuleManagementErrorResponse("Package was not found in the installed drop folder."), options: WireJson, statusCode: 404));
         File.Delete(path);
         QueueReconciliation(scopes, lifetime, logs, "package deletion");
-        return Task.FromResult<IResult>(Results.Ok(new ModuleManagementDeleteResponse(fileName, path,
-            ModuleManagementReconcileResponse.Deferred("Package deleted from the drop folder; Nuplane reconciliation is scheduled."), true, false)));
+        return Task.FromResult<IResult>(Results.Json(new ModuleManagementDeleteResponse(fileName, path,
+            ModuleManagementReconcileResponse.Deferred("Package deleted from the drop folder; Nuplane reconciliation is scheduled."), true, false), options: WireJson));
     }
 
     private static async Task<IResult> ReconcileAsync(INuplaneAdminOperations admin, CancellationToken cancellationToken)
     {
         var outcome = await admin.TriggerReconcileAsync(cancellationToken);
-        return Results.Ok(new ModuleManagementOperationResponse("reconcile", ModuleManagementReconcileResponse.FromOutcome(outcome), true, false,
-            "Nuplane reconciliation returned the reported outcome."));
+        return Results.Json(new ModuleManagementOperationResponse("reconcile", ModuleManagementReconcileResponse.FromOutcome(outcome), true, false,
+            "Nuplane reconciliation returned the reported outcome."), options: WireJson);
     }
 
     private static void QueueReconciliation(IServiceScopeFactory scopes, IHostApplicationLifetime lifetime, ILoggerFactory logs, string operation)
@@ -143,9 +154,9 @@ internal static class ModuleManagementEndpoints
         if (FeedError(feed) is { } invalid) return Task.FromResult(Error(invalid));
         return MutateFeedsAsync(store, token, (feeds, _) =>
         {
-            if (IndexOf(feeds, feed.Name) >= 0) return Results.Conflict(new ModuleManagementErrorResponse($"Feed '{feed.Name}' already exists."));
+            if (IndexOf(feeds, feed.Name) >= 0) return Results.Json(new ModuleManagementErrorResponse($"Feed '{feed.Name}' already exists."), options: WireJson, statusCode: 409);
             feeds.Add(FeedJson(feed, feed.Name));
-            return Results.Ok(new ModuleManagementConfigurationWriteResponse(true, "Feed added. Restart the host to activate registration changes."));
+            return Results.Json(new ModuleManagementConfigurationWriteResponse(true, "Feed added. Restart the host to activate registration changes."), options: WireJson, statusCode: StatusCodes.Status200OK);
         });
     }
 
@@ -156,12 +167,12 @@ internal static class ModuleManagementEndpoints
         return MutateFeedsAsync(store, token, (feeds, document) =>
         {
             var index = IndexOf(feeds, name);
-            if (index < 0) return Results.NotFound(new ModuleManagementErrorResponse($"Feed '{name}' was not found."));
+            if (index < 0) return Results.Json(new ModuleManagementErrorResponse($"Feed '{name}' was not found."), options: WireJson, statusCode: 404);
             var existing = feeds[index] as JsonObject;
             if (IsCacheOnlyFeed(existing)) return ReadOnlyFeed(name);
             if (!SameAddress(feed, existing) && HasTrustOverrides(name, document, options)) return FeedHasTrustOverrides(name);
             feeds[index] = FeedJson(feed, name, existing);
-            return Results.Ok(new ModuleManagementConfigurationWriteResponse(true, "Feed updated. Restart the host to activate registration changes."));
+            return Results.Json(new ModuleManagementConfigurationWriteResponse(true, "Feed updated. Restart the host to activate registration changes."), options: WireJson, statusCode: StatusCodes.Status200OK);
         });
     }
 
@@ -170,11 +181,11 @@ internal static class ModuleManagementEndpoints
         MutateFeedsAsync(store, token, (feeds, document) =>
         {
             var index = IndexOf(feeds, name);
-            if (index < 0) return Results.NotFound(new ModuleManagementErrorResponse($"Feed '{name}' was not found."));
+            if (index < 0) return Results.Json(new ModuleManagementErrorResponse($"Feed '{name}' was not found."), options: WireJson, statusCode: 404);
             if (IsCacheOnlyFeed(feeds[index] as JsonObject)) return ReadOnlyFeed(name);
             if (HasTrustOverrides(name, document, options)) return FeedHasTrustOverrides(name);
             feeds.RemoveAt(index);
-            return Results.Ok(new ModuleManagementConfigurationWriteResponse(true, "Feed deleted. Restart the host to activate registration changes."));
+            return Results.Json(new ModuleManagementConfigurationWriteResponse(true, "Feed deleted. Restart the host to activate registration changes."), options: WireJson, statusCode: StatusCodes.Status200OK);
         });
 
     private static async Task<IResult> MutateFeedsAsync(ManagementConfigurationStore store, CancellationToken token, Func<JsonArray, JsonObject, IResult> mutate)
@@ -217,7 +228,7 @@ internal static class ModuleManagementEndpoints
         {
             return ReadOnlyConfiguration("Correct the Nuplane feed resolution settings before changing feed addresses or deleting feeds.");
         }
-        catch (StudioHostingException error) { return Results.Json(new { Error = error.Message }, statusCode: StatusCodes.Status503ServiceUnavailable); }
+        catch (StudioHostingException error) { return Results.Json(new { Error = error.Message }, statusCode: StatusCodes.Status503ServiceUnavailable, options: WireJson); }
     }
 
     // The response projects public feed fields only; credentials stay in host configuration (#3735).
@@ -298,7 +309,7 @@ internal static class ModuleManagementEndpoints
         ReadOnlyConfiguration($"Cache-only feed '{name}' is read-only.");
 
     private static IResult ReadOnlyConfiguration(string error) =>
-        Results.Conflict(new { Error = error, Code = "configuration-read-only" });
+        Results.Json(new { Error = error, Code = "configuration-read-only" }, options: WireJson, statusCode: 409);
 
     private static bool IsTrustDecision(string? trust, FeedTrustLevel level) =>
         string.Equals(trust, level.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -329,5 +340,5 @@ internal static class ModuleManagementEndpoints
             .Select(file => new ModuleManagementDropFolderPackage(file.Name, file.FullName, file.Length, file.LastWriteTimeUtc))
             .OrderBy(file => file.FileName, StringComparer.OrdinalIgnoreCase).ToArray();
 
-    private static IResult Error(string message) => Results.BadRequest(new ModuleManagementErrorResponse(message));
+    private static IResult Error(string message) => Results.Json(new ModuleManagementErrorResponse(message), options: WireJson, statusCode: 400);
 }

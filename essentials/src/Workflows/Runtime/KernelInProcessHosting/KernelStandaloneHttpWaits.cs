@@ -57,7 +57,7 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
         {
             if (saved.Deserialize<RuntimeIngressWaitCandidate>(Web) is not { Input: { } input, ObservedWaits.Count: 0 } candidate ||
                 candidate.Metadata.GetValueOrDefault(RuntimeMetadataKeys.StandaloneHttpExactPath) is not { } path ||
-                input.Deserialize<CapturedRequest>() is not { Method.Length: > 0, Headers: not null, RouteData: not null } request ||
+                input.Deserialize<CapturedRequest>(Elsa.Serialization.Core.JsonBaseline.Options) is not { Method.Length: > 0, Headers: not null, RouteData: not null } request ||
                 !SafeRelativePath(path) ||
                 intent.GetProperty("method").GetString() != request.Method ||
                 !string.Equals(request.Path, path, StringComparison.OrdinalIgnoreCase) ||

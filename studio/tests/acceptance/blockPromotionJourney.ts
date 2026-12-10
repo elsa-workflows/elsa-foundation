@@ -126,8 +126,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     await recordMaterial(host, name, dialog);
     await press(dialog.getByRole("button", { name: "Replace block with this version", exact: true }));
     await expect(dialog).toBeHidden();
-    // Focus lands on the replaced call, not on the page body.
-    await expect.poll(() => row("block").evaluate(element => element === document.activeElement || element.contains(document.activeElement))).toBe(true);
+    await expect(row("block"), "Focus lands on the replaced call").toBeFocused();
     await expect(page.getByRole("status").filter({ hasText: "Undo restores the block; the reusable activity stays published." })).toBeVisible();
     await capture(page, info, `${host}-promotion-replaced`);
     const definitions = await api<{ items: { definition: { definitionId: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(name)}`);
@@ -210,6 +209,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     await capture(page, info, "workflow-promotion-resume");
     await resume.getByRole("button", { name: "Replace block with this version", exact: true }).click();
     await expect(resume).toBeHidden();
+    await expect(row("block"), "Focus lands on the call after choosing a published version").toBeFocused();
     await expect.poll(async () => (await calls())[0]?.activityVersionId).toBe(reusable.headVersionId);
     expect((await api<{ items: unknown[] }>(`/design/activities/definitions?search=${encodeURIComponent(`Prepare shipment ${stamp}`)}`)).items).toHaveLength(1);
     proof.workflowResume = { versionId: reusable.headVersionId, call: (await calls())[0] };
@@ -219,7 +219,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     const opaque = await api<{ definition: { id: string }; draft: { id: string } }>("/design/workflows/definitions", "POST", {
       name: `Block promotion refusal ${stamp}`, layout: [{ nodeId: "block", x: 80, y: 100 }], activityPresentation: [{ nodeId: "block", displayName: "Read settings" }],
       initialState: { rootActivity: sequence("root", [sequence("block", [line("inside", { expressionType: "JavaScript", value: { language: "JavaScript", source: "variables.secret",
-        resultType: { alias: "String", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1", parameters: {} } })])]), variables: [], inputs: [], outputs: [] }
+        resultType: { alias: "String", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1", parameters: {} } })])]), variables: [], inputs: [], outputs: [] }
     });
     workflowIds.push(opaque.definition.id);
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${opaque.definition.id}`)); await canvas();
@@ -301,6 +301,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     await recordMaterial("activity", name, dialog);
     await dialog.getByRole("button", { name: "Replace block with this version", exact: true }).click();
     await expect(dialog).toBeHidden();
+    await expect(row("block"), "Focus lands on the call in the activity graph").toBeFocused();
     await capture(page, info, "activity-promotion-replaced");
     const definitions = await api<{ items: { definition: { definitionId: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(name)}`);
     expect(definitions.items).toHaveLength(1);

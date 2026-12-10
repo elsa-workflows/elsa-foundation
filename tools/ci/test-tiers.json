@@ -6,6 +6,14 @@
   "slowTestSeconds": 10,
   "slowTestMode": "report",
   "flakeTrackerIssue": 3263,
+  "localRun": {
+    "$comment": "Spec 1251, tools/ci/local_tests.py: the wall-clock cap in minutes for one test project on a developer machine, and the projects that need more.",
+    "projectTimeoutMinutes": 15,
+    "projectTimeouts": {
+      "essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj": 60,
+      "essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj": 40
+    }
+  },
   "ownJobs": {
     "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj": "Architecture guards"
   },
@@ -27,6 +35,11 @@
     },
     {
       "project": "essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
+      "project": "essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
@@ -256,6 +269,7 @@
     {
       "project": "essentials/tests/Expressions/JavaScript/Jint/Tests/Elsa.Expressions.JavaScript.Jint.Tests.csproj",
       "tier": "pr",
+      "trait": "child-process",
       "medianMinutes": 0.02
     },
     {
@@ -315,6 +329,11 @@
       "project": "essentials/tests/Locking/Tests/Elsa.Locking.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
+    },
+    {
+      "project": "essentials/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
     },
     {
       "project": "essentials/tests/Mediator/Tests/Elsa.Mediator.Tests.csproj",
@@ -678,6 +697,12 @@
       "medianMinutes": 0.06
     },
     {
+      "project": "extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
+      "tier": "pr",
+      "trait": "child-process",
+      "medianMinutes": null
+    },
+    {
       "project": "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
@@ -791,6 +816,7 @@
         "name": "pr-1",
         "qualifiedBuildRootsSha256": "080fc7bebab702dfab11b69a562d77a91f53921bcbf13fc0d62e6ed8a6d3dec5",
         "units": [
+          "essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
           "essentials/tests/Activities/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
           "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj",
           "essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",
@@ -827,6 +853,7 @@
           "essentials/tests/Primitives/Tests/Elsa.Primitives.Tests.csproj",
           "essentials/tests/Primitives/Hosting/Tests/Elsa.Primitives.Hosting.Tests.csproj",
           "essentials/tests/Mediator/Tests/Elsa.Mediator.Tests.csproj",
+          "essentials/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj",
           "essentials/tests/Expressions/Api/Tests/Elsa.Expressions.Api.Tests.csproj",
           "essentials/tests/Events/Tests/Elsa.Events.Tests.csproj",
           "extensions/ConsoleStream/tests/Tests/Elsa.Diagnostics.ConsoleLogStreaming.Tests.csproj",
@@ -851,6 +878,7 @@
           "essentials/tests/Cluster/Readability/Tests/Elsa.Cluster.Readability.Tests.csproj",
           "essentials/tests/Activities/Graph/Tests/Elsa.Activities.Graph.Tests.csproj",
           "extensions/Elsa3/tests/Mapping/Tests/Elsa3.Mapping.Tests.csproj",
+          "extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
           "essentials/tests/Caching/Tests/Elsa.Caching.Tests.csproj",
           "extensions/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj",
           "extensions/Weaver/tests/Workflows/Runtime/Tests/Elsa.Weaver.Workflows.Runtime.Tests.csproj",

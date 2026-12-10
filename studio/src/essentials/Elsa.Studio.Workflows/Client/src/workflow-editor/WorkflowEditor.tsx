@@ -40,6 +40,9 @@ import {
   updateActivity,
   type ChildSlot
 } from "../workflowAdapter";
+import { VariableRenameContext } from "../variableRenameContext";
+import { workflowVariableScopeId } from "../variableRename";
+import { VariableRenameNotice, useVariableRename } from "./VariableRenameNotice";
 import {
   indexActivityPresentation,
   resolveActivityLabel,
@@ -357,6 +360,7 @@ export function WorkflowEditor({
   // scoped-variable analysis) from the raw draft/frames/selection and the loaded catalog + descriptors.
   const {
     catalogByVersion,
+    describeActivity,
     availabilityLookup,
     scopeOwner,
     isUnsupportedDesigner,
@@ -1218,6 +1222,49 @@ export function WorkflowEditor({
     repairVariableReference(targetNodeId);
   }, [draft?.state.rootActivity, catalogByVersion, repairVariableReference]);
 
+  // Spec 1222 FR-021/FR-022: a committed variable rename updates the scripts that read the variable and lists the
+  // references to repair by hand. Container variables are renamed in the inspector (scope = the inspected node); the
+  // Variables tab re-provides the workflow scope.
+  const variableRename = useVariableRename({ context, state: draft?.state, catalog: catalogByVersion, updateState: updateDraftState });
+  const inspectorRenameScope = useMemo(
+    () => documentAdapter || !inspectedNode ? null : { scopeId: inspectedNode.nodeId, onVariableRenamed: variableRename.onVariableRenamed },
+    [documentAdapter, inspectedNode, variableRename.onVariableRenamed]);
+  const variableRenameLabel = useCallback((nodeId: string, inputKey: string) => {
+    const node = findActivityNode(draft?.state.rootActivity, nodeId, catalogByVersion);
+    if (!node) return { activity: nodeId, input: inputKey };
+    const item = catalogByVersion.get(node.activityVersionId);
+    const input = describeActivity(node)?.inputs.find(candidate => candidate.name.toLowerCase() === inputKey.toLowerCase());
+    return {
+      activity: resolveActivityLabel(
+        draft?.activityPresentation?.find(record => record.nodeId === nodeId),
+        item,
+        item?.activityTypeKey ?? node.activityVersionId),
+      input: input ? input.displayName || input.name : inputKey
+    };
+  }, [draft?.state.rootActivity, draft?.activityPresentation, catalogByVersion, describeActivity]);
+  // Selects the activity and moves focus into the flagged input's editor once the inspector shows it. An input the
+  // inspector does not list (a structure-owned one, such as a Switch case condition) leaves focus on the activity.
+  const goToRenamedReference = useCallback((nodeId: string, inputKey: string) => {
+    setCanvasView("designer");
+    repairVariableReference(nodeId);
+    setActiveInspectorTabId("inputs");
+    const label = variableRenameLabel(nodeId, inputKey).input;
+    let attempts = 0;
+    const focusInput = () => {
+      const row = [...(editorRootRef.current?.querySelectorAll<HTMLElement>(".wf-property-row") ?? [])]
+        .find(candidate => candidate.getAttribute("aria-label") === `${label} property`);
+      const target = row && [...row.querySelectorAll<HTMLElement>("button, input, textarea, select, [contenteditable='true']")]
+        .find(element => !element.closest(".wf-property-row-header, .studio-field-caption-actions, .studio-form-adornment") && !element.matches(":disabled"));
+      if (target) target.focus();
+      else if (++attempts < 30) requestAnimationFrame(focusInput);
+    };
+    requestAnimationFrame(focusInput);
+  }, [repairVariableReference, variableRenameLabel]);
+  // Dismissing removes the focused button; focus returns to the editor view tabs rather than the page.
+  const dismissVariableRename = useCallback(() => {
+    variableRename.dismiss();
+    editorRootRef.current?.querySelector<HTMLElement>("[role='tablist'][aria-label='Editor view tabs'] [role='tab'][aria-selected='true']")?.focus();
+  }, [variableRename]);
   const locatablePublicationValidation = useCallback((message: string) => {
     const matches = combinedValidationErrors.filter(error => error.message === message);
     if (matches.length !== 1) return null;
@@ -1390,6 +1437,7 @@ export function WorkflowEditor({
         </div> : bpmnInspectorProps && !selectedNode ? (
         <BpmnElementInspector {...bpmnInspectorProps} />
       ) : (
+        <VariableRenameContext.Provider value={inspectorRenameScope}>
         <InspectorPanel
           bpmnRoutingPanel={bpmnInspectorProps && selectedNode ? <BpmnElementConfiguration {...bpmnInspectorProps} showElementName={false} /> : undefined}
           bpmnDetailsPanel={bpmnInspectorProps && selectedNode ? <BpmnElementNameField element={bpmnInspectorProps.element} onChangeElement={bpmnInspectorProps.onChangeElement} readOnly={bpmnInspectorProps.readOnly} label="BPMN element name" /> : undefined}
@@ -1449,6 +1497,7 @@ export function WorkflowEditor({
             onOpen: () => { if (inspectedNode) setHttpTestRequestActivityId(inspectedNode.nodeId); }
           } : undefined}
         />
+        </VariableRenameContext.Provider>
       )}
       </>
     },
@@ -1523,7 +1572,7 @@ export function WorkflowEditor({
   const blockPromotion: BlockPromotionHost = {
     resourceKind: "workflow-definition",
     publicInputs: (draft.state.inputs ?? []).filter((input): input is WorkflowInput => Boolean(input) && typeof input === "object")
-      .map(input => ({ referenceKey: input.referenceKey, name: input.name, type: input.type, isRequired: input.isRequired, isNullable: input.isNullable })),
+      .map(input => ({ referenceKey: input.referenceKey, name: input.name, type: input.type, isRequired: input.isRequired })),
     capabilities: promotionCapabilities.data ?? null,
     capabilitiesState: promotionCapabilities.isPending ? "loading" : promotionCapabilities.isError ? "failed" : "ready",
     expressionBoundary: promotionExpressionSupport,
@@ -1540,8 +1589,8 @@ export function WorkflowEditor({
       const applied = await commitNativeBlock(draft, frames, selectedNodeId, next, selection, () => isCurrent() && editorDoc.canEdit());
       if (!applied) throw new Error("The source changed before the edit could be committed.");
       canvas.selectNodes(selection);
-      if (selection[0]) queueCanvasNodeFocus(selection[0]);
-    }
+    },
+    focusReplacement: queueCanvasNodeFocus
   };
 
   const hasUnsavedChanges = !documentAdapter && !!editableDraft && !!persistedDraft
@@ -1659,6 +1708,7 @@ export function WorkflowEditor({
         inputs={publishedRun.pending.inputs}
         editors={runInputEditors}
         busy={!!publishedRun.runningArtifactId}
+        returnFocusTo={publishedRun.pending.opener}
         onSubmit={inputs => { void publishedRun.confirm(inputs); }}
         onCancel={publishedRun.cancel}
       /> : null}
@@ -1731,6 +1781,12 @@ export function WorkflowEditor({
             confirmType="button" onConfirm={() => { void confirmUnavailableExpressionValidation(); }} />} />
       ) : null}
 
+      <VariableRenameNotice
+        outcome={variableRename.outcome}
+        labelFor={variableRenameLabel}
+        onSelectReference={goToRenamedReference}
+        onDismiss={dismissVariableRename}
+      />
       <GraphAuthoringWorkbench
         resourceKind="workflow-definition"
         layout={sidePanelLayout}
@@ -1783,7 +1839,9 @@ export function WorkflowEditor({
             </div>
           ) : canvasView !== "designer" ? (
             <fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}>
+              <VariableRenameContext.Provider value={documentAdapter ? null : { scopeId: workflowVariableScopeId, onVariableRenamed: variableRename.onVariableRenamed }}>
               <WorkflowDataView section={canvasView} draft={draft} context={context} onStateChange={updateDraftState} />
+              </VariableRenameContext.Provider>
             </fieldset>
           ) : (
           <>

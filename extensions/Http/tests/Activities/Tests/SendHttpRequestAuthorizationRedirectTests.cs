@@ -61,9 +61,9 @@ public sealed class SendHttpRequestAuthorizationRedirectTests : IAsyncDisposable
     private async Task SendAndFollowRedirectAsync()
     {
         var result = await SendAsync(_host, url: new Uri(_origin.BaseAddress, StartPath),
-            requestHeaders: new Dictionary<string, string> { ["Authorization"] = _authorizationValue });
+            requestHeaders: new Dictionary<string, string[]> { ["Authorization"] = [_authorizationValue] });
 
-        Assert.Equal("Done", result.Outcome);
+        Assert.Equal(["Done"], result.Selection.ResolveNames());
         // The original request carried the value, so its absence on the target is the client's doing.
         var original = Assert.Single(_origin.Requests, request => request.Path == StartPath);
         Assert.Equal(_authorizationValue, original.Headers["Authorization"]);

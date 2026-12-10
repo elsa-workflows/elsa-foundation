@@ -7,6 +7,23 @@ namespace Elsa3.Models;
 /// </summary>
 public static class Elsa3ActivityDiagnosticCodes
 {
+    /// <summary>A literal has multiple possible exact target names or would overwrite a member after rewriting.</summary>
+    public const string LiteralKeyAmbiguous = "ELS3-LITERAL-KEY-AMBIGUOUS";
+    /// <summary>A literal key was rewritten to the target's exact JSON name.</summary>
+    public const string LiteralKeyRewritten = "ELS3-LITERAL-KEY-REWRITTEN";
+    /// <summary>A legacy date literal cannot establish an instant without a source interpretation or offset.</summary>
+    public const string LiteralDateOffsetMissing = "ELS3-LITERAL-DATE-OFFSET-MISSING";
+    /// <summary>A legacy date literal was given the configured source interpretation.</summary>
+    public const string LiteralDateInterpreted = "ELS3-LITERAL-DATE-INTERPRETED";
+    /// <summary>A converted date may show a different clock or date from the Elsa 3 host.</summary>
+    public const string LiteralDateWallClock = "ELS3-LITERAL-DATE-WALL-CLOCK";
+
+    /// <summary>Info: the null and undefined policies the converted workflow records (DefaultOnNull, UndefinedAsNull) or that it keeps Elsa 4's native rules.</summary>
+    public const string NullPolicies = "ELS3-NULL-POLICIES";
+
+    /// <summary>An optional workflow input whose type has no supported implicit default: refused.</summary>
+    public const string InputDefaultRequired = "ELS3-INPUT-DEFAULT-REQUIRED";
+
     /// <summary>The node's type is not in the built-in map, not claimed by a replaced-type alias and not a catalog key.</summary>
     public const string UnmappedType = "ELS3-ACTIVITY-UNMAPPED-TYPE";
 
@@ -15,6 +32,12 @@ public static class Elsa3ActivityDiagnosticCodes
 
     /// <summary>The activity, or this use of it, has no Elsa 4 counterpart.</summary>
     public const string NoCounterpart = "ELS3-ACTIVITY-NO-COUNTERPART";
+
+    /// <summary>
+    /// The workflow names an incident strategy other than an Elsa 3 built-in, or an activation strategy other than Always.
+    /// The converter cannot carry it over: the author changes the definition in Elsa 3 and exports again (#6068).
+    /// </summary>
+    public const string WorkflowOptionUnsupported = "ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED";
 
     /// <summary>The target type key has no valid-SemVer version in the catalog.</summary>
     public const string VersionUnavailable = "ELS3-ACTIVITY-VERSION-UNAVAILABLE";
@@ -30,6 +53,9 @@ public static class Elsa3ActivityDiagnosticCodes
 
     /// <summary>A value does not provably fit the narrower Elsa 4 contract.</summary>
     public const string ValueOutsideContract = "ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT";
+
+    /// <summary>SendHttpRequest.Authorization holds a literal credential, which is not carried forward (spec 1250 FR-006).</summary>
+    public const string HttpAuthorizationLiteral = "ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL";
 
     /// <summary>A variable's starting value cannot be converted to the variable's own type by Elsa 3's rule.</summary>
     public const string VariableValueUnconvertible = "ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE";
@@ -49,7 +75,9 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>A required Elsa 4 input would stay unbound.</summary>
     public const string RequiredInputUnbound = "ELS3-ACTIVITY-REQUIRED-INPUT-UNBOUND";
 
-    /// <summary>A mode or placement Elsa 4 cannot express (Switch MatchAny, misplaced or multi-outcome Complete/End, …).</summary>
+    /// <summary>
+    /// A mode or placement Elsa 4 cannot express: a mode set by an expression, a body-containing MatchAny Switch with incompatible control labels/outcomes, a misplaced Complete/End, an outcome set by an expression, several outcomes outside a reusable workflow, ….
+    /// </summary>
     public const string UnsupportedMode = "ELS3-ACTIVITY-UNSUPPORTED-MODE";
 
     /// <summary>
@@ -83,11 +111,17 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string GraphStartTriggerMisplaced = "ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED";
 
     /// <summary>
-    /// A reusable workflow's body uses an activity that converts to an Elsa 4 engine intrinsic (SetVariable, SetOutput,
-    /// Correlate, SetName). A graph activity resolves every node to a published activity version and intrinsics have
-    /// none, so the reusable cannot be published (spec 246 D-7).
+    /// A reusable workflow's body uses Finish, which in Elsa 3 ends the whole calling workflow from inside the activity.
+    /// Elsa 4 does not carry that over: an activity's effect on its caller shows in the caller's graph through outcomes
+    /// (spec 1244 FR-013).
     /// </summary>
-    public const string ReusableIntrinsicUnsupported = "ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED";
+    public const string ReusableFinishUnsupported = "ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED";
+
+    /// <summary>
+    /// A reusable workflow's Set Output names an output the workflow does not declare. Elsa 4 writes only a declared
+    /// activity output from a body, never the calling workflow's output (spec 1244 FR-010).
+    /// </summary>
+    public const string ReusableUndeclaredOutput = "ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT";
 
     /// <summary>Activities nest deeper than the conversion supports.</summary>
     public const string NestingTooDeep = "ELS3-ACTIVITY-NESTING-TOO-DEEP";
@@ -95,20 +129,94 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>Two properties bind one input, or one property matches two inputs.</summary>
     public const string DuplicateInputBinding = "ELS3-ACTIVITY-DUPLICATE-INPUT-BINDING";
 
-    /// <summary>HttpEndpoint.ParsedContent: Elsa 4 does not parse form posts, and text becomes a string.</summary>
-    public const string FormPostNotParsed = "ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED";
+    /// <summary>
+    /// A literal DispatchWorkflow/ExecuteWorkflow input map passes a name the target workflow does not declare: Elsa 3
+    /// ignored it, Elsa 4 refuses it (#5808).
+    /// </summary>
+    public const string DispatchInputUndeclared = "ELS3-ACTIVITY-DISPATCH-INPUT-UNDECLARED";
+
+    /// <summary>
+    /// A BulkDispatchWorkflows target is neither in the same import nor already published in Elsa 4, so the converter
+    /// cannot build the per-item inputs from its declared inputs (spec 1242 FR-016).
+    /// </summary>
+    public const string BulkDispatchTargetUnknown = "ELS3-ACTIVITY-BULK-DISPATCH-TARGET-UNKNOWN";
+
+    /// <summary>
+    /// A BulkDispatchWorkflows <c>Completed</c> or <c>Canceled</c> connection has no faithful Elsa 4 meaning: the Elsa 4
+    /// activity completes with <c>Done</c> only (spec 1242 FR-017).
+    /// </summary>
+    public const string BulkDispatchOutcomeRoute = "ELS3-ACTIVITY-BULK-DISPATCH-OUTCOME-ROUTE";
+
+    /// <summary>
+    /// A BulkDispatchWorkflows branch reads what Elsa 3 passed it about the child (the <c>ChildInstanceId</c> variable, or
+    /// the input <c>WorkflowOutput</c>, <c>WorkflowInstanceId</c>, <c>WorkflowStatus</c> or <c>WorkflowSubStatus</c>),
+    /// which an Elsa 4 branch does not get (spec 1242 FR-019).
+    /// </summary>
+    public const string BulkDispatchChildResultRead = "ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ";
 
     /// <summary>HttpEndpoint.RequestSizeLimit: an oversized request has no outcome in Elsa 4.</summary>
     public const string RequestSizeNoOutcome = "ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME";
 
-    /// <summary>SendHttpRequest outcomes: Done no longer co-fires, and non-2xx goes to Failed.</summary>
+    /// <summary>
+    /// Retired 2026-11-29 (spec 1247 FR-012): HttpEndpoint.ParsedContent holds a form post's fields, so nothing raises it.
+    /// Kept, never reused.
+    /// </summary>
+    public const string FormPostNotParsed = "ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED";
+
+    /// <summary>
+    /// HttpEndpoint that takes files with a RequestSizeLimit or FileSizeLimit above Elsa 4's default inline bound (1 MiB):
+    /// the limit is kept, and such uploads become that much durable workflow state (spec 1247 D7).
+    /// </summary>
+    public const string UploadAboveInline = "ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE";
+
+    /// <summary>
+    /// A non-flow SendHttpRequest with a Done connection in a Flowchart: Elsa 3 completed it with Done whatever the status;
+    /// Elsa 4 selects Done for 2xx and Failed otherwise (spec 1250 FR-018).
+    /// </summary>
     public const string HttpOutcomeSingle = "ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE";
 
-    /// <summary>SendHttpRequest: Elsa 4 does not validate the Authorization header.</summary>
+    /// <summary>
+    /// DispatchWorkflow/ExecuteWorkflow input map bound to an expression or a captured value: Elsa 3 ignored names the
+    /// target did not declare and matched names case-insensitively; Elsa 4 refuses both at run time (#5808).
+    /// </summary>
+    public const string DispatchInputNames = "ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES";
+
+    /// <summary>
+    /// DispatchWorkflow/ExecuteWorkflow whose workflow is chosen by an expression: it converts, Elsa 4 chooses the
+    /// workflow and its version when the step runs, and nothing about it is checked at publication (spec 1255 FR-019).
+    /// </summary>
+    public const string DispatchTargetComputed = "ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED";
+
+    /// <summary>
+    /// BulkDispatchWorkflows whose workflow is chosen by an expression: each child is passed every member of its item,
+    /// because the conversion cannot read the inputs the chosen workflow declares (spec 1255 FR-021).
+    /// </summary>
+    public const string BulkDispatchTargetComputed = "ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED";
+
+    /// <summary>SendHttpRequest: a folded Authorization Elsa 3 validated is sent unvalidated (spec 1250 FR-007).</summary>
     public const string AuthHeaderUnvalidated = "ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED";
 
-    /// <summary>SendHttpRequest.Authorization was removed; bind an http connection instead.</summary>
+    /// <summary>SendHttpRequest.Authorization computed at run time is folded into RequestHeaders; move it to a connection (spec 1250 FR-005).</summary>
     public const string HttpAuthorizationUseConnection = "ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION";
+
+    /// <summary>
+    /// SendHttpRequest.ParsedContent captured into an Object variable as ResponseBody parsed as JSON: an empty or non-JSON
+    /// response faults where Elsa 3 gave null, text or a file, and JSON under a non-JSON content type is parsed (spec 1250).
+    /// </summary>
+    public const string HttpParsedContentJson = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON";
+
+    /// <summary>
+    /// SendHttpRequest.ParsedContent captured into a String variable as ResponseBody, the body as text: Elsa 3 stored
+    /// null for an empty body and a file for a content type that is not JSON, XML, text/plain or text/html, and read
+    /// the bytes as UTF-8 whatever charset the answer named.
+    /// </summary>
+    public const string HttpParsedContentText = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT";
+
+    /// <summary>
+    /// SendHttpRequest Content computed by JavaScript with a text or XML content type: a string is sent as is; any other
+    /// value faults the step at run time, where Elsa 3 sent its .NET text or XML (spec 1250 FR-011a).
+    /// </summary>
+    public const string HttpContentTextOnly = "ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY";
 
     /// <summary>While.Condition is re-read only from persisted state.</summary>
     public const string WhilePersistedCondition = "ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION";
@@ -124,9 +232,6 @@ public static class Elsa3ActivityDiagnosticCodes
 
     /// <summary>ExecuteWorkflow becomes a durable dispatch instead of an in-process call.</summary>
     public const string ExecuteWorkflowDurable = "ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE";
-
-    /// <summary>RunJavaScript.PossibleOutcomes: routing is by return value.</summary>
-    public const string ScriptOutcomeRouting = "ELS3-BEHAVIOUR-SCRIPT-OUTCOME-ROUTING";
 
     /// <summary>
     /// A null member of an alias or a verbatim catalog key gets the Elsa 4 input's default; Elsa 3 ran it with its own
@@ -146,6 +251,57 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string HttpResponseJsonVariant = "ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT";
 
-    /// <summary>A connection Elsa 3 never follows (leaving Complete, End or Break, or a FlowFork port outside its branches) is removed.</summary>
+    /// <summary>
+    /// Log (spec 1254 FR-016): Elsa 3 queued the entry for the host's default log sinks and added the definition's id,
+    /// version id and version; Elsa 4 writes it to the host's own logging under the step's category, with the workflow
+    /// instance id only.
+    /// </summary>
+    public const string LogDestination = "ELS3-BEHAVIOUR-LOG-DESTINATION";
+
+    /// <summary>
+    /// Log (spec 1254 FR-017): Elsa 3 filled the message's placeholders by position, an object's members as name/value
+    /// pairs; Elsa 4 fills an object's values by placeholder name.
+    /// </summary>
+    public const string LogArgumentsByName = "ELS3-BEHAVIOUR-LOG-ARGUMENTS-BY-NAME";
+
+    /// <summary>A connection Elsa 3 never follows (leaving Complete, End or Break, a FlowFork port outside its branches, or a port that differs only in letter case from an Elsa 3 outcome the activity map names or a FlowSwitch case label) is removed.</summary>
     public const string DeadConnectionRemoved = "ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED";
+
+    /// <summary>
+    /// BulkDispatchWorkflows: only declared inputs are passed, a child-declared <c>ParentInstanceId</c> is no longer filled,
+    /// <c>ChildFaulted</c> also runs for cancelled and undispatchable children, a child without a correlation function
+    /// inherits the parent's correlation id, and an expression wait is evaluated once per pass (spec 1242 FR-016).
+    /// </summary>
+    public const string BulkDispatchItemInputs = "ELS3-BEHAVIOUR-BULK-DISPATCH-ITEM-INPUTS";
+
+    /// <summary>
+    /// BulkDispatchWorkflows: more than 1,000 items fault in Elsa 4, and at most 16 passes are open at once, where Elsa 3
+    /// dispatched every child at once (spec 1242 FR-020).
+    /// </summary>
+    public const string BulkDispatchCapped = "ELS3-BEHAVIOUR-BULK-DISPATCH-CAPPED";
+
+    /// <summary>
+    /// BulkDispatchWorkflows: a converted branch writes a variable declared outside the bulk node. Elsa 3 ran the branches
+    /// one at a time; Elsa 4 runs them concurrently, so a shared value can lose updates (spec 1242 FR-020a).
+    /// </summary>
+    public const string BulkDispatchOuterWrite = "ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE";
+
+    /// <summary>
+    /// Switch / FlowSwitch: the mode is a JavaScript expression. With cases, the one Elsa 4 Switch runs as MatchAny and each
+    /// case's condition evaluates the mode and every case condition, so they are read once per case; an unknown mode faults
+    /// the switch. With no cases the mode decides nothing and is no longer evaluated (spec 1246).
+    /// </summary>
+    public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
+
+    /// <summary>
+    /// The workflow names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
+    /// mode decides (#6068).
+    /// </summary>
+    public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED";
+
+    /// <summary>
+    /// A reusable workflow whose consuming workflows Elsa 3 moved to its newest version on every publish. Elsa 4 keeps a
+    /// published workflow on the activity version it was published with (#6068).
+    /// </summary>
+    public const string ConsumersPinned = "ELS3-BEHAVIOUR-CONSUMERS-PINNED";
 }

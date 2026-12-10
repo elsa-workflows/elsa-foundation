@@ -1814,3 +1814,23 @@ html[data-theme-material] .wf-run-history-workspace > .wf-side-resize-handle.rig
 .wf-activity-span-fill[data-open="true"] {
   background: linear-gradient(to right, var(--wf-span-color) 65%, color-mix(in srgb, var(--wf-span-color) 20%, transparent));
 }
+
+.wf-history-accepted-changes {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--studio-border);
+}
+
+.wf-history-accepted-changes ul {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-history-accepted-changes :is(h4, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+import { nullPoliciesJourney } from "./nullPoliciesJourney";
 import { standaloneHttpTriggerJourney } from "./standaloneHttpTriggerJourney";
 import { timelineDiagnosticsJourney } from "./timelineDiagnosticsJourney";
 import { scopedExpressionReferencesJourney } from "./scopedExpressionReferencesJourney";
@@ -13,6 +14,7 @@ import { nativeDashboardsJourney } from "./nativeDashboardsJourney";
 import { dashboardComparisonJourney } from "./dashboardComparisonJourney";
 import { dashboardHomeJourney } from "./dashboardHomeJourney";
 import { activityDefinitionTitleJourney } from "./activityDefinitionTitleJourney";
+import { collectionVariableDefaultsJourney } from "./collectionVariableDefaultsJourney";
 import { publishedActivityTestRunJourney } from "./publishedActivityTestRunJourney";
 import { tabbedSecretsJourney } from "./tabbedSecretsJourney";
 import { templateToastJourney } from "./templateToastJourney";
@@ -28,6 +30,7 @@ import { playbackTransportJourney, playbackSeekingJourney, playbackLiveWaitJourn
 import { writeFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { userTaskAuthoringJourney } from "./userTaskAuthoringJourney";
+import { userTaskGroupedInputsJourney } from "./userTaskGroupedInputsJourney";
 import { userTasksJourney } from "./userTasksJourney";
 import { userTaskFormsJourney } from "./userTaskFormsJourney";
 import { decisionsJourney } from "./decisionsJourney";
@@ -43,9 +46,15 @@ import { objectVariableDefaultJourney } from "./objectVariableDefaultJourney";
 import { typedVariableCompletionJourney } from "./typedVariableCompletionJourney";
 import { typedCollectionCompletionJourney } from "./typedCollectionCompletionJourney";
 import { chooseDataJourney } from "./chooseDataJourney";
+import { variableRenameJourney } from "./variableRenameJourney";
+import { variableLifecycleJourney } from "./variableLifecycleJourney";
 import { hiddenInstalledActivityJourney } from "./installedActivityJourney";
 import { structuredLogsReadabilityJourney } from "./structuredLogsReadabilityJourney";
 import { phoneContentJourney } from "./phoneContentJourney";
+import { scriptVariableWritesJourney } from "./scriptVariableWritesJourney";
+import { timeZoneJourney } from "./timeZoneJourney";
+import { stepWorkflowStateJourney } from "./stepWorkflowStateJourney";
+import { switchMatchAnyJourney } from "./switchMatchAnyJourney";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await assertToastPlacementHolds(page);
@@ -120,6 +129,10 @@ test("user task authoring and workflow result", async ({ page }, info) => {
     creations.push({ url: `${process.env.UX_BACKEND_URL}/design/workflows/definitions`, id });
   }, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
+
+test("user task grouped inputs persist and reopen", async ({ page }, info) => {
+  await userTaskGroupedInputsJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
 test("activity validation explains and locates graph settings", async ({ page }, info) => activityValidationReportingJourney(page, info, capture));
 test("native block validation errors and retry", async ({ page }, info) => nativeBlockValidationJourney(page, info, capture));
 test("set output assigns reusable activity output", async ({ page }, info) => {
@@ -130,9 +143,17 @@ test("set output assigns reusable activity output", async ({ page }, info) => {
   });
 });
 
+test("nullability defaults and execution diagnostics", async ({ page }, info) => {
+  test.setTimeout(360_000);
+  const creations: CreatedWorkflow[] = [];
+  createdWorkflows.set(page, creations);
+  await nullPoliciesJourney(page, info, capture, id => creations.push({ url: `${process.env.UX_BACKEND_URL}/design/workflows/definitions`, id }));
+});
+
 test("exact published activity Test Run shows committed results", async ({ page }, info) => publishedActivityTestRunJourney(page, info, capture));
 
 test("activity definition identity survives reopening", async ({ page }, info) => activityDefinitionTitleJourney(page, info, capture));
+test("collection variable defaults", async ({ page }, info) => collectionVariableDefaultsJourney(page, info, capture));
 
 test("business decisions authoring and explanations", async ({ page }, info) => decisionsJourney(page, info, capture));
 test("settings tabs and preserved edits", async ({ page }, info) => settingsTabsJourney(page, info, capture));
@@ -210,7 +231,9 @@ test.beforeEach(async ({ page }, info) => {
   const errors: string[] = [];
   browserErrors.set(page, errors);
   ownedCleanups.set(page, []);
-  page.on("pageerror", error => errors.push(error.message));
+  const observeErrors = (owned: Page) => owned.on("pageerror", error => errors.push(`${owned.url()}: ${error.message}`));
+  page.context().pages().forEach(observeErrors);
+  page.context().on("page", observeErrors);
   // Keep browser runtime errors actionable without accepting an assertion-only green result.
   await info.attach("source", { body: process.env.UX_SOURCE_SHA ?? "unknown", contentType: "text/plain" });
   await signIn(page);
@@ -1251,6 +1274,14 @@ test("compact runtime Inputs retain exact captured values and accessible technic
   await compactInputsJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
+test("variable rename updates script reads and lists the rest", async ({ page }, info) => {
+  await variableRenameJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("variable lifecycle warnings and refusals", async ({ page }, info) => {
+  await variableLifecycleJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
 test("execution navigation keeps keyboard focus and exact evidence", async ({ page }, info) => {
   await executionNavigationJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
@@ -1301,4 +1332,23 @@ test("native BPMN reusable blocks retain authoring boundaries", async ({ page },
 test("timeline durable diagnostics and process restart", async ({ page }, info) => {
   test.setTimeout(1_200_000);
   await timelineDiagnosticsJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("script variable may-write analysis survives editing and reopening", async ({ page }, info) => {
+  await scriptVariableWritesJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test.describe("timezone presentation", () => {
+  test.use({ timezoneId: "America/New_York" });
+  test("timezone preferences preserve run instants and date filters", async ({ page }, info) => {
+    await timeZoneJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+  });
+});
+
+test("workflow state native and imported authoring and inspection", async ({ page }, info) => {
+  await stepWorkflowStateJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("Switch MatchAny case activities survive authoring publication and execution", async ({ page }, info) => {
+  await switchMatchAnyJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });

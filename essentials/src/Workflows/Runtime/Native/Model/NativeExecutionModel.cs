@@ -221,7 +221,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         var key = args.EffectKey ?? throw new InvalidOperationException("A background job needs an effect key.");
         var result = await activity.ExecuteAsync(new ActivityContext(actor, args.Frame, node.Id, 0,
             cancellationToken, path, key) { Http = http, JobTenant = jobTenant });
-        return new BackgroundResult(result.Kind, result.Result, result.Outcome, result.Fault);
+        return new BackgroundResult(result.Kind, result.Result, result.Outcome, result.Fault, result.Outcomes);
     }
 
     public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state)

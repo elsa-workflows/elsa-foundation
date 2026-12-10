@@ -27,6 +27,7 @@ export interface BlockPromotionHost {
   refreshCatalog(): Promise<void>;
   validate(document: NativeBlockDocument, referenceContext: unknown[]): Promise<NativeBlockValidation>;
   apply(document: NativeBlockDocument, referenceContext: unknown[], selection: string[], isCurrent: () => boolean): void | Promise<void>;
+  focusReplacement(nodeId: string): void;
 }
 
 export interface BlockPromotionDialogProps {
@@ -79,6 +80,7 @@ export function BlockPromotionDialog(props: BlockPromotionDialogProps) {
   const [publicationPending, setPublicationPending] = useState(false);
   const [busy, setBusy] = useState<"creating" | "replacing" | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
+  const replacementNodeId = useRef<string | null>(null);
   const request = useRef(0);
   const catalogWaiters = useRef<Array<() => void>>([]);
   useEffect(() => { for (const resolve of catalogWaiters.current.splice(0)) resolve(); });
@@ -171,6 +173,7 @@ export function BlockPromotionDialog(props: BlockPromotionDialogProps) {
       if (!stillCurrent()) { stop(["The document changed while Studio checked the replacement. Nothing was changed; try again."]); return; }
       await current.current.host.apply(document, bound.referenceContext, bound.selection, stillCurrent);
       if (id !== request.current) return;
+      replacementNodeId.current = bound.selection[0] ?? null;
       const label = version.definition.displayName || baseline.name;
       current.current.onReplaced(`Replaced “${baseline.name}” with ${label} ${version.version}. Undo restores the block; the reusable activity stays published.`, versionId);
     } catch (error) {
@@ -186,6 +189,12 @@ export function BlockPromotionDialog(props: BlockPromotionDialogProps) {
   const replacing = !unavailable && (target === "existing" || !!publishedVersionId);
   const targetVersion = target === "existing" ? existingVersionId : publishedVersionId;
   return <NativeBlockDialog title="Promote to reusable activity" onClose={close} dismissDisabled={committing || publicationPending} initialFocusRef={nameInput}
+    onCloseAutoFocus={event => {
+      const nodeId = replacementNodeId.current;
+      if (!nodeId) return;
+      event.preventDefault();
+      if (document.activeElement === document.body) current.current.host.focusReplacement(nodeId);
+    }}
     footer={<StudioDialogFooter onCancel={close} cancelLabel={created || publishedVersionId ? "Close" : "Cancel"} cancelDisabled={committing || publicationPending}
       confirmType="button" confirmLabel={creating ? busy === "creating" ? "Creating draft…" : "Create reusable activity draft"
         : replacing ? busy === "replacing" ? "Checking and replacing…" : "Replace block with this version" : undefined}

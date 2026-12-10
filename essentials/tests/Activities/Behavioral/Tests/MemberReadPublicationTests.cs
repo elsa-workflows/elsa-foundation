@@ -204,7 +204,7 @@ public sealed class MemberReadPublicationTests
     }), "VariableMember"), null, null, null, null);
 
     private static VariableDefinition Customer() => new("customer", "Customer", new TypeReference("Object"), null,
-        new ArgumentValue(JsonSerializer.SerializeToElement(new { customerId = "c-1", address = new { street = "Main" } }), "Object"));
+        ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { customerId = "c-1", address = new { street = "Main" } }), "Object"));
 
     private static ArgumentState Read(string[] path, string projection = "$result") => new(nameof(MemberReader.Value), new ArgumentValue(JsonSerializer.SerializeToElement(new
     {
@@ -232,7 +232,10 @@ public sealed class MemberReadPublicationTests
         private readonly IServiceScope _scope;
         private readonly WorkflowExecutableCompiler _compiler;
 
-        public Publication(bool memberReads, bool typed, bool externalResult = false)
+        public Publication(bool memberReads, bool typed, params (Type Type, string Id, InputDefinition[] Inputs)[] extraVersions)
+            : this(memberReads, typed, false, extraVersions) { }
+
+        public Publication(bool memberReads, bool typed, bool externalResult, params (Type Type, string Id, InputDefinition[] Inputs)[] extraVersions)
         {
             var serializer = SerializationServices.PayloadSerializer();
             ActivityDefinitionVersion Version(Type type, string id, params InputDefinition[] inputs) => new("1.0.0", "definition:" + id)
@@ -250,7 +253,8 @@ public sealed class MemberReadPublicationTests
                 Version(typeof(FlowchartActivity), "flowchart-version"),
                 producerVersion,
                 Version(typeof(MemberReader), "reader-version",
-                    new InputDefinition(nameof(MemberReader.Value), nameof(MemberReader.Value), new TypeReference("String"), null, "Value", null, IsNullable: false))
+                    new InputDefinition(nameof(MemberReader.Value), nameof(MemberReader.Value), new TypeReference("String"), null, "Value", null, IsNullable: false)),
+                .. extraVersions.Select(extra => Version(extra.Type, extra.Id, extra.Inputs))
             ]);
             var services = new ServiceCollection();
             services.AddOptions();
@@ -258,6 +262,7 @@ public sealed class MemberReadPublicationTests
             services.AddScoped<IActivityStructureService, DefaultActivityStructureService>();
             new ActivitiesSequenceFeature().ConfigureServices(services);
             new ActivitiesFlowchartFeature().ConfigureServices(services);
+            new Elsa.Expressions.JavaScript.JavaScriptFeature().ConfigureServices(services);
             new WorkflowDesignValidationsFeature { MemberReads = memberReads }.ConfigureServices(services);
             services.AddSingleton<IActivityDefinitionLookup>(catalog);
             if (typed)
@@ -266,19 +271,27 @@ public sealed class MemberReadPublicationTests
             _scope = _provider.CreateScope();
             var structures = _scope.ServiceProvider.GetRequiredService<IActivityStructureService>();
             var analyzer = _scope.ServiceProvider.GetRequiredService<IActivityDataSelectionAnalyzer>();
-            var registry = ClrConstruction.RegistryFor(typeof(SequenceActivity), typeof(FlowchartActivity), typeof(AddressProducer), typeof(MemberReader));
+            var registry = ClrConstruction.RegistryFor([typeof(SequenceActivity), typeof(FlowchartActivity), typeof(AddressProducer), typeof(MemberReader), .. extraVersions.Select(extra => extra.Type)]);
+            // A host seeds these aliases at startup (SeedWellKnownTypesStartupTask); an alias the registry does not know
+            // resolves to object, so a declared String[] would compile as object[].
+            registry.RegisterType(typeof(string), "String");
+            registry.RegisterType(typeof(int), "Int32");
+            registry.RegisterType(typeof(bool), "Boolean");
+            registry.RegisterType(typeof(JsonElement), "Any");
             var inputs = new RuntimeInputBindingCompiler(registry);
             var outputs = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
             var unused = new UnusedReaders();
             _compiler = new(analyzer, unused, catalog, unused, unused, unused,
                 new ActivityTemplatePlacer(unused, unused, unused, new Sha256ActivityPlacementHasher(), structures, inputs, outputs),
                 inputs, outputs, new WorkflowExecutableHasher(), new ActivityTreeProjector(structures),
-                new ExecutableNodeCompiler(structures, registry, inputs, outputs));
+                new ExecutableNodeCompiler(structures, registry, inputs, outputs, null, null,
+                    _scope.ServiceProvider.GetRequiredService<Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver>(),
+                    _scope.ServiceProvider.GetRequiredService<Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer>()));
         }
 
-        public ValueTask<WorkflowExecutable> Compile(ActivityNode root, VariableDefinition[]? variables = null, InputDefinition[]? inputs = null) => _compiler.CompileAsync(
+        public ValueTask<WorkflowExecutable> Compile(ActivityNode root, VariableDefinition[]? variables = null, InputDefinition[]? inputs = null, WorkflowStrategyOptions? strategies = null) => _compiler.CompileAsync(
             new("version", WorkflowExecutableReferenceScope.Published, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, "artifact-")
-            { Source = new("definition", "version", "1.0.0", new(variables ?? [], root, inputs ?? [], [], null), "WorkflowDefinitionVersion", "version", "1.0.0") });
+            { Source = new("definition", "version", "1.0.0", new(variables ?? [], root, inputs ?? [], [], strategies), "WorkflowDefinitionVersion", "version", "1.0.0") });
 
         public void Dispose()
         {
