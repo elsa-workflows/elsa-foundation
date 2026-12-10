@@ -19,7 +19,7 @@
     "notConverted": 1,
     "byCategory": {
       "mustFix": 31,
-      "reconsider": 3,
+      "reconsider": 2,
       "takeIntoAccount": 38,
       "mustFixNotBlocked": 30
     },
@@ -983,16 +983,6 @@
       "published": false,
       "exportedTo": null,
       "findings": [
-        {
-          "code": "ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT",
-          "severity": "warning",
-          "category": "reconsider",
-          "stage": "conversion",
-          "path": "$.root.activities[0]",
-          "nodeId": "Workflow1:StartOnboarding",
-          "message": "When this activity waits for the child workflow, Elsa 4 cancels the child when the waiting workflow is cancelled; Elsa 3 left the child running.",
-          "guidance": "No action is needed when the child\u0027s work has no use once its caller is cancelled. To keep a child running after its caller is cancelled, as Elsa 3 did: in Elsa 3, set Wait for completion to false on this activity and run the migration again; a child that is not waited for is not cancelled with its caller. Before: Dispatch Workflow \u0027AcmeStartCreditCheck\u0027 with Wait for completion true. After: Wait for completion false, and the caller no longer reads the child\u0027s result. Check: a caller that needs the child\u0027s result cannot do this; there the child is cancelled with its caller."
-        },
         {
           "code": "ELS3-NULL-POLICIES",
           "severity": "info",

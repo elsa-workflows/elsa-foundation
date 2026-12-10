@@ -447,9 +447,10 @@ faults.
   - A child a workflow waits for MUST be cancelled when that workflow, or the waiting activity, is cancelled.
   - A child that is not waited for stays independent of its parent, as before.
   - The converter MUST emit no such input, and MUST raise the warning
-    `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT` on every DispatchWorkflow, ExecuteWorkflow and
-    BulkDispatchWorkflows, with guidance to dispatch without waiting when the child must finish whatever happens to
-    its caller. This is an exception to FR-011: the difference changes what a cancel does, so the author must see it.
+    `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT` on every ExecuteWorkflow, and on a DispatchWorkflow or
+    BulkDispatchWorkflows that waits or whose wait is an expression (not on one that certainly does not wait: Elsa 3's
+    default for DispatchWorkflow, or a literal false). The guidance: start the child without waiting when it must
+    finish whatever happens to its caller; an Execute Workflow is replaced by a Dispatch Workflow for that. This is an exception to FR-011: the difference changes what a cancel does, so the author must see it.
   - The current core keeps recording the effective policy on each dispatch (spec 100 FR-011): enabled for a waited
     dispatch, disabled for fire-and-forget.
 - **FR-013**: The S-15 ledger MUST be updated in the S-15 session, not in this PR.

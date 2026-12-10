@@ -1,8 +1,8 @@
 # Feature Specification: Elsa 4 counterpart for Elsa 3 BulkDispatchWorkflows
 
 > **Amended 2026-12-10 (spec 1245 FR-028).** `CancelChildOnParentCancellation` is removed from Dispatch Workflow. The
-> converter emits nothing for it, a waited child of a bulk dispatch is cancelled with its parent, and every converted
-> bulk dispatch gets `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`. Read the mentions of the input below with that.
+> converter emits nothing for it, a waited child of a bulk dispatch is cancelled with its parent, and a converted
+> bulk dispatch that waits gets `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`. Read the mentions of the input below with that.
 
 **Feature Branch**: `agent/claude/3052-spec1242-bulk-dispatch`
 

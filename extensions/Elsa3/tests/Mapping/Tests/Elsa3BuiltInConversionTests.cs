@@ -225,6 +225,24 @@ public sealed class Elsa3BuiltInConversionTests
         // W: Break inside a Parallel branch does not cross it in Elsa 4.
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel);
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable);
+        // Execute Workflow always waits, so its child is cancelled with it (spec 1245 FR-028).
+        Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent);
+    }
+
+    [Theory]
+    [InlineData(null, false)]      // Elsa 3's default: no wait
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public async Task A_dispatch_is_warned_of_the_cancelled_child_only_when_it_waits(string? wait, bool warned)
+    {
+        var dispatch = wait is null
+            ? Activity("dispatch", "Elsa.DispatchWorkflow", ("workflowDefinitionId", Literal("child")))
+            : Activity("dispatch", "Elsa.DispatchWorkflow", ("workflowDefinitionId", Literal("child")), ("waitForCompletion", Literal(wait, "Boolean")));
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", dispatch)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(warned ? 1 : 0, result.Diagnostics.Count(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent));
     }
 
     [Fact]

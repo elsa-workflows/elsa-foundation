@@ -235,7 +235,7 @@ public static class Elsa3ActivityDiagnosticCodes
 
     /// <summary>
     /// A child a workflow waits for is cancelled when the waiting workflow is cancelled; Elsa 3 left it running
-    /// (spec 1245 FR-028).
+    /// (spec 1245 FR-028). Not raised for a node that certainly does not wait.
     /// </summary>
     public const string WaitedChildCancelledWithParent = "ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT";
 
