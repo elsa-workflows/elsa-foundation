@@ -945,6 +945,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
     {
+        if (faulted)
+        {
+            // A composite that ends faulted (a loop whose body faulted, ADR 0101 decision 3) produced nothing: no capture is
+            // converted, checked or written, and it is journaled as faulted, as its parent hears it. Its incident is on the
+            // step that faulted, not on it.
+            CloseInbox(frame.Id, "faulted");
+            _s.Frames.Remove(frame.Id);
+            CancelChildren(frame.Id);
+            DisposeLexicalScopes(frame.Id);
+            turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
+            NotifyParent(frame, outcome, null, outcomes, faulted: true);
+            return;
+        }
         // A capture's conversion is applied before anything is written, so a value that does not convert faults the
         // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
         // request that timed out) captures nothing to convert: null stays null.
@@ -981,7 +994,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (result is not null) _s.Results[frame.Node] = result;
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
-        NotifyParent(frame, outcome, result, outcomes, faulted);
+        NotifyParent(frame, outcome, result, outcomes);
     }
 
     private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)

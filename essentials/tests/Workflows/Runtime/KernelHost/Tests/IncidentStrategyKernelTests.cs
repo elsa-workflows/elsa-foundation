@@ -84,6 +84,10 @@ public sealed class IncidentStrategyKernelTests
         Assert.Single(Entries(turn, "c:", "logged"));
         Assert.Single(Entries(turn, "c:", "waited"));
         Assert.True(Has(turn, "c:", "line-2"));
+        // Each loop is journaled as faulted, not completed, and carries no incident of its own.
+        Assert.True(Has(turn, "f:", "retry") && Has(turn, "f:", "poll"));
+        Assert.False(Has(turn, "c:", "retry") || Has(turn, "c:", "poll"));
+        Assert.Empty(Entries(turn, "i:", "retry"));
     }
 
     [Fact]
