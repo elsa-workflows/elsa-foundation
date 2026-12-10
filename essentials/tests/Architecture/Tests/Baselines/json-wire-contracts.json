@@ -2283,7 +2283,7 @@
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceDetailsView": "d40317a61094c750cf68c750606633fc320b217a01b416ca3cbea3de246a8866",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceListView": "3d39bdf372c65b487993f606dc20ca369e628b1956bf0a7b3db71e5cf956c992",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.WorkflowInstancePermissionsView": "9b202b47306f369da59b8aa63780e1b9e0b3baf94c8234c1b768b17bb1f92027",
-  "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceSummaryView": "fe554bbbf745f3f80e8546dfee708c3810516b6fb8951c98eebf14a7ee99563e",
+  "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceSummaryView": "52b5f684927f5d634ac7f587281d36348dfecd0f8d5ff02fa9e30d79761f6d78",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Requests.BrowseActivityExecutions": "2bdcfd4805c4064b11295665d8052bc323efdd8994a4ff2b4b9daf900693bc7a",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Requests.DeleteWorkflowInstance": "a5a7a5c81da7247487e80b841f9741c2c7478352da6ada0dcf19248759d2f5f0",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Requests.ExecuteWorkflow": "465dadb523dfe16b95344119b9336eb11cc52f20b348a97c2c1d5d8c135ddccc",

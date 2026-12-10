@@ -4001,11 +4001,11 @@ describe("workflows module", () => {
   it.each([
     ["a running run", "Running", true, true, true],
     ["a suspended run", "Suspended", true, true, true],
-    // Kernel run details never claim manage permission: the Cancel route authorizes the run itself.
-    ["a running run whose details claim no manage permission", "Running", false, true, true],
+    ["a running run whose caller cannot manage it", "Running", false, true, false],
+    ["an older host without the evaluated hint", "Running", undefined, true, true],
     ["a completed run", "Completed", true, true, false],
     ["a host without the Cancel route", "Running", true, false, false]
-  ])("offers Cancel run in the run header for %s (#6212)", async (_case, status, canManage, advertised, offered) => {
+  ])("checks Cancel availability in the run header for %s (#6730)", async (_case, status, canManage, advertised, offered) => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
       unobserve() {}
@@ -4014,7 +4014,8 @@ describe("workflows module", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
-        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage, canInspectValues: false } }));
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null, canManage }),
+          permissions: { canManage: canManage ?? false, canInspectValues: false } }));
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
       if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
       if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
@@ -4036,6 +4037,40 @@ describe("workflows module", () => {
     await unmount();
   });
 
+  it.each([true, false])("only reads and offers Park recovery for a caller who can manage the run (%s)", async canManage => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/wfexec-1/recovery")) return response({ status: "Available", parkedAt: "2026-07-01T00:00:00Z", token: "fixture" });
+      if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status: "Faulted", canManage }), permissions: { canManage, canInspectValues: false } }));
+      if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
+      if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
+      if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
+      return response(null, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const capabilities = capabilityDocument();
+    capabilities.capabilities.find(item => item.id === "elsa.api.runtime")!.links.push({
+      rel: "workflow-instance-recovery", href: "runtime/workflows/instances/{workflowExecutionId}/recovery", templated: true
+    });
+    const { container, unmount } = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false, capabilities);
+    await waitForRunWorkbench(container);
+    const recovery = () => [...container.querySelectorAll("button")].find(button => button.textContent === "Recover");
+    if (canManage) {
+      await vi.waitFor(() => expect(recovery()).toBeDefined());
+    } else {
+      await flushPromises();
+      expect(recovery()).toBeUndefined();
+      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/wfexec-1/recovery"))).toBe(false);
+    }
+    await unmount();
+  });
+
   it("cancels the open run from its header after confirmation and shows it Cancelled (#6212)", async () => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
@@ -4051,7 +4086,7 @@ describe("workflows module", () => {
         return response({ workflowExecutionId: "wfexec-1", status: "Cancelled" });
       }
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
-        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage: false, canInspectValues: false } }));
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage: true, canInspectValues: false } }));
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
       if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
       if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
@@ -4098,7 +4133,7 @@ describe("workflows module", () => {
       }
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1")) {
         detailReads += 1;
-        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage: false, canInspectValues: false } }));
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage: true, canInspectValues: false } }));
       }
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
       if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });

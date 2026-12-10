@@ -149,7 +149,7 @@ export function RunParkRecovery({ context, workflowExecutionId, inspect, refresh
     <span ref={recoveryStatus} role="status" tabIndex={-1}>{feedback?.text ?? (selected
       ? "This run is parked. Recover it to accept new work."
       : "This run is parked and recovery is unavailable.")}</span>
-    {selected || pending ? <StudioButton ref={recoverButton} type="button" size="sm" aria-disabled={pending}
+    {inspect && (selected || pending) ? <StudioButton ref={recoverButton} type="button" size="sm" aria-disabled={pending}
       onClick={() => { if (current && selected && !pending) void recover(current.path, selected); }}>Recover</StudioButton> : null}
   </div>;
 }

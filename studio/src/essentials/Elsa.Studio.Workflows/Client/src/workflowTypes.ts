@@ -939,6 +939,8 @@ export interface WorkflowInstanceSummary {
   activeIncidentCount?: number | null;
   /** Current blocking incidents; absent on older Runtime hosts. */
   blockingIncidentCount?: number | null;
+  /** Omitted by hosts without a per-run action permission hint. */
+  canManage?: boolean | null;
 }
 
 export interface WorkflowOutputValue {
