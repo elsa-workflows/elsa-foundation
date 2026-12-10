@@ -30,8 +30,8 @@ internal static class Elsa3OutcomeKey
                 plan,
                 Elsa3MigrationDiagnosticSeverity.Error,
                 Elsa3ActivityDiagnosticCodes.UnsupportedMode,
-                $"Complete node '{nodeId}' names outcome 'done', which shares Elsa 4's reference key 'done' with the natural outcome 'Done'.",
-                "Rename the outcome in the Elsa 3 workflow (for example to 'Completed'), and change every workflow that routes on 'done' to the new name.",
+                $"Complete node '{nodeId}' ends with an outcome named 'done'. The converted activity always has the outcome 'Done', and Elsa 4 keeps both under the same key, 'done', so it cannot tell the two apart.",
+                "In Elsa 3, rename the outcome (to 'Completed', for example), change every workflow that has a connection from 'done' on this activity to the new name, and run the migration again.",
                 path,
                 new Dictionary<string, string> { ["ActivityNodeId"] = nodeId }));
         }

@@ -376,7 +376,7 @@ public sealed class Elsa3ExecuteWorkflowResultTests
         var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape);
         Assert.StartsWith("This script uses the whole value of variable 'Credit', or a member of it other than Output: it keeps the value in a local variable", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("'Credit' holds the result of Execute Workflow 'execute'", refusal.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("is not produced before the consumer", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("the export does not list the activity that gives the value before", refusal.Message, StringComparison.Ordinal);
         Assert.StartsWith("In Elsa 3, read the child's output directly from the variable at each place in this script", refusal.Guidance, StringComparison.Ordinal);
         Assert.Contains("Before: 'const result = getAcmeChildResult(); return result.output.total;'. After: 'return getAcmeChildResult().output.total;'.", refusal.Guidance, StringComparison.Ordinal);
         Assert.Contains("Check: nothing changes in Elsa 3", refusal.Guidance, StringComparison.Ordinal);
@@ -389,7 +389,7 @@ public sealed class Elsa3ExecuteWorkflowResultTests
         var result = await ConvertAsync(Sequence("root", Execute(), Write("getCredit().Output.Decision")));
 
         var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
-        Assert.Contains("no workflow variable", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("not the id of a variable the workflow declares", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

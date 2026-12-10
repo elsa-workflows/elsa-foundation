@@ -140,8 +140,10 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
             return;
 
         context.Error(ValueOutsideContract,
-            "Input 'items' is a literal. Elsa 3 read a literal as raw JSON text, which is not a collection, so it dispatched no child.",
-            "Bind 'items' to an expression that returns the collection, such as JavaScript or a variable, before converting.",
+            "Input 'items' holds a fixed value typed into the activity (a literal). Elsa 3 read such a value as raw JSON text, which is one piece of text and not a collection, so it dispatched no child workflow.",
+            "In Elsa 3, give 'items' an expression that returns the collection, such as JavaScript or a variable, and run the migration again. " +
+            "Before: Items is the fixed value '[1, 2, 3]'. After: Items is the JavaScript expression 'return [1, 2, 3];', or 'return getAcmeOrders();' to read the list from a variable. " +
+            "Check: the activity now starts one child workflow per item, which it did not do before.",
             context.Plan.SourceName(context.Activity, "Items"));
     }
 
@@ -245,9 +247,9 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
 
         context.Error(ValueOutsideContract,
             isLiteral
-                ? $"Input '{property}' is blank, which names no input to pass the item under."
-                : $"Input '{property}' is bound to an expression; the conversion builds the per-item inputs from a literal key.",
-            $"Set '{property}' to a literal input name, or clear it for 'Item', before converting. To pass values under other names, put them in the items as members, or use a literal 'input' map.",
+                ? $"Input '{property}' is blank. It names the input of the child workflow that receives each item, and a blank names none."
+                : $"Input '{property}' is set by an expression. It names the input of the child workflow that receives each item, and the conversion needs that name as fixed text (a literal key) to write out which input each item goes to.",
+            $"In Elsa 3, type the input name as fixed text in '{property}', for example 'AcmeOrder', or remove it to use 'Item' (in the activity's JSON: delete its '{property}' property), and run the migration again. To pass values under other names, put them in the items as members, or use a literal 'input' map.",
             property);
         return null;
     }
@@ -305,7 +307,7 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
             context.Error(ValueOutsideContract,
                 isStatic
                     ? $"Input '{property}' is not a JSON object of input names and values."
-                    : $"Input '{property}' is bound to an expression; the conversion builds the per-item inputs before it converts scripts, so it cannot merge one in.",
+                    : $"Input '{property}' is set by an expression. The conversion writes out, for each item, which values the child workflow gets. It can do that only with Input values it can read from the workflow file, which is a fixed JSON object and not a script.",
                 isStatic
                     ? "Give Input a JSON object of input names and values in the Elsa 3 workflow, or clear it."
                     : "Elsa 3 gave every child the values of Input with the item laid over them: when an item was an object, each of its members became an input of the child, and won over an Input entry of the same name; any other item was passed as one input, named 'Item' unless DefaultItemInputKey names another. " +

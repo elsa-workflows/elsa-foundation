@@ -271,8 +271,8 @@ internal static class Elsa3FlowchartGraphBuilder
             Error(UnsupportedMode, $"{forkPlan.JsonPath}.branches", fork,
                 names is null && text.Length > 0
                     ? $"Fork '{NodeId(fork)}' has branches that cannot be read as a list of names."
-                    : $"Fork '{NodeId(fork)}' sets its branches by an expression, which only Elsa 3 can evaluate.",
-                "List the fork's branches literally before converting.");
+                    : $"Fork '{NodeId(fork)}' gets its branches from an expression. The conversion needs the branches as a fixed list, because each branch becomes connections of the Elsa 4 flowchart.",
+                "In Elsa 3, write the fork's branches as a fixed list of names, such as [\"Approve\", \"Reject\"], and run the migration again.");
             return null;
         }
 
@@ -307,8 +307,8 @@ internal static class Elsa3FlowchartGraphBuilder
                     if (rule.Elsa4Outcomes.Contains(ValueOutcomesPlaceholder, StringComparer.Ordinal) && ValueOutcomes(sourcePlan) is null)
                     {
                         EdgeError(GraphOutcomeUnmapped, edge,
-                            $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which Elsa 3 fires with every outcome its input names, but an expression decides them.",
-                            "List the input's values literally, so each Elsa 4 outcome can be connected, before converting.");
+                            $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}'. Elsa 3 followed it for every outcome that the activity's input names, and an expression gives that input, so the conversion cannot tell which outcomes there are.",
+                            "In Elsa 3, write the input's values as a fixed list (status codes [200, 404], for example), and run the migration again. The connection then converts to a connection from each of those outcomes.");
                         continue;
                     }
 
@@ -356,7 +356,7 @@ internal static class Elsa3FlowchartGraphBuilder
 
                 EdgeError(GraphOutcomeUnmapped, edge,
                     $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which its Elsa 4 activity does not emit (it emits {Describe(EmittedOutcomes(sourcePlan))}).",
-                    "Connect from an outcome the activity has. When its outcomes come from an input (status codes, possible outcomes), list them literally.");
+                    "In Elsa 3, connect from an outcome the activity has, and run the migration again. When its outcomes come from an input (status codes, possible outcomes), write them there as a fixed list first.");
             }
         }
 
@@ -576,8 +576,8 @@ internal static class Elsa3FlowchartGraphBuilder
                 var mode = ReadJoinMode(joinPlan);
                 if (mode is null)
                 {
-                    JoinError(joinPlan, $"Join '{NodeId(join)}' sets its mode by an expression, which only Elsa 3 can evaluate.",
-                        "Set the join's mode literally before converting.");
+                    JoinError(joinPlan, $"Join '{NodeId(join)}' has a mode that is not one of the fixed values WaitAll, WaitAllActive or WaitAny: an expression gives it, or its text is none of the three. The conversion needs to know the mode to convert the join.",
+                        "In Elsa 3, set the join's mode to WaitAll, WaitAllActive or WaitAny as a fixed value, and run the migration again.");
                     continue;
                 }
 

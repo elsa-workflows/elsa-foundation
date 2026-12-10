@@ -140,8 +140,8 @@ internal static class Elsa3VariableMapper
             if (shape.Type.CollectionKind == CollectionKind.Single && !NullPolicyDefaults.AcceptsNull(shape.Type, wellKnownTypeRegistry, typeDescriptors) &&
                 shape.ClrType is { } clrType && !NullPolicyDefaults.TryGetTypeDefault(clrType, out _))
             {
-                refusal = new($"Variable '{source.Name}' of type '{shape.Type.Alias}' needs a declared starting value.",
-                    "Declare a default or type the member String / Any before converting.");
+                refusal = new($"Variable '{source.Name}' of type '{shape.Type.Alias}' has no starting value. In Elsa 4 a variable of this type cannot be empty (null), and the type has no default that the conversion can start it with.",
+                    "In Elsa 3, give the variable a starting value of its type, or change its type to String or Object (Object converts to Any) when the workflow can work with that, and run the migration again.");
                 return false;
             }
             return true;
