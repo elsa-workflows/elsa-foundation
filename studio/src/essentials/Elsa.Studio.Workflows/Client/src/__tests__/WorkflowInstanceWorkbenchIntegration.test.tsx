@@ -295,7 +295,7 @@ describe("workflow run workbench incident navigation", () => {
     expect(container.querySelector(".wf-activity-overview")).toBeNull();
   });
 
-  it("keeps pending exact-execution ancestry when the active Activity tab is activated again", async () => {
+  it.each(["activity", "timeline"] as const)("keeps pending exact-execution ancestry when the active Activity tab is activated again (%s)", async initialTab => {
     api.supportsActivityExecutionBrowsing.mockResolvedValue(true);
     api.browseActivityExecutions.mockImplementation(async (_context, _run, request: { anchorActivityExecutionId?: string }) => ({
       items: [{ execution: request.anchorActivityExecutionId === "slow-parent" ? { ...activityExecution(), activityExecutionId: "slow-parent" } : activityExecution(), position: 1 }],
@@ -304,7 +304,7 @@ describe("workflow run workbench incident navigation", () => {
     const pending = deferred<ActivityExecutionInspection>();
     api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => id === "slow-parent" ? pending.promise
       : activityInspection({ provenance: { parentActivityExecutionId: "slow-parent" } as ActivityExecutionInspection["provenance"] }));
-    renderWorkbench("activity", "execution-target");
+    renderWorkbench(initialTab, "execution-target");
     await vi.waitFor(() => expect(container.textContent).toContain("Resolving execution scope"));
     const activeTab = container.querySelector<HTMLButtonElement>("[data-tab-id='activity']");
     expect(activeTab?.getAttribute("aria-selected")).toBe("true");
@@ -317,6 +317,21 @@ describe("workflow run workbench incident navigation", () => {
     expect(container.textContent).not.toContain("interrupted");
     expect(container.textContent).not.toContain("Resolving execution scope");
     expect(container.querySelector("[data-tab-id='activity']")?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("retains accepted workflow changes on the current run timeline without inventing history events", async () => {
+    const effects = { workflowStateEffects: ["outputs", "correlationId"], workflowStateEffectReceipts: [{
+      attemptId: "accepted-attempt", acceptedAt: "2026-07-09T10:00:01Z", transition: "Completion" as const, kinds: ["outputs", "correlationId"]
+    }] };
+    api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: [{ ...activityExecution(), ...effects }], incidents: [] }));
+    api.getActivityExecutionInspection.mockResolvedValue({ ...activityInspection(), ...effects });
+    renderWorkbench("activity", "execution-target", "timeline");
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="Accepted workflow changes"]')).toBeTruthy());
+    const accepted = container.querySelector('[aria-label="Accepted workflow changes"]')!;
+    expect(accepted.textContent).toContain("Committed changes: workflow outputs, correlation");
+    expect(accepted.textContent).toContain("Completion accepted");
+    expect(accepted.textContent).toContain("Current values may differ");
+    expect(accepted.querySelectorAll(".wf-history-event")).toHaveLength(0);
   });
 
   it.each(["Timeline", "Collapse run details panel", "Restore run details panel", "Back to workflow run canvas"])("makes pending ancestry retryable after %s", async action => {
@@ -2112,6 +2127,45 @@ function enableRecordedPlayback() {
   playbackApi.readActivityPlayback.mockImplementation(async (...args: Parameters<typeof readPage>) => readPage(...args));
   return { rows, readPage };
 }
+
+it.each(["pointerdown", "keydown", "wheel"] as const)("preserves independent exact ancestry when %s pauses initial playback preparation", async interaction => {
+  const { rows, readPage } = enableRecordedPlayback();
+  // The run summary must agree with the recorded provenance: a root summary (parent null) is resolved
+  // from known ancestry without an exact ancestry read.
+  api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: [{ ...rows[0], parentActivityExecutionId: "slow-parent" }, ...rows.slice(1)], incidents: [] }));
+  const occurrences = deferred<ReturnType<typeof readPage>>();
+  playbackApi.readActivityPlayback.mockReturnValueOnce(occurrences.promise);
+  const ancestry = deferred<ActivityExecutionInspection>();
+  const preparation = deferred<unknown>();
+  historyApi.getWorkflowHistoryEvent.mockReturnValue(preparation.promise);
+  api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => id === "slow-parent" ? ancestry.promise
+    : activityInspection({ ...rows[0], outcomeNames: [], provenance: { parentActivityExecutionId: "slow-parent" } as ActivityExecutionInspection["provenance"] }));
+  api.browseActivityExecutions.mockImplementation(async (_context, _run, request: { anchorActivityExecutionId?: string }) => ({
+    items: [{ execution: request.anchorActivityExecutionId === "slow-parent" ? { ...rows[0], activityExecutionId: "slow-parent" } : rows[0], position: 1 }],
+    totalCount: 1, previousCursor: null, nextCursor: null
+  }));
+  renderWorkbench("timeline", rows[0].activityExecutionId, "timeline");
+  await openPlayback();
+  await vi.waitFor(() => expect(api.getActivityExecutionInspection.mock.calls.some(call => call[2] === "slow-parent")).toBe(true));
+  expect(container.textContent).toContain("Resolving execution scope");
+  const request = playbackApi.readActivityPlayback.mock.calls[0];
+  occurrences.resolve(readPage(request[0], request[1], request[2]));
+  await vi.waitFor(() => expect(historyApi.getWorkflowHistoryEvent).toHaveBeenCalled());
+  const activeTab = container.querySelector<HTMLButtonElement>("[data-tab-id='activity']")!;
+  expect(activeTab.getAttribute("aria-selected")).toBe("true");
+  flushSync(() => activeTab.dispatchEvent(interaction === "keydown"
+    ? new KeyboardEvent(interaction, { key: "Enter", bubbles: true })
+    : interaction === "wheel" ? new WheelEvent(interaction, { deltaY: 1, bubbles: true })
+      : new Event(interaction, { bubbles: true })));
+  click(activeTab);
+  expect(historyApi.getWorkflowHistoryEvent.mock.calls.at(-1)?.[3]?.aborted).toBe(true);
+  expect(api.getActivityExecutionInspection.mock.calls.find(call => call[2] === "slow-parent")?.[3]?.aborted).toBe(false);
+  ancestry.resolve(activityInspection({ ...rows[0], outcomeNames: [], activityExecutionId: "slow-parent", provenance: {} as ActivityExecutionInspection["provenance"] }));
+  await vi.waitFor(() => expect(container.querySelector(".wf-activity-overview")).toBeTruthy());
+  expect(container.textContent).not.toContain("Resolving execution scope");
+  expect(buttonByText(container, "Retry execution scope")).toBeFalsy();
+  preparation.resolve({ event: historyEvent(1, { activityExecutionId: rows[0].activityExecutionId }) });
+});
 
 it("keeps the chosen Diagram canvas visible when advancing playback on a phone", async () => {
   observedWidth = 320;

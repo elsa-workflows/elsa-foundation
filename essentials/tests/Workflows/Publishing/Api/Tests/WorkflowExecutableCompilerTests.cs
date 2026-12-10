@@ -59,7 +59,7 @@ using WorkflowExecutableHasher = Elsa.Workflows.Publishing.Services.WorkflowExec
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
-public sealed class WorkflowExecutableCompilerTests
+public sealed partial class WorkflowExecutableCompilerTests
 {
     [Theory]
     [InlineData(true)]
@@ -83,7 +83,9 @@ public sealed class WorkflowExecutableCompilerTests
 
         Assert.Contains(isInput ? "input 'document'" : "output 'report'", exception.Message, StringComparison.Ordinal);
         Assert.Contains(driver.DriverKey, exception.Message, StringComparison.Ordinal);
-        Assert.Contains("not supported", exception.Message, StringComparison.Ordinal);
+        // One refusal for both sides' fix of this (#5698, #6369): the coded one, which the Elsa 3 migration report reads.
+        Assert.StartsWith("VF-ACT-005: ", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -123,7 +125,7 @@ public sealed class WorkflowExecutableCompilerTests
         Assert.Contains("VF-ACT-005", exception.Message, StringComparison.Ordinal);
         Assert.Contains("document", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("not supported for variables yet", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
     }
 
     // Studio's JSON editor saves an Object variable's default as JSON text under the Object syntax (#3190); the
@@ -135,7 +137,7 @@ public sealed class WorkflowExecutableCompilerTests
     {
         const string json = "{\"a\":1,\"items\":[\"x\",{\"b\":true}]}";
         var variable = new Elsa.Expressions.Core.Models.VariableDefinition("payload", "Payload", new("Object"), null,
-            new ArgumentValue(json, syntax));
+            new ArgumentValue(JsonSerializer.SerializeToElement(json), syntax));
         var version = WorkflowVersion(Node("consumer", Text("hello")), variables: [variable]);
 
         var executable = await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
@@ -143,7 +145,8 @@ public sealed class WorkflowExecutableCompilerTests
         var declaration = Assert.Single(executable.WorkflowVariables);
         var initial = Assert.IsType<RuntimeInputBinding>(declaration.InitialBinding);
         Assert.Equal(RuntimeInputBindingSource.Literal, initial.Source);
-        Assert.Equal("Object", initial.TargetType.Alias);
+        // The Object type reads as Any (spec 1228 FR-018).
+        Assert.Equal(Elsa.Primitives.Models.TypeAliasConvention.AnyAlias, initial.TargetType.Alias);
         var value = initial.Literal!.InlineValue!.Value;
         Assert.Equal(expectedKind, value.ValueKind);
         if (value.ValueKind == JsonValueKind.Object)
@@ -164,7 +167,7 @@ public sealed class WorkflowExecutableCompilerTests
         Assert.Contains("container", exception.Message, StringComparison.Ordinal);
         Assert.Contains("document", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("not supported for variables yet", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -212,7 +215,7 @@ public sealed class WorkflowExecutableCompilerTests
                 "Greeting",
                 null,
                 IsNullable: true,
-                IsRequired: true,
+                IsRequired: false,
                 DefaultValue: JsonSerializer.SerializeToElement("hello"),
                 DefaultSyntax: "Literal")]
         };
@@ -224,21 +227,90 @@ public sealed class WorkflowExecutableCompilerTests
 
         var input = Assert.Single(executable.InputContract!.Inputs);
         Assert.True(input.IsNullable);
-        Assert.True(input.IsRequired);
+        Assert.False(input.IsRequired);
         Assert.Equal("hello", input.DefaultValue!.Value.GetString());
     }
+
+    [Fact]
+    public async Task Workflow_input_on_a_storage_driver_other_than_elsa_json_is_refused()
+    {
+        var version = WorkflowVersion(Node("consumer", Text("first")));
+        version.State = version.State! with
+        {
+            Inputs = [new InputDefinition("input-1", "Document", new TypeReference("String"), "Acme.BlobStorageDriver",
+                "Document", null, IsNullable: true)]
+        };
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(version));
+
+        Assert.IsType<ArgumentException>(exception.InnerException);
+        Assert.StartsWith("VF-ACT-005: Workflow input 'Document' uses storage driver 'Acme.BlobStorageDriver'.", exception.Message);
+    }
+
+    [Fact]
+    public async Task Workflow_output_on_a_storage_driver_other_than_elsa_json_is_refused()
+    {
+        var version = WorkflowVersion(Node("consumer", Text("first")));
+        version.State = version.State! with
+        {
+            Outputs = [new OutputDefinition("output-1", "Report", new TypeReference("String"), "Acme.BlobStorageDriver",
+                "Report", null, IsNullable: true)]
+        };
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(version));
+
+        Assert.StartsWith("VF-ACT-005: Workflow output 'Report' uses storage driver 'Acme.BlobStorageDriver'.", exception.Message);
+    }
+
+    [Fact]
+    public async Task Workflow_variable_on_a_storage_driver_other_than_elsa_json_is_refused()
+    {
+        var version = WorkflowVersion(Node("consumer", Text("first")));
+        version.State = version.State! with
+        {
+            Variables = [new Elsa.Expressions.Core.Models.VariableDefinition("var-draft", "Draft", new("String"), "Acme.BlobStorageDriver", null)]
+        };
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(version));
+
+        Assert.Contains("VF-ACT-005: Variable 'var-draft'", exception.Message);
+        Assert.Contains("uses storage driver 'Acme.BlobStorageDriver'", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("elsa.json")]
+    public async Task Workflow_inputs_and_outputs_on_the_built_in_driver_compile(string? storageDriverType)
+    {
+        var version = WorkflowVersion(Node("consumer", Text("first")));
+        version.State = version.State! with
+        {
+            Inputs = [new InputDefinition("input-1", "Document", new TypeReference("String"), storageDriverType,
+                "Document", null, IsNullable: true)],
+            Outputs = [new OutputDefinition("output-1", "Report", new TypeReference("String"), storageDriverType,
+                "Report", null, IsNullable: true)]
+        };
+
+        var executable = await CompileAsync(version);
+
+        Assert.Single(executable.InputContract!.Inputs);
+    }
+
+    private Task<WorkflowExecutable> CompileAsync(WorkflowDefinitionVersion version) =>
+        TestCompiler.Create(new FakeVersionStore(version), new FakeActivityVersionStore([_writeLineActivity]),
+            _activityStructureService, TestWellKnownTypeRegistry.Create()).CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask();
 
     [Theory]
     [InlineData("Int32", "10", "0", false)]
     [InlineData("Boolean", "true", "false", false)]
     [InlineData("String", "\"hello\"", "\"\"", false)]
-    [InlineData("Int32", "null", "0", true)]
+    [InlineData("String", "null", "\"override\"", true)]
     [InlineData("Object", "{\"a\":1}", "{\"b\":[2]}", false)]
     public async Task Persisted_literal_defaults_survive_compilation_reload_and_runtime_resolution(string alias, string defaultJson, string overrideJson, bool isNullable)
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var declaration = new InputDefinition("input-1", "value", new TypeReference(alias), null, "Value", null,
-            IsNullable: isNullable, IsRequired: !isNullable,
+            IsNullable: isNullable, IsRequired: false,
             DefaultValue: JsonSerializer.Deserialize<JsonElement>(defaultJson), DefaultSyntax: "Literal");
         var savedDeclaration = JsonSerializer.Deserialize<InputDefinition>(JsonSerializer.Serialize(declaration, options), options)!;
         var version = WorkflowVersion(Node("consumer", Text("first")));
@@ -428,7 +500,7 @@ public sealed class WorkflowExecutableCompilerTests
         Assert.Equal((true, false), (inputs[nameof(DeclaredInputsActivity.Note)].Policy.IsSensitive, inputs[nameof(DeclaredInputsActivity.Note)].Policy.RequiresEncryption));
 
         var exception = Assert.Throws<CredentialLiteralRefusedException>(() =>
-            compiler.CompileAll("occurrence-1", inputs.Values, [new WorkflowArgumentState(nameof(DeclaredInputsActivity.ApiKey), new ArgumentValue("typed-in", "Literal"), null, null, null, null)]));
+            compiler.CompileAll("occurrence-1", inputs.Values, [new WorkflowArgumentState(nameof(DeclaredInputsActivity.ApiKey), ArgumentValue.FromClr("typed-in", "Literal"), null, null, null, null)]));
         Assert.Equal(
             CredentialLiteralFinding.For("occurrence-1", nameof(DeclaredInputsActivity.ApiKey), nameof(DeclaredInputsActivity.ApiKey)),
             Assert.Single(exception.Findings));
@@ -437,9 +509,9 @@ public sealed class WorkflowExecutableCompilerTests
     /// <summary>A literal, a value read and an expression, each a binding the credential-literal rule refuses.</summary>
     public static TheoryData<ArgumentValue> RefusedCredentialBindings => new()
     {
-        new ArgumentValue(JsonSerializer.SerializeToElement("typed-in"), "Literal"),
-        new ArgumentValue(JsonSerializer.SerializeToElement("variable-reference"), "Variable"),
-        new ArgumentValue(JsonSerializer.SerializeToElement("'typed-in'"), "JavaScript")
+        ArgumentValue.FromClr(JsonSerializer.SerializeToElement("typed-in"), "Literal"),
+        ArgumentValue.FromClr(JsonSerializer.SerializeToElement("variable-reference"), "Variable"),
+        ArgumentValue.FromClr(JsonSerializer.SerializeToElement("'typed-in'"), "JavaScript")
     };
 
     [Theory]
@@ -493,20 +565,19 @@ public sealed class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task An_undeclared_input_keeps_its_contract_fingerprint_and_verifies_historical_hashes()
+    public async Task An_undeclared_input_keeps_its_contract_fingerprint_and_refuses_pre_migration_hashes()
     {
-        // Sensitivity declarations preserve these contract fingerprints. #2515 added the side-effect
-        // profile to behavioral identity; #3331 emits hash schema v2 for complete input contracts.
-        // Keep fixed current identities and verify the previously published v1 identities as well.
+        // Q11 regenerates pre-stable identities once. The first stable release freezes these pins;
+        // the current consumer must never accept the superseded verifier's hashes.
         var unbound = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(typeof(TestWriteLineActivity)), [typeof(TestWriteLineActivity)]);
         var literal = await SecretBindingCompilerFixture.CompileAsync(
-            SecretBindingCompilerFixture.Node(typeof(TestWriteLineActivity), new WorkflowArgumentState("Text", new ArgumentValue(JsonSerializer.SerializeToElement("hello"), "Literal"), null, null, null, null)),
+            SecretBindingCompilerFixture.Node(typeof(TestWriteLineActivity), new WorkflowArgumentState("Text", ArgumentValue.FromClr(JsonSerializer.SerializeToElement("hello"), "Literal"), null, null, null, null)),
             [typeof(TestWriteLineActivity)]);
 
-        Assert.Equal("sha256:d4c0e91ccccf8bfd0650d563b933c2dc24fa6acf5db71de7614cd82adecd3cb5", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
+        Pin("sha256:eadb27272b5b400e8ba3560cc70e7ae9e545d0ea592efd1df5ec6e61a1051811", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
         Assert.Equal(unbound.RootActivity.ActivityContract.SchemaFingerprint, literal.RootActivity.ActivityContract!.SchemaFingerprint);
-        Assert.Equal("sha256:b31b6d3f70def126b45fc884773d951c46657b8d8d7b1bb77ff09ae35aa992f7", unbound.Identity.ArtifactHash);
-        Assert.Equal("sha256:bedaa44ae2dcda6b439f9b2475ed8a82f9984d701addd4225d444e625603236d", literal.Identity.ArtifactHash);
+        Pin("sha256:20dfb2b786da9b7a33db97bc46290644a1fc0e4a4091a4d0872d0ad2305bb6dd", unbound.Identity.ArtifactHash);
+        Pin("sha256:c85b8e878532897f76801ceaf0e28f6c52556ae1c6b8b4c21df866e042fcae70", literal.Identity.ArtifactHash);
         AssertLegacyHash(unbound, "sha256:0e1f299d066b2d136264598e6b1725ba9a28e974807cd7db0df8a7330b4a67ff");
         AssertLegacyHash(literal, "sha256:7b4d6b3a6d8b5c00b228dcb91f73de2f775839f9adc14beddd0b3639d96adf0d");
 
@@ -516,9 +587,12 @@ public sealed class WorkflowExecutableCompilerTests
             var identity = executable.Identity;
             var historicalIdentity = new WorkflowExecutableIdentity(hasher.CreateArtifactId("artifact-", hash), identity.DefinitionId,
                 identity.DefinitionVersionId, identity.ArtifactVersion, hash);
-            Assert.True(hasher.MatchesHash(LegacyWorkflowHashFixture.WithRoot(executable, executable.RootActivity,
+            Assert.False(hasher.MatchesHash(LegacyWorkflowHashFixture.WithRoot(executable, executable.RootActivity,
                 declaredIdentity: historicalIdentity)));
         }
+
+        void Pin(string expected, string actual) => Assert.True(expected == actual,
+            $"First-stable hash pin: expected {expected}; actual {actual}; contract {unbound.RootActivity.ActivityContract!.SchemaFingerprint}; unbound {unbound.Identity.ArtifactHash}; literal {literal.Identity.ArtifactHash}");
     }
 
     [Fact]
@@ -645,6 +719,7 @@ public sealed class WorkflowExecutableCompilerTests
 
         var refusal = await AssertBackgroundRefusedAsync(BackgroundCompiler(
             typeof(BackgroundSafeOutcomeConsumer), "outcome-consumer", ActivityExecutionPlacement.Background));
+        Assert.Contains("VF-BG-001 (C1):", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("structural activities and nodes with children", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -661,6 +736,7 @@ public sealed class WorkflowExecutableCompilerTests
             _activityStructureService,
             TestWellKnownTypeRegistry.Create());
         var structural = await AssertBackgroundRefusedAsync(structuralCompiler);
+        Assert.Contains("VF-BG-001 (C1):", structural.Message, StringComparison.Ordinal);
         Assert.Contains("structural activities and nodes with children", structural.Message, StringComparison.Ordinal);
 
         var intrinsicCompiler = TestCompiler.Create(
@@ -675,18 +751,20 @@ public sealed class WorkflowExecutableCompilerTests
             _activityStructureService,
             TestWellKnownTypeRegistry.Create());
         var intrinsic = await AssertBackgroundRefusedAsync(intrinsicCompiler);
-        Assert.Contains("engine intrinsics cannot run as background activities", intrinsic.Message, StringComparison.Ordinal);
+        Assert.Contains("VF-BG-001 (C1): Background execution is not eligible for activity node 'intrinsic': engine intrinsics cannot run as background activities", intrinsic.Message, StringComparison.Ordinal);
 
         var untyped = await AssertBackgroundRefusedAsync(BackgroundCompiler(
             typeof(BackgroundSafeObjectActivity),
             "activity-background-object",
             ActivityExecutionPlacement.Background));
+        Assert.Contains("VF-BG-001 (C3):", untyped.Message, StringComparison.Ordinal);
         Assert.Contains("untyped object results are not supported", untyped.Message, StringComparison.Ordinal);
 
         var transient = await AssertBackgroundRefusedAsync(BackgroundCompiler(
             typeof(BackgroundSafeStreamActivity),
             "activity-background-stream",
             ActivityExecutionPlacement.Background));
+        Assert.Contains("VF-BG-001 (C4):", transient.Message, StringComparison.Ordinal);
         Assert.Contains("transient result values are not supported", transient.Message, StringComparison.Ordinal);
 
         var sensitive = await AssertBackgroundRefusedAsync(BackgroundCompiler(
@@ -697,13 +775,14 @@ public sealed class WorkflowExecutableCompilerTests
             [
                 new ArgumentState(
                     "value",
-                    new ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = "result-value" }), "Variable"),
+                    ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "result-value" }), "Variable"),
                     null,
                     null,
                     null,
                     IsSensitive: true)
             ],
             variables: [new("result-value", "Result Value", new TypeReference("String"), null, null)]));
+        Assert.Contains("VF-BG-001 (C5):", sensitive.Message, StringComparison.Ordinal);
         Assert.Contains("sensitive or encryption-required result values are not supported", sensitive.Message, StringComparison.Ordinal);
     }
 
@@ -781,7 +860,7 @@ public sealed class WorkflowExecutableCompilerTests
         {
             null => [],
             "Secret" => [SecretBindingCompilerFixture.Secret(inputKey) with { IsSensitive = authoredIsSensitive }],
-            _ => [new WorkflowArgumentState(inputKey, new ArgumentValue("authored", binding), null, null, null, authoredIsSensitive)]
+            _ => [new WorkflowArgumentState(inputKey, ArgumentValue.FromClr("authored", binding), null, null, null, authoredIsSensitive)]
         };
         var executable = await SecretBindingCompilerFixture.CompileAsync(
             SecretBindingCompilerFixture.Node(typeof(DeclaredInputsActivity), inputs),
@@ -914,7 +993,7 @@ public sealed class WorkflowExecutableCompilerTests
     public async Task Resolves_exact_reusable_version_places_template_and_compiles_expression_default()
     {
         var contract = new DesignActivityContract("1", [new DesignActivityInputContract(
-            "value", "Value", new TypeReference("Int32"), true,
+            "value", "Value", new TypeReference("Int32"), false,
             false, new("JavaScript", JsonSerializer.SerializeToElement("40 + 2")), "elsa.json")], [new ActivityOutputContract(
             "result", "Result", new TypeReference("Int32"), true, false, "elsa.json")], []);
         var root = new ExecutableNode(
@@ -958,7 +1037,7 @@ public sealed class WorkflowExecutableCompilerTests
         var sidecars = new WorkflowExecutablePlacementSidecarContext();
         var outputTarget = new WorkflowArgumentState(
             "result",
-            new ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = "caller-result", declaringScopeId = "workflow" }), "Variable"),
+            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "caller-result", declaringScopeId = "workflow" }), "Variable"),
             null, null, null, null);
         var compiler = TestCompiler.Create(
             new FakeVersionStore(WorkflowVersion(
@@ -996,7 +1075,7 @@ public sealed class WorkflowExecutableCompilerTests
         // contract inputs must lower to a literal boundary binding that reaches the published executable.
         var compiler = PlacedReusableCompiler(new WorkflowArgumentState(
             "value",
-            new ArgumentValue(JsonSerializer.SerializeToElement(42), "Literal"),
+            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(42), "Literal"),
             null, null, null, null));
 
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
@@ -1007,27 +1086,18 @@ public sealed class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task Placed_reusable_activity_rejects_an_omitted_optional_nonnullable_reference_input_during_compile()
+    public async Task Placed_reusable_activity_accepts_an_omitted_optional_String_input_by_its_type()
     {
-        var compiler = PlacedReusableCompiler(
-            authoredInput: null,
-            valueTypeAlias: "String",
-            primaryInputIsRequired: false);
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
-
-        Assert.Contains(
-            "VF-ACT-003: Optional input 'value' with non-nullable type alias 'String' requires an authored binding or pinned default.",
-            exception.Message,
-            StringComparison.Ordinal);
+        var executable = await PlacedReusableCompiler(authoredInput: null, valueTypeAlias: "String", primaryInputIsRequired: false)
+            .CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+        Assert.Equal(ValuePresence.Absent, executable.RootActivity.InputBindings["value"].Literal!.Presence);
     }
 
     [Fact]
     public async Task Placed_reusable_activity_accepts_an_authored_value_for_an_optional_nonnullable_reference_input()
     {
         var compiler = PlacedReusableCompiler(
-            new WorkflowArgumentState("value", new ArgumentValue(JsonSerializer.SerializeToElement("hello"), "Literal"), null, null, null, null),
+            new WorkflowArgumentState("value", ArgumentValue.FromClr(JsonSerializer.SerializeToElement("hello"), "Literal"), null, null, null, null),
             valueTypeAlias: "String",
             primaryInputIsRequired: false);
 
@@ -1051,13 +1121,14 @@ public sealed class WorkflowExecutableCompilerTests
     public async Task Background_placement_refuses_a_reusable_activity_boundary()
     {
         var compiler = PlacedReusableCompiler(
-            new WorkflowArgumentState("value", new ArgumentValue(JsonSerializer.SerializeToElement(42), "Literal"), null, null, null, null),
+            new WorkflowArgumentState("value", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(42), "Literal"), null, null, null, null),
             executionPlacement: ActivityExecutionPlacement.Background);
 
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
             () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
 
         Assert.Contains("VF-BG-001", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("VF-BG-001 (C1):", exception.Message, StringComparison.Ordinal);
         Assert.Contains("reusable activity boundaries are not supported", exception.Message, StringComparison.Ordinal);
     }
 
@@ -1065,10 +1136,10 @@ public sealed class WorkflowExecutableCompilerTests
     public async Task Placed_reusable_activity_compiles_codec_backed_input_policies_inline()
     {
         var compiler = PlacedReusableCompiler(
-            new WorkflowArgumentState("A", new ArgumentValue(JsonSerializer.SerializeToElement(19), "Literal"), null, null, null, null),
+            new WorkflowArgumentState("A", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(19), "Literal"), null, null, null, null),
             extraInputs:
             [
-                ("Int32", new WorkflowArgumentState("B", new ArgumentValue(JsonSerializer.SerializeToElement(23), "Literal"), null, null, null, null))
+                ("Int32", new WorkflowArgumentState("B", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(23), "Literal"), null, null, null, null))
             ]);
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
         var boundary = executable.RootActivity;
@@ -1081,7 +1152,7 @@ public sealed class WorkflowExecutableCompilerTests
     {
         var authoredInput = new WorkflowArgumentState(
             "value",
-            new ArgumentValue(JsonSerializer.SerializeToElement(19), "Literal"),
+            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(19), "Literal"),
             null,
             null,
             "external-input-profile",
@@ -1100,7 +1171,7 @@ public sealed class WorkflowExecutableCompilerTests
     {
         var authoredInput = new WorkflowArgumentState(
             "value",
-            new ArgumentValue(JsonSerializer.SerializeToElement(42), "Literal"),
+            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(42), "Literal"),
             null, null, null, null);
         var request = NewRequest(DateTimeOffset.UtcNow);
         var external = await PlacedReusableCompiler(authoredInput).CompileAsync(request);
@@ -1132,7 +1203,7 @@ public sealed class WorkflowExecutableCompilerTests
         var compiler = PlacedReusableCompiler(
             new WorkflowArgumentState(
                 "value",
-                new ArgumentValue(JsonSerializer.SerializeToElement(new { name = "payments.api-key" }), "Secret"),
+                ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { name = "payments.api-key" }), "Secret"),
                 null, null, null, null),
             valueTypeAlias: "String");
 
@@ -1158,7 +1229,7 @@ public sealed class WorkflowExecutableCompilerTests
             [
                 ("Int32", new WorkflowArgumentState(
                     "aaa",
-                    new ArgumentValue(JsonSerializer.SerializeToElement("not-a-number"), "Literal"),
+                    ArgumentValue.FromClr(JsonSerializer.SerializeToElement("not-a-number"), "Literal"),
                     null, null, null, null))
             ]);
 
@@ -1191,7 +1262,7 @@ public sealed class WorkflowExecutableCompilerTests
 
     private static WorkflowArgumentState SecretInput(string referenceKey) => new(
         referenceKey,
-        new ArgumentValue(JsonSerializer.SerializeToElement(new { name = "payments.api-key" }), "Secret"),
+        ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { name = "payments.api-key" }), "Secret"),
         null, null, null, null);
 
     /// <summary>
@@ -1206,6 +1277,7 @@ public sealed class WorkflowExecutableCompilerTests
         ActivityExecutionPlacement executionPlacement = ActivityExecutionPlacement.Inline,
         bool primaryInputIsRequired = true,
         bool primaryInputIsNullable = false,
+        Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? readResolver = null,
         params (string TypeAlias, WorkflowArgumentState State)[] extraInputs)
     {
         var primaryInputKey = authoredInput?.ReferenceKey ?? "value";
@@ -1277,7 +1349,7 @@ public sealed class WorkflowExecutableCompilerTests
                 [new("local-root", "local-root", "local-root", 1, 2)], [])]));
         var outputTarget = new WorkflowArgumentState(
             "result",
-            new ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = "caller-result", declaringScopeId = "workflow" }), "Variable"),
+            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "caller-result", declaringScopeId = "workflow" }), "Variable"),
             null, null, null, null);
         return TestCompiler.Create(
             new FakeVersionStore(WorkflowVersion(
@@ -1292,7 +1364,8 @@ public sealed class WorkflowExecutableCompilerTests
             new SinglePublicationStore(publication),
             new ReusableTemplateReader(template),
             new ReusableSourceReader(sourceReference),
-            new WorkflowExecutablePlacementSidecarContext());
+            new WorkflowExecutablePlacementSidecarContext(),
+            scriptVariableReadResolver: readResolver);
     }
 
     [Fact]
@@ -1458,7 +1531,7 @@ public sealed class WorkflowExecutableCompilerTests
     public async Task WriteHttpResponse_candidate_profile_preserves_current_binding_families_and_pure_expression_contract()
     {
         static WorkflowArgumentState Input(string key, object? value, string expressionType) =>
-            new(key, new ArgumentValue(value, expressionType), null, null, null, null);
+            new(key, ArgumentValue.FromClr(value, expressionType), null, null, null, null);
 
         static Task<WorkflowExecutable> CompileAsync(
             WorkflowArgumentState input,
@@ -1486,7 +1559,7 @@ public sealed class WorkflowExecutableCompilerTests
             "Response Body",
             new TypeReference("String"),
             null,
-            new ArgumentValue("variable-body", "Literal"));
+            ArgumentValue.FromClr("variable-body", "Literal"));
         var variable = await CompileAsync(
             Input(
                 nameof(WriteHttpResponse.Body),
@@ -1512,10 +1585,10 @@ public sealed class WorkflowExecutableCompilerTests
         var expressionBinding = expression.RootActivity.InputBindings[nameof(WriteHttpResponse.StatusCode)];
         Assert.Equal(RuntimeInputBindingSource.Expression, expressionBinding.Source);
         Assert.Equal(
-            Elsa.Expressions.Core.Models.ExpressionCapabilityProfiles.BindingPureV1,
+            Elsa.Expressions.Core.Models.ExpressionCapabilityProfiles.BindingReadonlyV1,
             expressionBinding.Expression!.CapabilityProfile);
         Assert.Equal(
-            Elsa.Expressions.Core.Models.ExpressionCapabilityProfiles.BindingPureV1,
+            Elsa.Expressions.Core.Models.ExpressionCapabilityProfiles.BindingReadonlyV1,
             bodyExpression.RootActivity.InputBindings[nameof(WriteHttpResponse.Body)].Expression!.CapabilityProfile);
 
         var statusInput = typeof(WriteHttpResponse)
@@ -1534,7 +1607,7 @@ public sealed class WorkflowExecutableCompilerTests
         var endpoint = await SecretBindingCompilerFixture.CompileAsync(
             SecretBindingCompilerFixture.Node(
                 typeof(HttpEndpoint),
-                new WorkflowArgumentState(nameof(HttpEndpoint.Path), new ArgumentValue("/replay-safety", "Literal"), null, null, null, null)),
+                new WorkflowArgumentState(nameof(HttpEndpoint.Path), ArgumentValue.FromClr("/replay-safety", "Literal"), null, null, null, null)),
             [typeof(HttpEndpoint), typeof(WriteHttpResponse)]);
 
         Assert.Equal(
@@ -1645,7 +1718,7 @@ public sealed class WorkflowExecutableCompilerTests
             []);
         var outputTarget = new WorkflowArgumentState(
             "sum",
-            new ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = "caller-result" }), "Variable"),
+            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "caller-result" }), "Variable"),
             null, null, null, null);
         var captures = new RuntimeOutputCaptureCompiler(storageDrivers).CompileBoundaryOutputs(
             "use-reusable",
@@ -1720,7 +1793,7 @@ public sealed class WorkflowExecutableCompilerTests
             policy: ActivityValuePolicy.Default with { Lifecycle = ActivityValueLifecycle.Result });
         var outputTarget = new WorkflowArgumentState(
             "Value",
-            new ArgumentValue(
+            ArgumentValue.FromClr(
                 JsonSerializer.SerializeToElement(new { referenceKey = "orderId", declaringScopeId = "workflow" }),
                 "Variable"),
             null, null, null, null,
@@ -1787,7 +1860,7 @@ public sealed class WorkflowExecutableCompilerTests
             policy: ActivityValuePolicy.Default with { Lifecycle = ActivityValueLifecycle.Result });
         var outputTarget = new WorkflowArgumentState(
             "Value",
-            new ArgumentValue(
+            ArgumentValue.FromClr(
                 JsonSerializer.SerializeToElement(new { referenceKey = "orderId", declaringScopeId = "container-1" }),
                 "Variable"),
             null, null, null, null);
@@ -1813,7 +1886,7 @@ public sealed class WorkflowExecutableCompilerTests
             sourceRepresentation: ValueRepresentation.TransientResource);
         var outputTarget = new WorkflowArgumentState(
             "Value",
-            new ArgumentValue(
+            ArgumentValue.FromClr(
                 JsonSerializer.SerializeToElement(new { referenceKey = "orderId", declaringScopeId = "workflow" }),
                 "Variable"),
             null, null, null, null);
@@ -1838,7 +1911,7 @@ public sealed class WorkflowExecutableCompilerTests
         var activityVersion = ClrActivityVersion("activity-output-producer", "Test.OutputProducer", alias);
         var outputTarget = new WorkflowArgumentState(
             "Value",
-            new ArgumentValue(
+            ArgumentValue.FromClr(
                 JsonSerializer.SerializeToElement(new { referenceKey = "orderId", declaringScopeId = "workflow" }),
                 "Variable"),
             null, null, null, null);
@@ -2042,7 +2115,7 @@ public sealed class WorkflowExecutableCompilerTests
                 WorkflowInput(
                     "alpha",
                     new TypeReference("Object"),
-                    isRequired: true,
+                    isRequired: false,
                     JsonSerializer.SerializeToElement(new { b = 2, a = 1 }),
                     "Literal")
             ]);
@@ -2052,7 +2125,7 @@ public sealed class WorkflowExecutableCompilerTests
                 WorkflowInput(
                     "alpha",
                     new TypeReference("Object"),
-                    isRequired: true,
+                    isRequired: false,
                     JsonSerializer.SerializeToElement(new { a = 1, b = 2 }),
                     "Literal"),
                 WorkflowInput("zeta", new TypeReference("String"), isRequired: false)
@@ -2491,6 +2564,151 @@ public sealed class WorkflowExecutableCompilerTests
             ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
     }
 
+    public static TheoryData<Type, LostUpdateMode, string?> LostUpdateModeCases => new()
+    {
+        { typeof(LegacyTriggerActivity), LostUpdateMode.Default, null },
+        { typeof(LegacyTriggerActivity), LostUpdateMode.Fault, RuntimeMetadataKeys.LostUpdateModeFault },
+        { typeof(StrictLostUpdateProbe), LostUpdateMode.Default, RuntimeMetadataKeys.LostUpdateModeFault },
+        { typeof(StrictLostUpdateProbe), LostUpdateMode.Fault, RuntimeMetadataKeys.LostUpdateModeFault }
+    };
+
+    // Spec 1221 FR-012 (T022): strict read-modify-write is pinned when the activity type declares it or the node's setting
+    // (set through the design API) asks for it; a node setting never downgrades a type's declaration, and the default
+    // mode leaves no key.
+    [Theory]
+    [MemberData(nameof(LostUpdateModeCases))]
+    public async Task The_node_pins_the_Fault_lost_update_mode_from_its_type_or_its_own_setting(Type activityType, LostUpdateMode nodeMode, string? expected)
+    {
+        var activityVersion = LegacyTriggerActivityVersion(activityType);
+        var registry = TestWellKnownTypeRegistry.Create();
+        registry.RegisterType(activityType, TypeAliasConvention.CanonicalAlias(activityType));
+        var compiler = TestCompiler.Create(
+            new FakeVersionStore(WorkflowVersion(new ActivityNode("node", activityVersion.Id, [], []) { LostUpdateMode = nodeMode })),
+            new FakeActivityVersionStore([activityVersion]),
+            _activityStructureService,
+            registry);
+
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        Assert.Equal(expected, executable.RootActivity.Metadata.GetValueOrDefault(RuntimeMetadataKeys.LostUpdateMode));
+    }
+
+    // Spec 1221 FR-019 (T030): the node's opt-out of the background admission refresh is pinned on the node; refresh on
+    // (the default) leaves no key.
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, RuntimeMetadataKeys.BackgroundInputRefreshOff)]
+    public async Task The_node_pins_its_background_input_refresh_opt_out(bool disable, string? expected)
+    {
+        var activityVersion = LegacyTriggerActivityVersion(typeof(LegacyTriggerActivity));
+        var registry = TestWellKnownTypeRegistry.Create();
+        registry.RegisterType(typeof(LegacyTriggerActivity), TypeAliasConvention.CanonicalAlias(typeof(LegacyTriggerActivity)));
+        var compiler = TestCompiler.Create(
+            new FakeVersionStore(WorkflowVersion(new ActivityNode("node", activityVersion.Id, [], []) { DisableBackgroundInputRefresh = disable })),
+            new FakeActivityVersionStore([activityVersion]),
+            _activityStructureService,
+            registry);
+
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        Assert.Equal(expected, executable.RootActivity.Metadata.GetValueOrDefault(RuntimeMetadataKeys.BackgroundInputRefresh));
+    }
+
+    [ActivityLostUpdateMode(LostUpdateMode.Fault)]
+    private sealed class StrictLostUpdateProbe : IActivityResult<ActivityUnit>;
+
+    // Spec 1231 FR-022, FR-024, FR-026 (T017, T019, T020): a VariableReference<T> input pins the variable it names, never a
+    // value; the node's may-write set and the free-name marker are pinned on the published node and its contract.
+    [Fact]
+    public async Task A_bound_variable_reference_pins_its_target_and_the_may_write_set()
+    {
+        var compiler = VariableReferenceCompiler(typeof(VariableWriterProbe), bound: true);
+
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        var node = executable.RootActivity;
+        var binding = node.InputBindings["Balance"];
+        Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
+        Assert.Equal(VariableReferenceTypes.Alias, binding.TargetType.Alias);
+        Assert.Equal("workflow", binding.LiteralValue!.Value.GetProperty("scopeId").GetString());
+        Assert.Equal("balance", binding.LiteralValue.Value.GetProperty("variableKey").GetString());
+        var input = node.ActivityContract!.Inputs["Balance"];
+        Assert.Equal(ActivityVariableAccess.ReadWrite, input.VariableReference!.Access);
+        Assert.Equal("Decimal", input.VariableReference.ValueType.Alias);
+        Assert.Contains("\"variableKey\":\"balance\"", node.Metadata[RuntimeMetadataKeys.MayWriteVariables], StringComparison.Ordinal);
+        Assert.False(node.Metadata.ContainsKey(RuntimeMetadataKeys.MayWriteEveryVisibleVariable));
+        Assert.False(node.ActivityContract.AccessesUndeclaredVariables);
+    }
+
+    [Fact]
+    public async Task An_unbound_variable_reference_is_refused_at_publish()
+    {
+        var compiler = VariableReferenceCompiler(typeof(VariableWriterProbe), bound: false);
+
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        Assert.Contains("VF-VAR-001", failure.ToString(), StringComparison.Ordinal);
+        Assert.Contains("'Balance'", failure.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_marked_activity_pins_the_marker_on_its_contract_and_node()
+    {
+        var compiler = VariableReferenceCompiler(typeof(MarkedVariableWriterProbe), bound: true);
+
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        Assert.True(executable.RootActivity.ActivityContract!.AccessesUndeclaredVariables);
+        Assert.Equal("true", executable.RootActivity.Metadata[RuntimeMetadataKeys.MayWriteEveryVisibleVariable]);
+    }
+
+    private Elsa.Workflows.Publishing.Services.WorkflowExecutableCompiler VariableReferenceCompiler(Type activityType, bool bound)
+    {
+        var activityVersion = LegacyTriggerActivityVersion(activityType);
+        activityVersion.Inputs =
+        [
+            new InputDefinition("Balance", "Balance", new TypeReference("Decimal"), null, "Balance", null, IsNullable: false,
+                IsRequired: true, UiHint: InputVariableAccess.UiHint, DefaultSyntax: InputVariableAccess.ExpressionType,
+                VariableAccess: InputVariableAccess.ReadWrite)
+        ];
+        var registry = TestWellKnownTypeRegistry.Create();
+        registry.RegisterType(activityType, TypeAliasConvention.CanonicalAlias(activityType));
+        ArgumentState[] inputs = bound
+            ?
+            [
+                new ArgumentState("Balance",
+                    new Elsa.Expressions.Core.Models.ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = "balance", declaringScopeId = "workflow" }), "Variable"),
+                    null, null, null, null)
+            ]
+            : [];
+        return TestCompiler.Create(
+            new FakeVersionStore(WorkflowVersion(
+                new ActivityNode("node", activityVersion.Id, inputs, []),
+                variables: [new Elsa.Expressions.Core.Models.VariableDefinition("balance", "balance", new TypeReference("Decimal"), null, null)])),
+            new FakeActivityVersionStore([activityVersion]),
+            _activityStructureService,
+            registry);
+    }
+
+    private sealed class VariableWriterProbe : IActivityResult<ActivityUnit>;
+
+    [AccessesUndeclaredVariables]
+    private sealed class MarkedVariableWriterProbe : IActivityResult<ActivityUnit>;
+
+    // An engine script activity resolves names itself, so it is pinned exactly as the marker is.
+    [Fact]
+    public async Task An_engine_consumer_activity_is_pinned_as_writing_every_visible_variable()
+    {
+        var compiler = VariableReferenceCompiler(typeof(EngineConsumerProbe), bound: true);
+
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        Assert.True(executable.RootActivity.ActivityContract!.AccessesUndeclaredVariables);
+        Assert.Equal("true", executable.RootActivity.Metadata[RuntimeMetadataKeys.MayWriteEveryVisibleVariable]);
+    }
+
+    private sealed class EngineConsumerProbe : IActivityResult<ActivityUnit>, Elsa.Activities.Runtime.Core.Contracts.IStepVariableSessionConsumer;
+
     [Theory]
     [InlineData(typeof(ChildControlProbe), true)]
     [InlineData(typeof(ChildFaultHandlingProbe), false)]
@@ -2824,7 +3042,7 @@ public sealed class WorkflowExecutableCompilerTests
             Name: "Counter",
             Type: new TypeReference("String"),
             StorageDriverType: null,
-            Default: new ArgumentValue("0", "Literal"));
+            Default: ArgumentValue.FromClr("0", "Literal"));
         var compiler = Compiler(WorkflowVersion(SequenceNode(
             "sequence",
             [Node("write-one", Text("one"))],
@@ -2862,7 +3080,7 @@ public sealed class WorkflowExecutableCompilerTests
             Name: "Message",
             Type: new TypeReference("String"),
             StorageDriverType: null,
-            Default: new ArgumentValue("hello", "Literal"));
+            Default: ArgumentValue.FromClr("hello", "Literal"));
 
         var without = await Compiler(WorkflowVersion(node)).CompileAsync(NewRequest(now));
         var with = await Compiler(WorkflowVersion(node, variables: [message])).CompileAsync(NewRequest(now));
@@ -2886,14 +3104,13 @@ public sealed class WorkflowExecutableCompilerTests
         var analysis = await authority.AnalyzeAsync(new("WorkflowDefinition", "draft", "revision", set, [], [variable], []), new("set", "value"));
         Assert.NotNull(analysis.Target);
         Assert.True(analysis.Target.IsRequired);
-        Assert.False(analysis.Target.IsNullable);
+        Assert.True(analysis.Target.IsNullable);
         Assert.Equal("String", analysis.Target.Type.Alias);
         Assert.Equal(WorkflowIntrinsicKind.Set, (await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow))).RootActivity.IntrinsicKind);
 
-        var nullValue = set with { Inputs = [new WorkflowArgumentState("value", new ArgumentValue(null, "Literal"), null, null, null, null)] };
-        var nullFailure = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
-            Compiler(WorkflowVersion(nullValue, variables: [variable])).CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
-        Assert.Contains("does not accept null", nullFailure.Message, StringComparison.Ordinal);
+        var nullValue = set with { Inputs = [new WorkflowArgumentState("value", ArgumentValue.FromClr(null, "Literal"), null, null, null, null)] };
+        var nullExecutable = await Compiler(WorkflowVersion(nullValue, variables: [variable])).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+        Assert.Equal(ValuePresence.ExplicitNull, nullExecutable.RootActivity.InputBindings["value"].Literal!.Presence);
         var missingFailure = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
             Compiler(WorkflowVersion(set with { Inputs = [] }, variables: [variable])).CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
         Assert.Contains("requires exactly these inputs", missingFailure.Message, StringComparison.Ordinal);
@@ -2918,7 +3135,7 @@ public sealed class WorkflowExecutableCompilerTests
     [Fact]
     public async Task Json_storage_variables_compile_as_inline_workflow_state_including_defaults()
     {
-        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("message", "Message", new TypeReference("String"), "elsa.json", new ArgumentValue("hello", "Literal"));
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("message", "Message", new TypeReference("String"), "elsa.json", ArgumentValue.FromClr("hello", "Literal"));
         var executable = await Compiler(WorkflowVersion(Node("write-one", Text("hello")), variables: [variable]))
             .CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
@@ -2969,14 +3186,14 @@ public sealed class WorkflowExecutableCompilerTests
     }
 
     [Theory]
-    [InlineData("Literal", "Elsa.Any")]
-    [InlineData("JavaScript", "Elsa.Any")]
-    [InlineData("Variable", "Elsa.Any")]
+    [InlineData("Literal", "Any")]
+    [InlineData("JavaScript", "Any")]
+    [InlineData("Variable", "Any")]
     [InlineData("Literal", "Int64")]
     public async Task Set_compiles_against_the_selected_variable_declaration(string syntax, string authoredAlias)
     {
         var counter = new Elsa.Expressions.Core.Models.VariableDefinition(
-            "counter", "Counter", new TypeReference("Int32"), null, new ArgumentValue(0, "Literal"));
+            "counter", "Counter", new TypeReference("Int32"), null, ArgumentValue.FromClr(0, "Literal"));
         object value = syntax switch
         {
             "JavaScript" => "getVariable('Counter') + 1",
@@ -3083,13 +3300,17 @@ public sealed class WorkflowExecutableCompilerTests
         Assert.Equal(ValueConversionOperation.NumericWidening, plan.Operation);
     }
 
-    [Fact]
-    public async Task Set_defers_projected_request_type_validation_to_runtime()
+    // Object and Elsa.Any read as Any, the dynamic kind: no static source contract (spec 1228 FR-018).
+    [Theory]
+    [InlineData("Any")]
+    [InlineData("Elsa.Any")]
+    [InlineData("Object")]
+    public async Task Set_defers_projected_request_type_validation_to_runtime(string sourceAlias)
     {
         var counter = new Elsa.Expressions.Core.Models.VariableDefinition("counter", "Counter", new TypeReference("Int32"), null, null);
         var set = DynamicSetIntrinsicNode("set-counter", "counter", new { memberKey = "source", path = "count" }, "WorkflowRequest");
         var executable = await Compiler(WorkflowVersion(SequenceNode("root", [set]),
-            inputs: [WorkflowInput("source", new TypeReference("Elsa.Any"), true)], variables: [counter]))
+            inputs: [WorkflowInput("source", new TypeReference(sourceAlias), true)], variables: [counter]))
             .CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
         var plan = executable.NodesById["set-counter"].InputBindings[WorkflowIntrinsicInputKeys.Value].ConversionPlan;
@@ -3101,10 +3322,11 @@ public sealed class WorkflowExecutableCompilerTests
     [InlineData("Guid")]
     [InlineData("DateTime")]
     [InlineData("TimeSpan")]
-    [InlineData("Object")]
     public async Task Set_preserves_matching_request_contracts_for_registered_non_numeric_types(string alias)
     {
-        var target = new Elsa.Expressions.Core.Models.VariableDefinition("target", "Target", new TypeReference(alias), null, null);
+        var initialJson = alias switch { "Guid" => "\"cb9ac5e1-dff7-4cdd-9ba7-bbe07fa64aa1\"", "DateTime" => "\"2026-11-23T00:00:00Z\"", _ => "\"00:00:01\"" };
+        var target = new Elsa.Expressions.Core.Models.VariableDefinition("target", "Target", new TypeReference(alias), null,
+            new ArgumentValue(JsonSerializer.Deserialize<JsonElement>(initialJson), "Literal"));
         var set = DynamicSetIntrinsicNode("set-target", "target", new { memberKey = "source" }, "WorkflowRequest");
         var executable = await Compiler(WorkflowVersion(SequenceNode("root", [set]),
             inputs: [WorkflowInput("source", new TypeReference(alias), true)], variables: [target]))
@@ -3122,9 +3344,9 @@ public sealed class WorkflowExecutableCompilerTests
         object value,
         string syntax,
         string scope = "workflow",
-        string authoredAlias = "Elsa.Any") =>
+        string authoredAlias = "Any") =>
         new(nodeId, "elsa.intrinsic.set@1",
-            [new WorkflowArgumentState(WorkflowIntrinsicInputKeys.Value, new ArgumentValue(JsonSerializer.SerializeToElement(value), syntax), null, null, null, null)], [])
+            [new WorkflowArgumentState(WorkflowIntrinsicInputKeys.Value, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(value), syntax), null, null, null, null)], [])
         {
             Intrinsic = new AuthoredWorkflowIntrinsic(AuthoredWorkflowIntrinsicKind.Set,
                 new TypeReference(authoredAlias), new Elsa.Expressions.Core.Models.VariableReference(variableKey, scope))
@@ -3139,7 +3361,7 @@ public sealed class WorkflowExecutableCompilerTests
             "$intrinsic",
             [new WorkflowArgumentState(
                 WorkflowIntrinsicInputKeys.Value,
-                new ArgumentValue(JsonSerializer.SerializeToElement("hello"), "Literal"),
+                ArgumentValue.FromClr(JsonSerializer.SerializeToElement("hello"), "Literal"),
                 null, null, null, null)],
             [])
         {
@@ -3528,7 +3750,7 @@ public sealed class WorkflowExecutableCompilerTests
             Structure: new ActivityNodeStructure(
                 SequenceActivity.StructureKind,
                 SequenceActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new SequenceAuthoredStructure(activities, variables))));
+                Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new SequenceAuthoredStructure(activities, variables))));
 
     private static ActivityNode FlowchartNode(string nodeId, IReadOnlyCollection<ActivityNode> activities) =>
         new(
@@ -3539,7 +3761,7 @@ public sealed class WorkflowExecutableCompilerTests
             Structure: new ActivityNodeStructure(
                 FlowchartActivity.StructureKind,
                 FlowchartActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new FlowchartAuthoredStructure(activities))));
+                Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new FlowchartAuthoredStructure(activities))));
 
     private static ActivityDefinitionVersionPublication SourceOwnedPublication(
         ActivityDefinitionVersion version,
@@ -3613,16 +3835,16 @@ public sealed class WorkflowExecutableCompilerTests
     }
 
     private static WorkflowArgumentState Text(string value) =>
-        new("Text", new ArgumentValue(value, "Literal"), null, null, null, null);
+        new("Text", ArgumentValue.FromClr(value, "Literal"), null, null, null, null);
 
     private static WorkflowArgumentState JavaScriptText(string expression) =>
-        new("Text", new ArgumentValue(expression, "JavaScript"), null, null, null, null);
+        new("Text", ArgumentValue.FromClr(expression, "JavaScript"), null, null, null, null);
 
     private static WorkflowArgumentState VariableText(JsonElement reference) =>
-        new("Text", new ArgumentValue(reference, "Variable"), null, null, null, null);
+        new("Text", ArgumentValue.FromClr(reference, "Variable"), null, null, null, null);
 
     private static WorkflowArgumentState ObjectLines(IReadOnlyCollection<string> lines) =>
-        new("Lines", new ArgumentValue(JsonSerializer.SerializeToElement(lines), "Object"), null, null, null, null);
+        new("Lines", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(lines), "Object"), null, null, null, null);
 
     private static ActivityDefinitionVersion ActivityVersion(string id, string inputName, TypeReference inputType) =>
         ActivityVersion(
@@ -3644,7 +3866,7 @@ public sealed class WorkflowExecutableCompilerTests
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = JsonSerializer.SerializeToElement(new ClrActivityDescriptor(
+            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(
                 id switch
                 {
                     "activity-probe" => TypeAliasConvention.CanonicalAlias(typeof(ResumeProbeActivity)),
@@ -3673,7 +3895,7 @@ public sealed class WorkflowExecutableCompilerTests
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = JsonSerializer.SerializeToElement(new ClrActivityDescriptor(typeAlias)),
+            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(typeAlias)),
             Inputs = []
         };
 

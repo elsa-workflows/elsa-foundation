@@ -1250,7 +1250,7 @@ public sealed partial class KernelPublishedExecuteTests
                     {
                         Path = "/held/entry", Method = "POST", Body = (string?)null,
                         Headers = new Dictionary<string, string[]>(), Query = new Dictionary<string, string[]>(), RouteData = new Dictionary<string, string>()
-                    }));
+                    }, Elsa.Serialization.Core.JsonBaseline.Options)); // The wire form the HTTP Test Run middleware writes (spec 1207).
 
                 async Task RequireNoRecordAsync(WorkflowTestScope test, WorkflowExecutableSourceReference source)
                 {
@@ -1873,13 +1873,13 @@ public sealed partial class KernelPublishedExecuteTests
         public (TaskCompletionSource Entered, TaskCompletionSource Released) AfterReply { get; } =
             (new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously));
 
-        public async ValueTask<JsonElement?> EvaluateAsync(JavaScriptScriptEvaluationRequest request)
+        public async ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request)
         {
             Interlocked.Increment(ref _calls);
             var (entered, released) = request.Source == AfterReplySource ? AfterReply : (Entered, Released);
             entered.TrySetResult();
             await released.Task.WaitAsync(request.CancellationToken);
-            return JsonSerializer.SerializeToElement(1);
+            return new JavaScriptScriptEvaluationResult(JsonSerializer.SerializeToElement(1));
         }
     }
 

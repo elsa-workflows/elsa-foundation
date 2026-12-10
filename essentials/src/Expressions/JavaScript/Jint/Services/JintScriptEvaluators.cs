@@ -9,5 +9,23 @@ namespace Elsa.Expressions.JavaScript.Jint.Services;
 /// </summary>
 public static class JintScriptEvaluators
 {
-    public static IJavaScriptScriptEvaluator Create(FeatureOptions options) => new JintJavaScriptScriptEvaluator(Microsoft.Extensions.Options.Options.Create(options));
+    /// <remarks>
+    /// It takes the shell's defaults for the replacement contracts and the built-in functions only: the copy-compare-patch
+    /// value bridge, the refusing precision policy (spec 1228), and no host functions beside the built-ins (spec 1223).
+    /// The libraries of <see cref="FeatureOptions.Libraries"/> are loaded and checked here, once (spec 1252).
+    /// </remarks>
+    public static IJavaScriptScriptEvaluator Create(FeatureOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        // Outside a shell no options validation runs: an unknown profile (a number bound from configuration) fails here,
+        // when the host composes the evaluator, not on every script it later runs.
+        if (!MemoryBudget.IsDefined(options.MaxMemoryProfile))
+            throw new ArgumentException("The JavaScript memory profile must be Low, Medium or Maximum.", nameof(options));
+        var featureOptions = Microsoft.Extensions.Options.Options.Create(options);
+        return new JintJavaScriptScriptEvaluator(
+            featureOptions,
+            new CopyComparePatchValueBridge(featureOptions),
+            new RefusingPrecisionPolicy(),
+            new JavaScriptHostFunctions(JavaScriptBuiltIns.Declarations, JavaScriptLibraries.Load(options.Libraries)));
+    }
 }

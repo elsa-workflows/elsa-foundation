@@ -186,7 +186,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                 sp.GetRequiredService<ILogger<KernelUserTaskRuntime>>()));
             services.AddSingleton<IActorUserTaskRuntime>(sp => sp.GetRequiredService<KernelUserTaskRuntime>());
         }
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, ActivityOutputIntrinsicCapability>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync));
         // A singleton, as the shell's KernelServing that holds it in its capabilities is: it keeps no state of a run, and each
         // run takes its services from a scope of its own (KernelShellRuntime.ScopedInstalledActivities).
@@ -207,7 +207,8 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     HttpEndpoints = httpSelection.IsSelected(sp),
                     UserTaskWaits = storage.TakesUserTaskWaits,
                     Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions)),
-                    HostedActivities = sp.GetRequiredService<InstalledActivities>()
+                    HostedActivities = sp.GetRequiredService<InstalledActivities>(),
+                    ScriptUsesVariables = ScriptVariableUse(sp)
                 },
                 publicationScope: persistenceScope)
             {
@@ -298,11 +299,15 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             services.TryAddScoped<IWorkflowStartDispatcher>(provider => provider.GetRequiredService<KernelPublishedRunDispatcher>());
     }
 
-    private sealed class ActivityOutputIntrinsicCapability : IRuntimeActivityConsumerCapability
+    // The intrinsic descriptors this host takes. The initial schema is every intrinsic's own, in a workflow and in a
+    // reusable activity's body (Set, Correlate and Set Name there, spec 1244); the activity-output schema is a body's Set
+    // Output of a declared output. Which kinds run is the mapper's to say: it refuses Merge, Reduce, Return and Control
+    // with the node named (NativeExecutableMapper.TypeOf).
+    private sealed class IntrinsicCapability : IRuntimeActivityConsumerCapability
     {
         public string ConsumerKey => WellKnownRuntimeActivityConsumers.Intrinsic;
 
-        public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [WorkflowIntrinsicDescriptorSchemas.ActivityOutput];
+        public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [RuntimeActivityDescriptor.InitialSchemaVersion, WorkflowIntrinsicDescriptorSchemas.ActivityOutput];
     }
 
     private static TimeSpan? RetentionWindow(int? seconds, string setting) => seconds switch
@@ -312,6 +317,19 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         _ => throw new InvalidOperationException($"{setting} must be nonnegative.")
     };
 
+    // Run JavaScript's script runs with no variable session on this host (#5888): publishing refuses one that names a
+    // variable root. An opaque reach that names none (args.items[i], this, eval) is not refused: with no session the
+    // engine defines no variables, so it fails when it runs. A script that does not parse is left to the engine too.
+    // The analyzers resolve in a scope, since another language's may be scoped; the JavaScript one is a singleton.
+    internal static Func<string, bool>? ScriptVariableUse(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        return scope.ServiceProvider.GetServices<Elsa.Expressions.Core.Contracts.IScriptVariableReadAnalyzer>()
+            .FirstOrDefault(analyzer => string.Equals(analyzer.Language, "JavaScript", StringComparison.OrdinalIgnoreCase)) is { } javaScript
+            ? source => javaScript.Analyze(source, scriptBody: true) is { } analysis &&
+                (analysis.NamesVariableRoot || analysis.LiteralNames.Count > 0 || analysis.Writes.Count > 0)
+            : null;
+    }
 }
 
 internal sealed record KernelHttpEndpointSelection(bool Allowed, bool Required)

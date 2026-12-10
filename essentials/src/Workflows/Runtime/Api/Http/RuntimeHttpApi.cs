@@ -11,7 +11,7 @@ internal static class RuntimeHttpApi
     internal static void MapRetainedEndpoints(IEndpointRouteBuilder endpoints, bool includeExecute, bool includeDelete, bool includeInputSources)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var api = endpoints.MapEndpointGroup(OwnerId, RuntimeHttpJsonContext.Default,
+        var api = endpoints.MapEndpointGroup(OwnerId, RuntimeHttpJsonContext.WireContext,
             jsonContentType: "application/json; charset=utf-8");
         MapEndpoints(api, includeExecute, includeDelete, includeInputSources);
     }

@@ -133,7 +133,7 @@ describe("pure native block planning", () => {
     ctx.catalog.push({ ...action, activityVersionId: "elsa.intrinsic.set@1", intrinsic: { kind: "Set", valueInputKey: "value" } });
     const children = payload(ctx).activities as ActivityNode[];
     children[3].inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: {
-      language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Int32", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1", parameters: {
+      language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Int32", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1", parameters: {
         prior: { kind: "ActivityResult", producerNodeId: "b", projectionKey: "$result" },
         literal: { kind: "Literal", value: { producerNodeId: "b", projectionKey: "$result" } }
       }
@@ -232,7 +232,7 @@ describe("pure native block planning", () => {
     ctx.catalog.push({ ...action, activityVersionId: "elsa.intrinsic.set@1", intrinsic: { kind: "Set", valueInputKey: "value" } });
     const children = payload(ctx).activities as ActivityNode[];
     children[0].inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: form === "legacy" ? "getVariable(name)" : {
-      language: "JavaScript", source: "getVariable(name) ?? 0", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1",
+      language: "JavaScript", source: "getVariable(name) ?? 0", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1",
       parameters: { name: { kind: "Literal", value: "Block result 1" } }
     } } }];
     children[3].inputs = [{ referenceKey: "text", value: { expressionType: "ActivityResult", value: { producerNodeId: "b", projectionKey: "$result" } } }];
@@ -261,7 +261,7 @@ describe("pure native block planning", () => {
     ctx.catalog.push({ ...action, activityVersionId: "elsa.intrinsic.set@1", intrinsic: { kind: "Set", valueInputKey: "value" } });
     const children = payload(ctx).activities as ActivityNode[];
     children[0].inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: {
-      language: "JavaScript", source, resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1",
+      language: "JavaScript", source, resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1",
       parameters: { prior: { kind: "Literal", value: 42 }, globalThis: { kind: "Literal", value: 0 }, getBlockResult1: { kind: "Literal", value: 0 } }
     } } }];
     children[3].inputs = [{ referenceKey: "text", value: { expressionType: "ActivityResult", value: { producerNodeId: "b", projectionKey: "$result" } } }];
@@ -277,7 +277,7 @@ describe("pure native block planning", () => {
     ctx.catalog.push({ ...action, activityVersionId: "elsa.intrinsic.set@1", intrinsic: { kind: "Set", valueInputKey: "value" } });
     const children = payload(ctx).activities as ActivityNode[];
     children[3].inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: {
-      language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1",
+      language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1",
       parameters: { prior: { kind: "ActivityResult", producerNodeId: "b", projectionKey: "$result" } }
     } } }];
     const plan = accepted(extract(ctx));

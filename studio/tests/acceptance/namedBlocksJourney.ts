@@ -130,7 +130,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         const children = content.state.rootActivity.structure!.payload.activities as Node[];
         children[0] = { nodeId: "one", activityVersionId: versions.inline, inputs: [{ referenceKey: "Expression", value: { expressionType: "Object", value: 42 } }], outputs: [] };
         children[2] = { nodeId: "after", activityVersionId: versions.inline, outputs: [], inputs: [{ referenceKey: "Expression", value: { expressionType: "JavaScript", value: {
-          language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-pure-v1",
+          language: "JavaScript", source: "args.prior + 1", resultType: { alias: "Object", collectionKind: "single" }, options: {}, capabilityProfile: "binding-readonly-v1",
           parameters: { prior: { kind: "ActivityResult", producerNodeId: "one", projectionKey: "$result", producerScopeId: "scope:root" } }
         } } }] };
         // The run reads the computed result from the workflow output Observed (#5647).

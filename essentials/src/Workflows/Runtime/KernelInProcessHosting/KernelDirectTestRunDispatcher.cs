@@ -102,7 +102,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         var http = triggered && NativeStartTriggers.StartEndpoints(workflow).Any(node => node.Id == request.TriggerNodeId);
         if (http)
         {
-            if (request.StimulusInput?.Deserialize<HttpTestRequest>() is not { } wire)
+            if (request.StimulusInput?.Deserialize<HttpTestRequest>(Elsa.Serialization.Core.JsonBaseline.Options) is not { Method: not null, Headers: not null, Query: not null } wire)
                 return Refused("The selected HTTP Test Run is missing its request.");
             try { stimulus = Values.From(wire.ToNative()); }
             catch (HttpFieldsException error) { return Refused(error.Message); }

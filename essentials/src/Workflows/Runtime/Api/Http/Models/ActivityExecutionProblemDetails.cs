@@ -46,6 +46,16 @@ internal static class ActivityExecutionProblemDetails
             "Runtime did not capture a payload for this value evidence.",
             cancellationToken);
 
+    /// <summary>Spec 1249 (provisional): the plain format was asked for a snapshot with a truncated, redacted or unreadable part.</summary>
+    public static Task SnapshotIncompleteAsync(HttpContext context, CancellationToken cancellationToken) =>
+        WriteAsync(
+            context,
+            StatusCodes.Status409Conflict,
+            "snapshotIncomplete",
+            "Captured value is not complete",
+            "The captured snapshot of this value is truncated or redacted, so it cannot be returned as plain JSON. Read it without the plain format to see the snapshot.",
+            cancellationToken);
+
     public static Task CursorAsync(
         HttpContext context,
         ActivityExecutionHierarchyCursorException exception,
@@ -129,7 +139,7 @@ internal static class ActivityExecutionProblemDetails
                     cursor.RecoveryAction));
         context.Response.StatusCode = status;
         context.Response.ContentType = "application/problem+json";
-        await JsonSerializer.SerializeAsync(context.Response.Body, response, RuntimeHttpJsonContext.Default.ActivityExecutionProblemDetailsView, cancellationToken);
+        await JsonSerializer.SerializeAsync(context.Response.Body, response, RuntimeHttpJsonContext.WireContext.ActivityExecutionProblemDetailsView, cancellationToken);
     }
 
     private static Task WriteAsync(

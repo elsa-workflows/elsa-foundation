@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Elsa.Activities.Http.Models;
+using Elsa.Primitives.Models;
 using Elsa.Activities.Runtime.Core;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
@@ -21,6 +22,10 @@ namespace Elsa.Activities.Http.Activities;
 [RefusesSecretBinding(nameof(RequestTimeout), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(RequestSizeLimit), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(ResponseMode), SecretBindingRefusalReason.FixedAtPublish)]
+[RefusesSecretBinding(nameof(FileSizeLimit), SecretBindingRefusalReason.FixedAtPublish)]
+[RefusesSecretBinding(nameof(AllowedFileExtensions), SecretBindingRefusalReason.FixedAtPublish)]
+[RefusesSecretBinding(nameof(BlockedFileExtensions), SecretBindingRefusalReason.FixedAtPublish)]
+[RefusesSecretBinding(nameof(AllowedMimeTypes), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity("Elsa.HttpEndpoint", Icon = "Webhook")]
 [TriggerActivity]
 [Version("1.2.0")]
@@ -74,6 +79,22 @@ public sealed class HttpEndpoint :
 
     [ActivityInput(Key = nameof(RequestSizeLimit), Category = "Advanced", Order = 130, Tier = InputTier.Optional)]
     public long? RequestSizeLimit { get; set; }
+
+    /// <summary>The largest uploaded file allowed, in bytes; checked before the workflow sees the request (spec 1247).</summary>
+    [ActivityInput(Key = nameof(FileSizeLimit), DisplayName = "File size limit", Description = "The maximum size in bytes of each uploaded file. Larger uploads are refused with 413.", Category = "Upload", Order = 140, Tier = InputTier.Optional)]
+    public long? FileSizeLimit { get; set; }
+
+    /// <summary>Only uploads with these extensions are allowed; empty allows every extension.</summary>
+    [ActivityInput(Key = nameof(AllowedFileExtensions), DisplayName = "Allowed file extensions", Description = "Only files with these extensions (for example .pdf) are accepted. Leave empty to allow all. Others are refused with 415.", Category = "Upload", Order = 150, Tier = InputTier.Optional)]
+    public ICollection<string>? AllowedFileExtensions { get; set; }
+
+    /// <summary>Uploads with these extensions are refused; empty refuses none.</summary>
+    [ActivityInput(Key = nameof(BlockedFileExtensions), DisplayName = "Blocked file extensions", Description = "Files with these extensions (for example .exe) are refused with 415. Leave empty to block none.", Category = "Upload", Order = 160, Tier = InputTier.Optional)]
+    public ICollection<string>? BlockedFileExtensions { get; set; }
+
+    /// <summary>Only uploads with these content types are allowed; empty allows every type.</summary>
+    [ActivityInput(Key = nameof(AllowedMimeTypes), DisplayName = "Allowed MIME types", Description = "Only files with these content types (for example application/pdf) are accepted. Leave empty to allow all. Others are refused with 415.", Category = "Upload", Order = 170, Tier = InputTier.Optional)]
+    public ICollection<string>? AllowedMimeTypes { get; set; }
 
     [ActivityInput(
         Key = nameof(ResponseMode),
@@ -132,22 +153,51 @@ public sealed class HttpEndpoint :
 
     private HttpEndpointResult BuildResult(HttpRequestModel request)
     {
-        return new HttpEndpointResult(request, request.RouteData, DeriveParsedContent(request));
+        var files = request.Files ?? [];
+        // The files are their own output, so the Request output does not hold their bytes a second time.
+        var withoutFiles = request.Files is null
+            ? request
+            : new HttpRequestModel(request.Path, request.Method, request.Headers, request.Query, request.Body, request.RouteData, request.Form);
+        return new HttpEndpointResult(withoutFiles, request.RouteData, DeriveParsedContent(request), files, files.Count > 0 ? files[0] : null);
     }
 
     private JsonElement? DeriveParsedContent(HttpRequestModel request)
     {
+        // Form content: the fields, a single value as a string and several as an array, as Elsa 3 did (spec 1247 D5).
+        if (request.Form is { } form)
+            return FormFields(form);
+        if (IsFormContent(GetContentType(request.Headers)))
+            return FormFields(new Dictionary<string, IReadOnlyList<string>>());
+
         if (string.IsNullOrEmpty(request.Body))
             return null;
 
         return _bodyParser.Parse(GetContentType(request.Headers), request.Body);
     }
 
+    private static JsonElement FormFields(IReadOnlyDictionary<string, IReadOnlyList<string>> form)
+    {
+        var fields = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var (name, values) in form)
+            fields[name] = values.Count == 1 ? values[0] : values.ToArray();
+        return JsonSerializer.SerializeToElement(fields, Elsa.Serialization.Core.JsonBaseline.Options);
+    }
+
+    private static bool IsFormContent(string? contentType)
+    {
+        var mediaType = contentType?.Split(';')[0].Trim();
+        return string.Equals(mediaType, "multipart/form-data", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(mediaType, "application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase);
+    }
+
     private string[] EffectiveMethods() =>
         SupportedMethods is { Count: > 0 } authored ? authored.ToArray() : DefaultMethods;
 
     private HttpEndpointStimulusOptions ReadOptions() =>
-        new(Authorize, Policy, RequestTimeout, RequestSizeLimit, ResponseMode);
+        new(Authorize, Policy, RequestTimeout, RequestSizeLimit, ResponseMode,
+            HttpEndpointUploadLimits.From(FileSizeLimit, AllowedFileExtensions, BlockedFileExtensions, AllowedMimeTypes) is { IsNone: false } upload
+                ? upload
+                : null);
 
     private static HttpRequestModel? NormalizeRequest(HttpRequestModel? request)
     {

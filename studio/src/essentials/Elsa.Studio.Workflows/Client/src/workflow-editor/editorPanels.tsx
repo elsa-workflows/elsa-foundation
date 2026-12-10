@@ -1,3 +1,4 @@
+import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { AlertCircle, AlertTriangle, Check, ChevronDown, Flag, Layers, MapPin, Wrench } from "lucide-react";
 import { CopyableIdentifier, DisclosureFold, StudioButton, TechnicalDetails } from "@elsa-workflows/studio-ui";
@@ -20,6 +21,7 @@ import type { TestRunObservation } from "./useTestRunObservation";
 import { useTestRunExpired } from "./useHasExpired";
 import { StudioLink } from "../StudioLink";
 import { isWarningSeverity } from "./publicationReview";
+import "./editorPanels.css";
 
 /**
  * Renders the unified draft-validation surface. The caller passes the merged validation set so the
@@ -194,6 +196,7 @@ export function WorkflowRuntimePanel({ testRun, context, currentDraftSignature, 
   observation?: TestRunObservation;
   executionControls?: ReactNode;
 }) {
+  useStudioTimeZone();
   const [detailsOpen, setDetailsOpen] = useState(false);
   // Past its expiry the Test Run's run page is no longer found, so Studio stops offering it.
   const expired = useTestRunExpired(testRun ? ("view" in testRun ? testRun.view : testRun) : null, observation?.status);
@@ -369,6 +372,7 @@ function RejectedReason({
   reason: string;
   activityLabels?: ValidationActivityLabels;
 }) {
+
   const humanized = activityLabels?.humanizeMessage(reason) ?? { message: reason };
   return (
     <div className="wf-runtime-reason" title={reason}>
@@ -378,4 +382,3 @@ function RejectedReason({
     </div>
   );
 }
-

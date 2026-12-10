@@ -79,9 +79,9 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
             intent["utf8Body"] = utf8Body;
         }
         var candidate = new RuntimeIngressWaitCandidate(HttpEndpointStimulus.StimulusType, stimulusHash,
-            JsonSerializer.SerializeToElement(model), metadata,
+            JsonSerializer.SerializeToElement(model, options: Elsa.Serialization.Core.JsonBaseline.Options), metadata,
             new ValueTypeDescriptor(TypeAliasConvention.CanonicalAlias(typeof(HttpRequestModel)), schemaVersion: 1), HttpEndpoint.ActivityType, observedWaits);
-        current = current with { SubmittedIntent = JsonSerializer.SerializeToElement(intent), WaitCandidate = candidate };
+        current = current with { SubmittedIntent = JsonSerializer.SerializeToElement(intent, options: Elsa.Serialization.Core.JsonBaseline.Options), WaitCandidate = candidate };
     }
     public ValueTask<StandaloneTriggerInvocationContext> GetAsync(CancellationToken cancellationToken = default)
     {

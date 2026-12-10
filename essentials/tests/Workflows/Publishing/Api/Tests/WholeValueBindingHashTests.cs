@@ -11,27 +11,29 @@ using Xunit;
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
 /// <summary>
-/// One node binding every whole-value source kind hashes exactly as it did before member reads existed (#4078 slice A),
-/// as a node payload, as a behavioural executable and as a template behaviour. The expected values were computed on a9771131c3, the commit before the model change.
+/// Fixed current hashes for a node binding every whole-value source kind. Regenerated once by S-9 before the first stable release.
 /// </summary>
 public sealed class WholeValueBindingHashTests
 {
-    internal const string ExpectedNodePayloadHash = "sha256:129bea357b2a4221859042918b2a001d79e09327fa98744c0897290c560502e9";
-    internal const string ExpectedExecutableHash = "sha256:850078a0861e1f58bd6be3d6408e2b3dd38f697315091a492210790a906069af";
-    internal const string ExpectedTemplateHash = "sha256:76bdb7e5e8f3ecb8c1ab37c86b3644356c77125d5fbd6fe3e6443a7594f6c0e5";
+    internal const string ExpectedNodePayloadHash = "sha256:44e2c240280a2c6ce31c662f54a85311ff7a670d024465994b191c73c9905111";
+    internal const string ExpectedExecutableHash = "sha256:ea1846f2f3564128178dc83cdfe3bb69f0c8641ca35b3dffc0571f37d1a7de35";
+    internal const string ExpectedTemplateHash = "sha256:ca706207f62664f232d2f6c3f4c1d8d38ba119a3807aa09c73793de5eb390a3e";
 
     [Fact]
     public void Every_whole_value_kind_keeps_its_node_payload_hash() =>
-        Assert.Equal(ExpectedNodePayloadHash, new WorkflowExecutableHasher().ComputeHash(Node()));
+        AssertHash(ExpectedNodePayloadHash, new WorkflowExecutableHasher().ComputeHash(Node()));
 
     [Fact]
     public void Every_whole_value_kind_keeps_its_behavioural_executable_hash() =>
-        Assert.Equal(ExpectedExecutableHash, new WorkflowExecutableHasher().ComputeHash(Node(),
+        AssertHash(ExpectedExecutableHash, new WorkflowExecutableHasher().ComputeHash(Node(),
             new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []), []));
 
     [Fact]
     public void Every_whole_value_kind_keeps_its_template_behaviour_hash() =>
-        Assert.Equal(ExpectedTemplateHash, ScopedActivityResultHashTests.TemplateHash(Node()));
+        AssertHash(ExpectedTemplateHash, ScopedActivityResultHashTests.TemplateHash(Node()));
+
+    internal static void AssertHash(string expected, string actual) => Assert.True(expected == actual,
+        $"JSON hash golden: Expected={expected}; Actual={actual}. From Elsa 4's first stable release, this hash is frozen and changes require an explicit decision.");
 
     private static readonly ValueTypeDescriptor Text = new("String");
 

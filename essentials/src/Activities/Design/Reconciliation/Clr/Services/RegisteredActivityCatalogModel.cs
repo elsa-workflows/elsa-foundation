@@ -21,13 +21,13 @@ internal static class RegisteredActivityCatalogModel
                 descriptor.Inputs.Select(Input), descriptor.Outputs.Select(Output), facets,
                 descriptor.IsTrigger ? ActivityExecutionType.Trigger : ActivityExecutionType.Action);
 
-        // The transitional CLR consumer still needs its activation payload, property names and UI metadata.
-        // Contract members and structure come from the same registration that publication resolves.
+        // The registration supplies the member inventory and structure. Retain the CLR carrier types and
+        // outcome facets, which carry nested collection and script details the transitional descriptor cannot express.
         var inputs = legacy.Inputs.ToDictionary(input => input.ReferenceKey, StringComparer.Ordinal);
         var outputs = legacy.Outputs.ToDictionary(output => output.ReferenceKey, StringComparer.Ordinal);
-        var contractFacets = facets.Where(facet => facet.Kind == "elsa.outcomes" || facet.Kind == descriptor.Structure?.Kind).ToArray();
-        var otherFacets = legacy.DesignFacets.Where(facet => facet.Kind != "elsa.outcomes" &&
-            !ActivityStructureDesignFacetReader.TryReadContract(facet, out _) && facet.Kind != ClrAssemblyScanner.ReplacedActivityTypesFacetKind);
+        var contractFacets = facets.Where(facet => facet.Kind == descriptor.Structure?.Kind).ToArray();
+        var otherFacets = legacy.DesignFacets.Where(facet => !ActivityStructureDesignFacetReader.TryReadContract(facet, out _) &&
+            facet.Kind != ClrAssemblyScanner.ReplacedActivityTypesFacetKind);
         return legacy with
         {
             Version = descriptor.Version,
@@ -35,7 +35,7 @@ internal static class RegisteredActivityCatalogModel
             Inputs = descriptor.Inputs.Select(input => inputs.TryGetValue(input.Key, out var existing)
                 ? existing with
                 {
-                    Type = Type(input.Type, input.CollectionKind), IsNullable = input.IsNullable, IsRequired = input.Required,
+                    IsNullable = input.IsNullable, IsRequired = input.Required,
                     IsSensitive = input.IsSensitive || input.IsCredential ? true : null, IsCredential = input.IsCredential ? true : null,
                     ConnectionType = input.ConnectionType
                 }
@@ -43,7 +43,7 @@ internal static class RegisteredActivityCatalogModel
             Outputs = descriptor.Outputs.Select(output => outputs.TryGetValue(output.Key, out var existing)
                 ? existing with
                 {
-                    Type = Type(output.Type, output.CollectionKind), IsNullable = output.IsNullable, IsRequired = output.IsRequired,
+                    IsNullable = output.IsNullable, IsRequired = output.IsRequired,
                     SourceRepresentation = output.SourceRepresentation
                 }
                 : Output(output)).ToArray(),

@@ -14,7 +14,7 @@ namespace Elsa3.Mapping.Tests;
 /// <summary>
 /// Spec 236 US4 (FR-016 to FR-018, SC-004, SC-006 by provider validation): the collection import converts every selected item
 /// through the same converter as single-definition import, lowering value flow and reporting warnings, and a reusable
-/// workflow becomes a schema-2 graph activity whose outputs reach its direct-start wrapper.
+/// workflow becomes a schema-2 graph activity, its only import (running an activity directly is #6325).
 /// </summary>
 public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
 {
@@ -66,15 +66,16 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
     [Fact]
     public async Task Conversion_warnings_reach_the_apply_result()
     {
-        var definition = Plain("warned", Sequence("root", Activity("send", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")))));
+        var definition = Plain("warned", Sequence("root", Activity("loop", "Elsa.For",
+            ("start", Literal("0", "Int32")), ("end", Literal("1", "Int32")), ("step", Literal("1", "Int32")))));
 
         var result = await ApplyAsync(definition);
 
-        Assert.Contains(result.Warnings!, warning => warning.Code == Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle);
+        Assert.Contains(result.Warnings!, warning => warning.Code == Elsa3ActivityDiagnosticCodes.ForZeroStepFaults);
     }
 
     [Fact]
-    public async Task A_reusable_workflow_with_an_output_is_a_schema_two_activity_whose_wrapper_exposes_the_output()
+    public async Task A_reusable_workflow_with_an_output_is_a_schema_two_activity_and_no_workflow()
     {
         // The body declares the output without setting it: SetOutput would be refused (spec 246 D-7).
         var reusable = ReusableActivityImportFixtures.Workflow(
@@ -91,26 +92,23 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
         Assert.Equal("Done", outcomeMapping.GetProperty("sourceOutcomeReferenceKey").GetString());
         Assert.Equal("done", outcomeMapping.GetProperty("boundaryOutcomeReferenceKey").GetString());
 
-        var wrapper = Assert.Single(mutation.Workflows).Version.State;
-        Assert.Equal(_catalog.VersionIdOf("Elsa.Activities.Sequence.Activities.Sequence"), wrapper.RootActivity!.ActivityVersionId);
-        var children = wrapper.RootActivity.Structure!.Payload.GetProperty("activities").EnumerateArray().ToArray();
-        Assert.Equal(activity.Version.Id, children[0].GetProperty("activityVersionId").GetString());
-        Assert.Equal("elsa.intrinsic.set-output@1", children[1].GetProperty("activityVersionId").GetString());
-        Assert.Equal("CustomOutput", Assert.Single(wrapper.Outputs).ReferenceKey);
+        Assert.Equal("CustomOutput", Assert.Single(activity.Version.Contract.Outputs).Name);
+        // A reusable imports as its activity only (2026-11-29, Joey).
+        Assert.Empty(mutation.Workflows);
     }
 
     [Fact]
-    public async Task A_reusable_that_sets_its_output_is_refused_before_anything_is_written()
+    public async Task A_reusable_that_sets_its_output_imports()
     {
         var reusable = ReusableActivityImportFixtures.Workflow(
             "child", "child-v1", 1, reusable: true,
             Sequence("root", Activity("set", "Elsa.SetOutput", ("outputName", Literal("CustomOutput")), ("outputValue", Literal("42")))));
         reusable.Outputs = [new Elsa3WorkflowArgumentDefinition { Name = "CustomOutput", Type = "String" }];
 
-        var refusal = await Assert.ThrowsAsync<ReusableActivityImportValidationException>(() => ApplyAsync(reusable));
+        // Spec 1244 FR-010: the body keeps the graph Set Output of its declared output.
+        await ApplyAsync(reusable);
 
-        Assert.Contains(refusal.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported);
-        Assert.Null(_command.Mutation);
+        Assert.NotNull(_command.Mutation);
     }
 
     [Fact]
@@ -131,7 +129,7 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
         var call = Node(parentState, "call");
         var message = Input(call, "Message");
         Assert.Equal("JavaScript", message.Value.ExpressionType);
-        Assert.Contains("args.greeting", Source(message), StringComparison.Ordinal);
+        Assert.Contains("variables.greeting", Source(message), StringComparison.Ordinal);
     }
 
     public async ValueTask DisposeAsync() => await _services.DisposeAsync();
@@ -167,7 +165,8 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
     private static Elsa3Activity LoopRoot()
     {
         var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1]", "Object")), ("currentValue", Captured("item-slot")));
-        loop.AdditionalProperties["body"] = Port(Activity("inside", "Elsa.WriteLine", ("text", Captured("item-slot"))));
+        // A dynamic input: a loop item into a typed one is refused (#4898).
+        loop.AdditionalProperties["body"] = Port(Activity("inside", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("item-slot"))));
         return Sequence("root", loop);
     }
 }

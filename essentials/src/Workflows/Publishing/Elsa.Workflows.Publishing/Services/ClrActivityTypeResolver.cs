@@ -22,9 +22,8 @@ internal static class ClrActivityTypeResolver
             return null;
 
         var clrDescriptor = descriptor.Payload.Deserialize<ClrActivityDescriptor>(DescriptorPayloadSerializer.Options);
-        if (clrDescriptor is null)
-            return null;
-
+        if (string.IsNullOrWhiteSpace(clrDescriptor?.TypeAlias))
+            throw new JsonException("A CLR activity descriptor requires a non-empty typeAlias member.");
         if (installed is { Count: > 0 } && SemVer.TryParse(pinnedVersion, out var pin))
         {
             var declared = installed.Select(item => item.ActivityType)

@@ -1,3 +1,4 @@
+using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
@@ -5,6 +6,7 @@ using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Expressions.Core.Models;
+using Elsa.Expressions.Core.Contracts;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Models;
@@ -14,6 +16,7 @@ using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Services;
 using ActivityValuePolicy = Elsa.Activities.Runtime.Core.Models.ActivityValuePolicy;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using RuntimeActivityDescriptor = Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor;
@@ -37,6 +40,69 @@ public sealed class RuntimeInputBindingCompiler(
 {
     private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
 
+    private readonly IVariableTypeDescriptorCatalog? _typeDescriptors;
+    private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
+    private bool DefersTemplateNullPolicy { get; init; }
+    private RuntimeInputBindingCompiler ForNeutralTemplate() =>
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, WorkflowValuePolicies.Off, _installedActivities)
+        {
+            DefersTemplateNullPolicy = true,
+            ConversionActivityType = ConversionActivityType,
+            ConversionWarnings = ConversionWarnings,
+            ConversionNodeId = ConversionNodeId
+        };
+
+    // A reusable template has no host workflow policy. Its retained null literal is admitted when placed into a host.
+    internal void ValidateTemplateLiteralNulls(ExecutableNode source, IReadOnlyDictionary<string, RuntimeInputBinding> bindings,
+        Elsa.Activities.Runtime.Core.Models.ActivityContract? contract)
+    {
+        foreach (var binding in bindings.Values.Where(binding => binding.Literal?.Presence == ValuePresence.ExplicitNull))
+        {
+            var type = binding.TargetType.ToTypeReference();
+            var nullable = contract?.Inputs.TryGetValue(binding.InputName, out var input) == true ? input.IsNullable
+                : source.IntrinsicKind is WorkflowIntrinsicKind.Set or WorkflowIntrinsicKind.SetOutput && binding.InputName == WorkflowIntrinsicInputKeys.Value
+                    ? AuthoredAllowsNull(type)
+                    : source.IntrinsicKind is null && AuthoredAllowsNull(type);
+            if (nullable) continue;
+            var definition = new InputDefinition(binding.InputName, binding.InputName, type, null, binding.InputName, null, nullable);
+            ValidateNull(definition, ResolveInputType(definition), null, source.AuthoredActivityId);
+        }
+    }
+
+    private RuntimeInputBindingCompiler(IWellKnownTypeRegistry registry, ValueConversionPlanResolver resolver,
+        IVariableTypeDescriptorCatalog? descriptors, WorkflowValuePolicies policies,
+        RuntimeActivityRegistration[] installedActivities) : this(registry, resolver)
+    {
+        _typeDescriptors = descriptors;
+        _valuePolicies = policies;
+        _installedActivities = installedActivities;
+    }
+
+    internal RuntimeInputBindingCompiler WithValuePolicies(WorkflowValuePolicies policies) =>
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, policies, _installedActivities)
+        {
+            DefersTemplateNullPolicy = DefersTemplateNullPolicy,
+            ConversionActivityType = ConversionActivityType,
+            ConversionWarnings = ConversionWarnings,
+            ConversionNodeId = ConversionNodeId
+        };
+
+    /// <summary>Uses the activated type descriptors for authored member nullability.</summary>
+    public RuntimeInputBindingCompiler(
+        IWellKnownTypeRegistry wellKnownTypeRegistry,
+        IVariableTypeDescriptorCatalog typeDescriptors,
+        ValueConversionPlanResolver? conversionPlanResolver,
+        IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
+        : this(wellKnownTypeRegistry, conversionPlanResolver, installedActivities)
+    {
+        _typeDescriptors = typeDescriptors;
+    }
+
+    internal bool AuthoredAllowsNull(TypeReference type)
+    {
+        return NullPolicyDefaults.AcceptsNull(type, wellKnownTypeRegistry, _typeDescriptors);
+    }
+
     private const string LiteralExpressionType = "Literal";
     private const string ObjectExpressionType = "Object";
     private const string VariableExpressionType = "Variable";
@@ -45,7 +111,7 @@ public sealed class RuntimeInputBindingCompiler(
     private const string DefaultExpressionType = "Default";
     private const string ReferenceKeyMetadataKey = "referenceKey";
 
-    private static readonly JsonSerializerOptions OccurrenceSerializerOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions OccurrenceSerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
@@ -73,6 +139,32 @@ public sealed class RuntimeInputBindingCompiler(
         requiresEncryption: true);
 
     private readonly ValueConversionPlanResolver resolvedConversionPlanResolver = conversionPlanResolver ?? new(wellKnownTypeRegistry: wellKnownTypeRegistry);
+    private Type? ConversionActivityType { get; init; }
+    private Elsa.Expressions.Core.Contracts.IExecutionWarningSink? ConversionWarnings { get; init; }
+    private string? ConversionNodeId { get; init; }
+
+    internal RuntimeInputBindingCompiler WithConversionBoundary(Type? activityType, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings, string nodeId) =>
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, _valuePolicies, _installedActivities)
+        {
+            DefersTemplateNullPolicy = DefersTemplateNullPolicy,
+            ConversionActivityType = activityType,
+            ConversionWarnings = warnings,
+            ConversionNodeId = nodeId
+        };
+
+    private JsonConversionContract ConversionFor(Type type, InputDefinition? input)
+    {
+        var member = input is null ? null : ConversionActivityType?.GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(property =>
+            property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } attribute &&
+            (attribute.Key ?? property.Name) == input.ReferenceKey);
+        return JsonConversionContract.For(type, member);
+    }
+
+    private void ReportConversion(JsonConversionDiagnostic diagnostic, InputDefinition? input)
+    {
+        var warning = ExecutionWarning.FromJsonConversion(diagnostic.Code, diagnostic.Path, diagnostic.TargetType, diagnostic.Converter, $"nodes.{ConversionNodeId}.inputs.{input?.ReferenceKey ?? "default"}");
+        ConversionWarnings?.Report(input?.IsSensitive == true ? warning.ProtectedForm! : warning);
+    }
 
     IReadOnlyDictionary<string, RuntimeInputBinding> IActivityTemplateInputBindingCompiler.CompileGraphInputs(
         string nodeId, IEnumerable<InputDefinition> inputDefinitions, IEnumerable<ArgumentState> inputStates)
@@ -80,7 +172,7 @@ public sealed class RuntimeInputBindingCompiler(
         var states = inputStates.Select(state => InputReadLowering.Lower(state, key => key)).ToArray();
         if (SecretInputKeys(states).FirstOrDefault() is { } secretKey)
             throw SecretBindingDiagnostics.IntrinsicInputRefused(nodeId, secretKey);
-        return CompileAll(nodeId, inputDefinitions, states);
+        return ForNeutralTemplate().CompileAll(nodeId, inputDefinitions, states);
     }
 
     IReadOnlyDictionary<string, RuntimeInputBinding> IActivityTemplateInputBindingCompiler.CompileGraphIntrinsicInputs(
@@ -100,7 +192,7 @@ public sealed class RuntimeInputBindingCompiler(
             throw SecretBindingDiagnostics.IntrinsicInputRefused(nodeId, secretKey);
         return definitions.ToDictionary(
             definition => definition.ReferenceKey,
-            definition => CompileIntrinsicInput(nodeId, definition, statesByKey[definition.ReferenceKey][0]),
+            definition => ForNeutralTemplate().CompileIntrinsicInput(nodeId, definition, statesByKey[definition.ReferenceKey][0]),
             StringComparer.Ordinal);
     }
 
@@ -125,25 +217,25 @@ public sealed class RuntimeInputBindingCompiler(
         // The same wire form ExecutableNodeCompiler.CompileStructure writes and placement reads back.
         return JsonSerializer.SerializeToElement(
             declarations.Select(variable => CompileVariableDeclaration(nodeId, variable)).ToArray(),
-            DescriptorPayloadSerializer.Options);
+            options: DescriptorPayloadSerializer.Options);
     }
 
     internal RuntimeVariableDeclaration CompileVariableDeclaration(string nodeId, VariableDefinition variable)
     {
         var type = new ValueTypeDescriptor(variable.Type.Alias, variable.Type.CollectionKind);
-        if (!string.IsNullOrWhiteSpace(variable.StorageDriverType) &&
-            !StringComparer.Ordinal.Equals(variable.StorageDriverType, WellKnownRuntimeDurableValueStorageDrivers.Json))
-        {
-            throw new ArgumentException(
-                $"VF-ACT-005: Variable '{variable.ReferenceKey}' on activity node '{nodeId}' selects storage driver '{variable.StorageDriverType}', but storage drivers other than '{WellKnownRuntimeDurableValueStorageDrivers.Json}' are not supported for variables yet.");
-        }
-        var policy = ValuePolicyCombiner.ToProtectionPolicy(ValuePolicyCombiner.FromAuthoredStorage(null));
+        // The built-in JSON driver encodes into the checkpoint itself; Studio advertises it for durable variable
+        // declarations. Variable frames do not store values through any other driver yet (#5698).
+        if (!UnsupportedStorageDriverDiagnostics.IsBuiltIn(variable.StorageDriverType))
+            throw UnsupportedStorageDriverDiagnostics.Variable(nodeId, variable.ReferenceKey, variable.StorageDriverType!);
+        string? storageProfile = null;
+        var policy = ValuePolicyCombiner.ToProtectionPolicy(
+            ValuePolicyCombiner.FromAuthoredStorage(storageProfile));
         RuntimeInputBinding? initialBinding = null;
         if (RuntimeInputBindingCompiler.IsSecretBinding(variable.Default))
             throw SecretBindingDiagnostics.VariableDefaultRefused(nodeId, variable.ReferenceKey);
         if (variable.Default is not null)
         {
-            initialBinding = Compile(
+            initialBinding = WithValuePolicies(WorkflowValuePolicies.Off).Compile(
                 nodeId,
                 new InputDefinition(
                     variable.ReferenceKey,
@@ -152,13 +244,29 @@ public sealed class RuntimeInputBindingCompiler(
                     null,
                     variable.Name,
                     Category: null,
-                    IsNullable: true),
+                    IsNullable: AuthoredAllowsNull(variable.Type)),
                 variable.Default);
             if (initialBinding.Source != RuntimeInputBindingSource.Literal)
                 throw new ArgumentException($"Variable '{variable.ReferenceKey}' on activity node '{nodeId}' requires a persistable literal initial binding.");
         }
 
+        if (initialBinding is null && !AuthoredAllowsNull(variable.Type))
+        {
+            if (!TryAuthoredDefault(variable.Type, out var defaultValue))
+                throw new ArgumentException($"VF-ACT-003: Variable '{variable.Name}' on '{nodeId}' requires a declared default.");
+            initialBinding = new RuntimeInputBinding(variable.ReferenceKey, type, policy, RuntimeInputBindingSource.Literal,
+                literal: ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(defaultValue, defaultValue!.GetType(), JsonBaseline.Options), policy));
+        }
+
         return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding);
+    }
+
+    internal bool TryAuthoredDefault(TypeReference type, out object? value)
+    {
+        value = null;
+        return type.CollectionKind == CollectionKind.Single &&
+               wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) &&
+               NullPolicyDefaults.TryGetTypeDefault(clrType, out value);
     }
 
     RuntimeInputBinding IActivityTemplateInputBindingCompiler.PinAssignmentSourceConversion(
@@ -179,7 +287,7 @@ public sealed class RuntimeInputBindingCompiler(
 
         // Dynamic JSON has no static source contract. Runtime validates its actual payload against
         // the destination contract before storage; do not invent a source type or parse string content.
-        if (sourceType is null || sourceType.Alias == "Elsa.Any")
+        if (sourceType is null || TypeAliasConvention.IsAny(sourceType.Alias))
             return binding;
         var source = new ValueTypeDescriptor(sourceType.Alias, sourceType.CollectionKind);
         try
@@ -214,6 +322,7 @@ public sealed class RuntimeInputBindingCompiler(
             definitionsByKey.TryGetValue(key, out var definition) && definition.IsCredential == true ? definition.Name : null);
         EnsureConnectionBindings(nodeId, states, key =>
             definitionsByKey.TryGetValue(key, out var definition) && IsConnectionInput(definition));
+        EnsureVariableReferenceBindings(nodeId, definitions, states);
         var bindings = new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal);
         foreach (var state in states)
         {
@@ -246,6 +355,7 @@ public sealed class RuntimeInputBindingCompiler(
             contractsByKey.TryGetValue(key, out var contract) && contract.IsCredential ? contract.Name : null);
         EnsureConnectionBindings(nodeId, states, key =>
             contractsByKey.TryGetValue(key, out var contract) && IsConnectionInput(contract));
+        EnsureVariableReferenceBindings(nodeId, contracts.Select(ToInputDefinition).ToArray(), states);
         var bindings = new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal);
         foreach (var state in states)
         {
@@ -298,6 +408,27 @@ public sealed class RuntimeInputBindingCompiler(
                 $"Activity node '{nodeId}' input '{state.ReferenceKey}' must be a Connection reference (name and type), not a literal credential.");
         }
     }
+
+    /// <summary>
+    /// Spec 1231 FR-024: a variable-reference input (<c>VariableReference&lt;T&gt;</c> or
+    /// <c>ReadOnlyVariableReference&lt;T&gt;</c>) must be bound, and only to a declared variable through the
+    /// <c>Variable</c> expression. An unbound one, or one bound to any other expression, is refused, naming the input.
+    /// </summary>
+    private static void EnsureVariableReferenceBindings(string nodeId, IReadOnlyCollection<InputDefinition> definitions, IReadOnlyCollection<ArgumentState> states)
+    {
+        foreach (var definition in definitions.Where(IsVariableReferenceInput).OrderBy(definition => definition.ReferenceKey, StringComparer.Ordinal))
+        {
+            var state = states.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.ReferenceKey, definition.ReferenceKey));
+            if (state is null || !state.IsBound())
+                throw new ArgumentException(
+                    $"VF-VAR-001: Activity node '{nodeId}' input '{definition.ReferenceKey}' is a variable reference and must be bound to a declared variable.");
+            if (!string.Equals(state.Value!.ExpressionType, VariableExpressionType, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException(
+                    $"VF-VAR-001: Activity node '{nodeId}' input '{definition.ReferenceKey}' is a variable reference and must be bound to a declared variable, not to a '{state.Value.ExpressionType}' expression.");
+        }
+    }
+
+    internal static bool IsVariableReferenceInput(InputDefinition definition) => !string.IsNullOrWhiteSpace(definition.VariableAccess);
 
     private static bool IsConnectionInput(InputDefinition definition) =>
         !string.IsNullOrWhiteSpace(definition.ConnectionType) || IsConnectionTyped(definition.Type.Alias);
@@ -415,12 +546,21 @@ public sealed class RuntimeInputBindingCompiler(
     /// Compiles an input the author left unbound: its declared default, else an omitted optional input, else the
     /// missing-required-input diagnostic.
     /// </summary>
-    private RuntimeInputBinding CompileUnbound(string nodeId, InputDefinition inputDefinition, ActivityValuePolicy declaredPolicy) =>
-        inputDefinition.DefaultValue.HasValue
-            ? CompileDefault(nodeId, inputDefinition, declaredPolicy, new ArgumentValue(null, DefaultExpressionType))
+    private RuntimeInputBinding CompileUnbound(string nodeId, InputDefinition inputDefinition, ActivityValuePolicy declaredPolicy)
+    {
+        ValidateDeclaration(inputDefinition);
+        return inputDefinition.DefaultValue.HasValue
+            ? CompileDefault(nodeId, inputDefinition, declaredPolicy, ArgumentValue.FromClr(null, DefaultExpressionType))
             : !inputDefinition.IsRequired
                 ? CompileOmitted(inputDefinition, ValuePolicyCombiner.ToProtectionPolicy(declaredPolicy))
                 : throw MissingRequiredInput(nodeId, inputDefinition.ReferenceKey);
+    }
+
+    private static void ValidateDeclaration(InputDefinition definition)
+    {
+        if (definition.IsRequired && definition.DefaultValue.HasValue)
+            throw new ArgumentException($"VF-ACT-014: Input '{definition.ReferenceKey}' has a default and must be optional.");
+    }
 
     /// <summary>
     /// Compiles an authored value under its effective policy. An input whose effective policy requires encryption
@@ -462,12 +602,8 @@ public sealed class RuntimeInputBindingCompiler(
         var targetType = ToValueTypeDescriptor(inputDefinition);
         if (!AcceptsNull(inputDefinition))
         {
-            // An optional input the author didn't bind, whose target cannot represent omission via null, is pinned to
-            // its CLR default when the type has a well-defined one (value types: bool → false, enum → its zero member,
-            // TimeSpan → 00:00:00). This resolves the VF-ACT-003 contradiction where the design contract marks an input
-            // optional but the non-nullable CLR type refuses omission, so a UI that pins no default can still publish (#925).
-            // A non-nullable reference type has no fabricable non-null default, so it remains a hard contract error.
-            if (!TryCreateClrDefault(inputType, out var defaultValue))
+            // Only Boolean, numeric and enum types have supported implicit defaults.
+            if (!NullPolicyDefaults.TryGetTypeDefault(inputType, out var defaultValue))
             {
                 throw new ArgumentException(
                     $"VF-ACT-003: Optional input '{inputDefinition.ReferenceKey}' with non-nullable type alias '{inputDefinition.Type.Alias}' " +
@@ -475,7 +611,7 @@ public sealed class RuntimeInputBindingCompiler(
                     nameof(inputDefinition));
             }
 
-            var pinnedLiteral = JsonSerializer.SerializeToElement(defaultValue, inputType);
+            var pinnedLiteral = ConversionFor(inputType, inputDefinition).Write(defaultValue, inputType);
             return new RuntimeInputBinding(
                 inputKey: inputDefinition.ReferenceKey,
                 targetType: targetType,
@@ -506,16 +642,19 @@ public sealed class RuntimeInputBindingCompiler(
         DefaultValue: contract.DefaultValue,
         DefaultSyntax: contract.HasDefault ? LiteralExpressionType : null,
         IsCredential: contract.IsCredential ? true : null,
-        ConnectionType: contract.ConnectionType);
+        ConnectionType: contract.ConnectionType,
+        VariableAccess: contract.VariableReference is { } reference
+            ? reference.Access == Elsa.Activities.Runtime.Core.Models.ActivityVariableAccess.ReadWrite ? InputVariableAccess.ReadWrite : InputVariableAccess.Read
+            : null);
 
-    private static InputDefinition ToInputDefinition(ActivityInputContract contract) => new(
+    private InputDefinition ToInputDefinition(ActivityInputContract contract) => new(
         contract.ReferenceKey,
         contract.Name,
         contract.Type,
         contract.StorageDriverKey,
         contract.DisplayName ?? contract.Name,
         contract.Category,
-        contract.IsNullable,
+        AuthoredAllowsNull(contract.Type),
         Description: contract.Description,
         Order: contract.Order,
         UiHint: contract.UiHint,
@@ -542,23 +681,6 @@ public sealed class RuntimeInputBindingCompiler(
         $"VF-ACT-003: Activity node '{nodeId}' omits required input '{referenceKey}', which has no pinned default. " +
         "Every published input must lower to exactly one canonical binding.");
 
-    /// <summary>
-    /// Produces the CLR default for a non-nullable value type (the natural pinned default for an omitted optional
-    /// input). Returns false for reference types and for the unresolved <see cref="object"/> fallback, where no
-    /// non-null default can be fabricated.
-    /// </summary>
-    private static bool TryCreateClrDefault(Type inputType, out object? defaultValue)
-    {
-        if (inputType.IsValueType && inputType != typeof(void))
-        {
-            defaultValue = Activator.CreateInstance(inputType);
-            return true;
-        }
-
-        defaultValue = null;
-        return false;
-    }
-
     private RuntimeInputBinding Compile(
         string nodeId,
         InputDefinition inputDefinition,
@@ -566,6 +688,10 @@ public sealed class RuntimeInputBindingCompiler(
         ValueProtectionPolicy effectivePolicy,
         AuthoredValueConversionRequest? conversion)
     {
+        ValidateDeclaration(inputDefinition);
+        if (IsVariableReferenceInput(inputDefinition))
+            return CompileVariableReferenceInput(nodeId, inputDefinition, value);
+
         if (string.Equals(value.ExpressionType, LiteralExpressionType, StringComparison.OrdinalIgnoreCase))
             return CompileLiteralInput(nodeId, inputDefinition, value, effectivePolicy, conversion);
 
@@ -742,7 +868,7 @@ public sealed class RuntimeInputBindingCompiler(
 
         var reference = new Elsa.Activities.Runtime.Core.Models.ConnectionReference(members.Name, members.Type ?? requiredType);
         var targetType = ToValueTypeDescriptor(inputDefinition);
-        var literal = JsonSerializer.SerializeToElement(reference);
+        var literal = JsonValueConversion.SerializeToElement(reference);
         return new RuntimeInputBinding(
             inputKey: inputDefinition.ReferenceKey,
             targetType: targetType,
@@ -792,6 +918,45 @@ public sealed class RuntimeInputBindingCompiler(
                 reference.ReferenceKey,
                 reference.IsWorkflowScope ? VariableReference.WorkflowScopeId : reference.DeclaringScopeId!),
             metadata: BuildInputMetadata(inputDefinition));
+    }
+
+    /// <summary>
+    /// Compiles a variable-reference input (spec 1231 FR-022): the pinned binding is the variable it names, its declaring
+    /// scope and key, as an inline literal of <see cref="Elsa.Activities.Runtime.Core.Models.VariableReferenceTypes.Alias"/>.
+    /// It is never a value: the activity reads and writes the variable through its step's session.
+    /// </summary>
+    private static RuntimeInputBinding CompileVariableReferenceInput(string nodeId, InputDefinition inputDefinition, ArgumentValue value)
+    {
+        if (!string.Equals(value.ExpressionType, VariableExpressionType, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException(
+                $"VF-VAR-001: Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' is a variable reference and must be bound to a declared variable, not to a '{value.ExpressionType}' expression.");
+
+        var reference = ParseVariableReference(nodeId, inputDefinition, value.Value);
+        var scopeId = reference.IsWorkflowScope ? VariableReference.WorkflowScopeId : reference.DeclaringScopeId!;
+        var name = ReadVariableName(value.Value) ?? reference.ReferenceKey;
+        var type = new ValueTypeDescriptor(Elsa.Activities.Runtime.Core.Models.VariableReferenceTypes.Alias);
+        var policy = ValueProtectionPolicy.InstanceInline;
+        return new RuntimeInputBinding(
+            inputKey: inputDefinition.ReferenceKey,
+            targetType: type,
+            effectivePolicy: policy,
+            source: RuntimeInputBindingSource.Literal,
+            literal: ValueEnvelope.Inline(type, JsonValueConversion.SerializeToElement(new { name, scopeId, variableKey = reference.ReferenceKey }), policy),
+            metadata: BuildInputMetadata(inputDefinition));
+    }
+
+    private static string? ReadVariableName(object? value)
+    {
+        var element = value is JsonElement json ? json : JsonValueConversion.SerializeToElement(value);
+        if (element.ValueKind != JsonValueKind.Object)
+            return null;
+        foreach (var member in new[] { "name", "Name" })
+        {
+            if (element.TryGetProperty(member, out var name) && name.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(name.GetString()))
+                return name.GetString();
+        }
+
+        return null;
     }
 
     // Only settings equivalent to the historical default may be omitted from a read without a pinned conversion plan.
@@ -1023,10 +1188,10 @@ public sealed class RuntimeInputBindingCompiler(
         var defaultSyntax = inputDefinition.DefaultSyntax;
         if (string.IsNullOrWhiteSpace(defaultSyntax) ||
             string.Equals(defaultSyntax, LiteralExpressionType, StringComparison.OrdinalIgnoreCase))
-            return CompileLiteralInput(nodeId, inputDefinition, new ArgumentValue(inputDefinition.DefaultValue.Value, LiteralExpressionType), effectivePolicy, conversion: null);
+            return CompileLiteralInput(nodeId, inputDefinition, ArgumentValue.FromClr(inputDefinition.DefaultValue.Value, LiteralExpressionType), effectivePolicy, conversion: null);
 
         if (string.Equals(defaultSyntax, ObjectExpressionType, StringComparison.OrdinalIgnoreCase))
-            return CompileObjectInput(nodeId, inputDefinition, new ArgumentValue(inputDefinition.DefaultValue.Value, ObjectExpressionType), effectivePolicy, conversion: null);
+            return CompileObjectInput(nodeId, inputDefinition, ArgumentValue.FromClr(inputDefinition.DefaultValue.Value, ObjectExpressionType), effectivePolicy, conversion: null);
 
         throw new ArgumentException(
             $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' default syntax '{defaultSyntax}' is executable. Canonical activity defaults must be pinned literals.");
@@ -1034,7 +1199,7 @@ public sealed class RuntimeInputBindingCompiler(
 
     private static VariableReference ParseVariableReference(string nodeId, InputDefinition inputDefinition, object? value)
     {
-        var unwrapped = value is JsonElement jsonElement ? jsonElement : JsonSerializer.SerializeToElement(value);
+        var unwrapped = value is JsonElement jsonElement ? jsonElement : JsonValueConversion.SerializeToElement(value);
         if (!VariableReference.TryParse(unwrapped, out var reference) || reference is null)
             throw new ArgumentException($"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' uses expression type 'Variable' but carries no resolvable variable reference (a reference key is required).");
 
@@ -1055,7 +1220,7 @@ public sealed class RuntimeInputBindingCompiler(
         object? converted;
         try
         {
-            converted = ConvertLiteral(value.Value, inputType);
+            converted = ConvertLiteral(value.Value, inputType, inputDefinition);
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidCastException or OverflowException or JsonException or NotSupportedException)
         {
@@ -1063,23 +1228,26 @@ public sealed class RuntimeInputBindingCompiler(
             // fault: surface it as the structured VF-COER-001 diagnostic (with node id + reference key) so preflight
             // returns a validation result instead of letting the raw JsonException/FormatException escape as a 500 (#924).
             throw ValueConversionPublicationException.LiteralCoercionFailed(
-                $"VF-COER-001: Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' value '{DescribeAuthoredValue(value.Value)}' cannot be converted to alias '{inputDefinition.Type.Alias}'.",
+                $"VF-COER-001: Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' value cannot be converted to alias '{inputDefinition.Type.ToDisplayString()}'.",
                 ToValueTypeDescriptor(inputDefinition),
                 InputBindingContext(nodeId, inputDefinition),
                 exception);
         }
 
         ValidateNull(inputDefinition, inputType, converted, nodeId);
-        var literal = JsonSerializer.SerializeToElement(converted, inputType);
+        // Validate a typed copy; the executable carries the original data, including unmatched members and raw tokens.
+        var literalValue = value.Value is JsonElement original ? original.Clone()
+            : converted is null ? JsonValueConversion.SerializeToElement<object?>(null)
+            : ConversionFor(inputType, inputDefinition).Write(converted, inputType);
         var targetType = ToValueTypeDescriptor(inputDefinition);
+        var literal = converted is null ? ValueEnvelope.Null(targetType, policy)
+            : ValueEnvelope.Inline(targetType, literalValue, policy);
         return new RuntimeInputBinding(
             inputKey: inputDefinition.ReferenceKey,
             targetType: targetType,
             effectivePolicy: policy,
             source: RuntimeInputBindingSource.Literal,
-            literal: converted is null
-                ? ValueEnvelope.Null(targetType, policy)
-                : ValueEnvelope.Inline(targetType, literal, policy),
+            literal: literal,
             metadata: BuildInputMetadata(inputDefinition),
             conversionPlan: resolvedConversionPlanResolver.Resolve(
                 targetType,
@@ -1106,7 +1274,7 @@ public sealed class RuntimeInputBindingCompiler(
         var targetType = ToValueTypeDescriptor(inputDefinition);
         var literal = raw is null
             ? ValueEnvelope.Null(sourceType, policy)
-            : ValueEnvelope.Inline(sourceType, JsonSerializer.SerializeToElement(raw), policy);
+            : ValueEnvelope.Inline(sourceType, JsonValueConversion.SerializeToElement(raw), policy);
 
         return new RuntimeInputBinding(
             inputKey: inputDefinition.ReferenceKey,
@@ -1135,20 +1303,24 @@ public sealed class RuntimeInputBindingCompiler(
     {
         var inputType = ResolveInputType(inputDefinition);
         object? converted;
+        JsonElement structured;
         try
         {
             var authored = value.Value is JsonElement jsonElement
                 ? jsonElement
-                : JsonSerializer.SerializeToElement(value.Value);
-            var structured = authored.ValueKind == JsonValueKind.String
-                ? JsonSerializer.Deserialize<JsonElement>(authored.GetString()!)
+                : value.Value is not null && inputType.IsInstanceOfType(value.Value)
+                    ? ConversionFor(inputType, inputDefinition).Write(value.Value, inputType)
+                    : JsonValueConversion.SerializeToElement(value.Value);
+            structured = authored.ValueKind == JsonValueKind.String
+                ? JsonValueConversion.Deserialize<JsonElement>(authored.GetString()!)
                 : authored;
-            converted = structured.Deserialize(inputType);
+            converted = structured.ValueKind == JsonValueKind.Null ? null
+                : ConversionFor(inputType, inputDefinition).Read(structured, inputType, diagnostic => ReportConversion(diagnostic, inputDefinition));
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException or ArgumentException)
         {
             throw new ArgumentException(
-                $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' object value cannot be converted to alias '{inputDefinition.Type.Alias}'.",
+                $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' object value cannot be converted to alias '{inputDefinition.Type.ToDisplayString()}'.",
                 exception);
         }
 
@@ -1157,7 +1329,7 @@ public sealed class RuntimeInputBindingCompiler(
         ValidateNull(inputDefinition, inputType, converted, nodeId);
         try
         {
-            var literal = JsonSerializer.SerializeToElement(converted, inputType);
+            var literal = structured.Clone();
             var targetType = ToValueTypeDescriptor(inputDefinition);
             return new RuntimeInputBinding(
                 inputKey: inputDefinition.ReferenceKey,
@@ -1187,7 +1359,7 @@ public sealed class RuntimeInputBindingCompiler(
         catch (Exception exception) when (exception is JsonException or NotSupportedException or ArgumentException)
         {
             throw new ArgumentException(
-                $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' object value cannot be converted to alias '{inputDefinition.Type.Alias}'.",
+                $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' object value cannot be converted to alias '{inputDefinition.Type.ToDisplayString()}'.",
                 exception);
         }
     }
@@ -1196,9 +1368,6 @@ public sealed class RuntimeInputBindingCompiler(
     {
         if (string.IsNullOrWhiteSpace(value.ExpressionType))
             throw new ArgumentException($"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' does not declare an expression type.");
-
-        if (value.Value is not null and not string and not JsonElement and not ExpressionDefinition)
-            throw new ArgumentException($"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' has an unsupported CLR expression payload. Supply plain text, ExpressionDefinition or JsonElement.");
 
         if (TryReadPortableExpressionDefinition(value.Value, out var definition))
             return CompilePortableExpressionInput(nodeId, inputDefinition, value.ExpressionType, definition, effectivePolicy);
@@ -1232,11 +1401,10 @@ public sealed class RuntimeInputBindingCompiler(
                 $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' declares expression type '{authoredExpressionType}', but its portable definition declares language '{definition.Language}'.");
         }
 
-        if (!string.Equals(inputDefinition.Type.Alias, definition.ResultType.Alias, StringComparison.Ordinal) ||
-            inputDefinition.Type.CollectionKind != definition.ResultType.CollectionKind)
+        if (!DeclaredTypeFits(definition.ResultType, inputDefinition.Type))
         {
             throw new ArgumentException(
-                $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' expects '{inputDefinition.Type.Alias}', but its portable expression declares result type '{definition.ResultType.Alias}'.");
+                $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' expects '{inputDefinition.Type.ToDisplayString()}', but its portable expression declares result type '{definition.ResultType.ToDisplayString()}'.");
         }
 
         return new RuntimeInputBinding(
@@ -1251,7 +1419,8 @@ public sealed class RuntimeInputBindingCompiler(
                 definition.Metadata,
                 definition.Parameters,
                 definition.Options,
-                definition.CapabilityProfile),
+                definition.CapabilityProfile,
+                variableReadFallback: definition.VariableReadFallback),
             metadata: BuildInputMetadata(inputDefinition));
     }
 
@@ -1275,6 +1444,25 @@ public sealed class RuntimeInputBindingCompiler(
         definition = payload.Deserialize<ExpressionDefinition>(DescriptorPayloadSerializer.Options)
             ?? throw new ArgumentException("Portable expression definition payload could not be deserialized.");
         return true;
+    }
+
+    // A portable expression's declared result type fits an input when the two name the same type. The dynamic kind
+    // has several names (Any, JsonElement, JsonElement?, JsonNode, their full .NET names): they are one kind here, so
+    // an Any expression binds to a JsonElement input with no conversion step. A JsonObject or JsonArray input accepts
+    // the dynamic kind too, and the run time checks the shape (spec 1228 FR-021).
+    private static bool DeclaredTypeFits(TypeReference resultType, TypeReference inputType)
+    {
+        if (resultType.CollectionKind != inputType.CollectionKind)
+            return false;
+
+        if (string.Equals(resultType.Alias, inputType.Alias, StringComparison.Ordinal))
+            return Equals(resultType.Element, inputType.Element);
+
+        if (resultType.Element is not null || inputType.Element is not null)
+            return false;
+
+        return TypeAliasConvention.IsDynamicKind(resultType.Alias) &&
+               (TypeAliasConvention.IsDynamicKind(inputType.Alias) || TypeAliasConvention.IsShapedJson(inputType.Alias));
     }
 
     // Closes the authored TypeReference (alias + collection kind) into a concrete CLR type via the
@@ -1305,7 +1493,7 @@ public sealed class RuntimeInputBindingCompiler(
     {
         var payload = value.Value is JsonElement element
             ? element
-            : JsonSerializer.SerializeToElement(value.Value);
+            : JsonValueConversion.SerializeToElement(value.Value);
         if (payload.ValueKind != JsonValueKind.Object)
             throw new ArgumentException($"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' uses expression type '{expressionType}' but carries no object reference payload.");
 
@@ -1346,123 +1534,33 @@ public sealed class RuntimeInputBindingCompiler(
         };
 
     private static ValueTypeDescriptor ToValueTypeDescriptor(InputDefinition inputDefinition) =>
-        new(inputDefinition.Type.Alias, inputDefinition.Type.CollectionKind);
+        ValueTypeDescriptor.FromTypeReference(inputDefinition.Type);
 
     private static bool AcceptsNull(InputDefinition inputDefinition) =>
         inputDefinition.IsNullable;
 
-    private static void ValidateNull(InputDefinition inputDefinition, Type inputType, object? value, string nodeId)
+    private void ValidateNull(InputDefinition inputDefinition, Type inputType, object? value, string nodeId)
     {
         if (value is null && !AcceptsNull(inputDefinition))
         {
+            if ((_valuePolicies.DefaultOnNull || DefersTemplateNullPolicy) && NullPolicyDefaults.TryGetTypeDefault(inputType, out _))
+                return;
             throw new ArgumentException(
                 $"VF-ACT-004: Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' does not accept null.");
         }
     }
 
-    private static object? ConvertLiteral(object? value, Type targetType)
+    private object? ConvertLiteral(object? value, Type targetType, InputDefinition? input = null)
     {
         if (value is null)
             return null;
-
-        var nullableTargetType = Nullable.GetUnderlyingType(targetType) ?? targetType;
-        if (value is JsonElement jsonElement)
-        {
-            if (jsonElement.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
-                return null;
-
-            if (jsonElement.ValueKind is JsonValueKind.Array or JsonValueKind.Object)
-                return jsonElement.Deserialize(nullableTargetType);
-
-            value = jsonElement.ValueKind == JsonValueKind.String ? jsonElement.GetString() : jsonElement.ToString();
-        }
-
-        if (nullableTargetType.IsInstanceOfType(value))
-            return value;
-
-        if (nullableTargetType == typeof(string))
-            return $"{value}";
-
-        if (nullableTargetType.IsEnum)
-            return Enum.Parse(nullableTargetType, $"{value}", ignoreCase: true);
-
-        // A scalar authored into a collection-typed input is coerced into a single-element collection, and a
-        // comma-separated scalar into one element per trimmed item ("GET" → ["GET"], "200, 404" → [200, 404]).
-        // The Studio surfaces collection inputs with a list editor now (#924), but users still type a bare value or
-        // a comma list into the scalar box — accepting both keeps that authoring gesture publishable.
-        if (value is string scalarText && TryGetCollectionElementType(nullableTargetType, out var elementType) &&
-            TryCoerceScalarToCollection(scalarText, nullableTargetType, elementType, out var coercedCollection))
-            return coercedCollection;
-
-        if (!typeof(IConvertible).IsAssignableFrom(nullableTargetType) || value is not IConvertible)
-            return JsonSerializer.SerializeToElement(value).Deserialize(nullableTargetType);
-
-        return Convert.ChangeType(value, nullableTargetType, CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>
-    /// Resolves the element type of a supported collection target (array, or a single-argument generic collection:
-    /// <c>List&lt;T&gt;</c>, <c>HashSet&lt;T&gt;</c>, <c>ICollection&lt;T&gt;</c> and friends). Dictionaries are not
-    /// scalar-coercible (no key), so they are excluded.
-    /// </summary>
-    private static bool TryGetCollectionElementType(Type collectionType, out Type elementType)
-    {
-        if (collectionType.IsArray && collectionType.GetElementType() is { } arrayElement)
-        {
-            elementType = arrayElement;
-            return true;
-        }
-
-        if (collectionType is { IsGenericType: true } && collectionType.GetGenericArguments() is [var single])
-        {
-            var definition = collectionType.GetGenericTypeDefinition();
-            if (definition == typeof(List<>) || definition == typeof(IList<>) || definition == typeof(ICollection<>) ||
-                definition == typeof(IEnumerable<>) || definition == typeof(IReadOnlyList<>) ||
-                definition == typeof(IReadOnlyCollection<>) || definition == typeof(HashSet<>) || definition == typeof(ISet<>))
-            {
-                elementType = single;
-                return true;
-            }
-        }
-
-        elementType = null!;
-        return false;
-    }
-
-    /// <summary>
-    /// Coerces a scalar (single value or comma-separated list) into the target collection, converting each trimmed,
-    /// non-empty item to the element type. Returns false when the element conversion is unsupported so the caller can
-    /// fall through to the ordinary JSON path (and, ultimately, a structured coercion diagnostic).
-    /// </summary>
-    private static bool TryCoerceScalarToCollection(string scalarText, Type collectionType, Type elementType, out object? result)
-    {
-        var items = scalarText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var elements = Array.CreateInstance(elementType, items.Length);
-        for (var i = 0; i < items.Length; i++)
-        {
-            var element = ConvertLiteral(items[i], elementType);
-            if (element is null && elementType.IsValueType && Nullable.GetUnderlyingType(elementType) is null)
-            {
-                result = null;
-                return false;
-            }
-
-            elements.SetValue(element, i);
-        }
-
-        if (collectionType.IsArray)
-        {
-            result = elements;
-            return true;
-        }
-
-        // The generic collection targets published here are always closed to List<T>/HashSet<T> by
-        // TypeReferenceFactory.Close, both of which expose an IEnumerable<T> constructor.
-        var concreteType = collectionType.GetGenericTypeDefinition() == typeof(HashSet<>)
-            ? typeof(HashSet<>).MakeGenericType(elementType)
-            : typeof(List<>).MakeGenericType(elementType);
-        result = Activator.CreateInstance(concreteType, elements)!;
-        return true;
+        var contract = ConversionFor(targetType, input);
+        var element = value is JsonElement json ? json
+            : targetType.IsInstanceOfType(value) ? contract.Write(value, targetType)
+            : JsonValueConversion.SerializeToElement(value);
+        // Presence/admission policy stays with S-2. This boundary only changes typed conversion.
+        if (element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return null;
+        return ConversionFor(targetType, input).Read(element, targetType, diagnostic => ReportConversion(diagnostic, input));
     }
 
     private static string DescribeAuthoredValue(object? value) =>
@@ -1486,6 +1584,6 @@ public sealed class RuntimeInputBindingCompiler(
             return jsonElement.ValueKind == JsonValueKind.String ? jsonElement.GetString() : jsonElement.GetRawText();
         }
 
-        return value is string text ? text : JsonSerializer.Serialize(value);
+        return value is string text ? text : JsonValueConversion.Serialize(value);
     }
 }

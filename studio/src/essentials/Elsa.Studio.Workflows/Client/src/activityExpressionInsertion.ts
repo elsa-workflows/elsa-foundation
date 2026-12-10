@@ -13,9 +13,9 @@ const headers = ["language", "source", "resultType", "parameters", "options", "c
 export function expressionEditingState(value: unknown, syntax: string): { supported: true; historyValue: HistoryValue } | Refusal {
   if (typeof value === "string") return { supported: true, historyValue: { type: "activity-expression-v1", representation: "raw" } };
   const definition = readPortableExpressionDefinition(value, syntax);
-  if (!definition || definition.capabilityProfile !== "binding-pure-v1" || Object.keys(definition).some(key =>
+  if (!definition || definition.capabilityProfile !== "binding-readonly-v1" || Object.keys(definition).some(key =>
     headers.some(header => header.toLowerCase() === key.toLowerCase() && header !== key)))
-    return refuse("This expression definition is preserved. Insert data supports source text and the binding-pure-v1 portable profile.");
+    return refuse("This expression definition is preserved. Insert data supports source text and the binding-readonly-v1 portable profile.");
   const { source: _source, ...nonText } = definition;
   return { supported: true, historyValue: { type: "activity-expression-v1", representation: "portable", definition: nonText } };
 }

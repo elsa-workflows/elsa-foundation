@@ -61,19 +61,25 @@ public sealed class ImportDraftLayoutAndConflictTests
             ["on-rejected"] = (510.25, 0.5)
         });
 
-        var wrapperLayout = await host.ReadAsync(services => services.GetRequiredService<IWorkflowDefinitionVersionLayoutStore>()
-            .FindByVersionIdAsync(Elsa3ImportHost.Required(reusableSource, "workflowVersionId")));
-        Assert.True(wrapperLayout is null || !wrapperLayout.Records.Any());
+        // A reusable imports as its activity only (2026-11-29), so no workflow version stands beside it to lay out.
+        Assert.Null(reusableSource["workflowVersionId"]);
     }
 
     [Fact]
     public async Task Apply_drafts_reports_an_existing_workflow_draft_and_rolls_back_the_import()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var fixture = JsonNode.Parse(Elsa3ImportHost.Collection("reusable-calls-reusable"))!.AsArray();
-        var first = await ApplyDraftsAsync(host, fixture, "first-inner-version", "inner-v1");
+        // Two versions of one regular workflow: a reusable imports as its activity only (2026-11-29) and has no workflow draft.
+        var v1 = JsonNode.Parse(Elsa3ImportHost.Collection("script-done"))!.AsArray().Single()!;
+        var v2 = v1.DeepClone();
+        v2["id"] = "script-done-v2";
+        v2["version"] = 2;
+        v1["isLatest"] = false;
+        v1["isPublished"] = false;
+        var fixture = new JsonArray(v1.DeepClone(), v2);
+        var first = await ApplyDraftsAsync(host, fixture, "first-inner-version", "script-done-v1");
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
-        var firstInner = Source(first.Body, "inner-v1");
+        var firstInner = Source(first.Body, "script-done-v1");
         var workflowDefinitionId = Elsa3ImportHost.Required(firstInner, "workflowDefinitionId");
         var draftBefore = await host.ReadAsync(services => services.GetRequiredService<IWorkflowDefinitionDraftStore>()
             .FindByWorkflowDefinitionIdAsync(workflowDefinitionId));
@@ -81,7 +87,7 @@ public sealed class ImportDraftLayoutAndConflictTests
         Assert.Equal(Elsa3ImportHost.Required(firstInner, "workflowVersionId"), draftBefore.SourceVersionId);
         var countsBefore = await host.CountDesignRowsAsync();
 
-        var second = await ApplyDraftsAsync(host, fixture, "second-inner-version", "inner-v2");
+        var second = await ApplyDraftsAsync(host, fixture, "second-inner-version", "script-done-v2");
 
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
         Assert.Equal("elsa3.import.workflow-draft-conflict", Elsa3ImportHost.Required(second.Body, "errorCode"));

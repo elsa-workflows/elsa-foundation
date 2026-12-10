@@ -17,6 +17,73 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3MappingFeatureRegistrationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_converter_feature_binds_its_engineer_null_policy_option(bool apply)
+    {
+        var services = new ServiceCollection();
+        new Elsa3MappingFeature { ApplyElsa3NullPolicies = apply }.ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        Assert.Equal(apply, provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Elsa3MappingOptions>>().Value.ApplyElsa3NullPolicies);
+        Assert.True(new Elsa3MappingOptions().ApplyElsa3NullPolicies);
+    }
+
+    // Spec 1245 T010: every node-rewrite kind a map entry names has exactly one registered strategy, ExecuteWorkflowAsDispatch
+    // included.
+    [Fact]
+    public void Every_node_rewrite_kind_has_one_registered_strategy()
+    {
+        var services = new ServiceCollection();
+        new Elsa3MappingFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+
+        var kinds = provider.GetServices<Elsa3.Mapping.ActivityMap.Rewrites.IElsa3NodeRewrite>().Select(rewrite => rewrite.Kind).ToArray();
+
+        Assert.Equal(Enum.GetValues<Elsa3NodeRewriteKind>().Order(), kinds.Order());
+    }
+
+    // #6242: the materializer also analyses the items an apply left out for a refused reusable.
+    [Fact]
+    public void The_materializer_is_registered_as_the_blocked_item_analyzer()
+    {
+        var services = new ServiceCollection();
+        new Elsa3MappingFeature().ConfigureServices(services);
+
+        var descriptor = Assert.Single(services, service => service.ServiceType == typeof(Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportBlockedItemAnalyzer));
+        Assert.Equal(typeof(Elsa3.Mapping.Services.Elsa3ReusableActivityImportMaterializer), descriptor.ImplementationType);
+        Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
+    }
+
+    // Spec 1223 FR-034: a date interpretation the converter cannot apply fails composition, naming the fix.
+    [Theory]
+    [InlineData(Elsa3DateInterpretation.SourceTimeZone, null, "no source time zone")]
+    [InlineData(Elsa3DateInterpretation.SourceTimeZone, "Central European Standard Time", "not an IANA time zone ID")]
+    [InlineData(Elsa3DateInterpretation.SourceTimeZone, "Mars/Olympus", "not an IANA time zone ID")]
+    [InlineData(Elsa3DateInterpretation.AssumeUtc, "Europe/Amsterdam", "Set the date interpretation to SourceTimeZone")]
+    public void A_date_interpretation_that_cannot_be_applied_fails_composition(
+        Elsa3DateInterpretation interpretation, string? zone, string guidance)
+    {
+        var feature = new Elsa3MappingFeature { DateInterpretation = interpretation, SourceTimeZone = zone };
+
+        var exception = Assert.Throws<InvalidOperationException>(() => feature.ConfigureServices(new ServiceCollection()));
+
+        Assert.Contains(guidance, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_source_time_zone_is_composed_into_the_converter_options()
+    {
+        var services = new ServiceCollection();
+        new Elsa3MappingFeature { DateInterpretation = Elsa3DateInterpretation.SourceTimeZone, SourceTimeZone = "Europe/Amsterdam" }
+            .ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+
+        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Elsa3ConversionOptions>>().Value;
+        Assert.Equal(Elsa3DateInterpretation.SourceTimeZone, options.DateInterpretation);
+        Assert.Equal("Europe/Amsterdam", options.SourceTimeZone);
+    }
+
     [Fact]
     public async Task A_host_converter_registered_first_wins_and_also_converts_nodes()
     {

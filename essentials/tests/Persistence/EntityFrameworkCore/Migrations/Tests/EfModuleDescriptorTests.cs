@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Cluster.EntityFrameworkCore;
+using Elsa.Decisions.Persistence.EntityFrameworkCore;
 using Elsa.Connections.Persistence.EntityFrameworkCore;
 using Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore;
 using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
@@ -27,7 +28,7 @@ namespace Elsa.Persistence.EntityFrameworkCore.Migrations.Tests;
 
 /// <summary>
 /// Guards the single <c>[EfModule]</c> declaration every module assembly now carries.
-/// <see cref="EfModuleCatalog.Discover"/> must find all 19 first-party modules with the
+/// <see cref="EfModuleCatalog.Discover"/> must find all expected first-party modules with the
 /// names, base contexts and frozen history names the vocabulary table pins, and a descriptor's
 /// <c>HistoryModule</c> must never drift from the module's own frozen
 /// <c>&lt;Module&gt;EfModule.HistoryModuleName</c> constant — the exact mismatch already latent between
@@ -48,6 +49,7 @@ public sealed class EfModuleDescriptorTests
     [
         ("Weaver", typeof(WeaverDbContext), WeaverEfModule.HistoryModuleName),
         ("Agent", typeof(AgentDbContext), AgentEfModule.HistoryModuleName),
+        ("Decisions", typeof(DecisionsEfModule).Assembly.GetType("Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext", throwOnError: true)!, DecisionsEfModule.HistoryModuleName),
         ("Secrets", typeof(SecretsDbContext), SecretsEfModule.HistoryModuleName),
         ("Connections", typeof(ConnectionsDbContext), ConnectionsEfModule.HistoryModuleName),
         ("Workflows.Runtime", typeof(RuntimeDbContext), RuntimeEfModule.HistoryModuleName),
@@ -169,6 +171,7 @@ public sealed class EfModuleDescriptorTests
         (typeof(WeaverDbContext).Assembly, "extensions/Weaver/src/Persistence/EntityFrameworkCore"),
         (typeof(ClusterMembershipDbContext).Assembly, "essentials/src/Cluster/EntityFrameworkCore"),
         (typeof(ConnectionsDbContext).Assembly, "extensions/Connections/src/Persistence/EntityFrameworkCore"),
+        (typeof(DecisionsEfModule).Assembly, "extensions/Decisions/src/Persistence/EntityFrameworkCore"),
         (typeof(AgentDbContext).Assembly, "extensions/Agent/src/Persistence/EntityFrameworkCore"),
         (typeof(DataProtectionKeysDbContext).Assembly, "essentials/src/Foundation/DataProtection/EntityFrameworkCore"),
         (typeof(EfOpenTelemetryDbContext).Assembly, "extensions/Diagnostics.OpenTelemetry/src/Persistence/EntityFrameworkCore"),

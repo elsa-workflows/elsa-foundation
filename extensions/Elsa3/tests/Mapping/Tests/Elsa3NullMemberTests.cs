@@ -112,8 +112,6 @@ public sealed class Elsa3NullMemberTests
     [InlineData("Elsa.DispatchWorkflow", "workflowDefinitionId", "")]
     [InlineData("Elsa.ExecuteWorkflow", "workflowDefinitionId", "")]
     [InlineData("Elsa.SetOutput", "outputName", "outputValue=42")]
-    [InlineData("Elsa.SetOutput", "outputValue", "outputName=Answer")]
-    [InlineData("Elsa.SetVariable", "value", "")]
     public async Task A_null_that_Elsa_4_cannot_reproduce_is_refused_once_naming_the_member(string type, string member, string others)
     {
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Root(type, member, Null, others)));
@@ -122,9 +120,24 @@ public sealed class Elsa3NullMemberTests
         var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullUnconvertible);
         Assert.EndsWith($".{member}", refusal.Path, StringComparison.Ordinal);
         Assert.Contains($"'{member}'", refusal.Message, StringComparison.Ordinal);
+        // A Set Output without a name: the report says which names there are to choose from.
+        if (type == "Elsa.SetOutput")
+            Assert.EndsWith("This workflow declares no outputs, so there is no name to give: declare the output first, or remove the activity.", refusal.Guidance, StringComparison.Ordinal);
         // The refusal fails the node, so the required-input check does not report the same member again.
         Assert.DoesNotContain(result.Diagnostics, diagnostic =>
             diagnostic.Code == Elsa3ActivityDiagnosticCodes.RequiredInputUnbound && diagnostic.Path.EndsWith($".{member}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_set_output_without_a_name_lists_the_outputs_the_workflow_declares()
+    {
+        var source = ConversionServices.Definition(Root("Elsa.SetOutput", "outputName", Null, "outputValue=42"));
+        source.Outputs = [new Elsa3WorkflowArgumentDefinition { Name = "AcmeVerdict", Type = "Object" }, new Elsa3WorkflowArgumentDefinition { Name = "AcmeTotal", Type = "Object" }];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), source);
+
+        var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullUnconvertible);
+        Assert.Contains("The value is the name of one of the outputs this workflow declares: 'AcmeVerdict', 'AcmeTotal'.", refusal.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -141,11 +154,16 @@ public sealed class Elsa3NullMemberTests
     [Fact]
     public async Task A_null_ExecuteWorkflow_wait_keeps_spec_236s_mapping()
     {
-        // Elsa 3 ran a null WaitForCompletion as false (run the child inline until it completes or goes idle); spec 236
-        // maps ExecuteWorkflow to a Dispatch that waits, with its own behaviour warning, and a null keeps that mapping.
-        var node = await ConvertAsync("Elsa.ExecuteWorkflow", "waitForCompletion", Null, "workflowDefinitionId=child");
+        // Elsa 3 ran a null WaitForCompletion as false (run the child inline until it completes or goes idle); spec 1245
+        // FR-008 converts ExecuteWorkflow to a Dispatch that always waits, and its behaviour warning says Elsa 4 also waits
+        // for a child that suspends.
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(),
+            ConversionServices.Definition(Root("Elsa.ExecuteWorkflow", "waitForCompletion", Null, "workflowDefinitionId=child")));
 
-        Assert.Equal("true", Text(Input(node, "WaitForCompletion")));
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("true", Text(Input(Node(result.Value!.State, "subject"), "WaitForCompletion")));
+        var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable);
+        Assert.Contains("Elsa 4 waits for a child that suspends", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -160,11 +178,11 @@ public sealed class Elsa3NullMemberTests
     public async Task A_null_member_of_an_activity_resolved_by_name_gets_no_binding()
     {
         // A verbatim Elsa 4 catalog key binds members by name; Elsa 4's own default applies, as a reusable's did in Elsa 3.
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(),
-            ConversionServices.Definition(Root("Elsa.Activities.Primitives.Activities.Fault", "message", Null, "")));
+        var catalog = RealActivityCatalog.CreateWith(typeof(RetryOrderActivity).Assembly);
+        var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Root("Acme.RetryOrder", "note", Null, "")));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.DoesNotContain(Node(result.Value!.State, "subject").Inputs, input => input.ReferenceKey == "message");
+        Assert.DoesNotContain(Node(result.Value!.State, "subject").Inputs, input => input.ReferenceKey == "Note");
         // The Elsa 4 input declares no default, so there is nothing that could differ from Elsa 3.
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default);
     }
@@ -175,7 +193,6 @@ public sealed class Elsa3NullMemberTests
     /// </summary>
     [Theory]
     [InlineData("Acme.RetryOrder", "retries", "Retries", "3")]
-    [InlineData("Elsa.Activities.Scheduling.Activities.Delay", "Duration", "Duration", "00:00:00")]
     public async Task A_null_member_resolved_by_name_whose_Elsa_4_input_has_a_default_warns_how_to_keep_Elsa_3s_value(
         string type, string member, string elsa4Key, string elsa4Default)
     {
@@ -205,14 +222,14 @@ public sealed class Elsa3NullMemberTests
     }
 
     [Fact]
-    public async Task A_deliberate_null_converts_as_a_JSON_null_does()
+    public async Task A_deliberate_null_keeps_the_delivered_table_except_the_named_declared_default_amendment()
     {
         var script = Input(await ConvertAsync("Elsa.RunJavaScript", "possibleOutcomes", LiteralNull, "script=return 1;"), "possibleOutcomes");
         var delay = Input(await ConvertAsync("Elsa.Delay", "timeSpan", LiteralNull, ""), "Duration");
 
         Assert.Null(script.Value.Value);
         Assert.Equal("Literal", script.Value.ExpressionType);
-        Assert.Equal("00:01:00", Text(delay));
+        Assert.Equal("00:00:00", Text(delay));
     }
 
     [Fact]

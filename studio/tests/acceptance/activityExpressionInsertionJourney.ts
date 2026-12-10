@@ -88,7 +88,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     expect(admission, "Fresh exact canonical parameter/path offer for the pre-insertion snapshot").toBeTruthy();
     const beforeInput = admission!.request.snapshot.rootActivity.structure!.payload.activities.find(node => node.nodeId === "consumer")!.inputs.find(input => input.referenceKey === "text")!.value;
     expect(beforeInput).toEqual(before);
-    expect(definition).toMatchObject({ language: syntax, resultType: { alias: "String" }, capabilityProfile: "binding-pure-v1" });
+    expect(definition).toMatchObject({ language: syntax, resultType: { alias: "String" }, capabilityProfile: "binding-readonly-v1" });
     expect(admission!.response.analysis!.memberReadsEnabled).toBe(composition !== "default-off");
     insertions.push({ definitionId: created.definition.id, alias, path, parameter: bound, before, after, admission });
   }
@@ -197,7 +197,7 @@ export async function expressionModulePreservationJourney(page: Page, info: Test
   for (const syntax of ["JavaScript", "Liquid"] as const) {
     const definition: Definition = { language: syntax, source: syntax === "JavaScript" ? 'args.manual + "-kept"' : '{{ manual | append: "-kept" }}',
       resultType: { alias: "String", collectionKind: "Single" }, parameters: { manual: { kind: "WorkflowRequest", memberKey: "suffix", path: null } },
-      options: { preserve: true }, capabilityProfile: "binding-pure-v1", metadata: { original: "keep" }, futureCarrier: { opaque: ["keep", null, 7] } };
+      options: { preserve: true }, capabilityProfile: "binding-readonly-v1", metadata: { original: "keep" }, futureCarrier: { opaque: ["keep", null, 7] } };
     const conversion = { mode: "profile", profile: { id: "partner.customer-json", version: "3" }, limits: { maxDepth: 8 }, options: { preserved: true } };
     const line = s.line(); line.inputs = [{ referenceKey: "text", value: { expressionType: syntax, value: definition }, conversion, autoEvaluate: false }];
     const created: Created = await s.seed(`missing ${syntax}`, s.root([line]), [{ referenceKey: "suffix-key", name: "suffix", type: { alias: "String", collectionKind: "Single" }, isNullable: false }]);

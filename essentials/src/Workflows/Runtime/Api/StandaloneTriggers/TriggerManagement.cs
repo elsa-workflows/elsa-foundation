@@ -142,7 +142,7 @@ internal sealed partial class TriggerManagement(IStandaloneTriggerStore store, I
         if (target.InputContract is null) throw new TriggerOperationException("unavailable", "The selected serving input contract is unavailable.");
         if (OptionalText(request, "contractRevision") is { } expected && expected != target.ContractRevision) throw Conflict();
         var mappings = ReadMappings(Property(request, "mappings"));
-        var result = await mapper.MapAsync(target.InputContract, mappings, Property(request, "sample").Clone(), ct);
+        var result = await mapper.MapAsync(target.InputContract, mappings, Property(request, "sample").Clone(), target.ValuePolicies, ct, target.InputSemantics);
         var fields = target.InputContract.Inputs.Select(input => new { inputName = input.Name,
             state = result.NormalizedInputs.ContainsKey(input.Name) ? (mappings.Any(mapping => mapping.InputName == input.Name) ? "Mapped" : "Defaulted") : "Omitted",
             value = result.NormalizedInputs.TryGetValue(input.Name, out var normalized) ? (JsonElement?)normalized : null });
@@ -205,10 +205,10 @@ internal sealed partial class TriggerManagement(IStandaloneTriggerStore store, I
                 [new("SaveSubscription", false, "TargetDetailsRestricted"), new("RemoveSubscription", manageHidden && stoppable && !subscription.Origin.ConfigurationReadOnly),
                  new("EnableSubscription", false, "TargetDetailsRestricted"), new("PauseSubscription", operateHidden && stoppable),
                  new("GrantInvocation", false, "TargetDetailsRestricted"), new("RevokeInvocation", authorizeHidden && stoppable && !subscription.Origin.ConfigurationReadOnly)],
-                new { trigger.Name, effectiveState = trigger.DesiredState.ToString(), http = HttpSummary(trigger) });
+                JsonSerializer.SerializeToElement(new { trigger.Name, effectiveState = trigger.DesiredState.ToString(), http = HttpSummary(trigger) }, options: StandaloneTriggersApi.Json));
         }
         var target = await TargetAsync(subscription.DefinitionId, subscription.SlotName, ct);
-        var validation = target.InputContract is null ? null : mapper.ValidateMappings(target.InputContract, subscription.Mappings);
+        var validation = target.InputContract is null ? null : mapper.ValidateMappings(target.InputContract, subscription.Mappings, target.ValuePolicies, target.InputSemantics);
         var compatibility = target.State != "Available" || target.InputContract is null ? "ValidationPending" : validation?.IsValid == true ? "Valid" : "Blocked";
         var findings = target.Findings.Concat(validation?.Findings.Select(error => new TriggerFinding(error.ReasonCode, error.Message, InputName: error.InputName)) ?? []).ToArray();
         var manage = await access.HasAsync(TriggerPermissions.Manage, trigger, ct);
@@ -224,7 +224,7 @@ internal sealed partial class TriggerManagement(IStandaloneTriggerStore store, I
                  await access.HasAsync(TriggerPermissions.Authorize, trigger, ct) &&
                  await access.HasAsync("workflows/runtime:execute", new TriggerTargetResource(subscription.DefinitionId, subscription.SlotName), ct)),
              new("RevokeInvocation", stoppable && !subscription.Origin.ConfigurationReadOnly && await access.HasAsync(TriggerPermissions.Authorize, trigger, ct))],
-            new { trigger.Name, effectiveState = trigger.DesiredState.ToString(), http = HttpSummary(trigger) });
+            JsonSerializer.SerializeToElement(new { trigger.Name, effectiveState = trigger.DesiredState.ToString(), http = HttpSummary(trigger) }, options: StandaloneTriggersApi.Json));
     }
 
     private async ValueTask ValidateConfigurationAsync(string typeKey, int schema, JsonElement configuration, CancellationToken ct)
@@ -241,7 +241,7 @@ internal sealed partial class TriggerManagement(IStandaloneTriggerStore store, I
         if (subscription.Grant?.Status != TriggerGrantStatus.Granted) return false;
         var description = await targets.DescribeAsync(access.Scope, subscription.DefinitionId, subscription.SlotName, ct);
         return description is { State: TriggerTargetState.Available, InputContract: { } contract } &&
-            mapper.ValidateMappings(contract, subscription.Mappings).IsValid;
+            mapper.ValidateMappings(contract, subscription.Mappings, description.ValuePolicies, description.InputSemantics).IsValid;
     }
 
     private ValueTask<bool> CanReadTargetAsync(string id, string slot, CancellationToken ct) =>
@@ -282,25 +282,13 @@ internal sealed partial class TriggerManagement(IStandaloneTriggerStore store, I
     }
     private static JsonElement Combine(JsonElement value, string name, JsonElement property) => JsonSerializer.SerializeToElement(
         value.EnumerateObject().ToDictionary(item => item.Name, item => item.Value.Clone(), StringComparer.Ordinal)
-            .Append(new KeyValuePair<string, JsonElement>(name, property.Clone())).ToDictionary(item => item.Key, item => item.Value), StandaloneTriggersApi.Json);
+            .Append(new KeyValuePair<string, JsonElement>(name, property.Clone())).ToDictionary(item => item.Key, item => item.Value), options: StandaloneTriggersApi.Json);
     private static JsonElement Without(JsonElement value, string name) => JsonSerializer.SerializeToElement(
-        value.EnumerateObject().Where(item => item.Name != name).ToDictionary(item => item.Name, item => item.Value.Clone(), StringComparer.Ordinal), StandaloneTriggersApi.Json);
+        value.EnumerateObject().Where(item => item.Name != name).ToDictionary(item => item.Name, item => item.Value.Clone(), StringComparer.Ordinal), options: StandaloneTriggersApi.Json);
     private static string? EncodeCursor(string? value) => value is null ? null : Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
     private static string? DecodeCursor(string? value)
     { try { return value is null ? null : Encoding.UTF8.GetString(Convert.FromBase64String(value)); } catch (FormatException) { throw Validation("The continuation cursor is invalid."); } }
     private static void EnsureReplay(TriggerMutationReceipt receipt, string fingerprint)
     { if (receipt.RequestFingerprint != fingerprint) throw new TriggerOperationException("conflict", "This request identity names different content."); }
-    internal static string Fingerprint<T>(T value)
-    {
-        using var stream = new MemoryStream(); using (var writer = new Utf8JsonWriter(stream)) Canonical(JsonSerializer.SerializeToElement(value, StandaloneTriggersApi.Json), writer);
-        return Convert.ToHexStringLower(SHA256.HashData(stream.ToArray()));
-    }
-    private static void Canonical(JsonElement value, Utf8JsonWriter writer)
-    {
-        if (value.ValueKind == JsonValueKind.Object)
-        { writer.WriteStartObject(); foreach (var property in value.EnumerateObject().OrderBy(item => item.Name, StringComparer.Ordinal)) { writer.WritePropertyName(property.Name); Canonical(property.Value, writer); } writer.WriteEndObject(); }
-        else if (value.ValueKind == JsonValueKind.Array)
-        { writer.WriteStartArray(); foreach (var item in value.EnumerateArray()) Canonical(item, writer); writer.WriteEndArray(); }
-        else value.WriteTo(writer);
-    }
+    internal static string Fingerprint<T>(T value) => Elsa.Serialization.Core.JsonHashInput.Hash(value);
 }
