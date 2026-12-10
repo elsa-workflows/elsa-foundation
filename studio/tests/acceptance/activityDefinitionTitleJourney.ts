@@ -107,9 +107,8 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
   await hint.selectOption("multiline");
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
   await capture(page, info, "input-installed-hint");
-  await pane.getByRole("tab", { name: "Advanced", exact: true }).click();
-  await pane.getByRole("checkbox", { name: /^Allow null/ }).check();
   await pane.getByRole("tab", { name: "General", exact: true }).click();
+  await expect(defaultMode.locator('option[value="null"]')).toBeEnabled();
   await defaultMode.selectOption("null");
   await pane.getByRole("button", { name: "Apply default", exact: true }).click();
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
