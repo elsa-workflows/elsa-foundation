@@ -51,6 +51,18 @@ internal sealed partial class Burst
         return BodyScopeEntry(frame) is var (body, values) ? (body + name, values) : (WorkflowLocation + name, _s.Variables);
     }
 
+    /// <summary>Where a computed read of <paramref name="name"/> in a composite's lexical scope resolves, as <see cref="ReadInScope"/> reads it.</summary>
+    private string LocateInScope(Frame owner, string lexicalScope, string name, bool closed)
+    {
+        foreach (var (at, values) in LexicalEntries(owner.Id, lexicalScope, new(StringComparer.Ordinal)))
+            if (values.ContainsKey(name)) return at + name;
+        return closed ? $"s:{lexicalScope}/{name}" : Locate(owner, name).Location;
+    }
+
+    /// <summary>A read-set location of <paramref name="from"/>'s own variables, moved to <paramref name="to"/> (a retry's successor).</summary>
+    private static string Rekeyed(string location, string from, string to) =>
+        location.StartsWith($"f:{from}/", StringComparison.Ordinal) ? $"f:{to}/{location[(from.Length + 3)..]}" : location;
+
     private VariableVersion VersionAt(string location) => _s.VariableVersions?.GetValueOrDefault(location) ?? new VariableVersion(0, null);
 
     /// <summary>

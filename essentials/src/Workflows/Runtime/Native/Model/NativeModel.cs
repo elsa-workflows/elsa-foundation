@@ -483,7 +483,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var source = _s.Retries!.Values.Single(r => r.Source.Id == work.RetrySource && r.Successor == work.Frame).Source;
             frame.RecoveryStateful = source.RecoveryStateful;
             // A retry keeps the input snapshot and the read set it was built on (spec 1221 FR-014, #6796).
-            frame.VariableReads = source.VariableReads is { } reads ? new(reads, StringComparer.Ordinal) : null;
+            // A frame's own variables are keyed by its id, so those entries move to the successor's.
+            frame.VariableReads = source.VariableReads?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value, StringComparer.Ordinal);
+            frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
             frame.RecoveryInputs = (JsonObject)work.RecoveryInputs!.DeepClone(); frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
                 throw new InvalidOperationException("Scheduled retry material is unavailable.");

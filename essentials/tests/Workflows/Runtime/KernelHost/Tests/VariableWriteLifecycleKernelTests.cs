@@ -80,10 +80,11 @@ public sealed class VariableWriteLifecycleKernelTests
     }
 
     [Fact]
-    public async Task A_step_that_writes_a_variable_it_read_after_its_own_earlier_write_does_not_conflict_with_itself()
+    public async Task A_step_after_its_branchs_own_write_reads_that_write_and_does_not_warn()
     {
-        // FR-007: one branch increments count, then waits and captures into it. Its own Set advanced the version the
-        // wait's step read, so its write is on a current base.
+        // FR-007 on the kernel: a step writes a variable at most once (a Set, or its captures as it completes), and a
+        // later step reads afresh. The branch increments count, then waits and captures into it: the wait's base is the
+        // branch's own write, so its write is on a current base.
         var model = Model(Sequence("root", Increments("first"), Waits("a"), SetOutput("out", "count", VariableRead("Value", "count"))));
         var started = await Start(model);
 
