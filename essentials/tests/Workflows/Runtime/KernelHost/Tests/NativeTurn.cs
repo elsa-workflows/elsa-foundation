@@ -93,7 +93,34 @@ internal sealed class NativeTurn : Models.ITurn
         return new Contract.ActorRef($"child-{Children.Count}");
     }
 
-    public void StartJob(string key, object? arguments = null, TimeSpan? timeout = null) { }
+    public void StartJob(string key, object? arguments = null, TimeSpan? timeout = null) =>
+        Jobs.Add((key, arguments is null ? null : JsonSerializer.Serialize(arguments, arguments.GetType())));
+
+    /// <summary>The jobs this turn started: each one's key and its arguments as the foundation stores them.</summary>
+    public List<(string Key, string? Arguments)> Jobs { get; } = [];
+
+    /// <summary>
+    /// Runs the jobs this turn started with <paramref name="model"/>'s job runner, as a worker does, and delivers their results
+    /// to the instance's next turn.
+    /// </summary>
+    public async Task<NativeTurn> FinishJobsAsync(NativeExecutionModel model)
+    {
+        var finished = new List<Contract.Message>();
+        foreach (var (key, arguments) in Jobs)
+        {
+            var value = await model.ExecuteJobAsync(new Job(Instance.Ref, key, arguments), CancellationToken.None);
+            var result = JsonSerializer.Serialize(value, value?.GetType() ?? typeof(object));
+            finished.Add(new Contract.Message($"finished-{key}", Contract.Kinds.JobFinished, JsonSerializer.Serialize(new Contract.JobFinished(key, result, null))));
+        }
+        return await DeliverAsync(model, [.. finished]);
+    }
+
+    private sealed record Job(Contract.ActorRef Actor, string Key, string? Arguments) : Contract.IJob
+    {
+        public string AttemptId => "attempt-1";
+        public int AttemptNumber => 1;
+        public long? Deadline => null;
+    }
     public void CancelJob(string key) { }
     public void Hold(Contract.Message message) { }
     public void Subscribe(string key, string wait, bool keep = false) { }

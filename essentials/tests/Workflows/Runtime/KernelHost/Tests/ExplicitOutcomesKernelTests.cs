@@ -1,0 +1,115 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using Elsa.Workflows.Runtime.Core.Models;
+using Kernel.Native;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Contract = Kernel.Foundation.Contracts;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+/// <summary>
+/// Spec 1208 on a kernel host: the run half of the removed core's outcome tests, against the outcomes a step selects in
+/// a flowchart. acme.check-stock asks a partner whether an item exists.
+/// </summary>
+public sealed class ExplicitOutcomesKernelTests
+{
+    // Spec 1208 FR-012a (the Done rule), from the removed HttpDrives: with expected codes every response selects its code
+    // or the catch-all, never Done; without them a success selects Done.
+    [Theory]
+    [InlineData(new[] { 404 }, HttpStatusCode.NotFound, "404")]
+    [InlineData(new[] { 404 }, HttpStatusCode.OK, "Unmatched status code")]
+    [InlineData(new int[0], HttpStatusCode.OK, "Done")]
+    public async Task With_expected_codes_a_response_selects_its_code_or_the_catch_all_never_Done(int[] expected, HttpStatusCode status, string selected)
+    {
+        string[] ports = ["Done", "404", "Unmatched status code", "Failed"];
+        var targets = ports.Select((port, index) => SetOutput($"on-{index}", "selected", Literal("Value", port, "String"))).ToArray();
+        RuntimeInputBinding[] inputs = expected.Length == 0
+            ? [Literal("Url", "https://partner.example/items/7", "Uri")]
+            : [Literal("Url", "https://partner.example/items/7", "Uri"), Literal("ExpectedStatusCodes", expected, "Object")];
+        var root = Node("chart", Types.Flowchart,
+            structure: Structure("elsa.flowchart.structure", new
+            {
+                startNodeId = "send",
+                connections = ports.Select((port, index) => new { source = new { nodeId = "send", port }, target = new { nodeId = $"on-{index}" } }).ToArray()
+            }),
+            slots: [Slot("Flowchart.Activities", [Node("send", Types.SendHttpRequest, inputs), .. targets])]);
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions
+        {
+            Http = new NativeHttpOptions { Client = new HttpClient(new Answers(status)) }
+        });
+        var started = await NativeTurn.StartAsync(model, workflow);
+        var turn = await started.FinishJobsAsync(model);
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.Equal(selected, (string?)turn.Output!["selected"]);
+    }
+
+    // Spec 1208 FR-002b, from the removed IfRuntimeTests: If declares no Done, so every completion selects True or False
+    // by name, and a connection from its Done port is never followed.
+    [Theory]
+    [InlineData(true, "True")]
+    [InlineData(false, "False")]
+    public async Task If_selects_True_or_False_by_name_and_never_Done(bool condition, string selected)
+    {
+        string[] ports = ["True", "False", "Done"];
+        var root = Node("chart", Types.Flowchart,
+            structure: Structure("elsa.flowchart.structure", new
+            {
+                startNodeId = "in-stock",
+                connections = ports.Select(port => new { source = new { nodeId = "in-stock", port }, target = new { nodeId = $"on-{port}" } }).ToArray()
+            }),
+            slots: [Slot("Flowchart.Activities", [Node("in-stock", Types.If, [Literal("Condition", condition, "Boolean")], Structure("elsa.if.structure", new { then = (string?)null, @else = (string?)null })),
+                .. ports.Select(port => SetOutput($"on-{port}", port, Literal("Value", port, "String")))])]);
+
+        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root)));
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        var output = Assert.IsType<JsonObject>(turn.Output);
+        Assert.Equal([selected], output.Select(member => member.Key));
+    }
+
+    // Spec 1208 FR-024, from the removed RootEmptySelectionCompletionTests and RuntimeDownstreamSchedulingTests: a root
+    // that completes with an explicitly empty selection completes the workflow like any other success.
+    [Fact]
+    public async Task A_root_that_selects_no_outcome_completes_the_workflow()
+    {
+        var root = Node("decide", Types.RunJavaScript, [Literal("Script", "return complete(null, []);", "String")]);
+
+        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root)),
+            new NativeExecutionOptions { Scripts = new SelectsNothing() });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+    }
+
+    // Spec 1208 FR-003, from the removed BackgroundActivityCompletionCodecSelectionTests: a background job's selection
+    // crosses the job boundary unchanged, whether unspecified, empty or named.
+    [Theory]
+    [InlineData("unspecified")]
+    [InlineData("empty")]
+    [InlineData("named")]
+    public void A_background_result_keeps_its_selection_across_the_job_boundary(string selection)
+    {
+        string[]? outcomes = selection switch { "empty" => [], "named" => ["Approved", "Audit"], _ => null };
+        var result = new BackgroundResult(TransitionKind.Complete, JsonValue.Create(7), "Done", null, outcomes);
+
+        var crossed = System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(System.Text.Json.JsonSerializer.Serialize<object>(result))!;
+
+        Assert.Equal(outcomes, crossed.Outcomes);
+        Assert.Equal("Done", crossed.Outcome);
+    }
+
+    private sealed class SelectsNothing : INativeScripts
+    {
+        public ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new NativeScriptResult(null, NativeScriptSelection.Empty));
+    }
+
+    private sealed class Answers(HttpStatusCode status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent("{}") });
+    }
+}
