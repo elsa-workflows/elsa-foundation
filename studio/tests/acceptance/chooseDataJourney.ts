@@ -33,8 +33,8 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     expect(entry, key).toBeTruthy(); return entry!.definition.headVersionId;
   }
   const [sequenceVersion, flowchartVersion, timerVersion, observeVersion] = await Promise.all([
-    version("Elsa.Activities.Sequence.Activities.Sequence"), version("Elsa.Activities.Flowchart.Activities.Flowchart"),
-    version("Elsa.Activities.Scheduling.Activities.Timer"), version("Elsa.Workbench.ActivityDataSelectionProof.ObserveText")
+    version("Elsa.Sequence"), version("Elsa.Flowchart"),
+    version("Elsa.Timer"), version("Fixture.ObserveText")
   ]);
   const timer = (nodeId: string): Node => ({ nodeId, activityVersionId: timerVersion, outputs: [],
     inputs: [{ referenceKey: "Interval", value: { expressionType: "Literal", value: "00:00:01" } }] });
@@ -260,7 +260,7 @@ export async function activityDataCapabilityControl(page: Page, info: TestInfo, 
   const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "default-off";
   // The off control uses a genuinely member-capable typed object and an existing canonical member reference.
   // Flipping only the host capability to true must fail this branch: a scalar Timer alone would be vacuous.
-  const customerVersion = await support.version("Elsa.Workbench.ActivityDataSelectionProof.GetCustomer");
+  const customerVersion = await support.version("Fixture.GetCustomer");
   const memberBinding = { expressionType: "ActivityResultMember", value: { producerNodeId: "producer", projectionKey: "Customer", isOptional: false, memberPath: ["customerId"] } };
   const capable = await support.seed("capability control", support.root([
     { nodeId: "producer", activityVersionId: customerVersion, inputs: [], outputs: [] },

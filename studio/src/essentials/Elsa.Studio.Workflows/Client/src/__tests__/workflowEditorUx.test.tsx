@@ -441,7 +441,7 @@ describe("accepted test runs with incidents", () => {
   it("rewrites a VF-ACT-003 rejection into user terms and keeps the code secondary", () => {
     const writeLine: ActivityCatalogItem = {
       activityVersionId: "write-line-v1",
-      activityTypeKey: "Elsa.Activities.Console.WriteLine",
+      activityTypeKey: "Elsa.WriteLine",
       version: "1.0.0",
       category: "Console",
       displayName: "Write Line",

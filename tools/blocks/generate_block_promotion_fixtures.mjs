@@ -14,7 +14,7 @@ try {
   const { context, descriptor, literal } = await server.ssrLoadModule(resolve(client, "src/__tests__/blockPromotionFixtures.ts"));
   const { preservesJavaScriptWithAddedVariable } = await server.ssrLoadModule(resolve(repository, "extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/variableAdditionPreservation.ts"));
   const cases = [];
-  const versions = { sequence: "Elsa.Activities.Sequence.Activities.Sequence", flowchart: "Elsa.Activities.Flowchart.Activities.Flowchart", bpmn: "Elsa.Activities.Bpmn.Activities.BpmnProcess", write: "Elsa.Activities.Primitives.Activities.WriteLine" };
+  const versions = { sequence: "Elsa.Sequence", flowchart: "Elsa.Flowchart", bpmn: "Elsa.BpmnProcess", write: "Elsa.WriteLine" };
   for (const kind of ["sequence", "flowchart", "bpmn"]) for (const parameter of [false, true]) {
     const ctx = context();
     ctx.catalog = ctx.catalog.map(item => ({ ...item, ports: [{ name: "Done", type: "outcome", referenceKey: "Done" }] }));

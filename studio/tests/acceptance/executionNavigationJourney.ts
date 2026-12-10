@@ -23,8 +23,8 @@ export async function executionNavigationJourney(page: Page, info: TestInfo, cap
     subjectOverrides: { durableValues: "Metadata", incidents: "Metadata", diagnostics: "Metadata" }
   });
   const types = {
-    sequence: "Elsa.Activities.Sequence.Activities.Sequence", foreach: "Elsa.Activities.ForEach.Activities.ForEach",
-    write: "Elsa.Activities.Primitives.Activities.WriteLine", delay: "Elsa.Activities.Scheduling.Activities.Delay"
+    sequence: "Elsa.Sequence", foreach: "Elsa.ForEach",
+    write: "Elsa.WriteLine", delay: "Elsa.Delay"
   };
   const versions: Record<string, string> = {};
   for (const [kind, type] of Object.entries(types)) {

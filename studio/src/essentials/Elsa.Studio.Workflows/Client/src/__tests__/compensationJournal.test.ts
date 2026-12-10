@@ -446,7 +446,7 @@ function execution(
     workflowExecutionId: "wf-1",
     executableNodeId: nodeId,
     authoredActivityId: nodeId,
-    activityType: nodeId === "scope" ? "Elsa.Activities.Compensation.Activities.CompensationScope" : "Elsa.Test",
+    activityType: nodeId === "scope" ? "Elsa.CompensationScope" : "Elsa.Test",
     activityTypeVersion: "1.0.0",
     status,
     scheduledAt: `2026-10-19T10:00:${at}Z`,

@@ -11,8 +11,8 @@ internal sealed class Elsa3LoopVariableReferencesRewrite : IElsa3NodeRewrite
     /// <summary>The Elsa 4 loop variables, by loop type key.</summary>
     internal static readonly IReadOnlyDictionary<string, string> CurrentValueVariables = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["Elsa.Activities.For.Activities.For"] = "index",
-        ["Elsa.Activities.ForEach.Activities.ForEach"] = "currentItem",
+        ["Elsa.For"] = "index",
+        ["Elsa.ForEach"] = "currentItem",
     };
 
     /// <summary>
@@ -25,8 +25,8 @@ internal sealed class Elsa3LoopVariableReferencesRewrite : IElsa3NodeRewrite
     internal static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> PassVariables =
         new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
         {
-            ["Elsa.Activities.For.Activities.For"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["CurrentValue"] = "index" },
-            ["Elsa.Activities.ForEach.Activities.ForEach"] = new Dictionary<string, string>(StringComparer.Ordinal)
+            ["Elsa.For"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["CurrentValue"] = "index" },
+            ["Elsa.ForEach"] = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["CurrentValue"] = "currentItem",
                 ["CurrentIndex"] = "currentIndex",

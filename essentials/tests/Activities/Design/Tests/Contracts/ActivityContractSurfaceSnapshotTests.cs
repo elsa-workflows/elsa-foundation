@@ -1,3 +1,4 @@
+using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Persistence.Core.Services;
@@ -49,7 +50,7 @@ public sealed class ActivityContractSurfaceSnapshotTests
     [Fact]
     public void The_catalog_allows_an_http_response_without_a_body_or_content_type()
     {
-        var activity = Assert.Single(ScanShippedActivities(), model => model.ActivityTypeKey == "Elsa.Activities.Http.Activities.WriteHttpResponse");
+        var activity = Assert.Single(ScanShippedActivities(), model => model.ActivityTypeKey == "Elsa.WriteHttpResponse");
         Assert.Equal("1.2.0", activity.Version);
         var body = Assert.Single(activity.Outputs, output => output.ReferenceKey == "Body");
         Assert.False(body.IsRequired);
@@ -111,10 +112,11 @@ public sealed class ActivityContractSurfaceSnapshotTests
         var models = ScanShippedActivities();
 
         foreach (var anchor in ActivityAnchors)
-            Assert.True(
-                models.Any(model => model.ActivityTypeKey == anchor.FullName),
-                $"Assembly '{anchor.Assembly.GetName().Name}' contributed no activities to the contract scan " +
-                $"(anchor '{anchor.FullName}' is missing).");
+        {
+            var key = anchor.GetCustomAttribute<LegacyAttributes.ActivityAttribute>(inherit: false)?.Type ?? anchor.FullName;
+            Assert.True(models.Any(model => model.ActivityTypeKey == key),
+                $"Assembly '{anchor.Assembly.GetName().Name}' contributed no activities to the contract scan (anchor '{key}' is missing).");
+        }
     }
 
     /// <summary>

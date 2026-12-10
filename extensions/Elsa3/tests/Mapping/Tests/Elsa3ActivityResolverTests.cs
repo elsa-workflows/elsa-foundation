@@ -11,7 +11,7 @@ namespace Elsa3.Mapping.Tests;
 
 public sealed class Elsa3ActivityResolverTests
 {
-    private const string WriteLineKey = "Elsa.Activities.Primitives.Activities.WriteLine";
+    private const string WriteLineKey = "Elsa.WriteLine";
 
     private static readonly IReadOnlyDictionary<string, Elsa3ActivityExactReplacement> NoReplacements =
         new Dictionary<string, Elsa3ActivityExactReplacement>(StringComparer.Ordinal);
@@ -122,11 +122,14 @@ public sealed class Elsa3ActivityResolverTests
     [Fact]
     public async Task A_full_elsa4_type_key_resolves_verbatim()
     {
-        var resolver = new Elsa3ActivityResolver(TestMap.WriteLine, RealActivityCatalog.Create());
+        const string customKey = "Acme.RegisteredWriter";
+        var catalog = RealActivityCatalog.Create().WithActivity(customKey);
+        var resolver = new Elsa3ActivityResolver(TestMap.WriteLine, catalog);
 
-        var resolution = await resolver.ResolveAsync(Node(WriteLineKey), NoReplacements, default);
+        var resolution = await resolver.ResolveAsync(Node(customKey), NoReplacements, default);
 
         Assert.Equal(Elsa3ResolvedSource.Verbatim, resolution.Activity!.Source);
+        Assert.Equal(customKey, resolution.Activity.ActivityTypeKey);
         Assert.Null(resolution.Activity.Entry);
     }
 

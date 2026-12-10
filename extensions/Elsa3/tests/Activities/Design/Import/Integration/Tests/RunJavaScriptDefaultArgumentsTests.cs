@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Scripting.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Xunit;
@@ -21,7 +20,7 @@ public sealed class RunJavaScriptDefaultArgumentsTests(ITestOutputHelper output)
     public async Task An_Elsa_4_RunJavaScript_with_unbound_arguments_publishes_and_runs()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var typeKey = typeof(RunJavaScript).FullName!;
+        var typeKey = "Elsa.RunJavaScript";
         var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeKey)}");
         var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeKey);
         var definition = await host.PostAsync("design/workflows/definitions/submit", new JsonObject

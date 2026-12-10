@@ -734,7 +734,7 @@ function publishedExecutable(): WorkflowExecutableDetails {
         activities: [{
           executableNodeId: "endpoint-exec",
           authoredActivityId: "endpoint-1",
-          activityType: "Elsa.Activities.Http.Activities.HttpEndpoint",
+          activityType: "Elsa.HttpEndpoint",
           activityTypeVersion: "1",
           structureKind: null,
           childSlots: [],

@@ -58,7 +58,7 @@ export function canonicalDashboardDefinition(value: unknown): unknown {
 
 /** No direct store writes or intercepted query responses: publish and execute three actual runs. */
 export async function seedDashboardRuns(backend: Backend, suffix: string) {
-  const key = "Elsa.Activities.Primitives.Activities.WriteLine";
+  const key = "Elsa.WriteLine";
   const catalog = await backend.api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(key)}`);
   const activity = catalog.items.find(item => item.definition.activityTypeKey === key); expect(activity).toBeTruthy();
   const submitted = await backend.api<{ definition: { id: string }; version: { id: string } }>("/design/workflows/definitions/submit", "POST", {

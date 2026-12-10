@@ -13,12 +13,14 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 
+using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
+
 namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 
 /// <summary>
 /// Reflection-only scanner that reads activity-bearing assemblies from a folder via a
 /// <see cref="MetadataLoadContext"/> and produces one <see cref="ActivityVersionReconciliationModel"/>
-/// per discovered <c>IActivity</c> implementation. No type is loaded into the execution context, so
+/// per discovered <c>Runtime.Core.Contracts.IActivity</c> implementation. No type is loaded into the execution context, so
 /// scanning never runs author code or pollutes the default <see cref="AssemblyLoadContext"/>.
 /// </summary>
 /// <remarks>
@@ -40,21 +42,21 @@ public sealed class ClrAssemblyScanner(
     private const long MaxJavaScriptSafeInteger = 9007199254740991L;
     // Matched by name: this project does not reference Elsa.Workflows.Runtime.Core, which declares the interface.
     private const string CheckpointParticipantInterfaceFullName = "Elsa.Workflows.Runtime.Core.Contracts.IRuntimeActivityCheckpointParticipant";
-    private static readonly string ActivityInterfaceFullName = typeof(IActivity).FullName!;
+    private static readonly string ActivityInterfaceFullName = typeof(Runtime.Core.Contracts.IActivity).FullName!;
     private static readonly string ActivityResultInterfaceFullName = typeof(IActivityResult<>).FullName!;
-    private static readonly string RequiredAttributeFullName = typeof(RequiredAttribute).FullName!;
+    private static readonly string RequiredAttributeFullName = typeof(LegacyAttributes.RequiredAttribute).FullName!;
     private static readonly string RequiredMemberAttributeFullName = typeof(RequiredMemberAttribute).FullName!;
-    private static readonly string ActivityInputAttributeFullName = typeof(ActivityInputAttribute).FullName!;
-    private static readonly string ActivityConnectionAttributeFullName = typeof(ActivityConnectionAttribute).FullName!;
-    private static readonly string OutputAttributeFullName = typeof(OutputAttribute).FullName!;
-    private static readonly string ActivityInputOptionAttributeFullName = typeof(ActivityInputOptionAttribute).FullName!;
-    private static readonly string ActivityStructureAttributeFullName = typeof(ActivityStructureAttribute).FullName!;
-    private static readonly string ActivityChildSlotAttributeFullName = typeof(ActivityChildSlotAttribute).FullName!;
-    private static readonly string ActivityOutcomeAttributeFullName = typeof(ActivityOutcomeAttribute).FullName!;
-    private static readonly string ActivityValueOutcomesAttributeFullName = typeof(ActivityValueOutcomesAttribute).FullName!;
-    private static readonly string ActivityScriptOutcomesAttributeFullName = typeof(ActivityScriptOutcomesAttribute).FullName!;
-    private static readonly string ActivityAttributeFullName = typeof(ActivityAttribute).FullName!;
-    private static readonly string RefusesSecretBindingAttributeFullName = typeof(RefusesSecretBindingAttribute).FullName!;
+    private static readonly string ActivityInputAttributeFullName = typeof(LegacyAttributes.ActivityInputAttribute).FullName!;
+    private static readonly string ActivityConnectionAttributeFullName = typeof(LegacyAttributes.ActivityConnectionAttribute).FullName!;
+    private static readonly string OutputAttributeFullName = typeof(LegacyAttributes.OutputAttribute).FullName!;
+    private static readonly string ActivityInputOptionAttributeFullName = typeof(LegacyAttributes.ActivityInputOptionAttribute).FullName!;
+    private static readonly string ActivityStructureAttributeFullName = typeof(LegacyAttributes.ActivityStructureAttribute).FullName!;
+    private static readonly string ActivityChildSlotAttributeFullName = typeof(LegacyAttributes.ActivityChildSlotAttribute).FullName!;
+    private static readonly string ActivityOutcomeAttributeFullName = typeof(LegacyAttributes.ActivityOutcomeAttribute).FullName!;
+    private static readonly string ActivityValueOutcomesAttributeFullName = typeof(LegacyAttributes.ActivityValueOutcomesAttribute).FullName!;
+    private static readonly string ActivityScriptOutcomesAttributeFullName = typeof(LegacyAttributes.ActivityScriptOutcomesAttribute).FullName!;
+    private static readonly string ActivityAttributeFullName = typeof(LegacyAttributes.ActivityAttribute).FullName!;
+    private static readonly string RefusesSecretBindingAttributeFullName = typeof(LegacyAttributes.RefusesSecretBindingAttribute).FullName!;
     private static readonly string ReplacesActivityTypeAttributeFullName = typeof(ReplacesActivityTypeAttribute).FullName!;
 
     /// <summary>The design facet that records the activity type names an activity declares it replaces.</summary>
@@ -129,6 +131,12 @@ public sealed class ClrAssemblyScanner(
         return models;
     }
 
+    internal IReadOnlyList<ActivityVersionReconciliationModel> ReadRegistered(IEnumerable<Type> types) => types
+        .Where(IsActivityType)
+        .Distinct()
+        .Select(type => BuildModel(type, type.Assembly))
+        .ToArray();
+
     private ActivityVersionReconciliationModel BuildModel(Type type, Assembly assembly)
     {
         var version = versionResolver.Resolve(type, assembly);
@@ -151,16 +159,16 @@ public sealed class ClrAssemblyScanner(
 
             var metadata = ReadActivityInputMetadata(property, property.PropertyType, inputNames, type.FullName!);
             var attribute = ReflectionOnlyAttributes.FindAttributeUpPropertyChain(property, ActivityInputAttributeFullName)!;
-            var key = ReadNamedStringArgument(attribute, nameof(ActivityInputAttribute.Key)) ?? property.Name;
-            var isCredential = ReadNamedBoolArgument(attribute, nameof(ActivityInputAttribute.IsCredential));
-            var isSensitive = isCredential || ReadNamedBoolArgument(attribute, nameof(ActivityInputAttribute.IsSensitive));
+            var key = ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.Key)) ?? property.Name;
+            var isCredential = ReadNamedBoolArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.IsCredential));
+            var isSensitive = isCredential || ReadNamedBoolArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.IsSensitive));
             if (isCredential)
                 EnsureCredentialCanBeBound(type, property, key, metadata);
 
             var connectionAttribute = ReflectionOnlyAttributes.FindAttributeUpPropertyChain(property, ActivityConnectionAttributeFullName);
             var connectionType = connectionAttribute is null
                 ? null
-                : ReadNamedStringArgument(connectionAttribute, nameof(ActivityConnectionAttribute.ConnectionType));
+                : ReadNamedStringArgument(connectionAttribute, nameof(LegacyAttributes.ActivityConnectionAttribute.ConnectionType));
             var uiHint = metadata.UiHint;
             var defaultSyntax = metadata.DefaultSyntax;
             if (connectionType is { Length: > 0 })
@@ -215,30 +223,31 @@ public sealed class ClrAssemblyScanner(
                 if (attribute is null)
                     continue;
 
-                var key = ReadNamedStringArgument(attribute, nameof(OutputAttribute.Key)) ?? property.Name;
-                var sourceRepresentation = HasNamedArgument(attribute, nameof(OutputAttribute.HasSourceRepresentation)) &&
-                                           ReadNamedBoolArgument(attribute, nameof(OutputAttribute.HasSourceRepresentation))
-                    ? ReadNamedEnumArgument<ValueRepresentation>(attribute, nameof(OutputAttribute.SourceRepresentation))
+                var key = ReadNamedStringArgument(attribute, nameof(LegacyAttributes.OutputAttribute.Key)) ?? property.Name;
+                var sourceRepresentation = HasNamedArgument(attribute, nameof(LegacyAttributes.OutputAttribute.HasSourceRepresentation)) &&
+                                           ReadNamedBoolArgument(attribute, nameof(LegacyAttributes.OutputAttribute.HasSourceRepresentation))
+                    ? ReadNamedEnumArgument<ValueRepresentation>(attribute, nameof(LegacyAttributes.OutputAttribute.SourceRepresentation))
                     : null;
                 outputs.Add(new OutputDefinition(
                     ReferenceKey: key,
                     Name: property.Name,
                     Type: ToTypeReference(property.PropertyType),
                     StorageDriverType: null,
-                    DisplayName: ReadNamedStringArgument(attribute, nameof(OutputAttribute.DisplayName)) ?? property.Name.Humanize(),
+                    DisplayName: ReadNamedStringArgument(attribute, nameof(LegacyAttributes.OutputAttribute.DisplayName)) ?? property.Name.Humanize(),
                     Category: null,
                     IsNullable: IsNullable(property),
-                    Description: ReadNamedStringArgument(attribute, nameof(OutputAttribute.Description)),
-                    IsRequired: !HasNamedArgument(attribute, nameof(OutputAttribute.IsRequired)) ||
-                                ReadNamedBoolArgument(attribute, nameof(OutputAttribute.IsRequired)),
+                    Description: ReadNamedStringArgument(attribute, nameof(LegacyAttributes.OutputAttribute.Description)),
+                    IsRequired: !HasNamedArgument(attribute, nameof(LegacyAttributes.OutputAttribute.IsRequired)) ||
+                                ReadNamedBoolArgument(attribute, nameof(LegacyAttributes.OutputAttribute.IsRequired)),
                     SourceRepresentation: sourceRepresentation));
             }
         }
 
+        var typeKey = DeclaredCatalogKey(attributes) ?? type.FullName!;
         return new ActivityVersionReconciliationModel(
             Id: null,
             Version: version,
-            ActivityTypeKey: type.FullName!,
+            ActivityTypeKey: typeKey,
             // Preserve the definition name used by persisted version hashes. A CLR display name is
             // authoring presentation and can be refreshed separately through the palette facet.
             DisplayName: type.Name.Humanize(),
@@ -248,7 +257,7 @@ public sealed class ClrAssemblyScanner(
             ProviderSchemaVersion: SchemaVersion,
             ConsumerKey: WellKnownRuntimeActivityConsumers.ClrActivity,
             ConsumerSchemaVersion: RuntimeActivityDescriptor.InitialSchemaVersion,
-            Descriptor: new ClrActivityDescriptor(TypeAliasConvention.CanonicalAlias(type)),
+            Descriptor: new ClrActivityDescriptor(typeKey),
             Inputs: inputs,
             Outputs: outputs,
             DesignFacets: BuildDesignFacets(type, attributes),
@@ -257,6 +266,10 @@ public sealed class ClrAssemblyScanner(
             // this value in place would invalidate persisted same-version hashes during an upgrade.
             ExecutionType: ActivityExecutionType.Action);
     }
+
+    internal static string? DeclaredCatalogKey(IEnumerable<CustomAttributeData> attributes) =>
+        attributes.FirstOrDefault(attribute => attribute.AttributeType.FullName == ActivityAttributeFullName)?
+            .ConstructorArguments.FirstOrDefault().Value as string;
 
     private static IReadOnlyCollection<ActivityDesignFacet> BuildDesignFacets(Type type, IReadOnlyCollection<CustomAttributeData> attributes)
     {
@@ -267,8 +280,8 @@ public sealed class ClrAssemblyScanner(
         {
             var kind = ReadRequiredStringConstructorArgument(structureAttribute, 0);
             var schemaVersion = ReadRequiredStringConstructorArgument(structureAttribute, 1);
-            var mode = ReadNamedStringArgument(structureAttribute, nameof(ActivityStructureAttribute.Mode)) ?? "generic";
-            var supportsScopedVariables = ReadNamedBoolArgument(structureAttribute, nameof(ActivityStructureAttribute.SupportsScopedVariables));
+            var mode = ReadNamedStringArgument(structureAttribute, nameof(LegacyAttributes.ActivityStructureAttribute.Mode)) ?? "generic";
+            var supportsScopedVariables = ReadNamedBoolArgument(structureAttribute, nameof(LegacyAttributes.ActivityStructureAttribute.SupportsScopedVariables));
             var slots = attributes
                 .Where(attribute => attribute.AttributeType.FullName == ActivityChildSlotAttributeFullName)
                 .Select(ToSlotDescriptor)
@@ -282,7 +295,7 @@ public sealed class ClrAssemblyScanner(
             facets.Add(new ActivityDesignFacet(kind, schemaVersion, JsonSerializer.SerializeToElement(payload, SerializerOptions)));
         }
 
-        var paletteAttribute = attributes.FirstOrDefault(attribute => attribute.AttributeType.FullName == typeof(ActivityPaletteAttribute).FullName);
+        var paletteAttribute = attributes.FirstOrDefault(attribute => attribute.AttributeType.FullName == typeof(LegacyAttributes.ActivityPaletteAttribute).FullName);
         var displayName = attributes.FirstOrDefault(attribute => attribute.AttributeType.FullName == typeof(DisplayNameAttribute).FullName)?
             .ConstructorArguments.FirstOrDefault().Value as string;
         if (paletteAttribute is not null || !string.IsNullOrWhiteSpace(displayName))
@@ -290,11 +303,11 @@ public sealed class ClrAssemblyScanner(
             var payload = new Dictionary<string, object?>(StringComparer.Ordinal);
             if (paletteAttribute is not null)
             {
-                payload["containerModes"] = ReadNamedStringArrayArgument(paletteAttribute, nameof(ActivityPaletteAttribute.ContainerModes));
-                payload["slotIds"] = ReadNamedStringArrayArgument(paletteAttribute, nameof(ActivityPaletteAttribute.SlotIds));
-                payload["ancestorActivityTypes"] = ReadNamedStringArrayArgument(paletteAttribute, nameof(ActivityPaletteAttribute.AncestorActivityTypes));
-                payload["resourceKinds"] = ReadNamedStringArrayArgument(paletteAttribute, nameof(ActivityPaletteAttribute.ResourceKinds));
-                payload["description"] = ReadNamedStringArgument(paletteAttribute, nameof(ActivityPaletteAttribute.Description));
+                payload["containerModes"] = ReadNamedStringArrayArgument(paletteAttribute, nameof(LegacyAttributes.ActivityPaletteAttribute.ContainerModes));
+                payload["slotIds"] = ReadNamedStringArrayArgument(paletteAttribute, nameof(LegacyAttributes.ActivityPaletteAttribute.SlotIds));
+                payload["ancestorActivityTypes"] = ReadNamedStringArrayArgument(paletteAttribute, nameof(LegacyAttributes.ActivityPaletteAttribute.AncestorActivityTypes));
+                payload["resourceKinds"] = ReadNamedStringArrayArgument(paletteAttribute, nameof(LegacyAttributes.ActivityPaletteAttribute.ResourceKinds));
+                payload["description"] = ReadNamedStringArgument(paletteAttribute, nameof(LegacyAttributes.ActivityPaletteAttribute.Description));
             }
             if (!string.IsNullOrWhiteSpace(displayName))
                 payload["displayName"] = displayName.Trim();
@@ -359,7 +372,7 @@ public sealed class ClrAssemblyScanner(
     }
 
     /// <summary>
-    /// Reads <see cref="ActivityAttribute.Icon"/> from <paramref name="type"/> or a base class
+    /// Reads <see cref="LegacyAttributes.ActivityAttribute.Icon"/> from <paramref name="type"/> or a base class
     /// (MetadataLoadContext does not honour <c>Inherited = true</c>) and, when the value is an
     /// accepted lucide / <c>asset:</c> / <c>ext:</c> name, emits the catalog icon facet.
     /// </summary>
@@ -372,7 +385,7 @@ public sealed class ClrAssemblyScanner(
             if (attribute is null)
                 continue;
 
-            var icon = ReadNamedStringArgument(attribute, nameof(ActivityAttribute.Icon));
+            var icon = ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityAttribute.Icon));
             var facet = ActivityIconName.ToFacet(icon);
             if (facet is not null)
                 return facet;
@@ -382,7 +395,7 @@ public sealed class ClrAssemblyScanner(
     }
 
     /// <summary>
-    /// Collects <see cref="ActivityOutcomeAttribute"/> declarations from <paramref name="type"/> and its
+    /// Collects <see cref="LegacyAttributes.ActivityOutcomeAttribute"/> declarations from <paramref name="type"/> and its
     /// base chain (the attribute has <c>Inherited = true</c>, but <see cref="MetadataLoadContext"/> does
     /// not honour that automatically). Returns an <c>"elsa.outcomes"</c> facet whose payload contains a
     /// <c>"ports"</c> array consumable by the catalog API, or <see langword="null"/> when no outcomes are
@@ -435,7 +448,7 @@ public sealed class ClrAssemblyScanner(
     }
 
     /// <summary>
-    /// Projects an <see cref="ActivityValueOutcomesAttribute"/> declaration into a portable descriptor the designer
+    /// Projects an <see cref="LegacyAttributes.ActivityValueOutcomesAttribute"/> declaration into a portable descriptor the designer
     /// consumes to render one outcome port per authored item of the source input, plus the unmatched catch-all port —
     /// the design-time counterpart of the per-node outcomes the executable compiler pins from the same input (#926).
     /// </summary>
@@ -449,10 +462,10 @@ public sealed class ClrAssemblyScanner(
         // Absent means the attribute's default catch-all; an explicit null declares none (a RunJavaScript, spec 1208).
         // A default CustomAttributeNamedArgument has no member, so look the arguments up by name instead of FirstOrDefault.
         var named = attribute.NamedArguments.ToDictionary(argument => argument.MemberName, argument => argument.TypedValue.Value, StringComparer.Ordinal);
-        var unmatched = named.TryGetValue(nameof(ActivityValueOutcomesAttribute.UnmatchedOutcome), out var unmatchedValue)
+        var unmatched = named.TryGetValue(nameof(LegacyAttributes.ActivityValueOutcomesAttribute.UnmatchedOutcome), out var unmatchedValue)
             ? unmatchedValue as string
             : "Unmatched";
-        var selectsOnEveryCompletion = !named.TryGetValue(nameof(ActivityValueOutcomesAttribute.SelectsOnEveryCompletion), out var selects) || selects is true;
+        var selectsOnEveryCompletion = !named.TryGetValue(nameof(LegacyAttributes.ActivityValueOutcomesAttribute.SelectsOnEveryCompletion), out var selects) || selects is true;
         var descriptor = new Dictionary<string, object>
         {
             ["kind"] = "valuePerItem",
@@ -473,16 +486,16 @@ public sealed class ClrAssemblyScanner(
             ReadRequiredStringConstructorArgument(attribute, 1),
             ReadRequiredStringConstructorArgument(attribute, 2),
             ReadRequiredStringConstructorArgument(attribute, 3),
-            ReadNamedStringArgument(attribute, nameof(ActivityChildSlotAttribute.CollectionProperty)),
-            ReadNamedStringArgument(attribute, nameof(ActivityChildSlotAttribute.ChildProperty)),
-            ReadNamedStringArgument(attribute, nameof(ActivityChildSlotAttribute.LabelProperty)),
-            ReadNamedStringArgument(attribute, nameof(ActivityChildSlotAttribute.SlotNameTemplate)))
+            ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityChildSlotAttribute.CollectionProperty)),
+            ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityChildSlotAttribute.ChildProperty)),
+            ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityChildSlotAttribute.LabelProperty)),
+            ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityChildSlotAttribute.SlotNameTemplate)))
         {
-            ItemIdProperty = ReadNamedStringArgument(attribute, nameof(ActivityChildSlotAttribute.ItemIdProperty)),
-            ConditionProperty = ReadNamedStringArgument(attribute, nameof(ActivityChildSlotAttribute.ConditionProperty))
+            ItemIdProperty = ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityChildSlotAttribute.ItemIdProperty)),
+            ConditionProperty = ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityChildSlotAttribute.ConditionProperty))
         };
 
-    private static IReadOnlyDictionary<string, object?> BuildInitialPayload(
+    internal static IReadOnlyDictionary<string, object?> BuildInitialPayload(
         string mode,
         IReadOnlyCollection<ActivityChildSlotDesignDescriptor> slots)
     {
@@ -494,7 +507,7 @@ public sealed class ClrAssemblyScanner(
             if (payload.ContainsKey(property))
                 continue;
 
-            payload[property] = slot.CollectionProperty is not null || slot.Cardinality == ActivityChildSlotCardinalities.Many
+            payload[property] = slot.CollectionProperty is not null || slot.Cardinality == LegacyAttributes.ActivityChildSlotCardinalities.Many
                 ? Array.Empty<object>()
                 : null;
         }
@@ -543,8 +556,8 @@ public sealed class ClrAssemblyScanner(
     /// Refuses a credential declaration on an input that could never be bound. A credential input accepts only a secret
     /// reference, so it cannot declare a default (that would be a literal credential in the catalog), and it must sit where
     /// publication accepts a secret reference: a <see cref="string"/> input (a resolved secret is text, and the scanner
-    /// declares no CLR input any-typed), not named by the type's <see cref="RefusesSecretBindingAttribute"/>, on a type that
-    /// is not a checkpoint participant. <see cref="RefusesSecretBindingAttribute"/> is read for this check only and is never
+    /// declares no CLR input any-typed), not named by the type's <see cref="LegacyAttributes.RefusesSecretBindingAttribute"/>, on a type that
+    /// is not a checkpoint participant. <see cref="LegacyAttributes.RefusesSecretBindingAttribute"/> is read for this check only and is never
     /// written to the catalog.
     /// </summary>
     private static void EnsureCredentialCanBeBound(Type type, PropertyInfo property, string inputKey, ActivityInputMetadata metadata)
@@ -595,7 +608,7 @@ public sealed class ClrAssemblyScanner(
         {
             var attribute = current.GetCustomAttributesData().FirstOrDefault(x => x.AttributeType.FullName == ActivityAttributeFullName);
             if (attribute is not null)
-                return attribute.NamedArguments.FirstOrDefault(x => x.MemberName == nameof(ActivityAttribute.IsDiscoverable)).TypedValue.Value is not false;
+                return attribute.NamedArguments.FirstOrDefault(x => x.MemberName == nameof(LegacyAttributes.ActivityAttribute.IsDiscoverable)).TypedValue.Value is not false;
         }
         return true;
     }
@@ -650,16 +663,16 @@ public sealed class ClrAssemblyScanner(
         string activityTypeName)
     {
         var attribute = ReflectionOnlyAttributes.FindAttributeUpPropertyChain(property, ActivityInputAttributeFullName);
-        var order = attribute is null ? 0 : ReadNamedSingleArgument(attribute, nameof(ActivityInputAttribute.Order)) ?? 0;
-        var displayName = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(ActivityInputAttribute.DisplayName));
-        var description = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(ActivityInputAttribute.Description));
-        var category = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(ActivityInputAttribute.Category));
-        var defaultValue = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(ActivityInputAttribute.DefaultValue));
-        var defaultSyntax = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(ActivityInputAttribute.DefaultSyntax));
-        var uiHint = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(ActivityInputAttribute.UIHint));
+        var order = attribute is null ? 0 : ReadNamedSingleArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.Order)) ?? 0;
+        var displayName = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.DisplayName));
+        var description = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.Description));
+        var category = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.Category));
+        var defaultValue = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.DefaultValue));
+        var defaultSyntax = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.DefaultSyntax));
+        var uiHint = attribute is null ? null : ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.UIHint));
         var uiSpecifications = ReadOptionSpecifications(property, valueType, inputNames, activityTypeName);
-        var tier = attribute is not null && HasNamedArgument(attribute, nameof(ActivityInputAttribute.Tier))
-            ? ReadNamedEnumArgument<InputTier>(attribute, nameof(ActivityInputAttribute.Tier))
+        var tier = attribute is not null && HasNamedArgument(attribute, nameof(LegacyAttributes.ActivityInputAttribute.Tier))
+            ? ReadNamedEnumArgument<LegacyAttributes.InputTier>(attribute, nameof(LegacyAttributes.ActivityInputAttribute.Tier))
             : null;
 
         return new ActivityInputMetadata(
@@ -674,11 +687,11 @@ public sealed class ClrAssemblyScanner(
             ToInputTierWire(tier));
     }
 
-    private static string? ToInputTierWire(InputTier? tier) => tier switch
+    private static string? ToInputTierWire(LegacyAttributes.InputTier? tier) => tier switch
     {
-        InputTier.Essential => ActivityInputTiers.Essential,
-        InputTier.Optional => ActivityInputTiers.Optional,
-        InputTier.Setting => ActivityInputTiers.Setting,
+        LegacyAttributes.InputTier.Essential => ActivityInputTiers.Essential,
+        LegacyAttributes.InputTier.Optional => ActivityInputTiers.Optional,
+        LegacyAttributes.InputTier.Setting => ActivityInputTiers.Setting,
         _ => null
     };
 
@@ -693,9 +706,9 @@ public sealed class ClrAssemblyScanner(
             var attributes = declaration.GetCustomAttributesData();
             var inputAttribute = attributes.FirstOrDefault(x => x.AttributeType.FullName == ActivityInputAttributeFullName);
             var typedOptions = attributes.Where(x => x.AttributeType.FullName == ActivityInputOptionAttributeFullName).ToArray();
-            var declaresOptions = inputAttribute is not null && HasNamedArgument(inputAttribute, nameof(ActivityInputAttribute.Options));
-            var declaresProvider = inputAttribute is not null && HasNamedArgument(inputAttribute, nameof(ActivityInputAttribute.OptionsProvider));
-            var declaresDependencies = inputAttribute is not null && HasNamedArgument(inputAttribute, nameof(ActivityInputAttribute.OptionsProviderDependencies));
+            var declaresOptions = inputAttribute is not null && HasNamedArgument(inputAttribute, nameof(LegacyAttributes.ActivityInputAttribute.Options));
+            var declaresProvider = inputAttribute is not null && HasNamedArgument(inputAttribute, nameof(LegacyAttributes.ActivityInputAttribute.OptionsProvider));
+            var declaresDependencies = inputAttribute is not null && HasNamedArgument(inputAttribute, nameof(LegacyAttributes.ActivityInputAttribute.OptionsProviderDependencies));
 
             if (!declaresOptions && !declaresProvider && !declaresDependencies && typedOptions.Length == 0)
                 continue;
@@ -726,9 +739,9 @@ public sealed class ClrAssemblyScanner(
         bool declaresProvider,
         bool declaresDependencies)
     {
-        var provider = declaresProvider ? ReadNamedStringArgument(inputAttribute!, nameof(ActivityInputAttribute.OptionsProvider)) : null;
+        var provider = declaresProvider ? ReadNamedStringArgument(inputAttribute!, nameof(LegacyAttributes.ActivityInputAttribute.OptionsProvider)) : null;
         var dependencies = declaresDependencies
-            ? ReadNamedStringArrayArgument(inputAttribute!, nameof(ActivityInputAttribute.OptionsProviderDependencies))
+            ? ReadNamedStringArrayArgument(inputAttribute!, nameof(LegacyAttributes.ActivityInputAttribute.OptionsProviderDependencies))
             : [];
         var sourceCount = (declaresOptions ? 1 : 0) + (typedOptions.Count > 0 ? 1 : 0) + (declaresProvider ? 1 : 0);
 
@@ -760,7 +773,7 @@ public sealed class ClrAssemblyScanner(
 
         var optionValueType = GetOptionValueType(valueType);
         var options = declaresOptions
-            ? ReadNamedStringArrayArgument(inputAttribute!, nameof(ActivityInputAttribute.Options))
+            ? ReadNamedStringArrayArgument(inputAttribute!, nameof(LegacyAttributes.ActivityInputAttribute.Options))
                 .Select(value => ToStringOption(value, optionValueType, activityTypeName, property.Name))
                 .ToArray()
             : typedOptions

@@ -741,7 +741,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             var node = plan?.Nodes.Keys.FirstOrDefault(node =>
                 StringComparer.Ordinal.Equals(Elsa3ConversionDiagnostics.NodeId(node), producer.ActivityNodeId));
             if (node is null || plan!.Find(node)?.Parent is not { Activities: { } children } sequence ||
-                plan.Find(sequence)?.Resolved?.ActivityTypeKey != "Elsa.Activities.Sequence.Activities.Sequence")
+                plan.Find(sequence)?.Resolved?.ActivityTypeKey != "Elsa.Sequence")
                 return false;
             var producerIndex = children.IndexOf(node);
             if (producerIndex < 0)

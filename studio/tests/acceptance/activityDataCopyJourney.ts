@@ -48,8 +48,8 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     for (const [path, owner] of Object.entries(copyImplementationAssets))
       expect(matched.some(asset => new URL(asset.url).pathname === path && asset.sha256 === owner.sha256), `Browser fetched current copy implementation ${path}`).toBe(true);
   });
-  const echoVersion = await s.version("Elsa.Workbench.ActivityDataSelectionProof.EchoValue");
-  const customerVersion = await s.version("Elsa.Workbench.ActivityDataSelectionProof.GetCustomer");
+  const echoVersion = await s.version("Fixture.EchoValue");
+  const customerVersion = await s.version("Fixture.GetCustomer");
   // A non-trigger String producer: a copied whole-value reference must be able to run outside a start position.
   const echo = (): Node => ({ nodeId: "producer", activityVersionId: echoVersion, inputs: [{ referenceKey: "Value", value: { expressionType: "Literal", value: "00:00:01" } }], outputs: [] });
   // Consumers are Observe Text, which returns its Text input: a run shows what a copy received through a workflow output.
@@ -268,7 +268,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       await expect(page.locator(".wf-inspector-context")).toContainText(pastedProducer.nodeId);
       // Keep the original and duplicate pairs structurally reachable inside an untaken branch.
       // Only control-flow containment/connections change; the six saved leaf objects stay identical.
-      const ifVersion = await s.version("Elsa.Activities.If.Activities.If");
+      const ifVersion = await s.version("Elsa.If");
       const controlDraft = await s.saved(created);
       const leafIds = new Set(nodes(controlDraft.state.rootActivity).filter(item => item.nodeId !== "root").map(item => item.nodeId));
       const leafDigest = (state: State) => wireIdentity(nodes(state.rootActivity).filter(item => leafIds.has(item.nodeId)).sort((a, b) => a.nodeId.localeCompare(b.nodeId)));
@@ -321,7 +321,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const portableValue = { language: "JavaScript", source: 'args.customer.customerId', resultType: { alias: "String", collectionKind: "Single" },
       parameters: { customer: { kind: "ActivityResult", producerNodeId: "producer", projectionKey: "Customer", isOptional: false } }, options: {}, capabilityProfile: "binding-readonly-v1" };
     portable.inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: portableValue } }];
-    const switchVersion = await s.version("Elsa.Activities.Switch.Activities.Switch");
+    const switchVersion = await s.version("Elsa.Switch");
     const caseActivity = canonicalLeaf(s.line()); caseActivity.nodeId = "case-consumer";
     caseActivity.inputs = [{ referenceKey: "text", value: { expressionType: "Literal", value: "switch-copy-value" } }];
     const switchNode = { nodeId: "switch", activityVersionId: switchVersion, inputs: [], outputs: [], structure: {

@@ -12,6 +12,9 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using Activity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
+using LegacyActivityInputAttribute = Elsa.Activities.Runtime.Core.Attributes.ActivityInputAttribute;
+using LegacyActivityOutcomeAttribute = Elsa.Activities.Runtime.Core.Attributes.ActivityOutcomeAttribute;
+using LegacyOutputAttribute = Elsa.Activities.Runtime.Core.Attributes.OutputAttribute;
 
 namespace Elsa.Activities.DispatchWorkflow.Tests;
 
@@ -29,10 +32,10 @@ public sealed class DispatchWorkflowContractTests
         Assert.Equal(DispatchWorkflowConstants.ActivityType, Activity.ActivityType);
 
         var inputs = typeof(Activity).GetProperties()
-            .Where(property => property.GetCustomAttribute<ActivityInputAttribute>() is not null)
+            .Where(property => property.GetCustomAttribute<LegacyActivityInputAttribute>() is not null)
             .ToDictionary(property => property.Name, StringComparer.Ordinal);
         var outputs = typeof(DispatchWorkflowActivityResult).GetProperties()
-            .Where(property => property.GetCustomAttribute<OutputAttribute>() is not null)
+            .Where(property => property.GetCustomAttribute<LegacyOutputAttribute>() is not null)
             .ToDictionary(property => property.Name, StringComparer.Ordinal);
 
         Assert.Equal(
@@ -43,31 +46,31 @@ public sealed class DispatchWorkflowContractTests
             outputs.Keys.Order(StringComparer.Ordinal).ToArray());
         // The stored terminal result is not an output (spec 1245 FR-004).
         Assert.Null(typeof(DispatchWorkflowActivityResult).GetProperty(nameof(DispatchWorkflowActivityResult.Terminal))!
-            .GetCustomAttribute<OutputAttribute>());
+            .GetCustomAttribute<LegacyOutputAttribute>());
 
-        var workflowId = inputs[nameof(Activity.WorkflowDefinitionId)].GetCustomAttribute<ActivityInputAttribute>();
+        var workflowId = inputs[nameof(Activity.WorkflowDefinitionId)].GetCustomAttribute<LegacyActivityInputAttribute>();
         Assert.NotNull(workflowId);
         Assert.Equal(ActivityInputUIHints.Dropdown, workflowId!.UIHint);
         Assert.Equal(DispatchWorkflowConstants.WorkflowDefinitionOptionsKey, workflowId.OptionsProvider);
 
-        Assert.Equal("false", inputs[nameof(Activity.WaitForCompletion)].GetCustomAttribute<ActivityInputAttribute>()?.DefaultValue);
+        Assert.Equal("false", inputs[nameof(Activity.WaitForCompletion)].GetCustomAttribute<LegacyActivityInputAttribute>()?.DefaultValue);
         // A waited child is always cancelled with its parent: no input turns that off (spec 100 FR-010 as amended).
         Assert.Null(typeof(Activity).GetProperty("CancelChildOnParentCancellation"));
         Assert.Equal(typeof(string), outputs[nameof(DispatchWorkflowActivityResult.ChildWorkflowExecutionId)].PropertyType);
         Assert.Equal(typeof(string), outputs[nameof(DispatchWorkflowActivityResult.Status)].PropertyType);
         Assert.Equal(typeof(System.Text.Json.JsonElement?), outputs[nameof(DispatchWorkflowActivityResult.Output)].PropertyType);
-        var output = outputs[nameof(DispatchWorkflowActivityResult.Output)].GetCustomAttribute<OutputAttribute>()!;
+        var output = outputs[nameof(DispatchWorkflowActivityResult.Output)].GetCustomAttribute<LegacyOutputAttribute>()!;
         Assert.Equal("Output", output.Key);
         Assert.Equal("output", output.Path);
         Assert.False(output.IsRequired);
         // The declared loss (ADR 0046 V6): protected and externally stored child outputs are left out.
         Assert.Contains("left out", output.Description, StringComparison.Ordinal);
         Assert.Contains("dispatch.child-output-withheld", output.Description, StringComparison.Ordinal);
-        Assert.True(outputs[nameof(DispatchWorkflowActivityResult.Status)].GetCustomAttribute<OutputAttribute>()!.IsRequired);
+        Assert.True(outputs[nameof(DispatchWorkflowActivityResult.Status)].GetCustomAttribute<LegacyOutputAttribute>()!.IsRequired);
 
         Assert.Equal(
             new[] { "Dispatched", "Completed", "Faulted", "Cancelled", "DispatchFailed" },
-            typeof(Activity).GetCustomAttributes<ActivityOutcomeAttribute>().Select(attribute => attribute.Key).ToArray());
+            typeof(Activity).GetCustomAttributes<LegacyActivityOutcomeAttribute>().Select(attribute => attribute.Key).ToArray());
     }
 
     [Fact]
@@ -82,7 +85,7 @@ public sealed class DispatchWorkflowContractTests
                 new ActivityTypeCategoryResolver(),
                 NullLogger<ClrAssemblyScanner>.Instance);
 
-            var model = Assert.Single(scanner.Scan(folder.FullName), candidate => candidate.ActivityTypeKey == typeof(Activity).FullName);
+            var model = Assert.Single(scanner.Scan(folder.FullName), candidate => candidate.ActivityTypeKey == DispatchWorkflowConstants.ActivityType);
 
             Assert.Equal(4, model.Inputs.Count());
             Assert.Equal(

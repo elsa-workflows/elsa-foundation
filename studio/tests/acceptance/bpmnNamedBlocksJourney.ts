@@ -27,8 +27,8 @@ export async function bpmnNamedBlocksJourney(page: Page, info: TestInfo, capture
     const matches = result.items.filter(item => item.definition.activityTypeKey === key); expect(matches).toHaveLength(1); return matches[0].definition.headVersionId;
   }
   const processVersion = await version("Elsa.Activities.Bpmn.Activities.BpmnProcess");
-  const lineVersion = await version("Elsa.Activities.Primitives.Activities.WriteLine");
-  const sequenceVersion = await version("Elsa.Activities.Sequence.Activities.Sequence");
+  const lineVersion = await version("Elsa.WriteLine");
+  const sequenceVersion = await version("Elsa.Sequence");
   const line = (id: string): Node => ({ nodeId: id, activityVersionId: lineVersion, inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: id } }], outputs: [] });
   const root = (): Node => ({ nodeId: "root", activityVersionId: processVersion, inputs: [], outputs: [], structure: { kind: "elsa.bpmn.structure", schemaVersion: "1.0.0", payload: {
     activities: [line("one"), line("two"), line("after")], variables: [], pools: [], lanes: [{ laneId: "shipping-lane", poolId: null, name: "Fulfilment" }],

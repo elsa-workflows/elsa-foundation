@@ -16,7 +16,7 @@ export async function compactInputsJourney(page: Page, info: TestInfo, capture: 
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
   let runId: string | null = null;
   const identity = await api<{ userId: string }>("/runtime/user-task-identity");
-  const type = "Elsa.Activities.Primitives.Activities.CreateUserTask";
+  const type = "Elsa.CreateUserTask";
   const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(type)}`);
   const taskVersion = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;
   expect(taskVersion, "The normal catalog supplies CreateUserTask").toBeTruthy();

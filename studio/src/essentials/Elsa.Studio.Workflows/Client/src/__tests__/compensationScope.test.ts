@@ -142,7 +142,7 @@ describe("compensation scope from a pinned executable", () => {
     const graph = buildExecutableActivityGraph({
       executableNodeId: "scope",
       authoredActivityId: "scope",
-      activityType: "Elsa.Activities.Compensation.Activities.CompensationScope",
+      activityType: "Elsa.CompensationScope",
       activityTypeVersion: "1.0.0",
       structureKind: compensationScopeStructureKind,
       childSlots: [

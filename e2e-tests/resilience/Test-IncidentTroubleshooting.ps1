@@ -17,7 +17,7 @@ param(
 . "$PSScriptRoot/../persistence-querying/_PersistenceCommon.ps1"
 
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$wl = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+$wl = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
 $runLabel = "incident-qa-$([guid]::NewGuid().ToString('N'))"
 $from = [DateTimeOffset]::UtcNow.ToString("O")
 

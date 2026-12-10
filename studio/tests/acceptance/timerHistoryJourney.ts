@@ -24,7 +24,7 @@ export async function timerHistoryJourney(page: Page, info: TestInfo, capture: C
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
   await page.goto("/settings/appearance");
   await page.getByLabel("Time zone", { exact: true }).selectOption("Europe/Amsterdam");
-  const type = "Elsa.Activities.Scheduling.Activities.Delay";
+  const type = "Elsa.Delay";
   const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
     `/design/activities/definitions?search=${encodeURIComponent(type)}`);
   const delay = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;

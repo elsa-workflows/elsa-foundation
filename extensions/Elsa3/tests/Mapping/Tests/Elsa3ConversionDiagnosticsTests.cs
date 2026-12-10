@@ -176,11 +176,11 @@ public sealed class Elsa3ConversionDiagnosticsTests
                 node = Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("parsedContent", Captured("body", "Int32")));
                 break;
             case "version-unavailable":
-                catalog.WithoutVersions("Elsa.Activities.Primitives.Activities.WriteLine");
+                catalog.WithoutVersions("Elsa.WriteLine");
                 node = Activity("node", "Elsa.WriteLine", ("text", Literal("x")));
                 break;
             case "structure-unreadable":
-                catalog.WithUnreadableStructure("Elsa.Activities.If.Activities.If");
+                catalog.WithUnreadableStructure("Elsa.If");
                 node = Activity("node", "Elsa.If", ("condition", Literal("true", "Boolean")));
                 break;
             case "removed-input-bound":

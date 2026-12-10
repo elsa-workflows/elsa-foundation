@@ -55,6 +55,7 @@ public sealed class KernelActivationCoordinator(
     private const int MaximumDiagnosticLength = 512;
     private readonly ActivationChannelOptions _channels = channels ?? new();
     private readonly IReadOnlyCollection<IWorkflowTriggerIndexObserver> _observers = triggerObservers?.ToArray() ?? [];
+    internal Elsa.Activities.IActivityRegistry? ActivityRegistry { get; init; }
     internal IKernelEventPublicationRegistration? EventPublications { get; init; }
     internal Func<WorkflowExecutable, PersistenceMode>? SelectEventPersistenceMode { get; init; }
 
@@ -93,7 +94,7 @@ public sealed class KernelActivationCoordinator(
         Workflow workflow;
         try
         {
-            workflow = NativeExecutableMapper.Map(command.Executable, serving.Capabilities);
+            workflow = NativeExecutableMapper.Map(command.Executable, serving.Capabilities, definition: null, activityRegistry: ActivityRegistry);
         }
         catch (NativeMappingRefusedException refused)
         {
@@ -110,8 +111,8 @@ public sealed class KernelActivationCoordinator(
         if (occupied is { ActiveActivationId: not null })
         {
             var (current, unserved) = await CheckServingAsync(occupied, cancellationToken);
-            if (unserved is not null) return unserved;
-            if (TryResolveSameArtifactNoOp(command, await FindLiveReferenceAsync(current, cancellationToken), current) is { } noOp)
+            if (unserved is { FailedStep: not WorkflowActivationStep.ActivityRegistration }) return unserved;
+            if (unserved is null && TryResolveSameArtifactNoOp(command, await FindLiveReferenceAsync(current, cancellationToken), current) is { } noOp)
                 return noOp;
         }
 
@@ -154,7 +155,7 @@ public sealed class KernelActivationCoordinator(
                     throw new InvalidOperationException($"Artifact '{identity.ArtifactId}' does not match the selected publication.");
                 var selected = material.Identity == identity ? plan : serving.Plan(slotId, requested with
                 {
-                    Workflow = NativeExecutableMapper.Map(material, serving.Capabilities, definitionId)
+                    Workflow = NativeExecutableMapper.Map(material, serving.Capabilities, definitionId, activityRegistry: ActivityRegistry)
                 });
                 result = await RunSequenceAsync(command, reference, selected, leaseToken);
             }, cancellationToken);
@@ -560,7 +561,7 @@ public sealed class KernelActivationCoordinator(
         try
         {
             return new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activationId,
-                NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId), slot.Revision);
+                NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry), slot.Revision);
         }
         catch (NativeMappingRefusedException) { return null; }
     }
@@ -634,7 +635,7 @@ public sealed class KernelActivationCoordinator(
     private async ValueTask<PeerRefreshResult> RefreshPeerPublicationsUnderLockAsync(IWorkflowActivationSnapshot snapshot, CancellationToken token,
         bool retryMoves = false)
     {
-        var material = new KernelPeerRouteGuard(sourceReferenceStore, executableStore, serving);
+        var material = new KernelPeerRouteGuard(sourceReferenceStore, executableStore, serving, ActivityRegistry);
         for (var remaining = retryMoves ? 3 : 1; remaining > 0; remaining--)
         {
             var active = await snapshot.ListActiveAsync(token);
@@ -891,10 +892,11 @@ public sealed class KernelActivationCoordinator(
         if (executable is null)
             return await MissingAsync($"Artifact '{source.ArtifactId}' of activation '{activation}' is not in the executable store.");
         Workflow workflow;
-        try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId); }
+        try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry); }
         catch (NativeMappingRefusedException refused)
         {
-            return (null, NotServingFailure(slot, $"{refused.Code}: {refused.Message}", WorkflowActivationStep.Mapping));
+            return (null, NotServingFailure(slot, $"{refused.Code}: {refused.Message}",
+                refused.IsRegistrationRefusal ? WorkflowActivationStep.ActivityRegistration : WorkflowActivationStep.Mapping));
         }
 
         try

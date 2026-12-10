@@ -275,6 +275,9 @@ public interface INativeHostedActivities
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
     string IterationPath = "")
 {
+    /// <summary>The activity version pinned by the executable, if it was admitted through the registry.</summary>
+    public string? PinnedVersion { get; init; }
+
     /// <summary>The workflow's <see cref="ActivityContext.UndefinedAsNull"/>, for an activity that evaluates a script itself.</summary>
     public bool UndefinedAsNull { get; init; }
 
@@ -302,6 +305,8 @@ public sealed record NativeWarning(string Code, string Message, bool Information
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
 internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
+    public string? PinnedVersion { get; init; }
+
     /// <summary>The outcomes the node's pinned contract declares; a completion on any other faults. Empty to allow any.</summary>
     public IReadOnlyList<string> Outcomes { get; init; } = [];
 
@@ -316,11 +321,11 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     public IReadOnlyList<string>? ProtectedInputs { get; init; }
 
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
-        ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
+        PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
         RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal);
 
-    public override int GetHashCode() => HashCode.Combine(Activity, External, ResultRequired, Outcomes.Count);
+    public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count);
 }
 
 /// <summary>
@@ -341,7 +346,14 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         try
         {
             transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
-                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath) { UndefinedAsNull = context.UndefinedAsNull, DefaultOnNull = context.DefaultOnNull, ProtectedInputs = Ref.ProtectedInputs ?? [], Warn = context.Warn }, context.CancellationToken);
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath)
+            {
+                PinnedVersion = Ref.PinnedVersion,
+                UndefinedAsNull = context.UndefinedAsNull,
+                DefaultOnNull = context.DefaultOnNull,
+                ProtectedInputs = Ref.ProtectedInputs ?? [],
+                Warn = context.Warn
+            }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
         catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }

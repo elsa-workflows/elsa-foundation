@@ -882,7 +882,7 @@ public sealed class ActivityTemplatePlacer(
             descriptor.Payload,
             inputContracts ?? contract.Inputs.Values.ToArray(),
             contract.Result,
-            inputContracts is null ? contract.Outcomes : contract.Outcomes.Union(ExecutableNodeCompiler.StructureOutcomes(structure), StringComparer.Ordinal).ToArray(),
+            inputContracts is null ? contract.Outcomes : contract.Outcomes.Union(ActivityOutcomeProjection.ForStructure(structure), StringComparer.Ordinal).ToArray(),
             contract.Activation,
             contract.SideEffectProfile,
             // Spec 1230: keep the type's background declaration, or a background leaf placed as an occurrence root
@@ -954,7 +954,7 @@ public sealed class ActivityTemplatePlacer(
 
         // An occurrence inside a reusable activity is authored like any node, so the same secret refusals apply
         // to it against its template root's activity kind and type.
-        inputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot.Descriptor, inputStates);
+        inputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot, inputStates);
         return MarkScriptReads(inputBindingCompiler.CompileAll(frame.OccurrenceId!, overlay.InputContracts ?? contract.Inputs.Values.ToArray(), inputStates));
     }
 

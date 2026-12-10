@@ -76,8 +76,8 @@ export async function timelineDiagnosticsJourney(page: Page, info: TestInfo, cap
     expect(found, key).toBeTruthy(); return found!;
   };
   const [flow, task, event, line] = await Promise.all([
-    version("Elsa.Activities.Flowchart.Activities.Flowchart"), version("Elsa.Activities.Primitives.Activities.CreateUserTask"),
-    version("Elsa.Activities.Primitives.Activities.Event"), version("Elsa.Activities.Primitives.Activities.WriteLine")
+    version("Elsa.Flowchart"), version("Elsa.CreateUserTask"),
+    version("Elsa.Event"), version("Elsa.WriteLine")
   ]);
   const input = (values: Record<string, unknown>) => Object.entries(values).map(([referenceKey, value]) =>
     ({ referenceKey, value: { expressionType: "Literal", value } }));

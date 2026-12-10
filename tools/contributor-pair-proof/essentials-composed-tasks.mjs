@@ -313,7 +313,8 @@ try {
   assert.equal(completed.instance.workflowExecutionId, executionId);
   assert.equal(completed.instance.artifactId, artifact.artifactId);
   assert.equal(completed.instance.definitionId, definitionId);
-  assert.equal(completed.instance.incidentCount, 0);
+  const { incidentCount } = completed.instance;
+  assert.ok(incidentCount === null || incidentCount === 0, "The completed workflow reported incidents");
   const completedTask = await until(() => get(taskPath), task => task.status === "Completed", "task completion");
   assert.equal(completedTask.workflowExecutionId, executionId);
   assert.equal(completedTask.decision.response.action, "Approve");

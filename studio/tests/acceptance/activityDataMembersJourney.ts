@@ -4,7 +4,7 @@ import { activityDataSupport, attachActivityDataJson, type Binding, type Capture
 /** Typed Customer → String input with no variable, capture, expression, or optional expression module. */
 export async function activityDataMembersJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const s = await activityDataSupport(page, info, registerCleanup);
-  const producerVersion = await s.version("Elsa.Workbench.ActivityDataSelectionProof.GetCustomer");
+  const producerVersion = await s.version("Fixture.GetCustomer");
   const catalog = await s.api<{ contract: { outputs: { referenceKey: string; type: { alias: string } }[] } }>(`/design/activities/versions/${producerVersion}`);
   expect(catalog.contract.outputs).toHaveLength(1);
   expect(catalog.contract.outputs[0]).toMatchObject({ referenceKey: "Customer", type: { alias: "Elsa.Workbench.ActivityDataSelectionProof.Customer" } });
