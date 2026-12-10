@@ -103,9 +103,10 @@ async function activateSettingsSection(page: Page, label: "Appearance" | "Activi
       await page.keyboard.press("Escape");
     }
     await keyboardTo(page, select);
-    // Sections are reached by type-ahead on their first word. Home and the arrow keys change a closed native select
-    // on Linux but open it on macOS, so they would make the journey depend on the platform.
-    await select.pressSequentially(label.split(" ")[0]);
+    // The touch journey returns to the first option from Activity availability after tapping the native selector.
+    // Keyboard callers use type-ahead because Home on a closed native select behaves differently across platforms.
+    if (touch && label === "Appearance") await select.press("Home");
+    else await select.pressSequentially(label.split(" ")[0]);
     await select.press("Enter");
     await expect(select.locator("option:checked")).toHaveText(label);
   } else {
