@@ -143,8 +143,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
         NoCounterpart("DynamicActivity", "a dynamic activity runs code that the Elsa 3 host supplies, and the exported workflow does not hold that code."),
         NoCounterpart("NotFoundActivity", "Elsa 3 itself could not find this activity's type and put this placeholder in its place, so the export does not say what the activity did."),
         NoCounterpart("StateMachine", "Elsa 4 has no state machine."),
-        NoCounterpart("Workflow", "a workflow-as-activity reference is a reusable reference, handled by the collection plan."),
-        NoCounterpart("CompositeWithResult", "a composite activity is a reusable reference, handled by the collection plan."),
+        NoCounterpart("Workflow", "it uses another workflow as an activity. Such a use converts only in the import for reusable workflows, which converts that workflow together with this one."),
+        NoCounterpart("CompositeWithResult", "it uses another workflow as an activity that gives a result. Such a use converts only in the import for reusable workflows, which converts that workflow together with this one."),
     ];
 
     private static IEnumerable<Elsa3ActivityMapEntry> HttpActivities() =>

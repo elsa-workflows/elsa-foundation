@@ -626,7 +626,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 context.Error(sourceShape is null ? NullUnconvertible : ValueOutsideContract,
                     $"Member '{propertyName}' is {sourceShape ?? "null"}. {onNull.Reason}",
                     rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes ? StatusListGuidance :
-                        $"Set a value for '{propertyName}' in the Elsa 3 workflow, or remove the activity." + DeclaredOutputNames(context, propertyName),
+                        $"In Elsa 3, give '{propertyName}' a value on this activity and run the migration again. When the workflow does not need the activity, remove it instead." + DeclaredOutputNames(context, propertyName),
                     propertyName);
                 return;
         }
@@ -1123,10 +1123,10 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     return value;
                 // A blank script gives null in Elsa 3, which names no workflow: the activity faulted every time it ran.
                 if (IsBlankExpression(value))
-                    return Outside("has an empty expression, which names no workflow", "Give the definition id of the workflow to start, as a literal or with an expression.");
+                    return Outside("has an empty expression, which names no workflow", "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.");
                 // Bound, but to no script: only a memory reference captures it.
                 if (!Elsa3TypedValues.IsExpression(value))
-                    return Outside("is neither a literal id nor an expression that gives one", "Give the definition id of the workflow to start, as a literal or with an expression.");
+                    return Outside("is neither a literal id nor an expression that gives one", "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.");
                 context.Warning(DispatchTargetComputed, $"Input '{propertyName}' {ComputedTargetMessage}.", ComputedTargetGuidance, propertyName);
                 return value;
             case Elsa3ValueContract.StringOnly:
