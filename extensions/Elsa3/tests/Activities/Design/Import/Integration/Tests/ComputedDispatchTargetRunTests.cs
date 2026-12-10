@@ -29,10 +29,10 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
     private const string TargetExpression = "'dispatch-' + 'target'";
 
     /// <summary>
-    /// The Elsa 3 form (US4): the fixture's step with its literal target replaced by a script. The refusal it meets is
-    /// the one every converted dispatch meets (#6723, <see cref="DispatchWorkflowCallTests"/>).
+    /// The Elsa 3 form (US4): import the fixture's step with its literal target replaced by a script, then publish
+    /// the imported caller directly and run it against the published target.
     /// </summary>
-    [Theory(Skip = "#6723: publishing the imported caller returns 409 definition_unsupported, which names the cancellation input the conversion adds and not the target ('binding-unsupported: Node 'start-target', input 'CancelChildOnParentCancellation': This value does not run on this host: this host always cancels a waited child with its parent').")]
+    [Theory]
     [InlineData("dispatch-caller")]
     [InlineData("execute-caller")]
     public async Task An_imported_Elsa_3_step_with_a_computed_target_publishes_and_starts_the_workflow_its_script_names(string callerFixture)
@@ -42,36 +42,6 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
 
         var target = await host.PublishWorkflowAsync(targetVersion);
         var parent = await host.PublishWorkflowAsync(callerVersion);
-        var run = await host.RunAsync(parent);
-        output.WriteLine(run.Describe());
-
-        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        Assert.Contains(run.Activities, state => state.AuthoredActivityId == "after" && state.Status == ActivityExecutionStatus.Completed);
-        await AssertOneFinishedChildAsync(host, target);
-    }
-
-    /// <summary>
-    /// The converted document with one edit, the one the host's refusal of it asks for: Cancel child on parent
-    /// cancellation turned back on. It shows whether the converted target expression itself runs on this host.
-    /// </summary>
-    [Theory]
-    [InlineData("dispatch-caller")]
-    [InlineData("execute-caller")]
-    public async Task A_converted_computed_target_runs_once_Cancel_child_on_parent_cancellation_is_turned_back_on(string callerFixture)
-    {
-        await using var host = await Elsa3ImportHost.StartAsync();
-        var (targetVersion, callerVersion) = await ImportComputedCallerAsync(host, callerFixture);
-        var converted = await host.ReadAsync(services => services
-            .GetRequiredService<Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore>().GetAsync(callerVersion));
-        var document = JsonSerializer.SerializeToNode(converted.State, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        var cancelChild = Assert.Single(Descendants(document), node =>
-            (string?)node["referenceKey"] == nameof(DispatchWorkflowActivity.CancelChildOnParentCancellation));
-        output.WriteLine($"converted: {cancelChild.ToJsonString()}");
-        cancelChild["value"] = new JsonObject { ["expressionType"] = "Literal", ["value"] = true };
-        var edited = await host.PostAsync("design/workflows/definitions/submit", new JsonObject { ["name"] = $"edited converted {callerFixture}", ["state"] = document });
-
-        var target = await host.PublishWorkflowAsync(targetVersion);
-        var parent = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(edited, "version", "id"));
         var run = await host.RunAsync(parent);
         output.WriteLine(run.Describe());
 
@@ -154,13 +124,6 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
             items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == sourceVersionId), "workflowVersionId");
         return (VersionOf("dispatch-target-v1"), VersionOf($"{callerFixture}-v1"));
     }
-
-    private static IEnumerable<JsonObject> Descendants(JsonNode? node) => node switch
-    {
-        JsonObject value => value.Select(property => property.Value).SelectMany(Descendants).Prepend(value),
-        JsonArray values => values.SelectMany(Descendants),
-        _ => []
-    };
 
     /// <summary>An Elsa 4 workflow of one Dispatch Workflow <c>start-target</c> whose target is <paramref name="targetExpression"/>; returns its version id.</summary>
     private static async Task<string> SubmitDispatchAsync(Elsa3ImportHost host, string targetExpression, bool wait)

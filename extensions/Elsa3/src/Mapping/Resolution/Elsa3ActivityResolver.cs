@@ -123,7 +123,7 @@ internal sealed class Elsa3ActivityResolver(
                 return Elsa3Resolution.Failed(
                     Elsa3ActivityDiagnosticCodes.NoCounterpart,
                     $"Elsa 3 activity type '{entry.Elsa3TypeName}' has no Elsa 4 counterpart: {none.Reason}",
-                    "Redesign this part of the workflow with Elsa 4 activities before converting.");
+                    "Elsa 4 has no activity that does the same. In Elsa 3, replace this activity by activities that do convert, or remove it when the workflow does not need it, and run the migration again.");
             default:
                 throw new InvalidOperationException($"Unknown activity target '{entry.Target.GetType().Name}'.");
         }

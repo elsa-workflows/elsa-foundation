@@ -196,7 +196,7 @@ internal static class GraphChecks
                 $"{mode}: a Complete as the whole body, the first of two racing ones, and a nested boundary that waits ended with the outer one ('{Output(edges)}')");
 
             async Task<DispatchResult?> Child(string workflow) => Values.To<DispatchResult>((await Run("graph-parent-" + workflow))?.Variables.GetValueOrDefault("result"));
-            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Output)?.Code;
+            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Fault)?.Code;
             var noExit = await Child("graph-no-exit");
             check(noExit?.Status == "Faulted" && Code(noExit) == GraphActivity.EntryCompletedWithoutMappingFaultCode,
                 $"{mode}: a body that ends without reaching a Complete faults a boundary whose outcomes all come from Completes ({Code(noExit)})");
@@ -212,8 +212,8 @@ internal static class GraphChecks
             var computedInvalid = await Child("graph-computed-invalid");
             var computedUnknown = await Child("graph-computed-unknown");
             check(Code(computedInvalid) == Complete.ComputedOutcomeInvalidFaultCode && Code(computedUnknown) == GraphActivity.CompleteOutcomeUnknownFaultCode &&
-                  Values.To<ActivityFault>(computedUnknown?.Output)?.Message.Contains("computed [\"approve\",\"maybe\"], which names 'maybe'") == true,
-                $"{mode}: a computed value that is no outcome faults the Complete, and a computed name the boundary does not declare faults it, naming the value ({Code(computedInvalid)}, {Values.To<ActivityFault>(computedUnknown?.Output)?.Message})");
+                  Values.To<ActivityFault>(computedUnknown?.Fault)?.Message.Contains("computed [\"approve\",\"maybe\"], which names 'maybe'") == true,
+                $"{mode}: a computed value that is no outcome faults the Complete, and a computed name the boundary does not declare faults it, naming the value ({Code(computedInvalid)}, {Values.To<ActivityFault>(computedUnknown?.Fault)?.Message})");
             var unknown = await Child("graph-unknown");
             check(unknown?.Status == "Faulted" && Code(unknown) == GraphActivity.CompleteOutcomeUnknownFaultCode,
                 $"{mode}: a computed Complete outcome the boundary does not declare faults it ({Code(unknown)})");

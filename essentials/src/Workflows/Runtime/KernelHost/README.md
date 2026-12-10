@@ -89,7 +89,6 @@ Each is refused with the node and input named, and the refusal says what to chan
   An HttpEndpoint's ParsedContent reads alike for a JSON or text body; for a body with no content type the old core
   reads null and Native the body.
 - Container-scoped variables, other than a loop's item and index, and a Parallel with a threshold and an empty branch.
-- Workflow variables named `input`, `output`, `currentItem`, `currentIndex` or `index`.
 - A Dispatch Workflow names a definition; the Native model asks the host's `NativeExecutionOptions.ServedWorkflow` for
   the artifact that serves it when the child starts. It is read inside the turn, so a turn that runs again after a lost
   commit may start a version published in between.

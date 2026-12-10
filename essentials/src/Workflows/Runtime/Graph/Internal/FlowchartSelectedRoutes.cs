@@ -2,12 +2,15 @@ using Kernel.Graph.Models;
 
 namespace Kernel.Graph.Internal;
 
-/// <summary>The live routes of one completion. Both routing paths reject two live edges to one target.</summary>
+/// <summary>
+/// The live routes of one completion. Two selected outcomes may lead to one target (spec 1208 Q4): the arrivals meet at
+/// its join, and the last one, which decides, is the route an untaken edge to that target is partitioned by.
+/// </summary>
 internal sealed class FlowchartSelectedRoutes
 {
     private readonly Dictionary<string, (FlowchartConnection Edge, ExecutionPath Arrival)> _byTarget = new(StringComparer.Ordinal);
 
-    public void Record(FlowchartConnection edge, ExecutionPath arrival) => _byTarget.Add(edge.Target.NodeId, (edge, arrival));
+    public void Record(FlowchartConnection edge, ExecutionPath arrival) => _byTarget[edge.Target.NodeId] = (edge, arrival);
 
     public (string Scope, string? Iteration)? UntakenPartition(FlowchartConnection edge, (string Scope, string? Iteration) fallback)
     {

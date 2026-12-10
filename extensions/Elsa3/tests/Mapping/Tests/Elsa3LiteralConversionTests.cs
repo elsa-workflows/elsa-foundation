@@ -254,7 +254,7 @@ public sealed class Elsa3LiteralConversionTests
     {
         var refusal = Assert.Throws<Elsa3LiteralConversion.LiteralRefusal>(() => Elsa3LiteralConversion.Rewrite(Parse(json), typeof(Order), new(), _ => { }));
         Assert.Equal(Elsa3ActivityDiagnosticCodes.LiteralKeyAmbiguous, refusal.Code);
-        Assert.Contains("exact JSON", refusal.Guidance);
+        Assert.Contains("spelled exactly as its type declares it", refusal.Guidance);
     }
 
     [Fact]

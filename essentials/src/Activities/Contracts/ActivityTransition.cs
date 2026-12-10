@@ -84,7 +84,7 @@ public sealed record ActivityTransition(
 }
 
 /// <summary>A workflow to start through an input pinned as a workflow reference.</summary>
-public sealed record RunRequest(string Workflow, JsonElement? Input = null, string? CorrelationId = null, bool CancelWithParent = true);
+public sealed record RunRequest(string Workflow, JsonElement? Input = null, string? CorrelationId = null);
 
 /// <summary>The child run's recorded terminal result.</summary>
 public sealed record RunEnded(string RunId, string Status, JsonElement? Output);

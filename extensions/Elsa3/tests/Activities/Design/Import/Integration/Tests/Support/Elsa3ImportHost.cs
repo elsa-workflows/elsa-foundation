@@ -793,6 +793,21 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         return header.Fault ?? faulted.Run.SubStatus;
     }
 
+    /// <summary>The run's committed journal entries, in order.</summary>
+    public async Task<IReadOnlyList<string>> ReadJournalAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var entries = new List<string>();
+        PageToken? from = null;
+        do
+        {
+            var page = await runs.TailAsync(new ActorRef(workflowExecutionId), from);
+            entries.AddRange(page.Items.Select(item => item.Entry));
+            from = page.Next;
+        } while (from is not null);
+        return entries;
+    }
+
     /// <summary>The workflow outputs the completed run committed, by name; null for a run that has not completed or committed none.</summary>
     public async Task<JsonObject?> ReadOutputsAsync(string workflowExecutionId)
     {

@@ -461,7 +461,7 @@ public sealed class Elsa3LoopPassVariableReadTests
 
         Assert.False(result.Succeeded);
         var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
-        Assert.Contains("literal", refusal.Guidance, StringComparison.Ordinal);
+        Assert.Contains("fixed names", refusal.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]
