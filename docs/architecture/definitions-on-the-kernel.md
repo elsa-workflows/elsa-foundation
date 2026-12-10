@@ -178,8 +178,8 @@ its children; its parent is told and may fault in turn with its own incident (a 
 be met does); the run ends faulted, with the first incident's fault, once no scheduled work is left, or when its root
 completes. Under `ContinueWithIncidents/1` (ADR 0101 decision 3) the faulted activity raises an open incident and ends
 with no outcome, so no connection from it is followed; its composite is told through `OnChildCompleted` with outcome
-`Faulted`; sibling branches carry on, a Sequence goes on with its next step, a loop starts no further pass and ends
-with no outcome in turn, a Parallel counts the branch as faulted
+`Faulted`; sibling branches carry on, a Sequence goes on with its next step, a loop with a fault anywhere in its body
+starts no further pass and ends with no outcome in turn, a Parallel counts the branch as faulted
 rather than toward its threshold, a reusable workflow whose body faults selects no outcome, and the run ends Finished
 with its incidents. The journal records the incident with its code and
 message, and a run read shows it on the activity. Any other strategy, a custom one or another version, is refused at

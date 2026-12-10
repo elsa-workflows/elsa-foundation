@@ -44,6 +44,12 @@ public sealed partial class Frame
     internal JsonObject? RecoveryInputs { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? OperationKey { get; set; }
+    /// <summary>
+    /// A step under this frame faulted under ContinueWithIncidents (ADR 0101 decision 3). A loop so marked starts no further
+    /// pass once its current one ends, wherever in its body the fault was.
+    /// </summary>
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool DescendantFaulted { get; set; }
     /// <summary>The fault of an activity that ended in an incident under Fault (#6727): the frame stays, faulted, and hears of no child.</summary>
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal ActivityFault? Incident { get; set; }
@@ -164,6 +170,8 @@ internal sealed partial class Burst
         turn.RecordIncident(frame, fault, open: strategy == IncidentStrategy.ContinueWithIncidents);
         if (strategy == IncidentStrategy.ContinueWithIncidents)
         {
+            for (var above = frame.Parent; above is not null && _s.Frames.TryGetValue(above, out var ancestor); above = ancestor.Parent)
+                ancestor.DescendantFaulted = true;
             _s.Frames.Remove(frame.Id);
             CancelChildren(frame.Id);
             DisposeLexicalScopes(frame.Id);
