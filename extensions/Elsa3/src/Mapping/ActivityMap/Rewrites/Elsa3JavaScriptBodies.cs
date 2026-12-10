@@ -41,7 +41,7 @@ internal static class Elsa3JavaScriptBodies
                 body = source[..last.Start] + "return " + source[last.Start..];
                 return true;
             default:
-                reason = "ends with a statement rather than its value";
+                reason = "ends with a statement, such as an if or a loop, rather than with its value or a return";
                 return false;
         }
     }

@@ -51,9 +51,9 @@ internal static class Elsa3WrappedResultReads
 
     private const string Holds = "which holds an Execute Workflow result. Elsa 4 captures the dispatch's Output into it";
 
-    internal static string ProducerReadGuidance(string guidance) =>
-        guidance + " The read uses the Execute Workflow node's own outputs (WorkflowInstanceId, SubStatus or the whole value), " +
-        "so in the Elsa 3 workflow read only .Output there, or move the read after the node in the same container, before import.";
+    internal static string ProducerReadGuidance(string _) =>
+        "This read needs more than the child's output: it uses WorkflowInstanceId, SubStatus or the whole result, which the converter rebuilds from the Execute Workflow activity's own outputs. " +
+        "In Elsa 3, read only '.Output' of the variable in this place, or move the reading activity into the same container as the Execute Workflow activity and after it. Then run the migration again.";
 
     /// <summary>
     /// A read that needs the whole Elsa 3 result (the script holds it in a local, passes it on, or reads
@@ -102,6 +102,6 @@ internal static class Elsa3WrappedResultReads
         $"Capture the Execute Workflow result into a variable that nothing else writes, and remove {writer} or point it at another variable, in the Elsa 3 workflow before import.");
 
     internal static (string Message, string Guidance) NotAVariable(string memoryId) => (
-        $"Execute Workflow's Result is captured into memory slot '{memoryId}', which is no workflow variable, so its reads cannot be rewritten to the dispatch's Output.",
-        "Capture the result into a declared workflow variable in the Elsa 3 workflow, before import.");
+        $"Execute Workflow stores its Result under id '{memoryId}', which is not the id of a variable the workflow declares. The converter rewrites reads of that result to the child's output only when the result is stored in a workflow variable.",
+        "In Elsa 3, select a variable that the workflow itself declares for the Result output of the Execute Workflow activity, and run the migration again.");
 }

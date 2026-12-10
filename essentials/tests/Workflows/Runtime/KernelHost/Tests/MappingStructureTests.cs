@@ -85,34 +85,36 @@ public sealed class MappingStructureTests
     }
 
     /// <summary>
-    /// Native's Switch takes the first matching case. A MatchAny switch (spec 1208 FR-031) is refused, so it never
-    /// publishes and then runs fewer cases than authored; MatchFirst, the default, maps as before.
+    /// #6726: a MatchAny switch (spec 1208 FR-031, spec 1233) maps with its mode, so Native's Switch runs every matching
+    /// case; MatchFirst, the default, maps as before, with no mode. A mode this host does not know is refused.
     /// </summary>
     [Theory]
-    [InlineData("MatchAny", true)]
-    [InlineData("MatchFirst", false)]
-    [InlineData(null, false)]
-    public void A_switch_that_selects_every_matching_case_is_refused(string? mode, bool refused)
+    [InlineData("MatchAny", "MatchAny")]
+    [InlineData("MatchFirst", null)]
+    [InlineData(null, null)]
+    public void A_switch_maps_its_mode(string? mode, string? mapped)
     {
-        var structure = Structure("elsa.switch.structure", new
-        {
-            cases = new object[] { new { match = "a", activity = "a-branch" } },
-            @default = (string?)null,
-            mode,
-        }, "2.0.0");
-        var executable = Executable(Node("switch", Types.Switch, [Literal("Value", "a", "String")], structure,
-            [Slot("Switch.Case[a]", WriteLine("a-branch", Literal("text", "a")))]));
+        var workflow = NativeExecutableMapper.Map(SwitchWithMode(mode));
 
-        if (!refused)
-        {
-            Assert.Equal(["a"], NativeExecutableMapper.Map(executable).Root.Cases.Select(c => c.Label));
-            return;
-        }
-
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
-        Assert.Equal("switch", refusal.Node);
-        Assert.Contains("Switch mode 'MatchAny' does not run on this host", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(["a"], workflow.Root.Cases.Select(c => c.Label));
+        Assert.Equal(mapped, workflow.Root.Inputs.ContainsKey(Native.Switch.ModeInput) ? LiteralOf(workflow.Root, Native.Switch.ModeInput)?.GetValue<string>() : null);
     }
+
+    [Fact]
+    public void A_switch_mode_this_host_does_not_know_is_refused()
+    {
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(SwitchWithMode("Sometimes")));
+
+        Assert.Equal("switch", refusal.Node);
+        Assert.Contains("Switch mode 'Sometimes' does not run on this host, which runs MatchFirst and MatchAny. Choose one of them.", refusal.Message, StringComparison.Ordinal);
+    }
+
+    private static WorkflowExecutable SwitchWithMode(string? mode) => Executable(Node("switch", Types.Switch, [Literal("Value", "a", "String")], Structure("elsa.switch.structure", new
+    {
+        cases = new object[] { new { match = "a", activity = "a-branch" } },
+        @default = (string?)null,
+        mode,
+    }, "2.0.0"), [Slot("Switch.Case[a]", WriteLine("a-branch", Literal("text", "a")))]));
 
     [Theory]
     [InlineData(Types.For, "For", "elsa.for.structure", typeof(Native.For))]
@@ -258,7 +260,7 @@ public sealed class MappingStructureTests
     /// <summary>A placed reusable activity: its boundary declares an input, a variable, two outputs and an outcome mapping.</summary>
     internal static ExecutableNode Graph(string id, out string body, string? assignedOutputReference = "result", bool isNullable = false,
         RuntimeInputBinding? amount = null, string outputDriver = WellKnownRuntimeDurableValueStorageDrivers.Json, ValueProtectionPolicy? outputPolicy = null,
-        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total")
+        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total", ValueConversionPlan? capturePlan = null, string capture = "out")
     {
         body = "body";
         var descriptor = new
@@ -278,7 +280,7 @@ public sealed class MappingStructureTests
             [Set("body-set", "v-total", Request("value", "amount")), .. before,
             ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), isNullable, outputDriver, outputType)]);
         return Node(id, "Acme.Approve", [amount ?? Literal("amount", 7, "Int32")], slots: [Slot("activity-graph", bodyNode)],
-            captures: [Capture("result", "out")], descriptorType: "elsa.graph-activity", descriptor: descriptor);
+            captures: [Capture("result", capture, capturePlan)], descriptorType: "elsa.graph-activity", descriptor: descriptor);
     }
 
     private static ExecutableNode ScopedSetOutput(string? referenceKey, RuntimeInputBinding value, bool isNullable = false,
@@ -327,6 +329,23 @@ public sealed class MappingStructureTests
 
         Assert.Equal("Value", workflow.Nodes["script"].Captures["answer"]);
         Assert.Equal("Payload", workflow.Nodes["wait"].Captures["payment"]);
+    }
+
+    [Fact]
+    public void A_dispatch_exposes_the_outputs_the_designer_declares()
+    {
+        // Spec 1245 FR-004: ChildWorkflowExecutionId, Output and Status, and no Result.
+        var root = Sequence("root",
+            Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", "child", "String"), Literal("WaitForCompletion", true, "Boolean")],
+                captures: [Capture("Output", "credit"), Capture("Status", "status"), Capture("ChildWorkflowExecutionId", "child")]),
+            WriteLine("reader", ResultMember("text", "dispatch", "Output", "Decision")));
+
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-c", "credit"), Variable("v-s", "status"), Variable("v-i", "child")));
+
+        Assert.Equal("Output", workflow.Nodes["dispatch"].Captures["credit"]);
+        Assert.Equal("Status", workflow.Nodes["dispatch"].Captures["status"]);
+        Assert.Equal("ChildWorkflowExecutionId", workflow.Nodes["dispatch"].Captures["child"]);
+        Assert.Equal(new Native.ResultBinding("dispatch", "Output.Decision"), workflow.Nodes["reader"].Inputs["Text"]);
     }
 
     [Fact]
@@ -427,6 +446,41 @@ public sealed class MappingStructureTests
         Assert.Equal("GET", LiteralOf(workflow.Nodes["send"], "Method")!.GetValue<string>());
         Assert.Equal("application/json", LiteralOf(workflow.Nodes["typed"], "ContentType")!.GetValue<string>());
         Assert.False(workflow.Nodes["empty"].Inputs.ContainsKey("ContentType"));
+    }
+
+    [Fact]
+    public void A_send_http_request_reads_its_response_as_the_designer_returns_it()
+    {
+        // Spec 1250: the body as text, parsed only by a capture that plans it, and each header's values as an array.
+        var root = Sequence("root",
+            Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+                captures: [Capture("ResponseBody", "order", JsonText()), Capture("ResponseHeaders", "headers")]),
+            Node("plain", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")], captures: [Capture("ResponseBody", "text")]),
+            WriteLine("reader", ResultMember("text", "send", "ResponseHeaders", "Content-Type")));
+
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-o", "order"), Variable("v-h", "headers"), Variable("v-t", "text")));
+
+        var send = workflow.Nodes["send"];
+        Assert.True(LiteralOf(send, "DesignerResult")!.GetValue<bool>());
+        Assert.Equal("Body", send.Captures["order"]);
+        Assert.Equal("Headers", send.Captures["headers"]);
+        Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Formatted = true }, Assert.Single(send.CaptureConversions, capture => capture.Key == "order").Value);
+        Assert.Equal("Body", workflow.Nodes["plain"].Captures["text"]);
+        Assert.Empty(workflow.Nodes["plain"].CaptureConversions);
+        Assert.Equal(new Native.ResultBinding("send", "Headers.Content-Type"), workflow.Nodes["reader"].Inputs["Text"]);
+    }
+
+    [Fact]
+    public void A_variable_two_outputs_are_captured_into_takes_the_last_ones_value_as_it_is()
+    {
+        // Captures apply in output name order: StatusCode writes the variable last, and it is not JSON text to parse.
+        var root = Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+            captures: [Capture("ResponseBody", "seen", JsonText()), Capture("StatusCode", "seen")]));
+
+        var send = NativeExecutableMapper.Map(Executable(root, Variable("v-s", "seen"))).Nodes["send"];
+
+        Assert.Equal("StatusCode", send.Captures["seen"]);
+        Assert.Empty(send.CaptureConversions);
     }
 
     [Fact]

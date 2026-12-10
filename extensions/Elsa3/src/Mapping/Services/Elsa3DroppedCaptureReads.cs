@@ -10,7 +10,7 @@ namespace Elsa3.Mapping.Services;
 internal static class Elsa3DroppedCaptureReads
 {
     private const string Held =
-        "In Elsa 3 that was the live HTTP response object, which only lived within one burst of execution; Elsa 4 has no such output and the conversion drops the capture";
+        "In Elsa 3 that was the live HTTP response object, which Elsa 3 never saved with the workflow, so it was gone once the workflow paused or finished; Elsa 4 has no such output and the conversion drops the capture";
 
     private const string Outputs =
         "capture StatusCode, ParsedContent or ResponseHeaders into variables of their own and use those instead of the response object " +

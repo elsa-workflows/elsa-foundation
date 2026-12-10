@@ -105,9 +105,9 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
             {
                 context.Error(UnsupportedMode,
                     string.IsNullOrWhiteSpace(label)
-                        ? $"Switch case {index} has no label; Elsa 4 keys each case by its label."
+                        ? $"Switch case {index} has no label. Elsa 4 tells the cases of a switch apart by their labels, so every case needs one."
                         : $"Switch label '{label}' is used by more than one case; Elsa 4 requires distinct case labels.",
-                    "Give every case a distinct label.",
+                    "In Elsa 3, give every case of this switch a label of its own, different from the other labels, and run the migration again.",
                     casesProperty,
                     caseIndex);
                 failed = true;
@@ -120,8 +120,8 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
                 context.Error(UnsupportedMode,
                     matchAny
                         ? $"The condition of switch case '{label}' {reason}, so it cannot become an Elsa 4 case condition."
-                        : $"The condition of switch case '{label}' {reason}, so it cannot be combined into one Elsa 4 value.",
-                    "Write the case condition as a JavaScript expression, or as a script that ends with its value or with a return.",
+                        : $"The condition of switch case '{label}' {reason}, so the conversion cannot use it to choose the case.",
+                    "In Elsa 3, write the case condition as a JavaScript expression, such as 'getAcmeTotal() > 100', or as a script that ends with its value or with a return, and run the migration again.",
                     casesProperty,
                     $"{caseIndex}.condition");
                 failed = true;
