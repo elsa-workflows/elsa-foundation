@@ -110,26 +110,39 @@ public sealed class NullPolicyKernelTests
     }
 
     [Fact]
-    public async Task A_running_composite_that_reads_a_null_again_takes_the_default_and_records_it()
+    public async Task A_loop_condition_that_turns_null_faults_the_loop_when_read_again()
     {
-        // Spec 1232 applies an input's null rule when the step starts. acme.send-reminders loops while a flag its body
-        // clears is set; the loop reads the flag again after each pass, and that read neither faults nor goes unrecorded.
+        // Spec 1232 applies an input's null rule on every evaluation: the condition read after a pass is no exception.
+        var turn = await RunRemindersAsync(defaultOnNull: false);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("VF-ACT-004", turn.SubStatus);
+        Assert.Contains("While's input 'Condition' does not accept null.", Message(turn), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Under_DefaultOnNull_a_loop_condition_that_turns_null_ends_the_loop_and_is_recorded()
+    {
+        var turn = await RunRemindersAsync(defaultOnNull: true);
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
+        Assert.Equal("1", Output(turn, "sent"));
+        var recorded = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
+        Assert.Equal(("repeat", "VF-NULL-001", "While's input 'Condition' used its type default because DefaultOnNull is enabled."),
+            (recorded.GetProperty("Node").GetString(), recorded.GetProperty("Code").GetString(), recorded.GetProperty("Message").GetString()));
+    }
+
+    // acme.send-reminders loops while a flag is set; its body sends one reminder and clears the flag to null.
+    private static Task<NativeTurn> RunRemindersAsync(bool defaultOnNull)
+    {
         var root = Sequence("root",
             Node("repeat", Types.While, [VariableRead("Condition", "v-more")], Structure("elsa.while.structure", new { body = "pass" }),
                 [Slot("While.Body", Sequence("pass",
                     Set("count", "v-sent", Literal("Value", 1, "Int32")),
                     Set("clear", "v-more", Literal("Value", null))))]),
             SetOutput("sent", "sent", VariableRead("value", "v-sent")));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-more", "More", true), Variable("v-sent", "Sent")));
-
-        var turn = await NativeTurn.StartAsync(workflow, new Kernel.Native.NativeExecutionOptions { UseStructuralJournal = true });
-
-        Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
-        Assert.Equal("1", Output(turn, "sent"));
-        var recorded = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
-        Assert.Equal(("repeat", "VF-NULL-001", "While's input 'Condition' was null when the running step read it again, so it used its type default. " +
-                "The input's null rule applies when the step starts."),
-            (recorded.GetProperty("Node").GetString(), recorded.GetProperty("Code").GetString(), recorded.GetProperty("Message").GetString()));
+        return NativeTurn.StartAsync(NativeExecutableMapper.Map(WithValuePolicies(Executable(root, Variable("v-more", "More", true), Variable("v-sent", "Sent")),
+            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new Kernel.Native.NativeExecutionOptions { UseStructuralJournal = true });
     }
 
     private static Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false) =>

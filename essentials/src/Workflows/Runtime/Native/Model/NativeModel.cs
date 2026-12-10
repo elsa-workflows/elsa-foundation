@@ -598,7 +598,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             activity = wait.Kind == NativeUserTaskWaits.Kind && node.Type == typeof(CreateUserTask)
                 ? new CreateUserTask()
-                : (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame), reread: true);
+                : (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame));
         }
         catch (NativeExpressionException failed) { Fail(frame, ExpressionFault(frame, failed)); return; }
         if (activity is null) return;
@@ -924,7 +924,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal const string CaptureConversionFaultCode = "capture.conversion.failed";
     private const string OutputMember = nameof(DispatchResult.Output);
 
-    internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
+    internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
     {
         // A capture's conversion is applied before anything is written, so a value that does not convert faults the
         // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
@@ -962,7 +962,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (result is not null) _s.Results[frame.Node] = result;
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
-        NotifyParent(frame, outcome, result, outcomes);
+        NotifyParent(frame, outcome, result, outcomes, faulted);
     }
 
     private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
@@ -974,7 +974,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 var tested = new JsonObject
                 {
                     ["outputs"] = result?.DeepClone() ?? new JsonObject(),
-                    ["outcome"] = JsonValue.Create(outcome)
+                    // A root that faulted under ContinueWithIncidents ended with no outcome (ADR 0101 decision 3).
+                    ["outcome"] = faulted ? null : JsonValue.Create(outcome)
                 };
                 // A selection of several outcomes, or none, is reported whole beside the first.
                 if (outcomes is not null) tested["outcomes"] = new JsonArray([.. outcomes.Select(name => (JsonNode?)JsonValue.Create(name))]);
@@ -1150,15 +1151,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal static NativeWarning NullDefaulted(string target) =>
         new(NullContract.DefaultedCode, $"{target} used its type default because DefaultOnNull is enabled.", Information: true);
 
-    /// <summary>
-    /// The record of a null a started step read again for a callback where its input refuses one (spec 1232, #6794). The
-    /// contract applies when the step starts, so the re-read does not fault the step: it uses the type's default, or, for a
-    /// type with none (a date, a string), null, which a value type such as a date reads as its .NET default.
-    /// </summary>
-    internal static NativeWarning NullReread(string target, string used = "its type default") =>
-        new(NullContract.DefaultedCode, $"{target} was null when the running step read it again, so it used {used}. " +
-            "The input's null rule applies when the step starts.", Information: true);
-
     private Frame? ParentOf(Frame frame) => frame.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null;
 
     internal JsonNode? Read(Frame? frame, string name)
@@ -1250,6 +1242,11 @@ public sealed partial class CompositeContext
         var transition = Transition.Selecting(result, outcomes);
         _burst.Complete(_frame, transition.Outcome, result, transition.Outcomes);
     }
+    /// <summary>
+    /// Ends this composite with no outcome, as a faulted child under ContinueWithIncidents ends (ADR 0101 decision 3): its
+    /// parent hears <c>Faulted</c> with an empty selection. A loop whose body faulted ends so, rather than start another pass.
+    /// </summary>
+    public void CompleteFaulted() => _burst.Complete(_frame, Burst.FaultedOutcome, null, [], faulted: true);
     public void Join() => _burst.Join(_frame);
     public void RecordJoin(string node) => _burst.RecordJoin(_frame, node);
     public void Record(string entry) => _burst.Record(entry);

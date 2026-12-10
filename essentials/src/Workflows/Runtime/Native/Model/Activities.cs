@@ -395,6 +395,7 @@ public sealed class For : CompositeActivity
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
+        if (child.Faulted) { context.CompleteFaulted(); return; }     // no further pass after a faulted body (ADR 0101 decision 3)
         if (child.Outcome == Break.Outcome) { context.Complete(); return; }
         var range = context.GetState<ForState>();
         Next(context, range, (long)range.Index + range.Step);
@@ -426,6 +427,7 @@ public sealed class Do : CompositeActivity
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
+        if (child.Faulted) { context.CompleteFaulted(); return; }     // no further pass after a faulted body (ADR 0101 decision 3)
         if (child.Outcome == Break.Outcome || !Condition) { context.Complete(); return; }
         Next(context, context.GetState<WhileState>());
     }
@@ -549,6 +551,7 @@ public sealed class ForEach : CompositeActivity, IInterventionParent
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
+        if (child.Faulted) { context.CompleteFaulted(); return; }     // no further pass after a faulted body (ADR 0101 decision 3)
         if (child.Outcome == "Break")
         {
             context.Complete();
@@ -598,6 +601,7 @@ public sealed class While : CompositeActivity
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
+        if (child.Faulted) { context.CompleteFaulted(); return; }     // no further pass after a faulted body (ADR 0101 decision 3)
         if (child.Outcome == "Break") { context.Complete(); return; }
         Next(context, context.GetState<WhileState>());
     }

@@ -13,12 +13,12 @@ internal sealed partial class Burst
     private ActivityBase RestoreActivity(Frame frame, Node node)
     {
         // ForEach pins Items on entry. Its callbacks use the committed array and cursor.
-        // The other composites read their inputs again; the null contract was applied when the step started (spec 1232).
+        // The other composites read their inputs again, and each read applies the input's null rule (spec 1232).
         if (node.Type == typeof(ForEach)) return new ForEach();
         return typeof(IInvocationInputReceiver).IsAssignableFrom(node.Type)
             ? (ActivityBase)Activator.CreateInstance(node.Type)!
             : Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)), _wf.DefaultOnNull,
-                target => Warn(frame, NullDefaulted(target)), (target, used) => Warn(frame, NullReread(target, used)));
+                target => Warn(frame, NullDefaulted(target)));
     }
 
     private void DrainInputs()

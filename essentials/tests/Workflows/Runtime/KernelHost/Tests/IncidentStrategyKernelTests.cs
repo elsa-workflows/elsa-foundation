@@ -58,6 +58,29 @@ public sealed class IncidentStrategyKernelTests
     }
 
     [Fact]
+    public async Task Under_ContinueWithIncidents_a_loop_whose_body_faults_starts_no_further_pass()
+    {
+        // acme.import-orders polls a supplier while true; the call faults. The loop ends there, with one incident, and the
+        // other line still runs: a loop that started another pass would raise an incident on every pass without end.
+        var root = Node("root", Types.Parallel,
+            structure: Structure("elsa.parallel.structure", new
+            {
+                branches = new[] { new { name = "poll", activity = "poll" }, new { name = "line-2", activity = "line-2" } }
+            }),
+            slots: [
+                Slot("Parallel.Branch[poll]", Node("poll", Types.While, [Literal("Condition", true, "Boolean")],
+                    Structure("elsa.while.structure", new { body = "line-1" }), [Slot("While.Body", Fault("line-1"))])),
+                Slot("Parallel.Branch[line-2]", WriteLine("line-2", Literal("text", "Order line 2 imported.")))]);
+
+        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root),
+            IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Single(Entries(turn, "i:", "line-1"));
+        Assert.True(Has(turn, "c:", "line-2"));
+    }
+
+    [Fact]
     public async Task Under_ContinueWithIncidents_a_sequence_goes_on_with_its_next_step()
     {
         // A faulted step selects no outcome, but a Sequence follows no outcome: it hears Faulted and runs its next step.
