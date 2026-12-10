@@ -7,7 +7,7 @@ import { StudioDialog, StudioDialogFooter } from "../../shared";
 let unmount: (() => void) | undefined;
 afterEach(() => { unmount?.(); });
 
-function mount(description?: string) {
+function mount(description?: string, onCloseAutoFocus?: (event: Event) => void) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -20,7 +20,7 @@ function mount(description?: string) {
     const close = () => setOpen(false);
     return <>
       <button onClick={() => setOpen(true)}>Open</button>
-      <StudioDialog open={open} onClose={close} title="Preferences" description={description}
+      <StudioDialog open={open} onClose={close} title="Preferences" description={description} onCloseAutoFocus={onCloseAutoFocus}
         footer={<StudioDialogFooter onCancel={close} confirmLabel="Save" confirmType="button" />}>
         <input aria-label="Name" />
       </StudioDialog>
@@ -36,7 +36,8 @@ function mount(description?: string) {
 
 describe("StudioDialog", () => {
   it("labels the dialog, renders the footer, traps focus and returns it after closing", async () => {
-    const { dialog, opener } = mount("Choose how to display the workspace.");
+    const onCloseAutoFocus = vi.fn();
+    const { dialog, opener } = mount("Choose how to display the workspace.", onCloseAutoFocus);
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent).toBe("Preferences");
     expect(document.getElementById(dialog.getAttribute("aria-describedby")!)?.textContent).toBe("Choose how to display the workspace.");
@@ -50,6 +51,7 @@ describe("StudioDialog", () => {
     flushSync(() => close.click());
     expect(dialog.isConnected).toBe(false);
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(onCloseAutoFocus).toHaveBeenCalledTimes(1);
   });
 
   it("does not reference a missing description", () => {

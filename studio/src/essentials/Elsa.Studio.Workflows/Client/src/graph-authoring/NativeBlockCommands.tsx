@@ -225,12 +225,14 @@ function findNode(node: ActivityNode, nodeId: string, catalog: NativeBlockContex
   return undefined;
 }
 
-export function NativeBlockDialog({ title, onClose, dismissDisabled, initialFocusRef, footer, children }: {
+export function NativeBlockDialog({ title, onClose, dismissDisabled, initialFocusRef, onCloseAutoFocus, footer, children }: {
   title: string; onClose(): void; dismissDisabled?: boolean; initialFocusRef?: RefObject<HTMLElement | null>;
+  onCloseAutoFocus?: (event: Event) => void;
   footer: ReactNode; children: ReactNode;
 }) {
   return <StudioDialog open title={title} closeLabel={`Close ${title}`} className="wf-block-dialog"
-    dismissOnOutsideClick={false} dismissDisabled={dismissDisabled} initialFocusRef={initialFocusRef} onClose={onClose} footer={footer}>
+    dismissOnOutsideClick={false} dismissDisabled={dismissDisabled} initialFocusRef={initialFocusRef} onClose={onClose}
+    onCloseAutoFocus={onCloseAutoFocus} footer={footer}>
     <div className="wf-block-dialog-body">{children}</div>
   </StudioDialog>;
 }
