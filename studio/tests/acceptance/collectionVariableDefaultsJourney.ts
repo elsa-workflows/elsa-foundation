@@ -41,6 +41,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     variables: [
       variable("strings", "Items", "String", "List", null),
       variable("numbers", "Counts", "Int32", "Array", "[1,2]"),
+      variable("tags", "Tags", "String", "HashSet", '["one","two"]'),
       variable("flags", "Flags", "Boolean", "List", '["true",false]'),
       variable("dates", "Dates", "DateOnly", "Array", '["2026-99-99","2026-02-30","2025-02-29"]'),
       variable("json", "JSON", "Any", "Array", `[${exactJson}]`),
@@ -125,6 +126,11 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
       const nativeDate = dates.getByLabel(`Variable default value item ${index}`, { exact: true });
       await expect(nativeDate).toHaveAttribute("type", "date");
       await expect(nativeDate).toHaveValue("2024-02-29");
+      if (info.project.name.startsWith("narrow"))
+        await expect.poll(() => nativeDate.evaluate(input => {
+          const item = input.closest("li")!;
+          return item.getBoundingClientRect().width - input.getBoundingClientRect().width;
+        })).toBeLessThanOrEqual(2);
     }
     await expect(dates.getByRole("alert")).toHaveCount(0);
     await capture(page, info, "collection-dates-recovered");
@@ -149,6 +155,9 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await expect(number).toBeFocused();
     await expect(row("Counts").getByRole("alert")).toHaveCount(0);
     await flags.getByRole("checkbox", { name: "Variable default value item 2", exact: true }).check();
+    const tags = row("Tags");
+    await expect(tags.getByRole("combobox", { name: "Variable collection kind" })).toHaveValue("HashSet");
+    await tags.getByRole("textbox", { name: "Variable default value item 2", exact: true }).fill("three");
     await strings.scrollIntoViewIfNeeded();
     await capture(page, info, "collection-populated");
     const json = row("JSON");
@@ -159,12 +168,22 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await expect(jsonItem).toHaveAttribute("aria-invalid", "true");
     await jsonItem.fill(exactJson);
     await expect(jsonItem).not.toHaveAttribute("aria-invalid", "true");
+    await expect.poll(() => jsonItem.evaluate(input => {
+      const field = input.closest("fieldset")!;
+      const label = field.querySelector("legend label")!;
+      return Math.ceil(label.getBoundingClientRect().bottom - input.getBoundingClientRect().top
+        - Number.parseFloat(getComputedStyle(input).paddingTop));
+    })).toBeLessThanOrEqual(1);
     await capture(page, info, "collection-json");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(async () => (await api<{ state: State }>(draftPath)).state.variables.find(item => item.referenceKey === "strings")!.default?.value).toBe(JSON.stringify(["first,second", 'quoted "value"']));
     const saved = await api<{ state: State }>(draftPath);
     expect(saved.state.variables.find(item => item.referenceKey === "numbers")!.default).toEqual({ expressionType: "Literal", value: "[1,3]" });
+    expect(saved.state.variables.find(item => item.referenceKey === "tags")).toMatchObject({
+      type: { alias: "String", collectionKind: "HashSet" },
+      default: { expressionType: "Literal", value: '["one","three"]' }
+    });
     expect(saved.state.variables.find(item => item.referenceKey === "flags")!.default).toEqual({ expressionType: "Literal", value: "[true,true]" });
     expect(saved.state.variables.find(item => item.referenceKey === "dates")!.default).toEqual({ expressionType: "Literal", value: '["2024-02-29","2024-02-29","2024-02-29"]' });
     expect(saved.state.variables.find(item => item.referenceKey === "json")!.default?.value).toBe(`[${exactJson}]`);
@@ -172,6 +191,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await showVariables();
     await expect(row("Items").getByRole("textbox", { name: "Variable default value item 1", exact: true })).toHaveValue("first,second");
     await expect(row("Legacy").getByRole("textbox", { name: "Variable default value item 1", exact: true })).toHaveValue("kept,as one item");
+    await expect(tags.getByRole("textbox", { name: "Variable default value item 2", exact: true })).toHaveValue("three");
     await expect(row("Dates").getByLabel("Variable default value item 1", { exact: true })).toHaveAttribute("type", "date");
     await expect(row("Dates").getByLabel("Variable default value item 1", { exact: true })).toHaveValue("2024-02-29");
     await row("Items").scrollIntoViewIfNeeded();
@@ -221,6 +241,11 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await page.getByRole("tab", { name: "Runtime", exact: true }).click();
     await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
     await expect(executionControls).toContainText("Captured snapshot · read only");
+    const startNotice = page.locator(".studio-toast").filter({ hasText: "Test run started" });
+    if (await startNotice.isVisible()) await startNotice.getByRole("button", { name: "Dismiss notification", exact: true }).click();
+    await expect(executionControls.getByRole("button", { name: "Return to editing", exact: true })).toBeVisible();
+    await executionControls.scrollIntoViewIfNeeded();
+    await capture(page, info, "collection-snapshot-mode");
     await showVariables();
     await expect(firstItem).toHaveValue("first,second");
     await expect(firstItem).toBeDisabled();

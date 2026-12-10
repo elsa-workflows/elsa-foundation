@@ -249,10 +249,11 @@ function fitsEditor(editor: string, value: string): boolean {
 // (checkbox for bool, number, date, else text). Unknown hints fall back to text; `none` renders a
 // disabled field so a non-editable type's stored default is preserved but not edited. A stored value
 // that doesn't fit the specialized control degrades to text so it stays visible and isn't clobbered.
-function DefaultValueCell({ value, editor, ariaLabel, invalid, describedBy, onChange }: {
+function DefaultValueCell({ value, editor, ariaLabel, fieldLabel = ariaLabel, invalid, describedBy, onChange }: {
   value: string;
   editor: string;
   ariaLabel: string;
+  fieldLabel?: string;
   invalid?: boolean;
   describedBy?: string;
   onChange(value: string): void;
@@ -263,7 +264,7 @@ function DefaultValueCell({ value, editor, ariaLabel, invalid, describedBy, onCh
       try { JSON.parse(value); } catch { error = "Enter a valid JSON value."; }
     }
     return (
-      <StudioField label={ariaLabel} error={error ?? undefined} errorRole="alert">
+      <StudioField label={fieldLabel} error={error ?? undefined} errorRole="alert">
         <textarea aria-label={ariaLabel} value={value} rows={3} placeholder="(empty)"
           aria-invalid={Boolean(error || invalid) || undefined} aria-describedby={describedBy} onChange={event => onChange(event.target.value)} />
       </StudioField>
@@ -283,7 +284,7 @@ function DefaultValueCell({ value, editor, ariaLabel, invalid, describedBy, onCh
   }
   if (specialized && (editor === "number" || editor === "date")) {
     return (
-      <StudioField label={ariaLabel}>
+      <StudioField label={fieldLabel}>
         <input
           type={editor}
           aria-label={ariaLabel}
@@ -296,7 +297,7 @@ function DefaultValueCell({ value, editor, ariaLabel, invalid, describedBy, onCh
     );
   }
   return (
-    <StudioField label={ariaLabel}>
+    <StudioField label={fieldLabel}>
       <input
         type="text"
         aria-label={ariaLabel}
@@ -372,6 +373,7 @@ function CollectionDefaultValueCell({ value, editor, alias, ariaLabel, onChange 
         // Keep a raw correction in its textarea until blur, and an incomplete typed edit in its input.
         const raw = row.rawEditing || (row.text === undefined && collectionItemNeedsRaw(row.token, editor, error));
         const description = error ? `${errorId}-${row.id}` : undefined;
+        const fieldLabel = `Item ${index + 1}`;
         return <li key={row.id} className="wf-collection-item" data-default-item-id={row.id}>
           <div className="wf-collection-item-editor">
             {raw ? <textarea aria-label={`${ariaLabel} item ${index + 1}`} value={row.token} rows={2}
@@ -382,7 +384,7 @@ function CollectionDefaultValueCell({ value, editor, alias, ariaLabel, onChange 
                 if (!error) setEdited({ value, editor, alias, rows: rows.map(current => current.id === row.id
                   ? { ...current, rawEditing: false } : current) });
               }} /> : <DefaultValueCell value={row.text ?? collectionItemText(row.token, editor)} editor={editor === "date" && requiresDateTimeOffset(alias) ? "text" : editor}
-              ariaLabel={`${ariaLabel} item ${index + 1}`}
+              ariaLabel={`${ariaLabel} item ${index + 1}`} fieldLabel={fieldLabel}
               invalid={!!error} describedBy={description}
               onChange={text => change(rows.map(current => current.id === row.id
                 ? { ...current, token: collectionItemToken(text, editor), text } : current))} />}

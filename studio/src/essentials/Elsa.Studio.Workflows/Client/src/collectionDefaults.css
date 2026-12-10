@@ -18,3 +18,14 @@
     min-width: 0;
   }
 }
+
+@container workflow-arguments (max-width: 250px) {
+  .wf-properties-collection-default .wf-collection-item:has(input[type="date"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wf-properties-collection-default .wf-collection-item:has(input[type="date"]) > .wf-collection-item-button {
+    justify-self: end;
+  }
+}
