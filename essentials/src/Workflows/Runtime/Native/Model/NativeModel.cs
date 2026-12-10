@@ -488,7 +488,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
             frame.RecoveryInputs = (JsonObject)work.RecoveryInputs!.DeepClone(); frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
-                throw new InvalidOperationException("Scheduled retry material is unavailable." + MaterialChanged);
+            {
+                EndOnChangedMaterial("Scheduled retry");
+                return;
+            }
             if (!InterventionBoundary(frame)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
         }
         var scope = new FrameScope(this, frame);
@@ -559,6 +562,18 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
     /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
     /// </summary>
+    internal const string MaterialChangedFaultCode = "native.recovery-material-changed";
+
+    /// <summary>
+    /// Ends the instance faulted, in this turn, when the material a step was saved with no longer matches the workflow. The
+    /// step cannot run again, so the run ends rather than fail every delivery.
+    /// </summary>
+    private void EndOnChangedMaterial(string kind)
+    {
+        var fault = new ActivityFault(MaterialChangedFaultCode, kind + " material is unavailable." + MaterialChanged);
+        End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
+    }
+
     private const string MaterialChanged = " The instance was saved by an earlier build of this host, or by an earlier version of its workflow, and its saved " +
         "description of the workflow no longer matches this one, so the step cannot run again. Start a new instance.";
 
@@ -567,9 +582,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (!_s.Waits.TryGetValue(work.Wait!, out var wait) || !_s.Frames.TryGetValue(wait.Frame, out var frame)) return;
         if (frame.RecoveryStateful && frame.Id != work.Frame) throw new InvalidOperationException("Invalid native qualified resume ownership.");
         var node = _wf.Nodes[frame.Node];
-        if (frame.RecoveryStateful && (!RecoverableKind(node) || !typeof(IStateful).IsAssignableFrom(node.Type) ||
-            !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))))
-            throw new InvalidOperationException("Suspended recovery material is unavailable." + MaterialChanged);
+        if (frame.RecoveryStateful && (!RecoverableKind(node) || !typeof(IStateful).IsAssignableFrom(node.Type)))
+            throw new InvalidOperationException("Suspended recovery material is unavailable.");
+        if (frame.RecoveryStateful && !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
+        {
+            EndOnChangedMaterial("Suspended recovery");
+            return;
+        }
         _s.Waits.Remove(work.Wait!);
         // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
         if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
