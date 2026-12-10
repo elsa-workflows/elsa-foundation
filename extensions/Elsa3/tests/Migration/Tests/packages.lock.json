@@ -1098,6 +1098,16 @@
           "Elsa.Events.Core": "[4.0.0-dev, )"
         }
       },
+      "elsa.expressions.liquid": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.31, )",
+          "Elsa.Events.Core": "[4.0.0-dev, )",
+          "Elsa.Expressions.Core": "[4.0.0-dev, )",
+          "Elsa.Serialization.Core": "[4.0.0-dev, )",
+          "Fluid.Core": "[2.31.0, )"
+        }
+      },
       "elsa.foundation.dataprotection.entityframeworkcore": {
         "type": "Project",
         "dependencies": {

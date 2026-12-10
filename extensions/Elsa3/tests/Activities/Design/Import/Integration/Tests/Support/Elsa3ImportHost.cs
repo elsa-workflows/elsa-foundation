@@ -29,6 +29,7 @@ using Elsa.Events;
 using Elsa.Expressions;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Jint;
+using Elsa.Expressions.Liquid;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Locking.Core;
 using Elsa.Mediator;
@@ -274,6 +275,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(ExpressionsFeature).Assembly,
                     typeof(JavaScriptFeature).Assembly,
                     typeof(JintFeature).Assembly,
+                    typeof(LiquidExpressionsFeature).Assembly,
                     typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly,
                     typeof(ApiCapabilitiesFeature).Assembly,
                     typeof(TasksFeature).Assembly,
@@ -394,6 +396,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         "Expressions",
         "JavaScriptExpressions",
         "JavaScriptJintEngine",
+        "Liquid",
         "ActivitiesScripting",
         "ApiCapabilities",
         "Tasks",
