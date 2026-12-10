@@ -112,10 +112,14 @@ class RecipeInputs(unittest.TestCase):
         self.assertTrue({'Elsa.Activities.Scripting', 'Elsa.Expressions.JavaScript', 'Elsa.Expressions.JavaScript.Jint',
                          'Elsa.Workflows.Runtime.JavaScript', 'Elsa.Workflows.Design.JavaScript'} <= set(roots))
         self.assertTrue({'Elsa.Activities.Http', 'Elsa.Workflows.Runtime.Http', 'Elsa.Activities.Scheduling'}.isdisjoint(roots))
+        # Studio signs in through the Foundation Identity API, so Core carries its package and enables its feature (#6619).
+        self.assertIn('Elsa.Foundation.Identity.Api', roots)
         features = data(SERVER / 'core/shells.json')['CShells']['Shells']['default']['Features']
         enabled = {k for k, v in features.items() if v is not False}
         self.assertTrue({'JavaScriptExpressions', 'JavaScriptJintEngine', 'ActivitiesScripting', 'JavaScriptWorkflowsDesign',
                          'JavaScriptEndpoints', 'ExpressionsApi', 'WorkflowsRuntimeKernelOptionalHttpHosting'} <= enabled)
+        self.assertTrue({'FoundationIdentityAbstractions', 'FoundationIdentityApi', 'FoundationIdentityAspNetCoreIdentity'} <= enabled)
+        self.assertTrue(features['FoundationIdentityAspNetCoreIdentity']['IsDefault'])
         self.assertTrue({'KernelActivitiesHttp', 'KernelActivitiesScheduling', 'StandaloneTriggersApi',
                          'StandaloneEventTriggerAuthoring', 'StandaloneHttpTriggerAuthoring', 'StandaloneScheduleTriggerAuthoring',
                          'PreparedStandaloneScheduleTriggers', 'WorkflowsRuntimeKernelUserTasksApi'}.isdisjoint(enabled))
