@@ -132,6 +132,22 @@ public sealed class NullPolicyKernelTests
             (recorded.GetProperty("Node").GetString(), recorded.GetProperty("Code").GetString(), recorded.GetProperty("Message").GetString()));
     }
 
+    [Fact]
+    public async Task A_for_range_is_read_once_so_an_end_that_turns_null_is_not_checked_again()
+    {
+        // acme.send-batches runs one pass per batch up to a count read once at the start; the body clears the count to null.
+        var root = Sequence("root",
+            Node("batches", Types.For, [Literal("Start", 0, "Int32"), VariableRead("End", "v-count")], Structure("elsa.for.structure", new { body = "pass" }),
+                [Slot("For.Body", Sequence("pass", Set("clear", "v-count", Literal("Value", null))))]));
+        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root, Variable("v-count", "Count", 3))),
+            new Kernel.Native.NativeExecutionOptions { UseStructuralJournal = true });
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
+        Assert.Equal(3, turn.Recorded.Count(entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 3 &&
+            entry.GetProperty("Node").GetString() == "clear"));     // three passes completed, read from the range pinned at the start
+        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
+    }
+
     // acme.send-reminders loops while a flag is set; its body sends one reminder and clears the flag to null.
     private static Task<NativeTurn> RunRemindersAsync(bool defaultOnNull)
     {
