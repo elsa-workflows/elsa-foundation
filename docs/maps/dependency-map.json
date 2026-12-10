@@ -97,6 +97,11 @@
           "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
         }
       ]
     },
@@ -186,6 +191,11 @@
       "package_id": "Elsa.Activities.Design.Api",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Activities.Design.Core",
@@ -512,6 +522,11 @@
       "package_id": "Elsa.Activities.Design.Reconciliation.Clr",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Activities.Design.Core",
@@ -1650,6 +1665,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Contracts",
           "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
         }
       ]
     },
@@ -8030,6 +8050,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Core",
           "path": "essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
         },
@@ -9208,6 +9233,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Testing",
           "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.DependencyInjection",
+          "version": "10.0.10"
         },
         {
           "type": "external",
