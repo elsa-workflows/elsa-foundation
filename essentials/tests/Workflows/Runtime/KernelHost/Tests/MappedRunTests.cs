@@ -73,6 +73,37 @@ public sealed class MappedRunTests
     }
 
     [Theory]
+    [InlineData(SideEffectProfile.ReplaySafe, Activities.SideEffectProfile.External, true)]
+    [InlineData(SideEffectProfile.ReplaySafe, Activities.SideEffectProfile.ReplaySafe, false)]
+    [InlineData(SideEffectProfile.External, Activities.SideEffectProfile.ReplaySafe, false)]
+    public void A_compatible_minor_must_preserve_the_pinned_replay_safety(
+        SideEffectProfile pinned, Activities.SideEffectProfile installed, bool refuses)
+    {
+        var node = InstalledActivityTests.Installed("producer", sideEffects: pinned, version: "1.0.0");
+        var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
+            [new("customerId", "String", false) { IsNullable = true }], [new("Customer", "Object", "customer")],
+            ["Done", "Found"], [], null, false, installed, false, false, null, new("Get Customer")) { Result = new("Object") };
+        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Mapping must not activate the installed activity.")),
+            typeof(InstalledActivityTests.GetCustomer), nativeTwin: null);
+        var registry = new Activities.ActivityRegistry([registration]);
+        var executable = Executable(node);
+
+        if (refuses)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
+                NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
+            Assert.Equal("producer", refusal.Node);
+            Assert.True(refusal.IsRegistrationRefusal);
+            Assert.Contains("pinned replay-safe guarantee", refusal.Reason, StringComparison.Ordinal);
+            return;
+        }
+
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.Equal(pinned == SideEffectProfile.External, workflow.Root.Hosted!.External);
+    }
+
+    [Theory]
     [InlineData("200", "Done", true)]
     [InlineData("Done", null, true)]
     [InlineData("Done", null, false)]

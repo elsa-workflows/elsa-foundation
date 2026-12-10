@@ -128,6 +128,9 @@ public static class NativeExecutableMapper
             throw Refused($"input '{unknownInput}'");
         if (node.ActivityContract is { } contract)
         {
+            if (contract.SideEffectProfile == SideEffectProfile.ReplaySafe && descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
+                throw Refused("replay-safe guarantee");
+
             foreach (var input in contract.Inputs.Values.Where(input => !input.IsStructureInput))
                 if (!inputs.TryGetValue(input.Key, out var current) || !SameType(input.Type, current.Type, current.CollectionKind) ||
                     input.IsNullable && !current.IsNullable || !input.IsRequired && current.Required ||
