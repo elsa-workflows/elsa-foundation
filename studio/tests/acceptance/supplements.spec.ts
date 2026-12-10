@@ -448,8 +448,8 @@ test("run actions follow the caller's manage permission", async ({ page, browser
     return item!.definition.headVersionId;
   }
   const [sequence, event] = await Promise.all([
-    activityVersion("Elsa.Activities.Sequence.Activities.Sequence"),
-    activityVersion("Elsa.Activities.Primitives.Activities.Event")
+    activityVersion("Elsa.Sequence"),
+    activityVersion("Elsa.Event")
   ]);
   const literal = (referenceKey: string, value: unknown) => ({ referenceKey, value: { expressionType: "Literal", value } });
   const { version } = await api<{ version: { id: string } }>("/design/workflows/definitions/submit", {
