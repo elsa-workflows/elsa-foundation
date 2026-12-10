@@ -336,7 +336,8 @@ public static class NativeExecutableMapper
             var node = new Native.Node(id, type)
             {
                 TestRunChild = child,
-                Hosted = type == typeof(Native.HostedActivity) ? HostedRef(source) : null
+                Hosted = type == typeof(Native.HostedActivity) ? HostedRef(source) : null,
+                FaultsOnLostUpdate = source.Metadata.GetValueOrDefault(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateMode) == Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateModeFault
             };
             if (source.IntrinsicKind is not null)
             {

@@ -187,8 +187,19 @@ through `HostExpression.Warn`, an installed activity through `NativeHostedCall.W
 code, message, severity and details, never a value; one raised while the step's inputs are evaluated is read with the
 step when it starts. A run read returns them as the activity's `warnings`: source `input` when they name an input,
 `step` otherwise. Recorded so far: `VF-READ-001` (spec 1222 FR-011), `json-unmatched-member` from an installed
-activity's input (spec 1207), and `VF-NULL-001` for each DefaultOnNull substitution (spec 1232 FR-013). A step whose
-inputs are refused faults before it starts, and the run read shows no start for it.
+activity's input (spec 1207), `VF-NULL-001` for each DefaultOnNull substitution (spec 1232 FR-013), and
+`variable.lost-update` (spec 1221 FR-011). A step whose inputs are refused faults before it starts, and the run read
+shows no start for it.
+
+**Variable writes (#6796).** Each written variable has a version per location, kept in the instance state: `w:/` for a
+workflow variable, `f:{frame}/` or `s:{scope}/` for a frame's or a lexical scope's, followed by its name. A step's read
+set holds the version of each variable it read; it is kept while the step waits, and a retry keeps it. Set and output
+captures apply spec 1221's commit rule: a blind write or one on a current base applies; one on a stale base applies,
+the last write wins, and the writer records `variable.lost-update`. A node pinned to `Fault` keeps the values it read
+instead, and faults with `variable.lost-update` when the current value differs, before any of its writes applies. A
+turn runs one step at a time from its inputs to its commit, so only a step that waits between them can write on a
+stale base. The kernel keeps no write history and does not keep the overwritten value; spec 1221's "On a kernel host"
+section lists what is applied.
 
 **Inputs** become Native bindings:
 

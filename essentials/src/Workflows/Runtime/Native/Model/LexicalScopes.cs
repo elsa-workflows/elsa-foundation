@@ -119,16 +119,22 @@ internal sealed partial class Burst
             foreach (var id in leaves) { RemoveLexicalScope(id); owned.Remove(id); }
         }
     }
-    private IEnumerable<Dictionary<string, JsonNode?>> VisibleScopes(Frame? frame)
+    private IEnumerable<Dictionary<string, JsonNode?>> VisibleScopes(Frame? frame) => VisibleScopeEntries(frame).Select(entry => entry.Values);
+
+    /// <summary>
+    /// The scopes a frame sees, innermost first, each with where it is: <c>f:{frame}/</c> for a frame's own variables,
+    /// <c>s:{scope}/</c> for a lexical scope's. A variable's location is that prefix and its name (#6796).
+    /// </summary>
+    private IEnumerable<(string At, Dictionary<string, JsonNode?> Values)> VisibleScopeEntries(Frame? frame)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (; frame is not null; frame = ParentOf(frame))
         {
-            if (frame.LiveScope is { } live) yield return live;
-            if (frame.Scope is { } local) yield return local;
+            if (frame.LiveScope is { } live) yield return ($"f:{frame.Id}/", live);
+            if (frame.Scope is { } local) yield return ($"f:{frame.Id}/", local);
             // An executing intrinsic/leaf is not stored as a live frame; its scheduled parent owns access.
             var access = _s.Frames.ContainsKey(frame.Id) ? frame.Id : frame.Parent ?? frame.Id;
-            foreach (var values in LexicalValues(access, frame.LexicalScope, seen)) yield return values;
+            foreach (var entry in LexicalEntries(access, frame.LexicalScope, seen)) yield return entry;
             if (ClosesAt(frame)) yield break;     // a GraphActivity's body sees nothing outside its boundary
         }
     }
@@ -137,20 +143,25 @@ internal sealed partial class Burst
     private bool ClosesAt(Frame frame) => ParentOf(frame) is { } parent && _wf.Nodes[parent.Node].Type == typeof(GraphActivity);
 
     /// <summary>The variables of the nearest GraphActivity whose body this frame is in, or null outside every one.</summary>
-    private Dictionary<string, JsonNode?>? BodyScope(Frame? frame)
+    private Dictionary<string, JsonNode?>? BodyScope(Frame? frame) => BodyScopeEntry(frame)?.Values;
+
+    private (string At, Dictionary<string, JsonNode?> Values)? BodyScopeEntry(Frame? frame)
     {
         for (; frame is not null; frame = ParentOf(frame))
             if (ClosesAt(frame) && frame.LexicalScope is { } scope)
-                return LexicalScopes.Accessible(_s, frame.Parent!, scope).Values;
+                return ($"s:{scope}/", LexicalScopes.Accessible(_s, frame.Parent!, scope).Values);
         return null;
     }
 
-    private IEnumerable<Dictionary<string, JsonNode?>> LexicalValues(string frame, string? scope, HashSet<string> seen)
+    private IEnumerable<Dictionary<string, JsonNode?>> LexicalValues(string frame, string? scope, HashSet<string> seen) =>
+        LexicalEntries(frame, scope, seen).Select(entry => entry.Values);
+
+    private IEnumerable<(string At, Dictionary<string, JsonNode?> Values)> LexicalEntries(string frame, string? scope, HashSet<string> seen)
     {
         for (var id = scope; id is not null && seen.Add(id);)
         {
             var resource = LexicalScopes.Accessible(_s, frame, id);
-            yield return resource.Values;
+            yield return ($"s:{id}/", resource.Values);
             id = resource.Parent;
         }
     }
@@ -164,8 +175,8 @@ internal sealed partial class Burst
 
     internal JsonNode? ReadInScope(Frame owner, string lexicalScope, string name, bool closed = false)
     {
-        foreach (var values in LexicalValues(owner.Id, lexicalScope, new(StringComparer.Ordinal)))
-            if (values.TryGetValue(name, out var value)) return value;
+        foreach (var (at, values) in LexicalEntries(owner.Id, lexicalScope, new(StringComparer.Ordinal)))
+            if (values.TryGetValue(name, out var value)) { NoteRead(owner, at + name, value); return value; }
         return closed ? null : Read(owner, name);
     }
 }

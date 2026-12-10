@@ -168,6 +168,11 @@ public sealed class Node(string id, Type type)
     public string? Slot { get; set; }
     /// <summary>The time allowed for a background activity's job.</summary>
     public TimeSpan? JobTimeout { get; init; }
+    /// <summary>
+    /// Strict read-modify-write (spec 1221 FR-012): a write built on a read another write has since changed faults the
+    /// step, and none of its writes apply. Set by the activity type or by an engineer through the design API.
+    /// </summary>
+    public bool FaultsOnLostUpdate { get; init; }
     /// <summary>The exact immutable dependency selected at compilation for this Dispatch Workflow in a Test Run.</summary>
     public TestRunChildSelection? TestRunChild { get; init; }
     /// <summary>For a <see cref="HostedActivity"/>: the installed .NET activity it runs.</summary>
