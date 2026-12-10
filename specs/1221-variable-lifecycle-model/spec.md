@@ -476,6 +476,38 @@ expired values from `null`.
 - **Input snapshot / evaluation**: the immutable materialized inputs of an invocation; a refresh creates a new
   evaluation that supersedes and links to the prior snapshot.
 
+## On a kernel host
+
+*Amendment of 2026-12-10 (#6796).* Every host runs on the kernel (`Kernel.Native`) since the merge of `main` into the
+initiative branch (#6716). A kernel turn runs one step at a time, from its inputs to its commit, so a lost update can
+happen only when a step reads, then waits (an event, a timer, an HTTP request, a background job) and writes after
+another step wrote the same variable.
+
+Example: acme.count-approvals keeps a count of approvals in the workflow variable `Count`. Two parallel branches each
+build an event name from `Count`, wait for their event and capture its payload into `Count`. Both read version 0.
+Branch `wait-a`'s write applies on a current base and makes version 1. Branch `wait-b`'s write is on a stale base: it
+applies, the last write wins, and `wait-b`'s execution records the warning `variable.lost-update`: "Variable 'Count'
+was written on version 0, which another step ('wait-a') replaced with version 1 before this write. This write applied
+over it (the last write wins)."
+
+| Requirement | On a kernel host |
+|---|---|
+| FR-001 | Applied with versions only: each written variable has a version per location (the workflow, a frame's or a lexical scope's variables), kept in the instance state. No digest is stored; under `Fault` the step keeps the value it read instead (FR-012). The versions of a scope that has ended, such as a loop pass's, are dropped. |
+| FR-002, FR-004, FR-006 | Applied: every variable an input binding, a pinned parameter or a computed name reads enters the step's read set with the version it saw. A visible variable that is not read is not entered. The first read is the base; a later read does not move it. |
+| FR-003 | Not applicable: the kernel's Run JavaScript has no variable session (spec 1222 FR-033), so there are no session reads. |
+| FR-005, FR-007, FR-008, FR-009 (default) | Applied to Set and to output captures: blind write → applies; current base → applies; stale base → applies with the warning above. A value equal to the current one keeps the version. A step's own write advances its base. A read alone writes nothing. |
+| FR-009 (`Fault`), FR-012, FR-013 | Applied: a node set to `Fault` (pinned by publication from the activity type or the node's setting) compares the value it read with the current value. If they are equal the write applies with no warning. If not, the step faults with `variable.lost-update`, "Variable 'Count' was read on version 0, which another step ('wait-a') replaced with version 1 before this step wrote it. This step is strict about read-modify-write, so it faulted and none of its writes applied.", through the incident path and the workflow's incident strategy. |
+| FR-010 | Applied: inline and background steps, captures and Set use the one rule. |
+| FR-011 | Partly applied: the warning names the variable, both versions and both writers (details `variable`, `baseVersion`, `currentVersion`, `writer`, `overwrittenWriter`) and is returned with the step's execution (#6795). The overwritten value is not kept (see FR-026). |
+| FR-014 | Partly applied: a retry keeps the input snapshot and the read set it was built on. The kernel has no re-execute or accept-recorded-completion action, so FR-015 to FR-017 do not arise. |
+| FR-018 to FR-020 | Not needed: a background step's inputs are read in the same commit that admits its job, so there is no Start-to-admission gap to refresh. A write after the job is judged by the commit rule. |
+| FR-021 | Holds: a turn runs one step from its inputs to its commit without running another branch's work between them. Two branches that read and write `Count` without waiting give 2. |
+| FR-022 | Applied: a waiting step keeps its read set, and its write after the resume is judged on it. |
+| FR-023 | Not applicable: the kernel has no operator action that changes a variable. |
+| FR-024 to FR-027 | Not applied: the kernel keeps no write history. A lost update is recorded only as the warning on the writer's execution, and the overwritten value is not kept, so it cannot be restored. |
+
+Tests: `VariableWriteLifecycleKernelTests`.
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes

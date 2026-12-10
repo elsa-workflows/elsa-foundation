@@ -104,7 +104,7 @@ internal sealed partial class Burst
         new(failed.Code ?? "expression.failed", failed.Input is { } input ? $"Node '{frame.Node}', input '{input}': {failed.Message}" : $"Node '{frame.Node}': {failed.Message}");
 
     /// <summary>The variables visible to a frame, by name, innermost first: what a host expression reads as <c>variables</c>.</summary>
-    internal VisibleValues VisibleVariables(Frame? frame) => new([.. VisibleSources(frame)]);
+    internal VisibleValues VisibleVariables(Frame? frame) => new([.. VisibleSources(frame)], (name, value) => NoteRead(frame, Locate(frame, name).Location, value));
 
     internal VisibleValues VisibleInScope(Frame owner, string lexicalScope, bool closed) =>
         new([.. LexicalValues(owner.Id, lexicalScope, new(StringComparer.Ordinal)), .. closed ? Enumerable.Empty<IReadOnlyDictionary<string, JsonNode?>>() : VisibleSources(owner)]);
@@ -119,14 +119,15 @@ internal sealed partial class Burst
 /// <summary>
 /// Variables by name over scopes, innermost first; a value is copied when read, so an expression that reads none copies none.
 /// </summary>
-internal sealed class VisibleValues(IReadOnlyList<IReadOnlyDictionary<string, JsonNode?>> scopes) : IReadOnlyDictionary<string, JsonNode?>
+/// <summary>The variables a host expression may read by a computed name; a name read by its key is noted as read (#6796).</summary>
+internal sealed class VisibleValues(IReadOnlyList<IReadOnlyDictionary<string, JsonNode?>> scopes, Action<string, JsonNode?>? read = null) : IReadOnlyDictionary<string, JsonNode?>
 {
     public static readonly VisibleValues Empty = new([]);
 
     public bool TryGetValue(string key, out JsonNode? value)
     {
         foreach (var scope in scopes)
-            if (scope.TryGetValue(key, out var found)) { value = found?.DeepClone(); return true; }
+            if (scope.TryGetValue(key, out var found)) { read?.Invoke(key, found); value = found?.DeepClone(); return true; }
         value = null;
         return false;
     }

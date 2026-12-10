@@ -52,6 +52,15 @@ internal sealed class NativeTurn : Models.ITurn
         return next;
     }
 
+    /// <summary>The instance's next turn on <paramref name="model"/> with <paramref name="messages"/> as its inbox, after a restart.</summary>
+    public async Task<NativeTurn> DeliverAsync(NativeExecutionModel model, params Contract.Message[] messages)
+    {
+        var stored = JsonSerializer.Serialize((NativeState)State);
+        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent);
+        await model.TurnAsync(next, CancellationToken.None);
+        return next;
+    }
+
     public Contract.ActorStatus Status { get; private set; } = Contract.ActorStatus.Running;
     public JsonNode? Output { get; private set; }
     /// <summary>The status detail the model set: a fault's code when the instance faulted.</summary>

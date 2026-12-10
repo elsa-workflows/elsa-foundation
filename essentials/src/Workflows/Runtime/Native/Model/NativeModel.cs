@@ -284,6 +284,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             catch (Exception) { /* the turn already failed */ }
             throw;
         }
+        PruneVariableVersions();
         await CloseExpressionsAsync();
     }
 
@@ -479,7 +480,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (work.RetrySource is not null)
         {
             frame.RetrySource = work.RetrySource; frame.OperationKey = work.OperationKey;
-            frame.RecoveryStateful = _s.Retries!.Values.Single(r => r.Source.Id == work.RetrySource && r.Successor == work.Frame).Source.RecoveryStateful;
+            var source = _s.Retries!.Values.Single(r => r.Source.Id == work.RetrySource && r.Successor == work.Frame).Source;
+            frame.RecoveryStateful = source.RecoveryStateful;
+            // A retry keeps the input snapshot and the read set it was built on (spec 1221 FR-014, #6796).
+            frame.VariableReads = source.VariableReads is { } reads ? new(reads, StringComparer.Ordinal) : null;
             frame.RecoveryInputs = (JsonObject)work.RecoveryInputs!.DeepClone(); frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
                 throw new InvalidOperationException("Scheduled retry material is unavailable.");
@@ -515,7 +519,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         switch (activity)
         {
             case IIntrinsic set:
-                if (!Admits(frame, set.Name, set.Value, out var written)) return;
+                if (!Admits(frame, set.Name, set.Value, out var written) || RefusesLostUpdate(frame, [set.Name])) return;
                 Assign(frame, set.Name, written);
                 Complete(frame, "Done", null);
                 break;
@@ -939,6 +943,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             captured.Add((variable, written));
         }
+        // Under Fault, a lost update refuses the whole step before any of its writes applies (spec 1221 FR-012, #6796).
+        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable))) return;
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
@@ -1138,10 +1144,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal JsonNode? Read(Frame? frame, string name)
     {
-        foreach (var scope in VisibleScopes(frame))
-            if (scope.TryGetValue(name, out var value)) return value;
+        foreach (var (at, scope) in VisibleScopeEntries(frame))
+            if (scope.TryGetValue(name, out var value)) { NoteRead(frame, at + name, value); return value; }
         // A GraphActivity's body sees only what its boundary declares, as the old core's closed graph scope does.
-        return BodyScope(frame) is not null ? null : _s.Variables.GetValueOrDefault(name);
+        if (BodyScope(frame) is not null) return null;
+        var read = _s.Variables.GetValueOrDefault(name);
+        NoteRead(frame, WorkflowLocation + name, read);
+        return read;
     }
 
     internal JsonNode? Result(string node) => _s.Results.GetValueOrDefault(node);
@@ -1152,9 +1161,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// </summary>
     private void Assign(Frame frame, string name, JsonNode? value)
     {
-        foreach (var scope in VisibleScopes(frame))
-            if (scope.ContainsKey(name)) { scope[name] = value; return; }
-        (BodyScope(frame) ?? _s.Variables)[name] = value;
+        foreach (var (at, scope) in VisibleScopeEntries(frame))
+            if (scope.ContainsKey(name)) { Commit(frame, name, at + name, scope, value); return; }
+        if (BodyScopeEntry(frame) is var (body, values)) Commit(frame, name, body + name, values, value);
+        else Commit(frame, name, WorkflowLocation + name, _s.Variables, value);
     }
 
     /// <summary>
