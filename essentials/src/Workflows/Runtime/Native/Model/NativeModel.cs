@@ -557,11 +557,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
-    /// <summary>
-    /// Why saved recovery material can differ from the workflow's: the instance was saved by an earlier build, whose
-    /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
-    /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
-    /// </summary>
     internal const string MaterialChangedFaultCode = "native.recovery-material-changed";
 
     /// <summary>
@@ -574,6 +569,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
     }
 
+    /// <summary>
+    /// Why saved recovery material can differ from the workflow's: the instance was saved by an earlier build, whose
+    /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
+    /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
+    /// </summary>
     private const string MaterialChanged = " The instance was saved by an earlier build of this host, or by an earlier version of its workflow, and its saved " +
         "description of the workflow no longer matches this one, so the step cannot run again. Start a new instance.";
 
