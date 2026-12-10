@@ -338,6 +338,13 @@ public sealed record ChildCompleted(string Frame, string Node, string Outcome, J
 {
     /// <summary>Every outcome the child selected, in order.</summary>
     public IReadOnlyList<string> Selection => Outcomes ?? [Outcome];
+
+    /// <summary>
+    /// The child faulted under ContinueWithIncidents (ADR 0101 decision 3): it ended with its incident and no outcome, so
+    /// <see cref="Selection"/> is empty and <see cref="Outcome"/> is <c>Faulted</c>. A composite that counts its children
+    /// as done tells this apart from an activity that completed on an outcome of its own named Faulted.
+    /// </summary>
+    public bool Faulted { get; init; }
 }
 public sealed record ChildFaulted(string Frame, string Node, ActivityFault Fault, string? Tag);
 

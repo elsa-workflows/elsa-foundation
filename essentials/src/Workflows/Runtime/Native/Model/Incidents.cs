@@ -167,7 +167,8 @@ internal sealed partial class Burst
             _s.Frames.Remove(frame.Id);
             CancelChildren(frame.Id);
             DisposeLexicalScopes(frame.Id);
-            NotifyParent(frame, FaultedOutcome, null);
+            // No outcome is selected, so a Flowchart follows no connection from it, not even one from a port named Faulted.
+            NotifyParent(frame, FaultedOutcome, null, [], faulted: true);
             return true;
         }
         _s.PendingFault ??= fault;

@@ -44,6 +44,19 @@ public sealed class IncidentStrategyKernelTests
     }
 
     [Fact]
+    public async Task Under_ContinueWithIncidents_a_faulted_branch_does_not_count_toward_a_parallels_threshold()
+    {
+        // With a threshold of one, the first branch to end joins; a branch that faulted has not ended well, so line 2 joins.
+        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Lines(threshold: 1)),
+            IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.True(Has(turn, "c:", "line-2"));
+        Assert.False(Has(turn, "x:", "line-2"));
+        Assert.Single(Entries(turn, "i:", "line-1"));
+    }
+
+    [Fact]
     public async Task Under_ContinueWithIncidents_a_sequence_goes_on_with_its_next_step()
     {
         // A faulted step selects no outcome, but a Sequence follows no outcome: it hears Faulted and runs its next step.
@@ -79,6 +92,7 @@ public sealed class IncidentStrategyKernelTests
                     new { source = new { nodeId = "start", port = "Done" }, target = new { nodeId = "line-1" } },
                     new { source = new { nodeId = "start", port = "Done" }, target = new { nodeId = "warehouse" } },
                     new { source = new { nodeId = "line-1", port = "Done" }, target = new { nodeId = "after-line-1" } },
+                    new { source = new { nodeId = "line-1", port = "Faulted" }, target = new { nodeId = "on-faulted" } },
                     new { source = new { nodeId = "warehouse", port = "Done" }, target = new { nodeId = "line-2" } },
                 }
             }),
@@ -86,6 +100,7 @@ public sealed class IncidentStrategyKernelTests
                 WriteLine("start", Literal("text", "Importing orders.")),
                 Fault("line-1"),
                 WriteLine("after-line-1", Literal("text", "never")),
+                WriteLine("on-faulted", Literal("text", "never")),
                 Node("warehouse", Types.Event, [Literal("EventName", "acme.warehouse.ready", "String")]),
                 WriteLine("line-2", Literal("text", "Order line 2 imported."))])]);
         var workflow = NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root), IncidentStrategyBuiltIns.ContinueWithIncidentsReference));
@@ -101,7 +116,9 @@ public sealed class IncidentStrategyKernelTests
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.True(Has(turn, "c:", "line-2"));
         Assert.True(Has(turn, "c:", "chart"));
+        // The faulted activity selects no outcome: not Done, and not a port of its own named Faulted.
         Assert.False(Has(waiting, "c:", "after-line-1") || Has(turn, "c:", "after-line-1"));
+        Assert.False(Has(waiting, "c:", "on-faulted") || Has(turn, "c:", "on-faulted"));
     }
 
     [Fact]
@@ -140,7 +157,8 @@ public sealed class IncidentStrategyKernelTests
         NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Lines()), strategy)));
 
     // acme.import-orders: two order lines side by side; line 1 faults.
-    private static ExecutableNode Lines() => Node("root", Types.Parallel,
+    private static ExecutableNode Lines(int? threshold = null) => Node("root", Types.Parallel,
+        threshold is { } given ? [Literal("Threshold", given, "Int32")] : null,
         structure: Structure("elsa.parallel.structure", new
         {
             branches = new[] { new { name = "line-1", activity = "line-1" }, new { name = "line-2", activity = "line-2" } }

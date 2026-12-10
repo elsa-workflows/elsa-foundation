@@ -965,7 +965,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         NotifyParent(frame, outcome, result, outcomes);
     }
 
-    private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null)
+    private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
     {
         if (frame.Parent is null)
         {
@@ -991,7 +991,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         Guard(parent, () =>
         {
             var composite = (CompositeActivity)RestoreActivity(parent, node);
-            composite.OnChildCompleted(new CompositeContext(this, parent, node), new ChildCompleted(frame.Id, frame.Node, outcome, result, frame.Tag, outcomes));
+            composite.OnChildCompleted(new CompositeContext(this, parent, node), new ChildCompleted(frame.Id, frame.Node, outcome, result, frame.Tag, outcomes) { Faulted = faulted });
         });
     }
 

@@ -236,6 +236,12 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var graph = context.Node.Graph!;
+        // A body that faulted under ContinueWithIncidents ended with no outcome; the boundary selects none either.
+        if (child.Faulted)
+        {
+            Finish(context, []);
+            return;
+        }
         if (graph.OutcomeMappings.Count == 0)
         {
             // When every outcome comes from a Complete, a body that ends without reaching one has chosen none.
@@ -475,7 +481,9 @@ public sealed class Parallel : CompositeActivity, IInterventionParent
         state.Pending.Remove(child.Frame);
         var guarded = !context.Flawed(NativeFlaw.JoinWithoutGuard);
         if (guarded && state.Joined) return;
-        state.Done++;
+        // A branch that faulted under ContinueWithIncidents counts as faulted, never toward the join (ADR 0101 decision 3).
+        if (child.Faulted) state.Faulted++;
+        else state.Done++;
         var threshold = Math.Clamp(Threshold ?? context.Children.Count, 1, context.Children.Count);
         if (state.Done >= threshold && !(guarded && state.Joined))
         {
@@ -485,6 +493,8 @@ public sealed class Parallel : CompositeActivity, IInterventionParent
             return;
         }
         context.SetState(state);
+        // With a branch faulted the threshold may be out of reach; once no branch runs, the Parallel completes.
+        if (state.Faulted > 0 && state.Pending.Count == 0) context.Complete();
     }
 
     protected internal override void OnChildFaulted(CompositeContext context, ChildFaulted child)
