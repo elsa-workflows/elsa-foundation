@@ -111,7 +111,7 @@ public sealed class VariableWriteLifecycleKernelTests
         Assert.Equal("variable.lost-update", (string?)fault["Code"]);
         Assert.Equal(
             "Variable 'Count' was read on version 0, which another step ('wait-a') replaced with version 1 before this step wrote it. " +
-            "This step is strict about read-modify-write, so it faulted and none of its writes applied.",
+            "This step is strict about read-modify-write, so it faulted and none of its writes applied. A retry keeps the values this step read, so it would fault the same way.",
             (string?)fault["Message"]);
         Assert.Equal(5, Values(second)["Count"]!.GetValue<int>());
         Assert.Empty(Warnings(second));

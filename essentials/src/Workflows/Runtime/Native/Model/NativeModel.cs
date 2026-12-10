@@ -488,7 +488,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
             frame.RecoveryInputs = (JsonObject)work.RecoveryInputs!.DeepClone(); frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
-                throw new InvalidOperationException("Scheduled retry material is unavailable.");
+                throw new InvalidOperationException("Scheduled retry material is unavailable." + MaterialChanged);
             if (!InterventionBoundary(frame)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
         }
         var scope = new FrameScope(this, frame);
@@ -554,6 +554,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
+    /// <summary>
+    /// Why saved recovery material can differ from the workflow's: the instance was saved by an earlier build, whose
+    /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
+    /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
+    /// </summary>
+    private const string MaterialChanged = " The instance was saved by an earlier build of this host, or by an earlier version of its workflow, and its saved " +
+        "description of the workflow no longer matches this one, so the step cannot run again. Start a new instance.";
+
     private async ValueTask ResumeAsync(Work work)
     {
         if (!_s.Waits.TryGetValue(work.Wait!, out var wait) || !_s.Frames.TryGetValue(wait.Frame, out var frame)) return;
@@ -561,7 +569,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var node = _wf.Nodes[frame.Node];
         if (frame.RecoveryStateful && (!RecoverableKind(node) || !typeof(IStateful).IsAssignableFrom(node.Type) ||
             !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))))
-            throw new InvalidOperationException("Suspended recovery material is unavailable.");
+            throw new InvalidOperationException("Suspended recovery material is unavailable." + MaterialChanged);
         _s.Waits.Remove(work.Wait!);
         // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
         if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
@@ -1141,6 +1149,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// <summary>The record of a DefaultOnNull substitution (spec 1232 FR-013, <c>VF-NULL-001</c>), as the designer's runtime words it.</summary>
     internal static NativeWarning NullDefaulted(string target) =>
         new(NullContract.DefaultedCode, $"{target} used its type default because DefaultOnNull is enabled.", Information: true);
+
+    /// <summary>
+    /// The record of a null a started step read again for a callback where its input refuses one (spec 1232, #6794). The
+    /// contract applies when the step starts, so the re-read takes the type's default rather than faulting the step.
+    /// </summary>
+    internal static NativeWarning NullReread(string target) =>
+        new(NullContract.DefaultedCode, $"{target} was null when the running step read it again, so it used its type default. " +
+            "The input's null rule applies when the step starts.", Information: true);
 
     private Frame? ParentOf(Frame frame) => frame.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null;
 

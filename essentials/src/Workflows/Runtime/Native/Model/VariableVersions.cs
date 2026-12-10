@@ -107,7 +107,7 @@ internal sealed partial class Burst
                 continue;
             Fail(frame, new ActivityFault(LostUpdateCode,
                 $"Variable '{name}' was read on version {seen}, which {Replacer(current)} replaced with version {current.Version} before this step wrote it. " +
-                "This step is strict about read-modify-write, so it faulted and none of its writes applied."));
+                "This step is strict about read-modify-write, so it faulted and none of its writes applied. A retry keeps the values this step read, so it would fault the same way."));
             return true;
         }
         return false;

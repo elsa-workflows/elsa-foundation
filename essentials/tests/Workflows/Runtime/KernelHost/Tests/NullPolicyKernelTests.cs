@@ -109,6 +109,29 @@ public sealed class NullPolicyKernelTests
         Assert.False(Ran(turn, "notify"));
     }
 
+    [Fact]
+    public async Task A_running_composite_that_reads_a_null_again_takes_the_default_and_records_it()
+    {
+        // Spec 1232 applies an input's null rule when the step starts. acme.send-reminders loops while a flag its body
+        // clears is set; the loop reads the flag again after each pass, and that read neither faults nor goes unrecorded.
+        var root = Sequence("root",
+            Node("repeat", Types.While, [VariableRead("Condition", "v-more")], Structure("elsa.while.structure", new { body = "pass" }),
+                [Slot("While.Body", Sequence("pass",
+                    Set("count", "v-sent", Literal("Value", 1, "Int32")),
+                    Set("clear", "v-more", Literal("Value", null))))]),
+            SetOutput("sent", "sent", VariableRead("value", "v-sent")));
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-more", "More", true), Variable("v-sent", "Sent")));
+
+        var turn = await NativeTurn.StartAsync(workflow, new Kernel.Native.NativeExecutionOptions { UseStructuralJournal = true });
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
+        Assert.Equal("1", Output(turn, "sent"));
+        var recorded = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
+        Assert.Equal(("repeat", "VF-NULL-001", "While's input 'Condition' was null when the running step read it again, so it used its type default. " +
+                "The input's null rule applies when the step starts."),
+            (recorded.GetProperty("Node").GetString(), recorded.GetProperty("Code").GetString(), recorded.GetProperty("Message").GetString()));
+    }
+
     private static Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false) =>
         NativeTurn.StartAsync(NativeExecutableMapper.Map(WithValuePolicies(Executable(root,
             new RuntimeVariableDeclaration("retry-count", "RetryCount", new Elsa.Primitives.Models.ValueTypeDescriptor("Int32"), Durable, null),

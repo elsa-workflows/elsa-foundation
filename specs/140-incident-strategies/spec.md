@@ -158,7 +158,7 @@ told and may fault with its own incident, and work already scheduled runs on.
 | Requirement | On a kernel host |
 |---|---|
 | FR-009 | The strategy read is the executable's pinned reference only. |
-| FR-010 `Fault/1` | The incident is blocking; the run ends faulted with the first incident's fault once nothing more can run, or when its root completes. |
+| FR-010 `Fault/1` | The incident is blocking; the run ends faulted with the first incident's fault once no scheduled work is left to run, or when its root completes. A branch waiting on an event, a timer or a background job does not hold the run open: it is cancelled when the run ends. The designer's runtime faulted the workflow in the incident's own checkpoint, so a waiting branch never resumed there either. |
 | FR-011 `ContinueWithIncidents/1` | The incident is open; the fault goes no further than the composites it faults; scheduled work runs on, and the run stays Running. |
 | FR-005, FR-012 | A strategy other than the two built-ins, version 1, is refused at publication, on the root node: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault and ContinueWithIncidents (version 1). Choose one of them." |
 | FR-013 to FR-027, FR-045 | Not run: there is no strategy call, action, resolution batch or outcome. The built-ins are applied by the model as each incident is raised. |
