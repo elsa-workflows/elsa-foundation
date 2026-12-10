@@ -9,7 +9,7 @@ import { transferNativeBlockResults, type NativeBlockResultRouting } from "./nat
 
 const { guarded, ready, prepareDocument, edited, assertMemberReadsRemainInScope, assertUnreferenced } = nativeBlockPlanning;
 const refuse: BpmnBlockRefuse = nativeBlockPlanning.refuse;
-const typeKey = "Elsa.Activities.Bpmn.Activities.BpmnProcess";
+const typeKey = "Elsa.BpmnProcess";
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const empty = (value: unknown) => value == null || (Array.isArray(value) ? value.length === 0 : record(value) && Object.keys(value).length === 0);
 

@@ -1,5 +1,4 @@
 using System.Net;
-using Elsa.Activities.Primitives.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Xunit;
@@ -48,7 +47,7 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         var written = new List<string?>();
-        foreach (var state in run.Activities.Where(state => state.ActivityType == typeof(WriteLine).FullName).OrderBy(state => state.StartedAt))
+        foreach (var state in run.Activities.Where(state => state.ActivityType == "Elsa.WriteLine").OrderBy(state => state.StartedAt))
             written.Add(await InputAsync(host, state, "text"));
         Assert.Equal(expected, written);
     }

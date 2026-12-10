@@ -6017,6 +6017,7 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource.SourceId.get -> stri
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource.SourceId.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource.WorkflowActivationSource(string! Kind, string? SourceId = null) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.ActivityRegistration = 9 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.ChannelValidation = 6 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.Mapping = 7 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.ServingCheck = 8 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
@@ -14106,3 +14107,6 @@ static Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft.operator ==(Elsa.
 ~override Elsa.Workflows.Runtime.Core.Contracts.ActivityExecutionStateCommitSequenceKey.ToString() -> string
 ~override Elsa.Workflows.Runtime.Core.Models.VariableWriteBase.Equals(object obj) -> bool
 ~override Elsa.Workflows.Runtime.Core.Models.VariableWriteBase.ToString() -> string
+Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection
+static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.AddLiteralOutcomes(System.Collections.Generic.HashSet<string!>! outcomes, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding!>? bindings, string? inputKey, string? unmatchedOutcome) -> void
+static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.ForStructure(Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure? structure) -> System.Collections.Generic.IEnumerable<string!>!

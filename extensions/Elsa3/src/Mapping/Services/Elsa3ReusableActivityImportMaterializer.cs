@@ -202,7 +202,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             DiagnosticMetadata(item));
     }
 
-    private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
+    private const string SequenceTypeKey = "Elsa.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
     /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
     private static readonly HashSet<string> DoneCompletingStructureKinds = new(StringComparer.Ordinal)

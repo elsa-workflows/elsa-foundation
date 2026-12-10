@@ -12,7 +12,7 @@ namespace Elsa.Activities.Primitives.Activities;
 // ADR 0093 (spec 1230): meets C1-C10; C7/C8: a re-run writes the console line again, no workflow state differs; synchronous.
 [BackgroundExecutionSafe]
 [RefusesSecretBinding("text", SecretBindingRefusalReason.EchoedToOutput)]
-[Activity(Icon = "Terminal")]
+[Activity("Elsa.WriteLine", Icon = "Terminal")]
 [ActivityOutcome("Done")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class WriteLine : Activity<ActivityUnit>

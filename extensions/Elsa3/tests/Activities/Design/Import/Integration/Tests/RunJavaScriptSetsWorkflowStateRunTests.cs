@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Primitives.Activities;
-using Elsa.Activities.Scripting.Activities;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Runtime.Core.Constants;
@@ -67,8 +66,8 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         Assert.Equal(15, (int)Output(outputs, "Total")!["Amount"]!);
         var version = await host.GetJsonAsync($"design/workflows/versions/{workflow.VersionId}");
         var state = version["state"]!.DeepClone();
-        var catalog = await host.GetJsonAsync($"design/activities/definitions?search={typeof(RunJavaScript).FullName}");
-        var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeof(RunJavaScript).FullName);
+        var catalog = await host.GetJsonAsync("design/activities/definitions?search=Elsa.RunJavaScript");
+        var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == "Elsa.RunJavaScript");
         state["rootActivity"] = new JsonObject
         {
             ["nodeId"] = "native", ["activityVersionId"] = Elsa3ImportHost.Required(activity!, "definition", "headVersionId"), ["outputs"] = new JsonArray(),

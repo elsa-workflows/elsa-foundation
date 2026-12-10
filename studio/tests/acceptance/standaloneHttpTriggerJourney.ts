@@ -18,7 +18,7 @@ export async function standaloneHttpTriggerJourney(page: Page, info: TestInfo, c
     const route = `studio-trigger-proof-${stamp}-${method.toLowerCase()}`;
     const sync = method === "POST";
     const authoredPath = sync ? route : `/${route.toUpperCase()}/`;
-    const type = sync ? "Elsa.Activities.Http.Activities.WriteHttpResponse" : "Elsa.Activities.Primitives.Activities.WriteLine";
+    const type = sync ? "Elsa.WriteHttpResponse" : "Elsa.WriteLine";
     const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(type)}`);
     const version = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;
     expect(version).toBeTruthy();

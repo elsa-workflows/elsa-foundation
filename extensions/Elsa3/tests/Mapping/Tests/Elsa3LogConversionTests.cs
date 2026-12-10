@@ -15,7 +15,7 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3LogConversionTests
 {
-    private const string LogKey = "Elsa.Activities.Primitives.Activities.Log";
+    private const string LogKey = "Elsa.Log";
     private const string LevelType = "Microsoft.Extensions.Logging.LogLevel, Microsoft.Extensions.Logging.Abstractions";
 
     private static readonly JsonElement Null = JsonSerializer.SerializeToElement<object?>(null);

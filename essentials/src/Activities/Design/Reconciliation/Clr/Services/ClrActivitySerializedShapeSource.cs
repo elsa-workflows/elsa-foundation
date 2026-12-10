@@ -7,6 +7,8 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities.Runtime.Core.Models;
+using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Serialization;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Primitives.Models;
@@ -22,9 +24,14 @@ internal sealed class ClrActivitySerializedShapeSource(
     IVariableTypeDescriptorCatalog types,
     IActivityContractCapabilityCatalog capabilities,
     ILogger<ClrActivitySerializedShapeSource> logger,
-    IActivityDefinitionHasher? hasher = null) : IActivitySerializedShapeSource
+    IActivityDefinitionHasher? hasher = null,
+    ClrActivityReconciliationSource? reconciliationSource = null,
+    IActivityTypeVersionResolver? versionResolver = null,
+    IEnumerable<RuntimeActivityRegistration>? runtimeRegistrations = null) : IActivitySerializedShapeSource
 {
     private readonly ClrReconciliationOptions _options = options.Value;
+    private readonly IActivityTypeVersionResolver _versions = versionResolver ?? new ActivityTypeVersionResolver();
+    private readonly Type[] _runtimeTypes = runtimeRegistrations?.Select(registration => registration.ActivityType).ToArray() ?? [];
     private static readonly JsonSerializerOptions DescriptorOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
 
     public ValueTask<ActivitySerializedShape?> DescribeResultAsync(IActivityDefinitionVersion admittedVersion,
@@ -48,8 +55,9 @@ internal sealed class ClrActivitySerializedShapeSource(
             var descriptor = admittedVersion.DescriptorPayload.Deserialize<ClrActivityDescriptor>(DescriptorOptions);
             if (descriptor is null || descriptor.TypeAlias != admittedVersion.Definition.ActivityTypeKey)
                 return Answer(Unavailable(revision, "activity.shape.descriptor-mismatch"));
-            var current = scanner.Scan(_options.ResolvedFolderPath).Where(x => x.ActivityTypeKey == descriptor.TypeAlias).ToArray();
-            if (current.Length != 1 || current[0].Version != admittedVersion.Version)
+            var versions = reconciliationSource?.ReadVersions(cancellationToken) ?? scanner.Scan(_options.ResolvedFolderPath);
+            var current = versions.Where(x => x.ActivityTypeKey == descriptor.TypeAlias && x.Version == admittedVersion.Version).ToArray();
+            if (current.Length != 1)
                 return Answer(Unavailable(revision, "activity.shape.source-version-unavailable"));
             var model = current[0];
             if (model.Descriptor is not ClrActivityDescriptor currentDescriptor || currentDescriptor.TypeAlias != descriptor.TypeAlias)
@@ -63,6 +71,9 @@ internal sealed class ClrActivitySerializedShapeSource(
 
             var dlls = Directory.EnumerateFiles(_options.ResolvedFolderPath, "*.dll", SearchOption.TopDirectoryOnly).ToArray();
             using var context = new MetadataLoadContext(new PathAssemblyResolver(ClrMetadataResolver.BuildResolverPaths(dlls, logger)));
+            var classNames = _runtimeTypes.Where(type => ClrAssemblyScanner.DeclaredCatalogKey(type.GetCustomAttributesData()) == descriptor.TypeAlias &&
+                    LegacyAttributes.ActivityTypeMetadata.GetRegisteredVersion(type) == model.Version)
+                .Select(type => type.FullName!).Distinct(StringComparer.Ordinal).ToArray();
             var matchingTypes = new List<Type>();
             foreach (var dll in dlls)
             {
@@ -70,8 +81,15 @@ internal sealed class ClrActivitySerializedShapeSource(
                 Assembly assembly;
                 try { assembly = context.LoadFromAssemblyPath(dll); }
                 catch (BadImageFormatException) { continue; }
-                if (assembly.GetType(descriptor.TypeAlias, throwOnError: false, ignoreCase: false) is { } type)
-                    matchingTypes.Add(type);
+                if (classNames.Length == 0 && assembly.GetType(descriptor.TypeAlias, throwOnError: false, ignoreCase: false) is { } legacyType &&
+                    ClrAssemblyScanner.DeclaredCatalogKey(legacyType.GetCustomAttributesData()) is null)
+                    matchingTypes.Add(legacyType);
+
+                var candidates = classNames.Length == 0 ? ReadTypes(assembly) : classNames
+                    .Select(className => assembly.GetType(className, throwOnError: false, ignoreCase: false)).OfType<Type>();
+                foreach (var candidateType in candidates)
+                    if (Matches(cancellationToken, candidateType, descriptor.TypeAlias, model.Version))
+                        matchingTypes.Add(candidateType);
             }
             if (matchingTypes.Count != 1)
                 return Answer(Unavailable(revision, "activity.shape.metadata-type-unavailable"));
@@ -185,6 +203,25 @@ internal sealed class ClrActivitySerializedShapeSource(
         shape.State is ActivitySerializedShapeState.Known or ActivitySerializedShapeState.Truncated;
 
     // Every proven node of a declared-type tree becomes Declared, so no member below the root reads as proven.
+    private bool Matches(CancellationToken cancellationToken, Type type, string key, string version)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return ClrAssemblyScanner.DeclaredCatalogKey(type.GetCustomAttributesData()) == key && _versions.Resolve(type, type.Assembly) == version;
+        }
+        catch (Exception error) when (error is FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    private static IEnumerable<Type> ReadTypes(Assembly assembly)
+    {
+        try { return assembly.GetTypes(); }
+        catch (ReflectionTypeLoadException error) { return error.Types.OfType<Type>(); }
+    }
+
     private static ActivitySerializedShape AsDeclared(ActivitySerializedShape shape) => shape with
     {
         State = shape.State is ActivitySerializedShapeState.Known or ActivitySerializedShapeState.Truncated ? ActivitySerializedShapeState.Declared : shape.State,

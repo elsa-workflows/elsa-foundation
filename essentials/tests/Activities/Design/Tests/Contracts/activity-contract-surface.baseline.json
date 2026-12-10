@@ -2,8 +2,23 @@
   "schema": "elsa.activity-contract-surface/1",
   "activities": [
     {
-      "alias": "Elsa.Activities.Bpmn.Activities.BpmnDecision",
-      "activityTypeKey": "Elsa.Activities.Bpmn.Activities.BpmnDecision",
+      "alias": "Elsa.Activities.Graph.Runtime.Activities.GraphActivity",
+      "activityTypeKey": "Elsa.Activities.Graph.Runtime.Activities.GraphActivity",
+      "version": "1.0.0",
+      "category": "Runtime",
+      "executionType": "Action",
+      "inputs": [],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.BpmnDecision",
+      "activityTypeKey": "Elsa.BpmnDecision",
       "version": "1.0.0",
       "category": "BPMN",
       "executionType": "Action",
@@ -30,8 +45,8 @@
       "structure": null
     },
     {
-      "alias": "Elsa.Activities.Bpmn.Activities.BpmnProcess",
-      "activityTypeKey": "Elsa.Activities.Bpmn.Activities.BpmnProcess",
+      "alias": "Elsa.BpmnProcess",
+      "activityTypeKey": "Elsa.BpmnProcess",
       "version": "1.0.0",
       "category": "BPMN",
       "executionType": "Action",
@@ -77,8 +92,25 @@
       }
     },
     {
-      "alias": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows",
-      "activityTypeKey": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows",
+      "alias": "Elsa.Break",
+      "activityTypeKey": "Elsa.Break",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Break"
+        ],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.BulkDispatchWorkflows",
+      "activityTypeKey": "Elsa.BulkDispatchWorkflows",
       "version": "1.0.0",
       "category": "Runtime",
       "executionType": "Action",
@@ -142,8 +174,287 @@
       }
     },
     {
-      "alias": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow",
-      "activityTypeKey": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow",
+      "alias": "Elsa.Complete",
+      "activityTypeKey": "Elsa.Complete",
+      "version": "1.0.0",
+      "category": "Runtime",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "computedOutcome",
+          "name": "ComputedOutcome",
+          "type": "Any",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "outcome",
+          "name": "Outcome",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "outcomes",
+          "name": "Outcomes",
+          "type": "String",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Done"
+        ],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.CreateUserTask",
+      "activityTypeKey": "Elsa.CreateUserTask",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Actions",
+          "name": "Actions",
+          "type": "String",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": "user-task-actions",
+          "defaultValue": "[\"Approve\",\"Reject\"]",
+          "defaultSyntax": "Object",
+          "uiSpecifications": null
+        },
+        {
+          "key": "AssigneeId",
+          "name": "AssigneeId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "user-task-user",
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Description",
+          "name": "Description",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "FormId",
+          "name": "FormId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "user-task-form",
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "FormVersion",
+          "name": "FormVersion",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "user-task-form-version",
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "GroupId",
+          "name": "GroupId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "user-task-group",
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "OptionalFormActions",
+          "name": "OptionalFormActions",
+          "type": "String",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": "[]",
+          "defaultSyntax": "Object",
+          "uiSpecifications": null
+        },
+        {
+          "key": "Prefill",
+          "name": "Prefill",
+          "type": "System.Text.Json.JsonElement",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": {},
+          "defaultSyntax": "Object",
+          "uiSpecifications": null
+        },
+        {
+          "key": "Title",
+          "name": "Title",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": "User task",
+          "defaultSyntax": "Literal",
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [
+        {
+          "key": "Action",
+          "name": "Action",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Data",
+          "name": "Data",
+          "type": "System.Text.Json.JsonElement",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "TaskId",
+          "name": "TaskId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "sourceRepresentation": null
+        }
+      ],
+      "outcomes": {
+        "declared": true,
+        "ports": [],
+        "dynamic": {
+          "kind": "valuePerItem",
+          "selectsOnEveryCompletion": true,
+          "source": "Actions",
+          "unmatched": "Unmatched"
+        }
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.Cron",
+      "activityTypeKey": "Elsa.Cron",
+      "version": "1.0.0",
+      "category": "Scheduling",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Expression",
+          "name": "Expression",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [
+        {
+          "key": "Result",
+          "name": "Expression",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "sourceRepresentation": null
+        }
+      ],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.Delay",
+      "activityTypeKey": "Elsa.Delay",
+      "version": "1.0.0",
+      "category": "Scheduling",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Duration",
+          "name": "Duration",
+          "type": "TimeSpan",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": "00:00:00",
+          "defaultSyntax": "Literal",
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Done"
+        ],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.DispatchWorkflow",
+      "activityTypeKey": "Elsa.DispatchWorkflow",
       "version": "1.0.0",
       "category": "Runtime",
       "executionType": "Action",
@@ -245,8 +556,8 @@
       "structure": null
     },
     {
-      "alias": "Elsa.Activities.Do.Activities.Do",
-      "activityTypeKey": "Elsa.Activities.Do.Activities.Do",
+      "alias": "Elsa.Do",
+      "activityTypeKey": "Elsa.Do",
       "version": "1.0.0",
       "category": "Control Flow",
       "executionType": "Action",
@@ -290,8 +601,155 @@
       }
     },
     {
-      "alias": "Elsa.Activities.Flowchart.Activities.Flowchart",
-      "activityTypeKey": "Elsa.Activities.Flowchart.Activities.Flowchart",
+      "alias": "Elsa.Event",
+      "activityTypeKey": "Elsa.Event",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "CanStartWorkflow",
+          "name": "CanStartWorkflow",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": true,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "CorrelationId",
+          "name": "CorrelationId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "EventName",
+          "name": "EventName",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "ExpiresAt",
+          "name": "ExpiresAt",
+          "type": "DateTimeOffset?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [
+        {
+          "key": "Payload",
+          "name": "Payload",
+          "type": "System.Text.Json.JsonElement?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Result",
+          "name": "EventName",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.Fault",
+      "activityTypeKey": "Elsa.Fault",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "code",
+          "name": "Code",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "faultType",
+          "name": "FaultType",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "message",
+          "name": "Message",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.Flowchart",
+      "activityTypeKey": "Elsa.Flowchart",
       "version": "1.0.0",
       "category": "Flowchart",
       "executionType": "Action",
@@ -325,8 +783,8 @@
       }
     },
     {
-      "alias": "Elsa.Activities.For.Activities.For",
-      "activityTypeKey": "Elsa.Activities.For.Activities.For",
+      "alias": "Elsa.For",
+      "activityTypeKey": "Elsa.For",
       "version": "1.0.0",
       "category": "Control Flow",
       "executionType": "Action",
@@ -406,8 +864,8 @@
       }
     },
     {
-      "alias": "Elsa.Activities.ForEach.Activities.ForEach",
-      "activityTypeKey": "Elsa.Activities.ForEach.Activities.ForEach",
+      "alias": "Elsa.ForEach",
+      "activityTypeKey": "Elsa.ForEach",
       "version": "1.0.0",
       "category": "Control Flow",
       "executionType": "Action",
@@ -463,77 +921,8 @@
       }
     },
     {
-      "alias": "Elsa.Activities.Graph.Runtime.Activities.Complete",
-      "activityTypeKey": "Elsa.Activities.Graph.Runtime.Activities.Complete",
-      "version": "1.0.0",
-      "category": "Runtime",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "computedOutcome",
-          "name": "ComputedOutcome",
-          "type": "Any",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "outcome",
-          "name": "Outcome",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "outcomes",
-          "name": "Outcomes",
-          "type": "String",
-          "collectionKind": "List",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Done"
-        ],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Graph.Runtime.Activities.GraphActivity",
-      "activityTypeKey": "Elsa.Activities.Graph.Runtime.Activities.GraphActivity",
-      "version": "1.0.0",
-      "category": "Runtime",
-      "executionType": "Action",
-      "inputs": [],
-      "outputs": [],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Http.Activities.HttpEndpoint",
-      "activityTypeKey": "Elsa.Activities.Http.Activities.HttpEndpoint",
+      "alias": "Elsa.HttpEndpoint",
+      "activityTypeKey": "Elsa.HttpEndpoint",
       "version": "1.2.0",
       "category": "Http",
       "executionType": "Action",
@@ -784,8 +1173,391 @@
       "structure": null
     },
     {
-      "alias": "Elsa.Activities.Http.Activities.SendHttpRequest",
-      "activityTypeKey": "Elsa.Activities.Http.Activities.SendHttpRequest",
+      "alias": "Elsa.If",
+      "activityTypeKey": "Elsa.If",
+      "version": "1.0.0",
+      "category": "Control Flow",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Condition",
+          "name": "Condition",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Break",
+          "False",
+          "True"
+        ],
+        "dynamic": null
+      },
+      "structure": {
+        "kind": "elsa.if.structure",
+        "schemaVersion": "1.0.0",
+        "mode": "generic",
+        "supportsScopedVariables": false,
+        "slots": [
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Else",
+            "labelProperty": null,
+            "name": "If.Else",
+            "property": "else",
+            "slotNameTemplate": null
+          },
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Then",
+            "labelProperty": null,
+            "name": "If.Then",
+            "property": "then",
+            "slotNameTemplate": null
+          }
+        ]
+      }
+    },
+    {
+      "alias": "Elsa.Inline",
+      "activityTypeKey": "Elsa.Inline",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Expression",
+          "name": "Expression",
+          "type": "Any",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Done"
+        ],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.Log",
+      "activityTypeKey": "Elsa.Log",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "arguments",
+          "name": "Arguments",
+          "type": "System.Text.Json.JsonElement?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "attributes",
+          "name": "Attributes",
+          "type": "System.Text.Json.JsonElement",
+          "collectionKind": "Dictionary",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": "Process",
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "level",
+          "name": "Level",
+          "type": "Microsoft.Extensions.Logging.LogLevel",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": "dropdown",
+          "defaultValue": "Information",
+          "defaultSyntax": null,
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "Trace",
+                "value": "Trace"
+              },
+              {
+                "label": "Debug",
+                "value": "Debug"
+              },
+              {
+                "label": "Information",
+                "value": "Information"
+              },
+              {
+                "label": "Warning",
+                "value": "Warning"
+              },
+              {
+                "label": "Error",
+                "value": "Error"
+              },
+              {
+                "label": "Critical",
+                "value": "Critical"
+              }
+            ]
+          }
+        },
+        {
+          "key": "message",
+          "name": "Message",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Done"
+        ],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.Parallel",
+      "activityTypeKey": "Elsa.Parallel",
+      "version": "1.0.0",
+      "category": "Control Flow",
+      "executionType": "Action",
+      "inputs": [],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": {
+        "kind": "elsa.parallel.structure",
+        "schemaVersion": "1.0.0",
+        "mode": "generic",
+        "supportsScopedVariables": false,
+        "slots": [
+          {
+            "cardinality": "single",
+            "childProperty": "activity",
+            "collectionProperty": "branches",
+            "displayName": "Branches",
+            "labelProperty": "name",
+            "name": "Parallel.Branch",
+            "property": "branches",
+            "slotNameTemplate": "Parallel.Branch[{name}]"
+          }
+        ]
+      }
+    },
+    {
+      "alias": "Elsa.PublishEvent",
+      "activityTypeKey": "Elsa.PublishEvent",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "CorrelationId",
+          "name": "CorrelationId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "EventName",
+          "name": "EventName",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "IsLocalEvent",
+          "name": "IsLocalEvent",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Payload",
+          "name": "Payload",
+          "type": "System.Text.Json.JsonElement?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Done"
+        ],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.ReadLine",
+      "activityTypeKey": "Elsa.ReadLine",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [],
+      "outputs": [
+        {
+          "key": "Result",
+          "name": "Line",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.RunJavaScript",
+      "activityTypeKey": "Elsa.RunJavaScript",
+      "version": "1.0.0",
+      "category": "Scripting",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "arguments",
+          "name": "Arguments",
+          "type": "System.Text.Json.JsonElement",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": {},
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "possibleOutcomes",
+          "name": "PossibleOutcomes",
+          "type": "String",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "script",
+          "name": "Script",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [
+        {
+          "key": "result",
+          "name": "Value",
+          "type": "System.Text.Json.JsonElement?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
+      "outcomes": {
+        "declared": true,
+        "ports": [],
+        "dynamic": {
+          "kind": "valuePerItem",
+          "selectsOnEveryCompletion": false,
+          "source": "possibleOutcomes"
+        }
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.SendHttpRequest",
+      "activityTypeKey": "Elsa.SendHttpRequest",
       "version": "1.0.0",
       "category": "Http",
       "executionType": "Action",
@@ -967,8 +1739,186 @@
       "structure": null
     },
     {
-      "alias": "Elsa.Activities.Http.Activities.WriteHttpResponse",
-      "activityTypeKey": "Elsa.Activities.Http.Activities.WriteHttpResponse",
+      "alias": "Elsa.Sequence",
+      "activityTypeKey": "Elsa.Sequence",
+      "version": "1.0.0",
+      "category": "Sequence",
+      "executionType": "Action",
+      "inputs": [],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Break",
+          "Done"
+        ],
+        "dynamic": null
+      },
+      "structure": {
+        "kind": "elsa.sequence.structure",
+        "schemaVersion": "1.0.0",
+        "mode": "sequence",
+        "supportsScopedVariables": true,
+        "slots": [
+          {
+            "cardinality": "many",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Activities",
+            "labelProperty": null,
+            "name": "Sequence.Activities",
+            "property": "activities",
+            "slotNameTemplate": null
+          }
+        ]
+      }
+    },
+    {
+      "alias": "Elsa.Switch",
+      "activityTypeKey": "Elsa.Switch",
+      "version": "4.1.0",
+      "category": "Control Flow",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Value",
+          "name": "Value",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Break",
+          "Default"
+        ],
+        "dynamic": null
+      },
+      "structure": {
+        "kind": "elsa.switch.structure",
+        "schemaVersion": "2.0.0",
+        "mode": "generic",
+        "supportsScopedVariables": false,
+        "slots": [
+          {
+            "cardinality": "single",
+            "childProperty": "activity",
+            "collectionProperty": "cases",
+            "conditionProperty": "condition",
+            "displayName": "Cases",
+            "itemIdProperty": "caseId",
+            "labelProperty": "match",
+            "name": "Switch.Case",
+            "property": "cases",
+            "slotNameTemplate": "Switch.Case[{match}]"
+          },
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Default",
+            "labelProperty": null,
+            "name": "Switch.Default",
+            "property": "default",
+            "slotNameTemplate": null
+          }
+        ]
+      }
+    },
+    {
+      "alias": "Elsa.Timer",
+      "activityTypeKey": "Elsa.Timer",
+      "version": "1.0.0",
+      "category": "Scheduling",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Interval",
+          "name": "Interval",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [
+        {
+          "key": "Result",
+          "name": "Interval",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "sourceRepresentation": null
+        }
+      ],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "alias": "Elsa.While",
+      "activityTypeKey": "Elsa.While",
+      "version": "1.0.0",
+      "category": "Control Flow",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Condition",
+          "name": "Condition",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": {
+        "kind": "elsa.while.structure",
+        "schemaVersion": "1.0.0",
+        "mode": "generic",
+        "supportsScopedVariables": false,
+        "slots": [
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Body",
+            "labelProperty": null,
+            "name": "While.Body",
+            "property": "body",
+            "slotNameTemplate": null
+          }
+        ]
+      }
+    },
+    {
+      "alias": "Elsa.WriteHttpResponse",
+      "activityTypeKey": "Elsa.WriteHttpResponse",
       "version": "1.2.0",
       "category": "Http",
       "executionType": "Action",
@@ -1068,646 +2018,8 @@
       "structure": null
     },
     {
-      "alias": "Elsa.Activities.If.Activities.If",
-      "activityTypeKey": "Elsa.Activities.If.Activities.If",
-      "version": "1.0.0",
-      "category": "Control Flow",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Condition",
-          "name": "Condition",
-          "type": "Boolean",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Break",
-          "False",
-          "True"
-        ],
-        "dynamic": null
-      },
-      "structure": {
-        "kind": "elsa.if.structure",
-        "schemaVersion": "1.0.0",
-        "mode": "generic",
-        "supportsScopedVariables": false,
-        "slots": [
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Else",
-            "labelProperty": null,
-            "name": "If.Else",
-            "property": "else",
-            "slotNameTemplate": null
-          },
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Then",
-            "labelProperty": null,
-            "name": "If.Then",
-            "property": "then",
-            "slotNameTemplate": null
-          }
-        ]
-      }
-    },
-    {
-      "alias": "Elsa.Activities.Parallel.Activities.Parallel",
-      "activityTypeKey": "Elsa.Activities.Parallel.Activities.Parallel",
-      "version": "1.0.0",
-      "category": "Control Flow",
-      "executionType": "Action",
-      "inputs": [],
-      "outputs": [],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": {
-        "kind": "elsa.parallel.structure",
-        "schemaVersion": "1.0.0",
-        "mode": "generic",
-        "supportsScopedVariables": false,
-        "slots": [
-          {
-            "cardinality": "single",
-            "childProperty": "activity",
-            "collectionProperty": "branches",
-            "displayName": "Branches",
-            "labelProperty": "name",
-            "name": "Parallel.Branch",
-            "property": "branches",
-            "slotNameTemplate": "Parallel.Branch[{name}]"
-          }
-        ]
-      }
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.Break",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.Break",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Break"
-        ],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.CreateUserTask",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.CreateUserTask",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Actions",
-          "name": "Actions",
-          "type": "String",
-          "collectionKind": "List",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": "user-task-actions",
-          "defaultValue": "[\"Approve\",\"Reject\"]",
-          "defaultSyntax": "Object",
-          "uiSpecifications": null
-        },
-        {
-          "key": "AssigneeId",
-          "name": "AssigneeId",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": "user-task-user",
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "Description",
-          "name": "Description",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "FormId",
-          "name": "FormId",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": "user-task-form",
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "FormVersion",
-          "name": "FormVersion",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": "user-task-form-version",
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "GroupId",
-          "name": "GroupId",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": "user-task-group",
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "OptionalFormActions",
-          "name": "OptionalFormActions",
-          "type": "String",
-          "collectionKind": "List",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": "[]",
-          "defaultSyntax": "Object",
-          "uiSpecifications": null
-        },
-        {
-          "key": "Prefill",
-          "name": "Prefill",
-          "type": "System.Text.Json.JsonElement",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": {},
-          "defaultSyntax": "Object",
-          "uiSpecifications": null
-        },
-        {
-          "key": "Title",
-          "name": "Title",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": "User task",
-          "defaultSyntax": "Literal",
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [
-        {
-          "key": "Action",
-          "name": "Action",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "sourceRepresentation": null
-        },
-        {
-          "key": "Data",
-          "name": "Data",
-          "type": "System.Text.Json.JsonElement",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "sourceRepresentation": null
-        },
-        {
-          "key": "TaskId",
-          "name": "TaskId",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "sourceRepresentation": null
-        }
-      ],
-      "outcomes": {
-        "declared": true,
-        "ports": [],
-        "dynamic": {
-          "kind": "valuePerItem",
-          "selectsOnEveryCompletion": true,
-          "source": "Actions",
-          "unmatched": "Unmatched"
-        }
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.Event",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.Event",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "CanStartWorkflow",
-          "name": "CanStartWorkflow",
-          "type": "Boolean",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": true,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "CorrelationId",
-          "name": "CorrelationId",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "EventName",
-          "name": "EventName",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "ExpiresAt",
-          "name": "ExpiresAt",
-          "type": "DateTimeOffset?",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [
-        {
-          "key": "Payload",
-          "name": "Payload",
-          "type": "System.Text.Json.JsonElement?",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "sourceRepresentation": null
-        },
-        {
-          "key": "Result",
-          "name": "EventName",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": true,
-          "sourceRepresentation": null
-        }
-      ],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.Fault",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.Fault",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "category",
-          "name": "Category",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "code",
-          "name": "Code",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "faultType",
-          "name": "FaultType",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "message",
-          "name": "Message",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.Inline",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.Inline",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Expression",
-          "name": "Expression",
-          "type": "Any",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Done"
-        ],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.Log",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.Log",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "arguments",
-          "name": "Arguments",
-          "type": "System.Text.Json.JsonElement?",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "attributes",
-          "name": "Attributes",
-          "type": "System.Text.Json.JsonElement",
-          "collectionKind": "Dictionary",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "category",
-          "name": "Category",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": "Process",
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "level",
-          "name": "Level",
-          "type": "Microsoft.Extensions.Logging.LogLevel",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": "dropdown",
-          "defaultValue": "Information",
-          "defaultSyntax": null,
-          "uiSpecifications": {
-            "options": [
-              {
-                "label": "Trace",
-                "value": "Trace"
-              },
-              {
-                "label": "Debug",
-                "value": "Debug"
-              },
-              {
-                "label": "Information",
-                "value": "Information"
-              },
-              {
-                "label": "Warning",
-                "value": "Warning"
-              },
-              {
-                "label": "Error",
-                "value": "Error"
-              },
-              {
-                "label": "Critical",
-                "value": "Critical"
-              }
-            ]
-          }
-        },
-        {
-          "key": "message",
-          "name": "Message",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Done"
-        ],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.PublishEvent",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.PublishEvent",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "CorrelationId",
-          "name": "CorrelationId",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "EventName",
-          "name": "EventName",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "IsLocalEvent",
-          "name": "IsLocalEvent",
-          "type": "Boolean",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "Payload",
-          "name": "Payload",
-          "type": "System.Text.Json.JsonElement?",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Done"
-        ],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.ReadLine",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.ReadLine",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [],
-      "outputs": [
-        {
-          "key": "Result",
-          "name": "Line",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "sourceRepresentation": null
-        }
-      ],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.WriteLine",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.WriteLine",
+      "alias": "Elsa.WriteLine",
+      "activityTypeKey": "Elsa.WriteLine",
       "version": "1.0.0",
       "category": "Primitives",
       "executionType": "Action",
@@ -1736,8 +2048,8 @@
       "structure": null
     },
     {
-      "alias": "Elsa.Activities.Primitives.Activities.WriteLines",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.WriteLines",
+      "alias": "Elsa.WriteLines",
+      "activityTypeKey": "Elsa.WriteLines",
       "version": "1.0.0",
       "category": "Primitives",
       "executionType": "Action",
@@ -1762,318 +2074,6 @@
         "dynamic": null
       },
       "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Scheduling.Activities.Cron",
-      "activityTypeKey": "Elsa.Activities.Scheduling.Activities.Cron",
-      "version": "1.0.0",
-      "category": "Scheduling",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Expression",
-          "name": "Expression",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [
-        {
-          "key": "Result",
-          "name": "Expression",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "sourceRepresentation": null
-        }
-      ],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Scheduling.Activities.Delay",
-      "activityTypeKey": "Elsa.Activities.Scheduling.Activities.Delay",
-      "version": "1.0.0",
-      "category": "Scheduling",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Duration",
-          "name": "Duration",
-          "type": "TimeSpan",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": "00:00:00",
-          "defaultSyntax": "Literal",
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Done"
-        ],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Scheduling.Activities.Timer",
-      "activityTypeKey": "Elsa.Activities.Scheduling.Activities.Timer",
-      "version": "1.0.0",
-      "category": "Scheduling",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Interval",
-          "name": "Interval",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [
-        {
-          "key": "Result",
-          "name": "Interval",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "sourceRepresentation": null
-        }
-      ],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Scripting.Activities.RunJavaScript",
-      "activityTypeKey": "Elsa.Activities.Scripting.Activities.RunJavaScript",
-      "version": "1.0.0",
-      "category": "Scripting",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "arguments",
-          "name": "Arguments",
-          "type": "System.Text.Json.JsonElement",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": {},
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "possibleOutcomes",
-          "name": "PossibleOutcomes",
-          "type": "String",
-          "collectionKind": "List",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "script",
-          "name": "Script",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [
-        {
-          "key": "result",
-          "name": "Value",
-          "type": "System.Text.Json.JsonElement?",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "sourceRepresentation": null
-        }
-      ],
-      "outcomes": {
-        "declared": true,
-        "ports": [],
-        "dynamic": {
-          "kind": "valuePerItem",
-          "selectsOnEveryCompletion": false,
-          "source": "possibleOutcomes"
-        }
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Sequence.Activities.Sequence",
-      "activityTypeKey": "Elsa.Activities.Sequence.Activities.Sequence",
-      "version": "1.0.0",
-      "category": "Sequence",
-      "executionType": "Action",
-      "inputs": [],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Break",
-          "Done"
-        ],
-        "dynamic": null
-      },
-      "structure": {
-        "kind": "elsa.sequence.structure",
-        "schemaVersion": "1.0.0",
-        "mode": "sequence",
-        "supportsScopedVariables": true,
-        "slots": [
-          {
-            "cardinality": "many",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Activities",
-            "labelProperty": null,
-            "name": "Sequence.Activities",
-            "property": "activities",
-            "slotNameTemplate": null
-          }
-        ]
-      }
-    },
-    {
-      "alias": "Elsa.Activities.Switch.Activities.Switch",
-      "activityTypeKey": "Elsa.Activities.Switch.Activities.Switch",
-      "version": "4.1.0",
-      "category": "Control Flow",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Value",
-          "name": "Value",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Break",
-          "Default"
-        ],
-        "dynamic": null
-      },
-      "structure": {
-        "kind": "elsa.switch.structure",
-        "schemaVersion": "2.0.0",
-        "mode": "generic",
-        "supportsScopedVariables": false,
-        "slots": [
-          {
-            "cardinality": "single",
-            "childProperty": "activity",
-            "collectionProperty": "cases",
-            "conditionProperty": "condition",
-            "displayName": "Cases",
-            "itemIdProperty": "caseId",
-            "labelProperty": "match",
-            "name": "Switch.Case",
-            "property": "cases",
-            "slotNameTemplate": "Switch.Case[{match}]"
-          },
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Default",
-            "labelProperty": null,
-            "name": "Switch.Default",
-            "property": "default",
-            "slotNameTemplate": null
-          }
-        ]
-      }
-    },
-    {
-      "alias": "Elsa.Activities.While.Activities.While",
-      "activityTypeKey": "Elsa.Activities.While.Activities.While",
-      "version": "1.0.0",
-      "category": "Control Flow",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Condition",
-          "name": "Condition",
-          "type": "Boolean",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": {
-        "kind": "elsa.while.structure",
-        "schemaVersion": "1.0.0",
-        "mode": "generic",
-        "supportsScopedVariables": false,
-        "slots": [
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Body",
-            "labelProperty": null,
-            "name": "While.Body",
-            "property": "body",
-            "slotNameTemplate": null
-          }
-        ]
-      }
     }
   ]
 }

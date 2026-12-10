@@ -266,7 +266,7 @@ if ($CompanionOnly) {
 
 # Build the ordinary REST companion only after preserving the actual direct result above.
 $sequenceContext = New-TracedContext
-$sequenceVersionId = Get-ActivityVersionId -Ctx $sequenceContext.Context -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
+$sequenceVersionId = Get-ActivityVersionId -Ctx $sequenceContext.Context -TypeKey 'Elsa.Sequence'
 $sequenceLookupTraceId = $sequenceContext.TraceId
 
 $projectContent = New-SetVariableNode -NodeId 'project-content' -VariableKey 'content' `

@@ -68,9 +68,9 @@ interface Connection extends RecordValue { id?: string; source: Endpoint; target
 interface Region { ordered: ActivityNode[]; internal: Connection[]; incoming: Connection[]; outgoing: Connection[] }
 
 const kinds = { sequence: sequenceStructureKind, flowchart: flowchartStructureKind };
-const typeKeys = {
-  sequence: "Elsa.Activities.Sequence.Activities.Sequence",
-  flowchart: "Elsa.Activities.Flowchart.Activities.Flowchart"
+export const nativeBlockTypeKeys = {
+  sequence: "Elsa.Sequence",
+  flowchart: "Elsa.Flowchart"
 };
 const record = (value: unknown): value is RecordValue => value !== null && typeof value === "object" && !Array.isArray(value);
 const empty = (value: unknown) => value == null || (Array.isArray(value) ? value.length === 0 : record(value) && Object.keys(value).length === 0);
@@ -182,7 +182,7 @@ function prepare(context: NativeBlockContext) {
 function nativeCatalog(context: NativeBlockContext, kind: NativeBlockKind, versionId: string) {
   const matches = context.catalog.filter(item => item.activityVersionId === versionId);
   const item = matches[0];
-  if (matches.length !== 1 || item.available === false || item.activityTypeKey !== typeKeys[kind])
+  if (matches.length !== 1 || item.available === false || item.activityTypeKey !== nativeBlockTypeKeys[kind])
     refuse("unavailable-composite", "activityVersionId", "Choose an exact available native composite version from the current catalog.");
   const template = createActivityNode(item, "new-block");
   if (template.structure?.kind !== kinds[kind] || template.structure.schemaVersion !== "1.0.0")

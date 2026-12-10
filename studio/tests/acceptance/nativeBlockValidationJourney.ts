@@ -13,8 +13,8 @@ export async function nativeBlockValidationJourney(page: Page, info: TestInfo, c
     return response.json() as Promise<T>;
   }
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
-  const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>("/design/activities/definitions?search=Elsa.Activities.Sequence.Activities.Sequence");
-  const sequence = catalog.items.find(item => item.definition.activityTypeKey === "Elsa.Activities.Sequence.Activities.Sequence")!.definition.headVersionId;
+  const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>("/design/activities/definitions?search=Elsa.Sequence");
+  const sequence = catalog.items.find(item => item.definition.activityTypeKey === "Elsa.Sequence")!.definition.headVersionId;
   const rootContract = await api<{ contract: { outcomes: { name: string; referenceKey: string; isEmitted: boolean }[] } }>(`/design/activities/versions/${sequence}`);
   const done = rootContract.contract.outcomes.find(item => item.isEmitted && (item.name || item.referenceKey).toLowerCase() === "done")!;
   const member = { type: { alias: "Decimal", collectionKind: "Single", supportsDurability: true }, isRequired: false, isNullable: false, durability: "Required", storageDriverKey: "elsa.json" };

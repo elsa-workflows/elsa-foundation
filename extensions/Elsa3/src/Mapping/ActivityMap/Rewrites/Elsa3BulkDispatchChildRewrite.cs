@@ -21,7 +21,7 @@ namespace Elsa3.Mapping.ActivityMap.Rewrites;
 /// </summary>
 internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
 {
-    private const string DispatchWorkflowTypeKey = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow";
+    private const string DispatchWorkflowTypeKey = "Elsa.DispatchWorkflow";
     private const string DispatchSlot = "BulkDispatchWorkflows.Dispatch";
     private const string ChildCompletedSlot = "BulkDispatchWorkflows.ChildCompleted";
     private const string ChildFaultedSlot = "BulkDispatchWorkflows.ChildFaulted";

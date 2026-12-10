@@ -9,20 +9,17 @@ namespace Elsa3.Mapping.ActivityMap;
 /// </summary>
 internal sealed partial class Elsa3BuiltInActivityMap
 {
-    private const string If = "Elsa.Activities.If.Activities.If";
-    private const string Switch = "Elsa.Activities.Switch.Activities.Switch";
-    private const string For = "Elsa.Activities.For.Activities.For";
-    private const string ForEach = "Elsa.Activities.ForEach.Activities.ForEach";
-    private const string While = "Elsa.Activities.While.Activities.While";
-    private const string Parallel = "Elsa.Activities.Parallel.Activities.Parallel";
-    private const string Sequence = "Elsa.Activities.Sequence.Activities.Sequence";
-    private const string Flowchart = "Elsa.Activities.Flowchart.Activities.Flowchart";
-    private const string Primitives = "Elsa.Activities.Primitives.Activities.";
-    private const string Scheduling = "Elsa.Activities.Scheduling.Activities.";
-    private const string Http = "Elsa.Activities.Http.Activities.";
-    private const string DispatchWorkflow = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow";
-    internal const string BulkDispatchWorkflows = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows";
-    private const string RunJavaScript = "Elsa.Activities.Scripting.Activities.RunJavaScript";
+    private const string If = "Elsa.If";
+    private const string Switch = "Elsa.Switch";
+    private const string For = "Elsa.For";
+    private const string ForEach = "Elsa.ForEach";
+    private const string While = "Elsa.While";
+    private const string Parallel = "Elsa.Parallel";
+    private const string Sequence = "Elsa.Sequence";
+    private const string Flowchart = "Elsa.Flowchart";
+    private const string DispatchWorkflow = "Elsa.DispatchWorkflow";
+    internal const string BulkDispatchWorkflows = "Elsa.BulkDispatchWorkflows";
+    private const string RunJavaScript = "Elsa.RunJavaScript";
 
     private static IEnumerable<Elsa3ActivityMapEntry> BuildEntries() =>
         ControlFlow()
@@ -70,7 +67,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
         // Connections and the start node are converted by the graph pass (spec 239), not by member rules.
         Catalog("Flowchart", Flowchart,
             [Slot("Activities", "Flowchart.Activities"), Structure("Variables"), Graph("Connections"), Graph("Start", Elsa3MemberKind.Port)]),
-        Catalog("Break", Primitives + "Break", [], [], null, BreakStopsAtParallel),
+        Catalog("Break", "Elsa.Break", [], [], null, BreakStopsAtParallel),
     ];
 
     private static IEnumerable<Elsa3ActivityMapEntry> FlowModel() =>
@@ -90,11 +87,11 @@ internal sealed partial class Elsa3BuiltInActivityMap
 
     private static IEnumerable<Elsa3ActivityMapEntry> PrimitivesAndIntrinsics() =>
     [
-        Catalog("WriteLine", Primitives + "WriteLine", [DefaultFlip("Text", "text", "")]),
-        Catalog("ReadLine", Primitives + "ReadLine", [CarryOutput("Result", "Result")]),
+        Catalog("WriteLine", "Elsa.WriteLine", [DefaultFlip("Text", "text", "")]),
+        Catalog("ReadLine", "Elsa.ReadLine", [CarryOutput("Result", "Result")]),
         // Spec 1254: Elsa.Log of the Elsa.Logging module (elsa-extensions). Elsa 4 writes to the host's logging by
         // category and has no named sinks, so a step that names sinks is refused; unset, Elsa 3 used the host's defaults.
-        Catalog("Log", Primitives + "Log",
+        Catalog("Log", "Elsa.Log",
             [
                 // A null is not the unset default: Elsa 3 faulted the step on a null message ("Message is required.")
                 // and ran a null level as the type's first value, Trace.
@@ -106,7 +103,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Removed("SinkNames")
             ],
             warnings: LogDestination),
-        Catalog("Fault", Primitives + "Fault",
+        Catalog("Fault", "Elsa.Fault",
             [
                 DefaultFlip("Code", "code", "0"),
                 DefaultFlip("Category", "category", "General"),
@@ -149,7 +146,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
 
     private static IEnumerable<Elsa3ActivityMapEntry> HttpActivities() =>
     [
-        Catalog("HttpEndpoint", Http + "HttpEndpoint",
+        Catalog("HttpEndpoint", "Elsa.HttpEndpoint",
             [
                 Narrow("Path", "Path", Elsa3ValueContract.LiteralOnly) with { OnNull = NullRefused("The path is the address the endpoint listens on. Without one Elsa 3 could not route any request to this endpoint.") },
                 Narrow("SupportedMethods", "SupportedMethods", Elsa3ValueContract.HttpEndpointMethods) with { OnNull = NullAsNull },
@@ -186,7 +183,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
             Elsa3NodeRewriteKind.HttpTriggerResponseMode),
         SendHttpRequest("SendHttpRequest", flow: false),
         SendHttpRequest("FlowSendHttpRequest", flow: true),
-        Catalog("WriteHttpResponse", Http + "WriteHttpResponse",
+        Catalog("WriteHttpResponse", "Elsa.WriteHttpResponse",
             [
                 Narrow("StatusCode", "StatusCode", Elsa3ValueContract.PositiveHttpResponseStatus) with
                 {
@@ -255,7 +252,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
             members.Add(UseRestriction("Timeout", null));
         }
 
-        return Catalog(elsa3Type, Http + "SendHttpRequest",
+        return Catalog(elsa3Type, "Elsa.SendHttpRequest",
             members.ToArray(),
             [
                 // Elsa 3 fires Done with every response, next to the code or "Unmatched status code", but not on "Failed
@@ -272,17 +269,17 @@ internal sealed partial class Elsa3BuiltInActivityMap
 
     private static IEnumerable<Elsa3ActivityMapEntry> SchedulingActivities() =>
     [
-        Catalog("Delay", Scheduling + "Delay", [DefaultFlip("TimeSpan", "Duration", "00:01:00") with
+        Catalog("Delay", "Elsa.Delay", [DefaultFlip("TimeSpan", "Duration", "00:01:00") with
         {
             OnLiteralNull = NullEmits("00:00:00"), OnBlank = NullEmits("00:00:00")
         }]),
-        Catalog("Timer", Scheduling + "Timer",
+        Catalog("Timer", "Elsa.Timer",
             [Narrow("Interval", "Interval", Elsa3ValueContract.PositiveLiteralTimeSpan, "00:01:00") with
             {
                 OnLiteralNull = NullRefused("Elsa 3 read this interval as zero. Elsa 4 needs an interval above zero for a timer that repeats, for example '00:05:00' for every five minutes."),
                 OnBlank = NullRefused("Elsa 3 can read a blank interval as zero. Elsa 4 needs an interval above zero for a timer that repeats, for example '00:05:00' for every five minutes.")
             }, StartOnly()]),
-        Catalog("Cron", Scheduling + "Cron",
+        Catalog("Cron", "Elsa.Cron",
             [
                 Narrow("CronExpression", "Expression", Elsa3ValueContract.LiteralOnly) with
                 {
@@ -297,14 +294,14 @@ internal sealed partial class Elsa3BuiltInActivityMap
 
     private static IEnumerable<Elsa3ActivityMapEntry> RuntimeActivities() =>
     [
-        Catalog("Event", Primitives + "Event",
+        Catalog("Event", "Elsa.Event",
             [
                 Carry("EventName", "EventName") with { OnNull = NullRequired },
                 // Elsa 3's Result is the event payload; Elsa 4's Result is the event name, its payload output Payload (#3107).
                 CarryOutput("Result", "Payload"),
                 new Elsa3MemberRule("CanStartWorkflow", Elsa3MemberKind.CustomProperty, Elsa3MemberRuleKind.DefaultFlip, "CanStartWorkflow", Literal("false"))
             ]),
-        Catalog("PublishEvent", Primitives + "PublishEvent",
+        Catalog("PublishEvent", "Elsa.PublishEvent",
             [
                 Carry("EventName", "EventName") with { OnNull = NullRequired },
                 Carry("CorrelationId", "CorrelationId") with { OnNull = NullAsNull },

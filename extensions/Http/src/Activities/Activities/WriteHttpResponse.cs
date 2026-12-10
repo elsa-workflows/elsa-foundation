@@ -16,7 +16,7 @@ namespace Elsa.Activities.Http.Activities;
 /// </remarks>
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(ContentType), SecretBindingRefusalReason.EchoedToOutput)]
-[Activity(Icon = "Reply")]
+[Activity("Elsa.WriteHttpResponse", Icon = "Reply")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 [Version("1.2.0")]
 public sealed class WriteHttpResponse : Activity<HttpResponseInstruction>

@@ -21,7 +21,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class InstalledActivityTests
 {
-    internal const string Alias = "Tests.Installed.GetCustomer";
+    internal const string Alias = "Tests.GetCustomer";
 
     [Fact]
     public void An_installed_activity_maps_to_a_hosted_node_with_its_inputs_by_key()
@@ -275,22 +275,14 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
-    public void The_toolbox_hides_each_installed_activity_the_host_does_not_run_in_a_set_that_says_why()
+    public void The_legacy_host_reports_why_it_cannot_run_an_installed_activity()
     {
-        var services = new ServiceCollection();
-        services.AddSingleton<Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingExtractor, KernelTriggerBindingExtractor>();
-        services.AddSingleton(new InstalledActivities(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
-            ("Tests.Installed.Credential", typeof(CredentialInput)))));
-        Elsa.Workflows.Runtime.KernelHosting.KernelToolbox.Register(services);
-        using var provider = services.BuildServiceProvider();
+        var installed = new InstalledActivities(new Registry((Alias, typeof(GetCustomer)),
+            ("Tests.Waiting", typeof(WaitingActivity)), ("Tests.Credential", typeof(CredentialInput))));
 
-        var sets = provider.GetServices<RuntimeActivityExclusion>().ToDictionary(set => set.SetName);
-
-        Assert.Equal(["Tests.Installed.Waiting"], sets["kernel-installed-waits"].ActivityTypeKeys);
-        Assert.Equal("This activity waits before it finishes, which this host does not run for installed activities yet.", sets["kernel-installed-waits"].Reason);
-        Assert.Equal(["Tests.Installed.Credential"], sets["kernel-installed-credential-input"].ActivityTypeKeys);
-        Assert.Empty(sets["kernel-installed-structure-input"].ActivityTypeKeys);
-        Assert.DoesNotContain(Alias, sets.Values.SelectMany(set => set.ActivityTypeKeys));
+        Assert.Contains("waits before it finishes", installed.Refusal("Tests.Waiting"), StringComparison.Ordinal);
+        Assert.Contains("has a credential input", installed.Refusal("Tests.Credential"), StringComparison.Ordinal);
+        Assert.Null(installed.Refusal(Alias));
     }
 
     [Fact]
@@ -466,41 +458,36 @@ public sealed class InstalledActivityTests
     }
 
     [Theory]
-    [InlineData("Elsa.Activities.Primitives.Activities.WriteLine", true)]
+    [InlineData("Elsa.WriteLine", true)]
+    [InlineData("Elsa.Activities.Primitives.Activities.WriteLine", false)]
     [InlineData("Elsa.HttpEndpoint", true)]
     [InlineData("Elsa.SetVariable", true)]
-    [InlineData("Elsa.Activities.Compensation.Activities.CompensationScope", true)]
+    [InlineData("Elsa.CompensationScope", false)]
     [InlineData(Alias, false)]
     public void Built_in_keys_are_never_installed_activities(string key, bool builtIn) =>
         Assert.Equal(builtIn, Native.NativeActivityCatalog.IsBuiltIn(key));
 
     [Fact]
-    public void Installed_activities_the_host_does_not_run_are_listed_by_what_they_need()
+    public void Installed_activities_the_legacy_runner_does_not_run_are_refused_with_the_need_named()
     {
         var installed = new InstalledActivities(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
             ("Tests.Installed.Trigger", typeof(TriggerOnly)), ("Tests.Installed.Credential", typeof(CredentialInput)),
-            ("Tests.Installed.Connection", typeof(ConnectionInput)), ("Tests.Installed.Structure", typeof(StructureActivity)),
-            ("Elsa.Activities.Primitives.Activities.WriteLine", typeof(ShadowsBuiltIn)), ("Tests.Installed.Customer", typeof(Customer))));
+            ("Tests.Installed.Connection", typeof(ConnectionInput)), ("Tests.Installed.Structure", typeof(StructureActivity))));
 
-        Assert.Equal(
-        [
-            ("Tests.Installed.Connection", InstalledActivityGap.ConnectionInput),
-            ("Tests.Installed.Credential", InstalledActivityGap.CredentialInput),
-            ("Tests.Installed.Structure", InstalledActivityGap.StructureInput),
-            ("Tests.Installed.Trigger", InstalledActivityGap.Waits),
-            ("Tests.Installed.Waiting", InstalledActivityGap.Waits),
-        ], installed.Gaps().ToArray());
         Assert.Null(installed.Refusal(Alias));
+        Assert.Contains("has a connection input", installed.Refusal("Tests.Installed.Connection"), StringComparison.Ordinal);
+        Assert.Contains("takes child activities", installed.Refusal("Tests.Installed.Structure"), StringComparison.Ordinal);
+        Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Trigger"), StringComparison.Ordinal);
+        Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Waiting"), StringComparison.Ordinal);
         Assert.Equal("CredentialInput has a credential input, which this host does not run for installed activities yet. " +
             "Remove the node, or replace it with an activity this host runs.", installed.Refusal("Tests.Installed.Credential"));
     }
 
     [Fact]
-    public async Task An_installed_activity_that_cannot_be_loaded_is_refused_and_left_out_of_the_toolbox_scan()
+    public async Task An_installed_activity_that_cannot_be_loaded_is_refused()
     {
         var installed = new InstalledActivities(new Registry(("Tests.Installed.Unloadable", new Unloadable())));
 
-        Assert.Empty(installed.Gaps());
         const string refusal = "NeedsMissingDependency cannot be loaded on this host (Could not load file or assembly 'Missing.Dependency'). " +
             "Deploy what it needs, or remove the node.";
         Assert.Equal(refusal, installed.Refusal("Tests.Installed.Unloadable"));
@@ -547,7 +534,8 @@ public sealed class InstalledActivityTests
 
     internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, SideEffectProfile sideEffects = SideEffectProfile.External,
         ActivityExecutionPlacement placement = ActivityExecutionPlacement.Inline, ActivityInputContract[]? extraInputs = null,
-        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false, bool projectionRequired = false, string alias = Alias)
+        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false, bool projectionRequired = false, string alias = Alias,
+        string version = "1.0.0")
     {
         var kind = typeof(ClrActivityDescriptor).FullName!;
         var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = alias });
@@ -555,9 +543,9 @@ public sealed class InstalledActivityTests
             JsonSerializer.SerializeToElement("cust-1042"), ActivityValuePolicy.Default);
         var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), resultRequired, ActivityValuePolicy.Default,
             [new ActivityResultProjectionContract("Customer", projectionPath, new ValueTypeDescriptor("Object"), projectionRequired, ActivityValuePolicy.Default)]);
-        var contract = new ActivityContract(alias, "1.0.0", kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
+        var contract = new ActivityContract(alias, version, kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
             new ActivityActivationRequirement(kind, alias), sideEffects);
-        return new(id, id, alias, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
+        return new(id, id, alias, version, new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
             input is null ? new Dictionary<string, RuntimeInputBinding>() : new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input },
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), placement, activityContract: contract);
     }
@@ -573,6 +561,8 @@ public sealed class InstalledActivityTests
         public string DisplayName => "Customer from directory";
     }
 
+    [Activity(Alias)]
+    [Version("1.0.0")]
     [ActivityOutcome("Found")]
     public sealed class GetCustomer(CustomerDirectory directory) : Activity<CustomerResult>
     {

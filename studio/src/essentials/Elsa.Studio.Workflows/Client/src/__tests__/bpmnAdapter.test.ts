@@ -112,7 +112,7 @@ describe("bpmn designer mode plumbing", () => {
   });
 
   it("places a BPMN Decision as a bound exclusive gateway", () => {
-    const decision = catalogItem({ activityTypeKey: "Elsa.Activities.Bpmn.Activities.BpmnDecision", displayName: "BPMN Decision" });
+    const decision = catalogItem({ activityTypeKey: "Elsa.BpmnDecision", displayName: "BPMN Decision" });
     const node = createBpmnBoundNode(decision, activityNode("decision"), { x: 80, y: 90 });
     expect(node.data.element).toMatchObject({ elementType: "exclusiveGateway", childNodeId: "decision" });
     expect(node.position).toEqual({ x: 80, y: 90 });

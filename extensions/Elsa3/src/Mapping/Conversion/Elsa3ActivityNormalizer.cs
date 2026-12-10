@@ -45,7 +45,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     /// <summary>The deepest an activity may sit below the root in nested Sequence containers (4 levels each): 14.</summary>
     internal const int MaxSequenceNestingDepth = (MaxNodeJsonLevel - RootJsonLevel) / 4;
-    private const string ParallelTypeKey = "Elsa.Activities.Parallel.Activities.Parallel";
+    private const string ParallelTypeKey = "Elsa.Parallel";
 
     private static readonly JsonSerializerOptions Elsa3JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private static readonly JsonElement JsonNull = JsonSerializer.SerializeToElement<object?>(null, options: Elsa.Serialization.Core.JsonBaseline.Options);

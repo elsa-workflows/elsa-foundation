@@ -47,7 +47,7 @@ function Connect-Elsa {
 }
 
 # Resolve an activity's current (head) version id by its CLR type key, e.g.
-# 'Elsa.Activities.Primitives.Activities.WriteLine'. Search server-side so the result is
+# 'Elsa.WriteLine'. Search server-side so the result is
 # not hidden beyond the first bounded management page.
 function Get-ActivityVersionId {
     param([Parameter(Mandatory)] $Ctx, [Parameter(Mandatory)][string] $TypeKey)

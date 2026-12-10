@@ -23,7 +23,7 @@ export async function timelineSelectionJourney(page: Page, info: TestInfo, captu
     return id!;
   }
   const [flowVersion, lineVersion] = await Promise.all([
-    version("Elsa.Activities.Flowchart.Activities.Flowchart"), version("Elsa.Activities.Primitives.Activities.WriteLine")
+    version("Elsa.Flowchart"), version("Elsa.WriteLine")
   ]);
   const line = (nodeId: string) => ({ nodeId, activityVersionId: lineVersion, outputs: [],
     inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: `Timeline ${nodeId}` } }] });

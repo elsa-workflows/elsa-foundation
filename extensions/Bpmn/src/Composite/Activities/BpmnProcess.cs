@@ -28,7 +28,7 @@ namespace Elsa.Activities.Bpmn.Activities;
 /// </remarks>
 [RefusesSecretBinding(nameof(CanStartWorkflow), SecretBindingRefusalReason.FixedAtPublish)]
 [System.ComponentModel.Category("BPMN")]
-[Activity(Icon = "Workflow")]
+[Activity("Elsa.BpmnProcess", Icon = "Workflow")]
 [TriggerActivity]
 [ActivityStructure(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, Mode = "bpmn", SupportsScopedVariables = true)]
 [ActivityChildSlot(BpmnActivityIdentities.ActivitiesSlotName, "activities", "Activities", ActivityChildSlotCardinalities.Many)]

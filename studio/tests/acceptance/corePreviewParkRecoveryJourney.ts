@@ -18,11 +18,11 @@ export async function corePreviewParkRecoveryJourney(page: Page, info: TestInfo,
     return { nodeId, activityVersionId, outputs: [],
       inputs: Object.entries(inputs).map(([referenceKey, value]) => ({ referenceKey, value: { expressionType: "Literal", value } })) };
   };
-  const wait = await node("wait", "Elsa.Activities.Http.Activities.HttpEndpoint",
+  const wait = await node("wait", "Elsa.HttpEndpoint",
     { Path: waitRoute, CanStartWorkflow: false, SupportedMethods: ["POST"] });
-  const answer = await node("answer", "Elsa.Activities.Http.Activities.WriteHttpResponse", { StatusCode: 200 });
+  const answer = await node("answer", "Elsa.WriteHttpResponse", { StatusCode: 200 });
   answer.inputs.push({ referenceKey: "Body", value: { expressionType: "JavaScript", value: `'${responseBody}'` } });
-  const root = await node("root", "Elsa.Activities.Sequence.Activities.Sequence");
+  const root = await node("root", "Elsa.Sequence");
   const workflow = await api<{ version: { id: string } }>("/design/workflows/definitions/submit", {
     name: "Parked HTTP workflow", state: { rootActivity: { ...root, structure: {
       kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [wait, answer] }

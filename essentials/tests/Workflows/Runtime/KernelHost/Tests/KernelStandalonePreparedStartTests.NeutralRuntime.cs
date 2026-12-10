@@ -261,6 +261,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability>(new PublishedEventAvailability(relayScope));
                 var kernel = new WorkflowsRuntimeKernelFeature();
                 kernel.ConfigureServices(services);
+                Compiled.RegisterFixtureActivities(services);
                 kernel.PostConfigureServices(services);
                 return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             }
