@@ -929,7 +929,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             catch (NativeConversionException refused)
             {
                 Fail(frame, new ActivityFault(CaptureConversionFaultCode,
-                    $"The value captured into variable '{variable}' does not convert: {refused.Message}."));
+                    $"The value captured into variable '{Shown(Locate(frame, variable).Location, variable)}' does not convert: {refused.Message}."));
                 return;
             }
         }

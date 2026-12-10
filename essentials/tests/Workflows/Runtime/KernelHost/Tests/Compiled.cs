@@ -111,6 +111,10 @@ internal static class Compiled
         new(output, $"variable:{variableName}", new RuntimeValueTypeDescriptor("Object", null, null), DurableValueLifecycle.Instance, DurableValueStorage.Inline, true,
             conversionPlan: plan);
 
+    /// <summary>A capture into a variable of the reusable activity the node is in, by the variable's reference key.</summary>
+    public static RuntimeOutputCapture BodyCapture(string output, string variableKey) =>
+        new(output, $"graph-variable:{variableKey}", new RuntimeValueTypeDescriptor("Object", null, null), DurableValueLifecycle.Instance, DurableValueStorage.Inline, true);
+
     // ---- bindings ------------------------------------------------------------------------------------------------------
 
     public static RuntimeInputBinding Literal(string input, object? value, string alias = "Object", ValueConversionPlan? plan = null) =>

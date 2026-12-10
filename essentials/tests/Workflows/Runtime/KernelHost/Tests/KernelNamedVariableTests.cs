@@ -111,6 +111,46 @@ public sealed class KernelNamedVariableTests
     }
 
     [Fact]
+    public async Task A_fault_names_the_variable_as_its_author_did()
+    {
+        // The reusable activity's result is the number 7, and the capture's plan reads a Boolean.
+        var root = Sequence("root", MappingStructureTests.Graph("approve", out _, capture: "output", capturePlan: JsonPlan("Boolean", "Int32")));
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "output"), Variable("v-plain", "plain"), Variable("v-at", "@plain")));
+
+        var turn = await NativeTurn.StartAsync(workflow, MappedRunTests.GraphOutputOptions());
+
+        Assert.Equal(new Dictionary<string, string> { ["@output"] = "output", ["@@plain"] = "@plain" }, workflow.VariableLabels);
+        Assert.Equal((Contract.ActorStatus.Faulted, "capture.conversion.failed"), (turn.Status, turn.SubStatus));
+        Assert.Equal("The value captured into variable 'output' does not convert: typed JSON conversion failed at '$': a JSON number of that value is not a Boolean.",
+            turn.Output!["Message"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("index", true, true)]
+    [InlineData("index", false, false)]
+    [InlineData("currentItem", false, true)]
+    [InlineData("total", true, false)]
+    public void A_capture_into_a_bodys_variable_named_as_a_loops_own_is_refused_inside_that_loop(string name, bool counted, bool refused)
+    {
+        // A capture writes by name, as a Set does, so inside the loop it would write the loop's own value.
+        var inside = Node("inner", Types.Event, [Literal("EventName", "approved", "String")], captures: [BodyCapture("Payload", "v-total")]);
+        var loop = counted
+            ? Node("loop", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "inner" }), [Slot("For.Body", inside)])
+            : Node("loop", Types.ForEach, [Literal("Collection", new[] { 1, 2 })], Structure("elsa.foreach.structure", new { body = "inner" }), [Slot("ForEach.Body", inside)]);
+        Native.Workflow Map() => NativeExecutableMapper.Map(Executable(MappingStructureTests.Graph("approve", out _, variable: name, inner: loop), Variable("v-out", "out")));
+
+        if (!refused)
+        {
+            Assert.Equal([name], Map().Nodes["inner"].Captures.Keys);
+            return;
+        }
+        var refusal = Assert.Throws<NativeMappingRefusedException>(Map);
+        Assert.Equal((NativeMappingRefusedException.BindingUnsupported, "inner", "Payload"), (refusal.Code, refusal.Node, refusal.Input));
+        Assert.Contains($"Variable '{name}' of the reusable activity 'approve' is used inside loop 'loop', which declares '{name}' on this host, and this host would use the loop's. Rename the variable.",
+            refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_script_reads_each_name_from_the_variable_publication_resolved_it_to()
     {
         // Spec 1222: a script reads a variable by name, and publication lists the variable each name resolves to at the

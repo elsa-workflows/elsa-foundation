@@ -41,7 +41,7 @@ public sealed class MappingBindingTests
         Assert.Equal(new Native.VariableBinding("order", "customer.name"), Read(workflow, 3));
         Assert.Equal(new Native.VariableBinding("input", "Order"), Read(workflow, 4));
         Assert.Equal(new Native.VariableBinding("input", "Order.lines.count"), Read(workflow, 5));
-        Assert.Equal(new Native.VariableBinding("n"), Read(workflow, 6));
+        Assert.Equal(new Native.ConvertedBinding(new Native.VariableBinding("n"), new(Native.ConversionKind.Number)), Read(workflow, 6));
     }
 
     [Theory]
