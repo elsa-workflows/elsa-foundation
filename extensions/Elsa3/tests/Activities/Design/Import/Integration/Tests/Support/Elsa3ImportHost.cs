@@ -928,19 +928,31 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         }
     }
 
-    /// <summary>Drains every active shell and stops the app, best effort: the start failure is what the test sees.</summary>
+    /// <summary>How long one shell, and the app, get to stop after a failed start.</summary>
+    private static readonly TimeSpan StopBudget = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Drains every active shell and stops the app, best effort and bounded: the start failure is what the test sees.
+    /// </summary>
     private static async Task StopQuietlyAsync(WebApplication app)
     {
+        var registry = app.Services.GetRequiredService<IShellRegistry>();
+        foreach (var active in registry.GetActiveShells().ToArray())
+        {
+            try
+            {
+                var drain = await registry.DrainAsync(active).WaitAsync(StopBudget);
+                await drain.WaitAsync().WaitAsync(StopBudget);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
         try
         {
-            var registry = app.Services.GetRequiredService<IShellRegistry>();
-            foreach (var active in registry.GetActiveShells().ToArray())
-            {
-                var drain = await registry.DrainAsync(active);
-                await drain.WaitAsync();
-            }
-
-            await app.StopAsync();
+            using var stopping = new CancellationTokenSource(StopBudget);
+            await app.StopAsync(stopping.Token);
         }
         catch (Exception)
         {
