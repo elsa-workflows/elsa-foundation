@@ -95,15 +95,20 @@ public sealed class SavedStateMismatchKernelTests
         AssertEndedOnce(turn, "stage");
     }
 
-    [Fact]
-    public async Task Scheduled_work_whose_node_is_gone_ends_the_run_faulted_once()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Scheduled_work_whose_node_is_gone_or_moved_ends_the_run_faulted_once(bool moved)
     {
-        // Durable: the first turn starts the root and leaves its first step scheduled; the workflow then renames that step.
+        // Durable: the first turn starts the root and leaves its first step scheduled; the workflow then renames that step,
+        // or moves it into a stage, so the root would hear of a child it no longer has.
         var saved = NativeExecutableMapper.Map(Executable(Sequence("root", WriteLine("first", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
         var started = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(saved), new NativeExecutionOptions()), saved, mode: Modes.Durable);
         Assert.Contains(started.Native.Agenda, work => work.Node == "first");
 
-        var changed = NativeExecutableMapper.Map(Executable(Sequence("root", WriteLine("renamed", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
+        var changed = NativeExecutableMapper.Map(Executable(moved
+            ? Sequence("root", Sequence("stage", WriteLine("first", Literal("text", "One."))), WriteLine("second", Literal("text", "Two.")))
+            : Sequence("root", WriteLine("renamed", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
         var turn = await started.DeliverAsync(new NativeExecutionModel(new WorkflowRegistry().Add(changed), new NativeExecutionOptions()),
             new Contract.Message("continue-1", NativeKinds.Continue, null));
 
