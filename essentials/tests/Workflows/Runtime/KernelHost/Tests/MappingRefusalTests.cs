@@ -33,7 +33,33 @@ public sealed class MappingRefusalTests
                 Literal("CancelChildOnParentCancellation", false, "Boolean")]));
 
         AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
-        Assert.Contains("DispatchWorkflow has no such input on this host. Clear the input.", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Dispatch Workflow no longer has Cancel child on parent cancellation", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("remove CancelChildOnParentCancellation from this activity in the workflow's JSON", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_dispatch_published_with_the_old_default_of_the_removed_cancel_policy_still_maps()
+    {
+        // Literal true is what this host does for every waited child, so a workflow published before FR-028 keeps running.
+        var mapped = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+            [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
+                Literal("CancelChildOnParentCancellation", true, "Boolean")])));
+
+        Assert.NotNull(mapped);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void A_dispatch_that_does_not_wait_maps_with_the_removed_cancel_policy_off(bool? wait)
+    {
+        // The converter used to write false on every call. A child nobody waits for is never cancelled with its parent.
+        RuntimeInputBinding[] inputs = wait is null
+            ? [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("CancelChildOnParentCancellation", false, "Boolean")]
+            : [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait.Value, "Boolean"),
+                Literal("CancelChildOnParentCancellation", false, "Boolean")];
+
+        Assert.NotNull(NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch, inputs))));
     }
 
     [Fact]
