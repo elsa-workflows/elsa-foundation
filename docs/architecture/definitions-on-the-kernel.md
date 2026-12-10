@@ -149,11 +149,14 @@ is refused as unknown.
 **Structures.** Each structure payload maps onto the Native shape:
 - Sequence's child order;
 - If's Then and Else;
-- Switch's cases, whose `conditionInputKey` bindings become `SwitchCase` conditions. Native's Switch takes the first
-  matching case only, so a Switch in `MatchAny` mode is refused (#6726);
+- Switch's cases, whose `conditionInputKey` bindings become `SwitchCase` conditions, and its mode: `MatchFirst` runs the
+  first matching case; `MatchAny` (specs 1208 FR-031 and 1233, #6726) evaluates every condition first, runs every
+  matching case's branch at once, and completes after the last of them with every matching label. Any other mode is
+  refused;
 - the loops' bodies;
 - Parallel's branches;
-- Flowchart's connections, start node and policy kinds as gateways;
+- Flowchart's connections, start node and policy kinds as gateways. Two selected outcomes whose connections lead to
+  one node run it once, after both arrivals (spec 1208 Q4, #6726);
 - a GraphActivity descriptor becomes a `GraphBoundary`.
 
 **Variables.** A `RuntimeVariableReference` carries a reference key and a declaring scope; Native names variables. The

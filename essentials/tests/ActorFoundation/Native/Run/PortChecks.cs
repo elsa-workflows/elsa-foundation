@@ -45,6 +45,39 @@ internal static class PortChecks
         // An empty label is a label: the old core allows it, and an empty Value matches it.
         yield return Workflow("port-switch-blank", Sequence("root", Switch("sw", Literal(""), (Case(""), Set("s", "output", "blank"))), Hold()), ("output", null));
 
+        // MatchAny (spec 1233): every matching case runs, a matching case without a branch adds its label, the Flowchart
+        // follows every selected label, and the default runs only when no case matches.
+        yield return Workflow("port-switch-any", Sequence("root",
+                Flowchart("flow",
+                    [
+                        Any(Switch("sw", null,
+                            (Case("a", Literal(true)), Set("sa", "a", "a")),
+                            (Case("b", Literal(false)), Set("sb", "b", "b")),
+                            (Case("c", Literal(true)), Set("sc", "c", "c")),
+                            (Case("e", Literal(true)), null))),
+                        Set("ra", "ra", "a"), Set("rb", "rb", "b"), Set("re", "re", "e"),
+                    ],
+                    [new("sw", "ra", "a"), new("sw", "rb", "b"), new("sw", "re", "e")]),
+                Any(Switch("none", null, Set("d", "d", "default"), (Case("x", Literal(false)), Set("sx", "d", "x")))),
+                Set("out", "output", Expr("a + ' ' + b + ' ' + c + ' ' + ra + ' ' + rb + ' ' + re + ' ' + d")), Hold()),
+            ("a", "-"), ("b", "-"), ("c", "-"), ("ra", "-"), ("rb", "-"), ("re", "-"), ("d", "-"), ("output", null));
+        // A MatchAny Switch waits for every selected branch, across turns, before what follows it runs.
+        yield return Workflow("port-switch-any-wait", Sequence("root",
+                Any(Switch("sw", null,
+                    (Case("p", Literal(true)), Sequence("pb", Delay("pd", 5), Set("ps", "p", Expr("'p' + order")), Set("po", "order", Expr("order + 'p'")))),
+                    (Case("q", Literal(true)), Sequence("qb", Delay("qd", 20), Set("qs", "q", Expr("'q' + order")), Set("qo", "order", Expr("order + 'q'")))))),
+                Set("out", "output", Expr("p + ' ' + q + ' ' + order")), Hold()),
+            ("p", "-"), ("q", "-"), ("order", ""), ("output", null));
+        // A selected branch that breaks ends the Switch on Break at once and cancels the branch that still waits.
+        yield return Workflow("port-switch-any-break", Sequence("root",
+                ForEach("each", Expr("[1]"), Sequence("body",
+                    Any(Switch("sw", null,
+                        (Case("w", Literal(true)), Sequence("wb", Delay("wd", 5), Set("ws", "w", "waited"))),
+                        (Case("k", Literal(true)), Break("brk")))),
+                    Set("after", "after", "ran"))),
+                Set("out", "output", Expr("w + ' ' + after")), Hold()),
+            ("w", "-"), ("after", "-"), ("output", null));
+
         // For: half-open and closed ranges, a negative step, a step away from the end, and Break through an If.
         yield return Workflow("port-for", Sequence("root",
                 For("up", 0, 5, Set("s1", "up", Expr("up + index"))),
@@ -101,6 +134,12 @@ internal static class PortChecks
         yield return Workflow("port-fault-default", Fault("f", " ", null));
     }
 
+    private static Node Any(Node node)
+    {
+        node.Inputs[Switch.ModeInput] = Literal(Switch.MatchAny);
+        return node;
+    }
+
     // A wait that never ends keeps an Ephemeral instance, and its state, in memory to be read.
     private static Node Hold() => Event("hold", "never");
 
@@ -142,6 +181,11 @@ internal static class PortChecks
                 var value = Output(await Run("port-switch-value"));
                 check(value == "gold default gold default",
                     $"{mode}: a case without a condition matches Value; no match runs the default or completes with Default; an empty case completes with its label ('{value}')");
+                var any = Output(await Run("port-switch-any"));
+                check(any == "a - c a - e default",
+                    $"{mode}: a MatchAny Switch runs every matching case, routes on every selected label, an empty case too, and runs the default only on no match ('{any}')");
+                var anyBreak = Output(await Run("port-switch-any-break"));
+                check(anyBreak == "- -", $"{mode}: a MatchAny branch that breaks ends the Switch and its loop at once and cancels the branch that waits ('{anyBreak}')");
                 var loops = Output(await Run("port-for"));
                 check(loops == "10 6 12 0 6 6 1",
                     $"{mode}: For walks [0,5), [1,3], 6 down by 2, nothing for a step away from the end, a range pinned at the start, [3,1] down by 1, and stops on Break ('{loops}')");
@@ -168,6 +212,12 @@ internal static class PortChecks
                 await owner.PumpAsync(poll: true, keepPolling: true, until: () => Output(owner.State($"0/{suspendId}")) is not null);
                 var resumed = Output(owner.State($"0/{suspendId}"));
                 check(resumed == "1 2 gold", $"{mode}: For, Do and Switch go on from committed state when their bodies wait across turns ('{resumed}')");
+
+                var anyWaitId = $"port-switch-any-wait-{mode}";
+                owner.Worker.Post(new Message($"{anyWaitId}#start", InstanceRef.In(0, anyWaitId), Kinds.Start, Start: NativeModel.Spec("port-switch-any-wait", mode)), fresh: true);
+                await owner.PumpAsync(poll: true, keepPolling: true, until: () => Output(owner.State($"0/{anyWaitId}")) is not null);
+                var anyWait = Output(owner.State($"0/{anyWaitId}"));
+                check(anyWait == "p qp pq", $"{mode}: a MatchAny Switch starts every selected branch at once and completes after the last of them, across turns ('{anyWait}')");
 
                 lines.GetStringBuilder().Clear();
                 await Run("port-lines");

@@ -423,10 +423,15 @@ public static class NativeExecutableMapper
             {
                 var version = source.Structure?.SchemaVersion is "1.0.0" ? "1.0.0" : "2.0.0";
                 var structure = Read<SwitchStructure>(source, "Switch", "elsa.switch.structure", version);
-                // Native's Switch takes the first matching case only, so a switch that selects every matching case
-                // (spec 1208 FR-031) would run fewer branches here than it was authored to run.
-                if (structure.Mode is { } mode && !StringComparer.Ordinal.Equals(mode, "MatchFirst"))
-                    throw NativeMappingRefusedException.Activity(id, $"Switch mode '{mode}' does not run on this host, which takes the first matching case only. Set the mode to MatchFirst, or use a separate If for each case.");
+                // MatchAny selects every matching case (spec 1208 FR-031, spec 1233); a mode an Elsa 3 expression chose is
+                // a MatchAny Switch whose conditions read the mode (spec 1246), so it needs nothing more here.
+                switch (structure.Mode)
+                {
+                    case null or Native.Switch.MatchFirst: break;
+                    case Native.Switch.MatchAny: node.Inputs[Native.Switch.ModeInput] = Native.Binding.Literal(Native.Switch.MatchAny); break;
+                    case var mode:
+                        throw NativeMappingRefusedException.Activity(id, $"Switch mode '{mode}' does not run on this host, which runs {Native.Switch.MatchFirst} and {Native.Switch.MatchAny}. Choose one of them.");
+                }
                 foreach (var @case in structure.Cases ?? [])
                 {
                     Native.Binding? condition = null;

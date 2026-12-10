@@ -66,18 +66,33 @@ public sealed class If : CompositeActivity
 /// no condition; otherwise the default branch. Conditions are evaluated in order, only as far as the first match. The
 /// Switch completes with the case's label or <see cref="DefaultOutcome"/>, also when the selected slot has no branch,
 /// and with Break when its branch does.
+/// <para>
+/// In <see cref="MatchAny"/> mode (spec 1208 FR-031, spec 1233) every case condition is evaluated, in order, before any
+/// branch starts; every matching case is selected, and the default only when none matches. Each selected case's branch is
+/// scheduled at once, in case order, and the Switch completes once all of them have completed, with every matching label
+/// in case order (an empty case contributes its label without a branch). A branch that ends on Break ends the Switch on
+/// Break and cancels the branches still running. A branch that faults faults the Switch, as in the first-match mode.
+/// </para>
 /// </summary>
 public sealed class Switch : CompositeActivity
 {
     public const string DefaultSlot = "Default";
     public const string DefaultOutcome = "Default";
+    public const string MatchFirst = "MatchFirst";
+    public const string MatchAny = "MatchAny";
+    public const string ModeInput = "Mode";
     public static string CaseSlot(string label) => "Case:" + label;
 
     /// <summary>What a case without a condition is compared with: a string, or null, which matches no case.</summary>
     [Input] public JsonNode? Value { get; set; }
 
+    /// <summary><see cref="MatchFirst"/> (also when absent) or <see cref="MatchAny"/>; a literal, checked when the definition is registered.</summary>
+    [Input] public string? Mode { get; set; }
+
     protected internal override void Execute(CompositeContext context)
     {
+        var any = StringComparer.Ordinal.Equals(Mode, MatchAny);
+        var selected = new List<string>();
         foreach (var @case in context.Node.Cases)
         {
             bool matches;
@@ -100,18 +115,38 @@ public sealed class Switch : CompositeActivity
                 context.Fault(new ActivityFault("switch.condition.invalid", $"The condition of case '{@case.Label}' is not a Boolean."));
                 return;
             }
-            if (matches)
+            if (!matches) continue;
+            if (!any)
             {
                 Run(context, CaseSlot(@case.Label), @case.Label);
                 return;
             }
+            selected.Add(@case.Label);
         }
-        Run(context, DefaultSlot, DefaultOutcome);
+        if (selected.Count == 0)
+        {
+            Run(context, DefaultSlot, DefaultOutcome);
+            return;
+        }
+        // Every selected branch starts now, in case order; none waits for an earlier one to finish.
+        var state = new SwitchState { Selected = selected };
+        foreach (var label in selected)
+            if (context.Children.FirstOrDefault(c => c.Slot == CaseSlot(label)) is { } branch) state.Pending.Add(context.Schedule(branch));
+        if (state.Pending.Count == 0) context.Complete(selected, null);
+        else context.SetState(state);
     }
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
-        if (child.Outcome == Break.Outcome) { context.Complete(Break.Outcome); return; }
+        if (child.Outcome == Break.Outcome) { context.Complete(Break.Outcome); return; }     // also cancels the branches still running
+        if (context.ReadState<SwitchState>() is { } state)
+        {
+            // Several selected branches: the Switch completes once, when the last of them has, with every selected label.
+            if (!state.Pending.Remove(child.Frame)) return;
+            if (state.Pending.Count == 0) context.Complete(state.Selected, null);
+            else context.SetState(state);
+            return;
+        }
         var slot = context.Children.First(c => c.Id == child.Node).Slot!;
         context.Complete(slot == DefaultSlot ? DefaultOutcome : slot["Case:".Length..]);
     }
@@ -125,6 +160,9 @@ public sealed class Switch : CompositeActivity
     /// <summary>The definition's own rules, checked when it is registered: unique labels (an empty one too, as the old core allows), and one branch per case or default.</summary>
     internal static void Validate(Node node, string workflow)
     {
+        if (node.Inputs.TryGetValue(ModeInput, out var mode) &&
+            !(mode is LiteralBinding { Value: JsonValue text } && text.TryGetValue<string>(out var name) && name is MatchFirst or MatchAny))
+            throw new InvalidOperationException($"Switch '{node.Id}' in '{workflow}' needs a literal mode, {MatchFirst} or {MatchAny}.");
         var labels = new HashSet<string>(StringComparer.Ordinal);
         foreach (var @case in node.Cases)
             if (@case.Label is null || !labels.Add(@case.Label))
@@ -134,6 +172,13 @@ public sealed class Switch : CompositeActivity
             if (child.Slot is not { } slot || !(slot == DefaultSlot || slot.StartsWith("Case:", StringComparison.Ordinal) && labels.Contains(slot["Case:".Length..])) || !slots.Add(slot))
                 throw new InvalidOperationException($"Child '{child.Id}' of Switch '{node.Id}' in '{workflow}' must fill one case's slot or the default, once ('{child.Slot}').");
     }
+}
+
+/// <summary>A MatchAny Switch's frame: the labels it selected, in case order, and the branches still running.</summary>
+public sealed record SwitchState
+{
+    public List<string> Selected { get; set; } = [];
+    public List<string> Pending { get; set; } = [];
 }
 
 /// <summary>A composite that a graph Complete in its body can end (<see cref="ExitEffect"/>).</summary>

@@ -10,16 +10,11 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// <summary>Real import, publication and execution of structured Elsa 3 MatchAny bodies (S-12).</summary>
 public sealed class SwitchMatchAnyRunTests
 {
-    // The kernel host takes the first matching case only, so it refuses a MatchAny Switch at publish. The converter
-    // writes a MatchAny Switch for an Elsa 3 mode of MatchAny and for a mode set by an expression (spec 1246), so every
-    // such test stops at publish here until the kernel host runs MatchAny (#6726).
-    private const string MatchAnyRefused = "#6726: the kernel host refuses a Switch in MatchAny mode at publish (409 definition_unsupported: \"Switch mode 'MatchAny' does not run on this host, which takes the first matching case only\"). A converted switch has that mode when its Elsa 3 mode is MatchAny or an expression.";
-
     [Theory]
-    [InlineData("MatchAny", true, true, "a,c,empty", "a,c", Skip = MatchAnyRefused)]
+    [InlineData("MatchAny", true, true, "a,c,empty", "a,c")]
     [InlineData("MatchFirst", true, true, "a", "a")]
-    [InlineData("MatchAny", false, true, "Default", "fallback", Skip = MatchAnyRefused)]
-    [InlineData("MatchAny", false, false, "Default", "", Skip = MatchAnyRefused)]
+    [InlineData("MatchAny", false, true, "Default", "fallback")]
+    [InlineData("MatchAny", false, false, "Default", "")]
     public async Task Converted_bodies_and_Default_keep_selection_and_one_Sequence_successor(
         string mode, bool matches, bool withDefault, string labels, string effects)
     {
@@ -34,7 +29,7 @@ public sealed class SwitchMatchAnyRunTests
         Assert.Single(run.Activities, item => item.AuthoredActivityId == "after");
     }
 
-    [Fact(Skip = MatchAnyRefused)]
+    [Fact]
     public async Task A_waiting_converted_body_holds_the_Switch_and_Done_successor_until_resume()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -56,7 +51,7 @@ public sealed class SwitchMatchAnyRunTests
         AssertSelected(completed, "a,c,empty");
     }
 
-    [Fact(Skip = MatchAnyRefused)]
+    [Fact]
     public async Task Done_mapping_after_multiple_case_bodies_keeps_one_default_join_and_a_dead_path()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -79,7 +74,7 @@ public sealed class SwitchMatchAnyRunTests
         Assert.Single(run.Activities, item => item.AuthoredActivityId == "c");
     }
 
-    [Theory(Skip = MatchAnyRefused)]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Proven_safe_Break_ports_or_case_local_loops_leave_the_other_selected_wait_running(bool localLoop)
@@ -104,7 +99,7 @@ public sealed class SwitchMatchAnyRunTests
         Assert.Single(completed.Activities, item => item.AuthoredActivityId == "after");
     }
 
-    [Fact(Skip = MatchAnyRefused)]
+    [Fact]
     public async Task Converted_Finish_in_a_selected_body_keeps_workflow_terminal_without_running_Sequence_successor()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -167,7 +162,7 @@ public sealed class SwitchMatchAnyRunTests
     [Theory]
     [InlineData("setOutcome('Break');", false)]
     [InlineData("setOutcomes(['Done','Other']);", false)]
-    [InlineData("setOutcome('Ordinary');", true, Skip = MatchAnyRefused)]
+    [InlineData("setOutcome('Ordinary');", true)]
     public async Task No_match_Default_keeps_the_same_fidelity_guards_and_ordinary_successor(string script, bool safe)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -188,7 +183,7 @@ public sealed class SwitchMatchAnyRunTests
         AssertSelected(run, "Default");
     }
 
-    [Fact(Skip = MatchAnyRefused)]
+    [Fact]
     public async Task A_converted_waiting_Default_holds_no_match_success_until_it_resumes()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -209,7 +204,7 @@ public sealed class SwitchMatchAnyRunTests
     /// Spec 1246: a JavaScript mode is read when the switch runs. One MatchAny Switch keeps every case body's id, and
     /// each case condition reads the mode, so it selects what Elsa 3 selected for that mode value.
     /// </summary>
-    [Theory(Skip = MatchAnyRefused)]
+    [Theory]
     [InlineData("return 'MatchAny'", "a,c,empty", "a,c")]
     [InlineData("' MatchAny '", "a,c,empty", "a,c")]
     [InlineData("1", "a,c,empty", "a,c")]
@@ -232,7 +227,7 @@ public sealed class SwitchMatchAnyRunTests
         Assert.Equal(expected, run.ExecutedNodeIds.Where(id => id is "a" or "b" or "c" or "fallback" or "after").Order(StringComparer.Ordinal));
     }
 
-    [Theory(Skip = MatchAnyRefused)]
+    [Theory]
     [InlineData("return 'MatchAny'")]
     [InlineData("return 'MatchFirst'")]
     public async Task An_expression_mode_with_no_match_runs_the_default(string modeScript)
@@ -250,8 +245,7 @@ public sealed class SwitchMatchAnyRunTests
     /// Elsa 3 evaluated the mode input before the activity ran, so an invalid mode faults ahead of a case condition that
     /// would also fault.
     /// </summary>
-    // Before the refusal, this run faulted with expression.failed and the kernel host kept no fault message, so the mode message could not be checked.
-    [Fact(Skip = MatchAnyRefused)]
+    [Fact]
     public async Task An_unknown_mode_faults_before_any_case_condition_runs()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -264,7 +258,7 @@ public sealed class SwitchMatchAnyRunTests
     }
 
     /// <summary>Names are read case-insensitively, a leniency over Elsa 3, whose enum parse was case-sensitive.</summary>
-    [Fact(Skip = MatchAnyRefused)]
+    [Fact]
     public async Task A_mode_name_in_another_letter_case_is_accepted()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -275,8 +269,7 @@ public sealed class SwitchMatchAnyRunTests
         AssertSelected(run, "a,c,empty");
     }
 
-    // Before the refusal, these runs faulted with expression.failed and the kernel host kept no fault message, so the mode message could not be checked.
-    [Theory(Skip = MatchAnyRefused)]
+    [Theory]
     [InlineData("return 'Sometimes'", "\"Sometimes\"")]
     [InlineData("return 2", "2")]
     [InlineData("return 0 / 0", "NaN")]
@@ -301,8 +294,7 @@ public sealed class SwitchMatchAnyRunTests
     /// FR-002, FR-008: JavaScript conditions are read with truthiness, and the mode and conditions go through the script
     /// conversion (here Elsa 3 variable accessors), so under MatchFirst a truthy earlier case holds back a later one.
     /// </summary>
-    // Before the refusal, a mode and conditions that read variables (getMode(), getFlag()) faulted with expression.failed where Completed is expected.
-    [Theory(Skip = MatchAnyRefused)]
+    [Theory]
     [InlineData("MatchAny", "a,c", "a,c")]
     [InlineData("MatchFirst", "a", "a")]
     public async Task An_expression_mode_reads_variables_and_truthy_conditions(string mode, string labels, string effects)
@@ -330,7 +322,7 @@ public sealed class SwitchMatchAnyRunTests
     /// Elsa 3 evaluated every case condition before choosing by mode, so a later condition that throws faults the switch
     /// even under MatchFirst when an earlier case matched.
     /// </summary>
-    [Fact(Skip = MatchAnyRefused)]
+    [Fact]
     public async Task Under_MatchFirst_a_later_condition_that_throws_still_faults_the_switch()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -345,7 +337,7 @@ public sealed class SwitchMatchAnyRunTests
     }
 
     /// <summary>US2 scenario 4: a FlowSwitch in a flowchart follows every matching connection under MatchAny, the first under MatchFirst.</summary>
-    [Theory(Skip = MatchAnyRefused)]
+    [Theory]
     [InlineData("return 'MatchAny'", "one,two")]
     [InlineData("return 'MatchFirst'", "one")]
     public async Task A_FlowSwitch_with_an_expression_mode_follows_the_connections_Elsa3_followed(string modeScript, string reached)
@@ -384,8 +376,21 @@ public sealed class SwitchMatchAnyRunTests
                 Assert.True(selected.Contains(label) == run.ExecutedNodeIds.Contains(body), $"{label}: {run.Describe()}");
     }
 
-    private static async Task<string> FaultAsync(Elsa3ImportHost host, RunState run) =>
-        await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
+    /// <summary>
+    /// The run's fault with its message. A kernel host keeps no terminal output for a faulted run, so the run read gives
+    /// the fault's code only; the message is on the incident the faulted Switch raised (#6727), read from its inspection.
+    /// </summary>
+    private static async Task<string> FaultAsync(Elsa3ImportHost host, RunState run)
+    {
+        var fault = await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
+        var messages = new List<string> { fault };
+        foreach (var activity in run.Activities.Where(activity => activity.Status == ActivityExecutionStatus.Faulted))
+        {
+            var detail = await host.GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(activity.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(activity.ActivityExecutionId)}");
+            messages.AddRange((detail["incidents"]?.AsArray() ?? []).Select(incident => (string?)incident?["message"]).OfType<string>());
+        }
+        return string.Join("\n", messages);
+    }
 
     private static JsonObject JavaScript(string value) => new()
     {

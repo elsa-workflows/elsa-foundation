@@ -85,34 +85,36 @@ public sealed class MappingStructureTests
     }
 
     /// <summary>
-    /// Native's Switch takes the first matching case. A MatchAny switch (spec 1208 FR-031) is refused, so it never
-    /// publishes and then runs fewer cases than authored; MatchFirst, the default, maps as before.
+    /// #6726: a MatchAny switch (spec 1208 FR-031, spec 1233) maps with its mode, so Native's Switch runs every matching
+    /// case; MatchFirst, the default, maps as before, with no mode. A mode this host does not know is refused.
     /// </summary>
     [Theory]
-    [InlineData("MatchAny", true)]
-    [InlineData("MatchFirst", false)]
-    [InlineData(null, false)]
-    public void A_switch_that_selects_every_matching_case_is_refused(string? mode, bool refused)
+    [InlineData("MatchAny", "MatchAny")]
+    [InlineData("MatchFirst", null)]
+    [InlineData(null, null)]
+    public void A_switch_maps_its_mode(string? mode, string? mapped)
     {
-        var structure = Structure("elsa.switch.structure", new
-        {
-            cases = new object[] { new { match = "a", activity = "a-branch" } },
-            @default = (string?)null,
-            mode,
-        }, "2.0.0");
-        var executable = Executable(Node("switch", Types.Switch, [Literal("Value", "a", "String")], structure,
-            [Slot("Switch.Case[a]", WriteLine("a-branch", Literal("text", "a")))]));
+        var workflow = NativeExecutableMapper.Map(SwitchWithMode(mode));
 
-        if (!refused)
-        {
-            Assert.Equal(["a"], NativeExecutableMapper.Map(executable).Root.Cases.Select(c => c.Label));
-            return;
-        }
-
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
-        Assert.Equal("switch", refusal.Node);
-        Assert.Contains("Switch mode 'MatchAny' does not run on this host", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(["a"], workflow.Root.Cases.Select(c => c.Label));
+        Assert.Equal(mapped, workflow.Root.Inputs.ContainsKey(Native.Switch.ModeInput) ? LiteralOf(workflow.Root, Native.Switch.ModeInput)?.GetValue<string>() : null);
     }
+
+    [Fact]
+    public void A_switch_mode_this_host_does_not_know_is_refused()
+    {
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(SwitchWithMode("Sometimes")));
+
+        Assert.Equal("switch", refusal.Node);
+        Assert.Contains("Switch mode 'Sometimes' does not run on this host, which runs MatchFirst and MatchAny. Choose one of them.", refusal.Message, StringComparison.Ordinal);
+    }
+
+    private static WorkflowExecutable SwitchWithMode(string? mode) => Executable(Node("switch", Types.Switch, [Literal("Value", "a", "String")], Structure("elsa.switch.structure", new
+    {
+        cases = new object[] { new { match = "a", activity = "a-branch" } },
+        @default = (string?)null,
+        mode,
+    }, "2.0.0"), [Slot("Switch.Case[a]", WriteLine("a-branch", Literal("text", "a")))]));
 
     [Theory]
     [InlineData(Types.For, "For", "elsa.for.structure", typeof(Native.For))]
