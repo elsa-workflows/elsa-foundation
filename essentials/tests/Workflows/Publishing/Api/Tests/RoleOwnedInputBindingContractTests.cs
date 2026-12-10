@@ -353,7 +353,10 @@ public sealed class RoleOwnedInputBindingContractTests
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var input = CollectionInput("ExpectedStatusCodes", "Int32");
 
-        Assert.Throws<ValueConversionPublicationException>(() => compiler.Compile("node-send", input, ArgumentValue.FromClr("200, 404", "Literal")));
+        var exception = Assert.Throws<ValueConversionPublicationException>(() =>
+            compiler.Compile("node-send", input, ArgumentValue.FromClr("200, 404", "Literal")));
+        Assert.Equal(ValueConversionRejectionReason.LiteralCoercionFailed, exception.ReasonCode);
+        Assert.StartsWith("VF-COER-001", exception.Message, StringComparison.Ordinal);
         var binding = compiler.Compile("node-send", input, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new[] { 200, 404 }), "Literal"));
 
         var array = binding.Literal!.InlineValue!.Value;
@@ -434,6 +437,81 @@ public sealed class RoleOwnedInputBindingContractTests
         var input = CollectionInput("SupportedMethods", "String");
 
         Assert.Throws<ValueConversionPublicationException>(() => compiler.Compile("node-endpoint", input, ArgumentValue.FromClr("[\"GET\",\"POST\"]", "Literal")));
+    }
+
+    [Fact]
+    public void VariableDefault_ParsesJsonArrayTextAndPreservesStringItems()
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var type = new TypeReference("String", CollectionKind.List);
+        var items = new[] { "first,second", "quoted \"value\"" };
+        var variable = new VariableDefinition("items", "Items", type, null,
+            ArgumentValue.FromClr(JsonSerializer.Serialize(items), "Literal"));
+
+        var declaration = compiler.CompileVariableDeclaration("scope", variable);
+
+        Assert.Equal(items, declaration.InitialBinding!.Literal!.InlineValue!.Value.EnumerateArray().Select(item => item.GetString()));
+    }
+
+    [Theory]
+    [InlineData(CollectionKind.Array)]
+    [InlineData(CollectionKind.List)]
+    [InlineData(CollectionKind.HashSet)]
+    public void VariableDefault_ParsesJsonArrayTextForTheDeclaredNumericCollection(CollectionKind kind)
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var variable = new VariableDefinition("items", "Items", new TypeReference("Int32", kind), null,
+            ArgumentValue.FromClr("[1,2]", "Literal"));
+
+        var declaration = compiler.CompileVariableDeclaration("scope", variable);
+
+        Assert.Equal([1, 2], declaration.InitialBinding!.Literal!.InlineValue!.Value.EnumerateArray().Select(item => item.GetInt32()));
+    }
+
+    [Fact]
+    public void VariableDefault_PreservesTheAuthoredNumericTokens()
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        const string text = "[9007199254740993,1234567890.123456789012345]";
+        var variable = new VariableDefinition("items", "Items", new TypeReference("System.Text.Json.JsonElement", CollectionKind.Array), null,
+            ArgumentValue.FromClr(text, "Literal"));
+
+        var declaration = compiler.CompileVariableDeclaration("scope", variable);
+
+        Assert.Equal(text, declaration.InitialBinding!.Literal!.InlineValue!.Value.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("1, 2")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("42")]
+    [InlineData("""[1,"invalid"]""")]
+    public void VariableDefault_RefusesInvalidCollectionTextWithStructuredDiagnostic(string text)
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var variable = new VariableDefinition("items", "Items", new TypeReference("Int32", CollectionKind.Array), null,
+            ArgumentValue.FromClr(text, "Literal"));
+
+        var exception = Assert.Throws<ValueConversionPublicationException>(() => compiler.CompileVariableDeclaration("scope", variable));
+
+        Assert.Equal(ValueConversionRejectionReason.LiteralCoercionFailed, exception.ReasonCode);
+        Assert.StartsWith("VF-COER-001", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("items", exception.Binding!.ReferenceKey);
+    }
+
+    [Fact]
+    public void Compiler_NullSupportedMethods_RemainsAnExplicitNullCollection()
+    {
+        // Spec 267 imports a null Elsa 3 member as a typed Literal null. HttpEndpoint then defaults to GET.
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var input = CollectionInput("SupportedMethods", "String");
+
+        var binding = compiler.Compile("node-endpoint", input, new ArgumentValue(null, "Literal"));
+
+        Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
+        Assert.Equal(ValuePresence.ExplicitNull, binding.Literal!.Presence);
     }
 
     [Fact]

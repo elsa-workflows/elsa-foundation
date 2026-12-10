@@ -1589,8 +1589,8 @@ export function WorkflowEditor({
       const applied = await commitNativeBlock(draft, frames, selectedNodeId, next, selection, () => isCurrent() && editorDoc.canEdit());
       if (!applied) throw new Error("The source changed before the edit could be committed.");
       canvas.selectNodes(selection);
-      if (selection[0]) queueCanvasNodeFocus(selection[0]);
-    }
+    },
+    focusReplacement: queueCanvasNodeFocus
   };
 
   const hasUnsavedChanges = !documentAdapter && !!editableDraft && !!persistedDraft
