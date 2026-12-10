@@ -65,8 +65,8 @@ internal sealed class Elsa3ParallelBranchNamesRewrite : IElsa3NodeRewrite
         context.Node.StructureFields["threshold"] = 1;
         if (rule.BehaviourWarning is { } warning)
             context.Warning(warning,
-                "Fork WaitAny becomes a Parallel with threshold 1; cancellation of the other branches may differ.",
-                "Review the converted workflow's behaviour for this difference.",
+                Elsa3ActivityNormalizer.ForkWaitAnyMessage,
+                Elsa3ActivityNormalizer.ForkWaitAnyGuidance,
                 property);
     }
 }

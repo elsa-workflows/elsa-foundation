@@ -153,16 +153,16 @@ internal static class Elsa3LiteralConversion
         else interpreted = local.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", System.Globalization.CultureInfo.InvariantCulture);
         report(new(Elsa3ActivityDiagnosticCodes.LiteralDateInterpreted, path,
             options.DateInterpretation == Elsa3DateInterpretation.SourceTimeZone
-                ? "A date literal without an offset was interpreted in the configured source time zone, with that zone's offset on its date."
-                : "A date literal without an offset was interpreted as UTC. Its instant differs from Elsa 3 if that server was not on UTC.",
-            "Keep the same date interpretation when converting this workflow again.",
+                ? "A date and time written without a time zone (such as '2026-03-01T09:00:00') was read in the source time zone set for this migration."
+                : "A date and time written without a time zone (such as '2026-03-01T09:00:00') was read as UTC. Elsa 3 read it in its server's time zone, so the moment differs when that server was not on UTC: on a server in Amsterdam, 09:00 meant 08:00 UTC.",
+            "No action is needed when the Elsa 3 server ran on UTC. Otherwise run the migration with the Elsa 3 server's time zone as the source time zone. Use the same setting every time this workflow is converted.",
             options.DateInterpretation == Elsa3DateInterpretation.SourceTimeZone ? Elsa3MigrationDiagnosticSeverity.Info : Elsa3MigrationDiagnosticSeverity.Warning));
         return JsonSerializer.SerializeToElement(interpreted, JsonBaseline.Options);
     }
 
     internal static Note WallClock(string path) => new(Elsa3ActivityDiagnosticCodes.LiteralDateWallClock, path,
-        "Elsa 4 normalizes DateTime instants and offset-carrying DateOnly values to UTC; the wall-clock hour or date can differ from Elsa 3. An expression's date value is not known during import.",
-        "Check the converted date behaviour against the Elsa 3 server's time zone.", Elsa3MigrationDiagnosticSeverity.Warning);
+        "Elsa 4 keeps a date and time as UTC. The moment stays the same, but the hour or the day read from it can differ from Elsa 3: 09:00 in Amsterdam is 08:00 UTC. An expression gives this value, so the conversion cannot see it.",
+        "No action is needed when the workflow only compares the moment or passes it on. Check steps that show the time, or take the hour or the day from it: convert to the wanted time zone there.", Elsa3MigrationDiagnosticSeverity.Warning);
 
     private static LiteralRefusal RefuseDate(string path, string message) => new(Elsa3ActivityDiagnosticCodes.LiteralDateOffsetMissing, path, message,
         "Set the Elsa 3 converter's date interpretation to SourceTimeZone with the server's IANA zone, or add Z or an explicit offset to the value; choose AssumeUtc only to accept UTC behaviour.");

@@ -436,9 +436,9 @@ internal static class Elsa3VariableMapper
             json = Elsa3LiteralConversion.Rewrite(value, type, options, report);
             var contract = JsonConversionContract.For(type);
             var converted = contract.Read(json, type, diagnostic => report(new(diagnostic.Code, diagnostic.Path,
-                $"JSON conversion of a starting value to {diagnostic.TargetType.Name} reported {diagnostic.Code}" +
-                (diagnostic.Converter is null ? "." : $" using {diagnostic.Converter}."),
-                "Check the literal against the target's exact JSON member names and scoped conversion contract.",
+                $"The starting value was read as a {diagnostic.TargetType.Name}, and that reading reported '{diagnostic.Code}'" +
+                (diagnostic.Converter is null ? "." : $" (converter {diagnostic.Converter})."),
+                $"Compare the starting value in the converted workflow with the one in Elsa 3. A member is only read when its name is spelled exactly as {diagnostic.TargetType.Name} declares it, in the same letter case.",
                 diagnostic.Code == "json-unmatched-coverage-unavailable" ? Elsa3MigrationDiagnosticSeverity.Info : Elsa3MigrationDiagnosticSeverity.Warning)));
             // Validate a typed copy; preserve every carried object member, including unknown keys.
             if (json.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array)) json = contract.Write(converted, type);
