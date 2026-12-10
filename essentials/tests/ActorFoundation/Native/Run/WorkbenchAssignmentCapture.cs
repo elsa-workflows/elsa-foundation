@@ -17,6 +17,7 @@ internal static partial class WorkbenchPostgresPreview
         var sqlite = postgres ? null : Path.Combine(workspace.FullName, "actor.sqlite");
         const string workflow = "capture-approved-variable";
         const string lifecycleWorkflow = "capture-payload-lifecycle";
+        const string ephemeralWorkflow = "capture-ephemeral";
         const string variable = "synthetic-balance";
         const string result = "independent terminal result";
         const string journalValue = "9876543210";
@@ -32,12 +33,14 @@ internal static partial class WorkbenchPostgresPreview
             string defaultOff;
             string unselectedDefinition;
             string lifecycleDefinition;
+            (string Definition, JsonElement Publication) ephemeral;
             using (var publisher = Start())
             using (var client = await SignInAsync(publisher))
             {
-                settings["AssignmentCaptureDefinition"] = await PublishAsync(client, workflow, capture: true, lifecycle: false);
-                lifecycleDefinition = await PublishAsync(client, lifecycleWorkflow, capture: true);
-                unselectedDefinition = await PublishAsync(client, "capture-unselected", capture: false);
+                settings["AssignmentCaptureDefinition"] = (await PublishAsync(client, workflow, capture: true, lifecycle: false)).Definition;
+                lifecycleDefinition = (await PublishAsync(client, lifecycleWorkflow, capture: true)).Definition;
+                unselectedDefinition = (await PublishAsync(client, "capture-unselected", capture: false)).Definition;
+                ephemeral = await PublishAsync(client, ephemeralWorkflow, capture: true, lifecycle: false, ephemeral: true);
                 defaultOff = await InvokeAsync(client, workflow);
                 await RequireCompletedAsync(client, defaultOff, expectedBalance: 120);
                 await CheckEventOutputAsync(client);
@@ -52,6 +55,30 @@ internal static partial class WorkbenchPostgresPreview
             {
                 threeWrites = await InvokeAsync(client, workflow);
                 await RequireCompletedAsync(client, threeWrites, expectedBalance: 120);
+                await owner.StopAsync();
+            }
+
+            settings["AssignmentCaptureDefinition"] = ephemeral.Definition;
+            using (var owner = Start(settings))
+            using (var client = await SignInAsync(owner))
+            {
+                await using var db = OpenDatabase();
+                var occurrenceCount = db.Database.SqlQueryRaw<long>("""
+                    SELECT count(*) AS "Value" FROM "FoundationAssignmentOccurrences" WHERE "Tenant" = 'default'
+                    """);
+                var before = await occurrenceCount.SingleAsync(token);
+                var artifact = ephemeral.Publication.GetProperty("artifactId").GetString()!;
+                var reference = ephemeral.Publication.GetProperty("sourceReferenceId").GetString()!;
+                var executed = await ReadAsync(client, $"/runtime/workflows/executables/{Uri.EscapeDataString(artifact)}/execute",
+                    new { sourceReferenceId = reference });
+                Require(executed.GetProperty("persistenceOutcome").GetString() == "Volatile" &&
+                    executed.GetProperty("actorStatus").GetString() == "Finished" &&
+                    (!executed.TryGetProperty("workflowExecutionId", out var executionId) || executionId.ValueKind == JsonValueKind.Null),
+                    $"the capture-approved Ephemeral publication completes inline without a durable run ({executed.GetRawText()})");
+                var envelope = executed.GetProperty("envelopeId").GetString()!;
+                using var history = await client.GetAsync(CapturePath(envelope), token);
+                Require(history.StatusCode == HttpStatusCode.NotFound && await occurrenceCount.SingleAsync(token) == before,
+                    "the Ephemeral start leaves no assignment history or stored occurrences");
                 await owner.StopAsync();
             }
 
@@ -250,12 +277,10 @@ internal static partial class WorkbenchPostgresPreview
             return client;
         }
 
-        async Task<string> PublishAsync(HttpClient client, string name, bool capture, bool lifecycle = true)
+        async Task<(string Definition, JsonElement Publication)> PublishAsync(HttpClient client, string name, bool capture,
+            bool lifecycle = true, bool ephemeral = false)
         {
             var type = new { alias = lifecycle ? "System.Int64?" : "Int64", collectionKind = "single" };
-            var start = await NodeAsync("entry", "Elsa.HttpEndpoint",
-                [("Path", $"core-preview/{name}"), ("CanStartWorkflow", true), ("SupportedMethods", new[] { "POST" })]);
-            var answer = await NodeAsync("answer", "Elsa.WriteHttpResponse", [("StatusCode", 200), ("Body", "done")]);
             var setOutput = new
             {
                 nodeId = "result", activityVersionId = "elsa.intrinsic.set-output@1", outputs = Array.Empty<object>(),
@@ -269,9 +294,13 @@ internal static partial class WorkbenchPostgresPreview
                         parameters = new { balance = new { kind = "Variable", declaringScopeNodeId = "workflow", variableKey = variable } } }
                 } } }
             };
-            List<object> activities = [start, Assign("one", 110), Assign("two", 125), Assign("three", 120)];
+            List<object> activities = [];
+            if (!ephemeral) activities.Add(await NodeAsync("entry", "Elsa.HttpEndpoint",
+                [("Path", $"core-preview/{name}"), ("CanStartWorkflow", true), ("SupportedMethods", new[] { "POST" })]));
+            activities.AddRange([Assign("one", 110), Assign("two", 125), Assign("three", 120)]);
             if (lifecycle) activities.AddRange([Assign("clear", null), Assign("over-budget", 9876543210L)]);
-            activities.AddRange([setOutput, answer]);
+            activities.Add(setOutput);
+            if (!ephemeral) activities.Add(await NodeAsync("answer", "Elsa.WriteHttpResponse", [("StatusCode", 200), ("Body", "done")]));
             var root = await NodeAsync("root", "Elsa.Sequence", [], new
             {
                 kind = "elsa.sequence.structure", schemaVersion = "1.0.0", payload = new { activities }
@@ -283,12 +312,13 @@ internal static partial class WorkbenchPostgresPreview
                 {
                     rootActivity = root, variables = new[] { new { referenceKey = variable, name = "@Balance", type,
                         @default = Literal(0), captureAssignments = capture } },
-                    inputs = Array.Empty<object>(), outputs = Array.Empty<object>()
+                    inputs = Array.Empty<object>(), outputs = Array.Empty<object>(),
+                    strategyOptions = ephemeral ? new { persistenceMode = "Ephemeral" } : null
                 }
             });
             var version = submitted.GetProperty("version").GetProperty("id").GetString()!;
-            await ReadAsync(client, $"/publishing/workflows/{Uri.EscapeDataString(version)}/publish", new { });
-            return submitted.GetProperty("definition").GetProperty("id").GetString()!;
+            var publication = await ReadAsync(client, $"/publishing/workflows/{Uri.EscapeDataString(version)}/publish", new { });
+            return (submitted.GetProperty("definition").GetProperty("id").GetString()!, publication);
 
             object Assign(string node, object? value) => new
             {
