@@ -23,8 +23,8 @@ export async function executableActivityBindingsJourney(page: Page, info: TestIn
     return match!.definition.headVersionId;
   };
   const [sequenceVersion, requestVersion] = await Promise.all([
-    version("Elsa.Activities.Sequence.Activities.Sequence"),
-    version("Elsa.Activities.Http.Activities.SendHttpRequest")
+    version("Elsa.Sequence"),
+    version("Elsa.SendHttpRequest")
   ]);
   const expression = JSON.stringify("https://example.test/products/" + "longsegment".repeat(24) + "?id=1&preview=true");
   const textLiteral = "Example request content. ".repeat(7).trim();
@@ -123,8 +123,8 @@ export async function executableDesignerJourney(page: Page, info: TestInfo, capt
     return item!.definition.headVersionId;
   }
   const [sequenceVersion, lineVersion, flowVersion, compensationVersion, bpmnVersion] = await Promise.all([
-    version("Elsa.Activities.Sequence.Activities.Sequence"), version("Elsa.Activities.Primitives.Activities.WriteLine"),
-    version("Elsa.Activities.Flowchart.Activities.Flowchart"), version("Elsa.Activities.Compensation.Activities.CompensationScope"),
+    version("Elsa.Sequence"), version("Elsa.WriteLine"),
+    version("Elsa.Flowchart"), version("Elsa.Activities.Compensation.Activities.CompensationScope"),
     version("Elsa.Activities.Bpmn.Activities.BpmnProcess")
   ]);
   const line = (id: string, text: string): Node => ({ nodeId: id, activityVersionId: lineVersion, inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: text } }], outputs: [] });

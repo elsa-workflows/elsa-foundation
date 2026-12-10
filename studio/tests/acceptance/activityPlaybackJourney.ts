@@ -11,10 +11,10 @@ type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Cleanup = (cleanup: () => Promise<void>) => void;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[];
   structure?: { kind: string; schemaVersion: string; payload: unknown } };
-const types = { sequence: "Elsa.Activities.Sequence.Activities.Sequence", flowchart: "Elsa.Activities.Flowchart.Activities.Flowchart",
-  foreach: "Elsa.Activities.ForEach.Activities.ForEach", parallel: "Elsa.Activities.Parallel.Activities.Parallel",
-  if: "Elsa.Activities.If.Activities.If", write: "Elsa.Activities.Primitives.Activities.WriteLine",
-  event: "Elsa.Activities.Primitives.Activities.Event", fault: "Elsa.Activities.Primitives.Activities.Fault" };
+const types = { sequence: "Elsa.Sequence", flowchart: "Elsa.Flowchart",
+  foreach: "Elsa.ForEach", parallel: "Elsa.Parallel",
+  if: "Elsa.If", write: "Elsa.WriteLine",
+  event: "Elsa.Event", fault: "Elsa.Fault" };
 
 /** Owns only disposable, genuinely published/executed records. Renderer responses are never substituted. */
 async function harness(page: Page, info: TestInfo, capture: Capture, register: Cleanup) {

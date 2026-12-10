@@ -56,7 +56,7 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.Contains(run.Activities, state =>
             state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey") && state.Status == ActivityExecutionStatus.Completed);
         // The decision reads Total == 90, so the one Complete the body reaches is the Approved one.
-        var complete = Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Activities.Graph.Runtime.Activities.Complete");
+        var complete = Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Complete");
         Assert.Equal(approved, complete.ExecutableNodeId);
     }
 

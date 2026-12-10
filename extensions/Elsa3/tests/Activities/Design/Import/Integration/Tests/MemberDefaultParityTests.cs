@@ -196,9 +196,10 @@ public sealed class MemberDefaultParityTests
     [InlineData("Elsa.Timer", "interval", "-00:00:01")]
     public async Task Invalid_status_or_recurrence_is_refused_before_any_write(string type, string member, string value)
     {
-        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var isTimer = type == "Elsa.Timer";
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: !isTimer);
         var node = Activity("invalid", type); node[member] = Literal(value);
-        if (type == "Elsa.Timer") node["customProperties"] = new JsonObject { ["canStartWorkflow"] = true };
+        if (isTimer) node["customProperties"] = new JsonObject { ["canStartWorkflow"] = true };
         await RefusedWithoutWrites(host, Definition(Sequence(node)), member);
     }
 

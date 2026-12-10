@@ -143,7 +143,7 @@ public sealed class JavaScriptLibraryRunTests(ITestOutputHelper output)
     /// </summary>
     private static async Task<string> SubmitAsync(Elsa3ImportHost host, bool inputExpression)
     {
-        var typeKey = inputExpression ? "Elsa.Activities.Primitives.Activities.WriteLine" : typeof(RunJavaScript).FullName!;
+        var typeKey = inputExpression ? "Elsa.WriteLine" : RunJavaScript.ActivityType;
         var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeKey)}");
         var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeKey);
         JsonObject input;

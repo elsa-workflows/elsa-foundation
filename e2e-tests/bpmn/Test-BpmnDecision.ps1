@@ -18,9 +18,9 @@ param(
 $receipt = @{ sourceRevision = $SourceRevision; passed = $false; cases = @() }
 try {
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-    $processVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Bpmn.Activities.BpmnProcess'
-    $decisionVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Bpmn.Activities.BpmnDecision'
-    $writeVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+    $processVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.BpmnProcess'
+    $decisionVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.BpmnDecision'
+    $writeVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
     $cases = @(
         @{ name = 'literal-high'; value = 'High'; syntax = 'Literal'; gateway = 'exclusiveGateway'; expected = 'high'; default = $true },
         @{ name = 'trimmed-low'; value = ' Low '; syntax = 'Literal'; gateway = 'exclusiveGateway'; expected = 'low'; default = $true },

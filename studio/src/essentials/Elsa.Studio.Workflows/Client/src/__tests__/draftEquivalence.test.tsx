@@ -25,7 +25,7 @@ function executable(overrides: Partial<WorkflowExecutableSummary> = {}): Workflo
     definitionVersionId: "version-2",
     createdAt: "2026-07-01T00:00:00Z",
     publishedAt: "2026-07-01T00:00:00Z",
-    rootActivityType: "Elsa.Activities.Sequence.Activities.Sequence",
+    rootActivityType: "Elsa.Sequence",
     rootActivityVersion: "1.0.0",
     nodeCount: 3,
     resumeTargetCount: 0,

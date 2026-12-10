@@ -10,7 +10,7 @@ namespace Elsa.Workbench.ActivityDataSelectionProof;
 
 // TEST ONLY. Explicit Workbench import; absent from standard builds.
 // One real Customer object output, never a scalar ID substitute.
-[Activity(Icon = "UserRound")]
+[Activity("Fixture.GetCustomer", Icon = "UserRound")]
 [ActivityOutcome("Done")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class GetCustomer : Activity<CustomerResult>
@@ -40,7 +40,7 @@ public sealed record Customer
 
 // TEST ONLY. A plain String producer that is not a trigger, so a copied whole-value reference can run in any
 // position. It returns its authored Value unchanged as its one String Result.
-[Activity(Icon = "TextCursorInput")]
+[Activity("Fixture.EchoValue", Icon = "TextCursorInput")]
 [ActivityOutcome("Done")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class EchoValue : Activity<EchoValueResult>
@@ -56,7 +56,7 @@ public sealed record EchoValueResult([property: Output(Key = "Result", Path = "r
 
 // TEST ONLY. A consumer whose one String result is its Text input. A composed run hands that result to a workflow output
 // and reads the value the consumer received from the finished run, because the kernel host keeps no activity input values.
-[Activity(Icon = "Eye")]
+[Activity("Fixture.ObserveText", Icon = "Eye")]
 [ActivityOutcome("Done")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class ObserveText : Activity<ObserveTextResult>
@@ -72,7 +72,7 @@ public sealed record ObserveTextResult([property: Output(Key = "Result", Path = 
 
 // TEST ONLY. An installed activity that waits. The kernel host does not run those yet, so the composed toolbox hides it
 // and the catalog and the availability page say why. It is never placed or run.
-[Activity(Icon = "Hourglass")]
+[Activity("Fixture.WaitForApproval", Icon = "Hourglass")]
 [ActivityOutcome("Done")]
 public sealed class WaitForApproval : StatefulActivity<string, WaitForApprovalState, string>
 {
@@ -90,8 +90,15 @@ public sealed record WaitForApprovalState(string RequestedBy);
 [ShellFeature("ActivityDataSelectionProofTypes")]
 public sealed class ActivityDataSelectionProofTypesFeature : IShellFeature
 {
-    public void ConfigureServices(IServiceCollection services) =>
+    public void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(GetCustomer)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(EchoValue)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(ObserveText)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(WaitForApproval),
+            _ => "This host cannot run the approval wait. Use a user task instead."));
         services.AddSingleton<IVariableTypeDescriptorProvider, ProofVariableTypes>();
+    }
 }
 
 public sealed class ProofVariableTypes : IVariableTypeDescriptorProvider

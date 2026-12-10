@@ -137,9 +137,9 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The built-in activities an imported body converts to; reconciliation must have published them.</summary>
     private static readonly string[] RequiredCatalogTypes =
     [
-        "Elsa.Activities.Sequence.Activities.Sequence",
-        "Elsa.Activities.Flowchart.Activities.Flowchart",
-        "Elsa.Activities.Graph.Runtime.Activities.Complete"
+        "Elsa.Sequence",
+        "Elsa.Flowchart",
+        "Elsa.Complete"
     ];
 
     private readonly WebApplication _app;

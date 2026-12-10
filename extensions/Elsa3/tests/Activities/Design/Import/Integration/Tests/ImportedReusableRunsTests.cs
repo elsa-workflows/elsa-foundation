@@ -160,9 +160,9 @@ public sealed class ImportedReusableRunsTests(ImportedApprovalFixture fixture) :
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         // The body ran: its flowchart, the decision and the one Complete it reached.
-        Assert.Contains(run.Activities, state => state.ActivityType == "Elsa.Activities.Flowchart.Activities.Flowchart");
-        Assert.Contains(run.Activities, state => state.ActivityType == "Elsa.Activities.If.Activities.If" && state.Status == ActivityExecutionStatus.Completed);
-        Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Activities.Graph.Runtime.Activities.Complete" && state.Status == ActivityExecutionStatus.Completed);
+        Assert.Contains(run.Activities, state => state.ActivityType == "Elsa.Flowchart");
+        Assert.Contains(run.Activities, state => state.ActivityType == "Elsa.If" && state.Status == ActivityExecutionStatus.Completed);
+        Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Complete" && state.Status == ActivityExecutionStatus.Completed);
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public sealed class ImportedReusableVariableWriteTests
                 state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey") && state.Status == ActivityExecutionStatus.Completed);
             // The Actor timeline carries no outcome names. The body's decision reads the discounted total, so the one
             // Complete it reaches is the Approved one.
-            var complete = Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Activities.Graph.Runtime.Activities.Complete");
+            var complete = Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Complete");
             Assert.Equal(approved, complete.ExecutableNodeId);
             Assert.Single(run.Activities, state => state.ActivityType.EndsWith("RunJavaScript", StringComparison.Ordinal) && state.Status == ActivityExecutionStatus.Completed);
         }

@@ -7,6 +7,7 @@ using Elsa.Activities.Design.Tests.ClrFixture;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Xunit;
 
+
 namespace Elsa.Activities.Design.Tests.Unit;
 
 /// <summary>
@@ -115,7 +116,7 @@ public sealed class ActivityVersionResolverTests
 
         if (versionAttributeValue is not null)
         {
-            var versionCtor = typeof(VersionAttribute).GetConstructor([typeof(string)])!;
+            var versionCtor = typeof(Runtime.Core.Attributes.VersionAttribute).GetConstructor([typeof(string)])!;
             typeBuilder.SetCustomAttribute(new CustomAttributeBuilder(versionCtor, [versionAttributeValue]));
         }
 

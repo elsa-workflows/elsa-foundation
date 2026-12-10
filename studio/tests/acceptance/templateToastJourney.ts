@@ -26,8 +26,8 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
     const entry = result.items.find(item => item.definition.activityTypeKey === key);
     expect(entry, key).toBeTruthy(); return entry!.definition.headVersionId;
   }
-  const sequence = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const line = await version("Elsa.Activities.Primitives.Activities.WriteLine");
+  const sequence = await version("Elsa.Sequence");
+  const line = await version("Elsa.WriteLine");
   const workflowName = `Template toast ${info.project.name} ${Date.now()}`;
   const submitted = await api<{ definition: { id: string }; draftId: string }>("/design/workflows/definitions/submit", "POST", {
     name: workflowName,

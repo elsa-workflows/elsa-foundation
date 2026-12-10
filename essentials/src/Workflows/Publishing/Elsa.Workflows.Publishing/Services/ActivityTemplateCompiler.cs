@@ -435,7 +435,7 @@ public sealed class ActivityTemplateCompiler(
             if (secretStates.Length == 0)
                 continue;
 
-            var descriptor = loadedTemplates[dependency.TemplateId].Root.Descriptor;
+            var templateRoot = loadedTemplates[dependency.TemplateId].Root;
             if (inputBindingCompiler is null)
             {
                 diagnostics.Add(new(
@@ -454,7 +454,7 @@ public sealed class ActivityTemplateCompiler(
 
             try
             {
-                inputBindingCompiler.EnsureSecretBindingsAdmissible(dependency.OccurrenceId, descriptor, inputStates);
+                inputBindingCompiler.EnsureSecretBindingsAdmissible(dependency.OccurrenceId, templateRoot, inputStates);
             }
             catch (ArgumentException exception) when (exception.Message.StartsWith("VF-ACT-012:", StringComparison.Ordinal))
             {

@@ -26,7 +26,7 @@ for (const mode of ["light", "dark"] as const) test(`unified output declaration,
     const response = await page.request.fetch(backend + path, { method, data }); const text = await response.text();
     expect(response.ok(), method + " " + path + ": " + text).toBe(true); return text ? JSON.parse(text) as T : undefined as T;
   }
-  const key = "Elsa.Activities.Sequence.Activities.Sequence";
+  const key = "Elsa.Sequence";
   const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>("/design/activities/definitions?search=" + encodeURIComponent(key));
   const sequence = catalog.items.find(item => item.definition.activityTypeKey === key)!.definition.headVersionId;
   const sequenceNode = (nodeId: string, activities: ActivityNode[]): ActivityNode => ({ nodeId, activityVersionId: sequence, inputs: [], outputs: [], structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities, variables: [] } } });

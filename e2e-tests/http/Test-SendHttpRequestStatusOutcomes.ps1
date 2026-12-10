@@ -31,9 +31,9 @@ $ErrorActionPreference = 'Stop'
 Write-Host "== SendHttpRequest per-status outcome ports ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl
 
-$send = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.SendHttpRequest'
-$wl = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
-$fc = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Flowchart.Activities.Flowchart'
+$send = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.SendHttpRequest'
+$wl = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
+$fc = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Flowchart'
 
 function Invoke-StatusCase {
     param([int[]] $ExpectedStatusCodes, [string[]] $Ports)

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Primitives.Activities;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -21,7 +20,7 @@ public sealed class KernelUndefinedAsNullRunTests
     public async Task An_undefined_input_expression_follows_the_workflows_policy(bool undefinedAsNull)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var key = typeof(WriteLine).FullName!;
+        var key = "Elsa.WriteLine";
         var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(key)}");
         var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == key);
         // An optional member that is not there: undefined, as `variables.optional?.x` gives for a missing member.

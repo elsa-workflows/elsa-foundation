@@ -128,7 +128,7 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
     /// <summary>An Elsa 4 workflow of one Dispatch Workflow <c>start-target</c> whose target is <paramref name="targetExpression"/>; returns its version id.</summary>
     private static async Task<string> SubmitDispatchAsync(Elsa3ImportHost host, string targetExpression, bool wait)
     {
-        var typeKey = typeof(DispatchWorkflowActivity).FullName!;
+        const string typeKey = DispatchWorkflowConstants.ActivityType;
         var catalog = await host.GetJsonAsync($"design/activities/definitions?search={Uri.EscapeDataString(typeKey)}");
         var activity = Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == typeKey);
         var expression = new ExpressionDefinition("JavaScript", targetExpression, new TypeReference("String"),
