@@ -144,6 +144,8 @@ internal sealed partial class Burst
         // All preparation completed. One normal checkpoint owns resolution, parent rebind and the owed successor.
         (_s.Retries ??= new(StringComparer.Ordinal)).Add(request.Id, new(request, archived, successor));
         _s.Frames.Remove(source.Id); if (parent is not null) parent.State = prepared; _s.Next++; _s.Agenda.Add(work); _retryAccepted = true;
+        // The successor carries the source's scope under its own id, and its variables' versions with it (spec 1221 FR-014, #6796).
+        MoveVersions(source.Id, successor);
         turn.Record($"retry:{request.Id}:{source.Id}:{successor}");
         return Result("Accepted", successor);
     }

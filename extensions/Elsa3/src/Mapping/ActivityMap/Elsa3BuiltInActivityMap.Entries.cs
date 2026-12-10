@@ -39,21 +39,21 @@ internal sealed partial class Elsa3BuiltInActivityMap
             [Carry("Condition", "Condition") with { OnNull = NullUnbound }, Slot("Then", "If.Then"), Slot("Else", "If.Else"), Lost("Result")],
             [Outcome("Done", "True", "False")]),
         Catalog("While", While,
-            [Carry("Condition", "Condition", WhilePersistedCondition) with { OnNull = NullUnbound }, Slot("Body", "While.Body")]),
+            [Carry("Condition", "Condition") with { OnNull = NullUnbound }, Slot("Body", "While.Body")]),
         Catalog("For", For,
             [
                 Carry("Start", "Start") with { OnNull = NullUnbound },
                 Carry("End", "End") with { OnNull = NullUnbound },
-                Carry("Step", "Step", ForZeroStepFaults) with { OnNull = NullRefused("Elsa 3 ran the loop with a step of 0, so it never advanced.") },
+                Carry("Step", "Step", ForZeroStepFaults) with { OnNull = NullRefused("Elsa 3 ran the loop with a step of 0, so the counter never moved and the loop repeated its first pass. Elsa 4 fails a For with a step of 0.") },
                 DefaultFlip("OuterBoundInclusive", "EndInclusive", "true") with { OnLiteralNull = NullEmits("false"), OnBlank = NullEmits("false") },
                 Slot("Body", "For.Body"),
                 Lost("CurrentValue")
             ],
             rewrite: Elsa3NodeRewriteKind.LoopVariableReferences),
         Catalog("ForEach", ForEach,
-            [Narrow("Items", "Collection", Elsa3ValueContract.ForEachCollection) with { OnNull = NullRefused("Elsa 3 faults on a null collection.") }, Slot("Body", "ForEach.Body"), Lost("CurrentValue")],
+            [Narrow("Items", "Collection", Elsa3ValueContract.ForEachCollection) with { OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the collection to loop over is null.") }, Slot("Body", "ForEach.Body"), Lost("CurrentValue")],
             rewrite: Elsa3NodeRewriteKind.LoopVariableReferences),
-        NoCounterpart("ParallelForEach", "Elsa 4 has no parallel for-each.",
+        NoCounterpart("ParallelForEach", "Elsa 4 has no parallel for-each. Its For Each handles the items one after another.",
             Removed("Items"), Removed("Body", kind: Elsa3MemberKind.Port)),
         Catalog("Sequence", Sequence,
             [Slot("Activities", "Sequence.Activities"), Structure("Variables")]),
@@ -61,7 +61,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
             [Slot("Activities", "Parallel.Branch"), Removed("Variables", kind: Elsa3MemberKind.Property)],
             rewrite: Elsa3NodeRewriteKind.ParallelBranchNames),
         Catalog("Fork", Parallel,
-            [Slot("Branches", "Parallel.Branch"), Structure("JoinMode", Elsa3MemberKind.Input, ForkWaitAnyCancellation)],
+            [Slot("Branches", "Parallel.Branch"), Structure("JoinMode", Elsa3MemberKind.Input)],
             rewrite: Elsa3NodeRewriteKind.ParallelBranchNames),
         Catalog("Switch", Switch,
             [Structure("Cases"), Slot("Default", "Switch.Default"), Structure("Mode", Elsa3MemberKind.Input), Lost("Output")],
@@ -140,23 +140,24 @@ internal sealed partial class Elsa3BuiltInActivityMap
             Elsa3NodeRewriteKind.TerminalPlacement),
         Intrinsic("End", Elsa3IntrinsicContracts.Finish, [], Elsa3NodeRewriteKind.TerminalPlacement),
         NoCounterpart("Inline", "inline .NET code does not run in Elsa 4."),
-        NoCounterpart("DynamicActivity", "dynamic activities have no Elsa 4 counterpart."),
-        NoCounterpart("NotFoundActivity", "Elsa 3 could not resolve this activity's type."),
+        NoCounterpart("DynamicActivity", "a dynamic activity runs code that the Elsa 3 host supplies, and the exported workflow does not hold that code."),
+        NoCounterpart("NotFoundActivity", "Elsa 3 itself could not find this activity's type and put this placeholder in its place, so the export does not say what the activity did."),
         NoCounterpart("StateMachine", "Elsa 4 has no state machine."),
-        NoCounterpart("Workflow", "a workflow-as-activity reference is a reusable reference, handled by the collection plan."),
-        NoCounterpart("CompositeWithResult", "a composite activity is a reusable reference, handled by the collection plan."),
+        NoCounterpart("Workflow", "it uses another workflow as an activity. Such a use converts only in the import for reusable workflows, which converts that workflow together with this one."),
+        NoCounterpart("CompositeWithResult", "it uses another workflow as an activity that gives a result. Such a use converts only in the import for reusable workflows, which converts that workflow together with this one."),
     ];
 
     private static IEnumerable<Elsa3ActivityMapEntry> HttpActivities() =>
     [
         Catalog("HttpEndpoint", Http + "HttpEndpoint",
             [
-                Narrow("Path", "Path", Elsa3ValueContract.LiteralOnly) with { OnNull = NullRefused("Elsa 3 cannot route an endpoint without a path.") },
+                Narrow("Path", "Path", Elsa3ValueContract.LiteralOnly) with { OnNull = NullRefused("The path is the address the endpoint listens on. Without one Elsa 3 could not route any request to this endpoint.") },
                 Narrow("SupportedMethods", "SupportedMethods", Elsa3ValueContract.HttpEndpointMethods) with { OnNull = NullAsNull },
                 Carry("Authorize", "Authorize") with { OnNull = NullUnbound },
                 Carry("Policy", "Policy") with { OnNull = NullAsNull },
                 Carry("RequestTimeout", "RequestTimeout") with { OnNull = NullAsNull },
-                Carry("RequestSizeLimit", "RequestSizeLimit", RequestSizeNoOutcome) with { OnNull = NullAsNull },
+                // No warning: Elsa 3 answered 413 itself too, unless the endpoint exposed the outcome, and that is refused below.
+                Carry("RequestSizeLimit", "RequestSizeLimit") with { OnNull = NullAsNull },
                 // Spec 1247: the upload limits carry over and are checked before dispatch, as Elsa 3 did without the outcomes.
                 Carry("FileSizeLimit", "FileSizeLimit") with { OnNull = NullAsNull },
                 Carry("AllowedFileExtensions", "AllowedFileExtensions") with { OnNull = NullAsNull },
@@ -177,7 +178,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Synthetic("ResponseMode", "Sync")
             ],
             [
-                UnsupportedOutcome("Request too large", "Elsa 4 has no request-size outcome."),
+                UnsupportedOutcome("Request too large", "Elsa 4 answers a request above the size limit with status 413 itself and has no outcome to connect activities to."),
                 UnsupportedOutcome("File too large", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115)."),
                 UnsupportedOutcome("Invalid file extension", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115)."),
                 UnsupportedOutcome("Invalid file MIME type", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115).")
@@ -190,12 +191,12 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Narrow("StatusCode", "StatusCode", Elsa3ValueContract.PositiveHttpResponseStatus) with
                 {
                     OnNull = NullUnbound,
-                    OnLiteralNull = NullRefused("Elsa 3 assigns raw status 0; Elsa 4 would replace it with 200."),
-                    OnBlank = NullRefused("Blank enum text is not a supported legacy HTTP response status; it must not become 200.")
+                    OnLiteralNull = NullRefused("Elsa 3 then set the response status to 0, which is not an HTTP status code. Elsa 4 would answer 200 instead, so the response would change."),
+                    OnBlank = NullRefused("An empty text is not an HTTP status the conversion can carry over. Elsa 4 would answer 200 for it, and the workflow does not say 200.")
                 },
                 Narrow("Content", "Body", Elsa3ValueContract.HttpResponseBody) with { BehaviourWarning = HttpResponseJsonVariant, OnNull = NullAsNull },
                 Narrow("ContentType", "ContentType", Elsa3ValueContract.HttpResponseContentType) with { OnNull = NullAsNull },
-                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 faults on null response headers.") }
+                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the response headers are null. An empty header map ('{}') means no extra headers and converts.") }
             ]),
         NoCounterpart("DownloadHttpFile", "Elsa 4 has no file download activity."),
         NoCounterpart("WriteFileHttpResponse", "Elsa 4 has no file response activity."),
@@ -209,20 +210,20 @@ internal sealed partial class Elsa3BuiltInActivityMap
             Narrow("Method", "Method", Elsa3ValueContract.HttpMethodSupported) with
             {
                 OnNull = NullUnbound, OnLiteralNull = NullUnbound,
-                OnBlank = NullRefused("Elsa 3 passes the authored blank to HttpMethod; Elsa 4 would normalize it to GET.")
+                OnBlank = NullRefused("Elsa 3 used this empty text as the HTTP method as it was. Elsa 4 would send a GET instead, so the request would change.")
             },
             Narrow("Content", "Content", Elsa3ValueContract.HttpRequestContent) with { OnNull = NullAsNull },
             DefaultFlip("ContentType", "ContentType", "application/json", whenBound: "Content") with
             {
-                OnNull = NullRefused("Elsa 3 sends no body when the content type is null.", whenBound: "Content"),
-                OnAbsent = NullRefused("Elsa 3 sends no body without a content type; Elsa 4 can send the bound Content.", whenBound: "Content"),
-                OnLiteralNull = NullRefused("Elsa 3 sends no body when the content type is null.", whenBound: "Content"),
-                OnBlank = NullRefused("Elsa 3.6's JSON writer sends application/json without a charset parameter; Elsa 4 appends charset=utf-8, changing the request header.", whenBound: "Content")
+                OnNull = NullRefused("Elsa 3 sent the request without a body when the content type was null, even though Content has a value. Elsa 4 would send that Content, so the request would change. To keep sending no body, clear Content in Elsa 3.", whenBound: "Content"),
+                OnAbsent = NullRefused("Elsa 3 sent the request without a body when there was no content type, even though Content has a value. Elsa 4 would send that Content, so the request would change. To keep sending no body, clear Content in Elsa 3.", whenBound: "Content"),
+                OnLiteralNull = NullRefused("Elsa 3 sent the request without a body when the content type was null, even though Content has a value. Elsa 4 would send that Content, so the request would change. To keep sending no body, clear Content in Elsa 3.", whenBound: "Content"),
+                OnBlank = NullRefused("Elsa 3.6 then sent the Content as JSON with the header 'Content-Type: application/json', without a charset. Elsa 4 adds 'charset=utf-8' to that header, so the request would change.", whenBound: "Content")
             },
             // Spec 1250 FR-004 … FR-007: read by the authorization rewrite, which folds a computed value into RequestHeaders.
             Structure("Authorization", Elsa3MemberKind.Input),
             Structure("DisableAuthorizationHeaderValidation", Elsa3MemberKind.Input),
-            Narrow("RequestHeaders", "RequestHeaders", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 faults on null request headers.") },
+            Narrow("RequestHeaders", "RequestHeaders", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the request headers are null. An empty header map ('{}') means no extra headers and converts.") },
             Removed("EnableResiliency", "false"),
             CarryOutput("StatusCode", "StatusCode"),
             // Spec 1250 FR-014 … FR-016: the member pass decides by the capturing workflow variable's type.
@@ -232,8 +233,9 @@ internal sealed partial class Elsa3BuiltInActivityMap
             Lost("Result") with
             {
                 DropWhenUnread = true,
-                LostMessage = "Output '{0}' is captured. In Elsa 3 it was the live HTTP response object, which only lived within one burst of execution; Elsa 4 has no such output.",
-                LostGuidance = "Read StatusCode, ResponseBody or ResponseHeaders instead of the response object, and remove the Result capture before converting."
+                LostMessage = "Output '{0}' is captured into a variable. In Elsa 3 it was the HTTP response object itself, which Elsa 3 never saved with the workflow, so it was gone once the workflow paused or finished. Elsa 4 has no such output.",
+                LostGuidance = "In Elsa 3, capture the outputs StatusCode, ParsedContent or ResponseHeaders into variables of their own and read those where the workflow read the response object. Then remove the Result capture and run the migration again. " +
+                    "Before: Result captured into variable 'AcmeResponse'. After: StatusCode captured into variable 'AcmeStatus' and ParsedContent into 'AcmeBody', and the workflow reads those."
             }
         };
         if (flow)
@@ -241,8 +243,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
             members.Add(Narrow("ExpectedStatusCodes", "ExpectedStatusCodes", Elsa3ValueContract.NonemptyHttpStatusCodes) with
             {
                 OnNull = NullEmits("[200]"), OnAbsent = NullEmits("[200]"),
-                OnLiteralNull = NullRefused("Elsa 3 selects Done for every response with a cleared list; Elsa 4 selects Failed for non-2xx responses."),
-                OnBlank = NullRefused("Elsa 3 evaluates this blank to a cleared list and selects Done for every response; Elsa 4 selects Failed for non-2xx responses.")
+                OnLiteralNull = NullRefused("With an empty list of expected status codes Elsa 3 went on from Done for every response, whatever its status. Elsa 4 goes on from Failed for a response whose status is not in the 200 range, so the workflow would take another path."),
+                OnBlank = NullRefused("Elsa 3 read this blank as an empty list of expected status codes and went on from Done for every response, whatever its status. Elsa 4 goes on from Failed for a response whose status is not in the 200 range, so the workflow would take another path.")
             });
         }
         else
@@ -277,16 +279,16 @@ internal sealed partial class Elsa3BuiltInActivityMap
         Catalog("Timer", Scheduling + "Timer",
             [Narrow("Interval", "Interval", Elsa3ValueContract.PositiveLiteralTimeSpan, "00:01:00") with
             {
-                OnLiteralNull = NullRefused("Elsa 3 evaluates this interval to zero; Elsa 4 requires a positive recurring interval."),
-                OnBlank = NullRefused("Elsa 3 can evaluate a blank interval to zero; Elsa 4 requires a positive recurring interval.")
+                OnLiteralNull = NullRefused("Elsa 3 read this interval as zero. Elsa 4 needs an interval above zero for a timer that repeats, for example '00:05:00' for every five minutes."),
+                OnBlank = NullRefused("Elsa 3 can read a blank interval as zero. Elsa 4 needs an interval above zero for a timer that repeats, for example '00:05:00' for every five minutes.")
             }, StartOnly()]),
         Catalog("Cron", Scheduling + "Cron",
             [
                 Narrow("CronExpression", "Expression", Elsa3ValueContract.LiteralOnly) with
                 {
-                    OnNull = NullRefused("Elsa 3.6 completes without scheduling for a blank expression; the converted Cron contract requires an expression."),
-                    OnAbsent = NullRefused("Elsa 3.6 completes without scheduling for a missing expression; the converted Cron contract requires an expression."),
-                    OnBlank = NullRefused("Elsa 3.6 completes without scheduling for a blank expression; the converted Cron contract requires an expression.")
+                    OnNull = NullRefused("Elsa 3.6 scheduled nothing for an empty cron expression and completed the activity. The Elsa 4 Cron activity cannot work without an expression."),
+                    OnAbsent = NullRefused("Elsa 3.6 scheduled nothing for a missing cron expression and completed the activity. The Elsa 4 Cron activity cannot work without an expression."),
+                    OnBlank = NullRefused("Elsa 3.6 scheduled nothing for a blank cron expression and completed the activity. The Elsa 4 Cron activity cannot work without an expression.")
                 },
                 StartOnly()
             ]),
@@ -312,11 +314,14 @@ internal sealed partial class Elsa3BuiltInActivityMap
         // Spec 1245 FR-007, FR-009: Elsa 3 continued on Done after a child that finished, and a faulted child counts as
         // finished. A cancelled child never resumed an awaited Elsa 3 parent, so Cancelled stays unmapped (FR-011).
         Catalog("DispatchWorkflow", DispatchWorkflow, DispatchMembers(executeWorkflow: false),
-            [Outcome("Done", "Dispatched", "Completed", "Faulted")]),
+            [Outcome("Done", "Dispatched", "Completed", "Faulted")],
+            null,
+            WaitedChildCancelledWithParent),
         // The rewrite always waits and raises ExecuteWorkflowDurable itself (FR-008).
         Catalog("ExecuteWorkflow", DispatchWorkflow, DispatchMembers(executeWorkflow: true),
             [Outcome("Done", "Completed", "Faulted")],
-            Elsa3NodeRewriteKind.ExecuteWorkflowAsDispatch),
+            Elsa3NodeRewriteKind.ExecuteWorkflowAsDispatch,
+            WaitedChildCancelledWithParent),
         // Spec 1242: a structural activity whose Dispatch slot holds a DispatchWorkflow the rewrite generates from the
         // dispatch members, which are therefore structure here; the branches are ports the rewrite adds as slot children.
         Catalog("BulkDispatchWorkflows", BulkDispatchWorkflows,
@@ -334,7 +339,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
             ],
             [],
             Elsa3NodeRewriteKind.BulkDispatchChild,
-            BulkDispatchCapped),
+            BulkDispatchCapped,
+            WaitedChildCancelledWithParent),
         NoCounterpart("RunTask", "Elsa 4 has no run-task activity."),
     ];
 
@@ -347,8 +353,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
             Narrow("Input", "Inputs", Elsa3ValueContract.DispatchInputs) with { OnNull = NullAsNull },
             // Spec 1245 FR-006: an awaited Dispatch Result is the child's output dictionary, Elsa 4's Output. Execute
             // Workflow's Result wrapped it (FR-010): its reads are rewritten by value-flow lowering.
-            executeWorkflow ? CarryOutput("Result", "Output") with { WrapsResult = true } : CarryOutput("Result", "Output"),
-            Synthetic("CancelChildOnParentCancellation", "false")
+            executeWorkflow ? CarryOutput("Result", "Output") with { WrapsResult = true } : CarryOutput("Result", "Output")
         };
         if (executeWorkflow)
         {
@@ -371,9 +376,9 @@ internal sealed partial class Elsa3BuiltInActivityMap
             [
                 Narrow("Script", "script", Elsa3ValueContract.ScriptBody) with
                 {
-                    OnNull = NullRefused("Elsa 3 runs nothing without a script; the converted catalog input requires a bound script."),
-                    OnAbsent = NullRefused("Elsa 3 runs nothing without a script; the converted catalog input requires a bound script."),
-                    OnBlank = NullRefused("Elsa 3 runs nothing for a blank script; the converted catalog input requires a bound script.")
+                    OnNull = NullRefused("Elsa 3 ran nothing for this activity, because it has no script. The Elsa 4 Run JavaScript activity needs a script."),
+                    OnAbsent = NullRefused("Elsa 3 ran nothing for this activity, because it has no script. The Elsa 4 Run JavaScript activity needs a script."),
+                    OnBlank = NullRefused("Elsa 3 ran nothing for this activity, because its script is blank. The Elsa 4 Run JavaScript activity needs a script.")
                 },
                 Carry("PossibleOutcomes", "possibleOutcomes") with { OnNull = NullAsNull },
                 CarryOutput("Result", "result")

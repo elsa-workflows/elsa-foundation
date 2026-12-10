@@ -25,7 +25,11 @@ internal static class IntrinsicChecks
             SetOutput("out", "result", Var("result"))), ("result", null));
         yield return Workflow("intrinsic-required", GraphActivity("g", new GraphBoundary { Outputs = [new("answer", Required: true)] }, Set("s", "x", 1)));
         yield return Workflow("intrinsic-label", SetCorrelationId("c", "order-42"));
-        foreach (var child in new[] { "intrinsic-outputs", "intrinsic-conflict", "intrinsic-finish", "intrinsic-boundary", "intrinsic-required", "intrinsic-label" })
+        // Spec 1248 FR-006: a Finish whose outcome is computed, from a list of one name and from a value that names none.
+        yield return Workflow("intrinsic-finish-computed", Sequence("root", SetOutput("o", "done", true),
+            Finish("f", "x").Also(n => n.Inputs["Outcome"] = Var("pick")), SetOutput("late", "late", true)), ("pick", new JsonArray("Approved")));
+        yield return Workflow("intrinsic-finish-invalid", Sequence("root", Finish("f", "x").Also(n => n.Inputs["Outcome"] = Var("pick"))), ("pick", 42));
+        foreach (var child in new[] { "intrinsic-outputs", "intrinsic-conflict", "intrinsic-finish", "intrinsic-finish-computed", "intrinsic-finish-invalid", "intrinsic-boundary", "intrinsic-required", "intrinsic-label" })
             yield return Workflow("intrinsic-parent-" + child, Sequence("root", Dispatch("child", child, wait: true).Capture("result"), Event("hold", "never")), ("result", null));
     }
 
@@ -39,7 +43,7 @@ internal static class IntrinsicChecks
               Refused(() => Workflow("blank", Finish("f", " "))) &&
               Refused(() => Workflow("undeclared", GraphActivity("g", new GraphBoundary(), SetOutput("o", "x", 1)))) &&
               Refused(() => Workflow("mapped", GraphActivity("g", new GraphBoundary { Outputs = [new("x", Literal(1))] }, SetOutput("o", "x", 2)))),
-            "Set Output needs a literal name, and inside a boundary an output it declares and maps nothing to; Finish needs a literal outcome");
+            "Set Output needs a literal name, and inside a boundary an output it declares and maps nothing to; a literal Finish outcome is not blank");
         check(NativeActivityCatalog.Intrinsics.Count == 5 && NativeActivityCatalog.Resolve("Elsa.Finish", "f") == typeof(Finish) &&
               NativeActivityCatalog.Resolve("Elsa.SetCorrelationId", "c") == typeof(SetCorrelationId),
             "the five intrinsics resolve to their Native types");
@@ -55,16 +59,21 @@ internal static class IntrinsicChecks
                 await owner.PumpAsync();
                 return Values.To<DispatchResult>(owner.State($"0/{id}")?.Variables.GetValueOrDefault("result"));
             }
-            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Output)?.Code;
+            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Fault)?.Code;
 
             var outputs = await Child("intrinsic-outputs");
-            check(outputs is { Status: "Finished", Output: JsonObject o } && o["total"]?.GetValue<double>() == 3 && o["status"]?.GetValue<string>() == "ok",
+            check(outputs is { Status: "Completed", Output: JsonObject o } && o["total"]?.GetValue<double>() == 3 && o["status"]?.GetValue<string>() == "ok",
                 $"{mode}: Set Output names the fields of the workflow's output ({outputs?.Output?.ToJsonString()})");
             var conflict = await Child("intrinsic-conflict");
             check(Code(conflict) == "workflow.output.conflict", $"{mode}: Set Output on a workflow whose output is no object faults ({Code(conflict)})");
             var finish = await Child("intrinsic-finish");
-            check(finish is { Status: "Finished", Output: JsonObject f } && f.Count == 1 && f["done"]?.GetValue<bool>() == true,
+            check(finish is { Status: "Completed", Output: JsonObject f } && f.Count == 1 && f["done"]?.GetValue<bool>() == true,
                 $"{mode}: Finish completes the workflow at once; nothing after it runs and the waiting branch ends ({finish?.Status} {finish?.Output?.ToJsonString()})");
+            var computed = await Child("intrinsic-finish-computed");
+            check(computed is { Status: "Completed", Output: JsonObject c } && c.Count == 1 && c["done"]?.GetValue<bool>() == true,
+                $"{mode}: Finish with a computed outcome completes the workflow ({computed?.Status} {computed?.Output?.ToJsonString()})");
+            var invalid = await Child("intrinsic-finish-invalid");
+            check(Code(invalid) == Finish.OutcomeInvalidFaultCode, $"{mode}: a computed Finish outcome that is no outcome name faults the Finish ({Code(invalid)})");
             var boundary = await Child("intrinsic-boundary");
             check(boundary?.Output?["result"] is JsonObject r && r["answer"]?.GetValue<int>() == 42 && r["mapped"]?.GetValue<string>() == "m",
                 $"{mode}: inside a boundary Set Output assigns its output, beside its mapped one ({boundary?.Output?.ToJsonString()})");

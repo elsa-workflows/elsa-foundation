@@ -438,8 +438,8 @@ internal sealed class Elsa3DefinitionConverter(
         return new Elsa3MigrationDiagnostic(
             Elsa3MigrationDiagnosticSeverity.Error,
             Elsa3MigrationDiagnosticCodes.DefinitionMappingFailed,
-            $"Elsa 3 workflow definition '{definitionId}' could not be mapped: the converter failed with {exception.GetType().Name}.",
-            guidance: "Review the Elsa 3 definition and installed Elsa 4 activity catalog before retrying import.",
+            $"Elsa 3 workflow definition '{definitionId}' could not be converted: the converter stopped on an error it did not expect ({exception.GetType().Name}). The cause is a definition it cannot read at all (one without a root activity, for example) or a fault in the converter, not a setting of the workflow.",
+            guidance: "Check that the definition is a complete Elsa 3 export with a root activity, and export it from Elsa 3 again when it is not. Check also that the Elsa 4 host has the activities the workflow uses. When both are in order, report this finding with the definition and the error name above: the converter should have named the cause.",
             metadata: metadata);
     }
 }

@@ -49,7 +49,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | If.Then / If.Else | port | slots `If.Then` / `If.Else` | R1 | 1 / 1 |
 | If.Result | output | — | R4 | 1 (not captured) |
 | If outcome `Done` | outcome | `True`, `False` (no `Done`) | R8: a `Done` connection becomes connections from both `True` and `False` | — |
-| While.Condition | input | `Condition` | R1 + **W** (re-read only from persisted state) | 1 |
+| While.Condition | input | `Condition` | R1 (no warning since 2026-12-10: Elsa 3 re-read the condition every pass too) | 1 |
 | While.Body | port | slot `While.Body` | R1 | 1 |
 | For.Start / End / Step | input | same | R1 (+ **W**: Step 0 now faults) | 3 |
 | For.OuterBoundInclusive | input | `EndInclusive`, default false | R1 rename + R2 (emit `true` when unset) | 3 (true, "True", "False") |
@@ -65,7 +65,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Parallel.Variables | prop | — | R3 (default empty) | — |
 | Parallel (Break inside a branch) | — | Break does not cross Parallel | **W** | — |
 | Fork.Branches | port | Parallel `branches` | R1 + R7 | 0 |
-| Fork.JoinMode | input (default WaitAll, verified in elsa-core `5b0c2d73`; enum WaitAll = 0, WaitAny = 1) | Parallel `threshold` (absent or WaitAll → null, WaitAny → 1) | R1 + **W** for WaitAny (losing-branch cancellation unverified) | 0 |
+| Fork.JoinMode | input (default WaitAll, verified in elsa-core `5b0c2d73`; enum WaitAll = 0, WaitAny = 1) | Parallel `threshold` (absent or WaitAll → null, WaitAny → 1) | R1 (no warning since 2026-12-10: Elsa 3 cancelled the other branches too) | 0 |
 | Switch.Cases[].Label | prop | `cases[].match` | R1 | 1 |
 | Switch.Cases[].Condition | prop | — (one `Value`, compared to `match`) | R7: synthesize `Value` returning the label of the first true case (MatchFirst) | 1 |
 | Switch.Cases[].Activity | port | slot `Switch.Case[{match}]` | R1 | 1 (2 cases) |
@@ -129,7 +129,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 |---|---|---|---|
 | HttpEndpoint.Path | `Path` (required, fixed at publish) | R1 + R5 (literal) | 30 |
 | HttpEndpoint.SupportedMethods | same | R5 (#6310): a fixed list (`String[]` or `List<String>`, literal, bare array or Object expression) → literal string list, ASCII names upper-cased; blank names, names with surrounding spaces (Elsa 3 never matched them) and duplicates (by lower case, as both route) dropped; text that is not JSON is one method name, unsplit, as Elsa 3 read it (`POST,PUT` routes nothing in either); no expression, a blank value or a blank script → unbound (GET in both); a list left with no name (Elsa 3 routed nothing, Elsa 4 would route GET or the trimmed name) or a non-string list → `VALUE-OUTSIDE-CONTRACT`; a computed list → `VALUE-OUTSIDE-CONTRACT` on a start endpoint (Elsa 4 fixes its methods at publish), carried on a mid-flow endpoint (both evaluate it at run time; a run-time empty list or padded name is not checked) | 30 |
-| HttpEndpoint.Authorize, Policy, RequestTimeout, RequestSizeLimit | same | R1 (+ **W** RequestSizeLimit has no outcome) | 30 |
+| HttpEndpoint.Authorize, Policy, RequestTimeout, RequestSizeLimit | same | R1 (no warning for RequestSizeLimit since 2026-12-10: Elsa 3 answered 413 itself too) | 30 |
 | HttpEndpoint.FileSizeLimit, AllowedFileExtensions, BlockedFileExtensions, AllowedMimeTypes | the same inputs (spec 1247), checked before dispatch | R1 | 30 |
 | HttpEndpoint.Expose…Outcome (4) | — | R3 (default false) | 30 |
 | HttpEndpoint outcomes Request too large, File too large, Invalid file extension, Invalid file MIME type | — | R6 if a connection uses one (spec 239) | 0 |
@@ -180,7 +180,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | DispatchWorkflow.Input | `Inputs` (JSON, child-declared keys) | R1 rename + R5 (JSON) | 2 |
 | DispatchWorkflow.StartNewTrace, ChannelName | — | R3 (false / null) | 2 |
 | DispatchWorkflow.Result | `Output` output (the child's named outputs) | R1: carried to `Output` whatever `WaitForCompletion` is (spec 1245 FR-006; was R4 captured → unconvertible, amended 2026-11-27: Elsa 4's `Result` output is removed) | 2 (1 captured → converts) |
-| (Elsa 4) DispatchWorkflow.CancelChildOnParentCancellation | default true | R2: emit `false` | 2 |
+| (Elsa 4) DispatchWorkflow.CancelChildOnParentCancellation | removed (spec 1245 FR-028) | nothing is emitted; a DispatchWorkflow, ExecuteWorkflow or BulkDispatchWorkflows that waits or may wait gets `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT` | 2 |
 | DispatchWorkflow outcome `Done` | `Dispatched`, `Completed`, `Faulted` (ExecuteWorkflow: `Completed`, `Faulted`); `Cancelled` and `DispatchFailed` unmapped | R8 (spec 1245 FR-007, FR-009; was `Dispatched`, `Completed`, amended 2026-11-27: Elsa 3 continued on `Done` after a faulted child) | 2 |
 | ExecuteWorkflow → DispatchWorkflow | `WaitForCompletion` literal `true`, whatever the Elsa 3 value | R7 rewrite (`ExecuteWorkflowAsDispatch`) + **W** (durable dispatch instead of an in-process call; unless the Elsa 3 value was literal true the warning adds that Elsa 4 waits for a child that suspends, where Elsa 3 continued); members as DispatchWorkflow. `Result` is carried to `Output` and every read of its variable is rewritten (spec 1245 FR-008, FR-010; amended 2026-11-27: was a default flip to `true`, but Elsa 3 ran an unset `WaitForCompletion` as `false`, and a captured `Result` was unconvertible) | 1 (Result captured → converts; target is an expression → unconvertible) |
 | BulkDispatchWorkflows → BulkDispatchWorkflows (spec 1242) | structural activity, `Done` only | R1 + **W** `ELS3-BEHAVIOUR-BULK-DISPATCH-CAPPED` (cap 1,000, window 16) and `…-ITEM-INPUTS` | 2 |

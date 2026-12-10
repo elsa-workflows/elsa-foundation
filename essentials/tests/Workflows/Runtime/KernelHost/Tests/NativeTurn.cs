@@ -52,8 +52,19 @@ internal sealed class NativeTurn : Models.ITurn
         return next;
     }
 
+    /// <summary>The instance's next turn on <paramref name="model"/> with <paramref name="messages"/> as its inbox, after a restart.</summary>
+    public async Task<NativeTurn> DeliverAsync(NativeExecutionModel model, params Contract.Message[] messages)
+    {
+        var stored = JsonSerializer.Serialize((NativeState)State);
+        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent);
+        await model.TurnAsync(next, CancellationToken.None);
+        return next;
+    }
+
     public Contract.ActorStatus Status { get; private set; } = Contract.ActorStatus.Running;
     public JsonNode? Output { get; private set; }
+    /// <summary>The status detail the model set: a fault's code when the instance faulted.</summary>
+    public string? SubStatus { get; private set; }
     public Dictionary<string, string?> Labels { get; } = new(StringComparer.Ordinal);
     public List<(Models.WorkflowStart Start, bool Detached)> Children { get; } = [];
     public List<(Contract.ActorRef Target, Contract.Message Message)> Sent { get; } = [];
@@ -82,7 +93,34 @@ internal sealed class NativeTurn : Models.ITurn
         return new Contract.ActorRef($"child-{Children.Count}");
     }
 
-    public void StartJob(string key, object? arguments = null, TimeSpan? timeout = null) { }
+    public void StartJob(string key, object? arguments = null, TimeSpan? timeout = null) =>
+        Jobs.Add((key, arguments is null ? null : JsonSerializer.Serialize(arguments, arguments.GetType())));
+
+    /// <summary>The jobs this turn started: each one's key and its arguments as the foundation stores them.</summary>
+    public List<(string Key, string? Arguments)> Jobs { get; } = [];
+
+    /// <summary>
+    /// Runs the jobs this turn started with <paramref name="model"/>'s job runner, as a worker does, and delivers their results
+    /// to the instance's next turn.
+    /// </summary>
+    public async Task<NativeTurn> FinishJobsAsync(NativeExecutionModel model)
+    {
+        var finished = new List<Contract.Message>();
+        foreach (var (key, arguments) in Jobs)
+        {
+            var value = await model.ExecuteJobAsync(new Job(Instance.Ref, key, arguments), CancellationToken.None);
+            var result = JsonSerializer.Serialize(value, value?.GetType() ?? typeof(object));
+            finished.Add(new Contract.Message($"finished-{key}", Contract.Kinds.JobFinished, JsonSerializer.Serialize(new Contract.JobFinished(key, result, null))));
+        }
+        return await DeliverAsync(model, [.. finished]);
+    }
+
+    private sealed record Job(Contract.ActorRef Actor, string Key, string? Arguments) : Contract.IJob
+    {
+        public string AttemptId => "attempt-1";
+        public int AttemptNumber => 1;
+        public long? Deadline => null;
+    }
     public void CancelJob(string key) { }
     public void Hold(Contract.Message message) { }
     public void Subscribe(string key, string wait, bool keep = false) { }
@@ -95,6 +133,7 @@ internal sealed class NativeTurn : Models.ITurn
     public void SetStatus(Contract.ActorStatus status, string? subStatus = null, object? output = null)
     {
         Status = status;
+        SubStatus = subStatus;
         Output = output as JsonNode;
     }
 }

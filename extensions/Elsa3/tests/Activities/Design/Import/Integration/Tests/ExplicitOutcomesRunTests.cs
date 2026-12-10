@@ -125,7 +125,7 @@ public sealed class ExplicitOutcomesRunTests(ITestOutputHelper output)
     }
 
     /// <summary>US5 scenario 4: a FlowSwitch in MatchAny mode runs every matching case's connection.</summary>
-    [Fact(Skip = "#6726: the kernel host refuses a FlowSwitch in MatchAny mode at publish (409 definition_unsupported: \"Switch mode 'MatchAny' does not run on this host, which takes the first matching case only\").")]
+    [Fact]
     public async Task A_match_any_switch_runs_every_matching_case()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
