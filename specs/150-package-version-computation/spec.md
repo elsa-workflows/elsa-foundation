@@ -360,8 +360,10 @@ versions and their floors did not move.
 - Implementation of the generated release manifest and immutable promotion path is tracked under #2085
   (#6732, #6733, #6734); the version continuity and candidate invariants below govern those work units.
 - Deciding Line A membership. ADR 0067 (amended 2026-09-24) defines it by rule — the contracts every
-  host shares with every feature, closed under dependencies — and lists the ten members; this spec only
-  consumes the line each project is declared on. Which assemblies each host shares is the clean host
+  host shares with every feature, closed under dependencies. Its list of ten members is a dated record
+  (2026-09-29); the list the implementation enforces today is `ElsaVersionLineAMembers` in
+  `VersionLines.props`, and the GA inventory review (GA-001) decides what is current at the cut. This spec
+  only consumes the line each project is declared on. Which assemblies each host shares is the clean host
   specification's concern (#1145).
 
 ## GA transition decision (2026-12-08)
@@ -377,21 +379,34 @@ Use the normal next-patch computation with no label instead; no special reset or
   retired package IDs retain their records and must not become stable incidentally. The ordinary
   numeric patch and Line A rules remain in force, including first-publication and partial-publish
   rules. Feed observations are validation, not inputs to version allocation. ADR 0080 D4 suspends
-  Line A until GA; reconcile actual contract membership, graph/tooling and constitution §E5 with the
-  two-line rule at the cut, through the applicable ratification gate. No early policy change is
-  implied. The coordinated GA version must exceed every member's previous record; verify against
-  the actual inventory rather than assuming the historical member list is current.
+  Line A until GA, but as of 2026-12-11 the two-line machinery is still implemented (`VersionLines.props`
+  lists ten members, `Directory.Build.props`, `PackageVersioning.props`, `PackageRanges.targets` and the
+  calculator apply them) and #2576, which retires it, is open. Reconcile actual contract membership,
+  graph/tooling and constitution §E5 (`.specify/memory/constitution.md`, v6.5.1: one version line until
+  GA) with the two-line rule at the cut, through the applicable ratification gate. Record the reviewed GA
+  inventory in the candidate plan (#6732) and the manifest (GA-004), the host pin closure with the GA-002
+  qualification evidence, and the §E5 ratification on #2085. No early policy change is implied. The
+  coordinated GA version must exceed every member's previous record; verify against the actual inventory
+  rather than assuming the historical member list is current.
 - **GA-002:** Provide a non-publishing candidate production mode with final stable package versions.
   It must not publish to public feeds or change publish-state. Qualify actual candidate packages,
   images and Studio distributions in controlled immutable storage; include stable dependency closure,
   host pins, profile locks, API/migration baselines and the approved release gates. Clearing the label
   must not trigger automatic stable publication. Coordinate competing producers and reject a stale
-  or invalidated candidate plan.
+  or invalidated candidate plan. Candidate producer results MUST be ineligible for the downstream
+  writers until artifact promotion is separately authorized: `docker.yml` admits any successful
+  `Packages` run from `push` or `workflow_dispatch`, and `studio-docker.yml` admits a `Studio Packages`
+  run whose publish target is `feedz-preview` or `public-release` with the repository publishing gate
+  enabled; neither may accept a candidate run.
 - **GA-003:** Build the candidate once using the final package metadata. A preview artifact cannot
   be relabelled as stable without changing it. Release publication must consume the exact qualified
   artifacts, never compile, repack or rebuild them. A release tag identifies the manifest; it is not
   a build trigger. Container tagging and any registry signing transformations must preserve and
-  verify the approved producer-artifact relationship.
+  verify the approved producer-artifact relationship. The remaining publication paths are held to
+  this: the `Packages` workflow keeps refusing every GitHub Release except the metadata-only
+  contributor checkpoint, and the `Studio Packages` `public-release` target, which today takes a stable
+  `v4.x.y` tag, derives the version from it and rebuilds before publishing when
+  `ELSA_STUDIO_CONSOLIDATED_PUBLISHING` is enabled, MUST refuse until promotion replaces it.
 - **GA-004:** Generate a complete immutable product release manifest from verified inventories:
   source, publish-state, candidate and product release identities; exact package IDs, lines and
   versions; original producer identities and artifact digests; supported OCI index/platform digests,
@@ -406,9 +421,12 @@ Use the normal next-patch computation with no label instead; no special reset or
   mismatches and never overwrite. Announce completion and resume ordinary stable selective
   publishing only after reconciliation. No public release is authorized by this decision.
 - **GA-006:** Establish the first released API surface baseline (where no previous stable baseline
-  exists) and verify the migration freeze under #1976; complete the public API magnitude gate for
-  subsequent releases (#6735). Existing preview qualification is not a substitute for exact final
-  candidate evidence.
+  exists) and complete the public API magnitude gate for subsequent releases (#6735). The migration
+  baseline is the one-time squash to one initial migration per context and provider at the announced
+  release candidate freeze, tracked in #2580 (ADR 0080 D4); #1976 is closed as a duplicate of #2580 and
+  is kept as decision lineage only. Require the #2580 freeze and native provider evidence for the exact
+  final candidate. Existing preview qualification is not a substitute for exact final candidate
+  evidence.
 
 Implementation units: #6732 (candidate), #6733 (manifest), #6734 (promotion), #6735 (API baseline).
 Existing qualification and producer owners retain custody. #2085 remains the GA acceptance index.
