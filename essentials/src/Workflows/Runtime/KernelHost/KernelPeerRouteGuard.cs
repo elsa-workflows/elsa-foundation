@@ -8,7 +8,8 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 internal sealed class KernelPeerRouteGuard(
     IWorkflowExecutableSourceReferenceStore references,
     IWorkflowExecutableStore executables,
-    KernelServing serving) : IWorkflowActivationRouteGuard
+    KernelServing serving,
+    Elsa.Activities.IActivityRegistry? activityRegistry = null) : IWorkflowActivationRouteGuard
 {
     public async ValueTask ValidateAsync(WorkflowActivationStamp candidate, IReadOnlyCollection<WorkflowActivationStamp> active,
         CancellationToken cancellationToken)
@@ -22,7 +23,11 @@ internal sealed class KernelPeerRouteGuard(
         foreach (var slot in active.Where(slot => slot.SlotId != candidate.SlotId))
         {
             var local = serving.Find(slot.SlotId);
-            publications.Add(Matches(local, slot) ? local! : (await ReadAsync(slot, cancellationToken)).Served);
+            try { publications.Add(Matches(local, slot) ? local! : (await ReadAsync(slot, cancellationToken)).Served); }
+            catch (NativeMappingRefusedException refusal) when (refusal.IsRegistrationRefusal)
+            {
+                // An incompatible publication has no route on this host. Allow its author to publish a replacement.
+            }
         }
 
         try { serving.PlanPeerPublications(publications); }
@@ -44,7 +49,7 @@ internal sealed class KernelPeerRouteGuard(
             await executables.FindAsync(source.ArtifactId, cancellationToken) is not { } executable)
             throw new InvalidDataException($"Activation '{slot.ActivationId}' does not name an exact executable for slot '{slot.SlotId}'.");
 
-        var workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.DefinitionId);
+        var workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.DefinitionId, activityRegistry: activityRegistry);
         return (new(slot.SlotId, slot.DefinitionId, slot.SlotName, slot.ActivationId, workflow, slot.Revision), source);
     }
 }

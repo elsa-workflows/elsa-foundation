@@ -47,7 +47,7 @@ public sealed class RunMigratedWorkflowsTests
             $"Expected 200 from the migrated workflow, got {(int)response.StatusCode}. Log:{Environment.NewLine}{host.Logs.Text}");
         Assert.Contains("composite ran", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         var executed = await ExecutedActivityTypes(host, "wfdef_acme-greeting");
-        Assert.True(executed.Contains(compositeKey) && executed.Contains(typeof(WriteLine).FullName!),
+        Assert.True(executed.Contains(compositeKey) && executed.Contains(CatalogIds.TypeKeyOf(typeof(WriteLine))),
             $"Expected the run to execute {compositeKey} and its WriteLine body; it executed {string.Join(", ", executed)}.");
     }
 

@@ -16,7 +16,7 @@ vi.mock("@xyflow/react", async importOriginal => {
   return { ...actual, Handle: () => null };
 });
 
-const endpointCatalog = catalogItem("endpoint", "Elsa.Activities.Http.Activities.HttpEndpoint", "HTTP Endpoint", [
+const endpointCatalog = catalogItem("endpoint", "Elsa.HttpEndpoint", "HTTP Endpoint", [
   {
     name: "ResponseMode",
     referenceKey: "ResponseMode",
@@ -32,8 +32,8 @@ const endpointCatalog = catalogItem("endpoint", "Elsa.Activities.Http.Activities
     }
   }
 ]);
-const responseCatalog = catalogItem("response", "Elsa.Activities.Http.Activities.WriteHttpResponse", "Write HTTP Response");
-const sequenceCatalog = catalogItem("sequence", "Elsa.Activities.Sequence.Activities.Sequence", "Sequence");
+const responseCatalog = catalogItem("response", "Elsa.WriteHttpResponse", "Write HTTP Response");
+const sequenceCatalog = catalogItem("sequence", "Elsa.Sequence", "Sequence");
 
 function catalogItem(versionId: string, activityTypeKey: string, displayName: string, inputs: unknown[] = []): ActivityCatalogItem {
   return {
@@ -153,7 +153,7 @@ describe("HTTP endpoint response guidance", () => {
         }
       }
     });
-    const flowchartCatalog = catalogItem("flowchart", "Elsa.Activities.Flowchart.Activities.Flowchart", "Flowchart");
+    const flowchartCatalog = catalogItem("flowchart", "Elsa.Flowchart", "Flowchart");
     const flowchartResult = findHttpEndpointResponseWarning(connected, asyncEndpoint.nodeId, [...catalog, flowchartCatalog]);
     expect(flowchartResult?.responseActivity.nodeId).toBe(writer.nodeId);
 

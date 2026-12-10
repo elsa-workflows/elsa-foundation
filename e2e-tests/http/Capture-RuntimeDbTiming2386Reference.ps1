@@ -572,9 +572,9 @@ function New-HttpFixtureSetup {
 
 function New-SixteenNodeFixtureSetup {
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
-    $httpEndpoint = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.HttpEndpoint'
-    $writeResponse = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.WriteHttpResponse'
+    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence'
+    $httpEndpoint = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.HttpEndpoint'
+    $writeResponse = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteHttpResponse'
     $nonce = [Guid]::NewGuid().ToString('N').Substring(0, 10)
     $workflowName = "RuntimeDbTiming2386-Http16-$ExpectedPersistenceMode-$nonce"
     $route = "runtime-db-timing-2386/http16-$nonce/transform"

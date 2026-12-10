@@ -461,6 +461,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     proofs.Wrap((IRuntimePreparedStartAttemptProof)proof.ImplementationFactory!(provider))));
                 var kernel = new WorkflowsRuntimeKernelFeature();
                 kernel.ConfigureServices(services);
+                Compiled.RegisterFixtureActivities(services);
                 kernel.PostConfigureServices(services);
                 activities.PostConfigureServices(services);
                 var app = builder.Build();

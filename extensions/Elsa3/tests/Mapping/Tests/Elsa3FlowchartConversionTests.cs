@@ -14,7 +14,7 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3FlowchartConversionTests
 {
-    private const string FlowchartKey = "Elsa.Activities.Flowchart.Activities.Flowchart";
+    private const string FlowchartKey = "Elsa.Flowchart";
 
     [Theory]
     [MemberData(nameof(ConvertingFixtures))]

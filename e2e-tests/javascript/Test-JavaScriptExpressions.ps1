@@ -24,9 +24,9 @@ param(
 
 Write-Host "== JavaScript (pure-ES) expressions ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$seq = Invoke-Step "resolve Sequence"         { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
-$hep = Invoke-Step "resolve HttpEndpoint"     { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.HttpEndpoint' }
-$whr = Invoke-Step "resolve WriteHttpResponse"{ Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.WriteHttpResponse' }
+$seq = Invoke-Step "resolve Sequence"         { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
+$hep = Invoke-Step "resolve HttpEndpoint"     { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.HttpEndpoint' }
+$whr = Invoke-Step "resolve WriteHttpResponse"{ Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteHttpResponse' }
 
 # Each case: a JS binding that returns a STRING (the HTTP response body), and the expected body.
 $cases = @(

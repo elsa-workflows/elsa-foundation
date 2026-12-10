@@ -9,8 +9,8 @@ namespace Elsa3.Mapping.Conversion;
 /// </summary>
 internal static class Elsa3SwitchSafety
 {
-    private const string Switch = "Elsa.Activities.Switch.Activities.Switch";
-    private const string Break = "Elsa.Activities.Primitives.Activities.Break";
+    private const string Switch = "Elsa.Switch";
+    private const string Break = "Elsa.Break";
     private const string CaseSlot = "Switch.Case";
 
     public static void Validate(Elsa3ConversionPlan plan)
@@ -63,9 +63,9 @@ internal static class Elsa3SwitchSafety
         if (!namedBreakConsumed && type == Switch && node.Slots.Any(slot => slot.SlotName == CaseSlot && slot.Label == "Break" && !IsProvenFalse(node, slot)))
             return node;
 
-        var loop = type is "Elsa.Activities.For.Activities.For" or "Elsa.Activities.ForEach.Activities.ForEach"
-            or "Elsa.Activities.While.Activities.While" or "Elsa.Activities.Do.Activities.Do";
-        var parallel = type == "Elsa.Activities.Parallel.Activities.Parallel";
+        var loop = type is "Elsa.For" or "Elsa.ForEach"
+            or "Elsa.While" or "Elsa.Do";
+        var parallel = type == "Elsa.Parallel";
         var slots = node.Slots.ToArray();
         for (var index = 0; index < slots.Length; index++)
         {
@@ -74,17 +74,17 @@ internal static class Elsa3SwitchSafety
             // enclosing Parallel consumes its completion. A genuine BreakSignal crosses source Parallel,
             // unlike native Parallel's child outcome, so only a loop below that boundary can consume it safely.
             var consumesName = parallel || namedBreakConsumed
-                && !loop && type != "Elsa.Activities.Flowchart.Activities.Flowchart"
-                && !(type == "Elsa.Activities.Sequence.Activities.Sequence" && index < slots.Length - 1);
+                && !loop && type != "Elsa.Flowchart"
+                && !(type == "Elsa.Sequence" && index < slots.Length - 1);
             if (slot.Child is { } child && plan.Find(child) is { } childPlan
                 && FindUnsafe(plan, childPlan, loop || localLoop && !parallel, consumesName) is { } unsafeNode)
                 return unsafeNode;
         }
 
         // These known containers propagate actual child Break (handled above); a loop consumes a genuine signal.
-        if (loop || type is Switch or "Elsa.Activities.If.Activities.If"
-            or "Elsa.Activities.Sequence.Activities.Sequence" or "Elsa.Activities.Flowchart.Activities.Flowchart"
-            or "Elsa.Activities.Parallel.Activities.Parallel")
+        if (loop || type is Switch or "Elsa.If"
+            or "Elsa.Sequence" or "Elsa.Flowchart"
+            or "Elsa.Parallel")
             return null;
 
         if (!namedBreakConsumed && resolved.Outcomes.Ports.Contains("Break", StringComparer.Ordinal)) return node;

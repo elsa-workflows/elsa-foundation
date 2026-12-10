@@ -68,7 +68,7 @@ public sealed class GraphActivityProvider(
         : this(activityStructureService, contractCapabilities, scopeFactory, null, expressionValidators) { }
 
     /// <summary>The catalog type key of the activity that ends the nearest graph boundary from any depth (spec 237).</summary>
-    public const string CompleteActivityTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
+    public const string CompleteActivityTypeKey = "Elsa.Complete";
 
     private const string CompleteOutcomeInputKey = "outcome";
     private const string CompleteOutcomesInputKey = "outcomes";

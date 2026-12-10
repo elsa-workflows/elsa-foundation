@@ -21,18 +21,18 @@ export async function corePreviewActivityTimelineJourney(page: Page, info: TestI
     return { nodeId, activityVersionId, structure, outputs: [],
       inputs: Object.entries(inputs).map(([referenceKey, value]) => ({ referenceKey, value: { expressionType: "Literal", value } })) };
   };
-  const endpoint = await node("start", "Elsa.Activities.Http.Activities.HttpEndpoint",
+  const endpoint = await node("start", "Elsa.HttpEndpoint",
     { Path: route, CanStartWorkflow: true, SupportedMethods: ["POST"] });
-  const answer = await node("answer", "Elsa.Activities.Http.Activities.WriteHttpResponse", { StatusCode: 201, Body: "timeline ready" });
+  const answer = await node("answer", "Elsa.WriteHttpResponse", { StatusCode: 201, Body: "timeline ready" });
   const resumeRoute = `${route}/resume`;
-  const wait = await node("wait", "Elsa.Activities.Http.Activities.HttpEndpoint",
+  const wait = await node("wait", "Elsa.HttpEndpoint",
     { Path: resumeRoute, CanStartWorkflow: false, SupportedMethods: ["POST"] });
-  const continued = await node("continued", "Elsa.Activities.Http.Activities.WriteHttpResponse", { StatusCode: 200, Body: "timeline continued" });
+  const continued = await node("continued", "Elsa.WriteHttpResponse", { StatusCode: 200, Body: "timeline continued" });
   const finishRoute = `${route}/finish`;
-  const finalWait = await node("final-wait", "Elsa.Activities.Http.Activities.HttpEndpoint",
+  const finalWait = await node("final-wait", "Elsa.HttpEndpoint",
     { Path: finishRoute, CanStartWorkflow: false, SupportedMethods: ["POST"] });
-  const finish = await node("finish", "Elsa.Activities.Http.Activities.WriteHttpResponse", { StatusCode: 200, Body: "timeline settled" });
-  const flowchart = await node("flow", "Elsa.Activities.Flowchart.Activities.Flowchart", {}, {
+  const finish = await node("finish", "Elsa.WriteHttpResponse", { StatusCode: 200, Body: "timeline settled" });
+  const flowchart = await node("flow", "Elsa.Flowchart", {}, {
     kind: "elsa.flowchart.structure",
     schemaVersion: "1.0.0",
     payload: { activities: [endpoint, answer, wait, continued, finalWait, finish], startNodeId: "start",

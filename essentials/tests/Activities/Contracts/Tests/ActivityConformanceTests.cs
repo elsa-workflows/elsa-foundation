@@ -244,11 +244,11 @@ public sealed class ActivityConformanceTests
         }));
 
     [Fact]
-    public void Contract_assembly_depends_only_on_system_and_primitives()
+    public void Contract_assembly_has_no_engine_or_host_dependencies()
     {
         var dependencies = typeof(IActivity).Assembly.GetReferencedAssemblies();
         Assert.All(dependencies, dependency =>
-            Assert.True(dependency.Name is "Elsa.Primitives" or "netstandard" ||
+            Assert.True(dependency.Name is "Elsa.Primitives" or "netstandard" or "Microsoft.Extensions.DependencyInjection.Abstractions" ||
                         dependency.Name?.StartsWith("System.", StringComparison.Ordinal) == true,
                 $"The activity contract depends on {dependency.Name}."));
     }

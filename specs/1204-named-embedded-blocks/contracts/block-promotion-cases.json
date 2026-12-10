@@ -2,10 +2,10 @@
   "formatVersion": 1,
   "kind": "pure-planner-golden-documents-not-runtime-evidence",
   "versions": {
-    "sequence": "Elsa.Activities.Sequence.Activities.Sequence",
-    "flowchart": "Elsa.Activities.Flowchart.Activities.Flowchart",
-    "bpmn": "Elsa.Activities.Bpmn.Activities.BpmnProcess",
-    "write": "Elsa.Activities.Primitives.Activities.WriteLine"
+    "sequence": "Elsa.Sequence",
+    "flowchart": "Elsa.Flowchart",
+    "bpmn": "Elsa.BpmnProcess",
+    "write": "Elsa.WriteLine"
   },
   "cases": [
     {

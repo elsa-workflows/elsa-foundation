@@ -38,7 +38,8 @@ public sealed class ExecutableNodeCompiler(
     RuntimeOutputCaptureCompiler outputCaptureCompiler,
     IEnumerable<IOperatorActivitySchedulingCapabilityProvider>? operatorSchedulingCapabilityProviders = null,
     ValueConversionPlanResolver? conversionPlanResolver = null,
-    ScriptVariableReadResolver? scriptVariableReadResolver = null)
+    ScriptVariableReadResolver? scriptVariableReadResolver = null,
+    IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
 {
     private readonly IJavaScriptScriptOutcomeAnalyzer? _scriptOutcomeAnalyzer;
 
@@ -46,16 +47,18 @@ public sealed class ExecutableNodeCompiler(
         RuntimeInputBindingCompiler inputBindingCompiler, RuntimeOutputCaptureCompiler outputCaptureCompiler,
         IEnumerable<IOperatorActivitySchedulingCapabilityProvider>? operatorSchedulingCapabilityProviders,
         ValueConversionPlanResolver? conversionPlanResolver, ScriptVariableReadResolver? scriptVariableReadResolver,
-        IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer)
+        IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer,
+        IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
         : this(activityStructureService, wellKnownTypeRegistry, inputBindingCompiler, outputCaptureCompiler,
-            operatorSchedulingCapabilityProviders, conversionPlanResolver, scriptVariableReadResolver)
+            operatorSchedulingCapabilityProviders, conversionPlanResolver, scriptVariableReadResolver, installedActivities)
     {
         _scriptOutcomeAnalyzer = scriptOutcomeAnalyzer;
     }
 
     internal ExecutableNodeCompiler WithInputBindingCompiler(RuntimeInputBindingCompiler compiler) =>
         new(activityStructureService, wellKnownTypeRegistry, compiler, outputCaptureCompiler,
-            operatorSchedulingCapabilityProviders, conversionPlanResolver, scriptVariableReadResolver, _scriptOutcomeAnalyzer) { _workflowOutputTypes = _workflowOutputTypes };
+            operatorSchedulingCapabilityProviders, conversionPlanResolver, scriptVariableReadResolver, _scriptOutcomeAnalyzer,
+            _installedActivities) { _workflowOutputTypes = _workflowOutputTypes };
 
     /// <summary>
     /// The scoped-variable visibility of one compilation, iteration scopes included, kept per tree projection so the
@@ -80,10 +83,13 @@ public sealed class ExecutableNodeCompiler(
     private readonly IReadOnlyCollection<IOperatorActivitySchedulingCapabilityProvider> _operatorSchedulingCapabilityProviders =
         (operatorSchedulingCapabilityProviders ?? []).ToArray();
 
+    private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
+
     private readonly ValueConversionPlanResolver _conversionPlanResolver = conversionPlanResolver ?? new(wellKnownTypeRegistry: wellKnownTypeRegistry);
 
-    internal RuntimeInputBindingCompiler ConversionCompilerFor(RuntimeActivityDescriptor descriptor, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings, string nodeId) =>
-        inputBindingCompiler.WithConversionBoundary(ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor), warnings, nodeId);
+    internal RuntimeInputBindingCompiler ConversionCompilerFor(ExecutableNode node, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings, string nodeId) =>
+        inputBindingCompiler.WithConversionBoundary(
+            ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities), warnings, nodeId);
 
     public ExecutableNode CompileRoot(
         ActivityNode rootActivity,
@@ -120,13 +126,17 @@ public sealed class ExecutableNodeCompiler(
             activityVersion.ConsumerKey,
             activityVersion.ConsumerSchemaVersion,
             activityVersion.DescriptorPayload);
-        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor);
+        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities);
         var inputDefinitions = activityVersion.Inputs.ToArray();
         var catalogActivityType = activityVersion.Definition?.ActivityTypeKey
             ?? throw new ArgumentException($"Activity version '{activityVersion.Id}' did not include its activity definition.");
         var activityType = clrActivityType is null
             ? catalogActivityType
             : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
+        // Registry-backed CLR implementations pin the catalog SemVer. Other source templates retain their consumer contract version.
+        var pinnedVersion = clrActivityType?.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type is not null
+            ? activityVersion.Version
+            : activityVersion.ConsumerSchemaVersion;
         var activity = new ActivityNode("root", activityVersion.Id, [], []);
         var activityContract = clrActivityType is null
             ? null
@@ -137,13 +147,13 @@ public sealed class ExecutableNodeCompiler(
                 clrActivityType,
                 activityType,
                 structure: null,
-                contractVersion: activityVersion.ConsumerSchemaVersion);
+                contractVersion: pinnedVersion);
 
         return new ExecutableNode(
             executableNodeId: activity.NodeId,
             authoredActivityId: activity.NodeId,
             activityType: activityType,
-            activityTypeVersion: activityVersion.ConsumerSchemaVersion,
+            activityTypeVersion: pinnedVersion,
             descriptor: descriptor,
             inputBindings: new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal),
             outputCaptures: new Dictionary<string, RuntimeOutputCapture>(StringComparer.Ordinal),
@@ -182,7 +192,7 @@ public sealed class ExecutableNodeCompiler(
             activityVersion.ConsumerKey,
             activityVersion.ConsumerSchemaVersion,
             activityVersion.DescriptorPayload);
-        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor);
+        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities);
         var inputDefinitions = activityVersion.Inputs.ToArray();
 
         var catalogActivityType = activityVersion.Definition?.ActivityTypeKey
@@ -192,7 +202,7 @@ public sealed class ExecutableNodeCompiler(
             : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
         var projectedInputs = ProjectInputs(activity, inputDefinitions, activityStructureService.ProjectInputs(activity));
         projectedInputs.States = LowerWorkflowInputReads(projectedInputs.States, workflowInputs);
-        inputBindingCompiler.EnsureSecretBindingsAdmissible(activity.NodeId, descriptor, projectedInputs.States);
+        RuntimeInputBindingCompiler.EnsureSecretBindingsAdmissible(activity.NodeId, descriptor, projectedInputs.States, () => clrActivityType);
         var inputBindings = PinScriptReads(
             activity.NodeId,
             inputBindingCompiler.WithConversionBoundary(clrActivityType, _conversionWarnings.TryGetValue(projection, out var conversionWarnings) ? conversionWarnings : null, activity.NodeId)
@@ -753,10 +763,10 @@ public sealed class ExecutableNodeCompiler(
         Type activityType,
         string activityTypeKey,
         ExecutableActivityStructure? structure,
-        string? contractVersion = null,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings = null,
         ActivityChildOutcomeProjection? outcomeProjection = null,
-        IReadOnlySet<string>? structureInputKeys = null)
+        IReadOnlySet<string>? structureInputKeys = null,
+        string? contractVersion = null)
     {
         var resultType = FindTypedActivityResult(activityType);
         if (resultType is null)
@@ -852,7 +862,8 @@ public sealed class ExecutableNodeCompiler(
                 projections,
                 ValueRepresentationDefaults.Infer(ValueTypeDescriptor.FromTypeReference(resultReference))),
             outcomes,
-            new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, TypeAliasConvention.CanonicalAlias(activityType)),
+            new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!,
+                activityType.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type ?? TypeAliasConvention.CanonicalAlias(activityType)),
             ResolveSideEffectProfile(activityType),
             supportsBackgroundExecution: activityType.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true),
             accessesUndeclaredVariables: VariableReferenceTypes.AccessesUndeclaredVariables(activityType),
@@ -938,14 +949,6 @@ public sealed class ExecutableNodeCompiler(
         return ValuePolicyCombiner.Combine(owner, authoredMinimum, valueRole);
     }
 
-    internal static IEnumerable<string> StructureOutcomes(ExecutableActivityStructure? structure)
-    {
-        if (StringComparer.Ordinal.Equals(structure?.Kind, "elsa.switch.structure") && structure.Payload.TryGetProperty("cases", out var cases))
-            foreach (var item in cases.EnumerateArray())
-                if (item.TryGetProperty("match", out var match) && match.GetString() is { Length: > 0 } value)
-                    yield return value;
-    }
-
     /// <summary>
     /// A node's outcome set, resolved at publication from the activity's static declarations and its configuration
     /// (ADR 0045 §6; spec 1208 FR-010, FR-011). The same rules drive Studio's ports.
@@ -958,72 +961,16 @@ public sealed class ExecutableNodeCompiler(
         var outcomes = activityType.GetCustomAttributes<ActivityOutcomeAttribute>(inherit: true)
             .Select(attribute => attribute.Key)
             .ToHashSet(StringComparer.Ordinal);
+        var declaration = activityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true);
 
-        outcomes.UnionWith(StructureOutcomes(structure));
-
-        // A BPMN transaction subprocess declares the additional "Cancelled" outcome (structure-dependent,
-        // the same FlowSwitch/VF-ACT-006 pattern as Switch case labels): a cancel end event inside the transaction
-        // completes the nested process with "Cancelled" instead of "Done". A non-transaction BpmnProcess keeps only
-        // its statically declared "Done" outcome, so the contract stays byte-identical for ordinary processes.
-        if (StringComparer.Ordinal.Equals(structure?.Kind, "elsa.bpmn.structure") &&
-            structure.Payload.TryGetProperty("isTransaction", out var isTransaction) &&
-            isTransaction.ValueKind == JsonValueKind.True)
-        {
-            outcomes.Add("Cancelled");
-        }
-
-        AddValueDerivedOutcomes(activityType, inputBindings, outcomes);
+        outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(structure));
+        if (declaration is not null)
+            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, inputBindings, declaration.InputKey, declaration.UnmatchedOutcome,
+                declaration.SelectsOnEveryCompletion);
 
         if (outcomes.Count == 0)
             outcomes.Add(ActivityOutcomes.Done);
         return outcomes.ToArray();
-    }
-
-    /// <summary>
-    /// Pins the per-node outcome ports an activity derives from an authored collection input (see
-    /// <see cref="ActivityValueOutcomesAttribute"/>): one outcome named after each configured item plus the declared
-    /// catch-all, if any. Names are pinned exactly as written. Reads the compiled literal binding so the pinned names
-    /// match exactly what the runtime emits. When the source input has no authored items the activity keeps only its
-    /// statically declared outcomes, preserving back-compat for an unconfigured node (#926). With items configured, the
-    /// <c>Done</c> rule applies: an activity that selects on every completion has no <c>Done</c>, and one that may
-    /// complete without choosing keeps it next to the items (ADR 0045 §6; spec 1208 FR-012, FR-012a).
-    /// </summary>
-    private static void AddValueDerivedOutcomes(
-        Type activityType,
-        IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings,
-        HashSet<string> outcomes)
-    {
-        var declaration = activityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true);
-        if (declaration is null || inputBindings is null ||
-            !inputBindings.TryGetValue(declaration.InputKey, out var binding)) return;
-        // Optional collections preserve their existing static/default outcomes when omitted or explicitly null.
-        if (binding.Source == RuntimeInputBindingSource.Literal && binding.Literal?.Presence is ValuePresence.Absent or ValuePresence.ExplicitNull) return;
-        // Ports are part of the published executable contract; evaluated names cannot add ports after publication.
-        if (binding.LiteralValue is not { ValueKind: JsonValueKind.Array } array)
-            throw new ArgumentException($"Outcome input '{declaration.InputKey}' requires an authored literal collection.");
-
-        var added = false;
-        foreach (var item in array.EnumerateArray())
-        {
-            var name = item.ValueKind switch
-            {
-                JsonValueKind.String => item.GetString(),
-                JsonValueKind.Number => item.GetRawText(),
-                _ => null
-            };
-            if (!string.IsNullOrWhiteSpace(name) && outcomes.Add(name))
-                added = true;
-        }
-
-        if (!added)
-            return;
-
-        if (declaration.UnmatchedOutcome is { } unmatched)
-            outcomes.Add(unmatched);
-        if (declaration.SelectsOnEveryCompletion)
-            outcomes.Remove(ActivityOutcomes.Done);
-        else
-            outcomes.Add(ActivityOutcomes.Done);
     }
 
     private static Type? FindTypedActivityResult(Type activityType)
@@ -1209,7 +1156,7 @@ public sealed class ExecutableNodeCompiler(
         {
             if (precompiledNodeIds?.Contains(node.ExecutableNodeId) == true)
                 continue;
-            var activityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor);
+            var activityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities);
             if (activityType is null &&
                 wellKnownTypeRegistry.TryGetTypeOrDefault(node.ActivityType, out var registeredActivityType) &&
                 registeredActivityType != typeof(object))

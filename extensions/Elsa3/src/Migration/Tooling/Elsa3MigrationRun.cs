@@ -380,9 +380,8 @@ internal static class Elsa3MigrationRun
     /// dependency to wait on, so they are left out and reported by their own message (#6315).
     /// </summary>
     /// <summary>
-    /// A published reusable that starts a workflow of this run which was not published. A workflow in the same position
-    /// is refused at publication (<c>ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED</c>); Elsa 4 does not check a reusable
-    /// activity's dispatch targets when it publishes it, so the report says what the publication did not.
+    /// A published reusable that starts a workflow this run did not publish. Elsa 4 checks literal dispatch targets
+    /// when publishing a workflow, including dispatches inside reusable activities.
     /// </summary>
     private static IEnumerable<CollectedFinding> ReusableDispatchTargetFindings(
         Elsa3WorkflowDefinition definition,
@@ -397,10 +396,9 @@ internal static class Elsa3MigrationRun
 
             yield return new(Elsa3MigrationToolingCodes.ReusableDispatchTargetNotPublished, FindingSeverity.Warning, FindingStage.Publish, null, nodeId,
                 $"This reusable workflow was published, but the workflow it starts at this node (definition id '{target}', source version '{targetVersion}') was not published in this run. " +
-                "Elsa 4 checks that target when a workflow is published, not when a reusable activity is, so nothing stopped this one or the workflows that use it; the step fails when it runs when there is no published workflow to start, and starts an older version when the Elsa 4 host already holds one from an earlier import.",
-                $"Fix the findings of the definition with source version id '{targetVersion}' in this report and run the migration again; this warning goes when that workflow publishes. Nothing changes in this reusable workflow. " +
-                "Before: reusable 'AcmeNotify' starts 'acme-send-mail', and 'acme-send-mail' has an error finding. After: 'acme-send-mail' has no error finding and is published. " +
-                "Check: do not take the migrated output into use while this warning is reported; every workflow that uses this reusable activity reaches the failing step.");
+                "That missing literal target can block publication of a workflow that uses this reusable activity. An earlier published version of the target may satisfy the check.",
+                $"Fix the findings of the definition with source version id '{targetVersion}' in this report and run the migration again. " +
+                "Check that the intended target version and the workflows that use this reusable activity are published before using the migrated output.");
         }
     }
 

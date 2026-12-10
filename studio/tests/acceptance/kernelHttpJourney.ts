@@ -31,7 +31,7 @@ export async function kernelHttpJourney(page: Page, request: APIRequestContext, 
       inputs: Object.entries(values).map(([referenceKey, value]) => ({ referenceKey, value: { expressionType: "Literal", value } })) };
   }
   async function draft(name: string, activities: Activity[]) {
-    const sequence = await activity("root", "Elsa.Activities.Sequence.Activities.Sequence");
+    const sequence = await activity("root", "Elsa.Sequence");
     sequence.structure = { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities } };
     return await api<{ definition: { id: string } }>("/design/workflows/definitions", {
       name, operationKey: crypto.randomUUID(), initialState: { rootActivity: sequence, variables: [], inputs: [], outputs: [] }
@@ -49,11 +49,11 @@ export async function kernelHttpJourney(page: Page, request: APIRequestContext, 
     return await outcome;
   }
 
-  const route = await activity("endpoint", "Elsa.Activities.Http.Activities.HttpEndpoint",
+  const route = await activity("endpoint", "Elsa.HttpEndpoint",
     { Path: authoredPath, CanStartWorkflow: true, SupportedMethods: ["POST"] });
-  const call = await activity("order-request", "Elsa.Activities.Http.Activities.SendHttpRequest",
+  const call = await activity("order-request", "Elsa.SendHttpRequest",
     { Url: stack.stub + "/core-preview/k10-order", Method: "POST", Content: "kernel-outbound" });
-  const respond = await activity("answer", "Elsa.Activities.Http.Activities.WriteHttpResponse",
+  const respond = await activity("answer", "Elsa.WriteHttpResponse",
     { StatusCode: 201, Body: body, ContentType: "text/plain" });
   const order = await draft("Kernel HTTP orders", [route, call, respond]);
   const publication = await reviewAndPublish(order.definition.id);
@@ -99,7 +99,7 @@ export async function kernelHttpJourney(page: Page, request: APIRequestContext, 
     "/runtime/workflows/instances/page?status=Completed&take=10&definitionId=" + encodeURIComponent(order.definition.id));
   expect(list.items.map(item => item.workflowExecutionId)).toContain(run);
 
-  const readLine = await activity("console-input", "Elsa.Activities.Primitives.Activities.ReadLine");
+  const readLine = await activity("console-input", "Elsa.ReadLine");
   const unsupported = await draft("Kernel HTTP unsupported console input", [readLine]);
   const refusal = await reviewAndPublish(unsupported.definition.id);
   expect(refusal.status()).toBe(409);

@@ -5,8 +5,6 @@ using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
-using BulkDispatchWorkflowsActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows;
-using DispatchWorkflowActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
 
 namespace Elsa.Activities.DispatchWorkflow.Design.Services;
 
@@ -21,8 +19,8 @@ internal sealed class BulkDispatchSlotValidator(
 {
     public const string DispatchSlotType = "BulkDispatch/DispatchSlot";
 
-    private static readonly string BulkDefinitionId = ActivityCatalogStableIds.DefinitionId(typeof(BulkDispatchWorkflowsActivity).FullName!)!;
-    private static readonly string DispatchDefinitionId = ActivityCatalogStableIds.DefinitionId(typeof(DispatchWorkflowActivity).FullName!)!;
+    private static readonly string BulkDefinitionId = ActivityCatalogStableIds.DefinitionId(BulkDispatchWorkflowsConstants.CatalogTypeKey)!;
+    private static readonly string DispatchDefinitionId = ActivityCatalogStableIds.DefinitionId(DispatchWorkflowConstants.ActivityType)!;
 
     public async ValueTask<IEnumerable<ValidationError>> Validate(IWorkflowDefinitionDraft draft, CancellationToken cancellationToken)
     {
