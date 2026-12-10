@@ -216,8 +216,8 @@ public sealed class Elsa3MemberDefaultParityTests
     {
         var result = await Convert("Elsa.FlowSendHttpRequest", "expectedStatusCodes", shape);
         var diagnostic = Assert.Single(result.Diagnostics, d => d.IsError);
-        Assert.Contains("nonempty", diagnostic.Guidance, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Done/status", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("at least one status code", diagnostic.Guidance, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("from Done and from each status code", diagnostic.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]

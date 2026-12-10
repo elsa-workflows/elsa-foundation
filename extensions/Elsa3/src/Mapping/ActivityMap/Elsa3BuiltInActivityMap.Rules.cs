@@ -101,7 +101,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
         new(Elsa3NullRule.Refuse, Reason: reason, WhenBound: whenBound);
 
     /// <summary>Null (spec 267): Elsa 3 rejected the activity as missing a required input.</summary>
-    private static Elsa3NullConversion NullRequired => NullRefused("Elsa 3 rejects the activity without it.");
+    private static Elsa3NullConversion NullRequired => NullRefused("The activity cannot work without it.");
 
     private static Elsa3OutcomeRule Outcome(string elsa3, params string[] elsa4) => new(elsa3, elsa4);
 

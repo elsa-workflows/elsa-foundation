@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Implemented — PR #6270; approved by the coordinator 2026-11-29 (option C)
+**Status**: Implemented — PR #6270; approved by the coordinator 2026-11-29 (option C); amended 2026-12-10 for a kernel host (#6726, see "On a kernel host")
 
 **Input**: Part of initiative #3052, a parity gap listed in #1152. The S-15 JTest corpus (PR #5662) has an Elsa 3 Switch
 whose mode is chosen per request. The converter refuses it, so S-15 replaced the mode with a literal `MatchFirst` in
@@ -216,6 +216,14 @@ A mode the converter cannot carry is refused with `ELS3-ACTIVITY-UNSUPPORTED-MOD
 - **SC-003**: Run tests cover every accepted mode value and two rejected ones, each selecting the cases Elsa 3 selects
   or faulting with the stated message.
 - **SC-004**: Every existing Switch conversion and run test passes unchanged.
+
+## On a kernel host
+
+*Amendment of 2026-12-10 (#6726).* The converted Switch is one `MatchAny` Switch whose case conditions read the mode
+(option C), so a kernel host runs it as spec 1233 says for `MatchAny` (see "On a kernel host" there). Every case
+condition, with the mode it reads, is evaluated before any branch starts, so an unknown mode faults the Switch before a
+case or the default runs, and the run's fault names the value ("Switch 'route' has mode \"Sometimes\" …"). Tests:
+`SwitchMatchAnyRunTests` and the FlowSwitch case of `ExplicitOutcomesRunTests`, on a kernel host.
 
 ## Assumptions
 

@@ -57,9 +57,7 @@ internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string
 /// <item>SendHttpRequest sends no content for an empty Content, as the old core does.</item>
 /// <item>SendHttpRequest sends its Content as text, text/plain unless its ContentType says otherwise, as the old core does.</item>
 /// <item>Result reads whose shapes differ on this host are refused until the shapes match: an HttpEndpoint request's
-/// path, headers, query and body,
-/// SendHttpRequest's ResponseHeaders and ResponseBody (Native parses the body), and DispatchWorkflow's Result (Native's
-/// is the child's output and status, with other status names). An HttpEndpoint's ParsedContent reads the same for a JSON
+/// path, headers, query and body. An HttpEndpoint's ParsedContent reads the same for a JSON
 /// or text body; for a body with no content type the old core reads null and Native the body.</item>
 /// </list>
 /// </remarks>
@@ -156,11 +154,18 @@ internal sealed class NativeActivityShape
         // (NativeExecutionOptions.ServedWorkflow).
         dispatch.Rules["WorkflowDefinitionId"] = new InputRule.Pass("Workflow");
         dispatch.Rules["Inputs"] = new InputRule.Pass("Input");
-        dispatch.Rules["CancelChildOnParentCancellation"] = new InputRule.Unmodelled(value => IsNull(value) || IsTrue(value),
-            "this host always cancels a waited child with its parent", "Turn Cancel child on parent cancellation back on.");
-        dispatch.Rules["CorrelationId"] = new InputRule.Unmodelled(IsNull, "this host starts a child without a correlation id", "Clear the correlation id.");
-        dispatch.Results["Result"] = new(null, new Dictionary<string, string>(StringComparer.Ordinal),
-            "On this host a Dispatch Workflow's result is the child's output and its status, named otherwise, so the old result reads differently. Remove this read until the shapes match.");
+        // Spec 1245 FR-028: the input is gone. A workflow published before that may still carry it. Literal true is
+        // what this host does anyway, so it runs, and so does literal false on a dispatch that does not wait (the
+        // mapper sees that). Anything else is refused with what the author can do, because the designer no longer
+        // shows the input to clear it there.
+        dispatch.Rules["CancelChildOnParentCancellation"] = new InputRule.Unmodelled(IsTrue,
+            "Dispatch Workflow no longer has Cancel child on parent cancellation, and a child that a workflow waits for is always cancelled with it",
+            "Import the Elsa 3 workflow again, or remove CancelChildOnParentCancellation from this activity in the workflow's JSON and publish it again.");
+        // The correlation id passes by name: Native's Dispatch reads it as the designer's activity does.
+        // The designer's outputs (spec 1245 FR-004), which Native's result names alike.
+        dispatch.Results["Output"] = new(nameof(Native.DispatchResult.Output));
+        dispatch.Results["Status"] = new(nameof(Native.DispatchResult.Status));
+        dispatch.Results["ChildWorkflowExecutionId"] = new(nameof(Native.DispatchResult.ChildWorkflowExecutionId));
 
         var endpoint = Add(typeof(Native.HttpEndpoint));
         // The old HttpEndpoint declares no default for Start new workflows, so unbound it is false: it only waits. Native's
@@ -192,10 +197,11 @@ internal sealed class NativeActivityShape
         // The old Content is text, sent as it is with its ContentType, text/plain by default.
         send.AbsentDefaults.Add(new("ContentType", bound => bound("Content") && !bound("ContentType"), JsonValue.Create("text/plain")));
         send.Results["StatusCode"] = new("StatusCode");
-        send.Results["ResponseBody"] = new(null, Refused:
-            "On this host the response body is parsed, so it reads differently. Remove this read until this host reads it as text.");
-        send.Results["ResponseHeaders"] = new(null, Refused:
-            "On this host response headers have one joined value each, so they read differently. Remove this read until the shapes match.");
+        // Every published node asks for the designer's result (spec 1250): the body as text, and each header's values as
+        // an array under the name the server sent.
+        send.AbsentDefaults.Add(new(nameof(Native.SendHttpRequest.DesignerResult), _ => true, JsonValue.Create(true)));
+        send.Results["ResponseBody"] = new(nameof(Native.HttpResponseResult.Body));
+        send.Results["ResponseHeaders"] = new(nameof(Native.HttpResponseResult.Headers));
 
         // A GraphActivity's inputs and results are its boundary's own (NativeExecutableMapper.MapGraph).
         Add(typeof(Native.GraphActivity)).Results["$result"] = new("");

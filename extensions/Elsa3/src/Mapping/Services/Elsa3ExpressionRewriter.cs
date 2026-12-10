@@ -125,7 +125,8 @@ public sealed class Elsa3ExpressionRewriter(
     /// global): registering a host function of that member name would not change the result.
     /// </summary>
     private const string UnmatchableFunctionGuidance =
-        "Compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import.";
+        "An Elsa 4 script cannot call this function, and no function registered on the Elsa 4 host can take its place. " +
+        "In Elsa 3, compute the value another way: with plain JavaScript, with an Elsa 4 built-in function, or in an activity whose result the script reads. Then run the migration again.";
 
     private static Elsa3ConversionOptions Validated(Elsa3ConversionOptions options)
     {
@@ -356,8 +357,9 @@ public sealed class Elsa3ExpressionRewriter(
                 RewriteLiquid(source, resultType, resolve),
             _ => Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                $"Expression language '{language}' has no registered Elsa 3 lowering provider.",
-                "Register a syntax-tree based importer lowering provider or replace the expression before import.")),
+                $"This expression is written in '{language}'. Of the expression languages with code in them, the converter converts only JavaScript and Liquid.",
+                "In Elsa 3, write the expression in JavaScript or Liquid, or replace it with a fixed value, and run the migration again. " +
+                "For example, a calculation on variable 'AcmeTotal' becomes the JavaScript expression 'getAcmeTotal() * 2'.")),
         };
     }
 
@@ -416,7 +418,11 @@ public sealed class Elsa3ExpressionRewriter(
                     Elsa3ImportDiagnosticCodes.DotNetMemberUsage,
                     "JavaScript uses a member of a value that was a live .NET object in Elsa 3, a .NET type or a .NET-style member " +
                     "in the script. Elsa 4 values are JSON and have no .NET members.",
-                    "Rewrite the expression in the Elsa 3 workflow with JavaScript or an Elsa 4 built-in function, before import."),
+                    "Look in the script for a member written the .NET way on a value that comes from a variable, an input or an activity " +
+                    "(a method or property whose name starts with a capital letter, such as '.ContainsKey(...)' or '.AddDays(...)'), or for the name of a .NET type. " +
+                    "In Elsa 3, replace it with plain JavaScript on the value, or with an Elsa 4 built-in function, and run the migration again. " +
+                    "In Elsa 4 the value is plain data: an object, a list, a text, a number or true/false. " +
+                    "When JavaScript cannot do the work, do it in an activity and let the script read the activity's result."),
             ]
             : [];
 
@@ -591,8 +597,9 @@ public sealed class Elsa3ExpressionRewriter(
         {
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-                "JavaScript declares its own 'complete', which Elsa 4 reserves in every JavaScript surface for the returned completion form 'complete(result, outcomes)' (and which 'setOutcome' converts to).",
-                "Rename the script's 'complete' in the Elsa 3 workflow before import."));
+                "JavaScript declares its own variable or function named 'complete'. Elsa 4 keeps that name for itself in every script and expression: " +
+                "a script chooses its outcomes by ending with 'return complete(result, outcomes)', and the converter turns 'setOutcome' into that form.",
+                "In Elsa 3, give the script's own 'complete' another name (for example 'acmeComplete') everywhere the script uses it, and run the migration again."));
         }
 
         var outcomes = analyzer.CallsOutcomeSetter ? PlanScriptOutcomes(analyzer, scriptOutcomes!) : null;
@@ -647,7 +654,7 @@ public sealed class Elsa3ExpressionRewriter(
             if (!preserved)
             {
                 return Elsa3ExpressionRewriteResult.Failure(CompletionValueIssue(
-                    "JavaScript returns at the top level but ends with a statement that is neither a return nor an expression and that can finish without returning, so its Elsa 3 result cannot be preserved as one Elsa 4 expression."));
+                    "JavaScript returns a value on some paths, but ends with a statement (such as an if or a loop) that is neither a return nor an expression and that can finish without returning. On that path Elsa 3 took the value of the last statement that ran as the result; an Elsa 4 expression gives only what it returns."));
             }
 
             return Elsa3ExpressionRewriteResult.SuccessReading(analyzer.HasComputedVariableRead, CreateDefinition(
@@ -673,14 +680,14 @@ public sealed class Elsa3ExpressionRewriter(
         {
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                "JavaScript has no expression.",
-                "Give the expression a value before import."));
+                "The JavaScript holds no statement (it is empty apart from comments), so it gives no value.",
+                "In Elsa 3, write the value the expression has to give, for example 'getAcmeTotal()', and run the migration again."));
         }
 
         if (body[^1] is not ExpressionStatement last)
         {
             return Elsa3ExpressionRewriteResult.Failure(CompletionValueIssue(
-                "JavaScript ends with a statement rather than an expression, so its Elsa 3 completion value cannot be preserved as one Elsa 4 expression."));
+                "JavaScript ends with a statement (such as an if, a loop or a declaration) rather than with a value or a return. Elsa 3 took the value of the last statement that ran as the result; an Elsa 4 expression gives only what it returns."));
         }
 
         if (body.Count == 1 && prelude.Length == 0)
@@ -727,13 +734,15 @@ public sealed class Elsa3ExpressionRewriter(
             // The parse error's position is one in the converted, wrapped source, not the Elsa 3 one, so it is not named.
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                "JavaScript only works in Elsa 3's sloppy mode; Elsa 4 runs it in strict mode, where it does not parse.",
+                "JavaScript uses syntax that only JavaScript's lenient mode (sloppy mode) accepts. Elsa 3 ran scripts in sloppy mode; Elsa 4 runs them in strict mode, where it does not parse.",
                 SloppyModeGuidance));
         }
     }
 
     private const string SloppyModeGuidance =
-        "Rewrite it in the Elsa 3 workflow without sloppy-mode syntax: no with statement, no legacy octal literal such as 010 (write 0o10 or 8), no duplicate parameter names, no delete of a variable, and no reserved word such as let, static or yield as a name, before import.";
+        "In Elsa 3, remove the syntax that strict mode rejects, and run the migration again. Look for these: a with statement; " +
+        "a number written with a leading zero such as 010 (write 8 or 0o10); a function with two parameters of the same name; " +
+        "'delete' applied to a variable; a reserved word such as let, static or yield used as a name.";
 
     private static bool IsLiquidIdentifier(string value) =>
         value.Length > 0 && (char.IsLetter(value[0]) || value[0] == '_') &&
@@ -768,8 +777,9 @@ public sealed class Elsa3ExpressionRewriter(
         {
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-                "Liquid template performs assignment or mutation.",
-                MutationGuidance));
+                "The Liquid template sets a value of its own with an assign, capture, increment or decrement tag. An Elsa 4 template only reads values.",
+                "In Elsa 3, remove the tag and read the value where it is needed, or compute it before the template runs: in a Set Variable or Run JavaScript activity placed before this one, whose variable the template then reads. Then run the migration again. " +
+                "Before: '{% assign acmeName = Variables.AcmeCustomer.name %}Dear {{ acmeName }}'. After: 'Dear {{ Variables.AcmeCustomer.name }}'."));
         }
 
         // A loop variable named `variables` would capture the converted `variables.X` reads inside it (spec 1222 FR-028).
@@ -777,8 +787,9 @@ public sealed class Elsa3ExpressionRewriter(
         {
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                "Liquid declares its own 'variables' loop variable, and converted variable reads in its scope would read the loop item instead of the workflow's variables.",
-                "Rename the loop variable in the Elsa 3 workflow before import."));
+                "The Liquid template has a for loop whose loop variable is named 'variables'. The converted template reads the workflow's variables through the name 'variables', so inside that loop those reads would get the loop's item instead.",
+                "In Elsa 3, give the loop variable another name, and run the migration again. " +
+                "Before: '{% for variables in Variables.AcmeLines %}{{ variables.total }}{% endfor %}'. After: '{% for line in Variables.AcmeLines %}{{ line.total }}{% endfor %}'."));
         }
 
         foreach (var member in syntax.OfType<Fluid.Ast.MemberExpression>())
@@ -799,7 +810,7 @@ public sealed class Elsa3ExpressionRewriter(
 
             if (segments.Count < 2 || segments[1] is not Fluid.Ast.IdentifierSegment memberSegment)
             {
-                issues.Add(DynamicIssue($"Liquid ambient root '{root.Identifier}' uses a computed or incomplete accessor."));
+                issues.Add(DynamicIssue($"The Liquid template uses '{root.Identifier}' without a fixed name after it (as in '{root.Identifier}.AcmeOrder'), so the converter cannot tell which value is read."));
                 continue;
             }
 
@@ -842,8 +853,8 @@ public sealed class Elsa3ExpressionRewriter(
             {
                 issues.Add(new Elsa3ExpressionRewriteIssue(
                     Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                    $"Liquid reads '{root.Identifier}.variables', which in Elsa 4 would be the workflow's variables root, not this value.",
-                    "Rename the input or output in the Elsa 3 workflow before import."));
+                    $"The Liquid template reads '{root.Identifier}.variables': an input or output that is named 'variables'. The converted template uses the name 'variables' for the workflow's variables, so this read would get those instead of the value it means.",
+                    "In Elsa 3, give the input or output named 'variables' another name (for example 'acmeVariables'), read that name in the template, and run the migration again."));
                 continue;
             }
 
@@ -872,8 +883,9 @@ public sealed class Elsa3ExpressionRewriter(
             {
                 issues.Add(new Elsa3ExpressionRewriteIssue(
                     Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                    $"Liquid syntax tree member '{requested.Root}.{requested.Member}' could not be correlated to a source token.",
-                    "Simplify the Liquid expression or replace it with a portable expression before import."));
+                    $"The converter could not find the place in the Liquid template where it reads '{requested.Root}.{requested.Member}', so it cannot rewrite that read for Elsa 4.",
+                    "In Elsa 3, write the read in its plainest form, for example '{{ Variables.AcmeOrder.total }}', or compute the value in a JavaScript expression instead of in Liquid, and run the migration again. " +
+                    "When the template already reads the value that way, the converter does not handle this template: report a converter gap with this definition."));
                 continue;
             }
 
@@ -885,8 +897,9 @@ public sealed class Elsa3ExpressionRewriter(
                 {
                     issues.Add(new Elsa3ExpressionRewriteIssue(
                         Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                        $"Liquid syntax tree member '{requested.Root}.{requested.Member}{trailing}' could not be correlated to a source token.",
-                        "Simplify the Liquid expression or replace it with a portable expression before import."));
+                        $"The converter could not find the place in the Liquid template where it reads '{requested.Root}.{requested.Member}{trailing}', so it cannot rewrite that read for Elsa 4.",
+                        "In Elsa 3, write the read in its plainest form, for example '{{ Variables.AcmeOrder.total }}', or compute the value in a JavaScript expression instead of in Liquid, and run the migration again. " +
+                        "When the template already reads the value that way, the converter does not handle this template: report a converter gap with this definition."));
                     continue;
                 }
                 end += trailing.Length;
@@ -933,7 +946,8 @@ public sealed class Elsa3ExpressionRewriter(
                 return new(null, null, null, new Elsa3ExpressionRewriteIssue(
                     Elsa3ImportDiagnosticCodes.ForbiddenCapability,
                     "JavaScript calls 'setOutcome' or 'setOutcomes' with a computed name, and the activity lists no possible outcomes, so Elsa 4 cannot know which outcomes the script selects.",
-                    "List every outcome the script can set in the activity's Possible Outcomes in the Elsa 3 workflow, before import."));
+                    "In Elsa 3, open the activity and list every outcome name the script can set in its Possible Outcomes, and run the migration again. " +
+                    "Before: 'setOutcome(getAcmePaid() ? \"Paid\" : \"Open\")' on an activity without possible outcomes. After: the same script, on an activity whose Possible Outcomes are 'Paid' and 'Open'."));
             }
 
             catchAll = Elsa3ScriptOutcomeConversion.CatchAllOutcome;
@@ -1051,15 +1065,19 @@ public sealed class Elsa3ExpressionRewriter(
 
         issue = new Elsa3ExpressionRewriteIssue(
             Elsa3ImportDiagnosticCodes.AmbiguousReference,
-            $"Expression parameter '{name}' resolves to more than one value source.",
-            "Rename or split the ambient reads so that every portable parameter has one unambiguous source.");
+            $"The expression reads two different values that would both be called '{name}' in the converted expression, for example a variable and an input, or a variable and an activity's output, of the same name.",
+            "In Elsa 3, rename one of the two (the variable, the input or the output) so that their names differ, use the new name in the expression, and run the migration again.");
         return false;
     }
 
     private static Elsa3ExpressionRewriteIssue DynamicIssue(string message) => new(
         Elsa3ImportDiagnosticCodes.DynamicAccessor,
         message,
-        "Replace computed ambient access with a statically named workflow request, variable, or activity result.");
+        "The converter has to see in the text of the expression which variable, input or activity output is read. In Elsa 3, name it directly and run the migration again. " +
+        "Read an input with its name as fixed text: 'getInput(\"AcmeOrderId\")', not 'getInput(name)'. " +
+        "Call a function where it is used: 'getAcmeTotal()', not 'const read = getAcmeTotal; read()'. " +
+        "Read an activity's output from a variable the activity stores it in (select a variable for that output on the activity), not through getOutputFrom. " +
+        "In a Liquid template, write the name after the root: '{{ Variables.AcmeOrder }}', not '{{ Variables[name] }}'.");
 
     // Fluid's message and position, without the "Source:" part that follows them: that part quotes the template, and a
     // report carries no input text.
@@ -1831,7 +1849,7 @@ public sealed class Elsa3ExpressionRewriter(
                 "DateTime" or "DateTimeOffset" => TimeGuidance,
                 "Guid" => GuidGuidance,
                 "Random" => UniqueValueGuidance,
-                _ => "Supply the value as a pinned input or compute it in an activity before import.",
+                _ => "In Elsa 3, pass the value in as a workflow input, or compute it in an activity and let the script read the activity's result, and run the migration again.",
             });
 
         private const string TimeGuidance =
@@ -1994,8 +2012,8 @@ public sealed class Elsa3ExpressionRewriter(
 
         private static Elsa3ExpressionRewriteIssue AmbiguousGuidBuiltIn(string builtIn) => new(
             Elsa3ImportDiagnosticCodes.AmbiguousReference,
-            $"JavaScript declares '{builtIn}', the Elsa 4 built-in the converter gives a use of 'Guid'.",
-            "Rename the declaration before import.");
+            $"JavaScript declares its own '{builtIn}'. The converter turns the script's use of 'Guid' into the Elsa 4 built-in function '{builtIn}', which the script's own declaration would hide.",
+            "In Elsa 3, give the script's own declaration another name everywhere the script uses it, and run the migration again.");
 
         private const string DataGuidance =
             "Elsa 4 scripts have no streams. Read an uploaded file's bytes as streamToBytes(file.openReadStream()), which converts to fileToBytes(file), or move the conversion into an activity, before import.";
@@ -2029,8 +2047,8 @@ public sealed class Elsa3ExpressionRewriter(
             {
                 Issues.Add(new Elsa3ExpressionRewriteIssue(
                     Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                    $"JavaScript declares '{JavaScriptBuiltInFunctions.FileToBytes}' or '{JavaScriptBuiltInFunctions.BytesToBase64}', the Elsa 4 built-ins the converter gives '{callee.Name}(file.openReadStream())'.",
-                    "Rename the declaration before import."));
+                    $"JavaScript declares its own '{JavaScriptBuiltInFunctions.FileToBytes}' or '{JavaScriptBuiltInFunctions.BytesToBase64}'. The converter turns '{callee.Name}(file.openReadStream())' into those Elsa 4 built-in functions, which the script's own declaration would hide.",
+                    "In Elsa 3, give the script's own declaration another name everywhere the script uses it, and run the migration again."));
                 VisitArguments(call);
                 return true;
             }
@@ -2648,7 +2666,7 @@ public sealed class Elsa3ExpressionRewriter(
                 {
                     Issues.Add(new Elsa3ExpressionRewriteIssue(
                         Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-                        $"JavaScript calls forbidden mutation helper '{callee.Name}'.",
+                        $"JavaScript calls '{callee.Name}', which sets a value of the workflow from inside a script. The converter does not convert that call.",
                         MutationGuidance));
                     VisitArguments(call);
                     return;
@@ -2679,7 +2697,7 @@ public sealed class Elsa3ExpressionRewriter(
                             return;
                         }
 
-                        Issues.Add(DynamicIssue($"JavaScript helper '{callee.Name}' uses a computed or dynamic name."));
+                        Issues.Add(DynamicIssue($"JavaScript calls '{callee.Name}' with a name that is computed when the script runs, or with other than one argument, so the converter cannot tell which value is read."));
                         VisitArguments(call);
                         return;
                     }
@@ -2690,7 +2708,7 @@ public sealed class Elsa3ExpressionRewriter(
 
                 if (callee.Name.Equals("getOutputFrom", StringComparison.Ordinal))
                 {
-                    Issues.Add(DynamicIssue("JavaScript helper 'getOutputFrom' cannot prove one producer statically."));
+                    Issues.Add(DynamicIssue("JavaScript calls 'getOutputFrom', which finds an activity's output by the activity's name when the script runs. The converter does not convert that lookup."));
                     VisitArguments(call);
                     return;
                 }
@@ -2711,8 +2729,8 @@ public sealed class Elsa3ExpressionRewriter(
                     {
                         Issues.Add(new Elsa3ExpressionRewriteIssue(
                             Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                            $"JavaScript declares '{inline.Name}', the name the converter gives Elsa 3's '{callee.Name}'.",
-                            "Rename the declaration before import."));
+                            $"JavaScript declares its own '{inline.Name}'. The converter turns Elsa 3's '{callee.Name}' into a function named '{inline.Name}', which the script's own declaration would hide.",
+                            "In Elsa 3, give the script's own declaration another name everywhere the script uses it, and run the migration again."));
                         VisitArguments(call);
                         return;
                     }
@@ -2742,8 +2760,8 @@ public sealed class Elsa3ExpressionRewriter(
                     {
                         Issues.Add(new Elsa3ExpressionRewriteIssue(
                             Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                            $"JavaScript calls '{callee.Name}', which is both an Elsa 3 built-in and the generated accessor of a variable or input.",
-                            $"Rename the variable or input so that '{callee.Name}' only means the built-in, before import."));
+                            $"JavaScript calls '{callee.Name}', which has two meanings in this workflow: an Elsa 3 built-in function, and the function Elsa 3 generated to read the variable or input named '{callee.Name[3..]}'. The export does not show which of the two the script got.",
+                            $"In Elsa 3, give the variable or input '{callee.Name[3..]}' another name, use the new name in the scripts that read it, and run the migration again. '{callee.Name}()' then means the built-in function only."));
                         return;
                     }
 
@@ -2805,7 +2823,7 @@ public sealed class Elsa3ExpressionRewriter(
                 {
                     Issues.Add(new Elsa3ExpressionRewriteIssue(
                         Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-                        $"JavaScript calls generated setter '{callee.Name}', which mutates workflow state.",
+                        $"JavaScript calls '{callee.Name}', the function Elsa 3 generated to set a workflow variable; an Elsa 4 input expression only reads.",
                         VariableWriteGuidance));
                     VisitArguments(call);
                     return;
@@ -2875,8 +2893,8 @@ public sealed class Elsa3ExpressionRewriter(
                     {
                         Issues.Add(new Elsa3ExpressionRewriteIssue(
                             Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                            $"JavaScript calls '{callee.Name}', which is both an Elsa 3 built-in and the generated accessor of a variable or input.",
-                            $"Rename the variable or input so that '{callee.Name}' only means the built-in, before import."));
+                            $"JavaScript calls '{callee.Name}', which has two meanings in this workflow: an Elsa 3 built-in function, and the function Elsa 3 generated to read the variable or input named '{callee.Name[3..]}'. The export does not show which of the two the script got.",
+                            $"In Elsa 3, give the variable or input '{callee.Name[3..]}' another name, use the new name in the scripts that read it, and run the migration again. '{callee.Name}()' then means the built-in function only."));
                         VisitArguments(call);
                         return;
                     }
@@ -2921,7 +2939,7 @@ public sealed class Elsa3ExpressionRewriter(
                 {
                     if (!CanBeMatched(callee.Name))
                         RefusedGlobalNames.Add(callee.Name);
-                    var message = $"JavaScript calls unknown or unapproved host function '{callee.Name}'.";
+                    var message = $"JavaScript calls '{callee.Name}', which an Elsa 4 script cannot call: it is not a function of the script itself, not an Elsa 4 built-in function and not a function registered on the Elsa 4 host.";
                     Report(CanBeMatched(callee.Name)
                         ? Elsa3ExpressionRewriteIssue.HostFunctionMissing(callee.Name, message, UndeclaredFunctionGuidance(callee.Name))
                         : new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.ForbiddenCapability, message, UnmatchableFunctionGuidance), call);
@@ -3079,14 +3097,14 @@ public sealed class Elsa3ExpressionRewriter(
                 TryGetAccessorName(accessorValue.Name, "get", out var accessorValueName) &&
                 resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedAccessor, accessorValueName)).Succeeded)
             {
-                Issues.Add(DynamicIssue($"JavaScript uses generated accessor '{accessorValue.Name}' as a value instead of calling it."));
+                Issues.Add(DynamicIssue($"JavaScript uses '{accessorValue.Name}' as a value (it stores it or passes it on) instead of calling it. '{accessorValue.Name}' is the function Elsa 3 generated to read a variable or input, and the converter converts only a direct call '{accessorValue.Name}()'."));
                 return;
             }
 
             if (node is Identifier stateHelper && !IsDeclared(stateHelper.Name) &&
                 (StateSetters.Contains(stateHelper.Name) || StateGetters.Contains(stateHelper.Name)))
             {
-                Issues.Add(DynamicIssue($"JavaScript uses workflow-state helper '{stateHelper.Name}' as a value instead of a direct call."));
+                Issues.Add(DynamicIssue($"JavaScript uses the Elsa 3 function '{stateHelper.Name}' as a value (it stores it or passes it on) instead of calling it. The converter converts only a direct call of it."));
                 return;
             }
 
@@ -3156,8 +3174,8 @@ public sealed class Elsa3ExpressionRewriter(
             {
                 Issues.Add(new Elsa3ExpressionRewriteIssue(
                     Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-                    "JavaScript reads Elsa 3 evaluator arguments ('args'), which Elsa 4 replaces with the expression's own parameters.",
-                    "Read the value through getVariable or getInput instead before import."));
+                    "JavaScript reads 'args', the arguments Elsa 3 handed to an expression when it evaluated it. An Elsa 4 expression has no 'args'.",
+                    "In Elsa 3, read the value from a variable or a workflow input instead, for example 'getVariable(\"AcmeOrder\")' or 'getInput(\"AcmeOrderId\")', and run the migration again."));
                 return;
             }
 
@@ -3192,7 +3210,7 @@ public sealed class Elsa3ExpressionRewriter(
                         return;
                     }
 
-                    Issues.Add(DynamicIssue($"JavaScript ambient root '{root.Name}' uses a computed accessor."));
+                    Issues.Add(DynamicIssue($"JavaScript reads from '{root.Name}' without a fixed member name after it (as in '{root.Name}.AcmeOrder'), so the converter cannot tell which value is read."));
                     return;
                 }
 
@@ -3228,11 +3246,13 @@ public sealed class Elsa3ExpressionRewriter(
         /// </summary>
         private void ConvertWorkflowState(CallExpression call, Identifier callee)
         {
-            const string guidance = "Use a direct setOutput(name, value), setCorrelationId(value) or setWorkflowInstanceName(value) call in a Run JavaScript body. Inputs only read; move identity writes to a Correlate activity or Set Name activity. In a reusable workflow's body a script does not change the correlation ID, instance name or outputs; use a Correlate, Set Name or Set Output activity in the body instead.";
+            const string guidance = "In Elsa 3, do this in an activity instead, and run the migration again: a Correlate activity sets the correlation ID, a Set Name activity sets the instance name, and a Set Output activity sets an output. " +
+                "In a workflow that is not a reusable one, the script of a Run JavaScript activity may also make the call itself, as a direct call with exactly these arguments: setOutput(name, value), setCorrelationId(value), setWorkflowInstanceName(value), getCorrelationId(), getWorkflowInstanceName(). " +
+                "An expression on an activity's input only reads, and a script in a reusable workflow does not change the correlation ID, the instance name or the outputs.";
             if (!ConvertsWorkflowState)
             {
                 Issues.Add(new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-                    $"JavaScript helper '{callee.Name}' requires a supported inline workflow body.", guidance));
+                    $"JavaScript calls '{callee.Name}' where the converter cannot convert it: in an expression on an activity's input, or in a script of a reusable workflow. It converts only in the script of a Run JavaScript activity of a workflow that is not reusable.", guidance));
                 VisitArguments(call);
                 return;
             }
@@ -3241,7 +3261,7 @@ public sealed class Elsa3ExpressionRewriter(
             if (call.Arguments.Count != count || call.Arguments.Any(argument => argument is SpreadElement))
             {
                 Issues.Add(new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                    $"JavaScript helper '{callee.Name}' has unsupported arity or spread arguments.", guidance));
+                    $"JavaScript calls '{callee.Name}' with another number of arguments than it takes, or with a spread argument ('...values').", guidance));
                 VisitArguments(call);
                 return;
             }
@@ -3253,7 +3273,8 @@ public sealed class Elsa3ExpressionRewriter(
             if (getter && resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedAccessor, callee.Name[3..])).Succeeded)
             {
                 Issues.Add(new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                    $"JavaScript helper '{callee.Name}' collides with a generated accessor.", "Rename the variable or input before import."));
+                    $"JavaScript calls '{callee.Name}', which has two meanings in this workflow: an Elsa 3 built-in function, and the function Elsa 3 generated to read the variable or input named '{callee.Name[3..]}'. The export does not show which of the two the script got.",
+                    $"In Elsa 3, give the variable or input '{callee.Name[3..]}' another name, use the new name in the scripts that read it, and run the migration again. '{callee.Name}()' then means the built-in function only."));
                 return;
             }
             var target = callee.Name switch
@@ -3268,8 +3289,9 @@ public sealed class Elsa3ExpressionRewriter(
                 if (value is Literal { Value: string literal } && string.IsNullOrWhiteSpace(literal))
                 {
                     Issues.Add(new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.IdentityNormalization,
-                        $"JavaScript helper '{callee.Name}' would change a blank identity under native normalization.",
-                        "Use explicit null or a nonblank identity before import. Computed identities use the generic runtime VF-STATE-005 guard."));
+                        $"JavaScript calls '{callee.Name}' with an empty or blank text. Elsa 4 does not store a blank correlation ID or instance name as it is written, so the workflow would get another value than the script sets.",
+                        "In Elsa 3, pass null to clear the value, or a text that is not blank, and run the migration again. Before: 'setCorrelationId(\"\")'. After: 'setCorrelationId(null)'. " +
+                        "A value the script computes is checked when the workflow runs (VF-STATE-005)."));
                     VisitArguments(call);
                     return;
                 }
@@ -4433,8 +4455,8 @@ public sealed class Elsa3ExpressionRewriter(
                     {
                         Issues.Add(new Elsa3ExpressionRewriteIssue(
                             Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                            $"JavaScript declares '{Elsa3ZonedDateHelper.Name}', the name the converter gives its time zone helper.",
-                            "Rename the declaration before import."));
+                            $"JavaScript declares its own '{Elsa3ZonedDateHelper.Name}'. The converter adds a helper of that name, which computes dates in the Elsa 3 server's time zone, and the script's own declaration would hide it.",
+                            "In Elsa 3, give the script's own declaration another name everywhere the script uses it, and run the migration again."));
                         return;
                     }
 

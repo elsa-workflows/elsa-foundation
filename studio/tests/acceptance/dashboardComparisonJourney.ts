@@ -115,15 +115,22 @@ export async function dashboardComparisonJourney(page: Page, info: TestInfo, cap
     check(included.result);
     async function checkPeriodDates(zone: string) {
       expect(included.result.periods, "Actual query period boundaries").toHaveLength(2);
+      const provenance = page.locator(".named-preview > .named-result .named-result-provenance");
+      await expect(provenance).toBeVisible();
+      const details = provenance.getByRole("button", { name: "Result details", exact: true });
+      const compact = await details.isVisible();
+      if (compact) await details.click();
       for (const period of included.result.periods!) {
         expect(period.timeZone).toBe("UTC");
-        const caption = page.locator(".named-preview > .named-result .named-result-provenance > p").filter({ hasText: new RegExp(`^${period.role}:`) });
+        const caption = provenance.locator("p").filter({ hasText: new RegExp(`^${period.role}:`) });
         for (const [index, instant] of [period.from, period.to].entries()) {
           const matching = caption.locator("time").nth(index);
+          await expect(matching).toBeVisible();
           await expect(matching).toHaveAttribute("datetime", instant);
           await expect(matching).toHaveText((await expectedStudioDate(page, instant, zone)).full);
         }
       }
+      if (compact) await details.click();
     }
     await checkPeriodDates("Europe/Amsterdam");
     await selectStudioTimeZone(page, "UTC");

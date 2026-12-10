@@ -270,7 +270,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
         Assert.False(result.Succeeded);
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability);
         Assert.Contains("'complete'", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains("Rename", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("another name", diagnostic.Guidance, StringComparison.Ordinal);
     }
 
     // Review round 2: 'complete' is reserved in every JavaScript surface, so an input expression that declares it is
@@ -287,7 +287,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
         Assert.False(result.Succeeded);
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability);
         Assert.Contains("'complete'", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains("Rename", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("another name", diagnostic.Guidance, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -365,7 +365,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
         Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(name, diagnostic.Metadata[Elsa3MigrationDiagnosticMetadataKeys.ComponentName]);
         Assert.DoesNotContain(result.Diagnostics, other => other.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability);
-        Assert.Contains($"unknown or unapproved host function '{name}'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains($"JavaScript calls '{name}', which an Elsa 4 script cannot call", diagnostic.Message, StringComparison.Ordinal);
         Assert.Contains($"'acme.{name}'", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains($"'<prefix>.{name}'", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.DoesNotContain("deterministic", diagnostic.Guidance, StringComparison.OrdinalIgnoreCase);
