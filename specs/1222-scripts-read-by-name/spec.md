@@ -381,6 +381,17 @@ value and confirm it is not provided.
 - **Transient variable**: a non-durable variable whose value is not persisted, and whose read keeps the publish
   diagnostic.
 
+## On a kernel host
+
+*Amendment of 2026-12-10 (#6795).* Every host runs on the kernel (`Kernel.Native`) since the merge of `main` into the
+initiative branch (#6716).
+
+| Requirement | On a kernel host |
+|---|---|
+| FR-011 | A computed name that matches no visible variable reads `undefined`, and `VF-READ-001` is recorded on the execution of the step that evaluated the expression, with the variable's name in its details. The run read returns it (`warnings`, source `step`). The host's log keeps its line too. Tests: `MappedRunTests`, `KernelRunListTests`. |
+| FR-010 | Not applied: the kernel keeps no read set, so a read is not recorded with the version it read. |
+| FR-033 | Not applied: the kernel's Run JavaScript gives its program `args` only; a body that reads or writes `variables` is refused at publication. |
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes

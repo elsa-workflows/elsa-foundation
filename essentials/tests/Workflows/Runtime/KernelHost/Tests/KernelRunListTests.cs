@@ -913,6 +913,49 @@ public sealed class KernelRunListTests
     }
 
     [Fact]
+    public async Task A_step_read_returns_its_warnings_and_a_step_refused_before_it_started_has_no_start()
+    {
+        // #6795: a warning a step raised, also one raised while its inputs were evaluated (before its start), is on its
+        // execution. #6794: a step whose inputs were refused faults with no start.
+        static JournalEntry Record(string json) => new(1, json);
+        var journal = new Dictionary<string, JournalEntry[]>
+        {
+            ["run-1"] =
+            [
+                Record("""{"NativeStructure":1,"Kind":0,"At":1000}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f1","Node":"root"}"""),
+                Record("""{"NativeStructure":1,"Kind":1,"At":1010,"Frame":"f2"}"""),
+                Record("""{"NativeStructure":1,"Kind":7,"At":1020,"Frame":"f2","Node":"child","Parent":"f1","Code":"VF-NULL-001","Message":"Variable 'count' used its type default because DefaultOnNull is enabled.","Severity":"Information"}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1030,"Frame":"f2","Node":"child","Parent":"f1"}"""),
+                Record("""{"NativeStructure":1,"Kind":7,"At":1040,"Frame":"f2","Node":"child","Parent":"f1","Code":"VF-READ-001","Message":"No variable named 'missing' is visible.","Severity":"Warning","Details":{"variable":"missing"}}"""),
+                Record("""{"NativeStructure":1,"Kind":3,"At":1050,"Frame":"f2","Node":"child","Parent":"f1"}"""),
+                Record("""{"NativeStructure":1,"Kind":1,"At":1060,"Frame":"f3"}"""),
+                Record("""{"NativeStructure":1,"Kind":4,"At":1070,"Frame":"f3","Node":"other","Parent":"f1"}"""),
+                Record("""{"NativeStructure":1,"Kind":3,"At":1080,"Frame":"f1","Node":"root"}""")
+            ]
+        };
+        var reads = new Reads(Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_100)) { Journal = journal };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
+
+        var child = (await point.GetAsync(new("run-1", "f2"), CancellationToken.None))!;
+        Assert.Equal(["VF-NULL-001|Information|step|", "VF-READ-001|Warning|step|variable=missing"], child.Warnings!.Select(warning =>
+            $"{warning.Code}|{warning.Severity}|{warning.Source}|{string.Join(';', warning.Details.Select(pair => pair.Key + '=' + pair.Value))}"));
+        Assert.All(child.Warnings!, warning => Assert.Equal(("child", "f2"), (warning.ExecutableNodeId, warning.ActivityExecutionId)));
+        Assert.Null((await point.GetAsync(new("run-1", "f1"), CancellationToken.None))!.Warnings);
+
+        var refused = (await point.GetAsync(new("run-1", "f3"), CancellationToken.None))!;
+        Assert.Equal("Faulted", refused.Status);
+        Assert.Null(refused.StartedAt);
+        Assert.Equal(1_060L, refused.ScheduledAt.ToUnixTimeMilliseconds());
+
+        var browse = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
+        var page = (await (await browse.FindWorkflowAsync("run-1", CancellationToken.None))!.BrowseAsync(new("run-1", 10), null, CancellationToken.None))!.Page;
+        Assert.Equal(["f1", "f2", "f3"], page.Items.Select(item => item.Execution.ActivityExecutionId));
+    }
+
+    [Fact]
     public async Task Browse_discards_a_journal_when_its_actor_is_retired_between_pages()
     {
         var retired = false;

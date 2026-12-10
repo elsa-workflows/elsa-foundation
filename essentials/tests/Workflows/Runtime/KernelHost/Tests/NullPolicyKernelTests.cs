@@ -59,6 +59,19 @@ public sealed class NullPolicyKernelTests
     }
 
     [Fact]
+    public async Task Under_DefaultOnNull_a_substitution_is_recorded_on_the_steps_execution()
+    {
+        // Spec 1232 FR-013 (#6795): every substituting write is recorded as VF-NULL-001 on the step that wrote it.
+        var turn = await RunAsync(Sequence("root", Set("reset", "retry-count", Literal("Value", null))), defaultOnNull: true, structuralJournal: true);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        var recorded = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
+        Assert.Equal(("reset", "VF-NULL-001", "Information", "Variable 'RetryCount' used its type default because DefaultOnNull is enabled."),
+            (recorded.GetProperty("Node").GetString(), recorded.GetProperty("Code").GetString(), recorded.GetProperty("Severity").GetString(),
+                recorded.GetProperty("Message").GetString()));
+    }
+
+    [Fact]
     public async Task A_null_set_into_a_String_variable_is_written()
     {
         var turn = await RunAsync(Sequence("root",
@@ -96,11 +109,11 @@ public sealed class NullPolicyKernelTests
         Assert.False(Ran(turn, "notify"));
     }
 
-    private static Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull) =>
+    private static Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false) =>
         NativeTurn.StartAsync(NativeExecutableMapper.Map(WithValuePolicies(Executable(root,
             new RuntimeVariableDeclaration("retry-count", "RetryCount", new Elsa.Primitives.Models.ValueTypeDescriptor("Int32"), Durable, null),
             new RuntimeVariableDeclaration("customer-name", "CustomerName", new Elsa.Primitives.Models.ValueTypeDescriptor("String"), Durable, null)),
-            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new Kernel.Native.NativeExecutionOptions { Scripts = new NullScripts() });
+            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new Kernel.Native.NativeExecutionOptions { Scripts = new NullScripts(), UseStructuralJournal = structuralJournal });
 
     // A script engine whose every script gives null, as `return null;` does.
     private sealed class NullScripts : Kernel.Native.INativeScripts
