@@ -13,6 +13,7 @@ from unittest import mock
 import zipfile
 
 import smoke
+from core_pair import signs_in as core_pair_signs_in
 
 ROOT = Path(__file__).resolve().parents[2]
 STUDIO = ROOT / "studio/docker/profiles"
@@ -128,6 +129,26 @@ class CoreServerSmokeTests(unittest.TestCase):
                 self.assertRefused(f"offers User Task or Forms activities: ['{type_key}']",
                                    addable=self.addable | {type_key})
 
+    def test_core_must_serve_the_identity_api_its_studio_signs_in_through(self):
+        """The Core Server lock names the Identity API, whose absence made Studio's bootstrap request return 404 (#6619)."""
+        self.assertEqual(smoke.CORE_REQUIRED_PACKAGES, ("elsa.foundation.identity.api",))
+        lock = {"generatedAt": "2026-12-10T00:00:00Z", "packages": [
+            {"id": "Elsa.Foundation.Identity", "version": "1", "feed": "profile-packages"}]}
+
+        def baked(*extra):
+            document = {"generatedAt": lock["generatedAt"], "packages": lock["packages"] + [
+                {"id": name, "version": "1", "feed": "profile-packages"} for name in extra]}
+            manifest = {"schemaVersion": "1.0", "generatedAtUtc": document["generatedAt"], "packages": [
+                {"id": item["id"], "version": item["version"], "sourceHint": item["feed"]} for item in document["packages"]]}
+            return mock.patch.object(smoke, "read_image_file", side_effect=lambda image, path: json.dumps(
+                document if path.endswith("lock.json") else manifest))
+
+        with baked("Elsa.Foundation.Identity.Api"):
+            self.assertEqual(smoke.verify_manifest("sha256:core", "/m.json", "/nuplane.lock.json",
+                                                   smoke.CORE_REQUIRED_PACKAGES), 2)
+        with baked(), self.assertRaisesRegex(RuntimeError, r"omits required provider archives: \['elsa.foundation.identity.api'\]"):
+            smoke.verify_manifest("sha256:core", "/m.json", "/nuplane.lock.json", smoke.CORE_REQUIRED_PACKAGES)
+
     def test_uncounted_incidents_are_not_incidents(self):
         self.assertEqual(smoke.incident_count({"incidentCount": None}), 0)
         self.assertEqual(smoke.incident_count({}), 0)
@@ -155,7 +176,8 @@ class CoreServerSmokeTests(unittest.TestCase):
                              omit_activity=[], expect_trigger=[], omit_trigger=[])
             smoke.verify_profile(args)
             environment = Path(temporary, "smoke.env").read_text()
-        pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False, required_packages=())
+        pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False,
+                                       required_packages=("elsa.foundation.identity.api",))
         foundation.assert_called_once_with("sha256:image")
         run.assert_called_once_with(args)
         self.assertEqual(args.pinned_package_count, 7)
@@ -190,6 +212,98 @@ class CoreServerSmokeTests(unittest.TestCase):
                 smoke.main()
             self.assertEqual(raised.exception.code, 2)
             self.assertIn("invalid choice", error.getvalue())
+
+
+
+class CoreSignInTests(unittest.TestCase):
+    """What Core Studio reads from the matching Server to sign in: bootstrap discovery, then the session (#6619)."""
+
+    def setUp(self):
+        self.provider = {"id": smoke.LOCAL_IDENTITY_PROVIDER, "kind": smoke.LOCAL_IDENTITY_KIND,
+                         "displayName": "Elsa", "isDefault": True, "enabled": True,
+                         "challenge": {"url": smoke.LOGIN_PATH, "method": "GET", "scheme": "Elsa.Identity"}}
+        self.bootstrap = {"ownershipMode": "Foundation", "providers": [self.provider]}
+        self.anonymous = {"status": "anonymous", "roles": [], "permissions": []}
+        self.signed_in = {"status": "authenticated", "subject": "admin", "roles": [], "permissions": []}
+
+    def check(self, bootstrap=None, anonymous=None, signed_in=None):
+        return smoke.check_core_sign_in(self.bootstrap if bootstrap is None else bootstrap,
+                                        anonymous or self.anonymous, signed_in or self.signed_in)
+
+    def assertRefused(self, message, **change):
+        with self.assertRaises(RuntimeError) as raised:
+            self.check(**change)
+        self.assertIn(message, str(raised.exception))
+
+    def test_bootstrap_discovers_the_local_provider_and_the_session_follows_sign_in(self):
+        self.assertEqual(self.check(), {"identity": {
+            "bootstrapPath": "/_elsa/identity/bootstrap", "provider": "aspnetcore-identity", "kind": "password",
+            "default": True, "challengeUrl": "/_elsa/identity/login", "sessionPath": "/_elsa/identity/session",
+            "anonymousSession": "anonymous", "signedInSession": "authenticated"}})
+        self.assertTrue(core_pair_signs_in(self.check()))
+        self.assertFalse(core_pair_signs_in({}))
+
+    def test_studio_signs_in_with_the_default_enabled_provider_else_the_first_enabled_one(self):
+        other = dict(self.provider, id="company", kind="oidc", isDefault=False)
+        disabled = dict(other, id="retired", isDefault=True, enabled=False)
+        # Studio takes an enabled default, so the local provider wins even listed last.
+        self.assertEqual(self.check({"providers": [other, disabled, self.provider]})["identity"]["provider"],
+                         "aspnetcore-identity")
+        # With no default it takes the first enabled provider, which here is not the local one.
+        self.assertRefused("did not discover the local sign-in provider: company (oidc)",
+                           bootstrap={"providers": [other, dict(self.provider, isDefault=False)]})
+        self.assertEqual(self.check({"providers": [disabled, dict(self.provider, isDefault=False)]})["identity"]["default"],
+                         False)
+
+    def test_bootstrap_without_a_working_local_provider_is_refused(self):
+        for bootstrap, message in [
+            (None, "did not list its providers"),
+            ({}, "did not list its providers"),
+            ({"providers": "none"}, "did not list its providers"),
+            ({"providers": []}, "listed no enabled sign-in provider"),
+            ({"providers": [dict(self.provider, enabled=False)]}, "listed no enabled sign-in provider"),
+            ({"providers": [dict(self.provider, id="other")]}, "did not discover the local sign-in provider: other (password)"),
+            ({"providers": [dict(self.provider, kind="oidc")]}, "did not discover the local sign-in provider"),
+            ({"providers": [dict(self.provider, challenge=None)]}, "did not challenge the local login page"),
+            ({"providers": [dict(self.provider, challenge={"url": "/elsewhere", "method": "GET"})]},
+             "did not challenge the local login page"),
+            ({"providers": [dict(self.provider, challenge={"url": smoke.LOGIN_PATH, "method": "POST"})]},
+             "did not challenge the local login page"),
+        ]:
+            with self.subTest(message=message, bootstrap=bootstrap):
+                with self.assertRaises(RuntimeError) as raised:
+                    smoke.check_core_sign_in(bootstrap, self.anonymous, self.signed_in)
+                self.assertIn(message, str(raised.exception))
+
+    def test_the_session_must_be_anonymous_before_and_authenticated_after_sign_in(self):
+        self.assertRefused("was not anonymous before sign-in: authenticated", anonymous=self.signed_in)
+        self.assertRefused("did not follow the sign-in: anonymous", signed_in=self.anonymous)
+        self.assertRefused("did not follow the sign-in: None", signed_in={"roles": []})
+
+    def test_verify_reads_bootstrap_then_both_sessions_through_the_container(self):
+        calls = []
+
+        def read(container, path, data=None, *, authenticated=True):
+            calls.append((container, path, authenticated))
+            return {smoke.IDENTITY_BOOTSTRAP_PATH: self.bootstrap,
+                    smoke.IDENTITY_SESSION_PATH: self.signed_in if authenticated else self.anonymous}[path]
+
+        with mock.patch.object(smoke, "read_json", side_effect=read):
+            result = smoke.verify_core_sign_in("core-smoke")
+        self.assertEqual(calls, [("core-smoke", "/_elsa/identity/bootstrap", False),
+                                 ("core-smoke", "/_elsa/identity/session", False),
+                                 ("core-smoke", "/_elsa/identity/session", True)])
+        self.assertEqual(result["identity"]["signedInSession"], "authenticated")
+        # A server without the Identity API answers 404, which the smoke reports with the path that failed.
+        failing = mock.Mock(side_effect=smoke.ProfileRequestError(smoke.IDENTITY_BOOTSTRAP_PATH, 404, ""))
+        with mock.patch.object(smoke, "read_json", failing), self.assertRaisesRegex(
+                RuntimeError, "/_elsa/identity/bootstrap returned HTTP 404"):
+            smoke.verify_core_sign_in("core-smoke")
+
+    def test_core_variant_runs_the_sign_in_check_after_the_profile_check(self):
+        source = Path(smoke.__file__).read_text()
+        self.assertLess(source.index("results.update(verify_core_profile(container))"),
+                        source.index("results.update(verify_core_sign_in(container))"))
 
 
 class CoreStudioSmokeTests(unittest.TestCase):
