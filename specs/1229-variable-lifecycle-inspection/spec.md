@@ -371,6 +371,14 @@ state.
 - **SC-006**: Run-time overhead of the scheduling causes and the per-activity count is within noise of spec 1221's
   benchmark.
 
+## On a kernel host
+
+*Decision of 2026-12-10 (#6796), accepted by the owner.* Every host runs on the kernel (`Kernel.Native`) since #6716.
+The kernel applies spec 1221's commit rule, but this spec's inspection is not ported to it yet. There are no variable
+write history, overwritten values, inspection endpoints or Studio panel on a kernel host. The write history and the
+overwritten value stay off the kernel until this inspection work is ported (#6826). Until then, a lost update is visible
+only as the `variable.lost-update` warning on the writer's execution, which names both writers and both versions.
+
 ## Assumptions
 
 - Spec 1221 records the write-time data of FR-001; this spec adds the scheduling causes, the per-activity

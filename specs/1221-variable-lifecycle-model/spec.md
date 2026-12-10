@@ -506,6 +506,14 @@ over it (the last write wins)."
 | FR-023 | Not applicable: the kernel has no operator action that changes a variable. |
 | FR-024 to FR-027 | Not applied: the kernel keeps no write history. A lost update is recorded only as the warning on the writer's execution, and the overwritten value is not kept, so it cannot be restored. |
 
+*Decisions of 2026-12-10 (#6796), accepted by the owner:*
+
+1. **Write history and the overwritten value** (FR-011, FR-024 to FR-027) stay off the kernel until spec 1229's inspection
+   work is ported to it. They are tracked by #6826. The warning names both writers and both versions in the meantime.
+2. **A composite's read set covers its whole life** (FR-002, FR-006). A loop does not reset it per pass: the first read
+   is its base for every write the composite itself makes. This matters only for a composite that writes a variable it
+   reads across passes; no built-in composite does.
+
 Tests: `VariableWriteLifecycleKernelTests`.
 
 ## Success Criteria *(mandatory)*
