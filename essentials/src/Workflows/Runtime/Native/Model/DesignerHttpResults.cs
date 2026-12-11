@@ -6,32 +6,24 @@ namespace Kernel.Native;
 /// The HTTP activities' results as the designer runtime serializes them (spec 1257), for <see cref="HttpEndpoint"/> and
 /// <see cref="WriteHttpResponse"/> with their <c>DesignerResult</c> input on. The kernel's HTTP rules still hold: header
 /// names are in lower case, credentials are left out, and a repeated field is one joined value. The shapes are the
-/// designer's: each field is an array of values.
+/// designer's: each field is an array of values. The edge reads JSON and text bodies only, so the request has no form
+/// fields or files to hold.
 /// </summary>
 internal static class DesignerHttpResults
 {
-    private const string MultipartFormData = "multipart/form-data";
-
     /// <summary>
-    /// The designer's <c>HttpRequestModel</c> without files, which the endpoint's result holds apart:
-    /// <c>{ path, method, headers, query, body, routeData }</c>, and <c>form</c> for multipart form content, whose body the
-    /// designer keeps as fields only.
+    /// The designer's <c>HttpRequestModel</c>: <c>{ path, method, headers, query, body, routeData }</c>. The path is in
+    /// lower case, as the designer normalizes it.
     /// </summary>
-    public static JsonObject Request(HttpRequest request)
+    public static JsonObject Request(HttpRequest request) => new()
     {
-        var form = IsMultipart(request.Headers) && request.Body is JsonObject fields ? Form(fields) : null;
-        var model = new JsonObject
-        {
-            ["path"] = request.EndpointPath ?? request.Path.Trim('/'),
-            ["method"] = request.Method.ToUpperInvariant(),
-            ["headers"] = Fields(request.Headers),
-            ["query"] = Fields(request.Query),
-            ["body"] = form is null ? BodyText(request) : null,
-            ["routeData"] = new JsonObject(request.RouteValues.Select(value => KeyValuePair.Create(value.Key, (JsonNode?)value.Value))),
-        };
-        if (form is not null) model["form"] = form;
-        return model;
-    }
+        ["path"] = (request.EndpointPath ?? request.Path).Trim('/').ToLowerInvariant(),
+        ["method"] = request.Method.ToUpperInvariant(),
+        ["headers"] = Fields(request.Headers),
+        ["query"] = Fields(request.Query),
+        ["body"] = BodyText(request),
+        ["routeData"] = new JsonObject(request.RouteValues.Select(value => KeyValuePair.Create(value.Key, (JsonNode?)value.Value))),
+    };
 
     /// <summary>
     /// The designer's <c>HttpResponseInstruction</c>: <c>{ statusCode, headers, body, contentType }</c>. Each header is under
@@ -63,13 +55,4 @@ internal static class DesignerHttpResults
 
     private static JsonObject Fields(IReadOnlyDictionary<string, string> fields) =>
         new(fields.Select(field => KeyValuePair.Create(field.Key, (JsonNode?)new JsonArray(field.Value))));
-
-    // Multipart fields arrive as one value as a string and several as an array; the designer's form holds arrays.
-    private static JsonObject Form(JsonObject fields) =>
-        new(fields.Select(field => KeyValuePair.Create(field.Key, (JsonNode?)(field.Value is JsonArray values
-            ? new JsonArray([.. values.Select(value => value?.DeepClone())])
-            : new JsonArray(field.Value?.DeepClone())))));
-
-    private static bool IsMultipart(IReadOnlyDictionary<string, string> headers) =>
-        headers.TryGetValue("content-type", out var type) && type.TrimStart().StartsWith(MultipartFormData, StringComparison.OrdinalIgnoreCase);
 }

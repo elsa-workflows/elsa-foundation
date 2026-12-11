@@ -1265,6 +1265,8 @@ public static class NativeExecutableMapper
                 }
                 if (mapped.LowercaseFirstMember)
                     segments = [segments[0].ToLowerInvariant(), .. segments.Skip(1)];
+                if (mapped.LowercaseKeysOf is { } keyed && segments.Count > 1 && segments[0] == keyed)
+                    segments = [segments[0], segments[1].ToLowerInvariant(), .. segments.Skip(2)];
                 return Join(mapped.Path, segments) ?? "";
             }
             // A GraphActivity's result is its outputs, by reference key.

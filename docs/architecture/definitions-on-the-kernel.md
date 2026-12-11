@@ -270,8 +270,8 @@ section lists what is applied.
   (spec 1257): each completes with the designer's result shape, so their outputs and whole result read as Studio
   describes them. HTTP Endpoint adds the designer's request as `Request` beside the Native request's members. The HTTP
   edge stamps the request with the path below its base path and the text of a JSON body, which the designer's request
-  holds; header names stay lower case, credentials stay out and repeated fields stay joined, each as one value in an
-  array.
+  holds; the path reads in lower case, as the designer normalizes it. Header names stay lower case, credentials stay out
+  and repeated fields stay joined, each as one value in an array. The HTTP Endpoint's whole result is not mapped.
 - **Captures and input.** Output captures become `Node.Captures`, and the input contract becomes the run's input.
 - **Dispatch.** A Dispatch Workflow names a definition, and the Native child start takes a workflow id. The mapper keeps
   the definition id as given. When the child starts, the Native model asks the host's

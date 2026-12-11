@@ -38,8 +38,8 @@ A shared helper `DesignerResults` (Native.Activities) builds each shape:
 | `WriteHttpResponse` | `{ "statusCode", "headers", "body", "contentType" }` |
 | `HttpEndpoint` | Native request members plus `"Request"`: `{ path, method, headers, query, body, routeData[, form] }` |
 
-`WriteHttpResponse` and `HttpEndpoint` live in the Model project, so their part of the helper lives there; the Activities
-project references Model.
+`WriteHttpResponse` and `HttpEndpoint` live in the Model project, so their part of the helper (`DesignerHttpResults`)
+lives there; the Model project references the Activities project.
 
 ### 2. Native request
 

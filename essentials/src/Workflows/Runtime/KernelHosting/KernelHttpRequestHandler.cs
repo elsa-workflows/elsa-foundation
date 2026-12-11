@@ -36,8 +36,9 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
             await WriteAsync(context, KernelHttpEdge.NotFound, clientAborted);
             return;
         }
-        // The designer's request path (spec 1257): below the base path, decoded, without leading or trailing slashes.
-        var endpointPath = Uri.UnescapeDataString(sent[basePath.Length..]).Trim('/');
+        // The designer's request path (spec 1257): below the base path, as ASP.NET Core decodes it, without slashes.
+        var decoded = (request.PathBase + request.Path).Value ?? "";
+        var endpointPath = (decoded.StartsWith(basePath, StringComparison.OrdinalIgnoreCase) ? decoded[basePath.Length..] : sent[basePath.Length..]).Trim('/');
 
         if (!enforceRequestTimeout)
         {

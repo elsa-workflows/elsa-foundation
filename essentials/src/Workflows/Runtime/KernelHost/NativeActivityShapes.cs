@@ -34,8 +34,10 @@ internal sealed record AbsentDefault(string Native, Func<Func<string, bool>, boo
 /// <param name="Members">The members a read may select, by their old names, to their Native names; null when any member may be read as it is named.</param>
 /// <param name="Refused">For a projection whose shape differs on this host: why, and what to read instead.</param>
 /// <param name="LowercaseFirstMember">Whether the first selected member is a name canonicalized to lower case.</param>
+/// <param name="LowercaseKeysOf">A member whose keys are canonicalized to lower case, such as a request's headers: a read
+/// selecting one of its keys selects it in lower case.</param>
 internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string, string>? Members = null, string? Refused = null,
-    bool LowercaseFirstMember = false);
+    bool LowercaseFirstMember = false, string? LowercaseKeysOf = null);
 
 /// <summary>
 /// What the mapper knows about each release 1 activity: how its compiled inputs, keyed as the old core's activity declares
@@ -205,7 +207,8 @@ internal sealed class NativeActivityShape
         endpoint.Rules["AllowedFileExtensions"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the allowed file extensions.");
         endpoint.Rules["BlockedFileExtensions"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the blocked file extensions.");
         endpoint.Rules["AllowedMimeTypes"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the allowed MIME types.");
-        endpoint.Results["Request"] = new("Request");
+        // Its header names are in lower case (HttpFields), so a read of one header selects it so.
+        endpoint.Results["Request"] = new("Request", LowercaseKeysOf: "headers");
         endpoint.Results["RouteData"] = new("RouteValues", LowercaseFirstMember: true);
         endpoint.Results["ParsedContent"] = new("Body");
 

@@ -55,7 +55,8 @@ designer's shape:
 - **Run JavaScript**: `{ value }`, or `{}` when the script returns null.
 - **HTTP Endpoint**: the Native result keeps its members, so `RouteData`, `ParsedContent`, `Files` and `File` keep their
   paths, and gains `Request`, in the shape of the designer's `HttpRequestModel` without files:
-  `{ path, method, headers, query, body, routeData }`, and `form` for form content.
+  `{ path, method, headers, query, body, routeData }`. The kernel edge reads JSON and text bodies only, so there is no
+  `form`; spec 1258 adds multipart content.
 
 ### D3. The request carries what the designer's request needs
 
@@ -64,8 +65,9 @@ The Native request gains two members, set by the HTTP edge:
 - `EndpointPath`: the request path below the edge's base path, without leading or trailing slashes.
 - `BodyText`: the body as the text the client sent, for a body the edge parsed as JSON. A text body is already its text.
 
-`Request.path` is `EndpointPath`; a request without one (stored before this change, or built by a test) reads the full
-path without its slashes. `Request.body` is the text, null without a body. `Request.headers` and `Request.query` hold
+`Request.path` is `EndpointPath` in lower case, as the designer normalizes it; a request without one (stored before this
+change, or built by a test) reads the full path without its slashes. `Request.body` is the text, null without a body. A
+text body is decoded with its declared charset; the designer decodes UTF-8, so the two agree for UTF-8 text. `Request.headers` and `Request.query` hold
 each field as an array of one value. The kernel's HTTP rules stay: header names are lower case, credentials are left
 out, and repeated fields are joined into one value. Those are values, not shapes; the shapes match.
 

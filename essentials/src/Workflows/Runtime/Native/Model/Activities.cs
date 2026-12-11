@@ -1040,8 +1040,10 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
 
     private Transition Completed(HttpRequest request)
     {
-        if (!DesignerResult) return Complete(request);
-        var result = (JsonObject)Values.From(request)!;
+        // The stamped path and body text serve the designer's request only: the Native result reads as before.
+        var native = request with { EndpointPath = null, BodyText = null };
+        if (!DesignerResult) return Complete(native);
+        var result = (JsonObject)Values.From(native)!;
         result["Request"] = DesignerHttpResults.Request(request);
         return DesignerResults.Complete(result);
     }
