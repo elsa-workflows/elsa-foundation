@@ -544,10 +544,10 @@ public sealed class ForEach : CompositeActivity, IInterventionParent
 
     /// <summary>
     /// Whether the body sees the pass's index as currentIndex: on unless the JSON false, or text that reads as false, as
-    /// publication reads it (LoopStructureHandler). Read on entry and pinned with the items, as the callbacks do not read
-    /// the inputs again.
+    /// publication reads it (LoopStructureHandler); on when not set. Read on entry and pinned with the items, as the
+    /// callbacks do not read the inputs again.
     /// </summary>
-    [Input] public JsonNode? ExposeIndex { get; set; }
+    [Input] public JsonNode? ExposeIndex { get; set; } = true;
 
     /// <summary>The body's iteration is its pass's index: its committed scope's currentIndex, or its tag when the index is hidden (round 5 C).</summary>
     protected internal override string? IterationOf(JsonNode? state, string? childTag, IReadOnlyDictionary<string, JsonNode?>? childScope, string? childLexicalScope) =>

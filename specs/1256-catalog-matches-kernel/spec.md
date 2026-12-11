@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Implemented — 2026-12-11, on branch `agent/claude/catalog-matches-kernel`.
 
 **Input**: The owner's decision of 2026-12-11 that the workflow kernel is the source of truth, and the generated activity
 reference's list of places where Studio's catalog and the kernel disagree. This spec fixes four of them.
@@ -117,7 +117,7 @@ An author turns Expose index off. On the kernel, the loop's body no longer sees 
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: The reference generator reports no finding for Send HTTP Request's outcomes or Timeout, HTTP Endpoint's two defaults, or For Each's Expose index.
+- **SC-001**: The reference generator reports no finding for Send HTTP Request's outcomes or Timeout, HTTP Endpoint's two defaults, or For Each's Expose index. Where the catalog and the kernel give one default in two spellings (`00:01:00` and 60 seconds; `["GET"]` and `GET`), the values agree; the generator compares their text.
 - **SC-002**: The Switch's outcomes are described in the catalog, so a studio can show its case outcomes without knowing the Switch by name.
 - **SC-003**: Unit tests cover every requirement above.
 
