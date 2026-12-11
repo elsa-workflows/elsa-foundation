@@ -35,6 +35,7 @@ public sealed class InstalledCompositeTests
     private const string Faulter = "Tests.Faulter";
     private const string Connected = "Tests.Connected";
     private const string Reader = "Tests.Reader";
+    private const string Finisher = "Tests.Finisher";
 
     // ---- runs ------------------------------------------------------------------------------------------------------
 
@@ -189,6 +190,14 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
+    public async Task A_throw_after_the_composite_completed_changes_nothing()
+    {
+        var (turn, _) = await RunAsync(Composite("finisher", Finisher, slots: [Slot("Steps", WriteLine("child", Literal("text", "child")))]));
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+    }
+
+    [Fact]
     public async Task A_composite_that_faults_takes_the_children_it_scheduled_with_it()
     {
         var root = Composite("faulter", Faulter, slots: [Slot("Steps", WriteLine("scheduled", Literal("text", "scheduled")))]);
@@ -329,6 +338,37 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
+    public void A_composite_node_keeps_every_outcome_its_registration_declares()
+    {
+        var workflow = Map(Executable(Composite("try", TryFirst, slots: [Slot("Attempts", WriteLine("a", Literal("text", "a")))])));
+
+        Assert.Equal(["Done", "Exhausted"], workflow.Nodes["try"].Hosted!.Outcomes.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_read_of_a_result_the_composite_does_not_declare_is_refused()
+    {
+        var root = Sequence("root",
+            Composite("runner", InOrder, slots: [Slot("Steps", WriteLine("first", Literal("text", "first")))]),
+            WriteLine("after", Result("text", "runner", "missing")));
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => Map(Executable(root)));
+
+        Assert.Contains("has no result 'missing'", refused.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Recovery_material_tells_composites_apart_by_their_compiled_structure()
+    {
+        Native.Workflow Of(string choose) => Map(Executable(Composite("picker", Pick, slots: [Slot("Options", WriteLine("a", Literal("text", "a")))],
+            structure: Structure("tests.pick.structure", new { choose }))));
+
+        var material = Native.NativeRecoveryMaterial.Describe(Of("a"));
+
+        Assert.False(JsonNode.DeepEquals(material, Native.NativeRecoveryMaterial.Describe(Of("b"))));
+    }
+
+    [Fact]
     public void A_child_in_a_slot_the_registration_does_not_declare_is_refused()
     {
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
@@ -438,6 +478,7 @@ public sealed class InstalledCompositeTests
         Activities.ActivityServiceCollectionExtensions.AddActivity<FaulterActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<ConnectedActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<ReaderActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<FinisherActivity>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         return [.. scope.ServiceProvider.GetServices<Activities.ActivityRegistration>()];
@@ -707,6 +748,19 @@ public sealed class InstalledCompositeTests
     }
 
     private sealed record Read(string? Text);
+
+    [Activities.Activity(Finisher), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class FinisherActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context)
+        {
+            context.Complete();
+            throw new InvalidOperationException("Bookkeeping after completing broke.");
+        }
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) { }
+    }
 
     [Activities.Activity(Reader), Activities.Version("1.0.0")]
     [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
