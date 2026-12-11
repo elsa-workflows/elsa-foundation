@@ -47,6 +47,21 @@ internal abstract class RootActorStatements
     /// </summary>
     internal abstract Task<List<bool>> WriteValueAsync(KernelDb db, CreationAddress actor, string digest, byte[] payload,
         CancellationToken token);
+
+    /// <summary>Whether <paramref name="error"/> says a relation or column an actor read names does not exist.</summary>
+    internal abstract bool IsUnreadableSchema(Exception error);
+
+    /// <summary>
+    /// Whether <paramref name="error"/> says the engine rejected an actor point or list read while analysing it, as it may when
+    /// the store's schema changed, so the store's version marker should be checked before the error is passed on.
+    /// </summary>
+    internal abstract bool IsRejectedSchema(Exception error);
+
+    /// <summary>
+    /// Whether <paramref name="error"/> says the engine rejected an inbox read while analysing it, or a feature it uses, so the
+    /// store's version marker should be checked before the error is passed on.
+    /// </summary>
+    internal abstract bool IsRejectedInboxSchema(Exception error);
 }
 
 /// <summary>
@@ -58,6 +73,17 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
     internal static readonly PostgresRootActorStatements Instance = new();
 
     private PostgresRootActorStatements() { }
+
+    internal override bool IsUnreadableSchema(Exception error) =>
+        error is PostgresException { SqlState: PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn };
+
+    internal override bool IsRejectedSchema(Exception error) =>
+        error is PostgresException postgres && postgres.SqlState.StartsWith("42", StringComparison.Ordinal) &&
+        postgres.SqlState != PostgresErrorCodes.InsufficientPrivilege;
+
+    internal override bool IsRejectedInboxSchema(Exception error) =>
+        error is PostgresException postgres && (postgres.SqlState == PostgresErrorCodes.FeatureNotSupported ||
+            postgres.SqlState.StartsWith("42", StringComparison.Ordinal) && postgres.SqlState != PostgresErrorCodes.InsufficientPrivilege);
 
     /// <summary>
     /// Completes an actor list <paramref name="query"/>: the projector readiness check, the projected columns, the parent, the
@@ -101,33 +127,18 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
     {
         var expected = db.RequiredFormat;
         var projection = ActorListProjection.Of(db);
-        RootPointRow row;
-        try
-        {
-            row = await db.Database.SqlQuery<RootPointRow>(ActorListQuery(db, projection, $"""
-                SELECT l."Reference", l."Status", l."EndedAt", /*terminal-mark*/ AS "TerminalRevision", l."Header", /*park-at*/ AS "ParkAt", /*park-fault*/ AS "ParkFault",
-                    /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference",
-                    kernel."StoreSchema", kernel."MessageProtocol", kernel."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
-                    floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
-                    /*actor-list-ready*/ AS "SourceReady"
-                FROM (VALUES (1)) stamp(id)
-                LEFT JOIN "KernelStoreVersions" kernel ON kernel."Id" = {StoreVersionEntity.MarkerId}
-                LEFT JOIN "FoundationActorList" l ON l."Tenant" = {tenant} AND l."Reference" = {reference}
-                    AND kernel."StoreSchema" = {expected.StoreSchema} AND kernel."MessageProtocol" = {expected.MessageProtocol}
-                    AND kernel."JournalCodec" = {expected.JournalCodec}
-                """)).SingleAsync(cancellationToken);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
-        {
-            throw new StoreFormatException("The root actor projection has an unreadable schema.", error);
-        }
-        catch (PostgresException error) when (error.SqlState.StartsWith("42", StringComparison.Ordinal) &&
-            error.SqlState != PostgresErrorCodes.InsufficientPrivilege)
-        {
-            // PostgreSQL may reject a changed schema during query analysis, before evaluating the marker join.
-            await RequireStoreVersionsAsync(db, cancellationToken);
-            throw;
-        }
+        var row = await db.Database.SqlQuery<RootPointRow>(ActorListQuery(db, projection, $"""
+            SELECT l."Reference", l."Status", l."EndedAt", /*terminal-mark*/ AS "TerminalRevision", l."Header", /*park-at*/ AS "ParkAt", /*park-fault*/ AS "ParkFault",
+                /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference",
+                kernel."StoreSchema", kernel."MessageProtocol", kernel."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
+                floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
+                /*actor-list-ready*/ AS "SourceReady"
+            FROM (VALUES (1)) stamp(id)
+            LEFT JOIN "KernelStoreVersions" kernel ON kernel."Id" = {StoreVersionEntity.MarkerId}
+            LEFT JOIN "FoundationActorList" l ON l."Tenant" = {tenant} AND l."Reference" = {reference}
+                AND kernel."StoreSchema" = {expected.StoreSchema} AND kernel."MessageProtocol" = {expected.MessageProtocol}
+                AND kernel."JournalCodec" = {expected.JournalCodec}
+            """)).SingleAsync(cancellationToken);
         RequireSnapshotFormat(db, row.StoreSchema, row.MessageProtocol, row.JournalCodec, row.DefinitionStamp);
         RequireRootActorListSource(row.SourceReady);
         return row.Reference is null ? null : (ToRootListItem(row.Reference, row.Status!.Value, row.EndedAt, row.TerminalRevision,
@@ -147,50 +158,36 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
             encodedType = encodedType is null ? null : EncodeListFilter(encodedType);
             encodedLabels = EncodeListFilter(encodedLabels);
         }
-        List<RootListRow> rows;
-        try
-        {
-            rows = await db.Database.SqlQuery<RootListRow>(ActorListQuery(db, projection, $"""
-                WITH marker AS (
-                    SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
-                    FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
-                ), readiness AS (
-                    SELECT /*actor-list-ready*/ AS "SourceReady"
-                ), page AS (
-                    SELECT l."Reference", l."Status", l."EndedAt", /*terminal-mark*/ AS "TerminalRevision", l."Header", /*park-at*/ AS "ParkAt", /*park-fault*/ AS "ParkFault",
-                        /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference"
-                    FROM "FoundationActorList" l
-                    WHERE l."Tenant" = {tenant} AND l."Reference" > {after}
-                        AND (SELECT "SourceReady" FROM readiness)
-                        AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
-                            AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
-                        AND ({encodedType}::text IS NULL OR l."Type" = /*filter*/({encodedType}::text)/*filter-cast*/)
-                        AND ({status}::integer IS NULL OR l."Status" = {status}::integer)
-                        AND ({endedBefore}::bigint IS NULL OR l."EndedAt" < {endedBefore}::bigint)
-                        AND ({parked}::boolean IS NULL OR (/*park-at*/ IS NOT NULL) = {parked}::boolean)
-                        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(/*filter*/({encodedLabels})/*filter-cast*/) criterion(entry)
-                            WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(l."Labels") label(entry) WHERE label.entry = criterion.entry))
-                    ORDER BY l."Reference" LIMIT {limit}
-                )
-                SELECT page."Reference", page."Status", page."EndedAt", page."TerminalRevision", page."Header", page."ParkAt", page."ParkFault",
-                    page."ParkRevision", page."ParkResolution", page."ParentReference",
-                    marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
-                    (SELECT "SourceReady" FROM readiness) AS "SourceReady",
-                    floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
-                FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN marker ON true
-                ORDER BY page."Reference" COLLATE "C"
-                """)).ToListAsync(cancellationToken);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
-        {
-            throw new StoreFormatException("The root list has an unreadable schema.", error);
-        }
-        catch (PostgresException error) when (error.SqlState.StartsWith("42", StringComparison.Ordinal) &&
-            error.SqlState != PostgresErrorCodes.InsufficientPrivilege)
-        {
-            await RequireStoreVersionsAsync(db, cancellationToken);
-            throw;
-        }
+        var rows = await db.Database.SqlQuery<RootListRow>(ActorListQuery(db, projection, $"""
+            WITH marker AS (
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
+                FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
+            ), readiness AS (
+                SELECT /*actor-list-ready*/ AS "SourceReady"
+            ), page AS (
+                SELECT l."Reference", l."Status", l."EndedAt", /*terminal-mark*/ AS "TerminalRevision", l."Header", /*park-at*/ AS "ParkAt", /*park-fault*/ AS "ParkFault",
+                    /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference"
+                FROM "FoundationActorList" l
+                WHERE l."Tenant" = {tenant} AND l."Reference" > {after}
+                    AND (SELECT "SourceReady" FROM readiness)
+                    AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
+                        AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
+                    AND ({encodedType}::text IS NULL OR l."Type" = /*filter*/({encodedType}::text)/*filter-cast*/)
+                    AND ({status}::integer IS NULL OR l."Status" = {status}::integer)
+                    AND ({endedBefore}::bigint IS NULL OR l."EndedAt" < {endedBefore}::bigint)
+                    AND ({parked}::boolean IS NULL OR (/*park-at*/ IS NOT NULL) = {parked}::boolean)
+                    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(/*filter*/({encodedLabels})/*filter-cast*/) criterion(entry)
+                        WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(l."Labels") label(entry) WHERE label.entry = criterion.entry))
+                ORDER BY l."Reference" LIMIT {limit}
+            )
+            SELECT page."Reference", page."Status", page."EndedAt", page."TerminalRevision", page."Header", page."ParkAt", page."ParkFault",
+                page."ParkRevision", page."ParkResolution", page."ParentReference",
+                marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
+                (SELECT "SourceReady" FROM readiness) AS "SourceReady",
+                floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
+            FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN marker ON true
+            ORDER BY page."Reference" COLLATE "C"
+            """)).ToListAsync(cancellationToken);
         var first = rows[0];
         RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
         RequireRootActorListSource(first.SourceReady);
@@ -235,6 +232,12 @@ internal sealed class SqliteRootActorStatements : RootActorStatements
     internal static readonly SqliteRootActorStatements Instance = new();
 
     private SqliteRootActorStatements() { }
+
+    internal override bool IsUnreadableSchema(Exception error) => false;
+
+    internal override bool IsRejectedSchema(Exception error) => false;
+
+    internal override bool IsRejectedInboxSchema(Exception error) => false;
 
     internal override Task<(RootListItem Item, long AsOf)?> ReadActorAsync(KernelDb db, string tenant, string reference,
         CancellationToken cancellationToken) => ReadSqliteRootActorAsync(db, tenant, reference, cancellationToken);

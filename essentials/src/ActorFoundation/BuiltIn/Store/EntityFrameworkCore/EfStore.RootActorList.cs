@@ -248,7 +248,21 @@ public sealed partial class EfStore
         if (!postgres && db.UsesSqliteRootRuntime)
             return await RootActorStatements.For(db).ReadActorAsync(db, tenant, reference, cancellationToken);
         if (!postgres) throw new NotSupportedException("Qualified root actor reads require PostgreSQL or a shipped SQLite root store.");
-        return await RootActorStatements.For(db).ReadActorAsync(db, tenant, reference, cancellationToken);
+        var statements = RootActorStatements.For(db);
+        try
+        {
+            return await statements.ReadActorAsync(db, tenant, reference, cancellationToken);
+        }
+        catch (Exception error) when (statements.IsUnreadableSchema(error))
+        {
+            throw new StoreFormatException("The root actor projection has an unreadable schema.", error);
+        }
+        catch (Exception error) when (statements.IsRejectedSchema(error))
+        {
+            // PostgreSQL may reject a changed schema during query analysis, before evaluating the marker join.
+            await RequireStoreVersionsAsync(db, cancellationToken);
+            throw;
+        }
     }
 
     internal async Task<RootListPage> ReadRootActorListAsync(string tenant, string after, string? type, int? status,
@@ -260,8 +274,20 @@ public sealed partial class EfStore
             return await RootActorStatements.For(db).ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit,
                 cancellationToken);
         if (!postgres) throw new NotSupportedException("Qualified root actor lists require PostgreSQL or a shipped SQLite root store.");
-        return await RootActorStatements.For(db).ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit,
-            cancellationToken);
+        var statements = RootActorStatements.For(db);
+        try
+        {
+            return await statements.ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit, cancellationToken);
+        }
+        catch (Exception error) when (statements.IsUnreadableSchema(error))
+        {
+            throw new StoreFormatException("The root list has an unreadable schema.", error);
+        }
+        catch (Exception error) when (statements.IsRejectedSchema(error))
+        {
+            await RequireStoreVersionsAsync(db, cancellationToken);
+            throw;
+        }
     }
 
     internal static void RequireRootActorListSource(bool ready)

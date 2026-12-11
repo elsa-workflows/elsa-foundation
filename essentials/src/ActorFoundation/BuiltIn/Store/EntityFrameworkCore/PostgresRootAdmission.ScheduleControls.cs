@@ -12,9 +12,14 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         if (!db.UsesRootScheduleControls) throw new NotSupportedException("The profile does not admit trusted schedule controls.");
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
-        var pin = await RootAdmissionStatements.For(db).PinScheduleSourceAsync(db, writing: true, token);
+        var pin = await PinScheduleSourceAsync(db, writing: true, token);
         await RequireScheduleOwnerAsync(db, pin, actorType, token);
-        await RootAdmissionStatements.For(db).LockScheduleControlSourcesAsync(db, token);
+        try { await RootAdmissionStatements.For(db).LockScheduleControlSourcesAsync(db, token); }
+        catch (Exception error) when (RootAdmissionStatements.For(db).IsUnavailableSource(error))
+        {
+            throw new StoreFormatException("The qualified schedule controls are unreadable.", error);
+        }
+        await RootScheduleControls.RequirePostgresDefinitionsAsync(db, token);
         // The first Stop has no inventory or watermark row to lock. Serialize both first writers and later updates.
         var lockIdentity = DurableKeyJson.Write(new[] { "schedule-control", tenant, intent.Key.Key });
         await RootAdmissionStatements.For(db).LockScheduleControlAsync(db, lockIdentity, token);

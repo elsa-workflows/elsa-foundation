@@ -84,6 +84,7 @@ internal sealed partial class PostgresRootAdmission
     {
         if (!db.UsesRootAuthoredEvents || marker is null)
             throw new StoreFormatException("Authored event publication requires a pinned PostgreSQL store.");
+        EfStore.RefuseSqliteShippedRuntime(db);
         var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token);
         if (pin is null || pin.Marker != marker)
             throw new StoreFormatException("The authored event source changed during the owned commit.");
