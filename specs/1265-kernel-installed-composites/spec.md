@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: #6396 (installed .NET activities on the kernel host), the child-activities part. It is the acceptance line of
 ADR 0101 slice 4 (#6780) for activities a host or module installs: "a third-party composite registers and runs with

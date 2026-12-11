@@ -29,6 +29,11 @@ public sealed class InstalledCompositeTests
     private const string Versioned = "Tests.Versioned";
     private const string Outside = "Tests.Outside";
     private const string Leaf = "Tests.Leaf";
+    private const string Stranger = "Tests.Stranger";
+    private const string Canceller = "Tests.Canceller";
+    private const string Recorder = "Tests.Recorder";
+    private const string Faulter = "Tests.Faulter";
+    private const string Connected = "Tests.Connected";
 
     // ---- runs ------------------------------------------------------------------------------------------------------
 
@@ -169,6 +174,9 @@ public sealed class InstalledCompositeTests
     [Theory]
     [InlineData(Stall, InstalledComposites.StalledCode)]
     [InlineData(Undeclared, "hosted.outcome-undeclared")]
+    [InlineData(Stranger, InstalledComposites.ChildUnknownCode)]
+    [InlineData(Canceller, InstalledComposites.ActivationUnknownCode)]
+    [InlineData(Recorder, InstalledComposites.RecordUnsupportedCode)]
     public async Task A_composite_that_breaks_the_contract_faults_with_a_stable_code(string type, string code)
     {
         var root = Composite("composite", type, slots: [Slot("Steps", WriteLine("child", Literal("text", "child")))]);
@@ -177,6 +185,18 @@ public sealed class InstalledCompositeTests
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal(code, turn.SubStatus);
+    }
+
+    [Fact]
+    public async Task A_composite_that_faults_takes_the_children_it_scheduled_with_it()
+    {
+        var root = Composite("faulter", Faulter, slots: [Slot("Steps", WriteLine("scheduled", Literal("text", "scheduled")))]);
+
+        var (turn, output) = await RunAsync(root);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("tests.faulter", turn.SubStatus);
+        Assert.Empty(Lines(output));
     }
 
     [Fact]
@@ -210,6 +230,22 @@ public sealed class InstalledCompositeTests
 
         Assert.True(resumed.Status == Contract.ActorStatus.Finished, resumed.Output?.ToJsonString());
         Assert.Equal(["42"], Lines(output));
+    }
+
+    [Fact]
+    public async Task State_of_a_version_the_class_cannot_read_faults_the_composite_with_its_code()
+    {
+        var root = Composite("versioned", Versioned, slots: [Slot("Steps", Node("wait", Types.Event, [Literal("EventName", "acme.ready", "String")]))]);
+        var (model, workflow, _) = Model(Executable(root));
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        // Saved by a later state version than the installed class knows.
+        waiting.Native.Frames.Values.Single(frame => frame.Node == "versioned").State =
+            new JsonObject { ["version"] = 3, ["state"] = new JsonObject { ["count"] = 1 } };
+
+        var resumed = await waiting.DeliverAsync(model, Resume("acme.ready"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, resumed.Status);
+        Assert.Equal("activity.state.version.unsupported", resumed.SubStatus);
     }
 
     [Fact]
@@ -275,6 +311,16 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
+    public void A_composite_with_a_connection_input_is_refused()
+    {
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            Map(Executable(Composite("connected", Connected, slots: [Slot("Steps", WriteLine("a", Literal("text", "a")))]))));
+
+        Assert.Equal("Database", refused.Input);
+        Assert.Contains("calls nothing outside", refused.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_composite_placed_in_the_background_is_refused()
     {
         var node = Composite("runner", InOrder, slots: [Slot("Steps", WriteLine("a", Literal("text", "a")))]);
@@ -334,6 +380,11 @@ public sealed class InstalledCompositeTests
         Activities.ActivityServiceCollectionExtensions.AddActivity<VersionedActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<OutsideActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<LeafActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<StrangerActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<CancellerActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<RecorderActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<FaulterActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<ConnectedActivity>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         return [.. scope.ServiceProvider.GetServices<Activities.ActivityRegistration>()];
@@ -550,6 +601,53 @@ public sealed class InstalledCompositeTests
     public sealed class OutsideActivity : Activities.CompositeActivity
     {
         [Activities.ActivityInput(IsCredential = true)] public string? ApiKey { get; set; }
+
+        public override void Execute(Activities.CompositeContext context) => context.Complete();
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) { }
+    }
+
+    [Activities.Activity(Stranger), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class StrangerActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context) => context.Schedule("not-a-child");
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) => context.Complete();
+    }
+
+    [Activities.Activity(Canceller), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class CancellerActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context) => context.Cancel("not-an-activation");
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) => context.Complete();
+    }
+
+    [Activities.Activity(Recorder), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class RecorderActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context) => context.Record(JsonSerializer.SerializeToElement(new { line = 1 }));
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) => context.Complete();
+    }
+
+    [Activities.Activity(Faulter), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class FaulterActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context)
+        {
+            context.Schedule(context.Children("Steps")[0]);
+            context.Fault(new Activities.ActivityFault("tests.faulter", "The composite gave up."));
+        }
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) => context.Complete();
+    }
+
+    [Activities.Activity(Connected), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class ConnectedActivity : Activities.CompositeActivity
+    {
+        [Activities.ActivityInput, Activities.ActivityConnection(ConnectionType = "sql")] public string? Database { get; set; }
 
         public override void Execute(Activities.CompositeContext context) => context.Complete();
         public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) { }

@@ -56,11 +56,17 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
 
     public string? IterationOf(Native.NativeHostedComposite composite, JsonNode? state, Native.NativeChildActivation child)
     {
-        // Called on an object without bound inputs, which uses no services (ADR 0101 rule 1); an answer it cannot give is none.
-        using var scope = scopes.CreateScope();
-        if (Create(scope.ServiceProvider, composite) is not { } activity) return null;
-        var current = ReadState(activity, state, out _);
-        return activity.IterationOf(current, new Contracts.ChildActivation(child.Frame, child.Node, child.Tag, Variables(child.Scope)));
+        // Called on an object without bound inputs, which uses no services (ADR 0101 rule 1); an answer it cannot give is
+        // none. The engine asks while it runs a child, so a class that cannot answer (it is gone, its state is of a version
+        // it cannot read, or it throws) never ends the turn: the composite faults at its own next callback instead.
+        try
+        {
+            using var scope = scopes.CreateScope();
+            if (Create(scope.ServiceProvider, composite) is not { } activity) return null;
+            var current = ReadState(activity, state, out _);
+            return activity.IterationOf(current, new Contracts.ChildActivation(child.Frame, child.Node, child.Tag, Variables(child.Scope)));
+        }
+        catch (Exception) { return null; }
     }
 
     private void Run(Native.NativeHostedComposite composite, Native.CompositeContext context,
@@ -71,20 +77,25 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
             using var scope = scopes.CreateScope();
             if (Create(scope.ServiceProvider, composite) is not { } activity)
             {
-                context.Fault(new Native.ActivityFault(UnregisteredCode,
+                FaultWithChildren(context, new Native.ActivityFault(UnregisteredCode,
                     $"'{composite.Activity}' {composite.PinnedVersion} is not registered as a composite on this host. Install it, or republish the workflow from source."));
                 return;
             }
-            Bind(activity, context);
+            // State is migrated on the object as IterationOf sees it, before any input is bound (ADR 0101 rule 1).
             if (MigrateState(activity, context) is { } refused)
             {
-                context.Fault(refused);
+                FaultWithChildren(context, refused);
                 return;
             }
+            Bind(activity, context);
             callback(activity, new Context(context, composite, activity.StateVersion));
         }
-        // A binding that does not evaluate is the engine's to fault, naming the node and the input.
-        catch (Native.NativeExpressionException) { throw; }
+        // A binding that does not evaluate is the engine's to fault, naming the node and the input; the children go first.
+        catch (Native.NativeExpressionException)
+        {
+            if (context.Live) foreach (var activation in context.Activations) context.Cancel(activation.Frame);
+            throw;
+        }
         catch (Exception error)
         {
             if (!context.Live) return;
