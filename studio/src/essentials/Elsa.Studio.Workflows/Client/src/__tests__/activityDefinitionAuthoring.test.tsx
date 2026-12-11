@@ -2190,6 +2190,46 @@ describe("Activity Definition authoring", () => {
     await rendered.unmount();
   });
 
+  it("focuses a collapsed output's value source once its lazily loaded editor arrives", async () => {
+    const draft = fullDraft({ revision: 3 });
+    const output = (key: string): (typeof draft.contract.outputs)[number] => ({
+      referenceKey: key.toLowerCase(),
+      name: key,
+      type: { alias: "String", collectionKind: "Single" },
+      isRequired: false,
+      isNullable: true,
+      storageDriverKey: "elsa.json",
+      durability: "Required",
+      description: null
+    });
+    draft.contract.outputs = [output("First"), output("Second")];
+    draft.provider.payload = { ...(draft.provider.payload as object), outputMappings: [{ outputReferenceKey: "second", source: null }] };
+    const rendered = renderPage({
+      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
+      contributions: [graphContribution()],
+      getJson: async (url: string) => {
+        if (url === "/capabilities") return capabilities();
+        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
+        if (url === "/design/activities/drafts/activity-draft-1") return draft;
+        throw new Error(`Unexpected GET ${url}`);
+      },
+      postJson: async () => ({
+        draftId: draft.draftId, revision: draft.revision, isValid: false,
+        validatedAt: "2026-07-17T10:01:00Z",
+        diagnostics: [{ code: "activity.graph.output-source", severity: "Error", message: "The output value source is missing or is not a valid expression.",
+          subject: { kind: "ActivityDraft", id: draft.draftId, revision: draft.revision },
+          location: { providerKey: draft.provider.providerKey, jsonPointer: "/outputMappings/0/source" }, metadata: {} }]
+      })
+    });
+    await waitForText(rendered.container, "Saved revision 3");
+    click(buttonByText(rendered.container, "Validate saved revision"));
+    await waitForText(rendered.container, "activity.graph.output-source");
+    click(rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.output-source']")!);
+    await waitFor(() => expect((document.activeElement as HTMLElement | null)?.dataset.outputReferenceKey).toBe("second"));
+    expect(document.activeElement?.classList.contains("ad-output-value-source")).toBe(true);
+    await rendered.unmount();
+  });
+
   it("delegates provider locations through focusDiagnosticLocation and restores keyboard context", async () => {
     const focusDiagnosticLocation = vi.fn(({ editorElement }: { editorElement: HTMLElement }) => {
       editorElement.querySelector<HTMLButtonElement>("[data-provider-focus]")?.focus();

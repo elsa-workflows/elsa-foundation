@@ -38,4 +38,8 @@ public sealed class RuntimeVariableDeclaration
     public ValueTypeDescriptor Type { get; }
     public ValueProtectionPolicy Policy { get; }
     public RuntimeInputBinding? InitialBinding { get; }
+
+    /// <summary>Whether this published declaration requests assignment capture.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CaptureAssignments { get; init; }
 }

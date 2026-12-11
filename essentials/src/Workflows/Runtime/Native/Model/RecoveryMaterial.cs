@@ -89,6 +89,8 @@ internal static class NativeRecoveryMaterial
         if (n.Script is { } script) material["Script"] = Values.From(script);
         // An installed activity is part of what a hosted node is; any other node describes as before.
         if (n.Hosted is { } hosted) material["Hosted"] = Values.From(hosted);
+        // An installed composite's compiled structure is part of what it is (spec 1265); any other node has none.
+        if (n.Structure is { } structure) material["Structure"] = structure.DeepClone();
         return material;
     }
 }

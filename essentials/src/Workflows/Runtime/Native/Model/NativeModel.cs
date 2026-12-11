@@ -69,6 +69,10 @@ public sealed record BackgroundArgs(string Workflow, string Node, string Frame, 
     /// <summary>The exact executable remembered when this job was issued, when the run selected one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExecutableSelection { get; init; }
+
+    /// <summary>The frame's committed attempt (a durable external node commits 1 before it runs); 0 when none was committed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Attempt { get; init; }
 }
 
 public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault, IReadOnlyList<string>? Outcomes = null);
@@ -80,6 +84,9 @@ public class NativeExecutionOptions
 
     /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
     public bool UseStructuralJournal { get; init; }
+
+    /// <summary>The host's positive approval and bounds for assignment history.</summary>
+    public NativeAssignmentCapturePolicy? AssignmentCapture { get; init; }
 
     /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
     public bool AuthoredEventStarts { get; init; }
@@ -124,6 +131,8 @@ public class NativeExecutionOptions
     public INativeExpressions? Expressions { get; init; }
     /// <summary>The host's runner for the .NET activities it installs (<see cref="HostedActivity"/>); null where it runs none.</summary>
     public INativeHostedActivities? HostedActivities { get; init; }
+    /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
+    public INativeHostedComposites? HostedComposites { get; init; }
 
     /// <summary>Validates a present value against an authored reusable activity output's pinned type.</summary>
     public Func<GraphOutputAssignment, JsonNode, bool>? ValidateGraphOutput { get; init; }
@@ -546,7 +555,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var path = IterationPath(frame);
             var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target))), path, EffectKeyOf(frame, path))
             {
-                ExecutableSelection = executable?.ExecutableSelection
+                ExecutableSelection = executable?.ExecutableSelection,
+                Attempt = frame.Attempt
             };
             turn.RecordFrameStart(frame);
             var jobTimeout = node.JobTimeout ?? TimeoutInput(node, arguments.Inputs);
@@ -707,7 +717,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
             // A job whose deadline passed completes an activity that names a timeout outcome on it (SendHttpRequest's Timeout).
-            if (finished.Error == "timeout" && node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is [BackgroundAttribute { TimeoutOutcome: { } timedOut }])
+            if (finished.Error == "timeout" && BackgroundPlacement(node) is { TimeoutOutcome: { } timedOut })
                 await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
             else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
             else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r)
@@ -773,8 +783,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             if (f.RetrySource is not null) segments.Add($"{f.Node}=retry{RetryGeneration(f)}");
             if (f.Parent is not { } parentId || !_s.Frames.TryGetValue(parentId, out var parent)) continue;
-            var probe = IterationProbes.GetOrAdd(_wf.Nodes[parent.Node].Type, static t => (CompositeActivity)Activator.CreateInstance(t)!);
-            if (probe.IterationOf(parent.State, f.Tag, f.Scope ?? f.LiveScope, f.LexicalScope) is { } iteration) segments.Add($"{parent.Node}={iteration}");
+            var parentNode = _wf.Nodes[parent.Node];
+            // An installed composite answers through the host's runner, which knows the class its node pins (spec 1265).
+            var iteration = parentNode.Type == typeof(HostedComposite)
+                ? options.HostedComposites?.IterationOf(new HostedComposite { Ref = parentNode.Hosted! }.Composite, parent.State,
+                    new NativeChildActivation(f.Id, f.Node, f.Tag, f.Scope ?? f.LiveScope))
+                : IterationProbes.GetOrAdd(parentNode.Type, static t => (CompositeActivity)Activator.CreateInstance(t)!)
+                    .IterationOf(parent.State, f.Tag, f.Scope ?? f.LiveScope, f.LexicalScope);
+            if (iteration is not null) segments.Add($"{parent.Node}={iteration}");
         }
         if (segments.Count == 0) return Kernel.Model.Contracts.EffectKey.RootPath;
         segments.Reverse();
@@ -1179,13 +1195,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Record(string entry) => turn.Record(entry);
 
+    // A background node's placement: its class's BackgroundAttribute, or an installed activity's own (spec 1263); null inline.
+    private static NativeBackgroundPlacement? BackgroundPlacement(Node node) =>
+        node.Hosted?.Background ?? (node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is [BackgroundAttribute declared]
+            ? new NativeBackgroundPlacement(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome)
+            : null);
+
     // The job timeout a background activity takes from one of its inputs (BackgroundAttribute.TimeoutInput), else its default.
     private static TimeSpan? TimeoutInput(Node node, JsonObject inputs)
     {
-        if (node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is not [BackgroundAttribute { TimeoutInput: { } input } background]) return null;
-        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one takes the default
-        // (the activity faults on a refused one when its job runs).
-        return ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
+        if (BackgroundPlacement(node) is not { } background) return null;
+        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one, or no timeout
+        // input at all, takes the default (the activity faults on a refused one when its job runs).
+        return background.TimeoutInput is { } input && ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
             : background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
     }
 
@@ -1231,6 +1253,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// <summary>The node whose start trigger is still to be delivered, if any.</summary>
     internal string? PendingTrigger =>
         _s.Trigger is not null || _s.EmptyEventStartPending ? _s.TriggerNode : null;
+
+    /// <summary>The children of a frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
+    internal IReadOnlyList<NativeChildActivation> Activations(string frame) =>
+        [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => new NativeChildActivation(f.Id, f.Node, f.Tag, f.Scope ?? f.LiveScope)),
+         .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => new NativeChildActivation(w.Frame, w.Node!, w.Tag, w.Scope ?? w.LiveScope))];
+
+    /// <summary>Whether a frame still runs: it has not completed, faulted or been cancelled in this turn.</summary>
+    internal bool Live(Frame frame) => _s.Frames.TryGetValue(frame.Id, out var live) && ReferenceEquals(live, frame) && frame.Incident is null;
+
+    internal INativeHostedComposites? HostedComposites => options.HostedComposites;
 
     internal IReadOnlyList<string> Running(string frame) =>
         [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
@@ -1399,6 +1431,27 @@ public sealed partial class CompositeContext
     public void SetState<T>(T state) => _frame.State = Values.From(state);
     /// <summary>A binding of this node that is no input, evaluated where the node runs, when the composite needs it (a Switch case's condition).</summary>
     internal JsonNode? Evaluate(Binding binding) => _burst.Evaluate(binding, new FrameScope(_burst, _frame));
+
+    // ---- for an installed composite (spec 1265): what the host's runner reads and does through this context ----
+
+    /// <summary>The host's runner for installed composites, or null where the host runs none.</summary>
+    internal INativeHostedComposites? HostedComposites => _burst.HostedComposites;
+    /// <summary>The structure publication compiled for this node, or null.</summary>
+    internal JsonNode? Structure => Node.Structure;
+    /// <summary>The committed state as it is stored, or null before the first write.</summary>
+    internal JsonNode? RawState { get => _frame.State; set => _frame.State = value; }
+    /// <summary>This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.</summary>
+    internal JsonNode? Input(string key)
+    {
+        if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
+        // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
+        try { return Evaluate(binding); }
+        catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
+    }
+    /// <summary>The children of this frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
+    internal IReadOnlyList<NativeChildActivation> Activations => _burst.Activations(_frame.Id);
+    /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>
+    internal bool Live => _burst.Live(_frame);
 
     public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null) => _burst.Schedule(_frame, child, tag, scope);
     public void Complete(string outcome = "Done", JsonNode? result = null) => _burst.Complete(_frame, outcome, result);

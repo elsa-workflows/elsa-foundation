@@ -14110,6 +14110,8 @@ static Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft.operator ==(Elsa.
 Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection
 static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.AddLiteralOutcomes(System.Collections.Generic.HashSet<string!>! outcomes, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding!>? bindings, string? inputKey, string? unmatchedOutcome) -> void
 static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.ForStructure(Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure? structure) -> System.Collections.Generic.IEnumerable<string!>!
+Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration.CaptureAssignments.get -> bool
+Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration.CaptureAssignments.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.Applies.get -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.Close() -> void
