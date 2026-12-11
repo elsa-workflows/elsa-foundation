@@ -22,7 +22,8 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
   holds, read from the committed Native state through the foundation's optional `IActorCommittedStateReads`, while the
   run runs, is suspended or has ended. A reader without the sensitive-inspect permission sees each variable redacted, as
   outputs are; a sensitive declaration is redacted for every reader. A run whose state or executable cannot be read
-  carries no `variables`.
+  (a store read that timed out or failed transiently included), and a published activity's Test Run, carry no
+  `variables`.
 - Run details mark the activity timeline for separate loading in Studio. Browse and point inspection use the Native model's committed Full journal,
   including Flowchart runs. The timeline uses turn times and shows activity order and nesting. For runs already in
   progress when this evidence was introduced, the timeline begins with the first recorded frame start.

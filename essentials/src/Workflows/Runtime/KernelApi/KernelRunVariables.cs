@@ -17,8 +17,8 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 /// </summary>
 internal sealed class KernelRunVariables(KernelRuns runs)
 {
-    /// <summary>The run's root variable frame, or null when its state or its executable cannot be read, or the store's read
-    /// timed out or failed transiently.</summary>
+    /// <summary>The run's root variable frame, or null for a run that is not a Native run, a published activity's Test Run,
+    /// a run whose state or executable cannot be read, or a read that timed out or failed transiently.</summary>
     internal async ValueTask<VariableFrameState?> ReadAsync(KernelRunReader.Run run, CancellationToken cancellationToken)
     {
         // Only the Native model keeps its variables in this shape. A published activity's Test Run runs the activity's

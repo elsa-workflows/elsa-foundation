@@ -43,7 +43,8 @@ against the real route.
 4. **Projection.** `KernelRunVariables.ReadAsync(run)` (KernelApi): reads the committed state of the run (through the
    run's own reads, so a Test Run uses the isolated namespace), parses only `Variables`, and builds a root
    `VariableFrameState` keyed by variable key: a present value inline, JSON `null` as explicit null, a missing name as
-   absent, each with its declaration's type and policy. Null when there is no state or no executable.
+   absent, each with its declaration's type and policy. Null when there is no state or no executable, for a model other
+   than Native, for a published activity's Test Run, and when the store's read times out or fails transiently.
 5. **Details view.** `WorkflowInstanceDetailsView.Variables` (optional, omitted when null): a list of
    `WorkflowVariableView(Key, Name, Value, Presence, IsRedacted, RedactionReason)`. The kernel details service fills
    it: without the sensitive-inspect permission every value is redacted; a declaration whose policy hides its value is
