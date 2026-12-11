@@ -82,9 +82,12 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     /// #6396: what the activity revealed from a secret while it ran (a connection's credentials) is registered with the
     /// scope's <see cref="IRuntimeSecretMask"/> under its invocation. The fault text this host records is masked with it,
     /// whether the activity returned the fault or threw while it ran or was disposed, and the values are released when the
-    /// activation ends.
+    /// activation ends. <paramref name="appliesConnections"/> says whether the host applies its tenant's connections to
+    /// this run; when it does not, an activity whose connection input is bound faults before it is created, so it can never
+    /// resolve another tenant's connection, as a protected HTTP job declines one.
     /// </remarks>
-    public async ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken)
+    public async ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken,
+        bool appliesConnections = true)
     {
         // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
         // attempt ids are named after it, as before the kernel.
@@ -92,7 +95,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         var mask = services.GetService<IRuntimeSecretMask>();
         try
         {
-            return Masked(await RunUnmaskedAsync(services, call, invocation, cancellationToken), mask, invocation);
+            return Masked(await RunUnmaskedAsync(services, call, invocation, appliesConnections, cancellationToken), mask, invocation);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested) { throw; }
         // An exception is recorded as the hosted activity's boundary records it, masked; without registrations it goes on
@@ -110,7 +113,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     }
 
     private async ValueTask<Native.Transition> RunUnmaskedAsync(IServiceProvider services, Native.NativeHostedCall call, string invocation,
-        CancellationToken cancellationToken)
+        bool appliesConnections, CancellationToken cancellationToken)
     {
         IActivity activity;
         if (call.PinnedVersion is { } pin)
@@ -132,6 +135,11 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         var type = activity.GetType();
         try
         {
+            // Checked on the type the host created, pinned or not, before any input is set or the activity runs.
+            if (!appliesConnections && BoundConnection(type, call) is { } connection)
+                return Fault("hosted.connection-unavailable",
+                    $"{type.Name} binds the connection input '{connection}', and this host applies its connections only to runs of its own tenant. " +
+                    "A Test Run gets no connection: run the workflow in the host's tenant, or clear the connection.");
             if (Hydrate(activity, type, call) is { } invalid) return invalid;
             var context = new ActivityExecutionContext(call.Instance, invocation,
                 $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
@@ -163,6 +171,15 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 case IDisposable disposable: disposable.Dispose(); break;
             }
         }
+    }
+
+    // The key of the first connection input of type the call binds to a value, or null.
+    private static string? BoundConnection(Type type, Native.NativeHostedCall call)
+    {
+        var properties = InputProperties.GetOrAdd(type, Discover);
+        return call.Inputs.Where(input => input.Value is not null)
+            .Select(input => input.Key)
+            .FirstOrDefault(key => properties.TryGetValue(key, out var property) && property.IsDefined(typeof(ActivityConnectionAttribute), inherit: true));
     }
 
     // A returned fault's message, and a cancellation's reason, are masked; codes are not (as IRuntimeSecretMask documents).

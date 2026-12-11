@@ -115,6 +115,35 @@ public sealed class InstalledActivityTests
         Assert.Equal(new ConnectionReference("crm", "http"), services.GetRequiredService<ConnectionLog>().Seen);
     }
 
+    [Fact]
+    public async Task A_run_the_host_applies_no_connections_to_refuses_a_bound_connection_before_the_activity_runs()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(ConnectionInput))));
+        var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
+            CancellationToken.None, appliesConnections: false);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal("hosted.connection-unavailable", transition.Fault!.Code);
+        Assert.Contains("'connection'", transition.Fault.Message, StringComparison.Ordinal);
+        Assert.Null(services.GetRequiredService<ConnectionLog>().Seen);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_run_the_host_applies_no_connections_to_runs_an_activity_whose_connection_is_not_bound(bool explicitNull)
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(ConnectionInput))));
+        var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
+        var inputs = explicitNull ? new JsonObject { ["connection"] = null } : [];
+
+        var transition = await runner.RunAsync(services, Call(inputs), CancellationToken.None, appliesConnections: false);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+    }
+
     [Theory]
     [InlineData("throw", "exception")]
     [InlineData("fault", "connection.refused")]

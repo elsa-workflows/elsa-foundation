@@ -144,8 +144,12 @@ exception faults the activity. Publishing refuses, with the node named, an insta
 register, one that waits, one placed in the background, and one with a credential or structure input; the shell's
 toolbox lists such a type as unavailable, with the refusal as its reason. A connection input is not refused (#6396):
 its value is a connection reference with no secret, and the activity resolves the connection itself from its scope's
-services. What it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its
-invocation; the host masks the fault message it records with it, and releases the values when the activity ends. A slot already published is restored
+services (`IHttpConnectionApplicator`, which `ActorHttpConnections` composes). The host applies its tenant's
+connections only to a run the foundation admitted under that tenant, as it does for a protected HTTP job: the hosted call
+carries the instance's tenant, and in a run of another tenant (a Test Run's isolated one) an activity whose connection is
+bound faults with `hosted.connection-unavailable` before it runs. What it reveals from a secret while it runs is
+registered with the scope's `IRuntimeSecretMask` under its invocation; the host masks the fault message it records with
+it, and releases the values when the activity ends. A slot already published is restored
 without that check, since a shell restores its publications before its startup tasks register its types. Anything else
 is refused as unknown.
 

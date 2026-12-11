@@ -67,7 +67,9 @@ module's availability reason for the pinned activity version.
 - `IRuntimeSecretMask` *(replacement contract, `Elsa.Workflows.Runtime.Core`)*: `InstalledActivities` resolves it from the
   scope of each run. An activity registers what it reveals from a secret (a connection's credentials, #6396) under its
   invocation; `InstalledActivities` masks the fault message it records with it (a returned fault, or an exception thrown
-  while the activity runs or is disposed) and releases the values when the activation ends. The in-process hosting
+  while the activity runs or is disposed) and releases the values when the activation ends. The in-process host passes
+  `appliesConnections` only for a run whose `NativeHostedCall.Tenant` is the shell's tenant; otherwise an activity
+  whose connection input is bound faults with `hosted.connection-unavailable` before it runs. The in-process hosting
   feature (`WorkflowsRuntimeKernelInProcessHosting`) registers the scoped `DefaultRuntimeSecretMask` with `TryAdd`, so a
   host's own mask registered first is kept, and its `PostConfigureServices` fails startup with
   `MultipleRuntimeSecretMasksException` when a second one is composed (constitution 2.6.2).

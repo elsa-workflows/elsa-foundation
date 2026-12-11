@@ -140,7 +140,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             Scripts = new ScopedScripts(scopes),
             Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
-            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope),
+            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope, tenant.Tenant),
             UserTaskJobs = userTasks,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
@@ -600,13 +600,16 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }
     }
 
-    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does.
-    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeHostedActivities
+    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does. Its
+    // connections are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant (#6396),
+    // as ApplyHttpConnectionAsync applies them only to a protected job of that tenant: a Test Run's isolated tenant gets none.
+    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope, string tenant) : INativeHostedActivities
     {
         public async ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken)
         {
             await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunAsync(scope.ServiceProvider, call, cancellationToken);
+            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunAsync(scope.ServiceProvider, call, cancellationToken,
+                appliesConnections: call.Tenant is { } admitted && StringComparer.Ordinal.Equals(admitted, tenant));
         }
     }
 
