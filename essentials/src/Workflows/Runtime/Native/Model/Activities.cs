@@ -956,6 +956,18 @@ public sealed record HttpRequest(string Method, string Path, JsonNode? Body = nu
     /// <summary>The values of the route template's parameters by lower-case name, as the HTTP edge matched and decoded them.</summary>
     public IReadOnlyDictionary<string, string> RouteValues { get => _routeValues; init => _routeValues = HttpFields.RouteValues(value); }
     private readonly IReadOnlyDictionary<string, string> _routeValues = HttpFields.None;
+
+    /// <summary>
+    /// The uploaded files in request order, each a file value (spec 1247 D1: <c>name</c>, <c>fileName</c>,
+    /// <c>contentType</c>, <c>length</c>, <c>content</c>); null when the request has none, so a request without files is
+    /// stored as before. A completed <see cref="HttpEndpoint"/> holds an empty list instead.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonArray? Files { get; init; }
+
+    /// <summary>The first uploaded file, set by a completed <see cref="HttpEndpoint"/> only; null when there is none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonObject? File { get; init; }
 }
 
 /// <summary>An HTTP response as a workflow writes it. Its headers follow the <see cref="HttpFields"/> rules.</summary>
@@ -990,9 +1002,26 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
     /// <summary>Whether a request on its route starts a run where one begins; false, it only waits (<see cref="NativeStartTriggers"/>).</summary>
     [Input] public bool CanStartWorkflow { get; set; } = true;
 
+    // The route's request settings (HttpRouteOptions): the HTTP edge applies them to a request on its route, so they do
+    // not change what the activity does.
+    /// <summary>The route's reply deadline in milliseconds when it is shorter than the host's route timeout; 0 or unset leaves the host's.</summary>
+    [Input] public long? RequestTimeout { get; set; }
+    /// <summary>The largest request body the route reads, in bytes, when it is smaller than the host's maximum.</summary>
+    [Input] public long? RequestSizeLimit { get; set; }
+    /// <summary>Whether a request that starts a run is answered 202 once the start is admitted, without waiting for the workflow.</summary>
+    [Input] public bool RespondAsync { get; set; }
+    /// <summary>The largest uploaded file the route accepts, in bytes.</summary>
+    [Input] public long? FileSizeLimit { get; set; }
+    /// <summary>Only uploads with these extensions are accepted; empty accepts all.</summary>
+    [Input] public string[]? AllowedFileExtensions { get; set; }
+    /// <summary>Uploads with these extensions are refused.</summary>
+    [Input] public string[]? BlockedFileExtensions { get; set; }
+    /// <summary>Only uploads with these content types are accepted; empty accepts all.</summary>
+    [Input] public string[]? AllowedMimeTypes { get; set; }
+
     protected override ValueTask<Transition> ExecuteAsync(StartContext<HttpRequest> context)
     {
-        if (CanStartWorkflow && context.TryGetTrigger(out var request)) return new(Complete(request));
+        if (CanStartWorkflow && context.TryGetTrigger(out var request)) return new(Complete(WithFiles(request)));
         // Without route values bound the path is a literal route, as before templates: an expression may compute it,
         // braces and all (HttpRoutes refuses a literal template with parameters and no RouteValues bound). Bound values that
         // came out null on a template fault here rather than wait on a key no request reaches.
@@ -1017,7 +1046,14 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
         return new(Suspend(new HttpWaitState(Method, path), trigger));
     }
 
-    protected override ValueTask<Transition> ResumeAsync(ResumeContext<HttpWaitState, HttpRequest> context) => new(Complete(context.Trigger));
+    protected override ValueTask<Transition> ResumeAsync(ResumeContext<HttpWaitState, HttpRequest> context) => new(Complete(WithFiles(context.Trigger)));
+
+    // The result reads as the designer's: Files, empty without uploads, and File, the first upload or null (spec 1247 D5).
+    private static HttpRequest WithFiles(HttpRequest request) => request with
+    {
+        Files = request.Files ?? new JsonArray(),
+        File = request.Files is [JsonObject first, ..] ? (JsonObject)first.DeepClone() : null,
+    };
 
     private static bool IsTemplate(string path)
     {

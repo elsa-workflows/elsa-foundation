@@ -84,7 +84,8 @@ public static class KernelHttpEdge
         if (!serving.Capabilities.HttpWaits || match.Route is not { Start: false } route ||
             !serving.Routes.Routes.Any(current => current == route ||
                 !current.Start && current.Method == route.Method && current.Workflow == route.Workflow && current.Node == route.Node &&
-                current.RespondBeforeCommit == route.RespondBeforeCommit && current.Template.Text == route.Template.Text)) return null;
+                current.RespondBeforeCommit == route.RespondBeforeCommit && current.Options == route.Options &&
+                current.Template.Text == route.Template.Text)) return null;
         var message = request with { RouteValues = match.Values };
         return new(HttpRoutes.WaitKey(route.Method, route.Template, message.RouteValues), JsonSerializer.Serialize(message), route.RespondBeforeCommit);
     }
@@ -124,6 +125,56 @@ public static class KernelHttpEdge
         if (reply.Actor is { } actor)
             headers.Add(WorkflowInstanceIdHeader, actor.Id);
         return answer with { Headers = headers };
+    }
+
+    /// <summary>
+    /// The answer to an Async start's admission (spec 1258 D4): 202 with the run's instance header when it is admitted,
+    /// and otherwise what a held start answers for the same refusal: 429 or 503 with Retry-After under pressure, 404 when
+    /// the route's publication changed, 503 for anything else.
+    /// </summary>
+    public static KernelHttpAnswer Accepted(Contract.Admission admission)
+    {
+        ArgumentNullException.ThrowIfNull(admission);
+        if (admission.Outcome != Contract.AdmissionOutcome.Refused)
+            return new(202, "text/plain", null, admission.Actor is { } actor
+                ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [WorkflowInstanceIdHeader] = actor.Id }
+                : NoHeaders);
+        if (admission.Reason == Contract.RefusalReason.TargetMismatch) return NotFound;
+        if (admission is { RetryAfter: not null, Reason: Contract.RefusalReason.RateLimited or Contract.RefusalReason.NodeBusy or Contract.RefusalReason.InboxFull })
+            return Answer(new Contract.Reply(null, null) { RefusalReason = admission.Reason, RetryAfter = admission.RetryAfter });
+        return Text(503, "the workflow could not be started");
+    }
+
+    /// <summary>
+    /// The refusal of uploaded files that break a route's limits, or null when every file passes (spec 1247 D5): checked
+    /// in Elsa 3's order (size, allowed extensions, blocked extensions, MIME types), answered 413 or 415 with the
+    /// designer's message as <c>{"message": ...}</c>.
+    /// </summary>
+    /// <param name="files">The file values the edge read (<see cref="HttpRequest.Files"/>).</param>
+    public static KernelHttpAnswer? CheckUploads(HttpUploadLimits limits, JsonArray? files)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        if (files is not { Count: > 0 }) return null;
+        var uploads = files.OfType<JsonObject>().Select(file => (FileName: Member(file, "fileName"), ContentType: Member(file, "contentType"),
+            Length: file["length"] is JsonValue length && length.TryGetValue<long>(out var bytes) ? bytes : 0)).ToArray();
+        if (limits.FileSizeLimit is { } limit && uploads.Any(file => file.Length > limit))
+            return Refused(413, $"The maximum file size allowed is {limit.ToString(CultureInfo.InvariantCulture)} bytes.");
+        if (limits.AllowedFileExtensions.Count > 0 &&
+            !uploads.All(file => limits.AllowedFileExtensions.Contains(Extension(file.FileName), StringComparer.OrdinalIgnoreCase)))
+            return Refused(415, $"Only the following file extensions are allowed: {string.Join(", ", limits.AllowedFileExtensions)}");
+        if (limits.BlockedFileExtensions.Count > 0 &&
+            uploads.Any(file => limits.BlockedFileExtensions.Contains(Extension(file.FileName), StringComparer.OrdinalIgnoreCase)))
+            return Refused(415, $"The following file extensions are not allowed: {string.Join(", ", limits.BlockedFileExtensions)}");
+        if (limits.AllowedMimeTypes.Count > 0 &&
+            !uploads.All(file => limits.AllowedMimeTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase)))
+            return Refused(415, $"Only the following MIME types are allowed: {string.Join(", ", limits.AllowedMimeTypes)}");
+        return null;
+
+        static string Member(JsonObject file, string name) => file[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
+        // Windows drops trailing dots and spaces when it saves a file, so "evil.exe." and "evil.exe " are ".exe".
+        static string Extension(string fileName) => Path.GetExtension(fileName.TrimEnd('.', ' '));
+        static KernelHttpAnswer Refused(int status, string message) =>
+            new(status, "application/json", new JsonObject { ["message"] = message }.ToJsonString(), NoHeaders);
     }
 
     /// <summary>The answer for a request no route serves.</summary>

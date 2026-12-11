@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Kernel.Graph.Exceptions;
 
 namespace Kernel.Native;
@@ -106,18 +107,23 @@ public sealed class HttpRoutes
                 // Its opt-out of the release rule (the owner's default of 12 November is to release a response after the
                 // commit of the turn that wrote it).
                 var early = node.Inputs.GetValueOrDefault("RespondBeforeCommit") is LiteralBinding { Value: { } flag } && flag.GetValue<bool>();
-                var route = new HttpRoute(Method(node).ToUpperInvariant(), template, workflow.Id, node.Id, start, early);
+                var options = HttpRouteOptions.Of(node);
+                // A request that resumes a wait is delivered to its held caller; an Async answer needs a start (spec 1258 D4).
+                if (!start && options.Async)
+                    throw new HttpRouteTemplateException($"Definition '{workflow.Definition}', endpoint '{node.Id}': Accept and run in background answers a request that starts a workflow, and this endpoint waits in the middle of one. Set the response mode to Sync.");
+                var route = new HttpRoute(Method(node).ToUpperInvariant(), template, workflow.Id, node.Id, start, early) { Options = options };
                 // Two waits on one shape are fine when they read alike, since each resolves to its own key: the edge matches
-                // the shape once, so their parameter names and release rule must agree. Anything else on one shape is refused.
+                // the shape once, so their parameter names, release rule and request settings must agree. Anything else on
+                // one shape is refused.
                 if (shapes.TryGetValue($"{route.Method} {template.Shape}", out var claimed) &&
-                    (claimed.Start || start || claimed.Template.Text != template.Text || claimed.RespondBeforeCommit != early))
+                    (claimed.Start || start || claimed.Template.Text != template.Text || claimed.RespondBeforeCommit != early || claimed.Options != options))
                     throw new HttpRouteConflictException(route.Method, template.Text, (claimed.Workflow, claimed.Node), (workflow.Id, node.Id),
                         claimed.Start && start ? HttpRouteConflict.TwoStarts : claimed.Start || start ? HttpRouteConflict.StartAndWait : HttpRouteConflict.TwoWaits)
                     { Definitions = (definitions[claimed.Workflow], workflow.Definition) };
                 // Waits of different shapes can still match one path (orders/special/cancel and orders/{id}/cancel): the edge
                 // takes the more specific, so they must read alike too.
                 if (!start && _routes.FirstOrDefault(other => !other.Start && other.Method == route.Method && Overlap(other.Template, template) &&
-                        (other.Template.Text != template.Text || other.RespondBeforeCommit != early)) is { } overlapping)
+                        (other.Template.Text != template.Text || other.RespondBeforeCommit != early || other.Options != options)) is { } overlapping)
                     throw new HttpRouteConflictException(route.Method, template.Text, (overlapping.Workflow, overlapping.Node), (workflow.Id, node.Id), HttpRouteConflict.TwoWaits)
                     { Definitions = (definitions[overlapping.Workflow], workflow.Definition) };
                 if (start || !shapes.ContainsKey($"{route.Method} {template.Shape}")) shapes[$"{route.Method} {template.Shape}"] = route;
@@ -164,7 +170,66 @@ public sealed class HttpRoutes
 }
 
 /// <summary>A start or wait route the HTTP edge matches requests against.</summary>
-public sealed record HttpRoute(string Method, HttpRouteTemplate Template, string Workflow, string Node, bool Start, bool RespondBeforeCommit);
+public sealed record HttpRoute(string Method, HttpRouteTemplate Template, string Workflow, string Node, bool Start, bool RespondBeforeCommit)
+{
+    /// <summary>The request settings the HTTP edge applies to a request on this route.</summary>
+    public HttpRouteOptions Options { get; init; } = HttpRouteOptions.None;
+}
+
+/// <summary>
+/// A route's request settings, fixed at publish as its endpoint's literal inputs (spec 1258): the HTTP edge applies them
+/// to each request it matches to the route.
+/// </summary>
+/// <param name="Timeout">The reply deadline when it is shorter than the host's route timeout; null leaves the host's.</param>
+/// <param name="SizeLimit">The largest body read when it is smaller than the host's maximum; null leaves the host's.</param>
+/// <param name="Async">Whether a start is answered 202 once admitted, without waiting for the workflow.</param>
+/// <param name="Uploads">The checks of uploaded files.</param>
+public sealed record HttpRouteOptions(TimeSpan? Timeout, long? SizeLimit, bool Async, HttpUploadLimits Uploads)
+{
+    /// <summary>No settings: the host's deadline and body bound, a held reply, and no upload checks.</summary>
+    public static HttpRouteOptions None { get; } = new(null, null, false, HttpUploadLimits.None);
+
+    /// <summary>The settings an <see cref="HttpEndpoint"/> node binds as literals; anything else is unset.</summary>
+    public static HttpRouteOptions Of(Node node)
+    {
+        var timeout = Number(node, nameof(HttpEndpoint.RequestTimeout)) is > 0 and var milliseconds ? TimeSpan.FromMilliseconds(milliseconds) : (TimeSpan?)null;
+        var uploads = new HttpUploadLimits(Number(node, nameof(HttpEndpoint.FileSizeLimit)), Texts(node, nameof(HttpEndpoint.AllowedFileExtensions)),
+            Texts(node, nameof(HttpEndpoint.BlockedFileExtensions)), Texts(node, nameof(HttpEndpoint.AllowedMimeTypes)));
+        var async = node.Inputs.GetValueOrDefault(nameof(HttpEndpoint.RespondAsync)) is LiteralBinding { Value: JsonValue flag } &&
+            flag.TryGetValue<bool>(out var on) && on;
+        var options = new HttpRouteOptions(timeout, Number(node, nameof(HttpEndpoint.RequestSizeLimit)), async, uploads);
+        return options == None ? None : options;
+    }
+
+    private static long? Number(Node node, string input) =>
+        node.Inputs.GetValueOrDefault(input) is LiteralBinding { Value: JsonValue value } && value.TryGetValue<long>(out var number) && number >= 0 ? number : null;
+
+    private static IReadOnlyList<string> Texts(Node node, string input) =>
+        node.Inputs.GetValueOrDefault(input) is LiteralBinding { Value: JsonArray values }
+            ? [.. values.Select(value => value is JsonValue text && text.TryGetValue<string>(out var s) ? s.Trim() : "").Where(s => s.Length > 0)]
+            : [];
+}
+
+/// <summary>
+/// The checks of a route's uploaded files (spec 1247 D5), each empty or null when unset: the largest file in bytes, the
+/// extensions accepted (with the dot), the extensions refused, and the content types accepted.
+/// </summary>
+public sealed record HttpUploadLimits(long? FileSizeLimit, IReadOnlyList<string> AllowedFileExtensions,
+    IReadOnlyList<string> BlockedFileExtensions, IReadOnlyList<string> AllowedMimeTypes)
+{
+    /// <summary>No checks.</summary>
+    public static HttpUploadLimits None { get; } = new(null, [], [], []);
+
+    /// <inheritdoc />
+    public bool Equals(HttpUploadLimits? other) => other is not null && FileSizeLimit == other.FileSizeLimit &&
+        AllowedFileExtensions.SequenceEqual(other.AllowedFileExtensions, StringComparer.Ordinal) &&
+        BlockedFileExtensions.SequenceEqual(other.BlockedFileExtensions, StringComparer.Ordinal) &&
+        AllowedMimeTypes.SequenceEqual(other.AllowedMimeTypes, StringComparer.Ordinal);
+
+    /// <inheritdoc />
+    public override int GetHashCode() =>
+        HashCode.Combine(FileSizeLimit, AllowedFileExtensions.Count, BlockedFileExtensions.Count, AllowedMimeTypes.Count);
+}
 
 /// <summary>What two claims on one method and route shape are.</summary>
 public enum HttpRouteConflict
@@ -173,7 +238,7 @@ public enum HttpRouteConflict
     TwoStarts,
     /// <summary>A start and a wait: a request reaches one of them.</summary>
     StartAndWait,
-    /// <summary>Two waits that name their parameters differently or differ in their release rule.</summary>
+    /// <summary>Two waits that name their parameters differently or differ in their release rule or request settings.</summary>
     TwoWaits,
 }
 
@@ -211,7 +276,7 @@ public sealed class HttpRouteConflictException(string method, string path, (stri
 
     private static string Describe(string method, string path, (string Workflow, string Node) first, (string Workflow, string Node) second, HttpRouteConflict kind) =>
         kind == HttpRouteConflict.TwoWaits
-            ? $"Endpoints '{first.Node}' of definition '{first.Workflow}' and '{second.Node}' of definition '{second.Workflow}' wait on {method} /{path}'s shape with other parameter names or another release rule; a request matches the shape once. Name the parameters alike or change one route."
+            ? $"Endpoints '{first.Node}' of definition '{first.Workflow}' and '{second.Node}' of definition '{second.Workflow}' wait on {method} /{path}'s shape with other parameter names, another release rule or other request settings; a request matches the shape once. Make them alike or change one route."
             : kind == HttpRouteConflict.StartAndWait
             ? $"Endpoint '{first.Node}' of definition '{first.Workflow}' and endpoint '{second.Node}' of definition '{second.Workflow}' are a start and a wait on {method} /{path}'s shape; a request reaches one of them. Change the method or path of one of them."
             : first.Workflow == second.Workflow
