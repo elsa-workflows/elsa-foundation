@@ -92,7 +92,8 @@ An author turns Expose index off. On the kernel, the loop's body no longer sees 
 - Expose index not set: on, as before.
 - Expose index bound to an expression: the kernel reads its value when the loop starts and keeps it for every pass.
   The host checks reads only against a literal, so it treats such a loop as declaring `currentIndex`: a read of it is
-  accepted and, when the expression gives false, finds no value at run time, as in the old core.
+  accepted and, when the expression gives false, finds no value at run time, or an enclosing For Each's `currentIndex`
+  when one exposes it. Bind Expose index to a literal when the body reads the index.
 - Expose index written as text ("false"): read as the publication reads it.
 - A reusable activity's own variable named `currentIndex`, inside a For Each whose Expose index is the literal off: it is
   no longer hidden by the loop, so it is not refused.
