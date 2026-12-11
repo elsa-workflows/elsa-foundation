@@ -20,7 +20,6 @@ These capabilities exist in Elsa 4. The default host refuses them when a workflo
 | Authorize and Policy on HTTP Endpoint | `control-access.md`, `expose-http-api.md` |
 | Bulk Dispatch Workflows | `process-many-items.md`, `parallel-work.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
-| A Run JavaScript body that reads or writes workflow variables | `transform-data.md` |
 
 ## 2. Access
 

@@ -590,9 +590,7 @@
         "javascript-libraries",
         "host-functions"
       ],
-      "notYetOnDefaultHost": [
-        "Run JavaScript with workflow variables"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "A mapping activity: the source message and the mapping name in, a typed message out. Mappings are kept by name and version",
