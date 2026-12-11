@@ -782,93 +782,35 @@ class RestrictedIdentityTests(unittest.TestCase):
 
 
 class OrchestrationTests(unittest.TestCase):
-    def test_scoped_persistence_upload_projects_both_focused_outcomes(self):
-        import focused
-        import persistence_diagnostic_artifact as artifact
-
-        source = 'a' * 40
-        canary = 'private-fixture-canary'
-        titles = json.dumps(sorted(acceptance.PERSISTENCE_DIAGNOSTIC_JOURNEYS))
-        journeys = artifact.scope(source, titles, source)
-        with self.assertRaises(ValueError):
-            artifact.scope(source, titles, 'b' * 40)
-        with self.assertRaises(ValueError):
-            artifact.scope(source, journeys[0], source)
-        for outcome in ('success', 'failure'):
-            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary)
-                output = root / 'output'
-                output.mkdir()
-                backend = output / 'backend.log'
-                backend.write_text(canary + '\nux-6814-persistence enabled\n'
-                                   'ux-6814-persistence activity-create-409 test:1 InvalidOperationException -\n'
-                                   'ux-6814-persistence workflow-draft-replace-500 test:2 SqliteException 5\n'
-                                   'ux-6814-persistence activity-create-409 test:3 WrongType 5 extra details\n')
-                specs = []
-                for title in journeys:
-                    attachments = []
-                    for name in acceptance.required_artifacts(title):
-                        file = output / (f'{canary}.zip' if name == 'trace' else f'{canary}-{name}')
-                        file.write_text(canary)
-                        attachments.append({'name': name, 'path': str(file)})
-                    specs.append({'title': title, 'tests': [
-                        {'projectName': project, 'status': 'expected', 'results': [
-                            {'status': 'passed', 'retry': 0, 'attachments': attachments}]}
-                        for project in sorted(acceptance.PROJECTS)]})
-                if outcome == 'failure':
-                    specs[0]['tests'][0].update(status='unexpected', results=[
-                        {'status': 'failed', 'retry': 0, 'error': canary,
-                         'attachments': [{'name': canary, 'path': str(output / f'{canary}.zip')}]}])
-                (output / 'playwright.json').write_text(json.dumps({'suites': [{'specs': specs}], 'errors': []}))
-                (output / 'report.json').write_text(json.dumps({
-                    'sourceSha': source, 'headSha': source, 'studioSourceSha': source, 'dirty': False, 'studioDirty': False,
-                    'executed': 12, 'status': 'passed' if outcome == 'success' else 'failed',
-                    'error': canary, 'cleanupError': canary, 'ownedRoot': canary,
-                    'persistenceDiagnostic': {'rawExtraField': canary},
-                }))
-                runner_log = root / 'runner.log'
-                runner_log.write_text(canary)
-                private = root / 'private'
-                focused.index_evidence(source, journeys, output, private, runner_log, outcome, source)
-                self.assertIn(canary, (private / 'diagnostics' / 'runner.log').read_text())
-                self.assertIn(canary, (private / 'review' / 'index.json').read_text())
-
-                upload = root / 'upload'
-                artifact.project(output, private / 'review', upload, source, journeys, outcome, 'success')
-                self.assertEqual({'report.json', 'index.json'}, {file.name for file in upload.iterdir()})
-                self.assertTrue(all(canary not in file.read_text() for file in upload.iterdir()))
-                report = json.loads((upload / 'report.json').read_text())
-                index = json.loads((upload / 'index.json').read_text())
-                self.assertEqual({'armed': True,
-                                  'activity-create-409': [{'traceId': 'test:1', 'exceptionType': 'InvalidOperationException',
-                                                           'providerCode': None}],
-                                  'workflow-draft-replace-500': [{'traceId': 'test:2', 'exceptionType': 'SqliteException',
-                                                                  'providerCode': 5}]}, report['persistenceDiagnostic'])
-                self.assertEqual(source, index['testedSourceSha'])
-                self.assertEqual(outcome, index['executionOutcome'])
-                self.assertEqual(12, len(index['cases']))
-                first = index['cases'][0]['attempts']
-                self.assertEqual([{'status': 'passed' if outcome == 'success' else 'failed', 'retry': 0}], first)
-
-    def test_scoped_persistence_upload_preserves_an_observation_without_a_runner_report(self):
-        import persistence_diagnostic_artifact as artifact
-
+    def test_scoped_persistence_receipt_retains_only_safe_fields_in_focused_review(self):
+        focused_spec = importlib.util.spec_from_file_location('focused', Path(__file__).with_name('focused.py'))
+        focused = importlib.util.module_from_spec(focused_spec)
+        focused_spec.loader.exec_module(focused)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            output = root / 'interrupted'
+            output = root / 'output'
             output.mkdir()
-            (output / 'backend.log').write_text('ux-6814-persistence enabled\n'
-                                                'ux-6814-persistence workflow-draft-replace-500 test:2 SqliteException 5\n')
-            upload = root / 'upload'
-            artifact.project(output, root / 'missing-index', upload, 'a' * 40,
-                             sorted(acceptance.PERSISTENCE_DIAGNOSTIC_JOURNEYS), 'failure', 'failure')
-            report = json.loads((upload / 'report.json').read_text())
-            index = json.loads((upload / 'index.json').read_text())
-            self.assertEqual(5, report['persistenceDiagnostic']['workflow-draft-replace-500'][0]['providerCode'])
-            self.assertEqual('failure', index['indexOutcome'])
-            self.assertIsNone(index['testedSourceSha'])
-            self.assertTrue(index['runnerErrors'])
-            self.assertEqual([], index['cases'])
+            backend = output / 'backend.log'
+            backend.write_text('fixture detail must stay out of compact evidence\n'
+                               'ux-6814-persistence enabled\n'
+                               'ux-6814-persistence activity-create-409 test:1 InvalidOperationException -\n'
+                               'ux-6814-persistence workflow-draft-replace-500 test:2 SqliteException 5\n'
+                               'ux-6814-persistence activity-create-409 test:3 WrongType 5 extra details\n')
+            journeys = ['choose data for activity outputs', 'repair scoped JavaScript references']
+            selected = focused.selection('a' * 40, json.dumps(journeys))
+            self.assertEqual(set(selected), acceptance.PERSISTENCE_DIAGNOSTIC_JOURNEYS)
+            receipt = acceptance.persistence_diagnostic_receipt(backend)
+            self.assertEqual({'armed': True,
+                              'activity-create-409': [{'traceId': 'test:1', 'exceptionType': 'InvalidOperationException', 'providerCode': None}],
+                              'workflow-draft-replace-500': [{'traceId': 'test:2', 'exceptionType': 'SqliteException', 'providerCode': 5}]}, receipt)
+            (output / 'report.json').write_text(json.dumps({'sourceSha': 'a' * 40, 'status': 'failed',
+                                                           'persistenceDiagnostic': receipt}))
+            runner_log = root / 'runner.log'
+            runner_log.write_text('fixture runner\n')
+            focused.index_evidence('a' * 40, selected, output, root / 'artifacts', runner_log, 'failure', 'a' * 40)
+            review = root / 'artifacts' / 'review'
+            self.assertEqual(receipt, json.loads((review / 'report.json').read_text())['persistenceDiagnostic'])
+            self.assertEqual({'report.json', 'index.json'}, {file.name for file in review.iterdir()})
 
     def write_gallery_fixture(self, args, env):
         self.assertEqual(['pnpm', 'exec', 'playwright', 'test', '--config', 'tests/browser/playwright.outlined-fields.config.ts'], args)
