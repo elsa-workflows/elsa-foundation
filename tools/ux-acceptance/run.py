@@ -1258,7 +1258,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
             raise ValueError('Dirty source run is preliminary evidence, not final acceptance')
         report.update(status='passed', stage='complete')
     except Exception as error:
-        report['error'] = str(error)
+        report['error'] = 'Scoped persistence qualification failed.' if persistence_diagnostic else str(error)
         raise
     finally:
         report['hostExitCodes'] = {key: process.returncode for key, process in owned_processes.items()}
@@ -1279,7 +1279,8 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
                 if (sha, dirty) != source_state(ROOT) or (studio_sha, studio_dirty) != source_state(studio_root):
                     raise ValueError('Source changed during fixture cleanup')
             except Exception as error:
-                report.update(status='failed', cleanupError=str(error))
+                cleanup_error = 'Scoped persistence qualification cleanup failed.' if persistence_diagnostic else str(error)
+                report.update(status='failed', cleanupError=cleanup_error)
                 raise
             finally:
                 report['ownedRootRemoved'] = not Path(report.get('ownedRoot', '/__never_owned__')).exists()

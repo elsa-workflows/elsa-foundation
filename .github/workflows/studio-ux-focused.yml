@@ -35,7 +35,11 @@ jobs:
           UX_PR_HEAD_SHA: ${{ inputs.source_sha }}
           UX_FOCUSED_JOURNEYS: ${{ inputs.journeys }}
         run: |
-          python3 tools/ux-acceptance/focused.py validate
+          if ! python3 tools/ux-acceptance/persistence_diagnostic_artifact.py validate \
+            > "$RUNNER_TEMP/studio-ux-validation.log" 2>&1; then
+            echo 'Select the two approved persistence journeys and the exact workflow revision.'
+            exit 1
+          fi
           cp tools/ux-acceptance/focused.py "$RUNNER_TEMP/studio-ux-focused.py"
       - name: Checkout exact tested source
         uses: actions/checkout@v4
@@ -68,20 +72,33 @@ jobs:
           UX_FOCUSED_OUTCOME: ${{ steps.composed.outcome }}
         run: |
           python3 "$RUNNER_TEMP/studio-ux-focused.py" index "$RUNNER_TEMP/studio-ux" \
-            "$RUNNER_TEMP/studio-ux-artifacts" "$RUNNER_TEMP/studio-ux-run.log"
-      - name: Retain compact review evidence
+            "$RUNNER_TEMP/studio-ux-private" "$RUNNER_TEMP/studio-ux-run.log" \
+            > "$RUNNER_TEMP/studio-ux-index.log" 2>&1 || {
+              echo 'Private focused evidence validation failed.'
+              exit 1
+            }
+      - name: Project allowlisted persistence evidence
+        id: projection
         if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.evidence.outcome) }}
+        env:
+          UX_PR_HEAD_SHA: ${{ steps.scope.outputs.source_sha }}
+          UX_FOCUSED_JOURNEYS: ${{ inputs.journeys }}
+          UX_FOCUSED_OUTCOME: ${{ steps.composed.outcome }}
+          UX_FOCUSED_INDEX_OUTCOME: ${{ steps.evidence.outcome }}
+        run: |
+          if ! python3 tools/ux-acceptance/persistence_diagnostic_artifact.py project \
+            "$RUNNER_TEMP/studio-ux" "$RUNNER_TEMP/studio-ux-private/review" \
+            "$RUNNER_TEMP/studio-ux-upload" > "$RUNNER_TEMP/studio-ux-projection.log" 2>&1; then
+            echo 'Persistence evidence projection failed.'
+            exit 1
+          fi
+      - name: Retain scoped persistence evidence
+        if: ${{ !cancelled() && steps.projection.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: studio-ux-focused-${{ steps.scope.outputs.source_sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/studio-ux-artifacts/review/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Retain selected traces and diagnostic logs
-        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.composed.outcome) }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: studio-ux-focused-diagnostics-${{ steps.scope.outputs.source_sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/studio-ux-artifacts/diagnostics/
+          path: |
+            ${{ runner.temp }}/studio-ux-upload/report.json
+            ${{ runner.temp }}/studio-ux-upload/index.json
           if-no-files-found: error
           retention-days: 14
