@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "c99b38d1b3109a5fbd6ad917a838720da40396de",
+  "last_publish_commit": "c7e8f2f10f92f8bcdb00c7a2c253702d1d5886c6",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -119,8 +119,8 @@
     },
     {
       "package_id": "Elsa.Activities.Primitives",
-      "version": "4.0.42-preview",
-      "commit": "72dadaebf7b820e21943a1e64b5de279a11bdc13"
+      "version": "4.0.43-preview",
+      "commit": "c7e8f2f10f92f8bcdb00c7a2c253702d1d5886c6"
     },
     {
       "package_id": "Elsa.Activities.Primitives.Releases",
@@ -1254,8 +1254,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHost",
-      "version": "4.0.31-preview",
-      "commit": "c99b38d1b3109a5fbd6ad917a838720da40396de"
+      "version": "4.0.32-preview",
+      "commit": "c7e8f2f10f92f8bcdb00c7a2c253702d1d5886c6"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHosting",
@@ -1264,18 +1264,18 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelInProcessHosting",
-      "version": "4.0.5-preview",
-      "commit": "c99b38d1b3109a5fbd6ad917a838720da40396de"
+      "version": "4.0.6-preview",
+      "commit": "c7e8f2f10f92f8bcdb00c7a2c253702d1d5886c6"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Activities",
-      "version": "4.0.20-preview",
-      "commit": "c99b38d1b3109a5fbd6ad917a838720da40396de"
+      "version": "4.0.21-preview",
+      "commit": "c7e8f2f10f92f8bcdb00c7a2c253702d1d5886c6"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Model",
-      "version": "4.0.33-preview",
-      "commit": "c99b38d1b3109a5fbd6ad917a838720da40396de"
+      "version": "4.0.34-preview",
+      "commit": "c7e8f2f10f92f8bcdb00c7a2c253702d1d5886c6"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Persistence",
