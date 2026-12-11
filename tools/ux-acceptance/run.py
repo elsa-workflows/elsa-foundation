@@ -215,6 +215,7 @@ ADDITIONAL_ARTIFACTS = {
 EVIDENCE = {
     'coarse pointer grouped navigation': ['touch-device.json', 'touch-evidence.json'],
     'restricted principal settings access': ['restricted-session.json', 'restricted-capabilities.json', 'identity-capabilities.json', 'runtime-settings.json', 'restricted-network.json'],
+    "run actions follow the caller's manage permission": [],
     'activity availability load failures and recovery': ['availability-requests.json', 'client-500-receipt.json'],
     'runtime-only API composition and combined return': ['subset-capabilities.json', 'subset-observation.json', 'combined-capabilities.json'],
 }
