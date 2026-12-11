@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import run
 import shards
@@ -94,14 +95,21 @@ class AggregateTests(unittest.TestCase):
 
     def test_collect_preserves_raw_attempts_and_reports_missing_attachment(self):
         title = 'activity availability load failures and recovery'
+        relative = 'studio/tests/acceptance/supplements.spec.ts'
+        location = {'file': str(run.ROOT / relative), 'line': 17, 'column': 2}
         with tempfile.TemporaryDirectory() as output:
             root = Path(output)
             trace = root / 'trace.zip'
             trace.write_bytes(b'proof')
             raw = {'errors': [], 'suites': [{'suites': [{'specs': [{'title': title, 'tests': [{
                 'projectName': 'availability-390-light', 'status': 'flaky', 'expectedStatus': 'passed',
-                'results': [{'status': 'timedOut', 'retry': 0, 'duration': 120000, 'attachments': []},
+                'results': [{'status': 'timedOut', 'retry': 0, 'duration': 120000, 'attachments': [],
+                             'errors': [{'message': 'timer expired'},
+                                        {'location': location, 'message': 'assertion detail'},
+                                        {'location': dict(location, line=23)}],
+                             'stdout': [{'text': 'private output'}]},
                             {'status': 'passed', 'retry': 1, 'duration': 123,
+                             'errorLocation': location,
                              'attachments': [{'name': 'trace', 'path': str(trace)}]}],
             }]}]}]}]}
             (root / 'playwright.json').write_text(json.dumps(raw))
@@ -112,3 +120,38 @@ class AggregateTests(unittest.TestCase):
             self.assertIn('trace', attempts[0]['missingArtifacts'])
             self.assertNotIn('trace', attempts[1]['missingArtifacts'])
             self.assertIn('client-500-receipt.json', attempts[1]['missingArtifacts'])
+            self.assertEqual({'file': relative, 'line': 17}, attempts[0]['failureLocation'])
+            self.assertEqual({'status', 'retry', 'duration', 'missingArtifacts', 'failureLocation'}, set(attempts[0]))
+            self.assertNotIn('failureLocation', attempts[1])
+
+    def test_failed_attempt_uses_reporter_location_when_no_error_location_is_usable(self):
+        relative = 'studio/tests/acceptance/journeys.spec.ts'
+        location = {'file': str(run.ROOT / relative), 'line': 29}
+        result = {'status': 'failed', 'errors': [None, {'location': dict(location, line=True)}],
+                  'errorLocation': location}
+        self.assertEqual({'file': relative, 'line': 29}, shards.failure_location(result))
+        self.assertIsNone(shards.failure_location(dict(result, status='skipped')))
+
+    def test_failure_location_omits_missing_or_untrusted_coordinates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            acceptance = root / 'studio/tests/acceptance'
+            acceptance.mkdir(parents=True)
+            existing = acceptance / 'journeys.spec.ts'
+            existing.touch()
+            outside = root / 'outside.ts'
+            outside.touch()
+            with patch.object(run, 'ROOT', root):
+                locations = [
+                    {'file': str(outside), 'line': 4},
+                    {'file': 'https://test.invalid/journeys.spec.ts', 'line': 4},
+                    {'file': str(acceptance / '..' / 'acceptance' / existing.name), 'line': 4},
+                    {'file': str(acceptance / 'missing.ts'), 'line': 4},
+                    {'file': str(existing), 'line': True},
+                    {'file': str(existing), 'line': '4'},
+                    {'file': str(existing), 'line': 0},
+                    {'file': str(existing), 'line': 2**53},
+                ]
+                self.assertIsNone(shards.failure_location({'status': 'failed', 'errors': [
+                    {'location': location} for location in locations
+                ]}))

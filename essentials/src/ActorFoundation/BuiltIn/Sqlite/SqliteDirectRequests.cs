@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
@@ -38,6 +39,7 @@ public static partial class SqliteEmbeddedHosting
         private readonly Admission admission;
         private readonly HeldRootRequests edge;
         private readonly ProtectRootStartAsync? protectRootStart;
+        private readonly ConcurrentDictionary<Task, byte> abandonedWrites = new();
 
         internal SqliteDirectRequests(string path, string node, string actorType, TimeSpan window, bool supportsPublicEvents,
             bool supportsKeys, RootPublicEventHost? publicEventHost, RootAdmissionPressure? pressure = null, StoreFormat? qualificationFormat = null,
@@ -175,6 +177,22 @@ public static partial class SqliteEmbeddedHosting
             {
                 return new(null, null, Error: "lost");
             }
+        }
+
+        // An abandoned write keeps its reply lease, and so the file, until SQLite rolls back after its caller gave up.
+        // Only abandoned writes are awaited: live callers on a shared edge must not hold up an owner's stop.
+        internal async Task WhenAbandonedWritesSettledAsync(CancellationToken token)
+        {
+            if (abandonedWrites.IsEmpty) return;
+            try { await Task.WhenAll(abandonedWrites.Keys).WaitAsync(token); }
+            catch (Exception) when (!token.IsCancellationRequested) { } // Each write ends by rollback or its own fault.
+        }
+
+        private void TrackAbandoned(Task write)
+        {
+            abandonedWrites.TryAdd(write, 0);
+            _ = write.ContinueWith(settled => abandonedWrites.TryRemove(settled, out _), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
         private static async Task ObserveAbandonedAsync(Task operation)
@@ -401,13 +419,14 @@ public static partial class SqliteEmbeddedHosting
                 }
             }
 
-            private static async Task<T> OnWriteWorkerAsync<T>(Func<Task<T>> work, CancellationToken token)
+            private async Task<T> OnWriteWorkerAsync<T>(Func<Task<T>> work, CancellationToken token)
             {
                 // SQLite waits synchronously for BEGIN IMMEDIATE. The worker keeps its leases until it rolls back.
                 var write = Task.Run(work, token);
                 try { return await write.WaitAsync(token); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
+                    owner.TrackAbandoned(write);
                     _ = ObserveAbandonedAsync(write);
                     throw;
                 }

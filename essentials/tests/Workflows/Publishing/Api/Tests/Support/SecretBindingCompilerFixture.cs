@@ -158,7 +158,8 @@ internal static class SecretBindingCompilerFixture
         if (string.IsNullOrWhiteSpace(value))
             return null;
 
-        if (valueType == typeof(string))
+        // A string, or a time span (as the catalog scanner reads one: the text, `00:01:00`), is the text itself.
+        if (valueType == typeof(string) || (Nullable.GetUnderlyingType(valueType) ?? valueType) == typeof(TimeSpan))
             return JsonSerializer.SerializeToElement(value);
 
         return JsonSerializer.SerializeToElement(JsonSerializer.Deserialize(value, valueType), valueType);
