@@ -113,13 +113,15 @@ The JSON input uses `schema_version` 1. Its `pins` object contains `source_commi
 `publish_state_revision` (the ledger commit, distinct from its `last_publish_commit`), and
 `dependency_map_sha256` (the lowercase SHA-256 of the canonical map derived from the exact source
 tree). The document also contains the `approved_package_ids` and `selected_package_ids` arrays.
-Supply the approving inventory and pins separately from the branch refs used to observe local state.
+Supply the approved inventory and pins separately from the branch refs used to observe local state.
 Use `--repo` to point at a different local checkout.
 
-The command resolves both named refs locally and prints one deterministic JSON result with the validated
-pins, approved IDs, and selected stable package identities. Missing objects, moved refs, and invalid plans
-fail without a result. The command needs all referenced Git objects locally and never fetches. Its result
-establishes local consistency. Actual candidate admission, qualification and promotion require separate authorization.
+The named refs must point directly to their pinned commits. The command checks both local tips before
+calculation and after rendering, then prints one deterministic JSON result with the validated pins,
+approved IDs, and selected stable package identities. Missing objects, mismatched tips, and invalid plans
+fail without a result. The command needs all referenced Git objects locally and never fetches. A release
+operator still needs to freeze the authoritative refs and recheck them at candidate admission. Qualification
+and promotion require separate authorization.
 
 ## What counts as changed
 

@@ -134,9 +134,68 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         await AssertFailure(2, "ref", reference);
 
     [Fact]
+    public async Task A_remote_tracking_ref_cannot_peel_a_tag_to_the_pinned_commit()
+    {
+        const string reference = "refs/remotes/synthetic/main";
+        Repo.Git("tag", "--annotate", "candidate-source", "--message", "Synthetic tag", pin.SourceCommit);
+        Repo.Git("update-ref", reference, "refs/tags/candidate-source");
+        Assert.NotEqual(pin.SourceCommit, Repo.Git("rev-parse", reference));
+        Assert.Equal(pin.SourceCommit, Repo.Git("rev-parse", $"{reference}^{{commit}}"));
+
+        await AssertFailure(2, "directly to a commit", reference);
+    }
+
+    [PosixTheory]
+    [InlineData(true, "source")]
+    [InlineData(false, "publish-state")]
+    public async Task A_ref_that_moves_during_computation_cannot_emit_a_plan(bool moveSource, string reason)
+    {
+        if (OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException();
+
+        var reference = moveSource ? SourceRef : LedgerRef;
+        var original = moveSource ? pin.SourceCommit : pin.PublishStateRevision;
+        var advanced = moveSource ? Repo.Commit("Advance synthetic main") : Repo.WriteBack(previewRecord);
+        Repo.Git("update-ref", reference, original, advanced);
+
+        var shim = Path.Join(Repo.Root, ".git", "candidate-git-test");
+        Directory.CreateDirectory(shim);
+        var script = Path.Join(shim, "git");
+        File.WriteAllText(script, """
+            #!/bin/sh
+            PATH="$ELSA_CANDIDATE_TEST_PATH"
+            export PATH
+            if [ "$3" = merge-base ] && [ "$4" = --is-ancestor ]; then
+              if [ -f "$ELSA_CANDIDATE_TEST_MARKER" ]; then
+                git -C "$2" update-ref "$ELSA_CANDIDATE_TEST_REF" "$ELSA_CANDIDATE_TEST_TIP" || exit 1
+              else
+                touch "$ELSA_CANDIDATE_TEST_MARKER" || exit 1
+              fi
+            fi
+            exec git "$@"
+            """);
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var gitPath = Environment.GetEnvironmentVariable("PATH");
+
+        var result = await Run(environment: new Dictionary<string, string?>
+        {
+            ["PATH"] = shim + Path.PathSeparator + gitPath,
+            ["ELSA_CANDIDATE_TEST_PATH"] = gitPath,
+            ["ELSA_CANDIDATE_TEST_MARKER"] = Path.Join(shim, "validated"),
+            ["ELSA_CANDIDATE_TEST_REF"] = reference,
+            ["ELSA_CANDIDATE_TEST_TIP"] = advanced
+        });
+
+        Assert.Equal(advanced, Repo.Git("rev-parse", reference));
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains($"{reason} ref moved", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ordinary_calculator_options_cannot_override_the_observed_refs()
     {
-        var result = await Run(SourceRef, "--commit", pin.SourceCommit);
+        var result = await Run(extraArguments: ["--commit", pin.SourceCommit]);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.Output);
@@ -199,7 +258,8 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Assert.Contains(reason, result.Error, StringComparison.Ordinal);
     }
 
-    private async Task<(int ExitCode, string Output, string Error)> Run(string sourceRef = SourceRef, params string[] extraArguments)
+    private async Task<(int ExitCode, string Output, string Error)> Run(string sourceRef = SourceRef,
+        string[]? extraArguments = null, IReadOnlyDictionary<string, string?>? environment = null)
     {
         var startInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -209,12 +269,24 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
             UseShellExecute = false
         };
         foreach (var argument in (string[])[typeof(VersionCalculator).Assembly.Location, "candidate-plan", "--inputs", inputsFile,
-                     "--source-ref", sourceRef, "--ledger-ref", LedgerRef, .. extraArguments])
+                     "--source-ref", sourceRef, "--ledger-ref", LedgerRef, .. extraArguments ?? []])
             startInfo.ArgumentList.Add(argument);
+        if (environment is not null)
+            foreach (var (name, value) in environment)
+                startInfo.Environment[name] = value;
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start the version calculator.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
         return (process.ExitCode, await output, await error);
+    }
+
+    private sealed class PosixTheoryAttribute : TheoryAttribute
+    {
+        public PosixTheoryAttribute()
+        {
+            if (OperatingSystem.IsWindows())
+                Skip = "The process fixture wraps Git with a POSIX executable script.";
+        }
     }
 }

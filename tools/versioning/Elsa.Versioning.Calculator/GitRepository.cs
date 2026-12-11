@@ -67,7 +67,15 @@ public sealed partial class GitRepository
         if (name.ExitCode != 0 || !string.Equals(name.Text, reference, StringComparison.Ordinal))
             throw new ArgumentException($"'{reference}' does not name an exact branch ref in {Directory}.");
 
-        return ResolveCommit(reference);
+        var target = Run("rev-parse", "--verify", "--quiet", "--end-of-options", reference);
+        if (target.ExitCode != 0 || !IsFullObjectId(target.Text))
+            throw new ArgumentException($"'{reference}' has no object ID in {Directory}.");
+
+        var type = Run("cat-file", "-t", target.Text);
+        if (type.ExitCode != 0 || type.Text != "commit")
+            throw new ArgumentException($"'{reference}' must point directly to a commit in {Directory}.");
+
+        return target.Text;
     }
 
     /// <summary>True when the commit's object is present locally. A shallow clone lacks older ones.</summary>

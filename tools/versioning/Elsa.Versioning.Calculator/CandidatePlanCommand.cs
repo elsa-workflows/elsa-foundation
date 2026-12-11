@@ -26,7 +26,16 @@ internal static class CandidatePlanCommand
         var plan = CandidatePlan.Validate(repository, inputs.Pins, source, ledger, inputs.ApprovedPackageIds, inputs.SelectedPackageIds);
         var packages = plan.ComputeStableVersions(repository).Select(package => new PackageOutput(
             package.Package.PackageId, package.Package.ProjectPath, package.Package.VersionLine, package.Version.Numeric, package.RequiresBuild)).ToArray();
-        return JsonSerializer.Serialize(new Result(SchemaVersion, "ga-candidate", plan.Pin, plan.ApprovedPackageIds, packages), JsonOptions) + "\n";
+        var json = JsonSerializer.Serialize(new Result(SchemaVersion, "ga-candidate", plan.Pin, plan.ApprovedPackageIds, packages), JsonOptions) + "\n";
+
+        var finalSource = repository.ResolveBranchTip(sourceRef);
+        var finalLedger = repository.ResolveBranchTip(ledgerRef);
+        if (finalSource != plan.Pin.SourceCommit)
+            throw new VersionGateException("The candidate source ref moved during calculation.");
+        if (finalLedger != plan.Pin.PublishStateRevision)
+            throw new VersionGateException("The candidate publish-state ref moved during calculation.");
+
+        return json;
     }
 
     private static Inputs ReadInputs(string path)
