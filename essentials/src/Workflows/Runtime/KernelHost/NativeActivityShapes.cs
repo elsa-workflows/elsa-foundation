@@ -14,9 +14,10 @@ internal abstract record InputRule
     /// <summary>
     /// Bound to the Native input of this name from a literal only, whose value is converted to the Native shape: the old
     /// core and Native type it differently. Convert returns null when the value has no Native form; the refusal then says
-    /// what the input takes and ends with <paramref name="Action"/>.
+    /// what the input takes and ends with <paramref name="Action"/>. With <paramref name="NullIsUnset"/>, a literal null binds
+    /// nothing, as an absent input does.
     /// </summary>
-    public sealed record Literal(string Native, Func<JsonNode?, JsonNode?> Convert, string Expected, string Action) : InputRule;
+    public sealed record Literal(string Native, Func<JsonNode?, JsonNode?> Convert, string Expected, string Action, bool NullIsUnset = false) : InputRule;
 
     /// <summary>
     /// An input the Native activity does not model. The binding is accepted, and dropped, when it is absent or a literal that
@@ -60,6 +61,8 @@ internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string
 /// no run: Event starts listen on the event name alone (spec 1259).</item>
 /// <item>SendHttpRequest sends no content for an empty Content, as the old core does.</item>
 /// <item>SendHttpRequest sends its Content as text, text/plain unless its ContentType says otherwise, as the old core does.</item>
+/// <item>HttpEndpoint takes its request timeout, request size limit, response mode and upload limits as literals; the route
+/// table refuses Async on an endpoint that waits in the middle of a workflow (spec 1258).</item>
 /// <item>An HttpEndpoint's ParsedContent reads the same for a JSON or text body; for a body with no content type the old
 /// core reads null and Native the body.</item>
 /// </list>
@@ -198,18 +201,25 @@ internal sealed class NativeActivityShape
         endpoint.AbsentDefaults.Add(new("Method", bound => !bound("SupportedMethods"), JsonValue.Create("GET")));
         endpoint.Rules["Authorize"] = new InputRule.Unmodelled(value => IsNull(value) || IsFalse(value), "this host's HTTP edge does not authorize routes", "Turn off Authorize.");
         endpoint.Rules["Policy"] = new InputRule.Unmodelled(IsNull, "this host's HTTP edge does not authorize routes", "Clear the policy.");
-        endpoint.Rules["RequestTimeout"] = new InputRule.Unmodelled(IsNull, "this host's reply deadline is the route timeout", "Clear the request timeout.");
-        endpoint.Rules["RequestSizeLimit"] = new InputRule.Unmodelled(IsNull, "this host's HTTP edge sets the request size limit", "Clear the request size limit.");
-        endpoint.Rules["ResponseMode"] = new InputRule.Unmodelled(value => IsNull(value) || IsSync(value), "this host answers a request from the workflow only", "Set the response mode to Sync.");
-        // Spec 1247's upload checks: this host's HTTP edge reads no uploaded files, so a set limit is refused, not dropped.
-        endpoint.Rules["FileSizeLimit"] = new InputRule.Unmodelled(IsNull, "this host's HTTP edge does not check uploaded files", "Clear the file size limit.");
-        endpoint.Rules["AllowedFileExtensions"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the allowed file extensions.");
-        endpoint.Rules["BlockedFileExtensions"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the blocked file extensions.");
-        endpoint.Rules["AllowedMimeTypes"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the allowed MIME types.");
+        // Spec 1258: the route's request settings, fixed at publish. The route table reads them and the HTTP edge applies them.
+        endpoint.Rules["RequestTimeout"] = new InputRule.Literal(nameof(Native.HttpEndpoint.RequestTimeout), TimeoutMilliseconds,
+            "a literal time span such as 00:00:30", "Use a literal request timeout, or clear it.", NullIsUnset: true);
+        endpoint.Rules["RequestSizeLimit"] = new InputRule.Literal(nameof(Native.HttpEndpoint.RequestSizeLimit), WholeNumber,
+            "a literal number of bytes, 0 or more", "Use a literal request size limit, or clear it.", NullIsUnset: true);
+        endpoint.Rules["ResponseMode"] = new InputRule.Literal(nameof(Native.HttpEndpoint.RespondAsync), RespondsAsync,
+            "a literal response mode, Sync or Async", "Select the response mode directly.", NullIsUnset: true);
+        // Spec 1247's upload checks, which the HTTP edge applies before it starts or resumes anything.
+        endpoint.Rules["FileSizeLimit"] = new InputRule.Literal(nameof(Native.HttpEndpoint.FileSizeLimit), WholeNumber,
+            "a literal number of bytes, 0 or more", "Use a literal file size limit, or clear it.", NullIsUnset: true);
+        foreach (var list in new[] { nameof(Native.HttpEndpoint.AllowedFileExtensions), nameof(Native.HttpEndpoint.BlockedFileExtensions), nameof(Native.HttpEndpoint.AllowedMimeTypes) })
+            endpoint.Rules[list] = new InputRule.Literal(list, Texts, "a literal list of text", "Use a literal list, or clear it.", NullIsUnset: true);
         // Its header names are in lower case (HttpFields), so a read of one header selects it so.
         endpoint.Results["Request"] = new("Request", LowercaseKeysOf: "headers");
         endpoint.Results["RouteData"] = new("RouteValues", LowercaseFirstMember: true);
         endpoint.Results["ParsedContent"] = new("Body");
+        // The uploaded files in the designer's shape (spec 1247 D5): Files is empty without uploads, File the first or null.
+        endpoint.Results["Files"] = new(nameof(Native.HttpRequest.Files));
+        endpoint.Results["File"] = new(nameof(Native.HttpRequest.File));
 
         var send = Designer(typeof(Native.SendHttpRequest));
         send.Rules["Content"] = new InputRule.Pass("Body");
@@ -239,13 +249,43 @@ internal sealed class NativeActivityShape
         }, "a literal on or off", "Set Start new workflows on or off.");
 
     private static bool IsNull(JsonNode? value) => value is null;
-    private static bool IsNullOrEmpty(JsonNode? value) => value is null or JsonArray { Count: 0 };
     private static bool IsTrue(JsonNode? value) => value is JsonValue v && v.GetValueKind() == JsonValueKind.True;
     private static bool IsFalse(JsonNode? value) => value is JsonValue v && v.GetValueKind() == JsonValueKind.False;
 
-    // ResponseMode serializes as its name or its number; Sync is 1.
-    private static bool IsSync(JsonNode? value) => value is JsonValue v &&
-        (v.TryGetValue<string>(out var name) && string.Equals(name, "Sync", StringComparison.OrdinalIgnoreCase) || v.TryGetValue<int>(out var number) && number == 1);
+    // ResponseMode serializes as its name or its number: Async is 0, Sync is 1.
+    private static JsonNode? RespondsAsync(JsonNode? value) => value is not JsonValue v ? null
+        : v.TryGetValue<string>(out var name) ? name.Trim() switch
+        {
+            var sync when string.Equals(sync, "Sync", StringComparison.OrdinalIgnoreCase) => JsonValue.Create(false),
+            var async when string.Equals(async, "Async", StringComparison.OrdinalIgnoreCase) => JsonValue.Create(true),
+            _ => null,
+        }
+        : v.GetValueKind() == JsonValueKind.Number && v.TryGetValue<int>(out var number) && number is 0 or 1 ? JsonValue.Create(number == 0)
+        : null;
+
+    // A request timeout in whole milliseconds, rounded up so that any time span above zero stays a deadline.
+    private static JsonNode? TimeoutMilliseconds(JsonNode? value) =>
+        Milliseconds(value) is not null && value is JsonValue v && v.TryGetValue<string>(out var text) &&
+        TimeSpan.TryParseExact(text, "c", CultureInfo.InvariantCulture, out var span)
+            ? JsonValue.Create((long)Math.Ceiling(span.TotalMilliseconds))
+            : null;
+
+    // A whole number, 0 or more: publishing writes a long as a JSON number.
+    private static JsonNode? WholeNumber(JsonNode? value) =>
+        value is JsonValue v && v.GetValueKind() == JsonValueKind.Number && v.TryGetValue<long>(out var number) && number >= 0 ? JsonValue.Create(number) : null;
+
+    // A list of text, its blank entries dropped and the rest trimmed, as the designer's upload limits clean it.
+    private static JsonNode? Texts(JsonNode? value)
+    {
+        if (value is not JsonArray items) return null;
+        var texts = new JsonArray();
+        foreach (var item in items)
+        {
+            if (item is not JsonValue text || text.GetValueKind() != JsonValueKind.String || text.GetValue<string>() is not { } entry) return null;
+            if (!string.IsNullOrWhiteSpace(entry)) texts.Add(entry.Trim());
+        }
+        return texts;
+    }
 
     // Publishing writes a time span as System.Text.Json does, [-][d.]hh:mm:ss[.fffffff]; anything else is refused.
     private static JsonNode? Milliseconds(JsonNode? value)

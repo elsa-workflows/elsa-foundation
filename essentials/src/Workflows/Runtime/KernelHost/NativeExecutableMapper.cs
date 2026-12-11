@@ -881,7 +881,7 @@ public static class NativeExecutableMapper
                             node.Inputs[marker] = new Native.LiteralBinding(JsonValue.Create(true));
                         break;
                     case InputRule.Literal literal:
-                        if (mapped is null) break;
+                        if (mapped is null || literal.NullIsUnset && mapped is Native.LiteralBinding { Value: null }) break;
                         if (mapped is not Native.LiteralBinding value || literal.Convert(value.Value) is not { } converted)
                             throw NativeMappingRefusedException.Binding(id, key, $"On this host this input takes {literal.Expected}. {literal.Action}");
                         node.Inputs[literal.Native] = new Native.LiteralBinding(converted);
@@ -891,7 +891,7 @@ public static class NativeExecutableMapper
                         // The scoped HTTP edge checks its target's literal settings before admitting its exact test root.
                         // These settings do not participate in the activity's model state or effects.
                         if (scopedHttpTransport && node.Type == typeof(Native.HttpEndpoint) && mapped is Native.LiteralBinding &&
-                            key is "Authorize" or "Policy" or "RequestTimeout" or "RequestSizeLimit" or "ResponseMode") break;
+                            key is "Authorize" or "Policy") break;
                         // Spec 1245 FR-028: the removed cancel policy set to false changes nothing on a dispatch that does
                         // not wait, because such a child is never cancelled with its parent. The converter used to write it.
                         // Not waiting is: no binding, an input the document left unset (an absent literal), null or false. A literal kept
