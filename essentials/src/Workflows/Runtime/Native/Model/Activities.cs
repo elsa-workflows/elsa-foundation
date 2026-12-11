@@ -991,6 +991,18 @@ public sealed record HttpRequest(string Method, string Path, JsonNode? Body = nu
     private readonly IReadOnlyDictionary<string, string> _routeValues = HttpFields.None;
 
     /// <summary>
+    /// The uploaded files in request order, each a file value (spec 1247 D1: <c>name</c>, <c>fileName</c>,
+    /// <c>contentType</c>, <c>length</c>, <c>content</c>); null when the request has none, so a request without files is
+    /// stored as before. A completed <see cref="HttpEndpoint"/> holds an empty list instead.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<HttpFile>? Files { get; init; }
+
+    /// <summary>The first uploaded file, set by a completed <see cref="HttpEndpoint"/> only; null when there is none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HttpFile? File { get; init; }
+
+    /// <summary>
     /// The path below the HTTP edge's base path, without leading or trailing slashes: the designer's request path
     /// (spec 1257). Null for a request the edge did not stamp; <see cref="Path"/> is then read without its slashes.
     /// </summary>
@@ -1004,6 +1016,17 @@ public sealed record HttpRequest(string Method, string Path, JsonNode? Body = nu
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? BodyText { get; init; }
 }
+
+/// <summary>
+/// An uploaded file as a workflow reads it: the spec 1247 file value, with its bytes inline as standard Base64. The JSON
+/// names are the camelCase names a converted Elsa 3 script reads (<c>file.name</c>).
+/// </summary>
+public sealed record HttpFile(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("fileName")] string FileName,
+    [property: JsonPropertyName("contentType")] string ContentType,
+    [property: JsonPropertyName("length")] long Length,
+    [property: JsonPropertyName("content")] string Content);
 
 /// <summary>An HTTP response as a workflow writes it. Its headers follow the <see cref="HttpFields"/> rules.</summary>
 public sealed record HttpResponse(int StatusCode, string ContentType, JsonNode? Body)
@@ -1042,6 +1065,23 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
     /// </summary>
     [Input] public bool DesignerResult { get; set; }
 
+    // The route's request settings (HttpRouteOptions): the HTTP edge applies them to a request on its route, so they do
+    // not change what the activity does.
+    /// <summary>The route's reply deadline in milliseconds when it is shorter than the host's route timeout; 0 or unset leaves the host's.</summary>
+    [Input] public long? RequestTimeout { get; set; }
+    /// <summary>The largest request body the route reads, in bytes, when it is smaller than the host's maximum.</summary>
+    [Input] public long? RequestSizeLimit { get; set; }
+    /// <summary>Whether a request that starts a run is answered 202 once the start is admitted, without waiting for the workflow.</summary>
+    [Input] public bool RespondAsync { get; set; }
+    /// <summary>The largest uploaded file the route accepts, in bytes.</summary>
+    [Input] public long? FileSizeLimit { get; set; }
+    /// <summary>Only uploads with these extensions are accepted; empty accepts all.</summary>
+    [Input] public string[]? AllowedFileExtensions { get; set; }
+    /// <summary>Uploads with these extensions are refused.</summary>
+    [Input] public string[]? BlockedFileExtensions { get; set; }
+    /// <summary>Only uploads with these content types are accepted; empty accepts all.</summary>
+    [Input] public string[]? AllowedMimeTypes { get; set; }
+
     protected override ValueTask<Transition> ExecuteAsync(StartContext<HttpRequest> context)
     {
         if (CanStartWorkflow && context.TryGetTrigger(out var request)) return new(Completed(request));
@@ -1074,12 +1114,19 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
     private Transition Completed(HttpRequest request)
     {
         // The stamped path and body text serve the designer's request only: the Native result reads as before.
-        var native = request with { EndpointPath = null, BodyText = null };
+        var native = WithFiles(request) with { EndpointPath = null, BodyText = null };
         if (!DesignerResult) return Complete(native);
         var result = (JsonObject)Values.From(native)!;
         result["Request"] = DesignerHttpResults.Request(request);
         return DesignerResults.Complete(result);
     }
+
+    // The result reads as the designer's: Files, empty without uploads, and File, the first upload or null (spec 1247 D5).
+    private static HttpRequest WithFiles(HttpRequest request) => request with
+    {
+        Files = request.Files ?? [],
+        File = request.Files is [var first, ..] ? first : null,
+    };
 
     private static bool IsTemplate(string path)
     {

@@ -40,20 +40,22 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
         var decoded = (request.PathBase + request.Path).Value ?? "";
         var endpointPath = (decoded.StartsWith(basePath, StringComparison.OrdinalIgnoreCase) ? decoded[basePath.Length..] : sent[basePath.Length..]).Trim('/');
 
+        // The route's own request timeout, when shorter, is its deadline (spec 1258 D2).
+        var routeTimeout = match.Route.Route?.Options.Timeout is { } authored && authored < timeout ? authored : timeout;
         if (!enforceRequestTimeout)
         {
-            await WriteAsync(context, await AnswerAsync(context, match.Route, match.Slot, endpointPath, null, clientAborted), clientAborted);
+            await WriteAsync(context, await AnswerAsync(context, match.Route, match.Slot, endpointPath, null, routeTimeout, clientAborted), clientAborted);
             return;
         }
 
         // The production timeout covers reading the request, waiting for the actor and delivering the response.
         var matchedAt = Stopwatch.GetTimestamp();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(clientAborted);
-        deadline.CancelAfter(timeout);
+        deadline.CancelAfter(routeTimeout);
         context.RequestAborted = deadline.Token;
         try
         {
-            var answer = await AnswerAsync(context, match.Route, match.Slot, endpointPath, matchedAt, deadline.Token);
+            var answer = await AnswerAsync(context, match.Route, match.Slot, endpointPath, matchedAt, routeTimeout, deadline.Token);
             await WriteAsync(context, answer, deadline.Token);
         }
         catch (OperationCanceledException) when (clientAborted.IsCancellationRequested)
@@ -110,9 +112,12 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
     }
 
     private async Task<KernelHttpAnswer> AnswerAsync(HttpContext context, NativeHttpRouteMatch route, KernelServedSlot? slot,
-        string endpointPath, long? matchedAt, CancellationToken token)
+        string endpointPath, long? matchedAt, TimeSpan routeTimeout, CancellationToken token)
     {
         var request = context.Request;
+        var options = route.Route?.Options ?? HttpRouteOptions.None;
+        // The route's own request size limit, when smaller, bounds the body (spec 1258 D3).
+        var bound = options.SizeLimit is { } limit && limit < maxRequestBodyBytes ? limit : maxRequestBodyBytes;
         IReadOnlyDictionary<string, string> query, headers;
         try { query = HttpFields.Query(KernelHttpRequestFields.QueryPairs(request.QueryString.Value)); }
         catch (HttpFieldsException refused) { return Plain(refused.OverBound ? 414 : 400, refused.Message); }
@@ -120,13 +125,23 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
         catch (HttpFieldsException refused) { return Plain(refused.OverBound ? 431 : 400, refused.Message); }
 
         JsonNode? body = null;
+        IReadOnlyList<HttpFile>? files = null;
         string? bodyText = null;
         if (context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
         {
-            if (request.ContentLength > maxRequestBodyBytes) return TooLarge();
-            var read = await ReadBodyAsync(request.Body, token);
-            if (read is null) return TooLarge();
-            if (read.Length > 0)
+            if (request.ContentLength > bound) return TooLarge(bound);
+            var read = await ReadBodyAsync(request.Body, bound, token);
+            if (read is null) return TooLarge(bound);
+            if (read.Length > 0 && KernelHttpRequestFields.IsMultipartForm(request.ContentType))
+            {
+                // Uploads (spec 1247 D5): the body is the form's fields, as the designer's ParsedContent reads them, and the
+                // files go with the request; the multipart body itself is not kept.
+                if (await KernelHttpRequestFields.ReadMultipartAsync(read, request.ContentType, token) is not { } form)
+                    return Plain(400, "the request body is not a valid multipart form");
+                (body, files) = (form.Fields, form.Files.Count > 0 ? form.Files : null);
+                if (KernelHttpEdge.CheckUploads(options.Uploads, files) is { } refused) return refused;
+            }
+            else if (read.Length > 0)
             {
                 // A text body is the string it holds, as the HttpEndpoint's ParsedContent reads one; a JSON body, or one with no
                 // content type, is parsed; any other body is not one this edge reads.
@@ -146,37 +161,50 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
                     // The designer's request body is the text as sent, as its request reader decodes it (spec 1257).
                     bodyText = Encoding.UTF8.GetString(read);
                 }
-                else return Plain(415, $"this endpoint reads JSON and text bodies, not {type.MediaType}");
+                else return Plain(415, $"this endpoint reads JSON, text and multipart form bodies, not {type.MediaType}");
             }
         }
 
         var message = new NativeHttpRequest(request.Method, request.Path, body)
         {
-            Query = query, Headers = headers, EndpointPath = endpointPath, BodyText = bodyText
+            Query = query, Headers = headers, EndpointPath = endpointPath, BodyText = bodyText, Files = files
         };
         Contract.Target target;
         string kind;
         string? payload;
         bool respondBeforeCommit;
+        var accept = false;
         var selected = serving.ProtectsHttpStarts && slot is { Revision: > 0 } ? slot : null;
         var publication = selected?.HttpPublication;
         if (selected is not null && publication is null) return KernelHttpEdge.NotFound;
         try
         {
             if (KernelHttpEdge.SelectStart(serving, route, message, selected) is { } start)
+            {
                 (target, kind, payload, respondBeforeCommit) =
                     // A published route's start carries the definition and executable labels from birth, as Execute's does (#6350).
                     (new Contract.Target.Start(publication is null ? WorkflowActor.Start(start.Start, null)
                         : WorkflowActor.StartPublished(start.Start, publication)), Contract.Kinds.Start, null, start.RespondBeforeCommit);
+                // Accept and run in background (spec 1258 D4): the start is admitted and the caller answered, not held.
+                accept = options.Async;
+            }
             else if (KernelHttpEdge.Wait(serving, route, message) is { } wait)
                 (target, kind, payload, respondBeforeCommit) = (new Contract.Target.Event(wait.Key), Contract.Kinds.Event, wait.Payload, wait.RespondBeforeCommit);
             else return KernelHttpEdge.NotFound;
         }
         catch (HttpFieldsException refused) { return Plain(refused.OverBound ? 414 : 400, refused.Message); }
 
+        // A request within the body limit can still be too large for one workflow message: uploaded files are Base64, a
+        // third larger. Refuse it here rather than let the foundation refuse it as a missing route.
+        if ((target is Contract.Target.Start started ? started.Spec.Input : payload) is { } content &&
+            Encoding.UTF8.GetByteCount(content) > KernelHttpEdge.MaxMessageBytes)
+            return Plain(413, $"the request is over the {KernelHttpEdge.MaxMessageBytes:N0} bytes a workflow message can hold");
+
         var ingress = await openIngress(token);
+        if (accept)
+            return KernelHttpEdge.Accepted(await ingress.SendAsync(tenant, target, Guid.NewGuid().ToString("N"), kind, payload, null, token));
         var now = await readClock(token);
-        var remaining = matchedAt is { } since ? timeout - Stopwatch.GetElapsedTime(since) : timeout;
+        var remaining = matchedAt is { } since ? routeTimeout - Stopwatch.GetElapsedTime(since) : routeTimeout;
         if (remaining <= TimeSpan.Zero) throw new RequestDeadlineElapsed();
         var milliseconds = matchedAt is null ? remaining.TotalMilliseconds : Math.Ceiling(remaining.TotalMilliseconds);
         var deadline = now + (long)milliseconds;
@@ -194,17 +222,17 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
     private static KernelHttpAnswer Plain(int status, string text) =>
         new(status, "text/plain; charset=utf-8", text, new Dictionary<string, string>());
 
-    private KernelHttpAnswer TooLarge() => Plain(413, $"the request body is over {maxRequestBodyBytes:N0} bytes");
+    private static KernelHttpAnswer TooLarge(long bound) => Plain(413, $"the request body is over {bound:N0} bytes");
 
     // The body, or null when it is over the bound: no more than one byte past it is read.
-    private async Task<byte[]?> ReadBodyAsync(Stream source, CancellationToken token)
+    private static async Task<byte[]?> ReadBodyAsync(Stream source, long bound, CancellationToken token)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[16 * 1024];
-        while (await source.ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, maxRequestBodyBytes - buffer.Length + 1)), token) is var count and > 0)
+        while (await source.ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, bound - buffer.Length + 1)), token) is var count and > 0)
         {
             buffer.Write(chunk, 0, count);
-            if (buffer.Length > maxRequestBodyBytes) return null;
+            if (buffer.Length > bound) return null;
         }
         return buffer.ToArray();
     }
