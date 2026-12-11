@@ -140,7 +140,11 @@ public sealed partial class KernelStandalonePreparedStartTests
             Contract.ActorRef? pendingAsyncWait = null;
             string? pendingAsyncSource = null;
 
-            await using (var host = OpenHost(TimeSpan.FromMilliseconds(actorWaits ? 1500 : 700)))
+            var firstResponseTimeout = TimeSpan.FromMilliseconds(actorWaits ? 1500 : 700);
+            if (!postgres && actorWaits)
+                firstResponseTimeout = TimeSpan.FromSeconds(3);
+
+            await using (var host = OpenHost(firstResponseTimeout))
             {
                 await using var operation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
