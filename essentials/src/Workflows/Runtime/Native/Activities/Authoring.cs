@@ -71,7 +71,8 @@ public static class ActivityTimeouts
         TimeSpan span;
         if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var milliseconds))
         {
-            if (!double.IsFinite(milliseconds) || milliseconds > max.TotalMilliseconds) return false;
+            // Refused before the conversion, which overflows on a large negative number.
+            if (!double.IsFinite(milliseconds) || milliseconds <= 0 || milliseconds > max.TotalMilliseconds) return false;
             span = TimeSpan.FromMilliseconds(milliseconds);
         }
         else if (!(text.Contains(':') && TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out span)) && !TryIso(text, out span)) return false;
@@ -82,7 +83,8 @@ public static class ActivityTimeouts
         static bool TryIso(string text, out TimeSpan span)
         {
             try { span = System.Xml.XmlConvert.ToTimeSpan(text); return true; }
-            catch (FormatException) { span = default; return false; }
+            // A duration too long for a TimeSpan is refused as a malformed one is.
+            catch (Exception refused) when (refused is FormatException or OverflowException) { span = default; return false; }
         }
     }
 }
@@ -310,7 +312,24 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     /// tenant's connections only to a run of that tenant.
     /// </summary>
     public string? Tenant { get; init; }
+
+    /// <summary>
+    /// The secret references bound to the activity's credential inputs, by input key (spec 1263). Never a value: the host
+    /// resolves each one when it runs the activity, and none is in <see cref="Inputs"/>.
+    /// </summary>
+    internal IReadOnlyDictionary<string, NativeSecretReference> Secrets { get; init; } = new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal);
 }
+
+/// <summary>A stored secret, by its name and optional type and scope; never its value (spec 1263). The tenant is the run's.</summary>
+/// <remarks>Internal: a stop-gap on the installed-activity bridge, which ADR 0101 slice 3 replaces.</remarks>
+internal sealed record NativeSecretReference(string Name, string? TypeName = null, string? Scope = null);
+
+/// <summary>
+/// An installed activity's background placement (spec 1263): it runs as a background job, as an activity with
+/// <see cref="BackgroundAttribute"/> does, with the same timeout rule. All null and 0 for a node an author placed in the
+/// background whose activity declares no placement: no deadline. Internal, as <see cref="NativeSecretReference"/> is.
+/// </summary>
+internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
 
 /// <summary>
 /// A warning a step raised (#6795), recorded on its execution: a stable code, a message that carries no value, whether it
@@ -338,10 +357,23 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ProtectedInputs { get; init; }
 
+    /// <summary>The secret references bound to credential inputs, by input key (spec 1263); null when none is.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, NativeSecretReference>? Secrets { get; init; }
+
+    /// <summary>The background placement the node runs with (spec 1263); null when it runs inside the turn.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public NativeBackgroundPlacement? Background { get; init; }
+
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
         PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
         RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal) &&
-        (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal);
+        (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
+        Background == other.Background && SameSecrets(Secrets, other.Secrets);
+
+    private static bool SameSecrets(IReadOnlyDictionary<string, NativeSecretReference>? left, IReadOnlyDictionary<string, NativeSecretReference>? right) =>
+        (left?.Count ?? 0) == (right?.Count ?? 0) &&
+        (left ?? new Dictionary<string, NativeSecretReference>()).All(pair => right!.TryGetValue(pair.Key, out var other) && pair.Value == other);
 
     public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count);
 }
@@ -371,7 +403,9 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
                 DefaultOnNull = context.DefaultOnNull,
                 ProtectedInputs = Ref.ProtectedInputs ?? [],
                 Warn = context.Warn,
-                Tenant = context.Tenant
+                // A background job's context carries the job's tenant, a turn's the instance's (spec 1263).
+                Tenant = context.Tenant ?? context.JobTenant,
+                Secrets = Ref.Secrets ?? new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal)
             }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.

@@ -215,7 +215,8 @@ public sealed class Workflow
             if (node.Structure is not null && node.Type != typeof(HostedComposite))
                 throw new InvalidOperationException($"Node '{node.Id}' in '{id}' carries a compiled structure and is no installed composite.");
             node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true } && node.Type == typeof(HostedActivity);
-            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute));
+            // An installed activity runs in the background by its own placement (spec 1263); any other by its class.
+            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Type == typeof(HostedActivity) && node.Hosted?.Background is not null;
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
             if (node.Type == typeof(Switch)) Switch.Validate(node, id);

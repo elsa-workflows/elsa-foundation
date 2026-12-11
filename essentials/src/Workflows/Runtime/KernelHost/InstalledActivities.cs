@@ -59,15 +59,15 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     {
         InstalledActivityGap.Waits => "waits before it finishes",
         InstalledActivityGap.StructureInput => "takes child activities (a structure input)",
-        InstalledActivityGap.CredentialInput => "has a credential input",
         _ => throw new ArgumentOutOfRangeException(nameof(gap), gap, "No description for this installed-activity gap."),
     };
 
     private static bool IsInstalled(Type type) => typeof(IActivity).IsAssignableFrom(type) && type is { IsAbstract: false, IsInterface: false };
 
-    // A trigger waits for its stimulus; a stateful activity suspends. Structure and credential inputs are read from the same
-    // attributes the CLR scanner reads to build the activity's contract. A connection input runs (#6396): its value is a
-    // reference with no secret, and the activity resolves the connection itself through the services of its run's scope. A type whose members cannot be reflected
+    // A trigger waits for its stimulus; a stateful activity suspends. A structure input is read from the same attributes the
+    // CLR scanner reads to build the activity's contract. A connection input runs (#6396): its value is a reference with no
+    // secret, and the activity resolves the connection itself through the services of its run's scope. A credential input
+    // runs (spec 1263): its secret reference is resolved by this runner each time the activity runs. A type whose members cannot be reflected
     // (a property type in an assembly that is not deployed) is left out of the toolbox scan, and refused at publish and at run.
     private static (InstalledActivityGap? Gap, Exception? Unloadable) Inspect(Type type)
     {
@@ -78,12 +78,16 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         }
     }
 
-    private static InstalledActivityGap? ReadGap(Type type) =>
-        typeof(IStatefulActivity).IsAssignableFrom(type) || type.IsDefined(typeof(TriggerActivityAttribute), inherit: false) ? InstalledActivityGap.Waits
-        : type.IsDefined(typeof(ActivityStructureAttribute), inherit: false) || type.IsDefined(typeof(ActivityChildSlotAttribute), inherit: false)
-            ? InstalledActivityGap.StructureInput
-        : InputProperties.GetOrAdd(type, Discover).Values.Any(property => FindAttribute(property)?.IsCredential == true) ? InstalledActivityGap.CredentialInput
-        : null;
+    private static InstalledActivityGap? ReadGap(Type type)
+    {
+        if (typeof(IStatefulActivity).IsAssignableFrom(type) || type.IsDefined(typeof(TriggerActivityAttribute), inherit: false))
+            return InstalledActivityGap.Waits;
+        if (type.IsDefined(typeof(ActivityStructureAttribute), inherit: false) || type.IsDefined(typeof(ActivityChildSlotAttribute), inherit: false))
+            return InstalledActivityGap.StructureInput;
+        // Read here so that an input type in an assembly that is not deployed refuses the activity, not a run that sets it.
+        InputProperties.GetOrAdd(type, Discover);
+        return null;
+    }
 
     /// <summary>Runs one activation of an installed activity with services from <paramref name="services"/>.</summary>
     /// <remarks>
@@ -99,8 +103,8 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     /// refusal the activity throws keeps that code and its message.
     /// </remarks>
     public ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken,
-        bool appliesConnections = true) =>
-        RunCoreAsync(services, call, dispose: null, cancellationToken, appliesConnections);
+        bool appliesConnections = true, string? secretTenant = null) =>
+        RunCoreAsync(services, call, dispose: null, cancellationToken, appliesConnections, secretTenant);
 
     /// <summary>
     /// Runs one activation with services from <paramref name="scope"/>. Its outcome is masked before the scope is disposed,
@@ -108,11 +112,11 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     /// that ends releases the revealed values with it.
     /// </summary>
     public ValueTask<Native.Transition> RunInScopeAsync(AsyncServiceScope scope, Native.NativeHostedCall call, CancellationToken cancellationToken,
-        bool appliesConnections) =>
-        RunCoreAsync(scope.ServiceProvider, call, scope.DisposeAsync, cancellationToken, appliesConnections);
+        bool appliesConnections, string? secretTenant = null) =>
+        RunCoreAsync(scope.ServiceProvider, call, scope.DisposeAsync, cancellationToken, appliesConnections, secretTenant);
 
     private async ValueTask<Native.Transition> RunCoreAsync(IServiceProvider services, Native.NativeHostedCall call, Func<ValueTask>? dispose,
-        CancellationToken cancellationToken, bool appliesConnections)
+        CancellationToken cancellationToken, bool appliesConnections, string? secretTenant)
     {
         // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
         // attempt ids are named after it, as before the kernel.
@@ -133,7 +137,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 // has them still.
                 try
                 {
-                    transition = Masked(await RunUnmaskedAsync(services, call, invocation, appliesConnections, cancellationToken), mask, invocation);
+                    transition = Masked(await RunUnmaskedAsync(services, call, invocation, appliesConnections, secretTenant, mask, cancellationToken), mask, invocation);
                 }
                 catch (Exception error) when (!appliesConnections && !cancellationToken.IsCancellationRequested &&
                     ThrownNotAdmitted(error) is { } refused)
@@ -177,7 +181,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     }
 
     private async ValueTask<Native.Transition> RunUnmaskedAsync(IServiceProvider services, Native.NativeHostedCall call, string invocation,
-        bool appliesConnections, CancellationToken cancellationToken)
+        bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask, CancellationToken cancellationToken)
     {
         IActivity activity;
         if (call.PinnedVersion is { } pin)
@@ -204,6 +208,9 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
             if (!appliesConnections && BoundConnection(type, call) is { } connection)
                 return NotAdmitted(type, connection);
             if (Hydrate(activity, type, call) is { } invalid) return invalid;
+            if (call.Secrets.Count > 0 &&
+                await SetSecretsAsync(activity, type, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
+                return unresolved;
             var context = new ActivityExecutionContext(call.Instance, invocation,
                 $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
                 cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null)
@@ -234,6 +241,57 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 case IDisposable disposable: disposable.Dispose(); break;
             }
         }
+    }
+
+    /// <summary>A credential input takes a secret, and the host composes no secret resolver or no secret mask (spec 1263).</summary>
+    public const string SecretUnavailableCode = "hosted.secret-unavailable";
+
+    /// <summary>A credential input takes a secret of this host, and the run belongs to no tenant the host resolves secrets for.</summary>
+    public const string SecretNotAdmittedCode = "hosted.secret-not-admitted";
+
+    /// <summary>The host's secret store did not resolve a credential input's secret; the message names its failure code.</summary>
+    public const string SecretUnresolvedCode = "hosted.secret-unresolved";
+
+    // Spec 1263: each credential input bound to a secret gets the secret's current value, resolved now, under the tenant whose
+    // secrets this run may read (the one whose connections it gets), and registered with the mask before it is set, so the
+    // fault this host records is masked. A message names the input and a code, never a value or the store's error text.
+    private static async ValueTask<Native.Transition?> SetSecretsAsync(IActivity activity, Type type, Native.NativeHostedCall call,
+        IServiceProvider services, IRuntimeSecretMask? mask, string invocation, string? tenant, CancellationToken cancellationToken)
+    {
+        var properties = InputProperties.GetOrAdd(type, Discover);
+        var secrets = call.Secrets.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
+        // Every key is checked before any secret is resolved, so a stale key costs no store call.
+        foreach (var (key, _) in secrets)
+            if (!properties.TryGetValue(key, out var candidate) || FindAttribute(candidate)?.IsCredential != true)
+                return Fault("hosted.input-unknown", $"{type.Name} has no credential input '{key}'. Republish the workflow against the installed activity.");
+        foreach (var (key, reference) in secrets)
+        {
+            var property = properties[key];
+            if (services.GetService<IRuntimeSecretResolver>() is not { } resolver || mask is null)
+                return Fault(SecretUnavailableCode,
+                    mask is null
+                        ? $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret mask, so the secret could leak into a fault. Compose one, or unbind the input."
+                        : $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret store. Compose one, or unbind the input.");
+            if (tenant is null)
+                return Fault(SecretNotAdmittedCode,
+                    $"{type.Name}'s credential input '{key}' takes a secret of this host, and this run does not belong to the host's tenant, so the secret is not resolved.");
+            var resolution = await resolver.ResolveAsync(new RuntimeSecretResolutionRequest(tenant,
+                new Elsa.Workflows.Runtime.Core.Models.RuntimeSecretReference(reference.Name, reference.TypeName, reference.Scope)), cancellationToken);
+            if (!resolution.Succeeded || resolution.Value is not { } value)
+                return Fault(SecretUnresolvedCode, $"{type.Name}'s credential input '{key}' was not resolved: {resolution.FailureCode}.");
+            mask.Register(invocation, reference.Name, value);
+            try
+            {
+                property.SetValue(activity, Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
+                    .Read(JsonSerializer.SerializeToElement(value), property.PropertyType, report: null));
+            }
+            // The conversion's own message could quote the value, so it is not passed on.
+            catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException or FormatException)
+            {
+                return Fault("hosted.input-invalid", $"{type.Name}'s credential input '{key}' cannot hold its secret as {property.PropertyType.Name}.");
+            }
+        }
+        return null;
     }
 
     // The key of the first connection input of type the call binds to a value, or null.
@@ -361,5 +419,4 @@ internal enum InstalledActivityGap
 {
     Waits,
     StructureInput,
-    CredentialInput,
 }

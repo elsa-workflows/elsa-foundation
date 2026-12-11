@@ -627,7 +627,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 
     // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does. Its
-    // connections are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
+    // connections and its credentials' secrets are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
     // under the shell's own Test Run namespace (#6396, spec 1261), as ApplyHttpConnectionAsync applies them to a protected job.
     private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope,
         Func<string?, string?> connectionTenant) : INativeHostedActivities
@@ -637,8 +637,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             // The runner disposes the scope while what the activity revealed is still registered, so a disposal failure is
             // masked too; disposing it again here is a no-op unless the runner never got the scope.
             await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+            // Spec 1263: a credential's secret is read under the tenant whose connections the run gets, so the same runs get both.
+            var admitted = connectionTenant(call.Tenant);
             return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunInScopeAsync(scope, call, cancellationToken,
-                appliesConnections: connectionTenant(call.Tenant) is not null);
+                appliesConnections: admitted is not null, secretTenant: admitted);
         }
     }
 
