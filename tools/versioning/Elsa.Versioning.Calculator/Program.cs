@@ -8,7 +8,8 @@ using Elsa.Versioning.Calculator;
 //          [--pack-properties <file> --branch <name>] [--force-advance <package-id>[,<package-id>...] --force-reason <text>] \
 //          [--dataset auto|committed|derived]
 //        dotnet run --project tools/versioning/Elsa.Versioning.Calculator -- \
-//          candidate-plan --inputs <file> --source-ref <ref> --ledger-ref <ref> [--repo <dir>] [--pack-inputs <new-dir>]
+//          candidate-plan --inputs <file> --source-ref <ref> --ledger-ref <ref> [--repo <dir>]
+//          [--pack-inputs <new-dir> | --pack-offline <new-dir> --offline-packages <local-dir>]
 //
 // Exit codes: 0 computed; 1 a publish gate refused (FR-012 monotonicity, FR-021 forward-only); 2 invalid input or usage.
 
@@ -16,7 +17,8 @@ const string Usage =
     "Usage: (--record <file> | --record-ref <revision> [--record-path <path>]) [--commit <revision>] [--repo <dir>] [--output <file>] " +
     "[--pack-properties <file> --branch <name>] [--force-advance <package-id>[,<package-id>...] --force-reason <text>] " +
     "[--dataset auto|committed|derived]";
-const string CandidateUsage = "Usage: candidate-plan --inputs <file> --source-ref <ref> --ledger-ref <ref> [--repo <dir>] [--pack-inputs <new-dir>]";
+const string CandidateUsage = "Usage: candidate-plan --inputs <file> --source-ref <ref> --ledger-ref <ref> [--repo <dir>] " +
+    "[--pack-inputs <new-dir> | --pack-offline <new-dir> --offline-packages <local-dir>]";
 
 try
 {
@@ -28,7 +30,7 @@ try
     {
         var option = arguments[index];
         var known = candidate
-            ? option is "--inputs" or "--source-ref" or "--ledger-ref" or "--repo" or "--pack-inputs"
+            ? option is "--inputs" or "--source-ref" or "--ledger-ref" or "--repo" or "--pack-inputs" or "--pack-offline" or "--offline-packages"
             : option is "--record" or "--record-ref" or "--record-path" or "--commit" or "--repo" or "--output" or "--pack-properties" or "--branch"
                 or "--force-advance" or "--force-reason" or "--dataset";
         if (!known || index + 1 >= arguments.Length)
@@ -42,9 +44,14 @@ try
     {
         string Required(string name) => options.GetValueOrDefault(name) is { Length: > 0 } value ? value
             : throw new ArgumentException($"Candidate planning needs {name}. {CandidateUsage}");
+        var packInputs = options.GetValueOrDefault("--pack-inputs");
+        var packOutput = options.GetValueOrDefault("--pack-offline");
+        var offlinePackages = options.GetValueOrDefault("--offline-packages");
+        if ((packOutput is null) != (offlinePackages is null) || (packInputs is not null && packOutput is not null))
+            throw new ArgumentException("Supply --pack-offline <new-dir> with --offline-packages <local-dir>, or use --pack-inputs alone.");
         var offlineGit = new GitRepository(repository, exactLocalObjects: true);
         Console.Out.Write(CandidatePlanCommand.Run(offlineGit, Required("--inputs"), Required("--source-ref"), Required("--ledger-ref"),
-            options.GetValueOrDefault("--pack-inputs")));
+            packInputs ?? packOutput, offlinePackages));
         return 0;
     }
 

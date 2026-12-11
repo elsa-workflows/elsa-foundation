@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
 using Elsa.Versioning.Calculator.Tests.Support;
@@ -190,6 +191,85 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
             File.ReadAllText(Path.Join(scratch.Output, "candidate-pack.props")), StringComparison.Ordinal);
         using var filter = JsonDocument.Parse(File.ReadAllText(Path.Join(scratch.Output, "candidate-build.slnf")));
         Assert.Empty(filter.RootElement.GetProperty("solution").GetProperty("projects").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Offline_pack_requires_exact_locks_and_emits_only_the_built_root_with_the_reused_floor(bool staleLock)
+    {
+        const string dependencyId = "Elsa.Stable";
+        var root = RootBuildFileTests.FindRepoRoot();
+        foreach (var buildFile in new[] { "PackageVersioning.props", "PackageRanges.targets" })
+            Repo.Write(buildFile, File.ReadAllText(Path.Join(root, buildFile)));
+        foreach (var tool in new[] { "collect.py", "validate_candidate.py" })
+        {
+            var path = "tools/versioning/package-evidence/" + tool;
+            Repo.Write(path, File.ReadAllText(Path.Join(root, path)));
+        }
+        Repo.Write(".gitignore", "bin/\nobj/\n");
+        Repo.Write("NuGet.config", "<configuration><packageSources><clear /></packageSources></configuration>");
+        Repo.Write("Directory.Build.props", Repo.Read("Directory.Build.props").Replace("</Project>", """
+              <PropertyGroup><ElsaVersionLine>B</ElsaVersionLine></PropertyGroup>
+              <Import Project="$(MSBuildThisFileDirectory)PackageVersioning.props" />
+              <Import Project="$(MSBuildThisFileDirectory)PackageRanges.targets" />
+            </Project>
+            """, StringComparison.Ordinal));
+
+        var app = Repo.Project(NewPackage);
+        var dependency = Repo.AddProject("essentials/src/Stable/Elsa.Stable.csproj");
+        app.References.Add(dependency.Path);
+        Repo.Write(dependency.Directory + "Stable.cs", "public static class Stable;");
+        WriteSolution();
+
+        var settledSource = Repo.Commit("Record a normally locked synthetic stable dependency");
+        var settled = new PublishedPackage(dependencyId, new PackageVersionNumber(4, 0, 40, null), settledSource);
+        var ledger = Repo.WriteBack(new PublishedVersions(settledSource, [.. previewRecord.Packages, settled]));
+        Repo.Write(app.Directory + "App.cs", "public static class App { public static System.Type Dependency => typeof(Stable); }");
+        var source = Repo.Commit("Add a selected synthetic pack root with a reusable dependency");
+        if (staleLock)
+        {
+            var path = app.Directory + "packages.lock.json";
+            Repo.Write(path, Repo.Read(path).Replace("net10.0", "net9.0", StringComparison.Ordinal));
+            source = Repo.CommitAsIs("Pin a stale framework in the lock file");
+        }
+        WriteInputs(PinAt(source, ledger), [NewPackage, dependencyId], [NewPackage, dependencyId]);
+
+        using var scratch = new PackScratch();
+        var offlinePackages = Directory.CreateDirectory(Path.Join(scratch.Root, "offline-packages")).FullName;
+        var result = await Run(extraArguments: ["--pack-offline", scratch.Output, "--offline-packages", offlinePackages]);
+
+        Assert.Empty(Repo.Git("status", "--porcelain", "--ignored"));
+        Assert.Equal(source, Repo.Git("rev-parse", SourceRef));
+        Assert.Equal(ledger, Repo.Git("rev-parse", LedgerRef));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(offlinePackages));
+        if (staleLock)
+        {
+            Assert.Equal(2, result.ExitCode);
+            Assert.Empty(result.Output);
+            Assert.Contains("Candidate restore failed", result.Error, StringComparison.Ordinal);
+            Assert.Contains("NU1004", result.Error, StringComparison.Ordinal);
+            Assert.Equal(offlinePackages, Assert.Single(Directory.EnumerateFileSystemEntries(scratch.Root)));
+            return;
+        }
+        Assert.True(result.ExitCode == 0, result.Error);
+        Assert.Empty(result.Error);
+        Assert.Equal(result.Output, File.ReadAllText(Path.Join(scratch.Output, "candidate-plan.json")));
+        Assert.False(Directory.Exists(Path.Join(scratch.Output, "pack-work")));
+
+        var archivePath = Assert.Single(Directory.EnumerateFiles(Path.Join(scratch.Output, "nuget")));
+        Assert.Equal("Elsa.New.4.0.0.nupkg", Path.GetFileName(archivePath));
+        using var archive = ZipFile.OpenRead(archivePath);
+        using var nuspec = archive.GetEntry("Elsa.New.nuspec")!.Open();
+        var metadata = XDocument.Load(nuspec).Descendants().Single(element => element.Name.LocalName == "metadata");
+        Assert.Equal(source, (string?)metadata.Elements().Single(element => element.Name.LocalName == "repository").Attribute("commit"));
+        var reference = Assert.Single(metadata.Descendants(), element => element.Name.LocalName == "dependency");
+        Assert.Equal(dependencyId, (string?)reference.Attribute("id"));
+        Assert.Equal("[4.0.40, 5.0.0)", (string?)reference.Attribute("version"));
+        using var fingerprint = JsonDocument.Parse(archive.GetEntry("elsa-input-fingerprint.json")!.Open());
+        using var plan = JsonDocument.Parse(result.Output);
+        var build = plan.RootElement.GetProperty("packages").EnumerateArray().Single(row => row.GetProperty("requires_build").GetBoolean());
+        Assert.Equal(build.GetProperty("fingerprint").GetString(), fingerprint.RootElement.GetProperty("fingerprint").GetString());
     }
 
     [Theory]

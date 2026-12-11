@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Versioning.Calculator;
 
-/// <summary>Reads a frozen candidate request and reports selected stable identities without producing packages.</summary>
+/// <summary>Reads a frozen candidate request and reports selected stable identities.</summary>
 internal static class CandidatePlanCommand
 {
     private const int SchemaVersion = 1;
@@ -18,7 +18,8 @@ internal static class CandidatePlanCommand
         NewLine = "\n"
     };
 
-    public static string Run(GitRepository repository, string inputsPath, string sourceRef, string ledgerRef, string? packInputsDirectory = null)
+    public static string Run(GitRepository repository, string inputsPath, string sourceRef, string ledgerRef,
+        string? packInputsDirectory = null, string? offlinePackages = null)
     {
         var inputs = ReadInputs(inputsPath);
         var source = repository.ResolveBranchTip(sourceRef);
@@ -36,7 +37,7 @@ internal static class CandidatePlanCommand
         if (packInputsDirectory is null)
             RecheckRefs();
         else
-            CandidatePackInputs.Write(repository, plan.Pin.SourceCommit, buildProjects, packProperties, json, packInputsDirectory, RecheckRefs);
+            CandidatePackInputs.Write(repository, plan.Pin.SourceCommit, buildProjects, packProperties, json, packInputsDirectory, RecheckRefs, offlinePackages);
 
         return json;
 

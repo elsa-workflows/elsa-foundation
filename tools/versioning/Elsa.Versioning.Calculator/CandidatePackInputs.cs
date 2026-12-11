@@ -7,11 +7,11 @@ namespace Elsa.Versioning.Calculator;
 /// <summary>Materializes the validated plan's inputs for a later candidate pack operator.</summary>
 internal static class CandidatePackInputs
 {
-    private const string SolutionName = "Elsa.Server.slnx";
+    internal const string SolutionName = "Elsa.Server.slnx";
     private static readonly JsonSerializerOptions FilterJson = new() { WriteIndented = true, IndentSize = 2, NewLine = "\n" };
 
     public static void Write(GitRepository repository, string source, string[] buildProjects, string packProperties,
-        string planJson, string outputDirectory, Action recheckRefs)
+        string planJson, string outputDirectory, Action recheckRefs, string? offlinePackages)
     {
         if (string.IsNullOrWhiteSpace(outputDirectory))
             throw new ArgumentException("Supply a new directory for the candidate pack inputs.");
@@ -44,26 +44,25 @@ internal static class CandidatePackInputs
         var filterPath = Path.GetRelativePath(destination, solutionPath).Replace('\\', '/');
         var callerSolutionDirectory = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(filterPath, output.FullName))!);
         RequireCallerPaths();
-        var filter = JsonSerializer.Serialize(new
-        {
-            solution = new { path = filterPath, projects = buildProjects }
-        }, FilterJson) + "\n";
-
         // Stage beside the final directory so the rename makes the complete set visible at once.
         var scratch = Path.Join(parent, ".elsa-candidate-pack-" + Guid.NewGuid().ToString("N"));
         var published = false;
         try
         {
-            Directory.CreateDirectory(scratch);
+            if (offlinePackages is not null && !OperatingSystem.IsWindows())
+                Directory.CreateDirectory(scratch, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            else
+                Directory.CreateDirectory(scratch);
             File.WriteAllText(Path.Join(scratch, "candidate-plan.json"), planJson);
             File.WriteAllText(Path.Join(scratch, "candidate-pack.props"), packProperties);
-            File.WriteAllText(Path.Join(scratch, "candidate-build.slnf"), filter);
+            File.WriteAllText(Path.Join(scratch, "candidate-build.slnf"), RenderFilter(filterPath, buildProjects));
 
-            if (repository.RequireCandidateCheckout(source) != checkout)
-                throw new VersionGateException("The candidate source checkout moved during materialization.");
-            RequireMatchingSolution(solutionPath, pinnedSolution);
-            RequireCallerPaths();
-            recheckRefs();
+            if (offlinePackages is not null)
+            {
+                CandidatePackExecution.Run(physicalCheckout, source, pinnedSolution, buildProjects, scratch,
+                    ResolveDirectory(new DirectoryInfo(offlinePackages)), RecheckPackInputs);
+            }
+            RecheckPackInputs();
             Directory.Move(scratch, destination);
             published = true;
         }
@@ -83,7 +82,21 @@ internal static class CandidatePackInputs
                 ResolveDirectory(callerSolutionDirectory) != physicalCheckout)
                 throw new ArgumentException("The supplied directory alias does not resolve the candidate filter to the pinned solution. Use the actual directory path.");
         }
+
+        void RecheckPackInputs()
+        {
+            if (repository.RequireCandidateCheckout(source) != checkout)
+                throw new VersionGateException("The candidate source checkout moved during materialization.");
+            RequireMatchingSolution(solutionPath, pinnedSolution);
+            RequireCallerPaths();
+            recheckRefs();
+        }
     }
+
+    internal static string RenderFilter(string solutionPath, string[] buildProjects) => JsonSerializer.Serialize(new
+    {
+        solution = new { path = solutionPath.Replace('\\', '/'), projects = buildProjects }
+    }, FilterJson) + "\n";
 
     private static string ResolveDirectory(DirectoryInfo directory)
     {
@@ -113,7 +126,7 @@ internal static class CandidatePackInputs
         }
     }
 
-    private static void RequireMatchingSolution(string path, byte[] pinnedSolution)
+    internal static void RequireMatchingSolution(string path, byte[] pinnedSolution)
     {
         if (new FileInfo(path).LinkTarget is not null || !File.ReadAllBytes(path).AsSpan().SequenceEqual(pinnedSolution))
             throw new VersionGateException($"The checkout's {SolutionName} must match the solution at the pinned source.");

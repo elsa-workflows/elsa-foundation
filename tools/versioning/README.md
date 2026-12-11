@@ -137,6 +137,15 @@ plan as the exact list for future pack calls. An empty list means no pack. A lat
 the checkout and all pins and use fresh, verified build inputs, including ignored inputs. The option
 does not execute SDK build steps and still prints the plan to stdout.
 
+For isolated local packing, use `--pack-offline <new-dir> --offline-packages <local-dir>` instead. Give
+the runner a local directory containing the exact packages required by the committed locks. An empty
+directory works for a fixture with no external packages. The runner uses a fresh detached checkout in
+its scratch directory, restores locked from that source, builds the filter, and packs only `build_projects`
+with `--no-build`. It checks the source, ledger and checkout around each phase and runs the existing
+staged-package verifier before making the result available. The destination contains the same plan inputs
+plus `nuget/`. The isolated checkout, SDK outputs, and restore caches are removed. This command requires
+the .NET SDK and Python 3 and grants no publishing or producer authority.
+
 ## What counts as changed
 
 A package is changed when its package-affecting inputs differ from those at the commit its record entry names —
