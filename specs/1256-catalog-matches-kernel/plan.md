@@ -17,8 +17,6 @@ The catalog (`ClrAssemblyScanner`) reads activity attributes. Four fixes:
    `ModeProperty` and `EveryMatchMode`. The scanner writes it into the `elsa.outcomes` facet as
    `dynamicOutcomes: { kind: "labelPerCase", slot, modeProperty, everyMatchMode }`. It has no `source`, so readers that
    only know `valuePerItem` (Studio's adapter, the Elsa 3 resolver, the script-outcome validator) skip it (FR-006).
-5. An `Object`-syntax collection default (Create User Task's actions) stays JSON text: the designer parses that syntax
-   itself.
 4. For Each on the kernel (`essentials/src/Workflows/Runtime/Native/Model/Activities.cs`): a new `ExposeIndex` input
    (`JsonNode?`, read as the publication reads it: JSON false, or text that reads as false, hides). A pass without the
    index carries it in the child's tag, so `IterationOf` and `PrepareRetry` still know the pass (FR-008). The callbacks
@@ -26,6 +24,8 @@ The catalog (`ClrAssemblyScanner`) reads activity attributes. Four fixes:
    items. Unset, the input is on.
    `NativeActivityShapes` drops its `Unmodelled` rule, so the binding passes by name. `NativeExecutableMapper` stops
    refusing reads that a hidden index used to shadow (FR-009).
+5. An `Object`-syntax collection default (Create User Task's actions) stays JSON text: the designer parses that syntax
+   itself.
 
 ## Technical Context
 
