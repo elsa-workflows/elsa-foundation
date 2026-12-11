@@ -39,7 +39,7 @@ public static partial class SqliteEmbeddedHosting
         private readonly Admission admission;
         private readonly HeldRootRequests edge;
         private readonly ProtectRootStartAsync? protectRootStart;
-        private readonly ConcurrentDictionary<Task, byte> writes = new();
+        private readonly ConcurrentDictionary<Task, byte> abandonedWrites = new();
 
         internal SqliteDirectRequests(string path, string node, string actorType, TimeSpan window, bool supportsPublicEvents,
             bool supportsKeys, RootPublicEventHost? publicEventHost, RootAdmissionPressure? pressure = null, StoreFormat? qualificationFormat = null,
@@ -179,20 +179,19 @@ public static partial class SqliteEmbeddedHosting
             }
         }
 
-        // A write keeps its reply lease, and so the file, until SQLite rolls back, even after its caller gave up.
-        internal async Task WhenWritesSettledAsync(CancellationToken token)
+        // An abandoned write keeps its reply lease, and so the file, until SQLite rolls back after its caller gave up.
+        // Only abandoned writes are awaited: live callers on a shared edge must not hold up an owner's stop.
+        internal async Task WhenAbandonedWritesSettledAsync(CancellationToken token)
         {
-            while (!writes.IsEmpty)
-            {
-                try { await Task.WhenAll(writes.Keys).WaitAsync(token); }
-                catch (Exception) when (!token.IsCancellationRequested) { } // Each write's caller observes its own outcome.
-            }
+            if (abandonedWrites.IsEmpty) return;
+            try { await Task.WhenAll(abandonedWrites.Keys).WaitAsync(token); }
+            catch (Exception) when (!token.IsCancellationRequested) { } // Each write ends by rollback or its own fault.
         }
 
-        private void Track(Task write)
+        private void TrackAbandoned(Task write)
         {
-            writes.TryAdd(write, 0);
-            _ = write.ContinueWith(settled => writes.TryRemove(settled, out _), CancellationToken.None,
+            abandonedWrites.TryAdd(write, 0);
+            _ = write.ContinueWith(settled => abandonedWrites.TryRemove(settled, out _), CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
@@ -424,10 +423,10 @@ public static partial class SqliteEmbeddedHosting
             {
                 // SQLite waits synchronously for BEGIN IMMEDIATE. The worker keeps its leases until it rolls back.
                 var write = Task.Run(work, token);
-                owner.Track(write);
                 try { return await write.WaitAsync(token); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
+                    owner.TrackAbandoned(write);
                     _ = ObserveAbandonedAsync(write);
                     throw;
                 }

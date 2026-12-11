@@ -29,7 +29,7 @@ public sealed class SqliteEmbeddedHostedService : IHostedService, IAsyncDisposab
 
     private SqliteEmbeddedHostedService(Func<SqliteEmbeddedHostedService, NodeHostedService> service, TimeSpan disposeDeadline, ILogger? logger)
     {
-        (_disposeDeadline, _logger) = (disposeDeadline, logger);
+        (_disposeDeadline, _logger) = (RuntimeNode.ValidDisposeDeadline(disposeDeadline), logger);
         _service = service(this);
     }
 
@@ -78,7 +78,7 @@ public sealed class SqliteEmbeddedHostedService : IHostedService, IAsyncDisposab
     private async Task SettleRepliesAsync(CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _requests) is not { } requests) return;
-        try { await requests.WhenWritesSettledAsync(cancellationToken); }
+        try { await requests.WhenAbandonedWritesSettledAsync(cancellationToken); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             _logger?.LogWarning("The SQLite owner stopped before its abandoned reply writes released the file.");
