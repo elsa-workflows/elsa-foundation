@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Expressions.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
@@ -20,8 +21,10 @@ internal sealed class KernelRunVariables(KernelRuns runs)
     /// timed out or failed transiently.</summary>
     internal async ValueTask<VariableFrameState?> ReadAsync(KernelRunReader.Run run, CancellationToken cancellationToken)
     {
-        // Only the Native model keeps its variables in this shape.
-        if (run.Executable is not { } executable || run.Header.Model != Kernel.Native.NativeExecutionModel.ModelKey) return null;
+        // Only the Native model keeps its variables in this shape. A published activity's Test Run runs the activity's
+        // body as its root: its variables are the activity's own, not workflow variables, as its outputs are not the run's.
+        if (run.Executable is not { } executable || run.Header.Model != Kernel.Native.NativeExecutionModel.ModelKey ||
+            run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind) return null;
         CommittedActorCheckpoint? checkpoint;
         // A read the store could not answer now (a held lock, a transient fault) leaves the details without variables
         // rather than failing them: the rest of the run's details were already read.

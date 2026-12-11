@@ -102,6 +102,8 @@ value, or says why the value is not shown.
   failed transiently): the view carries no variables field; Studio shows no Variables tab for it unless the host
   advertises write history.
 - A loop's iteration variables and a reusable activity's own variables are not workflow variables and are not listed.
+  A published activity's Test Run runs the activity's body as its root, so it carries no variables field, as it carries
+  no workflow outputs.
 
 ## Requirements *(mandatory)*
 
@@ -151,8 +153,9 @@ Per `docs/contributing/studio-ux-acceptance.md`.
   why it waits or how it ended, without reading the journal.
 - **Task journey:** open the run, pick the Variables tab, read each variable's value. The values are on the tab when it
   opens; no further action or request per variable.
-- **Reference:** the run's workflow outputs list on the Details tab (same value rendering, `RuntimeCapturedValue`, and
-  the same "Hidden: reason" redaction text).
+- **Reference:** the run's workflow outputs list on the Details tab, for the value rendering (`RuntimeCapturedValue`).
+  A redacted variable reads "Hidden: reason" (US3 AS2), where an output shows the reason alone: the variable list
+  mixes values and hidden rows, so the marker says which is which.
 - **Observable states:** populated; a variable holding `null`; a variable holding no value ("No value"); a redacted
   variable (no permission, or sensitive); a workflow with no variables ("This workflow declares no variables."); a run
   whose state cannot be read (no tab, unless write history is advertised); loading (the write history's loading message

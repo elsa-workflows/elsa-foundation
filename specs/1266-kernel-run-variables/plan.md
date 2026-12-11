@@ -15,8 +15,9 @@ against the real route.
 - **Language**: C# / .NET 10 (server), TypeScript / React (Studio client).
 - **Projects touched**: `ActorFoundation/Contracts`, `ActorFoundation/BuiltIn/{Store/EntityFrameworkCore,Sqlite,PostgreSql}`,
   `Workflows/Runtime/{KernelHost,KernelApi,Api/Http}`, Studio `Elsa.Studio.Workflows/Client`, Elsa 3 import integration tests.
-- **Testing**: xunit only. Targeted unit tests in `Elsa.Workflows.Runtime.KernelHost.Tests` and Studio vitest; the Elsa 3
-  import integration tests run in CI only (no local whole-host runs).
+- **Testing**: new unit tests are xunit, in `Elsa.Workflows.Runtime.KernelHost.Tests`, and Studio vitest. The SQLite
+  provider read gets a case in the existing `sqlite-root-actor-reads` check of the `Elsa.ActorFoundation.Native.Run`
+  check runner. The Elsa 3 import integration tests run in CI only (no local whole-host runs).
 
 ## Constitution Check
 
@@ -25,8 +26,8 @@ against the real route.
 - Extension points: `IActorCommittedStateReads` is a new optional foundation read, implemented by the two shipped
   providers; `docs/architecture/foundation-contract.md` lists it.
 - Risk-based tests: the projection (presence, null, reserved names, redaction, sensitive policy) and the details
-  service (suspended and ended runs, no state, no permission) are tested; the provider read is proven end to end by
-  the Elsa 3 import tests in CI.
+  service (suspended and ended runs, no state, no permission) are tested; the SQLite provider read is checked
+  in the `sqlite-root-actor-reads` check runner case, and end to end by the Elsa 3 import tests in CI.
 
 ## Design
 

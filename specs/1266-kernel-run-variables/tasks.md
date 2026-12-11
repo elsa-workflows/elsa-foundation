@@ -23,6 +23,7 @@
 ## Phase 4: Tests
 
 - [x] T010 [US1][US2] Kernel tests: a suspended run and an ended run (real Native turns), no permission, sensitive declaration, reserved name, null vs none, no state
+- [x] T014 [US1] Review round 1: a faulted run, an isolated Test Run and a timed-out read in the kernel tests; the SQLite `sqlite-root-actor-reads` check reads an ordinary root's committed state and nothing outside its scope
 - [x] T011 Elsa 3 harness reads the frame from the details route; un-skip the three `#6664:` `RootVariableFrame` tests
 
 ## Phase 5: Docs and status

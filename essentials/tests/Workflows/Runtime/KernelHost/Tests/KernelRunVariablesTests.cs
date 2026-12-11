@@ -29,13 +29,15 @@ public sealed class KernelRunVariablesTests
 {
     private const string Tenant = "default";
     private static readonly BoundScope Scope = EmbeddedTenant.Bind(Tenant);
+    // The sensitive value, made at run time so no secret-shaped literal is committed.
+    private static readonly string Canary = $"canary-{Guid.NewGuid():N}";
     private static readonly ValueProtectionPolicy Sensitive = new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true);
 
     // Total is set before the wait and again after it; Note is never set; a variable named "input" is kept under
     // another Native name; Token is sensitive.
     private static WorkflowExecutable Orders() => Executable(Sequence("root",
             Set("before", "v-total", Literal("value", 15, "Int32")),
-            Set("token", "v-token", Literal("value", "s3cr3t", "String")),
+            Set("token", "v-token", Literal("value", Canary, "String")),
             Node("wait", Types.Event, [Literal("EventName", "acme.paid", "String")]),
             Set("after", "v-total", Literal("value", 20, "Int32"))),
         Variable("v-total", "Total", 0, "Int32"),
@@ -87,7 +89,7 @@ public sealed class KernelRunVariablesTests
 
         Assert.All(view.Variables!, variable => Assert.True(variable.IsRedacted && variable.Value is null && variable.Presence is null));
         Assert.Equal(["input", "Note", "Token", "Total"], view.Variables!.Select(variable => variable.Name));
-        Assert.DoesNotContain("s3cr3t", JsonSerializer.Serialize(view), StringComparison.Ordinal);
+        Assert.DoesNotContain(Canary, JsonSerializer.Serialize(view), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -140,8 +142,10 @@ public sealed class KernelRunVariablesTests
         Assert.Null(view.Variables);
     }
 
-    [Fact]
-    public async Task An_isolated_Test_Run_reads_its_variables_from_the_isolated_reads()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_isolated_Test_Run_reads_its_variables_from_the_isolated_reads_unless_it_tests_a_published_activity(bool activity)
     {
         var executable = Orders();
         var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
@@ -150,16 +154,26 @@ public sealed class KernelRunVariablesTests
         var isolated = new Reads((view, JsonSerializer.Serialize(waiting.Native)));
         var isolatedScope = EmbeddedTenant.Isolate(Scope, "test-runs");
         var header = new Kernel.WorkflowActor.WorkflowRunHeader(executable.Identity.ArtifactId, DefinitionId, true, null, null)
-            { Model = NativeExecutionModel.ModelKey };
+        {
+            Model = NativeExecutionModel.ModelKey,
+            TestStart = new("scope", DateTimeOffset.UnixEpoch.AddYears(60), Tenant, "partition", "source",
+                activity ? IPublishedActivityTestRunReader.SourceKind : "WorkflowDraft", "source-id", null, "version", "artifact", "digest", null)
+        };
         var run = new KernelRunReader.Run(KernelRunStates.From(view, header, executable.Identity, Tenant), header, executable, view,
             new KernelRuns(isolatedScope, _ => ValueTask.FromResult<IActorReads>(isolated)));
 
         var frame = await new KernelRunVariables(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)))
             .ReadAsync(run, CancellationToken.None);
 
+        Assert.Empty(ordinary.StateReads);
+        if (activity)
+        {
+            Assert.Null(frame);
+            Assert.Empty(isolated.StateReads);
+            return;
+        }
         Assert.NotNull(frame);
         Assert.Equal(15, frame.Values["v-total"].InlineValue!.Value.GetInt32());
-        Assert.Empty(ordinary.StateReads);
         Assert.Equal([(isolatedScope, new ActorRef("test"))], isolated.StateReads);
     }
 
