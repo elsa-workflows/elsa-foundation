@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Definition = { definition: { id: string }; version: { id: string }; draftId: string };
@@ -77,7 +78,10 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   }
   async function run(versionId: string, expected: string, nodeId = "body") {
     const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${versionId}/publish`, "POST", {});
-    const result = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const result = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${base}${path}`, { method: "POST", data, timeout: 30_000 }),
+      `/runtime/workflows/executables/${published.artifactId}/execute`,
+      { sourceReferenceId: published.sourceReferenceId });
     const path = `/runtime/workflows/instances/${result.workflowExecutionId}`;
     await expect.poll(async () => (await api<{ instance: { status: string } }>(path)).instance.status, { timeout: 30_000 }).toBe(expected);
     const activities = await api<{ items: { execution: Step }[] }>(`${path}/activity-executions`);
