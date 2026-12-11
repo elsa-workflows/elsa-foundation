@@ -230,8 +230,8 @@ public sealed record HttpUploadLimits(long? FileSizeLimit, IReadOnlyList<string>
         first.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(second);
 
     /// <inheritdoc />
-    public override int GetHashCode() =>
-        HashCode.Combine(FileSizeLimit, AllowedFileExtensions.Count, BlockedFileExtensions.Count, AllowedMimeTypes.Count);
+    // The lists compare as sets, so only the size limit, which equality compares exactly, goes into the hash.
+    public override int GetHashCode() => FileSizeLimit.GetHashCode();
 }
 
 /// <summary>What two claims on one method and route shape are.</summary>
