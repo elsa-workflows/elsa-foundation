@@ -25,8 +25,8 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   }
   const sequence = await version("Elsa.Sequence");
   const script = await version("Elsa.RunJavaScript");
-  const native = await version("Elsa.Workbench.Acceptance.StepStateAcceptanceWriter");
-  const protectedNative = await version("Elsa.Workbench.Acceptance.StepStateAcceptanceProtectedWriter");
+  const native = await version("Elsa.StepStateAcceptanceWriter");
+  const protectedNative = await version("Elsa.StepStateAcceptanceProtectedWriter");
   const literal = (referenceKey: string, value: unknown) => ({ referenceKey, value: { expressionType: "Literal", value } });
   const tracked: string[] = [];
   cleanup(async () => { for (const id of tracked) await api(`/design/workflows/definitions/${id}`, "DELETE"); });

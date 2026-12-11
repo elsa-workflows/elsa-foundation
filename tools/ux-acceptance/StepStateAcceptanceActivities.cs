@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CShells.Features;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 
@@ -6,7 +7,7 @@ namespace Elsa.Workbench.Acceptance;
 
 // Compiled only by ElsaStepStateAcceptanceProbe=true. These are ordinary native activity bodies, not HTTP fixtures
 // or substituted services: authoring, compilation, activation, checkpointing and inspection remain the source host's.
-[Activity, AccessesWorkflowState]
+[Activity("Elsa.StepStateAcceptanceWriter"), AccessesWorkflowState]
 public sealed class StepStateAcceptanceWriter : Activity<ActivityUnit>
 {
     [ActivityInput(DefaultValue = "complete")] public string Mode { get; set; } = "complete";
@@ -32,7 +33,7 @@ public sealed class StepStateAcceptanceWriter : Activity<ActivityUnit>
     }
 }
 
-[Activity, AccessesWorkflowState]
+[Activity("Elsa.StepStateAcceptanceProtectedWriter"), AccessesWorkflowState]
 public sealed class StepStateAcceptanceProtectedWriter : Activity<ActivityUnit>
 {
     [ActivityInput(IsSensitive = true)] public string Secret { get; set; } = string.Empty;
@@ -41,5 +42,15 @@ public sealed class StepStateAcceptanceProtectedWriter : Activity<ActivityUnit>
         context.WorkflowState.SetOutput("ProtectedAttempt", JsonSerializer.SerializeToElement(Secret));
         context.WorkflowState.CorrelationId = Secret;
         return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+    }
+}
+
+[ShellFeature("StepStateAcceptanceProbe")]
+public sealed class StepStateAcceptanceProbeFeature : IShellFeature
+{
+    public void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(StepStateAcceptanceWriter)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(StepStateAcceptanceProtectedWriter)));
     }
 }
