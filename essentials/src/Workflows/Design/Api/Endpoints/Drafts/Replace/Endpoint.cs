@@ -42,14 +42,23 @@ public sealed class Endpoint(
                 command.ActivityPresentation.Select(x => x.ToRecord()));
         var state = command.State.ToState();
         await credentialLiterals.AdmitAsync(state, cancellationToken);
-        await updateDraftCommand.Execute(
-            DesignOperationKey.CreateOrGenerate(command.OperationKey),
-            new UpdateDraftRequest(
-                command.DraftId,
-                state,
-                layout,
-                activityPresentation),
-            cancellationToken);
+        try
+        {
+            await updateDraftCommand.Execute(
+                DesignOperationKey.CreateOrGenerate(command.OperationKey),
+                new UpdateDraftRequest(
+                    command.DraftId,
+                    state,
+                    layout,
+                    activityPresentation),
+                cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException &&
+            HttpContext.Items.TryGetValue("Elsa.Qualification.6814.Persistence", out var observer) && observer is Action<Exception> observe)
+        {
+            observe(exception);
+            throw;
+        }
         var updated = await draftStore.FindWithLayoutByIdAsync(command.DraftId, cancellationToken)
             ?? throw new InvalidOperationException($"Workflow draft '{command.DraftId}' disappeared after replacement.");
         return WorkflowDraftView.From(

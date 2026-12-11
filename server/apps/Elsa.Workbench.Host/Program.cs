@@ -473,6 +473,10 @@ if (bootTimeline is not null)
 }
 
 app.UseCors(studioCorsPolicy);
+#if ELSA_DASHBOARD_QUALIFICATION
+if (Environment.GetEnvironmentVariable("ELSA_UX_6814_PERSISTENCE_DIAGNOSTIC") == "1")
+    PersistenceQualificationDiagnostic.Enable(app);
+#endif
 
 app.MapGet("/", () => Results.Ok(new { status = "Healthy", service = "elsa-workbench" }))
     .WithHostOwner("Elsa.Workbench")

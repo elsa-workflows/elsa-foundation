@@ -1056,6 +1056,27 @@ def build_external_auth_studio(output):
     build_studio(studio_product, output)
 
 
+PERSISTENCE_DIAGNOSTIC_JOURNEYS = {'choose data for activity outputs', 'repair scoped JavaScript references'}
+
+
+def persistence_diagnostic_receipt(log):
+    receipt = {'armed': False, 'activity-create-409': [], 'workflow-draft-replace-500': []}
+    if not log.is_file():
+        return receipt
+    pattern = re.compile(r'ux-6814-persistence (activity-create-409|workflow-draft-replace-500) '
+                         r'([A-Za-z0-9:-]{1,128}) ([A-Za-z0-9_]{1,128}) (-|[0-9]{1,6})')
+    with log.open(encoding='utf-8', errors='replace') as lines:
+        for line in lines:
+            line = line.rstrip('\r\n')
+            if line == 'ux-6814-persistence enabled':
+                receipt['armed'] = True
+            elif match := pattern.fullmatch(line):
+                operation, trace, exception_type, code = match.groups()
+                receipt[operation].append({'traceId': trace, 'exceptionType': exception_type,
+                                           'providerCode': None if code == '-' else int(code)})
+    return receipt
+
+
 def run(output, journey=None, studio_root=None, composition='normal', *, shard=None):
     output.mkdir(parents=True, exist_ok=False)
     studio_root = (studio_root or ROOT).resolve()
@@ -1067,6 +1088,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
     studio_sha, studio_dirty = source_state(studio_root)
     head = os.environ.get('UX_PR_HEAD_SHA', sha)
     selected = selected_journeys(journey, composition)
+    persistence_diagnostic = shard is None and selected == PERSISTENCE_DIAGNOSTIC_JOURNEYS and composition == 'normal'
     fixture_built = False
     owned_processes = {}
     backend_project = ROOT / 'server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
@@ -1205,6 +1227,8 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
             report['composedFeatures'] = report['compositions']['combined']['features']
             report['binaryAndConfigHashes'] = report['compositions']['combined']['binaryAndConfigHashes']
             backend_env = env
+            if persistence_diagnostic:
+                backend_env = dict(env, ELSA_UX_6814_PERSISTENCE_DIAGNOSTIC='1')
             if selected == {'Double activity output binds to text'}:
                 # Exercise a worker whose decimal separator is a comma.
                 backend_env = dict(env, LANG='nl_NL.UTF-8', LC_ALL='nl_NL.UTF-8')
@@ -1238,6 +1262,8 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
         raise
     finally:
         report['hostExitCodes'] = {key: process.returncode for key, process in owned_processes.items()}
+        if persistence_diagnostic:
+            report['persistenceDiagnostic'] = persistence_diagnostic_receipt(output / 'backend.log')
         if 'ownedRoot' in report:
             report['ownedRootRemoved'] = not Path(report['ownedRoot']).exists()
         # TemporaryDirectory and nested host contexts have ended before removing the opt-in fixture build.

@@ -782,6 +782,36 @@ class RestrictedIdentityTests(unittest.TestCase):
 
 
 class OrchestrationTests(unittest.TestCase):
+    def test_scoped_persistence_receipt_retains_only_safe_fields_in_focused_review(self):
+        focused_spec = importlib.util.spec_from_file_location('focused', Path(__file__).with_name('focused.py'))
+        focused = importlib.util.module_from_spec(focused_spec)
+        focused_spec.loader.exec_module(focused)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output = root / 'output'
+            output.mkdir()
+            backend = output / 'backend.log'
+            backend.write_text('fixture detail must stay out of compact evidence\n'
+                               'ux-6814-persistence enabled\n'
+                               'ux-6814-persistence activity-create-409 test:1 InvalidOperationException -\n'
+                               'ux-6814-persistence workflow-draft-replace-500 test:2 SqliteException 5\n'
+                               'ux-6814-persistence activity-create-409 test:3 WrongType 5 extra details\n')
+            journeys = ['choose data for activity outputs', 'repair scoped JavaScript references']
+            selected = focused.selection('a' * 40, json.dumps(journeys))
+            self.assertEqual(set(selected), acceptance.PERSISTENCE_DIAGNOSTIC_JOURNEYS)
+            receipt = acceptance.persistence_diagnostic_receipt(backend)
+            self.assertEqual({'armed': True,
+                              'activity-create-409': [{'traceId': 'test:1', 'exceptionType': 'InvalidOperationException', 'providerCode': None}],
+                              'workflow-draft-replace-500': [{'traceId': 'test:2', 'exceptionType': 'SqliteException', 'providerCode': 5}]}, receipt)
+            (output / 'report.json').write_text(json.dumps({'sourceSha': 'a' * 40, 'status': 'failed',
+                                                           'persistenceDiagnostic': receipt}))
+            runner_log = root / 'runner.log'
+            runner_log.write_text('fixture runner\n')
+            focused.index_evidence('a' * 40, selected, output, root / 'artifacts', runner_log, 'failure', 'a' * 40)
+            review = root / 'artifacts' / 'review'
+            self.assertEqual(receipt, json.loads((review / 'report.json').read_text())['persistenceDiagnostic'])
+            self.assertEqual({'report.json', 'index.json'}, {file.name for file in review.iterdir()})
+
     def write_gallery_fixture(self, args, env):
         self.assertEqual(['pnpm', 'exec', 'playwright', 'test', '--config', 'tests/browser/playwright.outlined-fields.config.ts'], args)
         gallery = Path(env['OUTLINED_EVIDENCE'])
