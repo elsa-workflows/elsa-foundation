@@ -40,14 +40,14 @@ internal sealed class HttpConnectionApplicator(
                 ConnectionFaultCodes.Unavailable,
                 "A bound connection reference has no name.");
         }
-        // #6396: the partition is the shell's tenant for every run on a kernel shell, a Test Run's included. The host closes
-        // the admission for a run of another tenant, so that run gets no connection of the host's tenant.
+        // #6396: the partition is the shell's tenant for every run on a kernel shell. The host closes the admission for a run
+        // of another tenant, so that run gets no connection of the host's tenant; a Test Run of the shell is not one (spec 1261).
         if (admission is { Applies: false })
         {
             throw new ConnectionUnavailableException(
                 connection.Name,
                 ConnectionFaultCodes.Unavailable,
-                "This host applies its connections only to runs of its own tenant; a Test Run gets no connection.");
+                "This host applies its connections only to runs of its own tenant.");
         }
 
         await _connection.ApplyAsync(request, connection.Name, connection.Type ?? ConnectionTypeNames.Http,

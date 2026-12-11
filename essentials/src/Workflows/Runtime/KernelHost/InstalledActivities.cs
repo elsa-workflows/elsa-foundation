@@ -189,7 +189,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
             if (!appliesConnections && BoundConnection(type, call) is { } connection)
                 return Fault("hosted.connection-unavailable",
                     $"{type.Name} binds the connection input '{connection}', and this host applies its connections only to runs of its own tenant. " +
-                    "A Test Run gets no connection: run the workflow in the host's tenant, or clear the connection.");
+                    "Run the workflow in the host's tenant, or clear the connection.");
             if (Hydrate(activity, type, call) is { } invalid) return invalid;
             var context = new ActivityExecutionContext(call.Instance, invocation,
                 $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
