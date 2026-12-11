@@ -292,6 +292,11 @@ public sealed class Workflow
 
     public Node Root { get; }
     public IReadOnlyDictionary<string, JsonNode?> Variables { get; }
+
+    /// <summary>The optionally selected published root variable, identified independently of its runtime name.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public NativeCapturedVariable? CapturedVariable { get; init; }
+
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Node> Parents { get; } = new(StringComparer.Ordinal);
 }

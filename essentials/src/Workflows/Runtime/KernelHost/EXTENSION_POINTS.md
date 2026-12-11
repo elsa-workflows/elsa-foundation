@@ -107,3 +107,10 @@ module's availability reason for the pinned activity version.
   under [Registered replacement contracts](#registered-replacement-contracts).
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
   what a definition serves changes.
+
+## Committed assignment history
+
+The optional `IActorAssignmentCapture` provider contract supplies ordered metadata, permission-gated
+payload read-back with a durable audit receipt, and independent erasure and expiry. The shipped
+SQLite and PostgreSQL profiles implement it. Kernel run inspection binds it to the shell's ordinary
+tenant. The retained API applies the existing resource permissions before calling it.

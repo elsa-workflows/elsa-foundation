@@ -77,6 +77,7 @@ public static class NativeExecutableMapper
                     ExecutableSelection = JsonSerializer.Serialize(executable.Identity),
                     UndefinedAsNull = executable.ValuePolicies.UndefinedAsNull,
                     VariableLabels = mapping.VariableLabels(),
+                    CapturedVariable = mapping.CapturedVariable(),
                     DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
                     ReturnGraphRootResult = root.Type == typeof(Native.GraphActivity) &&
@@ -278,6 +279,16 @@ public static class NativeExecutableMapper
             .Where(declaration => NativeName(declaration.Name) != declaration.Name)
             .GroupBy(declaration => NativeName(declaration.Name), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Name, StringComparer.Ordinal);
+
+        public Native.NativeCapturedVariable? CapturedVariable()
+        {
+            var selected = executable.WorkflowVariables.Where(variable => variable.CaptureAssignments).ToArray();
+            if (selected.Length == 0) return null;
+            if (selected is not [var variable] || variable.Policy.HidesValue())
+                throw NativeMappingRefusedException.Activity(executable.RootActivity.ExecutableNodeId,
+                    "Assignment capture requires one ordinary workflow-root variable.");
+            return new(variable.VariableKey, NativeName(variable.Name), variable.Type.CollectionKind == CollectionKind.Single);
+        }
 
         public IReadOnlyDictionary<string, JsonNode?> WorkflowVariables()
         {

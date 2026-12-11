@@ -81,6 +81,9 @@ public class NativeExecutionOptions
     /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
     public bool UseStructuralJournal { get; init; }
 
+    /// <summary>The host's positive approval and bounds for assignment history.</summary>
+    public NativeAssignmentCapturePolicy? AssignmentCapture { get; init; }
+
     /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
     public bool AuthoredEventStarts { get; init; }
 

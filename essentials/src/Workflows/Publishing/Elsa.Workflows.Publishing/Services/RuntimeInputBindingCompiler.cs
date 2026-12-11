@@ -222,6 +222,8 @@ public sealed class RuntimeInputBindingCompiler(
 
     internal RuntimeVariableDeclaration CompileVariableDeclaration(string nodeId, VariableDefinition variable)
     {
+        if (variable.CaptureAssignments && nodeId != VariableReference.WorkflowScopeId)
+            throw new ArgumentException("Assignment capture is supported only on a workflow-root variable.");
         var type = new ValueTypeDescriptor(variable.Type.Alias, variable.Type.CollectionKind);
         // The built-in JSON driver encodes into the checkpoint itself; Studio advertises it for durable variable
         // declarations. Variable frames do not store values through any other driver yet (#5698).
@@ -258,7 +260,10 @@ public sealed class RuntimeInputBindingCompiler(
                 literal: ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(defaultValue, defaultValue!.GetType(), JsonBaseline.Options), policy));
         }
 
-        return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding);
+        return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding)
+        {
+            CaptureAssignments = variable.CaptureAssignments
+        };
     }
 
     private static ArgumentValue ReadVariableDefault(TypeReference type, ArgumentValue authored)
