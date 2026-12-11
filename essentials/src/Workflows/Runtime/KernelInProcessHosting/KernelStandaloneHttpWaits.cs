@@ -64,7 +64,7 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
                 intent.GetProperty("path").GetString() is not { } publicPath || !publicPath.StartsWith('/') ||
                 !publicPath.TrimEnd('/').EndsWith("/" + path, StringComparison.Ordinal) ||
                 intent.GetProperty("rawQuery").GetString() is not { } rawQuery ||
-                !TryReadBody(intent, request.Body, out var body) ||
+                !TryReadBody(intent, request.Body, out var body, out var parsed) ||
                 source.CanonicalPayload.GetProperty("trigger").GetProperty("configuration").GetProperty("path").GetString() is not { } route)
                 return null;
             var template = HttpRouteTemplate.Parse(route);
@@ -74,7 +74,10 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
             var model = new HttpRequest(request.Method, publicPath, body)
             {
                 Headers = HttpFields.RequestHeaders(Flatten(request.Headers)),
-                Query = HttpFields.Query(KernelHttpRequestFields.QueryPairs(rawQuery))
+                Query = HttpFields.Query(KernelHttpRequestFields.QueryPairs(rawQuery)),
+                // The designer's request path and body text (spec 1257), as the captured request holds them.
+                EndpointPath = request.Path.Trim('/'),
+                BodyText = parsed ? request.Body : null
             };
             if (ResolvedPaths(path) is not { } variants) return null;
             var literal = HttpRouteMatcher.Literal(request.Method, path).Key;
@@ -102,9 +105,10 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
         }
     }
 
-    private static bool TryReadBody(JsonElement intent, string? text, out JsonNode? body)
+    private static bool TryReadBody(JsonElement intent, string? text, out JsonNode? body, out bool parsed)
     {
         body = null;
+        parsed = false;
         if (text is null) return true;
         if (!intent.GetProperty("utf8Body").GetBoolean() ||
             !MediaTypeHeaderValue.TryParse(intent.GetProperty("contentType").GetString(), out var contentType) ||
@@ -120,6 +124,7 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
 
         if (!KernelHttpRequestFields.IsJson(mediaType)) return false;
         body = JsonNode.Parse(text);
+        parsed = true;
         return true;
     }
 
