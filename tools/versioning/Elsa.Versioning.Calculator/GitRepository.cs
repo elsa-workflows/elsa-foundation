@@ -81,17 +81,30 @@ public sealed partial class GitRepository
     internal string RequireCandidateCheckout(string source)
     {
         var root = Run("rev-parse", "--show-toplevel");
-        if (root.ExitCode != 0 || !Path.IsPathFullyQualified(root.Text) || ResolveCommit("HEAD") != source)
+        var checkout = Encoding.UTF8.GetString(root.Output);
+        if (checkout.EndsWith('\n'))
+        {
+            checkout = checkout[..^1];
+            if (OperatingSystem.IsWindows() && checkout.EndsWith('\r'))
+                checkout = checkout[..^1];
+        }
+        if (root.ExitCode != 0 || !Path.IsPathFullyQualified(checkout) || ResolveCommit("HEAD") != source)
             throw new VersionGateException("Candidate pack inputs require a checkout at the pinned source commit.");
 
-        var status = GitProcess.Run(root.Text, ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z",
+        var index = GitProcess.Run(checkout, ["ls-files", "-v", "-z"], environment: ExactLocalEnvironment);
+        var entries = Encoding.UTF8.GetString(Require(index, "ls-files -v")).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        // Git emits S for skip-worktree and lowercase tags for assume-unchanged.
+        if (entries.Any(entry => entry[0] == 'S' || char.IsAsciiLetterLower(entry[0])))
+            throw new VersionGateException("Candidate pack inputs reject Git index entries marked assume-unchanged or skip-worktree.");
+
+        var status = GitProcess.Run(checkout, ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z",
             "--untracked-files=all", "--ignore-submodules=none"], environment: ExactLocalEnvironment);
         if (status.ExitCode != 0)
             throw new InvalidOperationException("Could not check the candidate checkout status.");
         if (status.Output.Length != 0)
             throw new VersionGateException("Candidate pack inputs require a clean checkout without tracked changes or non-ignored untracked files.");
 
-        return root.Text;
+        return checkout;
     }
 
     /// <summary>True when the commit's object is present locally. A shallow clone lacks older ones.</summary>

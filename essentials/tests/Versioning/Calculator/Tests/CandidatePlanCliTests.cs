@@ -228,7 +228,7 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
     [InlineData("wrong revision", "checkout at the pinned source")]
     [InlineData("tracked change", "clean checkout")]
     [InlineData("untracked file", "clean checkout")]
-    [InlineData("hidden solution change", "must match the solution at the pinned source")]
+    [InlineData("solution byte difference", "must match the solution at the pinned source")]
     public async Task Pack_inputs_require_the_exact_clean_solution_checkout(string condition, string reason)
     {
         switch (condition)
@@ -236,9 +236,13 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
             case "wrong revision": Repo.Git("checkout", "--detach", previewSource); break;
             case "tracked change": Edit("README.md"); break;
             case "untracked file": Repo.Write("candidate-local.test", "untracked"); break;
-            case "hidden solution change":
-                Repo.Git("update-index", "--assume-unchanged", "Elsa.Server.slnx");
-                Repo.Write("Elsa.Server.slnx", Repo.Read("Elsa.Server.slnx") + "\n");
+            case "solution byte difference":
+                Repo.Write(".gitattributes", "Elsa.Server.slnx text eol=crlf\n");
+                var source = Repo.Commit("Normalize the solution's line endings in Git");
+                WriteInputs(PinAt(source, pin.PublishStateRevision), ApprovedIds, SelectedIds);
+                File.WriteAllText(Path.Join(Repo.Root, "Elsa.Server.slnx"), Repo.Read("Elsa.Server.slnx").ReplaceLineEndings("\r\n"));
+                Repo.Git("add", "--", "Elsa.Server.slnx");
+                Assert.Empty(Repo.Git("status", "--porcelain"));
                 break;
         }
         using var scratch = new PackScratch();
@@ -249,6 +253,86 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Assert.Empty(result.Output);
         Assert.Contains(reason, result.Error, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
+    }
+
+    [Theory]
+    [InlineData(false, "assume-unchanged")]
+    [InlineData(true, "skip-worktree")]
+    public async Task Pack_inputs_refuse_index_flags_that_hide_tracked_source(bool sparse, string flag)
+    {
+        using var scratch = new PackScratch();
+        var objectPlan = await Run();
+        Assert.Equal(0, objectPlan.ExitCode);
+
+        if (sparse)
+        {
+            const string missing = "essentials/src/Http/Http.cs";
+            Repo.Git("sparse-checkout", "set", "--no-cone", "/*", $"!/{missing}");
+            Assert.False(File.Exists(Path.Join(Repo.Root, missing)));
+            Assert.StartsWith("S ", Repo.Git("ls-files", "-v", "--", missing), StringComparison.Ordinal);
+        }
+        else
+        {
+            var project = Repo.Project(NewPackage).Path;
+            Repo.Git("update-index", "--assume-unchanged", project);
+            Repo.Write(project, Repo.Read(project) + "\n<!-- hidden project edit -->");
+            Assert.StartsWith("h ", Repo.Git("ls-files", "-v", "--", project), StringComparison.Ordinal);
+        }
+        Assert.Empty(Repo.Git("status", "--porcelain"));
+        Assert.Equal(objectPlan, await Run());
+
+        var result = await Run(extraArguments: ["--pack-inputs", scratch.Output]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains(flag, result.Error, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
+    }
+
+    [PosixTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pack_input_alias_must_resolve_the_same_solution_from_the_supplied_path(bool differentDepth)
+    {
+        using var scratch = new PackScratch();
+        var physical = Path.Join(scratch.Root, "physical");
+        if (differentDepth)
+            physical = Path.Join(physical, "nested");
+        Directory.CreateDirectory(physical);
+        var alias = Path.Join(scratch.Root, "alias");
+        Directory.CreateSymbolicLink(alias, physical);
+        var supplied = Path.Join(alias, "candidate");
+
+        var result = await Run(extraArguments: ["--pack-inputs", supplied]);
+
+        if (differentDepth)
+        {
+            Assert.Equal(2, result.ExitCode);
+            Assert.Empty(result.Output);
+            Assert.Contains("directory alias", result.Error, StringComparison.Ordinal);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(physical));
+        }
+        else
+        {
+            Assert.Equal(0, result.ExitCode);
+            Assert.Empty(result.Error);
+            Assert.Equal(Repo.Read("Elsa.Server.slnx"), File.ReadAllText(ResolveFilterSolution(supplied)));
+        }
+    }
+
+    [PosixTheory]
+    [InlineData("checkout with a trailing space ")]
+    public async Task Pack_inputs_keep_trailing_spaces_in_the_pinned_checkout_path(string directory)
+    {
+        using var scratch = new PackScratch();
+        var checkout = Path.Join(scratch.Root, directory);
+        Repo.Git("worktree", "add", "--detach", checkout, pin.SourceCommit);
+
+        var result = await Run(extraArguments: ["--repo", checkout, "--pack-inputs", scratch.Output]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Empty(result.Error);
+        Assert.Equal(Path.Join(checkout, "Elsa.Server.slnx"), ResolveFilterSolution(scratch.Output));
     }
 
     [Fact]
@@ -524,6 +608,12 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
     private void WriteSolution(string? excluded = null) => Repo.Write("Elsa.Server.slnx", new XElement("Solution",
         new XElement("Folder", new XAttribute("Name", "/essentials/"), Repo.Projects.Where(project => project.Path != excluded)
             .Select(project => new XElement("Project", new XAttribute("Path", project.Path))))).ToString());
+
+    private static string ResolveFilterSolution(string suppliedDirectory)
+    {
+        using var filter = JsonDocument.Parse(File.ReadAllText(Path.Join(suppliedDirectory, "candidate-build.slnf")));
+        return Path.GetFullPath(filter.RootElement.GetProperty("solution").GetProperty("path").GetString()!, suppliedDirectory);
+    }
 
     private CandidatePlanPin PinAt(string source, string ledger)
     {

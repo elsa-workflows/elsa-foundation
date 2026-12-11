@@ -129,8 +129,9 @@ and promotion require separate authorization.
 
 With `--pack-inputs <new-dir>`, the same command writes `candidate-plan.json`, `candidate-pack.props`, and
 `candidate-build.slnf` together to a new directory outside the source checkout. The checkout must be at
-the pinned source, with clean tracked files, no non-ignored untracked files, and an `Elsa.Server.slnx`
-that matches the pinned solution's bytes. Ignored SDK outputs may be present while materializing. Keep
+the pinned source, with clean tracked files, no non-ignored untracked files or index flags that hide source,
+and an `Elsa.Server.slnx` that matches the pinned solution's bytes. Ignored SDK outputs may be present while
+materializing. If using a directory alias, the filter must still resolve to the pinned solution from that path. Keep
 the props for all selected versions, including reused dependency floors, and use `build_projects` in the
 plan as the exact list for future pack calls. An empty list means no pack. A later executor must recheck
 the checkout and all pins and use fresh, verified build inputs, including ignored inputs. The option

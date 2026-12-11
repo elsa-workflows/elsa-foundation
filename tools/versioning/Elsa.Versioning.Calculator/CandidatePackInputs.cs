@@ -17,10 +17,12 @@ internal static class CandidatePackInputs
             throw new ArgumentException("Supply a new directory for the candidate pack inputs.");
 
         var checkout = repository.RequireCandidateCheckout(source);
+        var physicalCheckout = ResolveDirectory(new DirectoryInfo(checkout));
         var output = new DirectoryInfo(Path.GetFullPath(outputDirectory));
-        var parent = ResolveDirectory(output.Parent ?? throw new ArgumentException("Candidate pack inputs need a parent directory."));
+        var suppliedParent = output.Parent ?? throw new ArgumentException("Candidate pack inputs need a parent directory.");
+        var parent = ResolveDirectory(suppliedParent);
         var destination = Path.Join(parent, output.Name);
-        var relativeDestination = Path.GetRelativePath(ResolveDirectory(new DirectoryInfo(checkout)), destination);
+        var relativeDestination = Path.GetRelativePath(physicalCheckout, destination);
         if (!Path.IsPathFullyQualified(relativeDestination) && relativeDestination != ".." &&
             !relativeDestination.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new ArgumentException("Candidate pack inputs must be outside the source checkout.");
@@ -35,13 +37,16 @@ internal static class CandidatePackInputs
         if (missing.Length != 0)
             throw new VersionGateException($"Build roots missing from the pinned {SolutionName}: {string.Join(", ", missing)}.");
 
-        var solutionPath = Path.Join(checkout, SolutionName);
+        var solutionPath = Path.Join(physicalCheckout, SolutionName);
         RequireMatchingSolution(solutionPath, pinnedSolution);
         recheckRefs();
 
+        var filterPath = Path.GetRelativePath(destination, solutionPath).Replace('\\', '/');
+        var callerSolutionDirectory = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(filterPath, output.FullName))!);
+        RequireCallerPaths();
         var filter = JsonSerializer.Serialize(new
         {
-            solution = new { path = Path.GetRelativePath(destination, solutionPath).Replace('\\', '/'), projects = buildProjects }
+            solution = new { path = filterPath, projects = buildProjects }
         }, FilterJson) + "\n";
 
         // Stage beside the final directory so the rename makes the complete set visible at once.
@@ -57,6 +62,7 @@ internal static class CandidatePackInputs
             if (repository.RequireCandidateCheckout(source) != checkout)
                 throw new VersionGateException("The candidate source checkout moved during materialization.");
             RequireMatchingSolution(solutionPath, pinnedSolution);
+            RequireCallerPaths();
             recheckRefs();
             Directory.Move(scratch, destination);
             published = true;
@@ -69,6 +75,13 @@ internal static class CandidatePackInputs
         {
             if (!published && Directory.Exists(scratch))
                 Directory.Delete(scratch, recursive: true);
+        }
+
+        void RequireCallerPaths()
+        {
+            if (!callerSolutionDirectory.Exists || ResolveDirectory(suppliedParent) != parent ||
+                ResolveDirectory(callerSolutionDirectory) != physicalCheckout)
+                throw new ArgumentException("The supplied directory alias does not resolve the candidate filter to the pinned solution. Use the actual directory path.");
         }
     }
 
