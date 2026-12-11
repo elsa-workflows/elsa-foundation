@@ -22,6 +22,7 @@ internal static partial class WorkbenchPostgresPreview
                 : WorkbenchProcess.Start(executable, connection, enabled: true, "publications", null, sqlite, workspace);
             using var client = await OpenClientAsync(host);
             var stockExecution = stock ? await CheckStockExecutionAsync() : null;
+            var waitsToResumeAfterRestart = new List<(string Kind, string Order, string Run, string ActivityExecution)>();
 
             foreach (var (kind, flowchart) in new[] { ("native", false), ("chart", true) })
             {
@@ -49,19 +50,24 @@ internal static partial class WorkbenchPostgresPreview
 
                 const string a = "A/b%41";
                 const string b = "a/b%41";
-                using (var missing = await PostAsync(kind, a, "cancel"))
+                using (var missing = await PostAsync(client, kind, a, "cancel"))
                     Require(missing.StatusCode == HttpStatusCode.NotFound, $"{kind}: the published cancel route returns 404 before a run waits.");
                 var first = await StartAsync(kind, a);
                 var second = await StartAsync(kind, b);
-                await ExpectStateAsync(first, "Running");
-                await ExpectStateAsync(second, "Running");
-                using (var wrong = await PostAsync(kind, "A/B%41", "cancel"))
+                await ExpectStateAsync(client, first, "Running");
+                await ExpectStateAsync(client, second, "Running");
+                using (var wrong = await PostAsync(client, kind, "A/B%41", "cancel"))
                     Require(wrong.StatusCode == HttpStatusCode.NotFound, $"{kind}: a case-mismatched correlation value reaches no run.");
-                await ResumeAsync(kind, b);
-                await ExpectStateAsync(first, "Running");
-                await ExpectStateAsync(second, "Completed");
-                await ResumeAsync(kind, a);
-                await ExpectStateAsync(first, "Completed");
+                await ResumeAsync(client, kind, b);
+                await ExpectStateAsync(client, first, "Running");
+                await ExpectStateAsync(client, second, "Completed");
+                if (stock)
+                    waitsToResumeAfterRestart.Add((kind, a, first, await FindPendingWaitAsync(client, first)));
+                else
+                {
+                    await ResumeAsync(client, kind, a);
+                    await ExpectStateAsync(client, first, "Completed");
+                }
             }
 
             if (!gated)
@@ -72,13 +78,77 @@ internal static partial class WorkbenchPostgresPreview
                     "publication refuses a start claiming the HTTP method and template shape of a served wait");
             }
 
+            var originalProcess = host.Id;
             await host.StopAsync();
             if (stockExecution is not null)
             {
+                using var restarted = WorkbenchProcess.StartStock(executable, workspace, sqlite);
+                using var session = await OpenClientAsync(restarted);
+                Require(restarted.Id != originalProcess, $"Workbench restarted in a new process ({originalProcess} to {restarted.Id}).");
+
+                foreach (var (kind, order, run, pendingActivity) in waitsToResumeAfterRestart)
+                {
+                    Require(await FindPendingWaitAsync(session, run) == pendingActivity,
+                        $"{kind}: Workbench recovered the original pending activity {pendingActivity} on {run}.");
+                    await ResumeAsync(session, kind, order);
+                    await ExpectCompletedRunAsync(session, run, "PublishedRun");
+                    var terminalActivity = await ReadCompletedWaitAsync(session, run, pendingActivity);
+                    using var replay = await PostAsync(session, kind, order, "cancel");
+                    Require(replay.StatusCode == HttpStatusCode.NotFound,
+                        $"{kind}: replay cannot consume the completed wait on {run} (HTTP {(int)replay.StatusCode}).");
+                    await ExpectStateAsync(session, run, "Completed");
+                    Require(await ReadCompletedWaitAsync(session, run, pendingActivity) == terminalActivity,
+                        $"{kind}: {run} retains exactly one wait completion and one terminal activity after replay.");
+                }
+
+                if (sqlite is not null)
+                    await CheckStockSqliteRestartAsync(session, stockExecution, sqlite);
+                await restarted.StopAsync();
                 if (sqlite is null)
                     await WorkbenchProcess.CheckStockPostgresStoresAsync(stockExecution.PublishedActor, stockExecution.TestActor, token);
-                else await CheckStockSqliteRestartAsync(stockExecution, sqlite);
             }
+
+            async Task<string> FindPendingWaitAsync(HttpClient session, string run)
+            {
+                await ExpectStateAsync(session, run, "Running");
+                while (true)
+                {
+                    var activities = await ReadActivitiesAsync(session, run);
+                    Require(activities.All(activity => !IsAuthoredActivity(activity, "cancelled")),
+                        $"{run} has no activity after the pending HTTP wait.");
+                    var wait = activities.SingleOrDefault(activity => IsAuthoredActivity(activity, "wait"));
+                    if (wait.ValueKind != JsonValueKind.Undefined &&
+                        wait.GetProperty("status").GetString() is "Running" or "Waiting")
+                        return wait.GetProperty("activityExecutionId").GetString()!;
+                    await Task.Delay(100, token);
+                }
+            }
+
+            async Task<string> ReadCompletedWaitAsync(HttpClient session, string run, string pendingActivity)
+            {
+                var activities = await ReadActivitiesAsync(session, run);
+                var wait = activities.Single(activity => IsAuthoredActivity(activity, "wait"));
+                var terminal = activities.Single(activity => IsAuthoredActivity(activity, "cancelled"));
+                Require(wait.GetProperty("activityExecutionId").GetString() == pendingActivity &&
+                    wait.GetProperty("status").GetString() == "Completed" &&
+                    terminal.GetProperty("status").GetString() == "Completed",
+                    $"{run} completed the original wait and exactly one following activity.");
+                return terminal.GetProperty("activityExecutionId").GetString()!;
+            }
+
+            async Task<JsonElement[]> ReadActivitiesAsync(HttpClient session, string run)
+            {
+                var route = $"/runtime/workflows/instances/{Uri.EscapeDataString(run)}/activity-executions?limit=20";
+                var page = await ReadAsync(route, session: session);
+                var activities = page.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("execution")).ToArray();
+                Require(page.GetProperty("totalCount").GetInt64() == activities.Length &&
+                    activities.All(activity => activity.GetProperty("workflowExecutionId").GetString() == run),
+                    $"{run} has a complete activity timeline for this exact instance.");
+                return activities;
+            }
+
+            static bool IsAuthoredActivity(JsonElement activity, string id) =>
+                activity.GetProperty("authoredActivityId").GetString() == id;
 
             async Task<HttpClient> OpenClientAsync(WorkbenchProcess process)
             {
@@ -134,11 +204,9 @@ internal static partial class WorkbenchPostgresPreview
                 return new(execution, testActor, artifact, sourceReferenceId);
             }
 
-            async Task CheckStockSqliteRestartAsync(StockWorkflowExecution execution, string path)
+            async Task CheckStockSqliteRestartAsync(HttpClient session, StockWorkflowExecution execution, string path)
             {
                 Require(File.Exists(path), "the stock SQLite owner persisted execution in its configured file.");
-                using var restarted = WorkbenchProcess.StartStock(executable, workspace, path);
-                using var session = await OpenClientAsync(restarted);
                 var route = $"/runtime/workflows/instances/{Uri.EscapeDataString(execution.PublishedActor)}";
                 var old = await ReadAsync(route, session: session);
                 var instance = old.GetProperty("instance");
@@ -151,7 +219,6 @@ internal static partial class WorkbenchPostgresPreview
                 var rerun = await ExecuteAsync(session, execution.ArtifactId, execution.SourceReferenceId);
                 Require(rerun != execution.PublishedActor, "stock SQLite serves the restored publication after restart.");
                 await ExpectCompletedRunAsync(session, rerun, "PublishedRun");
-                await restarted.StopAsync();
             }
 
             async Task<string> ExecuteAsync(HttpClient session, string artifact, string sourceReferenceId)
@@ -182,28 +249,30 @@ internal static partial class WorkbenchPostgresPreview
                 }
             }
 
-            Task<HttpResponseMessage> PostAsync(string kind, string order, string action) =>
-                client.PostAsync($"/workflows/http/{kind}/orders/{Uri.EscapeDataString(order)}/{action}", null, token);
+            Task<HttpResponseMessage> PostAsync(HttpClient session, string kind, string order, string action) =>
+                session.PostAsync($"/workflows/http/{kind}/orders/{Uri.EscapeDataString(order)}/{action}", null, token);
 
             async Task<string> StartAsync(string kind, string order)
             {
-                using var reply = await PostAsync(kind, order, "ship");
+                using var reply = await PostAsync(client, kind, order, "ship");
                 Require(reply.StatusCode == HttpStatusCode.Accepted && await reply.Content.ReadAsStringAsync(token) == order,
                     $"{kind}: the authored start returns 202 and sees the exact decoded route value.");
                 return reply.Headers.GetValues(KernelHttpEdge.WorkflowInstanceIdHeader).Single();
             }
 
-            async Task ResumeAsync(string kind, string order)
+            async Task ResumeAsync(HttpClient session, string kind, string order)
             {
-                using var reply = await PostAsync(kind, order, "cancel");
+                using var reply = await PostAsync(session, kind, order, "cancel");
                 Require(reply.StatusCode == HttpStatusCode.OK && await reply.Content.ReadAsStringAsync(token) == order,
-                    $"{kind}: the held resume sees the exact decoded value '{order}'.");
+                    $"{kind}: the held resume sees the exact decoded value '{order}' (HTTP {(int)reply.StatusCode}).");
             }
 
-            async Task ExpectStateAsync(string run, string expected)
+            async Task ExpectStateAsync(HttpClient session, string run, string expected)
             {
-                var details = await ReadAsync($"/runtime/workflows/instances/{Uri.EscapeDataString(run)}");
-                Require(details.GetProperty("instance").GetProperty("status").GetString() == expected,
+                var details = await ReadAsync($"/runtime/workflows/instances/{Uri.EscapeDataString(run)}", session: session);
+                var instance = details.GetProperty("instance");
+                Require(instance.GetProperty("workflowExecutionId").GetString() == run &&
+                    instance.GetProperty("status").GetString() == expected,
                     $"the exact admitted run {run} is {expected} in standard instance details");
             }
 
