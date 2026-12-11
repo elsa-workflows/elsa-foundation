@@ -50,8 +50,8 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
     expect(entry, `Composed activity ${key}`).toBeTruthy();
     return entry!.definition.headVersionId;
   }
-  const sequenceVersion = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const taskVersion = await version("Elsa.Activities.Primitives.Activities.CreateUserTask");
+  const sequenceVersion = await version("Elsa.Sequence");
+  const taskVersion = await version("Elsa.CreateUserTask");
   const assignedPerson = { referenceKey: "assigned-person", name: "assignedPerson", type: { alias: "String", collectionKind: "Single" },
     storageDriverType: null, default: { expressionType: "Literal", value: who.userId } };
   const values = { Title: "Review grouped inputs", Description: "Verify the pinned response form and assignment.",
