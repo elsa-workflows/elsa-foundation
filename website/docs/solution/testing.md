@@ -8,7 +8,7 @@ This page is for the platform team and for the AI skills they give workflow engi
 
 | Kind | What it tests | Where it runs | Required |
 |---|---|---|---|
-| Unit tests | Each custom component in `features/`: activities, connector activities, host functions, pick lists | In the build, without a host | At least 80% coverage of each feature |
+| Unit tests | Each custom component in `features/`: activities, connector activities, host functions, pick lists | In the build, without a host | Every line and every branch, where possible |
 | Workflow tests | Each workflow kept in the repository: every branch and every dependency | Against the host started from the repository's composition | Every branch and every dependency |
 | Integration tests | How your features work with the selected Elsa features, and with each other | Against the host started from the repository's composition | The cases agreed with the user |
 
@@ -26,7 +26,7 @@ There is no separate test composition. What differs in a test is only what an en
 ## Unit tests of custom components
 
 - Every project in `features/` has a test project in `tests/`.
-- Coverage of each feature is at least 80%, measured in the pipeline.
+- Every line and every branch of each feature is covered by a test, where possible, measured in the pipeline. Code that cannot be reached from a test is marked as excluded, with the reason next to it.
 - Test what the component promises: its inputs, its result, each declared outcome, each fault with its code, and that a repeat with the same operation key does not write twice.
 - A connector activity is tested without a live system: with in-memory connections and secrets. See [Building capabilities](../best-practices/building-capabilities.md).
 
@@ -50,7 +50,7 @@ Write down the answers as test cases in `tests/`, and run them against the same 
 
 ## In the pipeline
 
-1. Build the packages from `features/` and run the unit tests with coverage. Stop when a feature is below 80%.
+1. Build the packages from `features/` and run the unit tests with line and branch coverage. Stop when a line or branch is neither covered nor excluded with a reason.
 2. Publish the packages to the feed that `appsettings.json` names for this build.
 3. Start the host with `docker-compose.yml` and wait for `/health/ready`.
 4. Run the workflow tests and the integration tests.
@@ -59,7 +59,8 @@ Write down the answers as test cases in `tests/`, and run them against the same 
 ## Checks
 
 - [ ] Every project in `features/` has a test project in `tests/`.
-- [ ] The pipeline fails when the coverage of a feature is below 80%.
+- [ ] The pipeline fails when a line or branch of a feature is neither covered nor excluded with a reason.
+- [ ] Every exclusion from coverage states its reason.
 - [ ] Every workflow kept in the repository has tests.
 - [ ] Every connected outcome and every end of each workflow is reached by a test.
 - [ ] Every dependency of each workflow is exercised by a test.
