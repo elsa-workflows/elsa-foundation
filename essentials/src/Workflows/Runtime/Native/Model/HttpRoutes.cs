@@ -221,10 +221,13 @@ public sealed record HttpUploadLimits(long? FileSizeLimit, IReadOnlyList<string>
     public static HttpUploadLimits None { get; } = new(null, [], [], []);
 
     /// <inheritdoc />
+    /// <remarks>The lists compare as the edge applies them: without case and in any order.</remarks>
     public bool Equals(HttpUploadLimits? other) => other is not null && FileSizeLimit == other.FileSizeLimit &&
-        AllowedFileExtensions.SequenceEqual(other.AllowedFileExtensions, StringComparer.Ordinal) &&
-        BlockedFileExtensions.SequenceEqual(other.BlockedFileExtensions, StringComparer.Ordinal) &&
-        AllowedMimeTypes.SequenceEqual(other.AllowedMimeTypes, StringComparer.Ordinal);
+        Same(AllowedFileExtensions, other.AllowedFileExtensions) && Same(BlockedFileExtensions, other.BlockedFileExtensions) &&
+        Same(AllowedMimeTypes, other.AllowedMimeTypes);
+
+    private static bool Same(IReadOnlyList<string> first, IReadOnlyList<string> second) =>
+        first.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(second);
 
     /// <inheritdoc />
     public override int GetHashCode() =>

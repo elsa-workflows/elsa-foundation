@@ -180,7 +180,7 @@ internal sealed class NativeActivityShape
         endpoint.Rules["Authorize"] = new InputRule.Unmodelled(value => IsNull(value) || IsFalse(value), "this host's HTTP edge does not authorize routes", "Turn off Authorize.");
         endpoint.Rules["Policy"] = new InputRule.Unmodelled(IsNull, "this host's HTTP edge does not authorize routes", "Clear the policy.");
         // Spec 1258: the route's request settings, fixed at publish. The route table reads them and the HTTP edge applies them.
-        endpoint.Rules["RequestTimeout"] = new InputRule.Literal(nameof(Native.HttpEndpoint.RequestTimeout), Milliseconds,
+        endpoint.Rules["RequestTimeout"] = new InputRule.Literal(nameof(Native.HttpEndpoint.RequestTimeout), TimeoutMilliseconds,
             "a literal time span such as 00:00:30", "Use a literal request timeout, or clear it.", NullIsUnset: true);
         endpoint.Rules["RequestSizeLimit"] = new InputRule.Literal(nameof(Native.HttpEndpoint.RequestSizeLimit), WholeNumber,
             "a literal number of bytes, 0 or more", "Use a literal request size limit, or clear it.", NullIsUnset: true);
@@ -241,6 +241,13 @@ internal sealed class NativeActivityShape
         }
         : v.GetValueKind() == JsonValueKind.Number && v.TryGetValue<int>(out var number) && number is 0 or 1 ? JsonValue.Create(number == 0)
         : null;
+
+    // A request timeout in whole milliseconds, rounded up so that any time span above zero stays a deadline.
+    private static JsonNode? TimeoutMilliseconds(JsonNode? value) =>
+        Milliseconds(value) is not null && value is JsonValue v && v.TryGetValue<string>(out var text) &&
+        TimeSpan.TryParseExact(text, "c", CultureInfo.InvariantCulture, out var span)
+            ? JsonValue.Create((long)Math.Ceiling(span.TotalMilliseconds))
+            : null;
 
     // A whole number, 0 or more: publishing writes a long as a JSON number.
     private static JsonNode? WholeNumber(JsonNode? value) =>

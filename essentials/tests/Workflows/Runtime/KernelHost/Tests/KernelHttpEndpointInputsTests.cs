@@ -151,6 +151,29 @@ public sealed class KernelHttpEndpointInputsTests
         Assert.Contains("other request settings", refused.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Waits_whose_lists_differ_only_in_case_and_order_agree()
+    {
+        static Workflow Waiting(string id, params string[] extensions)
+        {
+            var wait = Wf.HttpEndpoint("wait", "orders/approve");
+            wait.Inputs[nameof(Native.HttpEndpoint.AllowedFileExtensions)] = Binding.Literal(new JsonArray([.. extensions.Select(e => (JsonNode)e)]));
+            return Wf.Workflow(id, Wf.Sequence("root", Wf.HttpEndpoint("start", id), wait));
+        }
+
+        var routes = new HttpRoutes(new WorkflowRegistry().Add(Waiting("first", ".txt", ".pdf")).Add(Waiting("second", ".PDF", ".txt")));
+
+        Assert.Equal(2, routes.Routes.Count(route => !route.Start));
+    }
+
+    [Fact]
+    public void A_request_timeout_below_a_millisecond_stays_a_deadline()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Endpoint(Literal("RequestTimeout", "00:00:00.0004000", "TimeSpan"))));
+
+        Assert.Equal(TimeSpan.FromMilliseconds(1), Assert.Single(Routes(workflow).Routes).Options.Timeout);
+    }
+
     // ---- edge answers --------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -238,6 +261,45 @@ public sealed class KernelHttpEndpointInputsTests
         Assert.Equal(204, context.Response.StatusCode);
         var request = Assert.Single(edge.Ingress.Requests);
         Assert.Equal(Now + 1_000, request.Options.Deadline);
+    }
+
+    [Fact]
+    public async Task An_enforced_request_timeout_answers_408_when_the_workflow_is_late()
+    {
+        var edge = await EdgeAsync(endpoint => endpoint.Inputs["RequestTimeout"] = Binding.Literal(50L), enforce: true, hang: true);
+
+        var context = await edge.SendAsync("""{"a":1}""", "application/json").WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(408, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Settings_above_the_host_limits_keep_the_host_limits()
+    {
+        var edge = await EdgeAsync(endpoint =>
+        {
+            endpoint.Inputs["RequestTimeout"] = Binding.Literal(60_000L);
+            endpoint.Inputs["RequestSizeLimit"] = Binding.Literal(1_000_000L);
+        });
+
+        var large = await edge.SendAsync(new string('x', 64 * 1024 + 1), "text/plain");
+        await edge.SendAsync("""{"a":1}""", "application/json");
+
+        Assert.Equal(413, large.Response.StatusCode);
+        Assert.Equal(Now + 30_000, Assert.Single(edge.Ingress.Requests).Options.Deadline);
+    }
+
+    [Fact]
+    public async Task A_published_async_endpoint_is_answered_202()
+    {
+        var edge = await EdgeAsync(workflow: NativeExecutableMapper.Map(Executable(Endpoint(
+            Literal("SupportedMethods", new[] { "POST" }), Literal("ResponseMode", "Async", "String")))));
+
+        var context = await edge.SendAsync("""{"a":1}""", "application/json");
+
+        Assert.Equal(202, context.Response.StatusCode);
+        Assert.Single(edge.Ingress.Sends);
+        Assert.Empty(edge.Ingress.Requests);
     }
 
     [Fact]
@@ -342,6 +404,7 @@ public sealed class KernelHttpEndpointInputsTests
         var context = await edge.SendAsync(await form.ReadAsByteArrayAsync(), form.Headers.ContentType!.ToString());
 
         Assert.Equal(415, context.Response.StatusCode);
+        Assert.Equal("The following file extensions are not allowed: .exe", JsonNode.Parse(Text(context))!["message"]!.GetValue<string>());
         Assert.Empty(edge.Ingress.Requests);
     }
 
@@ -393,15 +456,19 @@ public sealed class KernelHttpEndpointInputsTests
         return new StreamReader(context.Response.Body).ReadToEnd();
     }
 
-    private static async Task<Edge> EdgeAsync(Action<Node>? configure = null)
+    private static async Task<Edge> EdgeAsync(Action<Node>? configure = null, Workflow? workflow = null, bool enforce = false, bool hang = false)
     {
-        var endpoint = Wf.HttpEndpoint("http", "uploads");
-        configure?.Invoke(endpoint);
+        if (workflow is null)
+        {
+            var endpoint = Wf.HttpEndpoint("http", "uploads");
+            configure?.Invoke(endpoint);
+            workflow = Wf.Workflow("uploads", Wf.Sequence("root", endpoint));
+        }
         var serving = new KernelServing();
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("uploads", Wf.Sequence("root", endpoint)));
-        var ingress = new RecordingIngress();
+        await serving.ServeHostWorkflowAsync(workflow);
+        var ingress = new RecordingIngress { Hang = hang };
         var handler = new KernelHttpRequestHandler(serving, _ => ValueTask.FromResult<Contract.IIngress>(ingress), _ => ValueTask.FromResult(Now),
-            ContractScopes.Bind("kernel-http-inputs"), BasePath, TimeSpan.FromSeconds(30), 64 * 1024);
+            ContractScopes.Bind("kernel-http-inputs"), BasePath, TimeSpan.FromSeconds(30), 64 * 1024, enforceRequestTimeout: enforce);
         return new(handler, ingress);
     }
 
@@ -434,6 +501,7 @@ public sealed class KernelHttpEndpointInputsTests
     {
         public List<(Contract.Target Target, string Kind, Contract.RequestOptions Options)> Requests { get; } = [];
         public List<(Contract.Target Target, string Kind)> Sends { get; } = [];
+        public bool Hang { get; init; }
 
         public ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
             string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default)
@@ -442,11 +510,12 @@ public sealed class KernelHttpEndpointInputsTests
             return ValueTask.FromResult(new Contract.Admission(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef("run-1")));
         }
 
-        public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
+        public async ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
             string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
         {
             Requests.Add((target, kind, request));
-            return ValueTask.FromResult(new Contract.Reply(null, null));
+            if (Hang) await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new Contract.Reply(null, null);
         }
 
         public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec,
