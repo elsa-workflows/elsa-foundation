@@ -233,6 +233,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         var turn = await RunAsync(root, Variable("v-out", "out"));
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal(Native.INativeStepState.RefusedCode, (string?)turn.Output!["Code"]);
         Assert.False(turn.Labels.ContainsKey(Native.NativeLabels.CorrelationId));
         Assert.False(NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out"))).Nodes["reach"].Script!.WorkflowState);
     }
