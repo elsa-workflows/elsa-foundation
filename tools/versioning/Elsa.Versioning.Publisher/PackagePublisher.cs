@@ -71,7 +71,7 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
     /// <param name="computation">The computation for the plan's commit against <paramref name="record"/>.</param>
     /// <param name="record">The record at the plan's state commit, or an empty one for the bootstrap.</param>
     /// <param name="packagesDirectory">Where the pack job put the affected set's packages.</param>
-    /// <exception cref="PublishRefusedException">The bootstrap's preconditions do not hold; nothing was pushed.</exception>
+    /// <exception cref="PublishRefusedException">The plan is ineligible for ordinary publication or bootstrap preconditions do not hold; nothing was pushed.</exception>
     /// <exception cref="InvalidOperationException">The packages are not exactly the computation's affected set; nothing was pushed.</exception>
     public async Task<PublishReport> PublishAsync(
         PublishPlan plan, VersionComputation computation, PublishedVersions record, string packagesDirectory, CancellationToken cancellationToken = default)
@@ -79,7 +79,11 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
         if (plan.Mode is not (PublishMode.Publish or PublishMode.Bootstrap))
             throw new PublishRefusedException($"A {plan.Mode.Name()} plan pushes nothing.");
 
-        var packages = Match(computation, PackProperties.LabelFor(computation, PrereleaseLabel.MainBranch), packagesDirectory);
+        var label = PackProperties.LabelFor(computation, PrereleaseLabel.MainBranch);
+        if (label is null)
+            throw new PublishRefusedException("Stable packages require separately authorized promotion.");
+
+        var packages = Match(computation, label, packagesDirectory);
         // The hosted deadline starts in the first step of the publish job and leaves a write-back reserve.
         // Use a separate token for feed work so an elapsed deadline still allows writing the verified prefix.
         using var feedBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

@@ -245,6 +245,27 @@ public sealed class CandidatePlanTests : SyntheticHistory
             });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_dependency_closed_selection_cannot_omit_a_member_of_an_advancing_group(bool selectedMemberAlreadySettled)
+    {
+        var previews = RecordSyntheticPreviews();
+        Repo.PrereleaseLabel = string.Empty;
+        var source = Repo.Commit("Clear the prerelease label for the synthetic group");
+        var record = selectedMemberAlreadySettled
+            ? new PublishedVersions(source, previews.Packages.Select(package => package.PackageId == "Elsa.Primitives"
+                ? package with { Version = new PackageVersionNumber(4, 0, 4, null), Commit = source }
+                : package))
+            : previews;
+        var plan = PlanAt(source, record, ["Elsa.Events.Core", "Elsa.Primitives"], ["Elsa.Primitives"]);
+
+        var error = Assert.Throws<VersionGateException>(() => plan.ComputeStableVersions(Repo.Calculator));
+
+        Assert.Contains("advancing Line A", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Elsa.Events.Core", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_preview_without_numeric_advancement_cannot_become_a_stable_result()
     {
