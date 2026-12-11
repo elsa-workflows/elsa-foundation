@@ -44,6 +44,28 @@ public sealed class ToolingEntryPointTests : IDisposable
     }
 
     [Fact]
+    public async Task Tooling_request_keeps_its_private_wire_format()
+    {
+        const string payload = """{ "value": 1.00, "text": "\u003C", "explicit": null }""";
+        using var document = JsonDocument.Parse(payload);
+        var echo = typeof(ToolingEntryPointTests).GetMethod(nameof(EchoToolingRequestAsync),
+            BindingFlags.Static | BindingFlags.NonPublic)!;
+        var entryPoint = new ToolingEntryPoint(echo, echo, echo, echo, supportsCapabilitySelection: false, contextApi: null);
+
+        var request = new { Label = "<résumé>&", Optional = (string?)null, Data = document.RootElement };
+        var (exitCode, response) = await entryPoint.InvokeAsync(request, CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal($$"""{"label":"<résumé>&","data":{{payload}}}""", response.GetRawText());
+    }
+
+    private static async Task<int> EchoToolingRequestAsync(Stream request, Stream response)
+    {
+        await request.CopyToAsync(response);
+        return 0;
+    }
+
+    [Fact]
     public void The_hosts_own_binding_table_decides_the_canonical_provider_and_its_engine_package()
     {
         var entryPoint = ToolingEntryPoint.Resolve(typeof(EfToolingHost).Assembly, "4.0.0-preview.1", "4.0.0-preview.1");
