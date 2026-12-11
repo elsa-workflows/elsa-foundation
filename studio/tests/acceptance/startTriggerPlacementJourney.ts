@@ -64,7 +64,13 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
       }
     } };
     await apply(flowRoot);
-    const warning = validation.locator("li").filter({ has: page.locator('.wf-validation-message[title="timer-misplaced"]') });
+    const findings = validation.locator('button[aria-controls="wf-validation-details"]');
+    await expect(findings).toBeVisible();
+    if (await findings.getAttribute("aria-expanded") !== "true") await findings.click();
+    await expect(findings).toHaveAttribute("aria-expanded", "true");
+    const warning = validation.getByRole("list", { name: "Validation findings", exact: true })
+      .getByRole("listitem").filter({ has: page.locator('.wf-validation-message[title="timer-misplaced"]') });
+    await expect(warning).toBeVisible();
     await expect(warning).toContainText("If it registers a workflow start");
     await expect(warning).toContainText("use a waiting activity");
     await expect(warning).not.toContainText("turn off");
