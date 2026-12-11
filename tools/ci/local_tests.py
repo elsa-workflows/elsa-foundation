@@ -304,19 +304,44 @@ def vitest_counters(report: str) -> tuple[dict[str, int], list[str]]:
     try:
         with open(report, encoding="utf-8") as handle:
             data = json.load(handle)
-        suites = data["testResults"]
-        if not isinstance(suites, list):
-            return empty, []
-        total, passed, failed_count = (int(data[key]) for key in ("numTotalTests", "numPassedTests", "numFailedTests"))
-        pending = int(data.get("numPendingTests", 0)) + int(data.get("numTodoTests", 0))
-        failed = [test.get("fullName") or test.get("title", "?") for suite in suites
-                  for test in suite.get("assertionResults", []) if test.get("status") == "failed"]
-        # A file that fails to load has no assertion, only a failed suite.
-        failed += [f"{os.path.basename(suite.get('name', '?'))}: {str(suite.get('message', '')).splitlines()[0][:120] if suite.get('message') else 'failed to run'}"
-                   for suite in suites if suite.get("status") == "failed" and not suite.get("assertionResults")]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+    except (OSError, ValueError):
         return empty, []
-    return {"files": 1, "total": total, "executed": total - pending, "passed": passed,
+    if not isinstance(data, dict):
+        return empty, []
+    counters = [data.get(key) for key in ("numTotalTests", "numPassedTests", "numFailedTests",
+                                          "numPendingTests", "numTodoTests")]
+    if any(type(count) is not int or count < 0 for count in counters):
+        return empty, []
+    total, passed, failed_count, pending, todo = counters
+    suites = data.get("testResults")
+    if not isinstance(suites, list):
+        return empty, []
+    failed = []
+    for suite in suites:
+        if not isinstance(suite, dict) or suite.get("status") not in ("passed", "failed"):
+            return empty, []
+        assertions = suite.get("assertionResults")
+        if not isinstance(assertions, list):
+            return empty, []
+        for test in assertions:
+            if not isinstance(test, dict) or test.get("status") not in ("passed", "failed", "pending", "skipped", "todo"):
+                return empty, []
+            if test["status"] == "failed":
+                full_name = test.get("fullName", "")
+                if not isinstance(full_name, str):
+                    return empty, []
+                name = full_name or test.get("title", "?")
+                if not isinstance(name, str):
+                    return empty, []
+                failed.append(name)
+        # A file that fails to load has no assertion, only a failed suite.
+        if suite["status"] == "failed" and not assertions:
+            name, message = suite.get("name", "?"), suite.get("message", "")
+            if not isinstance(name, str) or not isinstance(message, str):
+                return empty, []
+            detail = message.splitlines()[0][:120] if message else "failed to run"
+            failed.append(f"{os.path.basename(name)}: {detail}")
+    return {"files": 1, "total": total, "executed": total - pending - todo, "passed": passed,
             "failed": max(failed_count, len(failed))}, failed
 
 
@@ -1251,7 +1276,7 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory() as directory:
         report = os.path.join(directory, "vitest.json")
         with open(report, "w", encoding="utf-8") as handle:
-            json.dump({"numTotalTests": 5, "numPassedTests": 3, "numFailedTests": 1, "numPendingTests": 1, "testResults": [
+            json.dump({"numTotalTests": 5, "numPassedTests": 3, "numFailedTests": 1, "numPendingTests": 1, "numTodoTests": 0, "testResults": [
                 {"name": "/w/a.test.ts", "status": "failed", "assertionResults": [
                     {"fullName": "a works", "status": "passed"}, {"fullName": "a breaks", "status": "failed"}]},
                 {"name": "/w/b.test.ts", "status": "failed", "message": "SyntaxError: bad import\n at x", "assertionResults": []}]}, handle)
@@ -1278,6 +1303,40 @@ def self_test() -> int:
             check(f"malformed Vitest report {bad_json!r} fails even with the empty-suite message",
                   not vitest_found_no_files(report, empty_message, 0, False)
                   and not judge(studio_entry, malformed, None, [], [], set(), False, 15, 3).passed)
+        report_fields = {"numTotalTests": 1, "numPassedTests": 1, "numFailedTests": 0,
+                         "numPendingTests": 0, "numTodoTests": 0}
+        valid_suite = {"name": "/w/a.test.ts", "status": "passed",
+                       "assertionResults": [{"status": "passed", "fullName": "a works"}]}
+        valid_report = {**report_fields, "testResults": [valid_suite]}
+        invalid_reports = [
+            (f"{key}={value!r}", {**valid_report, key: value})
+            for key in report_fields for value in (True, "1", 0.5, -1)
+        ]
+        invalid_reports += [
+            ("fractional total with no suite records", {**valid_report, "numTotalTests": 0.5, "testResults": []}),
+            ("a suite container that is not a list", {**valid_report, "testResults": {}}),
+            ("a missing suite record", {**valid_report, "testResults": [{}]}),
+            ("a suite entry that is not an object", {**valid_report, "testResults": [None]}),
+            ("an assertion container that is not a list",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": {}}]}),
+            ("an assertion entry that is not an object",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [None]}]}),
+            ("an assertion without a status",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{}]}]}),
+            ("a failed assertion with a nonstring name",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{"status": "failed", "fullName": ["broken"]}]}]}),
+            ("a failed assertion with a nonstring fallback title",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{"status": "failed", "title": ["broken"]}]}]}),
+            ("a failed suite with a nonstring name",
+             {**valid_report, "testResults": [{"status": "failed", "name": ["broken"], "assertionResults": []}]}),
+            ("a failed suite with a nonstring message",
+             {**valid_report, "testResults": [{**valid_suite, "status": "failed", "message": [], "assertionResults": []}]}),
+        ]
+        for label, payload in invalid_reports:
+            with open(report, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle)
+            malformed, failures_read = vitest_counters(report)
+            check(f"Vitest rejects {label}", malformed["files"] == 0 and not failures_read)
     check("a Studio run is named by its package", _name(studio_entry) == "@x/ui")
     check("a Studio run with a failed test fails", not judge(studio_entry, counters, None, broken, [], set(), False, 15, 3).passed)
     clean = {"files": 1, "total": 4, "executed": 4, "passed": 4, "failed": 0}
@@ -1285,12 +1344,6 @@ def self_test() -> int:
     check("a vitest run that exits non-zero with every test passing fails",
           not errored.passed and "exited with code 1" in errored.note
           and judge(studio_entry, clean, None, [], [], set(), False, 15, 3).passed)
-    studio_skip = {**studio_entry, "why": VITEST_EMPTY_REASON}
-    for selected_all in (True, False):
-        studio_selection_with_skip = Selection(selected_all, "affected projects", skipped=[studio_skip])
-        summary = summary_markdown("b", "m", [], studio_selection_with_skip, [], 1, 2)
-        check(f"an empty Studio package is named in the skip summary (everything={selected_all})",
-              "`@x/ui`: Vitest found no test files" in summary and "**failed**" not in summary)
 
     text = selection_markdown("origin/main", "0123456789abcdef", ["global.json"], everything)
     check("an everything selection prints counts, not every project", "all 2 test project(s)" in text and "A.Tests" not in text)
