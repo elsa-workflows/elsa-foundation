@@ -1,6 +1,6 @@
 # Generated maps
 
-Generated from [`8a75549647833dbc16fe981fdc938950c22912ac`](https://github.com/elsa-workflows/elsa-foundation/commit/8a75549647833dbc16fe981fdc938950c22912ac) of `main`. Links into the source tree are pinned to that commit.
+Generated from [`4d1c81d2b3454671979cb38318725dc3706b757e`](https://github.com/elsa-workflows/elsa-foundation/commit/4d1c81d2b3454671979cb38318725dc3706b757e) of `main`. Links into the source tree are pinned to that commit.
 
 This branch is written only by the `Publish generated maps` job in `.github/workflows/ci.yml`, after every push to `main`. Do not commit to it or open pull requests against it. To regenerate the same set locally from a checkout of `main`:
 
