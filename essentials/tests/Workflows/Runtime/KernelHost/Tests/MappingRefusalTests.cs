@@ -308,10 +308,19 @@ public sealed class MappingRefusalTests
     public void A_script_that_uses_workflow_variables_maps_on_a_host_with_every_capability(string script)
     {
         // #6792, spec 1264: the host gives a script its workflow state, so publishing no longer refuses one that reads or
-        // writes variables (the #5888 refusal is gone).
-        var executable = Executable(Sequence("root", Node("script", Types.RunJavaScript, [Literal("Script", script, "String")])));
+        // writes variables (the #5888 refusal is gone): the node maps with the state its pinned plans give it.
+        var metadata = new Dictionary<string, string>
+        {
+            [Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ScriptResultInputKey] = "Script",
+            [Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true",
+        };
+        var executable = Executable(Sequence("root", Node("script", Types.RunJavaScript, [Literal("Script", script, "String")], metadata: metadata)),
+            Variable("v-total", "total"));
 
-        Assert.Equal(typeof(Kernel.Native.RunJavaScript), NativeExecutableMapper.Map(executable, KernelHostCapabilities.All).Nodes["script"].Type);
+        var node = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All).Nodes["script"];
+
+        Assert.Equal(typeof(Kernel.Native.RunJavaScript), node.Type);
+        Assert.Equal(new Kernel.Native.HostVariableRead("total", "total"), Assert.Single(node.Script!.Variables));
     }
 
     [Fact]

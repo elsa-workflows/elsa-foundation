@@ -182,6 +182,7 @@ public sealed class Node(string id, Type type)
     /// <summary>The time allowed for a background activity's job.</summary>
     public TimeSpan? JobTimeout { get; init; }
     /// <summary>For a script node: the workflow state its script may use (#6792, spec 1264); null where it uses none.</summary>
+    /// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
     public ScriptAccess? Script { get; set; }
     /// <summary>
     /// Strict read-modify-write (spec 1221 FR-012): a write built on a read another write has since changed faults the

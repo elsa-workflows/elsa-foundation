@@ -810,7 +810,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     private async ValueTask ApplyAsync(Frame frame, Transition t)
     {
-        // A script step's writes apply only with its completion (spec 1264): cancelled or suspended, it applies none.
+        // A script step's writes apply only with its completion (spec 1264): cancelled, it applies none. A script step never
+        // suspends, so its state is dropped on suspension too; ADR 0090 decision 6 would commit the changes up to a suspension,
+        // which a suspending step that uses a step state would have to do here.
         if (t.Kind != TransitionKind.Complete) TakeStepState(frame);
         // Each child the transition starts, read off the host once: that answer both checks the start and makes it.
         var children = ChildTargets(frame, t, out var refused);
@@ -847,6 +849,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (t.Kind == TransitionKind.Complete && t.Effects?.OfType<ExitEffect>().FirstOrDefault() is { } exit)
         {
             foreach (var effect in t.Effects) if (effect is not ExitEffect) Do(frame, effect, children);
+            // An exit ends the workflow without completing the step: no script step exits, so a step state is dropped here.
             TakeStepState(frame);
             Exit(frame, exit);
             return;

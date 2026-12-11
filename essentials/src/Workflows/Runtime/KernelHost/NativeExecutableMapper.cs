@@ -466,21 +466,26 @@ public static class NativeExecutableMapper
         private static readonly VariableReadFallback EveryVisibleVariable = new([]);
 
         /// <summary>
-        /// The workflow state a node's script may use (#6792, spec 1264), from what publication pinned on the node: its body
-        /// read plan, its may-write set or mark, and its workflow-state access. Null for a node without any. The variables are
+        /// The workflow state a script node may use (#6792, spec 1264), from what publication pinned on the node: its body
+        /// read plan, its may-write set or mark, and its workflow-state access. Null for a node that is no script node (its
+        /// script result input is not pinned) or that uses none of these. The variables are
         /// the names its body reads literally, each resolved where it was pinned, then its computed-read candidates, then
         /// every variable visible where it runs; a loop's item and index are read-only to it. A write to a workflow variable
-        /// meets that variable's null contract, as a Set or a capture of it does. Names no activity type.
+        /// meets that variable's null contract, as a Set or a capture of it does. A script in a reusable activity's body has no
+        /// <c>workflowState</c>: placement refuses a direct use there (VF-STATE-002) and leaves an indirect one to a capability
+        /// that refuses every call, which this is. Names no activity type.
         /// </summary>
         /// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
         private Native.ScriptAccess? ScriptAccess(ExecutableNode source, Native.Node node, Scope scope)
         {
             var metadata = source.Metadata;
+            if (!metadata.ContainsKey(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ScriptResultInputKey)) return null;
             var plan = ScriptBodyReadPlan.Of(source);
             var writes = metadata.ContainsKey(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.MayWriteVariables) ||
                 metadata.ContainsKey(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.MayWriteEveryVisibleVariable);
-            var workflowState = metadata.GetValueOrDefault("accessesWorkflowState") == "true";
-            if (plan is null && !writes && !workflowState) return null;
+            var accessesState = metadata.GetValueOrDefault("accessesWorkflowState") == "true";
+            if (plan is null && !writes && !accessesState) return null;
+            var workflowState = accessesState && scope.Graph is null;
             var variables = new List<Native.HostVariableRead>();
             void Add(Native.HostVariableRead read)
             {

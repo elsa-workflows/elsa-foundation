@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Implemented ([#6871](https://github.com/elsa-workflows/elsa-foundation/pull/6871))
 
 **Input**: #6792. A Run JavaScript body on the default (kernel) host cannot read or write workflow variables, outputs,
 the correlation id or the instance name.
@@ -50,9 +50,8 @@ open question in #6792: ADR 0090 holds for script bodies on the kernel. In detai
 - **Ordering** (ADR 0090 decision 7): an inline step reads and commits in one turn, so no other step commits between
   its reads and its writes. A script placed in the background stays refused (spec 1230).
 - **Closed scopes** (spec 1241): a script in a reusable activity's body sees only its body's inputs and variables, and
-  writes only its body's variables. A workflow output it sets is the reusable activity's output, as Set Output in a body
-  does (spec 1234). The correlation id and the instance name it sets are the calling instance's, as Set Correlation Id
-  and Set Instance Name in a body do.
+  writes only its body's variables. It has no `workflowState`: publication refuses a direct use there (VF-STATE-002),
+  and an indirect one (a computed member) reaches a surface that refuses every call, so the step faults.
 - **Workflow state** (spec 1234): `workflowState.setOutput(name, value)` sets a workflow output, and
   `workflowState.setCorrelationId(id)` and `workflowState.setInstanceName(name)` set the instance's labels, each with the same rules and
   faults as the Set Output, Set Correlation Id and Set Instance Name steps, committed with the step.
@@ -91,7 +90,7 @@ after the run and the value a later step saw.
 
 ### Edge Cases
 
-- A script that reads a variable it never writes, beside a capture of that variable: the capture wins.
+- A script that writes a variable that the step also captures into: the capture wins.
 - A script that writes `null` to a number variable: the null contract faults the step, or writes the default under DefaultOnNull.
 - A script in a reusable body that names a workflow variable of its caller: it reads `undefined` and its write faults.
 - A script that sets a correlation id that is not a string: the step faults, as Set Correlation Id does.
@@ -105,7 +104,7 @@ after the run and the value a later step saw.
 - **FR-003**: Its writes MUST meet the variable's null contract and the node's lost-update mode, and apply before the node's captures.
 - **FR-004**: A loop's item and index MUST be read-only to the script; a write to an undeclared or unmapped name MUST fault the step before its commit.
 - **FR-005**: `workflowState.setOutput`, `.setCorrelationId` and `.setInstanceName` MUST set the output and labels with the rules of the matching intrinsic, committed with the step; reading them back in the same script MUST see the value set.
-- **FR-006**: In a reusable activity's body the script MUST see and write only the body's variables; an output it sets is the body's.
+- **FR-006**: In a reusable activity's body the script MUST see and write only the body's variables, and every `workflowState` call MUST fault the step.
 - **FR-007**: Publishing on the default host MUST no longer refuse a Run JavaScript because its body uses workflow state; a background placement MUST stay refused by publication (spec 1230, unchanged).
 - **FR-008**: The change MUST be marked in code and in the PR as an interim piece of ADR 0101 slice 3, with the acceptance tests named so slice 3 can keep them.
 

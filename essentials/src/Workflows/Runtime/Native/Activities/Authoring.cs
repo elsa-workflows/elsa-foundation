@@ -478,6 +478,7 @@ public interface INativeStepState
 }
 
 /// <summary>What one read of <see cref="INativeStepState.ReadVariable"/> gave: a value, no such variable, or a refusal.</summary>
+/// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
 public readonly record struct NativeVariableRead(bool Found, JsonNode? Value, string? Refusal = null)
 {
     public static NativeVariableRead Missing => default;

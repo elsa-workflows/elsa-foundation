@@ -19,7 +19,7 @@
 ## Phase 3: Polish
 
 - [x] T009 Build the touched projects; run the KernelHost unit tests filtered to the new and changed tests, then the KernelHost test project once.
-- [ ] T010 Set spec status, update `docs/architecture/definitions-on-the-kernel.md` "Outside this path" if it names the gap, and refresh EXTENSION_POINTS/maps if a check asks.
+- [x] T010 Set spec status, update `docs/architecture/definitions-on-the-kernel.md` "Outside this path" if it names the gap, and refresh EXTENSION_POINTS/maps if a check asks.
 
 ## Dependencies
 

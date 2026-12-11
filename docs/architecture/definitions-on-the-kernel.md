@@ -357,8 +357,8 @@ section lists what is applied.
   `INativeStepState` over it. Reads go through the model's own read, so they are recorded for the lost-update rule.
   Every write (a variable, an output, the correlation id, the instance name) is kept on the step state and applied in
   the step's `Complete`: checked first (Set Output's rules, the label size, each variable's null contract, the node's
-  lost-update mode), then applied, the script's variable writes before the captures. A step that faults, is cancelled
-  or suspends applies none. The host adapts the step state to the JavaScript evaluator's variable session and
+  lost-update mode), then applied, the script's variable writes before the captures. A step that faults or is
+  cancelled applies none. A script in a reusable activity's body has no `workflowState` (VF-STATE-002). The host adapts the step state to the JavaScript evaluator's variable session and
   workflow-state surface. This is an interim piece of ADR 0101 slice 3 (#6779), which owns where the surface goes when
   RunJavaScript becomes its module class.
 

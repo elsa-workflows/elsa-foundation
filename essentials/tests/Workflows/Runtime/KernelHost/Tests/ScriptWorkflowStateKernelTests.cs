@@ -133,11 +133,45 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Under_DefaultOnNull_a_null_written_to_a_number_variable_writes_its_default()
+    {
+        var turn = await RunAsync(Sequence("root", Script("clear", "variables.Count = null;")), new WorkflowValuePolicies(DefaultOnNull: true),
+            Variable("v-count", "Count", 3, "Int32"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(0, turn.Native.Variables["Count"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_read_of_a_variable_this_host_refuses_faults_the_step_even_when_the_script_catches_it()
+    {
+        // 'Temp' is a container's own variable, which this host does not map: the candidate keeps its refusal.
+        var plan = new ScriptBodyReadPlan("Script", "JavaScript", new Dictionary<string, VariableExpressionParameterBinding>(),
+            new VariableReadFallback([new("Temp", "root", "v-temp"), new("Total", WorkflowScope, "v-total")]));
+        var script = Node("read", Types.RunJavaScript,
+            [Literal("Script", "variables.Total = 2; try { return variables[name()]; } catch (e) { throw new Error('other'); } function name() { return 'Temp'; }", "String")],
+            metadata: new Dictionary<string, string>
+            {
+                [RuntimeMetadataKeys.ScriptResultInputKey] = "Script",
+                [RuntimeMetadataKeys.ScriptBodyReadPlan] = plan.Serialize(),
+                [RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true",
+            });
+        var root = Sequence("root", script);
+
+        var turn = await RunAsync(root, Variable("v-total", "Total", 1, "Int32"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal(Native.INativeStepState.RefusedCode, (string?)turn.Output!["Code"]);
+        Assert.Contains("'Temp'", (string?)turn.Output["Message"], StringComparison.Ordinal);
+        Assert.Equal(1, turn.Native.Variables["Total"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task A_script_sets_the_workflow_output_correlation_id_and_instance_name()
     {
         var root = Sequence("root", Script("state",
             "workflowState.setOutput('Result', 42); workflowState.setCorrelationId('order-7'); workflowState.setInstanceName('Order 7');" +
-            " return workflowState.getOutput('Result') + workflowState.getCorrelationId().length;", captures: [Capture("result", "Echo")]),
+            " return workflowState.getOutput('Result') + workflowState.getCorrelationId().length + workflowState.getInstanceName().length;", captures: [Capture("result", "Echo")]),
             SetOutput("echo", "echo", VariableRead("value", "v-echo")));
 
         var turn = await RunAsync(root, Variable("v-echo", "Echo"));
@@ -145,7 +179,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal(42, turn.Output!["Result"]!.GetValue<int>());
         // The script read back what it set within the same step.
-        Assert.Equal(49, turn.Output["echo"]!.GetValue<int>());
+        Assert.Equal(56, turn.Output["echo"]!.GetValue<int>());
         Assert.Equal("order-7", turn.Labels[Native.NativeLabels.CorrelationId]);
         Assert.Equal("Order 7", turn.Labels[Native.NativeLabels.InstanceName]);
     }
@@ -179,6 +213,31 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_script_in_a_reusable_activitys_body_cannot_write_its_callers_variable()
+    {
+        var root = Sequence("root", MappingStructureTests.Graph("approve", out _, inner: Script("reach", "variables.Outer = 1;")));
+
+        var turn = await RunAsync(root, Variable("v-out", "out"), Variable("v-outer", "Outer", 5, "Int32"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal(Native.INativeStepState.RefusedCode, (string?)turn.Output!["Code"]);
+        Assert.Equal(5, turn.Native.Variables["Outer"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_script_in_a_reusable_activitys_body_has_no_workflow_state()
+    {
+        // Placement refuses a direct use there (VF-STATE-002); an indirect one reaches a capability that refuses every call.
+        var root = Sequence("root", MappingStructureTests.Graph("approve", out _, inner: Script("reach", "const m = 'setCorrelationId'; workflowState[m]('x');")));
+
+        var turn = await RunAsync(root, Variable("v-out", "out"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.False(turn.Labels.ContainsKey(Native.NativeLabels.CorrelationId));
+        Assert.False(NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out"))).Nodes["reach"].Script!.WorkflowState);
+    }
+
+    [Fact]
     public void A_script_node_maps_its_pinned_names_and_the_loops_read_only_names()
     {
         var plan = new ScriptBodyReadPlan("Script", "JavaScript", new Dictionary<string, VariableExpressionParameterBinding>
@@ -186,7 +245,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
             ["variables.Total"] = new(WorkflowScope, "v-total", ExpressionParameterSurfaces.Variables),
         });
         var script = Node("read", Types.RunJavaScript, [Literal("Script", "return variables.Total + variables.currentItem;", "String")],
-            metadata: new Dictionary<string, string> { [RuntimeMetadataKeys.ScriptBodyReadPlan] = plan.Serialize() });
+            metadata: new Dictionary<string, string> { [RuntimeMetadataKeys.ScriptResultInputKey] = "Script", [RuntimeMetadataKeys.ScriptBodyReadPlan] = plan.Serialize() });
         var root = Node("loop", Types.ForEach, [Literal("Collection", new[] { 1 })], Structure("elsa.foreach.structure", new { body = "read" }),
             [Slot("ForEach.Body", script)]);
 
@@ -206,13 +265,19 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Script(string id, string source, Elsa.Workflows.Runtime.Core.Models.RuntimeOutputCapture[]? captures = null) =>
         Node(id, Types.RunJavaScript, [Literal("Script", source, "String")], captures: captures, metadata: new Dictionary<string, string>
         {
+            [RuntimeMetadataKeys.ScriptResultInputKey] = "Script",
             [RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true",
             ["accessesWorkflowState"] = "true",
         });
 
-    private async Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables)
+    private Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables) =>
+        RunAsync(root, null, variables);
+
+    private async Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, WorkflowValuePolicies? policies,
+        params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables)
     {
-        var workflow = NativeExecutableMapper.Map(Executable(root, variables));
+        var executable = Executable(root, variables);
+        var workflow = NativeExecutableMapper.Map(policies is null ? executable : WithValuePolicies(executable, policies));
         var options = MappedRunTests.GraphOutputOptions();
         options = new Native.NativeExecutionOptions
         {

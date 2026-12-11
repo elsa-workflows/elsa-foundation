@@ -40,6 +40,11 @@ public sealed class JintNativeScripts(IJavaScriptScriptEvaluator evaluator) : IN
         {
             throw new NativeScriptCompletionException(invalid.Code, invalid.Message);
         }
+        // A refused read is the step's fault, also when the script caught it and then failed another way.
+        catch (Exception) when (variables?.Refusal is { } refused && !cancellationToken.IsCancellationRequested)
+        {
+            throw new NativeScriptCompletionException(INativeStepState.RefusedCode, refused);
+        }
         // A refused read faults the step even when the script caught the error it raised (spec 1222 FR-017a).
         if (variables?.Refusal is { } refusal) throw new NativeScriptCompletionException(INativeStepState.RefusedCode, refusal);
         var value = result.Value is { } element ? JsonNode.Parse(element.GetRawText()) : null;
