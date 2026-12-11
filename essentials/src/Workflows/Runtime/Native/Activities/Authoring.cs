@@ -106,7 +106,12 @@ public sealed record ActivityFault(string Code, string Message)
 
 /// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>
 public abstract record Trigger;
-public sealed record EventTrigger(string Name) : Trigger;                                 // a subscription
+/// <summary>A subscription. A correlation id narrows it (spec 1259); <see cref="ExpiresAt"/> (Unix ms) is a match deadline.</summary>
+public sealed record EventTrigger(string Name) : Trigger
+{
+    public string? CorrelationId { get; init; }
+    public long? ExpiresAt { get; init; }
+}
 public sealed record TimerTrigger(long Milliseconds) : Trigger;                           // a message to self with a due time
 /// <summary>
 /// A child start and the message of its end. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.
@@ -123,7 +128,12 @@ public sealed record HttpTrigger(string Method, string Path, bool Resolved = fal
 
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
-public sealed record PublishEffect(string Event, JsonNode? Payload) : Effect;             // the kernel's publish
+/// <summary>The kernel's publish; a local one stays in the instance. A correlation id narrows who hears it (spec 1259).</summary>
+public sealed record PublishEffect(string Event, JsonNode? Payload) : Effect
+{
+    public string? CorrelationId { get; init; }
+    public bool Local { get; init; }
+}
 /// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
 public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
 {
@@ -204,6 +214,8 @@ public class ActivityContext
             (instance, frame, node, attempt, cancellationToken, operationKey ?? frame, recoverySource, iterationPath, effectKey);
 
     internal string? JobTenant { get; init; }
+    /// <summary>The tenant the foundation admitted the instance under, in a turn; null where the turn has none (#6396).</summary>
+    internal string? Tenant { get; init; }
     internal string OperationKey { get; }
     internal string? RecoverySource { get; }
     internal TextWriter? ConsoleOutput { get; init; }
@@ -292,6 +304,12 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 
     /// <summary>Records a warning on this step's execution (#6795).</summary>
     public Action<NativeWarning>? Warn { get; init; }
+
+    /// <summary>
+    /// The tenant the foundation admitted the instance under, or null where the turn has none (#6396). A host applies a
+    /// tenant's connections only to a run of that tenant.
+    /// </summary>
+    public string? Tenant { get; init; }
 }
 
 /// <summary>
@@ -352,7 +370,8 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
                 ProtectedInputs = Ref.ProtectedInputs ?? [],
-                Warn = context.Warn
+                Warn = context.Warn,
+                Tenant = context.Tenant
             }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.

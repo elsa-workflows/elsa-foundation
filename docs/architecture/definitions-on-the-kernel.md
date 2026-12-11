@@ -141,8 +141,18 @@ The host (`InstalledActivities`) runs it through `NativeExecutionOptions.HostedA
 type from a scope of the shell's services, sets its `[ActivityInput]` properties by key, runs it, and answers with its
 result written with the activity value profile. A completion on an undeclared outcome, without a required result, or an
 exception faults the activity. Publishing refuses, with the node named, an installed activity the shell does not
-register, one that waits, one placed in the background, and one with a credential, connection or structure input; the
-shell's toolbox hides such types in a set per reason (`kernel-installed-*`). A slot already published is restored
+register, one that waits, one placed in the background, and one with a credential or structure input; the shell's
+toolbox lists such a type as unavailable, with the refusal as its reason. A connection input is not refused (#6396):
+its value is a connection reference with no secret, and the activity resolves the connection itself from its scope's
+services (`IHttpConnectionApplicator`, which `ActorHttpConnections` composes). The host applies its tenant's
+connections only to a run the foundation admitted under that tenant, as it does for a protected HTTP job: the hosted call
+carries the instance's tenant. In a run of another tenant (a Test Run's isolated one) the host closes the run scope's
+`WorkflowConnectionAdmission`, so `HttpConnectionApplicator` refuses every connection however the activity built the
+reference, and an activity whose connection input is bound faults with `hosted.connection-unavailable` before it runs.
+What it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its invocation;
+the host masks the fault message it records with it, and releases the values when the activity ends. Only that fault
+text is masked: a result, a warning or a log line the activity writes with a revealed value is its own to keep clean, as
+for any activity. A slot already published is restored
 without that check, since a shell restores its publications before its startup tasks register its types. Anything else
 is refused as unknown.
 
@@ -308,11 +318,13 @@ section lists what is applied.
     `false` contributes no `currentIndex`.
   - An expression without the marker gets no lookup, so it cannot read a variable it does not name.
 - **A body's variable named as a loop's own.** A bound read or a Set of a reusable activity's body variable named
-  `currentItem` or `currentIndex` inside a ForEach in that body, or `index` inside a For, is refused: Native resolves
-  a name innermost first and would use the loop's value. A workflow variable of such a name is kept apart (see
-  "Variables"), so it is never refused for its name. Under a
+  `currentItem` inside a ForEach in that body, `currentIndex` inside one that exposes its index, or `index` inside a
+  For, is refused: Native resolves a name innermost first and would use the loop's value. A ForEach whose `ExposeIndex`
+  is the literal `false` declares no `currentIndex` in Native either (spec 1256), so it hides nothing of that name. A
+  workflow variable of such a name is kept apart (see "Variables"), so it is never refused for its name. Under a
   marker without candidates the loop's own is listed and the body's is not, which is how publication resolves the name;
-  only `currentIndex` under a ForEach that hides its index is refused there.
+  under a ForEach whose `ExposeIndex` is the literal `false` no `currentIndex` of the loop is listed, so the body's
+  `currentIndex` is.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings
   are evaluated synchronously inside a turn. The Workbench adapter calls the default shell's
   `IPortableExpressionEvaluator`, which applies the purity rules of the binding-pure profile and normalizes the result
@@ -359,7 +371,8 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 ## Outside this path
 
-- Secrets and Connections in bindings (refused, as above), and the conversions listed as refused under "Conversions".
+- Secrets in bindings (refused, as above), and the conversions listed as refused under "Conversions". A connection
+  reference binds as a literal (#6396).
 - Container-scoped variables, beyond what the mapper slice settles.
 - The null contract of an enum-typed or other registered value-type workflow variable, of a reusable activity's own
   variables and of a Set Output's value (spec 1232, #6794): the mapper reads no type registry, so these accept `null`.

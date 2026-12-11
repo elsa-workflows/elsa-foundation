@@ -139,7 +139,8 @@ public sealed class MappingStructureTests
 
         var workflow = NativeExecutableMapper.Map(Executable(root));
 
-        Assert.Equal(["Items"], workflow.Root.Inputs.Keys);
+        // ExposeIndex passes by name: Native's ForEach hides its index when it is off (spec 1256).
+        Assert.Equal(["ExposeIndex", "Items"], workflow.Root.Inputs.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]

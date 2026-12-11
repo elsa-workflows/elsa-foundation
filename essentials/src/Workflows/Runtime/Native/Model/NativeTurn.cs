@@ -30,6 +30,8 @@ internal interface INativeTurn
     bool SavesWaitRecipes { get; }
     string OperationOrigin { get; }
     string? TestScopeId => null;
+    /// <summary>The tenant the foundation admitted this instance under, when the turn has one (#6396).</summary>
+    string? Tenant => null;
     NativeDecisionSource? ExactDecisionSource => null;
     long Now { get; }
     NativeState State { get; }

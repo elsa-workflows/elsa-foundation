@@ -53,10 +53,14 @@ internal sealed class NativeTurn : Models.ITurn
     }
 
     /// <summary>The instance's next turn on <paramref name="model"/> with <paramref name="messages"/> as its inbox, after a restart.</summary>
-    public async Task<NativeTurn> DeliverAsync(NativeExecutionModel model, params Contract.Message[] messages)
+    public Task<NativeTurn> DeliverAsync(NativeExecutionModel model, params Contract.Message[] messages) =>
+        DeliverAtAsync(model, Now, messages);
+
+    /// <summary>As <see cref="DeliverAsync"/>, with the turn's clock at <paramref name="now"/> (Unix ms).</summary>
+    public async Task<NativeTurn> DeliverAtAsync(NativeExecutionModel model, long now, params Contract.Message[] messages)
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
-        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent);
+        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { Now = now };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
@@ -72,7 +76,8 @@ internal sealed class NativeTurn : Models.ITurn
     public NativeState Native => (NativeState)State;
 
     public Models.InstanceInfo Instance { get; }
-    public long Now => 1_700_000_000_000;
+    public const long DefaultNow = 1_700_000_000_000;
+    public long Now { get; private init; } = DefaultNow;
     public IReadOnlyList<Contract.Message> Inbox { get; }
     public object State { get; set; }
     public object? Ambient => null;
@@ -126,9 +131,18 @@ internal sealed class NativeTurn : Models.ITurn
     }
     public void CancelJob(string key) { }
     public void Hold(Contract.Message message) { }
-    public void Subscribe(string key, string wait, bool keep = false) { }
-    public void Unsubscribe(string key, string wait) { }
-    public string Publish(string key, string? payload, TimeSpan keepFor) => $"event-{++_sent}";
+    public void Subscribe(string key, string wait, bool keep = false) => Subscribed.Add((key, wait));
+    public void Unsubscribe(string key, string wait) => Unsubscribed.Add((key, wait));
+    public string Publish(string key, string? payload, TimeSpan keepFor)
+    {
+        Published.Add((key, payload));
+        return $"event-{++_sent}";
+    }
+
+    /// <summary>The subscriptions this turn made, the ones it removed and the events it published.</summary>
+    public List<(string Key, string Wait)> Subscribed { get; } = [];
+    public List<(string Key, string Wait)> Unsubscribed { get; } = [];
+    public List<(string Key, string? Payload)> Published { get; } = [];
     public void Record(object entry) => Recorded.Add(JsonSerializer.SerializeToElement(entry));
     public void Rebind(string workflow) { }
     public void SetLabel(string name, string? value) => Labels[name] = value;
