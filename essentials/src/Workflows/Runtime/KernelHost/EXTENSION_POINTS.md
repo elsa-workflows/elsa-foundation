@@ -46,8 +46,9 @@ module's availability reason for the pinned activity version.
 - **Implementation:** `WorkflowsRuntimeKernelInProcessHosting` registers the scoped `DefaultRuntimeSecretMask` with
   `TryAdd`, so a host's own mask registered first is kept. Its `PostConfigureServices` fails composition with
   `MultipleRuntimeSecretMasksException`, naming each, when more than one is registered (constitution 2.6.2).
-- **Depends on it:** `InstalledActivities`, which resolves it from each run's scope, masks the fault it records with what
-  the activity registered under its invocation, and releases the values (#6396); and `HttpConnectionApplicator`, which
+- **Depends on it:** `InstalledActivities`, which resolves it from each run's scope, registers each credential secret it
+  resolves under the invocation (spec 1263), masks the fault it records with what it and the activity registered, and
+  releases the values (#6396); and `HttpConnectionApplicator`, which
   registers a connection's revealed credentials with it.
 - **Override:** register your own mask before the feature, or `services.Replace(...)` it after. A protected HTTP job on
   the kernel does not resolve it: `KernelShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.

@@ -315,18 +315,19 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     /// The secret references bound to the activity's credential inputs, by input key (spec 1263). Never a value: the host
     /// resolves each one when it runs the activity, and none is in <see cref="Inputs"/>.
     /// </summary>
-    public IReadOnlyDictionary<string, NativeSecretReference> Secrets { get; init; } = new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal);
+    internal IReadOnlyDictionary<string, NativeSecretReference> Secrets { get; init; } = new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal);
 }
 
 /// <summary>A stored secret, by its name and optional type and scope; never its value (spec 1263). The tenant is the run's.</summary>
-public sealed record NativeSecretReference(string Name, string? TypeName = null, string? Scope = null);
+/// <remarks>Internal: a stop-gap on the installed-activity bridge, which ADR 0101 slice 3 replaces.</remarks>
+internal sealed record NativeSecretReference(string Name, string? TypeName = null, string? Scope = null);
 
 /// <summary>
 /// An installed activity's background placement (spec 1263): it runs as a background job, as an activity with
 /// <see cref="BackgroundAttribute"/> does, with the same timeout rule. All null and 0 for a node an author placed in the
-/// background whose activity declares no placement: no deadline.
+/// background whose activity declares no placement: no deadline. Internal, as <see cref="NativeSecretReference"/> is.
 /// </summary>
-public sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
+internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
 
 /// <summary>
 /// A warning a step raised (#6795), recorded on its execution: a stable code, a message that carries no value, whether it

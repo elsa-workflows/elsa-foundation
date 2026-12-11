@@ -10,7 +10,13 @@
 the acceptance lines of ADR 0101 slice 3 (#6779) for activities a host or module installs: "a third-party leaf with a
 credential input and one with background placement and a timeout outcome run". The rest of slice 3 (the engine creating
 registered leaves itself, the eight built-in leaves merged into their module classes, `HostedActivity` and
-`InstalledActivities` deleted) is not in this spec. Child activities are spec 1264; waiting activities are slice 6.
+`InstalledActivities` deleted) is not in this spec. Child activities are spec 1265; waiting activities are slice 6.
+
+**A stop-gap on the bridge.** Like #6861 (connection inputs), this runs the two capabilities on today's installed-activity
+bridge (`HostedActivity`, `InstalledActivities`), which ADR 0101 slice 3 deletes. It adds no public type to the Native
+authoring surface and no twin. What slice 3 keeps is the behaviour and its tests: a secret stays a reference everywhere
+the run keeps anything and is resolved at each activation under the run's tenant; background placement is a declared
+trait on the activity's registration. Slice 3 moves both into the engine's own leaf creation and ports these tests.
 
 ## Problem
 
@@ -122,8 +128,11 @@ activity runs as a background job and the step completes with its result and out
 - **FR-004**: Each resolved value MUST be registered with the host's secret mask for that activation, so the fault
   message the host records is masked, and MUST be released when the activation ends.
 - **FR-005**: A reference the host cannot resolve MUST fault the step before the activity runs, with one of three
-  stable codes: no secret resolver composed; the run's tenant gets no secrets of this shell; the resolver failed (the
-  message names the input and the resolver's failure code). No message carries a value or the store's error text.
+  stable codes: no secret resolver or no secret mask composed (`hosted.secret-unavailable`); the run's tenant gets no
+  secrets of this shell (`hosted.secret-not-admitted`); the resolver failed (`hosted.secret-unresolved`, the message
+  names the input and the resolver's failure code). A secret for an input that is no credential input of the activity
+  faults `hosted.input-unknown`, and a value the input's type cannot hold faults `hosted.input-invalid`. No message
+  carries a value or the store's error text.
 - **FR-006**: A secret bound to anything other than a credential input of an installed activity MUST stay refused at
   mapping, with today's message.
 - **FR-007**: The kernel host MUST run an installed activity as background work when its class declares background
@@ -131,9 +140,10 @@ activity runs as a background job and the step completes with its result and out
   Background. The background-placement refusal is removed.
 - **FR-008**: Background work for an installed activity MUST run the activity through the same installed-activity
   runner as an inline step: the same input reading, result checks (declared outcomes, required result), connection
-  admission and masking, under the tenant of the work.
-- **FR-009**: The deadline MUST come from the declared timeout input when bound and valid, else the declared default;
-  when it passes, the step completes on the declared timeout outcome, or faults without one. A node placed in the
+  admission and masking, under the tenant of the work. The job reads nulls by the workflow's DefaultOnNull and
+  undefined-as-null settings; it has no step to record a null-default warning on, so that warning is not recorded.
+- **FR-009**: The deadline MUST come from the declared timeout input when bound and valid, else the declared default
+  (also when the activity declares no timeout input); when it passes, the step completes on the declared timeout outcome, or faults without one. A node placed in the
   background whose class declares no placement has no deadline.
 - **FR-010**: A toolbox entry for an installed activity with a credential input or a background declaration MUST no
   longer be shown as unavailable for that reason.
@@ -169,4 +179,8 @@ activity runs as a background job and the step completes with its result and out
 - Old-contract installed activities (`Elsa.Activities.Runtime.Core`) are the installed activities hosts ship today; this
   spec runs them. Running new-contract registrations from the engine itself is the rest of ADR 0101 slice 3.
 - The background-placement declaration is read from the activity's registration (its descriptor), as ADR 0101 puts the
-  trait there.
+  trait there. Every kernel host path maps through the activity registry; a mapping without one (tests, tools) sees
+  only the node's own placement.
+- An installed activity declares the trait with ADR 0101's `[Background]` from the contract package
+  (`Elsa.Activities`), which slice 3 keeps; `[BackgroundExecutionSafe]` keeps its publication meaning (the node may be
+  placed in the background).

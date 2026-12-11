@@ -222,7 +222,12 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         var path = args.IterationPath ?? throw new InvalidOperationException("A background job needs an iteration path.");
         var key = args.EffectKey ?? throw new InvalidOperationException("A background job needs an effect key.");
         var result = await activity.ExecuteAsync(new ActivityContext(actor, args.Frame, node.Id, 0,
-            cancellationToken, path, key) { Http = http, JobTenant = jobTenant, Hosted = hosted });
+            cancellationToken, path, key)
+        {
+            // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.
+            UndefinedAsNull = executable.UndefinedAsNull, DefaultOnNull = executable.DefaultOnNull,
+            Http = http, JobTenant = jobTenant, Hosted = hosted
+        });
         return new BackgroundResult(result.Kind, result.Result, result.Outcome, result.Fault, result.Outcomes);
     }
 

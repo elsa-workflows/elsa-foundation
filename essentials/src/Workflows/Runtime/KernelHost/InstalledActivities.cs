@@ -236,7 +236,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         }
     }
 
-    /// <summary>A credential input takes a secret, and the host composes no secret store or no secret mask (spec 1263).</summary>
+    /// <summary>A credential input takes a secret, and the host composes no secret resolver or no secret mask (spec 1263).</summary>
     public const string SecretUnavailableCode = "hosted.secret-unavailable";
 
     /// <summary>A credential input takes a secret of this host, and the run belongs to no tenant the host resolves secrets for.</summary>
@@ -258,7 +258,9 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 return Fault("hosted.input-unknown", $"{type.Name} has no credential input '{key}'. Republish the workflow against the installed activity.");
             if (services.GetService<IRuntimeSecretResolver>() is not { } resolver || mask is null)
                 return Fault(SecretUnavailableCode,
-                    $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret store. Compose one, or unbind the input.");
+                    mask is null
+                        ? $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret mask, so the secret could leak into a fault. Compose one, or unbind the input."
+                        : $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret store. Compose one, or unbind the input.");
             if (tenant is null)
                 return Fault(SecretNotAdmittedCode,
                     $"{type.Name}'s credential input '{key}' takes a secret of this host, and this run does not belong to the host's tenant, so the secret is not resolved.");

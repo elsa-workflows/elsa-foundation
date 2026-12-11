@@ -1173,10 +1173,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     // The job timeout a background activity takes from one of its inputs (BackgroundAttribute.TimeoutInput), else its default.
     private static TimeSpan? TimeoutInput(Node node, JsonObject inputs)
     {
-        if (BackgroundPlacement(node) is not { TimeoutInput: { } input } background) return null;
-        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one takes the default
-        // (the activity faults on a refused one when its job runs).
-        return ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
+        if (BackgroundPlacement(node) is not { } background) return null;
+        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one, or no timeout
+        // input at all, takes the default (the activity faults on a refused one when its job runs).
+        return background.TimeoutInput is { } input && ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
             : background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
     }
 

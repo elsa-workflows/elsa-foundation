@@ -208,6 +208,56 @@ public sealed class InstalledCredentialAndBackgroundTests
         Assert.Empty(resolver.Requests);
     }
 
+    [Fact]
+    public async Task A_host_without_a_secret_mask_faults_the_step_before_it_resolves()
+    {
+        var resolver = new FakeResolver();
+        var log = new SecretLog();
+        var services = new ServiceCollection().AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log).BuildServiceProvider();
+        var runner = new InstalledActivities(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+
+        var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
+
+        Assert.Equal(InstalledActivities.SecretUnavailableCode, transition.Fault!.Code);
+        Assert.Contains("no secret mask", transition.Fault.Message, StringComparison.Ordinal);
+        Assert.Empty(resolver.Requests);
+        Assert.Null(log.Seen);
+    }
+
+    [Fact]
+    public async Task A_secret_the_credential_input_cannot_hold_faults_without_quoting_it()
+    {
+        var (_, services, _, _) = Host();
+        var runner = new InstalledActivities(new InstalledActivityTests.Registry(("Tests.Installed.NumericKey", typeof(NumericKey))));
+
+        var transition = await runner.RunAsync(services, Call("ok") with { Activity = "Tests.Installed.NumericKey", Inputs = [] }, CancellationToken.None,
+            secretTenant: Tenant);
+
+        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+        Assert.DoesNotContain(SecretValue, transition.Fault.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Two_credential_inputs_are_both_resolved_and_both_masked()
+    {
+        var (_, services, resolver, _) = Host();
+        resolver.Values["payments.api-secret"] = "other-s3cr3t-1263";
+        var runner = new InstalledActivities(new InstalledActivityTests.Registry(("Tests.Installed.TwoKeys", typeof(TwoKeys))));
+        var call = new Native.NativeHostedCall("Tests.Installed.TwoKeys", [], "instance-1", "frame-1", "producer", 0, "effect-1")
+        {
+            Secrets = new Dictionary<string, Native.NativeSecretReference>
+            {
+                ["apiKey"] = Reference, ["apiSecret"] = new("payments.api-secret")
+            }
+        };
+
+        var transition = await runner.RunAsync(services, call, CancellationToken.None, secretTenant: Tenant);
+
+        Assert.Equal("partner.refused", transition.Fault!.Code);
+        Assert.Equal($"Rejected [secret:{SecretName}] with [secret:payments.api-secret].", transition.Fault.Message);
+        Assert.Equal(2, resolver.Requests.Count);
+    }
+
     // ---- background ---------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -264,6 +314,19 @@ public sealed class InstalledCredentialAndBackgroundTests
     }
 
     [Fact]
+    public async Task A_declared_default_sets_the_deadline_when_the_activity_declares_no_timeout_input()
+    {
+        var node = new Native.Node("partner", typeof(Native.HostedActivity))
+        {
+            Hosted = new Native.HostedActivityRef(Alias) { Background = new(DefaultTimeoutMilliseconds: 3_000, TimeoutOutcome: "TimedOut") }
+        };
+
+        var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new Native.NativeExecutionOptions());
+
+        Assert.Equal(NativeTurn.DefaultNow + 3_000, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
+    }
+
+    [Fact]
     public async Task A_deadline_that_passes_completes_on_the_declared_timeout_outcome()
     {
         var output = new StringWriter();
@@ -281,7 +344,74 @@ public sealed class InstalledCredentialAndBackgroundTests
         Assert.Equal("timed out", output.ToString().Trim());
     }
 
+    [Fact]
+    public async Task A_deadline_that_passes_without_a_declared_timeout_outcome_faults_the_step()
+    {
+        var node = new Native.Node("partner", typeof(Native.HostedActivity))
+        {
+            Hosted = new Native.HostedActivityRef(Alias) { Background = new(DefaultTimeoutMilliseconds: 5_000) }
+        };
+        var workflow = Native.Wf.Workflow("background", node);
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow));
+        var first = await NativeTurn.StartAsync(model, workflow);
+
+        var done = await first.DeliverAsync(model, new Contract.Message("finished", Contract.Kinds.JobFinished,
+            JsonSerializer.Serialize(new Contract.JobFinished(Assert.Single(first.Jobs).Key, null, "timeout"))));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, done.Status);
+        Assert.Equal("job", done.Output?["Code"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_background_installed_activity_on_a_host_that_runs_none_faults_unavailable()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow));
+
+        var done = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, done.Status);
+        Assert.Equal("hosted.unavailable", done.Output?["Code"]?.GetValue<string>());
+    }
+
+    // The job carries the tenant the foundation ran it under, which the host's runner admits connections and secrets by.
+    [Fact]
+    public async Task A_background_job_hands_the_runner_its_tenant_and_null_reading()
+    {
+        var seen = new List<Native.NativeHostedCall>();
+        var mapped = NativeExecutableMapper.Map(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
+        var workflow = new Native.Workflow(mapped.Id, mapped.Root, mapped.Variables, mapped.Definition) { DefaultOnNull = true, UndefinedAsNull = true };
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new Native.NativeExecutionOptions { HostedActivities = new Recording(seen) });
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var (key, arguments) = Assert.Single(first.Jobs);
+
+        await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, "tenant-b"), CancellationToken.None);
+
+        var call = Assert.Single(seen);
+        Assert.Equal("tenant-b", call.Tenant);
+        // The job reads nulls as the workflow does, as an inline step does.
+        Assert.True(call.DefaultOnNull);
+        Assert.True(call.UndefinedAsNull);
+    }
+
     // ---- fixtures -----------------------------------------------------------------------------------------------------
+
+    private sealed record TenantJob(Contract.ActorRef Actor, string Key, string? Arguments, string? Tenant) : Contract.IJob
+    {
+        public string AttemptId => "attempt-1";
+        public int AttemptNumber => 1;
+        public long? Deadline => null;
+    }
+
+    private sealed class Recording(List<Native.NativeHostedCall> seen) : Native.INativeHostedActivities
+    {
+        public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken)
+        {
+            seen.Add(call);
+            return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, null, "Done"));
+        }
+    }
 
     private static Native.Node HostedBackground(int? timeout)
     {
@@ -348,6 +478,27 @@ public sealed class InstalledCredentialAndBackgroundTests
                 ? RuntimeSecretResolution.Success(value)
                 : RuntimeSecretResolution.Failure("NotFound", isRetryable: false));
         }
+    }
+
+    public sealed class NumericKey : Activity
+    {
+        [ActivityInput(Key = "apiKey", IsCredential = true)]
+        public int ApiKey { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+    }
+
+    public sealed class TwoKeys : Activity
+    {
+        [ActivityInput(Key = "apiKey", IsCredential = true)]
+        public string? ApiKey { get; set; }
+
+        [ActivityInput(Key = "apiSecret", IsCredential = true)]
+        public string? ApiSecret { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Fault<ActivityUnit>(new ActivityFault("partner.refused", $"Rejected {ApiKey} with {ApiSecret}.")));
     }
 
     [Activity(Alias)]

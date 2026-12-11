@@ -18,11 +18,11 @@
 
 ## Phase 3: Tests
 
-- [x] T009 [US1] Runner tests: resolution, tenant, masking, failure codes (`InstalledActivityTests.cs`)
+- [x] T009 [US1] Runner tests: resolution, tenant, masking, failure codes (`InstalledCredentialAndBackgroundTests.cs`)
 - [x] T010 [US1][US2] Mapper tests: secrets and placement, refusals gone, structure refusal kept
 - [x] T011 [US2] Native tests: hosted background job, no secret in arguments, timeout outcome and deadline
 
 ## Phase 4: Docs and status
 
-- [x] T012 Update `docs/architecture/definitions-on-the-kernel.md` and `KernelHost/README.md`
+- [x] T012 Update `docs/architecture/definitions-on-the-kernel.md` and `KernelHost/EXTENSION_POINTS.md`
 - [ ] T013 Spec status Implemented in the finishing PR
