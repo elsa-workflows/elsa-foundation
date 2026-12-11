@@ -71,7 +71,8 @@ public static class ActivityTimeouts
         TimeSpan span;
         if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var milliseconds))
         {
-            if (!double.IsFinite(milliseconds) || milliseconds > max.TotalMilliseconds) return false;
+            // Refused before the conversion, which overflows on a large negative number.
+            if (!double.IsFinite(milliseconds) || milliseconds <= 0 || milliseconds > max.TotalMilliseconds) return false;
             span = TimeSpan.FromMilliseconds(milliseconds);
         }
         else if (!(text.Contains(':') && TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out span)) && !TryIso(text, out span)) return false;

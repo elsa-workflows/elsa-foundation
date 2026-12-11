@@ -69,6 +69,10 @@ public sealed record BackgroundArgs(string Workflow, string Node, string Frame, 
     /// <summary>The exact executable remembered when this job was issued, when the run selected one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExecutableSelection { get; init; }
+
+    /// <summary>The frame's committed attempt (a durable external node commits 1 before it runs); 0 when none was committed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Attempt { get; init; }
 }
 
 public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault, IReadOnlyList<string>? Outcomes = null);
@@ -546,7 +550,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var path = IterationPath(frame);
             var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target))), path, EffectKeyOf(frame, path))
             {
-                ExecutableSelection = executable?.ExecutableSelection
+                ExecutableSelection = executable?.ExecutableSelection,
+                Attempt = frame.Attempt
             };
             turn.RecordFrameStart(frame);
             var jobTimeout = node.JobTimeout ?? TimeoutInput(node, arguments.Inputs);

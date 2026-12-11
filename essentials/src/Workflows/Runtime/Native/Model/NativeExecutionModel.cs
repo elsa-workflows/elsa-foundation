@@ -221,7 +221,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         var activity = (ILeaf)Hydrator.Create(node, args.Inputs);
         var path = args.IterationPath ?? throw new InvalidOperationException("A background job needs an iteration path.");
         var key = args.EffectKey ?? throw new InvalidOperationException("A background job needs an effect key.");
-        var result = await activity.ExecuteAsync(new ActivityContext(actor, args.Frame, node.Id, 0,
+        var result = await activity.ExecuteAsync(new ActivityContext(actor, args.Frame, node.Id, args.Attempt,
             cancellationToken, path, key)
         {
             // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.

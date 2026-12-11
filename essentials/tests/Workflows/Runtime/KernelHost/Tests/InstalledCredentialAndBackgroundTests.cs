@@ -396,6 +396,33 @@ public sealed class InstalledCredentialAndBackgroundTests
         Assert.True(call.UndefinedAsNull);
     }
 
+    // A durable external node commits attempt 1 before it runs; its job reports that attempt, as an inline step does.
+    [Fact]
+    public async Task A_background_job_hands_the_runner_its_committed_attempt()
+    {
+        var seen = new List<Native.NativeHostedCall>();
+        var workflow = NativeExecutableMapper.Map(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new Native.NativeExecutionOptions { HostedActivities = new Recording(seen) });
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var (key, arguments) = Assert.Single(first.Jobs);
+        var committed = JsonSerializer.Serialize(JsonSerializer.Deserialize<Native.BackgroundArgs>(arguments!)! with { Attempt = 1 });
+
+        await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, committed, "tenant-b"), CancellationToken.None);
+
+        Assert.Equal(1, Assert.Single(seen).Attempt);
+    }
+
+    [Theory]
+    [InlineData("-1e300")]
+    [InlineData("-5")]
+    [InlineData("0")]
+    public void A_timeout_of_no_positive_milliseconds_is_refused_without_overflowing(string milliseconds)
+    {
+        Assert.False(Native.ActivityTimeouts.TryParse(System.Text.Json.Nodes.JsonNode.Parse(milliseconds), Native.ActivityTimeouts.MaxTimeout, out var timeout));
+        Assert.Null(timeout);
+    }
+
     // ---- fixtures -----------------------------------------------------------------------------------------------------
 
     private sealed record TenantJob(Contract.ActorRef Actor, string Key, string? Arguments, string? Tenant) : Contract.IJob
