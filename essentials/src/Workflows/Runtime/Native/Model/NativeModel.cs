@@ -1234,7 +1234,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal INativeHostedComposites? HostedComposites => options.HostedComposites;
 
-
     internal IReadOnlyList<string> Running(string frame) =>
         [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
 
@@ -1423,7 +1422,6 @@ public sealed partial class CompositeContext
     internal IReadOnlyList<NativeChildActivation> Activations => _burst.Activations(_frame.Id);
     /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>
     internal bool Live => _burst.Live(_frame);
-    /// <summary>The tenant the foundation admitted the instance under, or null.</summary>
 
     public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null) => _burst.Schedule(_frame, child, tag, scope);
     public void Complete(string outcome = "Done", JsonNode? result = null) => _burst.Complete(_frame, outcome, result);
