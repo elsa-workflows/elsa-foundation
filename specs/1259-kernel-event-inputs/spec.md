@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Implemented — 2026-12-11, [#6864](https://github.com/elsa-workflows/elsa-foundation/pull/6864).
 
 **Input**: The generated activity reference (branch `agent/claude/6804-reference`) lists inputs that Studio offers and the
 default (kernel) host refuses at publication. The owner decided on 2026-12-11 that the kernel is the source of truth and
@@ -112,7 +112,9 @@ resumes only on the publish with its correlation id.
   correlation id behaves as today.
 - **FR-005**: An event delivered to a wait at or after its match deadline does not resume it; the wait stays. This holds
   for kernel deliveries, local publishes, the operator resume stimulus and test-run deliveries, so a test run answers as
-  production does.
+  production does: a test run does not list a wait past its deadline as one it can deliver to.
+  The deadline is judged when the instance processes the delivery, not when the event was published: the kernel's
+  delivery carries no publish time. An event published just before the deadline but processed after it does not match.
 - **FR-006**: A local publish resumes the matching waits of the publishing instance only, after the publishing turn
   commits, and makes no kernel publish.
 - **FR-007**: Correlation and deadline of a wait are part of the instance's saved state and survive a restart,

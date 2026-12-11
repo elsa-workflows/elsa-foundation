@@ -21,4 +21,4 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 - [x] T008 Tests: correlated match, mismatch, broadcast, uncorrelated wait vs correlated publish, restart, deadline
       before and after (and after restart), local delivery with and without correlation, no kernel publish for a
       local event, mapper accepts the four inputs (SC-001, SC-002)
-- [ ] T009 Build and run the KernelHost unit tests; review rounds until clean; set the status
+- [x] T009 Build and run the KernelHost unit tests; review rounds until clean; set the status

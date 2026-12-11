@@ -109,6 +109,16 @@ public sealed class NativeEventInputsTests
     }
 
     [Fact]
+    public async Task A_test_run_does_not_offer_a_wait_past_its_match_deadline()
+    {
+        var (_, waiting) = await WaitAsync(Wait(expiresAt: Deadline));
+        var deadline = Deadline.ToUnixTimeMilliseconds();
+
+        Assert.Single(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline - 1));
+        Assert.Empty(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline));
+    }
+
+    [Fact]
     public async Task A_local_publish_resumes_the_wait_of_its_own_instance_without_a_kernel_publish()
     {
         var workflow = Wf.Workflow("workflow", Wf.Parallel("root", null, Wait(), Publish(local: true)));
