@@ -106,7 +106,7 @@ class StagedCandidateTests(unittest.TestCase):
         build_paths = list(self.document["build_projects"])
         for invalid in (None, {}, [7, build_paths[1]], [], [build_paths[0]],
                         [*build_paths, build_paths[0]], [*build_paths, self.rows[2]["project_path"]],
-                        [build_paths[0], "src/Unknown.csproj"]):
+                        [build_paths[0], "src/Unknown.csproj"], ["src/app.csproj", build_paths[1]]):
             with self.subTest(build_projects=invalid):
                 self.document["build_projects"] = invalid
                 self.write_plan()
@@ -121,6 +121,26 @@ class StagedCandidateTests(unittest.TestCase):
         self.document["build_projects"] = list(reversed(build_paths))
         self.write_plan()
         self.assertEqual(2, len(self.verify()["packages"]))
+
+    def test_build_projects_rejects_case_aliases_as_duplicate_roots(self):
+        self.document["build_projects"].append("src/app.csproj")
+        self.write_plan()
+        with self.assertRaisesRegex(ValueError, "build_projects contains duplicate"):
+            self.verify()
+
+    def test_distinct_selected_ids_cannot_share_a_project_path(self):
+        original_build_paths = self.document["build_projects"]
+        for index in (1, 2):
+            original_path = self.rows[index]["project_path"]
+            for shared_build_paths in (["src/App.csproj"], ["src/App.csproj", "Src/APP.csproj"]):
+                alias = shared_build_paths[-1]
+                with self.subTest(package_id=self.rows[index]["package_id"], project_path=alias):
+                    self.rows[index]["project_path"] = alias
+                    self.document["build_projects"] = shared_build_paths if index == 1 else original_build_paths
+                    self.write_plan()
+                    with self.assertRaisesRegex(ValueError, "Duplicate selected project_path"):
+                        self.verify()
+            self.rows[index]["project_path"] = original_path
 
     def test_project_paths_must_be_repo_relative_even_when_both_fields_agree(self):
         original = self.rows[0]["project_path"]

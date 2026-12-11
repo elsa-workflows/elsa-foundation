@@ -66,25 +66,30 @@ def read_plan(contents):
     if not isinstance(rows, list) or not rows:
         raise ValueError("Candidate plan is missing selected packages")
     selected = {}
+    selected_paths = set()
     for row in rows:
         if (not isinstance(row, dict) or not matches(PACKAGE_ID, row.get("package_id")) or
                 not matches(STABLE_VERSION, row.get("version")) or not matches(FINGERPRINT, row.get("fingerprint")) or
                 type(row.get("requires_build")) is not bool):
             raise ValueError("Candidate package rows require an ID, stable version, fingerprint and build decision")
-        if not is_project_path(row.get("project_path")):
+        project_path = row.get("project_path")
+        if not is_project_path(project_path):
             raise ValueError("Candidate package rows require a repo-relative project_path")
         package_id = row["package_id"].lower()
         if package_id not in approved or package_id in selected:
             raise ValueError(f"Candidate package {row['package_id']} is unapproved or duplicated")
+        path_key = project_path.casefold()
+        if path_key in selected_paths:
+            raise ValueError(f"Duplicate selected project_path '{project_path}'")
+        selected_paths.add(path_key)
         selected[package_id] = row
 
     build_projects = plan.get("build_projects")
     if not isinstance(build_projects, list) or not all(is_project_path(project) for project in build_projects):
         raise ValueError("build_projects must be an array of repo-relative project paths")
-    build_roots = set(build_projects)
-    if len(build_roots) != len(build_projects):
+    if len({project.casefold() for project in build_projects}) != len(build_projects):
         raise ValueError("build_projects contains duplicate project paths")
-    if build_roots != {row["project_path"] for row in selected.values() if row["requires_build"]}:
+    if set(build_projects) != {row["project_path"] for row in selected.values() if row["requires_build"]}:
         raise ValueError("build_projects must match the project paths of exactly the rows requiring a build")
     return pins, selected, first_party
 
