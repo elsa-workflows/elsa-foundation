@@ -78,7 +78,39 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         : null;
 
     /// <summary>Runs one activation of an installed activity with services from <paramref name="services"/>.</summary>
+    /// <remarks>
+    /// #6396: what the activity revealed from a secret while it ran (a connection's credentials) is registered with the
+    /// scope's <see cref="IRuntimeSecretMask"/> under its invocation. The fault text this host records is masked with it,
+    /// whether the activity returned the fault or threw while it ran or was disposed, and the values are released when the
+    /// activation ends.
+    /// </remarks>
     public async ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken)
+    {
+        // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
+        // attempt ids are named after it, as before the kernel.
+        var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
+        var mask = services.GetService<IRuntimeSecretMask>();
+        try
+        {
+            return Masked(await RunUnmaskedAsync(services, call, invocation, cancellationToken), mask, invocation);
+        }
+        catch (Exception) when (cancellationToken.IsCancellationRequested) { throw; }
+        // An exception is recorded as the hosted activity's boundary records it, masked; without registrations it goes on
+        // to that boundary unchanged.
+        catch (Exception error) when (mask?.HasRegistrations(invocation) == true)
+        {
+            var cause = error is TargetInvocationException { InnerException: { } inner } ? inner : error;
+            var message = mask.Mask(invocation, cause.GetType().FullName + ": " + cause.Message);
+            return Fault("exception", message[..Math.Min(message.Length, 2048)]);
+        }
+        finally
+        {
+            mask?.Release(invocation);
+        }
+    }
+
+    private async ValueTask<Native.Transition> RunUnmaskedAsync(IServiceProvider services, Native.NativeHostedCall call, string invocation,
+        CancellationToken cancellationToken)
     {
         IActivity activity;
         if (call.PinnedVersion is { } pin)
@@ -98,12 +130,6 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
             activity = (IActivity)ActivatorUtilities.CreateInstance(services, installedType);
         }
         var type = activity.GetType();
-        // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
-        // attempt ids are named after it, as before the kernel.
-        var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
-        // #6396: what the activity revealed from a secret while it ran (a connection's credentials) is registered with the
-        // scope's mask under its invocation; the fault text this host records is masked with it, and the values are released.
-        var mask = services.GetService<IRuntimeSecretMask>();
         try
         {
             if (Hydrate(activity, type, call) is { } invalid) return invalid;
@@ -114,21 +140,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 // Spec 1232: an activity that evaluates a script itself passes the workflow's policy on.
                 UndefinedAsNull = call.UndefinedAsNull,
             };
-            ActivityTransition ended;
-            try
-            {
-                ended = await activity.ExecuteAsync(context);
-            }
-            catch (Exception) when (cancellationToken.IsCancellationRequested) { throw; }
-            // An exception is recorded as the hosted activity's boundary records it, masked; without registrations it
-            // goes on to that boundary unchanged.
-            catch (Exception error) when (mask?.HasRegistrations(invocation) == true)
-            {
-                var cause = error is TargetInvocationException { InnerException: { } inner } ? inner : error;
-                var message = mask.Mask(invocation, cause.GetType().FullName + ": " + cause.Message);
-                return Fault("exception", message[..Math.Min(message.Length, 2048)]);
-            }
-            return Masked(ended switch
+            return await activity.ExecuteAsync(context) switch
             {
                 // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no
                 // kernel form yet, so it faults here instead of quietly taking one branch.
@@ -141,21 +153,14 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                     Fault: new Native.ActivityFault("cancelled", reason)),
                 var other => Fault("hosted.suspend-unsupported",
                     $"{type.Name} ended in {other.Kind}, which installed activities cannot do on this host yet. Let it finish when it runs."),
-            }, mask, invocation);
+            };
         }
         finally
         {
-            try
+            switch (activity)
             {
-                switch (activity)
-                {
-                    case IAsyncDisposable disposable: await disposable.DisposeAsync(); break;
-                    case IDisposable disposable: disposable.Dispose(); break;
-                }
-            }
-            finally
-            {
-                mask?.Release(invocation);
+                case IAsyncDisposable disposable: await disposable.DisposeAsync(); break;
+                case IDisposable disposable: disposable.Dispose(); break;
             }
         }
     }

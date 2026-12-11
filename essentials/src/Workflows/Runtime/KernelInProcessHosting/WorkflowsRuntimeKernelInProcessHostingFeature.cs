@@ -158,8 +158,20 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         ConfigureStartDispatcher(services);
     }
 
-    public void PostConfigureServices(IServiceCollection services) =>
+    public void PostConfigureServices(IServiceCollection services)
+    {
         services.TryAddSingleton<IWorkflowExecutableStartPolicy, AllowWorkflowExecutableStartPolicy>();
+        // IRuntimeSecretMask is a replacement contract: this host registers its default with TryAdd, so a host that composes
+        // its own first keeps it, and a second registration fails startup here, naming each, instead of the last one winning.
+        var masks = services
+            .Where(descriptor => descriptor.ServiceType == typeof(IRuntimeSecretMask) && !descriptor.IsKeyedService)
+            .Select(descriptor => descriptor.ImplementationType?.FullName is { } implementation ? $"'{implementation}'"
+                : descriptor.ImplementationInstance?.GetType().FullName is { } instance ? $"an instance of '{instance}'"
+                : "a factory registration")
+            .ToArray();
+        if (masks.Length > 1)
+            throw new Elsa.Workflows.Runtime.Core.Exceptions.MultipleRuntimeSecretMasksException(masks);
+    }
 
     internal void ConfigureServices(IServiceCollection services, KernelShellStorage storage, bool protectChildExecutables = false)
     {

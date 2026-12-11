@@ -1,4 +1,5 @@
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,6 +41,47 @@ public sealed class KernelInProcessHostingRegistrationTests
             new WorkflowsRuntimeKernelInProcessHostingFeature { SqlitePath = Path.Join(directory.FullName, "kernel.db") }.ConfigureServices(services);
 
             Assert.Equal(typeof(OwnMask), Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IRuntimeSecretMask)).ImplementationType);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_second_secret_mask_fails_startup_naming_both()
+    {
+        var directory = Directory.CreateTempSubdirectory("kernel-registration-");
+        try
+        {
+            var feature = new WorkflowsRuntimeKernelInProcessHostingFeature { SqlitePath = Path.Join(directory.FullName, "kernel.db") };
+            var services = new ServiceCollection();
+            feature.ConfigureServices(services);
+            services.AddScoped<IRuntimeSecretMask, OwnMask>();
+
+            var refused = Assert.Throws<MultipleRuntimeSecretMasksException>(() => feature.PostConfigureServices(services));
+
+            Assert.Equal([$"'{typeof(DefaultRuntimeSecretMask).FullName}'", $"'{typeof(OwnMask).FullName}'"], refused.Implementations);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void One_secret_mask_passes_startup()
+    {
+        var directory = Directory.CreateTempSubdirectory("kernel-registration-");
+        try
+        {
+            var feature = new WorkflowsRuntimeKernelInProcessHostingFeature { SqlitePath = Path.Join(directory.FullName, "kernel.db") };
+            var services = new ServiceCollection();
+            feature.ConfigureServices(services);
+
+            feature.PostConfigureServices(services);
+
+            Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IRuntimeSecretMask));
         }
         finally
         {

@@ -6,9 +6,9 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 namespace Elsa.Workflows.Runtime.Services.Values;
 
 /// <summary>
-/// Default <see cref="IRuntimeSecretMask"/>, registered scoped by the runtime: each scheduler work item's dependency
-/// scope gets its own instance, which the activator registers resolved values with and the work handler's fault
-/// boundaries mask with.
+/// Default <see cref="IRuntimeSecretMask"/>, registered scoped by the kernel's in-process hosting feature: each run of an
+/// installed activity gets its own scope and instance, which the activity registers revealed values with and the kernel
+/// host's installed-activity runner masks fault messages with.
 /// </summary>
 /// <remarks>
 /// <para>

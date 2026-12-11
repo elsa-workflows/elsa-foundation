@@ -134,6 +134,22 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
+    public async Task What_an_installed_activity_revealed_is_masked_when_its_disposal_throws()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(LeaksOnDispose))));
+        await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+
+        var transition = await runner.RunAsync(scope.ServiceProvider, Call([]), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal("exception", transition.Fault!.Code);
+        Assert.DoesNotContain(RevealsSecret.Token, transition.Fault.Message, StringComparison.Ordinal);
+        Assert.Contains("[secret:crm]", transition.Fault.Message, StringComparison.Ordinal);
+        Assert.False(scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>().HasRegistrations("producer"));
+    }
+
+    [Fact]
     public async Task A_completed_installed_activity_releases_what_it_revealed()
     {
         var runner = new InstalledActivities(new Registry((Alias, typeof(RevealsSecret))));
@@ -724,6 +740,18 @@ public sealed class InstalledActivityTests
             log.Seen = Connection;
             return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
         }
+    }
+
+    /// <summary>Registers a credential it revealed, completes, and then throws with it while it is disposed.</summary>
+    public sealed class LeaksOnDispose(IRuntimeSecretMask mask) : Activity, IDisposable
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        {
+            mask.Register(context.InvocationId, "crm", RevealsSecret.Token);
+            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+        }
+
+        public void Dispose() => throw new InvalidOperationException($"Closing the session for {RevealsSecret.Token} failed.");
     }
 
     /// <summary>Registers a credential it revealed with the mask, as a connection applicator does, then answers as its mode says.</summary>

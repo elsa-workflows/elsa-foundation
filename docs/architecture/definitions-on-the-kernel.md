@@ -142,10 +142,10 @@ type from a scope of the shell's services, sets its `[ActivityInput]` properties
 result written with the activity value profile. A completion on an undeclared outcome, without a required result, or an
 exception faults the activity. Publishing refuses, with the node named, an installed activity the shell does not
 register, one that waits, one placed in the background, and one with a credential or structure input; the shell's
-toolbox hides such types in a set per reason (`kernel-installed-*`). A connection input runs (#6396): its value is a
-connection reference with no secret, and the activity resolves the connection itself from its scope's services. What
-it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its invocation, the
-host masks the fault message it records with it, and releases the values when the activity ends. A slot already published is restored
+toolbox lists such a type as unavailable, with the refusal as its reason. A connection input is not refused (#6396):
+its value is a connection reference with no secret, and the activity resolves the connection itself from its scope's
+services. What it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its
+invocation; the host masks the fault message it records with it, and releases the values when the activity ends. A slot already published is restored
 without that check, since a shell restores its publications before its startup tasks register its types. Anything else
 is refused as unknown.
 
