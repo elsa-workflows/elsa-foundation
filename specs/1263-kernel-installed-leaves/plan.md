@@ -37,7 +37,7 @@ whole-host suites run locally (owner rule).
    `NativeHostedCall.Secrets` carries it to the host. `HostedActivity` passes it on, inline and in a job.
 2. Mapper, hosted node: a `SecretRead` binding on an input whose pinned contract is a credential goes into `Secrets`
    and not into `Inputs`. Every other `SecretRead` is refused as today. `RequireHostedShape` drops the credential gap.
-3. `InstalledActivities`: `InstalledActivityGap.CredentialInput` removed. Before inputs are set, each secret is
+3. `InstalledActivities`: `InstalledActivityGap.CredentialInput` removed. After the plain inputs are set, each secret is
    resolved: no resolver or no mask → `hosted.secret-unavailable`; no tenant for this run → `hosted.secret-not-admitted`;
    a failed resolution → `hosted.secret-unresolved` naming the input and the resolver's failure code. A key that is no
    credential input of the type faults `hosted.input-unknown`-style before anything is resolved. The value is registered
@@ -56,7 +56,7 @@ whole-host suites run locally (owner rule).
 
 ### Docs
 
-9. `docs/architecture/definitions-on-the-kernel.md` and `KernelHost/README.md`: secrets on credential inputs of installed
+9. `docs/architecture/definitions-on-the-kernel.md` (the KernelHost README points there): secrets on credential inputs of installed
    activities, background installed activities.
 
 ## Tests

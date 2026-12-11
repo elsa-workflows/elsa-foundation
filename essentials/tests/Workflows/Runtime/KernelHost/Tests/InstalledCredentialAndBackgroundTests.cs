@@ -25,7 +25,8 @@ public sealed class InstalledCredentialAndBackgroundTests
 {
     private const string Alias = InstalledActivityTests.Alias;
     private const string SecretName = "payments.api-key";
-    private const string SecretValue = "s3cr3t-value-1263";
+    // Generated per run, as RuntimeSecretMaskTests does, so no literal in the source looks like a secret.
+    private static readonly string SecretValue = $"canary{Guid.NewGuid():N}";
     private const string Tenant = "tenant-a";
 
     private static readonly Native.NativeSecretReference Reference = new(SecretName);
@@ -200,7 +201,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_secret_for_an_input_that_is_no_credential_faults_before_it_is_resolved()
     {
         var (runner, services, resolver, _) = Host();
-        var call = Call("ok") with { Secrets = new Dictionary<string, Native.NativeSecretReference> { ["mode"] = Reference } };
+        var call = Call("ok") with { Secrets = new Dictionary<string, Native.NativeSecretReference> { ["apiKey"] = Reference, ["mode"] = Reference } };
 
         var transition = await runner.RunAsync(services, call, CancellationToken.None, secretTenant: Tenant);
 
@@ -241,7 +242,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task Two_credential_inputs_are_both_resolved_and_both_masked()
     {
         var (_, services, resolver, _) = Host();
-        resolver.Values["payments.api-secret"] = "other-s3cr3t-1263";
+        resolver.Values["payments.api-secret"] = $"canary{Guid.NewGuid():N}";
         var runner = new InstalledActivities(new InstalledActivityTests.Registry(("Tests.Installed.TwoKeys", typeof(TwoKeys))));
         var call = new Native.NativeHostedCall("Tests.Installed.TwoKeys", [], "instance-1", "frame-1", "producer", 0, "effect-1")
         {

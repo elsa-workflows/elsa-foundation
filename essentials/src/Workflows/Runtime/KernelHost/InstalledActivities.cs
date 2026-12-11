@@ -252,10 +252,14 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         IServiceProvider services, IRuntimeSecretMask? mask, string invocation, string? tenant, CancellationToken cancellationToken)
     {
         var properties = InputProperties.GetOrAdd(type, Discover);
-        foreach (var (key, reference) in call.Secrets.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-        {
-            if (!properties.TryGetValue(key, out var property) || FindAttribute(property)?.IsCredential != true)
+        var secrets = call.Secrets.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
+        // Every key is checked before any secret is resolved, so a stale key costs no store call.
+        foreach (var (key, _) in secrets)
+            if (!properties.TryGetValue(key, out var candidate) || FindAttribute(candidate)?.IsCredential != true)
                 return Fault("hosted.input-unknown", $"{type.Name} has no credential input '{key}'. Republish the workflow against the installed activity.");
+        foreach (var (key, reference) in secrets)
+        {
+            var property = properties[key];
             if (services.GetService<IRuntimeSecretResolver>() is not { } resolver || mask is null)
                 return Fault(SecretUnavailableCode,
                     mask is null

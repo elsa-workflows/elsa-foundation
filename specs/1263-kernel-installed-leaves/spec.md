@@ -120,7 +120,8 @@ activity runs as a background job and the step completes with its result and out
   credential-input refusal at publication, in the toolbox and at run time is removed.
 - **FR-002**: A secret reference bound to a credential input of an installed activity MUST travel through the
   published workflow, the run's state, its retry material and any background work's arguments as the reference only.
-  No secret value is ever stored by the run.
+  The run never stores a secret value of its own accord; a value the activity itself returns as its result or
+  output is the activity's to keep out, as it is for a built-in activity.
 - **FR-003**: The host MUST resolve each such reference when the activity is activated, each time it is activated,
   through the host's one secret resolver, under the tenant the host applies its own connections to for that run (the
   shell's tenant for a run of that tenant or the shell's Test Run namespace, spec 1261), and set the value on the input
