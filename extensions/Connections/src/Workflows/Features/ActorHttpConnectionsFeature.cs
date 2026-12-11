@@ -40,12 +40,26 @@ public sealed class ActorHttpConnectionsFeature : IShellFeature
             options.HttpMessageHandlerBuilderActions.Add(builder =>
             {
                 var http = builder.Services.GetService<IOptions<HttpActivityOptions>>()?.Value ?? new HttpActivityOptions();
-                switch (builder.PrimaryHandler)
-                {
-                    case HttpClientHandler handler: handler.AllowAutoRedirect = false; break;
-                    case SocketsHttpHandler handler: handler.AllowAutoRedirect = false; break;
-                }
+                StopFollowingRedirects(builder.PrimaryHandler);
                 builder.AdditionalHandlers.Add(new HttpConnectionRedirectHandler(http.AllowAutoRedirect, http.MaxAutomaticRedirections));
             }));
+    }
+
+    // Turns off the redirects the innermost transport follows itself. A primary handler whose transport this cannot reach
+    // would keep following redirects with every applied header, so it fails the client build rather than pass silently.
+    private static void StopFollowingRedirects(HttpMessageHandler? primary)
+    {
+        for (var handler = primary; handler is not null; handler = (handler as DelegatingHandler)?.InnerHandler)
+        {
+            switch (handler)
+            {
+                case HttpClientHandler client: client.AllowAutoRedirect = false; return;
+                case SocketsHttpHandler sockets: sockets.AllowAutoRedirect = false; return;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"The '{HttpActivityConstants.HttpClientName}' client's primary handler '{primary?.GetType().FullName}' is not an HttpClientHandler " +
+            "or SocketsHttpHandler, nor wraps one, so ActorHttpConnections cannot stop it following redirects with a connection's credentials.");
     }
 }

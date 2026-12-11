@@ -41,6 +41,8 @@ module's availability reason for the pinned activity version.
 
 ### `IRuntimeSecretMask` *(Core contract — `Elsa.Workflows.Runtime.Core`; default in `Elsa.Workflows.Runtime.Publications`)*
 - **Kind:** Replacement, declared by `RuntimeSecretMaskReplacementContractAttribute` (one mask per container).
+- **Signature:** `Register(activityExecutionId, referenceName, value)`, `HasRegistrations(activityExecutionId)`,
+  `Mask(activityExecutionId, text)`, `Release(activityExecutionId)`; the kernel runner passes the invocation as the id.
 - **Implementation:** `WorkflowsRuntimeKernelInProcessHosting` registers the scoped `DefaultRuntimeSecretMask` with
   `TryAdd`, so a host's own mask registered first is kept. Its `PostConfigureServices` fails composition with
   `MultipleRuntimeSecretMasksException`, naming each, when more than one is registered (constitution 2.6.2).
@@ -49,7 +51,9 @@ module's availability reason for the pinned activity version.
   registers a connection's revealed credentials with it.
 - **Override:** register your own mask before the feature, or `services.Replace(...)` it after.
 
-### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered here)*
+## Registered scoped state
+
+### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
 - **Kind:** scoped value, one per run scope, open by default. `WorkflowsRuntimeKernelInProcessHosting` registers it with
   `TryAdd`; `InstalledActivities` closes it before it creates the activity when the run's tenant is not the shell's.
 - **Depends on it:** every `IHttpConnectionApplicator` that resolves connections (today `HttpConnectionApplicator`), which

@@ -1,3 +1,4 @@
+using Elsa.Activities.Http;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
 using Elsa.Connections.Http;
@@ -57,10 +58,44 @@ public sealed class ActorHttpConnectionsFeatureTests
         Assert.False(Assert.Single(chain.OfType<HttpClientHandler>()).AllowAutoRedirect);
     }
 
-    // As KernelActivitiesHttp configures the named client: a primary handler that follows redirects itself.
+    [Fact]
+    public void A_primary_handler_whose_transport_cannot_be_reached_fails_the_client_build()
+    {
+        var services = new ServiceCollection().AddLogging();
+        services.AddHttpClient(HttpActivityConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new OpaqueTransport());
+        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(HttpActivityConstants.HttpClientName));
+        Assert.Contains(nameof(OpaqueTransport), refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_primary_handler_that_wraps_a_transport_has_the_transport_stop_following_redirects()
+    {
+        var transport = new HttpClientHandler { AllowAutoRedirect = true };
+        var services = new ServiceCollection().AddLogging();
+        services.AddHttpClient(HttpActivityConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Wrapper(transport));
+        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(HttpActivityConstants.HttpClientName);
+
+        Assert.False(transport.AllowAutoRedirect);
+    }
+
+    // The named client as the kernel's HTTP activities feature registers it: a primary handler that follows redirects itself.
     private static void AddKernelPrimaryHandler(IServiceCollection services) =>
-        services.AddHttpClient(HttpActivityConstants.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = true });
+        new KernelActivitiesHttpFeature().ConfigureServices(services);
+
+    private sealed class OpaqueTransport : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class Wrapper(HttpMessageHandler inner) : DelegatingHandler(inner);
 
     private static IEnumerable<HttpMessageHandler> Chain(HttpMessageHandler? handler)
     {
