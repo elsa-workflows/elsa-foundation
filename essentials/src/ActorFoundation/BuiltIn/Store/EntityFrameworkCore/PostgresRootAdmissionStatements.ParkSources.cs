@@ -39,14 +39,7 @@ internal sealed partial class PostgresRootAdmissionStatements
         bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = actors });
         bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = references });
         var read = new MarkSourceRead(bindings, checkedFences is null ? null : LockMarkFences(checkedFences));
-        try
-        {
-            await PinRootParkSourcesAsync(db, loadIssuer: false, pinSequencedJournal: false, token, read);
-        }
-        catch (PostgresException error) when (IsUnavailableSelectedSchema(error))
-        {
-            throw new StoreFormatException("The qualified root store schema is unreadable.", error);
-        }
+        await PinRootParkSourcesAsync(db, loadIssuer: false, pinSequencedJournal: false, token, read);
         return (read.Roots, read.Source!, read.FenceTime);
     }
 

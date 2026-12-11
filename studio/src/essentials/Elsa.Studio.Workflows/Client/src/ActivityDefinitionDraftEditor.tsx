@@ -1,6 +1,7 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import { activityDiagnosticSeverity } from "./activityDiagnosticSeverity";
+import { keepSettingFocus } from "./settingFocus";
 import { getActivityGraphOutputSetters } from "./activityGraphOutputSources";
 import { activityGraphDocumentAdapter } from "./activityGraphDocumentAdapter";
 import { NativeBlockAuthorityProvider } from "./graph-authoring/nativeBlockAuthority";
@@ -710,6 +711,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
 
   const focusDiagnostic = async (diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement): Promise<StudioActivityDiagnosticFocusResult> => {
     const request = ++diagnosticFocusRequestRef.current;
+    const focusAtRequest = document.activeElement;
     diagnosticReturnRef.current = trigger;
     const location = diagnostic.location;
     let result: StudioActivityDiagnosticFocusResult;
@@ -749,17 +751,35 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         }
         if (key) flushSync(() => contractEditorHandle.current?.revealMember("output", key));
         await waitForAuthoringView();
-        if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
+        const isCurrent = () => request === diagnosticFocusRequestRef.current;
+        const findTarget = () => {
+          const candidate = key
+            ? [...(contractEditorRef.current?.querySelectorAll<HTMLElement>(".ad-output-value-source") ?? [])]
+              .find(element => element.dataset.outputReferenceKey === key)
+            : contractEditorRef.current;
+          return candidate?.isConnected && !candidate.closest("[hidden], [inert]") ? candidate : null;
+        };
+        // The output's value editor loads lazily. Move focus only while the original request is still active.
         const target = await waitForSettingTarget(() => {
-          const candidate = key ? [...(contractEditorRef.current?.querySelectorAll<HTMLElement>(".ad-output-value-source") ?? [])].find(element => element.dataset.outputReferenceKey === key) : contractEditorRef.current;
-          if (!candidate?.isConnected || candidate.closest("[hidden], [inert]")) return null;
+          const candidate = findTarget();
+          if (!candidate) return null;
           candidate.tabIndex = -1;
           candidate.focus();
           return candidate.ownerDocument.activeElement === candidate ? candidate : null;
-        }, () => request === diagnosticFocusRequestRef.current);
-        if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
-        if (target) { target.scrollIntoView?.({ block: "center" }); result = { kind: "focused", announcement: key ? "Focused the output value source." : "Focused Outputs. Select an output to review its value source; this diagnostic does not identify a single output." }; }
-        else result = unsupportedDiagnosticFocus();
+        }, () => isCurrent() && (!key || document.activeElement === focusAtRequest));
+        if (!isCurrent()) return unsupportedDiagnosticFocus();
+        if (target) {
+          target.scrollIntoView?.({ block: "center" });
+          const kept = !key || await keepSettingFocus(target, findTarget, focusAtRequest, isCurrent);
+          if (!isCurrent()) return unsupportedDiagnosticFocus();
+          result = kept ? {
+            kind: "focused",
+            announcement: key ? "Focused the output value source." : "Focused Outputs. Select an output to review its value source; this diagnostic does not identify a single output."
+          } : unsupportedDiagnosticFocus();
+        } else {
+          if (key && document.activeElement !== focusAtRequest) diagnosticReturnRef.current = null;
+          result = unsupportedDiagnosticFocus();
+        }
       } else {
         await waitForSettingTarget(() => providerPublicInterfaceRef.current?.querySelector<HTMLElement>("[data-output-source], .ad-graph-outcome-mappings") ?? null, () => request === diagnosticFocusRequestRef.current);
         if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();

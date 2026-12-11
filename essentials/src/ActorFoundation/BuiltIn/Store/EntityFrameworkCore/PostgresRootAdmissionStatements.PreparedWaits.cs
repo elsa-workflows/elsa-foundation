@@ -6,18 +6,13 @@ namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresRootAdmissionStatements
 {
-    internal static async Task RequirePreparedWaitAuthorityAsync(KernelDb db, CancellationToken token)
+    internal static Task LockPreparedWaitReceiptTableAsync(KernelDb db, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync("""
+            LOCK TABLE ONLY "FoundationPreparedWaitReceipts" IN ACCESS SHARE MODE
+            """, token);
+
+    internal static async Task CheckPreparedWaitAuthorityAsync(KernelDb db, CancellationToken token)
     {
-        try
-        {
-            await db.Database.ExecuteSqlRawAsync("""
-                LOCK TABLE ONLY "FoundationPreparedWaitReceipts" IN ACCESS SHARE MODE
-                """, token);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.WrongObjectType)
-        {
-            throw new StoreFormatException("The PostgreSQL prepared wait receipt relation is missing.", error);
-        }
         var format = db.RequiredFormat;
         if (!await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
@@ -35,13 +30,10 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal static Task DisableRowSecurityAsync(KernelDb db, CancellationToken token) =>
         db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", token);
 
-    internal static async Task LockPreparedWaitTablesAsync(KernelDb db, CancellationToken token)
-    {
-        await db.Database.ExecuteSqlRawAsync("""
+    internal static Task LockPreparedWaitTablesAsync(KernelDb db, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync("""
             LOCK TABLE ONLY "FoundationRootBirths", ONLY "Instances", ONLY "Subscriptions", ONLY "Messages" IN ACCESS SHARE MODE
             """, token);
-        await RequirePreparedWaitAuthorityAsync(db, token);
-    }
 
     internal static FormattableString WithPreparedWaitSource(FormattableString query, PinnedRootSource pin) =>
         WithAdmissionSource(query, pin, "/*event-source*/", 5,
@@ -51,6 +43,13 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal override Task BypassRowSecurityAsync(KernelDb db, CancellationToken token) => DisableRowSecurityAsync(db, token);
 
     internal override Task LockPreparedWaitSourcesAsync(KernelDb db, CancellationToken token) => LockPreparedWaitTablesAsync(db, token);
+
+    internal override Task LockPreparedWaitReceiptsAsync(KernelDb db, CancellationToken token) => LockPreparedWaitReceiptTableAsync(db, token);
+
+    internal override Task CheckPreparedWaitReceiptsAsync(KernelDb db, CancellationToken token) => CheckPreparedWaitAuthorityAsync(db, token);
+
+    internal override bool IsMissingRelation(Exception error) =>
+        error is PostgresException { SqlState: PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.WrongObjectType };
 
     internal override FormattableString BindPreparedWaitSource(FormattableString query, RootSource pin) =>
         WithPreparedWaitSource(query, Pin(pin)!);

@@ -21,10 +21,12 @@ internal static class UserTaskWaitFormatChecks
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = timeout.Token;
-        Require(Current == (Previous with { MessageProtocol = Previous.MessageProtocol + 1 }), "The shipped task wait profile needs the next message protocol.");
+        Require(StoreFormat.RootShippedBeforeAssignmentCapture == (Previous with { MessageProtocol = Previous.MessageProtocol + 1 }) &&
+            Current == (Previous with { MessageProtocol = Previous.MessageProtocol + 2 }),
+            "The shipped task wait and assignment capture profiles each need their own protocol.");
         var capabilities = RootProfiles.CapabilitiesOf(Current);
-        Require(capabilities == (RootProfiles.ShippedBeforeUserTasks | RootCapabilities.UserTaskWaits)
-            && RootProfiles.MissingPrerequisites(capabilities) == RootCapabilities.None, "The task wait profile must preserve the shipped capability closure.");
+        Require(capabilities == (RootProfiles.ShippedBeforeUserTasks | RootCapabilities.UserTaskWaits | RootCapabilities.AssignmentCapture) &&
+            RootProfiles.MissingPrerequisites(capabilities) == RootCapabilities.None, "The shipped profile must preserve capability closure.");
 
         if (provider == "sqlite")
         {
@@ -43,11 +45,13 @@ internal static class UserTaskWaitFormatChecks
         var folder = Directory.CreateTempSubdirectory("actor-user-task-format");
         try
         {
-            foreach (var (selected, released) in new (StoreFormat?, bool)[] { (Previous, false), (Previous, true), (null, false) })
+            foreach (var (selected, name, released) in new (StoreFormat?, string, bool)[]
+                { (Previous, "previous", false), (Previous, "released", true),
+                    (StoreFormat.RootShippedBeforeAssignmentCapture, "before-capture", false), (null, "shipped", false) })
             {
                 var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(folder.FullName, released ? "released.db" : selected is null ? "shipped.db" : "previous.db"),
+                    DataSource = Path.Combine(folder.FullName, name + ".db"),
                     ForeignKeys = true,
                     Pooling = false
                 }.ToString()).Options;
@@ -63,6 +67,14 @@ internal static class UserTaskWaitFormatChecks
                 await VerifyMarkersAsync(current, other, token);
                 if (selected == Previous)
                     await UpgradeSqliteAsync(options, definitions, released, token);
+                if (selected == StoreFormat.RootShippedBeforeAssignmentCapture)
+                {
+                    var path = new SqliteConnectionStringBuilder(current.Database.GetConnectionString()).DataSource;
+                    var host = new SqliteEmbeddedFoundation(path, "assignment-upgrade", EventHost.ActorType);
+                    Require(await host.UpgradeShippedFormatAsync(token), "The protocol 39 store installs the assignment sidecar.");
+                    Require(!await host.UpgradeShippedFormatAsync(token), "The sidecar upgrade is idempotent.");
+                    await VerifyMarkersAsync(other, current, token);
+                }
             }
         }
         finally
@@ -252,12 +264,16 @@ internal static class UserTaskWaitFormatChecks
             .ToDictionaryAsync(marker => marker.Id, token);
         Require(markers[StoreVersionEntity.MarkerId].Format == current.RequiredFormat,
             "The installed marker must retain its selected message protocol.");
-        var expected = current.RequiredFormat == Current ? RootProfiles.Shipped : RootProfiles.ShippedBeforeUserTasks;
+        var expected = current.RequiredFormat == Current ? RootProfiles.Shipped
+            : current.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture ? RootProfiles.ShippedBeforeAssignmentCapture
+            : RootProfiles.ShippedBeforeUserTasks;
         Require(current.Capabilities == expected, "The physical profile must select its expected capability set.");
         var definitions = StoreDefinitionsRevision.Seed(current) ?? throw new InvalidOperationException("The physical definitions marker is required.");
         var otherDefinitions = StoreDefinitionsRevision.Seed(other) ?? throw new InvalidOperationException("Both profiles require physical definitions markers.");
-        Require(markers[StoreDefinitionsRevision.MarkerId].Format == definitions.Format && definitions.Format == otherDefinitions.Format,
-            "Only the wire protocol changes between these profiles.");
+        Require(markers[StoreDefinitionsRevision.MarkerId].Format == definitions.Format &&
+            definitions.StoreSchema == otherDefinitions.StoreSchema && definitions.JournalCodec == otherDefinitions.JournalCodec &&
+            Math.Abs(definitions.MessageProtocol - otherDefinitions.MessageProtocol) == 1,
+            "Assignment capture advances the physical definitions once without changing the existing journal codec.");
     }
 
     private static async Task RefusesOtherFormatAsync(Func<Task> operation)

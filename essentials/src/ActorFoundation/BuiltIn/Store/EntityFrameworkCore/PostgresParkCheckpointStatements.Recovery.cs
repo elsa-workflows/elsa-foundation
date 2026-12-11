@@ -40,6 +40,16 @@ internal sealed partial class PostgresParkCheckpointStatements
         return (true, await ReadKeptAsync(db, actor, partition, false, token, limit));
     }
 
+    internal override Task<List<KeptRow>> ReadKeptAsync(KernelDb db, string actor, int partition, bool lockRows, CancellationToken token,
+        int limit = int.MaxValue) =>
+        db.Database.SqlQueryRaw<KeptRow>($"""
+            SELECT k."Id", k."InboxScope" AS "Scope", k."FoundationKeptBy" AS "KeptBy", {KeptDigest(db)} AS "Digest",
+                {KeptEnvelopeDigest(db)} AS "Envelope", {KeptBytes(db)} AS "Bytes"
+            FROM "Messages" k WHERE k."Target" = {"{0}"} AND k."Partition" = {"{1}"}
+                AND {PostgresKeptParkInput(db, "k")} AND k."EventMatch" IS NULL AND k."Done" AND k."FoundationKeptBy" IS NOT NULL
+            ORDER BY k."Seq", k."Id" COLLATE "C" {(limit < int.MaxValue ? $"LIMIT {limit}" : "")} {(lockRows ? "FOR UPDATE" : "")}
+            """, actor, partition).ToListAsync(token);
+
     /// <summary>
     /// Binds a Recover or its refusal: locks the root at its expected revision, checks the Park facts the command was decided on,
     /// settles the command, then on recovery restores the arrivals as the next cohort, clears the consumed rows and clears the

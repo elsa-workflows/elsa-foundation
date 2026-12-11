@@ -55,6 +55,11 @@ if (args is ["workbench-terminal-output", var outputsProvider and ("sqlite" or "
         outputsProvider == "postgres", withTimers: outputMode is ["s6"] or ["shared"], shared: outputMode is ["shared"]);
     return 0;
 }
+if (args is ["workbench-assignment-capture", var captureProvider and ("sqlite" or "postgres"), var captureWorkbench])
+{
+    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunAssignmentCaptureAsync(captureWorkbench, captureProvider == "postgres");
+    return 0;
+}
 if (args is ["sqlite-workbench-core-preview", var workbench])
     return await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunSqliteAsync(workbench);
 if (args is ["pg-workbench-core-preview", .. var workbenchPreview])

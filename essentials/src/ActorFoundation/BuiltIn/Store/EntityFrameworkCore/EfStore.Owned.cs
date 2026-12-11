@@ -141,7 +141,7 @@ public sealed partial class EfStore
         var exact = Engine is SqlServerEngine or MySqlEngine;      // keys carry IssuedWire
         var rows = new RowGroups(dialect, db.Model, exact)
         {
-            SequencedJournal = db.UsesRootSequencedJournal ? db.Database.IsSqlite() ? "sqlite" : "postgres" : null,
+            SequencedJournal = db.UsesRootSequencedJournal ? WorkflowHistoryStatements.For(db) : null,
             Playback = db.UsesRootPlayback ? db.UsesRootPlaybackDescendants ? 2 : 1 : 0
         };
 
@@ -547,7 +547,7 @@ public sealed partial class EfStore
     {
         var poll = PollSql(db);
         var ordered = owned.OrderBy(f => f.Partition).ToArray();
-        // The PostgreSQL set poll takes the owned partitions and their epochs as two array parameters (PostgresPollPartitions),
+        // The PostgreSQL set poll takes the owned partitions and their epochs as two array parameters (PostgresRootWorkerStatements.SetPoll),
         // so its text is the same for every owner; the other polls get the set written into their partition predicate.
         var set = PostgresSetPoll(db);
         if (!set)
@@ -585,8 +585,8 @@ public sealed partial class EfStore
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 {
-    /// <summary>The engine ("postgres" or "sqlite") of a Root store whose profile carries the sequenced journal: its journal rows get their ranges (EfStore.RootSequencedJournal.cs); null otherwise.</summary>
-    public string? SequencedJournal { get; init; }
+    /// <summary>The engine's history statements on a Root store whose profile carries the sequenced journal: its journal rows get their ranges (EfStore.RootSequencedJournal.cs); null otherwise.</summary>
+    public WorkflowHistoryStatements? SequencedJournal { get; init; }
 
     /// <summary>Whether the journal rows' Playback rows are written too (EfStore.RootHistoryWriter.cs): 0 no, 1 Playback, 2 Playback with descendant scopes.</summary>
     public int Playback { get; init; }
@@ -672,12 +672,11 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                     // In send order: a journal row of an actor follows its earlier ones (the Root journal triggers check it).
                     dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
                     // Then their sequenced journal ranges, from the entry counts the host counted (row value 5).
-                    if (SequencedJournal is { } engine)
+                    if (SequencedJournal is { } statements)
                     {
                         SetColumn[] ranges = [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Revision", "Count")];
-                        dialect.Free(c, EfStore.SequencedJournalRanges(dialect.Set(c, "r", ranges, [.. rows.Select(row => new[] { row[0], row[1], row[5] })]),
-                            sqlite: engine == "sqlite"));
-                        if (Playback > 0) WritePlayback(c, rows, sqlite: engine == "sqlite");
+                        dialect.Free(c, statements.JournalRanges(dialect.Set(c, "r", ranges, [.. rows.Select(row => new[] { row[0], row[1], row[5] })])));
+                        if (Playback > 0) WritePlayback(c, rows, statements);
                     }
                     break;
                 }
@@ -809,9 +808,9 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     }
 
     /// <summary>The Playback rows of the journal rows just appended, classified in the host (EfStore.RootHistoryWriter.cs).</summary>
-    private void WritePlayback(OwnedCommand c, List<object?[]> journal, bool sqlite)
+    private void WritePlayback(OwnedCommand c, List<object?[]> journal, WorkflowHistoryStatements statements)
     {
-        var classified = journal.Select(row => EfStore.ClassifyPlayback((int)row[0]!, (long)row[1]!, (string)row[4]!, sqlite)).ToArray();
+        var classified = journal.Select(row => statements.ClassifyPlayback((int)row[0]!, (long)row[1]!, (string)row[4]!)).ToArray();
         var candidates = classified.SelectMany(row => row.Candidates).ToArray();
         if (candidates.Length != 0)
         {

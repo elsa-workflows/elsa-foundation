@@ -77,7 +77,8 @@ internal static class ReleasedSqliteUpgradeChecks
             Require(!await candidate.UpgradeShippedFormatAsync(token), "The released upgrade must be idempotent.");
             await candidate.InstallShippedAsync(token);
             Require(await ScalarAsync(old, """
-                (SELECT "MessageProtocol" FROM "KernelStoreVersions" WHERE "Id" = 1) = 39
+                (SELECT "MessageProtocol" FROM "KernelStoreVersions" WHERE "Id" = 1) = 40
+                AND (SELECT "MessageProtocol" FROM "KernelStoreVersions" WHERE "Id" = 2) = 41
                 AND (SELECT "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = 2) = 24
                 AND EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE rowid = 41 AND "Reference" = 'fixture-birth')
                 AND EXISTS (SELECT 1 FROM "FoundationScheduleRoots" schedule JOIN "FoundationRootBirths" birth

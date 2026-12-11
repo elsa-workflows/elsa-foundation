@@ -44,8 +44,21 @@ internal sealed partial class PostgresRootAdmission
 
     private static async Task VerifyPreparedWaitDefinitionsAsync(KernelDb db, CancellationToken token)
     {
-        await RequirePreparedWaitAuthorityAsync(db, token);
+        await RequirePreparedWaitAuthorityAsync(db, PostgresRootAdmissionStatements.Instance, token);
         await EfStore.RequirePostgresTableDefinitionsAsync(db, RootEventAdmission.PreparedWaitReceiptTable, Definition, token);
+    }
+
+    private static async Task RequirePreparedWaitAuthorityAsync(KernelDb db, RootAdmissionStatements statements, CancellationToken token)
+    {
+        try
+        {
+            await statements.LockPreparedWaitReceiptsAsync(db, token);
+        }
+        catch (Exception error) when (statements.IsMissingRelation(error))
+        {
+            throw new StoreFormatException("The PostgreSQL prepared wait receipt relation is missing.", error);
+        }
+        await statements.CheckPreparedWaitReceiptsAsync(db, token);
     }
 
     internal async Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
@@ -74,6 +87,7 @@ internal sealed partial class PostgresRootAdmission
             var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token) ??
                 throw new StoreFormatException("Prepared wait admission requires a pinned PostgreSQL source.");
             await RootAdmissionStatements.For(db).LockPreparedWaitSourcesAsync(db, token);
+            await RequirePreparedWaitAuthorityAsync(db, RootAdmissionStatements.For(db), token);
             var operationLock = scope.Tenant + "\u001fprepared-waits:" + operation;
             await RootAdmissionStatements.For(db).LockKeysAsync(db,
                 [operationLock, .. selected.Select(delivery => scope.Tenant + "_" + delivery.Key)], token);

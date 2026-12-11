@@ -240,8 +240,8 @@ revision, so they need no effect keys.
 | In-instance parallel ForEach (release 1) | `{instance origin}/{body node}/{iteration path}/{attempt}`, whose path holds the ForEach's segment with the item index | Yes: the index is committed state, independent of agenda and completion order | Yes: each body has its own index |
 | Combiner tree (after release 1) | `{leaf origin}/{node}/{iteration path in the leaf}/{attempt}` | Yes: a leaf's id is issued in its combiner's turn and published only by that turn's fenced commit | Yes: each leaf has its own origin |
 
-The parallel form reuses the rule that is built for the sequential ForEach (`ForEach.IterationOf` returns the body's
-`currentIndex`); several bodies at once each carry their own index, so the frame number stays out of the key as
+The parallel form reuses the rule that is built for the sequential ForEach (`ForEach.IterationOf` returns the body's pass
+index: its `currentIndex`, or its tag when the loop hides the index); several bodies at once each carry their own index, so the frame number stays out of the key as
 decided. The parallel activity itself is not built, so this row is **proposed**. In the tree, the key does not name the
 tree path: the leaf's origin is unique, and the item a leaf handles is in its start spec and journal.
 

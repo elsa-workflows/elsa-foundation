@@ -29,14 +29,13 @@ def is_metadata_only_checkpoint(action: str, prerelease: str, tag_name: str) -> 
     return True
 
 
-def docker_event_admitted(event_name: str, source_event: str, conclusion: str) -> bool:
-    """Keep direct manual builds and admit only successful push/manual Packages runs."""
-    if event_name == "workflow_dispatch":
-        return True
+def docker_event_admitted(event_name: str, repository: str, ref: str, publish: str, publish_profiles: str) -> bool:
+    """Authorize a registry-writing server image run before resolving its Packages artifact."""
     return (
-        event_name == "workflow_run"
-        and source_event in _PACKAGES_EVENTS
-        and conclusion == "success"
+        event_name == "workflow_dispatch"
+        and repository == "elsa-workflows/elsa-foundation"
+        and ref == "refs/heads/main"
+        and (publish == "true" or publish_profiles == "true")
     )
 
 
@@ -91,18 +90,21 @@ def main(argv: list[str]) -> int:
         print(
             "::error title=Releases publish nothing yet::Packages from a GitHub Release are not published until "
             "the 4.0 release cut is built (#2085, https://github.com/elsa-workflows/elsa-foundation/issues/2085). "
-            "Previews publish from main."
+            "Previews require a manual publish from main."
         )
         return 1
 
     if argv == ["docker-admission"]:
         admitted = docker_event_admitted(
             os.environ.get("GITHUB_EVENT_NAME", ""),
-            os.environ.get("WORKFLOW_RUN_EVENT", ""),
-            os.environ.get("WORKFLOW_RUN_CONCLUSION", ""),
+            os.environ.get("GITHUB_REPOSITORY", ""),
+            os.environ.get("GITHUB_REF", ""),
+            os.environ.get("PUBLISH_IMAGES", ""),
+            os.environ.get("PUBLISH_PROFILES", ""),
         )
         _append_output("allowed", "true" if admitted else "false")
-        print("Docker source event admitted." if admitted else "Docker source event has no image-build path.")
+        print("Docker publication admitted." if admitted else
+              "Docker publication requires an explicit publish or publish_profiles dispatch from Foundation main.")
         return 0
 
     if argv == ["resolve-packages-run"]:

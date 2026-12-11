@@ -23,7 +23,7 @@ internal sealed class KernelTestRunWaitControl(KernelTestRuns tests, KernelShell
     {
         var snapshot = await ReadSnapshotAsync(scope, new(workflowExecutionId), cancellationToken);
         if (snapshot is not { Status: ActorStatus.Running } active) return [];
-        return NativeTestRunWaitControl.ReadActive(active.State)
+        return NativeTestRunWaitControl.ReadActive(active.State, time.GetUtcNow().ToUnixTimeMilliseconds())
             .Select(wait => new WorkflowTestRunActiveWait(wait.WaitId, wait.FrameId, wait.NodeId, wait.Event)).ToArray();
     }
 
@@ -76,14 +76,14 @@ internal sealed class KernelTestRunWaitControl(KernelTestRuns tests, KernelShell
 
     private sealed record Snapshot(NativeState State, ActorStatus Status);
 
-    private static string Lookup(Snapshot? snapshot, TestRunDeliveryReceipt receipt, Guid deliveryId, bool delivered)
+    private string Lookup(Snapshot? snapshot, TestRunDeliveryReceipt receipt, Guid deliveryId, bool delivered)
     {
         if (snapshot?.State.TestRunEvents?.GetValueOrDefault(deliveryId) is { } prior)
             return prior.WaitId != receipt.WaitId || prior.ConfigurationDigest != receipt.ConfigurationDigest
                 ? "Conflict" : delivered ? "Delivered" : "AlreadyDelivered";
         if (snapshot?.State.TestRunEvents?.Count >= NativeTestRunWaitControl.ReceiptLimit) return "Limit";
         if (snapshot is not { Status: ActorStatus.Running } active ||
-            !NativeTestRunWaitControl.ReadActive(active.State).Any(wait => wait.WaitId == receipt.WaitId))
+            !NativeTestRunWaitControl.ReadActive(active.State, time.GetUtcNow().ToUnixTimeMilliseconds()).Any(wait => wait.WaitId == receipt.WaitId))
             return "NoLongerWaiting";
         return "Unseen";
     }

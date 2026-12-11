@@ -184,8 +184,8 @@ public sealed class KernelNamedVariableTests
     [Fact]
     public void A_marker_without_candidates_reads_a_workflow_variable_named_as_a_hidden_loop_index()
     {
-        // A ForEach whose ExposeIndex is false declares no currentIndex at publication, so the name is the workflow's
-        // variable there. Native's loop always has an index, under a name the variable no longer shares.
+        // A ForEach whose ExposeIndex is false declares no currentIndex, at publication and in Native (spec 1256), so the
+        // name is the workflow's variable there, kept under a name of its own.
         var line = WriteLine("line", Expression("text", "JavaScript", "variables.currentIndex", "String", fallback: new VariableReadFallback([])));
         var root = Node("each", Types.ForEach, [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", false, "Boolean")],
             Structure("elsa.foreach.structure", new { body = "line" }), [Slot("ForEach.Body", line)]);

@@ -50,8 +50,8 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
     expect(entry, `Composed activity ${key}`).toBeTruthy();
     return entry!.definition.headVersionId;
   }
-  const sequenceVersion = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const taskVersion = await version("Elsa.Activities.Primitives.Activities.CreateUserTask");
+  const sequenceVersion = await version("Elsa.Sequence");
+  const taskVersion = await version("Elsa.CreateUserTask");
   const assignedPerson = { referenceKey: "assigned-person", name: "assignedPerson", type: { alias: "String", collectionKind: "Single" },
     storageDriverType: null, default: { expressionType: "Literal", value: who.userId } };
   const values = { Title: "Review grouped inputs", Description: "Verify the pinned response form and assignment.",
@@ -186,13 +186,8 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   const expectedValues = { ...values, FormVersion: "2" };
   for (const [key, value] of Object.entries(expectedValues)) {
     const persisted = taskInputs(reopened).find(input => input.referenceKey === key)?.value;
-    if (value !== null && typeof value === "object") {
-      expect(persisted, `Canonical structured carrier for ${key}`).toEqual({ expressionType: "Object", value: JSON.stringify(value) });
-      expect(JSON.parse(persisted!.value as string), `Exact persisted structure for ${key}`).toEqual(value);
-    } else {
-      expect(persisted, `Persisted ${key}`)
-        .toEqual(key === "AssigneeId" ? { expressionType: "JavaScript", value: source } : literal(value));
-    }
+    expect(persisted, `Persisted ${key}`)
+      .toEqual(key === "AssigneeId" ? { expressionType: "JavaScript", value: source } : literal(value));
   }
   const validation = await api<{ errors: unknown[] }>(`${draftPath}/validations`);
   expect(validation.errors, "The completed grouped-input draft has no validation findings").toEqual([]);

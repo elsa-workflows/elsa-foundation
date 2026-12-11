@@ -324,6 +324,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 writer.WriteString("name", variable.Name);
                 writer.WriteString("type", FormatType(variable.Type));
                 writer.WriteString("policy", FormatPolicy(variable.Policy));
+                if (variable.CaptureAssignments)
+                    writer.WriteBoolean("captureAssignments", true);
                 writer.WriteString("initialBinding", variable.InitialBinding is { Literal: { } literal }
                     ? FormatEnvelope(literal)
                     : string.Empty);

@@ -1,5 +1,9 @@
 using System.Text;
+using System.Text.Json.Nodes;
+using Elsa.Primitives.Models;
+using Kernel.Native;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Net.Http.Headers;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
@@ -17,6 +21,62 @@ internal static class KernelHttpRequestFields
         if (string.IsNullOrEmpty(charset)) return StrictUtf8;
         try { return Encoding.GetEncoding(charset, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback); }
         catch (ArgumentException) { return null; }
+    }
+
+    /// <summary>Whether a content type is <c>multipart/form-data</c>.</summary>
+    internal static bool IsMultipartForm(string? contentType) =>
+        MediaTypeHeaderValue.TryParse(contentType, out var media) &&
+        media.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The form fields and uploaded files of a bounded <c>multipart/form-data</c> body (spec 1247 D5), or null when the body
+    /// is malformed. The fields read as the designer's ParsedContent does: one value as a string, several as an array. Each
+    /// file is a file value in request order; a part whose file name is empty is a field.
+    /// </summary>
+    internal static async Task<(JsonObject Fields, IReadOnlyList<HttpFile> Files)?> ReadMultipartAsync(byte[] body, string? contentType,
+        CancellationToken token)
+    {
+        if (!MediaTypeHeaderValue.TryParse(contentType, out var media)) return null;
+        // RFC 2046 limits a boundary to 70 characters; a longer one is malformed and would overrun the reader's buffer.
+        var boundary = HeaderUtilities.RemoveQuotes(media.Boundary).Value;
+        if (string.IsNullOrWhiteSpace(boundary) || boundary.Length > 70) return null;
+
+        var fields = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var files = new List<HttpFile>();
+        try
+        {
+            using var stream = new MemoryStream(body, writable: false);
+            var reader = new MultipartReader(boundary, stream);
+            while (await reader.ReadNextSectionAsync(token) is { } section)
+            {
+                if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition) ||
+                    !disposition.DispositionType.Equals("form-data", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                using var content = new MemoryStream();
+                await section.Body.CopyToAsync(content, token);
+                var name = HeaderUtilities.RemoveQuotes(disposition.Name).Value ?? "";
+                if (disposition.IsFileDisposition())
+                {
+                    var fileName = disposition.FileNameStar.HasValue ? disposition.FileNameStar.Value : HeaderUtilities.RemoveQuotes(disposition.FileName).Value;
+                    var file = WorkflowFile.FromBytes(name, fileName, section.ContentType, content.GetBuffer().AsSpan(0, (int)content.Length));
+                    files.Add(new HttpFile(file.Name, file.FileName, file.ContentType, file.Length, file.Content));
+                }
+                else
+                {
+                    if (!fields.TryGetValue(name, out var values)) fields[name] = values = [];
+                    values.Add(Encoding.UTF8.GetString(content.GetBuffer(), 0, (int)content.Length));
+                }
+            }
+        }
+        catch (Exception malformed) when (malformed is IOException or InvalidDataException)
+        {
+            return null;
+        }
+
+        var form = new JsonObject();
+        foreach (var (name, values) in fields)
+            form[name] = values is [var single] ? JsonValue.Create(single) : new JsonArray([.. values.Select(value => (JsonNode)JsonValue.Create(value))]);
+        return (form, files);
     }
 
     internal static List<KeyValuePair<string, string>> QueryPairs(string? queryString)

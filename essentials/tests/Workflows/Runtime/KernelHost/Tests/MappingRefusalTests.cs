@@ -258,13 +258,13 @@ public sealed class MappingRefusalTests
     [Fact]
     public void An_input_the_kernel_does_not_model_is_refused_unless_native_behaves_as_it_says()
     {
-        AssertBinding(Refused(Sequence("root", Node("wait", Types.Event, [Literal("EventName", "paid", "String"), Literal("CorrelationId", "order-1", "String")]))),
-            "wait", "CorrelationId");
+        AssertBinding(Refused(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", "admins", "String")]))),
+            "in", "Policy");
         AssertBinding(Refused(Sequence("root", WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String")))), "w", "color");
         AssertBinding(Refused(Sequence("root", Node("delay", Types.Delay, [VariableRead("Duration", "v-d")])), Variable("v-d", "d")), "delay", "Duration");
 
-        // A null correlation id is what Native does.
-        NativeExecutableMapper.Map(Executable(Sequence("root", Node("wait", Types.Event, [Literal("EventName", "paid", "String"), Literal("CorrelationId", null, "String")]))));
+        // A null policy is what Native does.
+        NativeExecutableMapper.Map(Executable(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", null, "String")]))));
     }
 
     [Fact]
@@ -338,20 +338,6 @@ public sealed class MappingRefusalTests
 
         AssertBinding(refused, "root", "index");
         Assert.Contains("Two workflow variables are named 'index', and this host names variables. Rename one of them.", refused.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("Request", "headers")]
-    [InlineData("Request", "query")]
-    [InlineData("Request", "body")]
-    [InlineData("Request", "path")]
-    [InlineData("Request", null)]
-    public void An_http_endpoint_result_whose_shape_differs_is_refused(string projection, string? member)
-    {
-        var read = member is null ? Result("text", "http", projection) : ResultMember("text", "http", projection, member);
-        var refused = Refused(Sequence("root", Node("http", Types.HttpEndpoint, [Literal("Path", "orders", "String")]), WriteLine("reader", read)));
-
-        AssertBinding(refused, "reader", "text");
     }
 
     [Fact]

@@ -224,6 +224,7 @@ def selection_markdown(base: str, merge_base: str, paths: list[str], selection: 
 STUDIO_WORKSPACE = re.compile(r"studio/pnpm-workspace\.yaml", re.IGNORECASE)  # `Studio/` before the root restructure
 # Files directly in studio/ that every workspace package builds or tests with.
 STUDIO_SHARED_SUFFIXES = (".json", ".yaml", ".yml", ".ts", ".js", ".mjs", ".cjs")
+VITEST_EMPTY_REASON = "Vitest found no test files"
 
 
 def studio_packages(tree: affected_tests.Tree) -> dict[str, dict]:
@@ -298,21 +299,64 @@ def package_manager() -> list[str] | None:
 
 
 def vitest_counters(report: str) -> tuple[dict[str, int], list[str]]:
-    """Counters and failed test names from a vitest JSON report; no file reads as no results."""
+    """Counters and failed test names from a Vitest JSON report. An unreadable or malformed report supplies no results."""
     empty = {"files": 0, "total": 0, "executed": 0, "passed": 0, "failed": 0}
     try:
         with open(report, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
         return empty, []
-    failed = [test.get("fullName") or test.get("title", "?") for suite in data.get("testResults", [])
-              for test in suite.get("assertionResults", []) if test.get("status") == "failed"]
-    # A file that fails to load has no assertion, only a failed suite.
-    failed += [f"{os.path.basename(suite.get('name', '?'))}: {str(suite.get('message', '')).splitlines()[0][:120] if suite.get('message') else 'failed to run'}"
-               for suite in data.get("testResults", []) if suite.get("status") == "failed" and not suite.get("assertionResults")]
-    total, pending = int(data.get("numTotalTests", 0)), int(data.get("numPendingTests", 0)) + int(data.get("numTodoTests", 0))
-    return {"files": 1, "total": total, "executed": total - pending, "passed": int(data.get("numPassedTests", 0)),
-            "failed": max(int(data.get("numFailedTests", 0)), len(failed))}, failed
+    if not isinstance(data, dict):
+        return empty, []
+    counters = [data.get(key) for key in ("numTotalTests", "numPassedTests", "numFailedTests",
+                                          "numPendingTests", "numTodoTests")]
+    if any(type(count) is not int or count < 0 for count in counters):
+        return empty, []
+    total, passed, failed_count, pending, todo = counters
+    if max(passed, failed_count, pending + todo) > total:
+        return empty, []
+    suites = data.get("testResults")
+    if not isinstance(suites, list):
+        return empty, []
+    failed = []
+    assertion_count = 0
+    for suite in suites:
+        if not isinstance(suite, dict) or suite.get("status") not in ("passed", "failed"):
+            return empty, []
+        assertions = suite.get("assertionResults")
+        if not isinstance(assertions, list):
+            return empty, []
+        assertion_count += len(assertions)
+        for test in assertions:
+            if not isinstance(test, dict) or test.get("status") not in ("passed", "failed", "pending", "skipped", "todo"):
+                return empty, []
+            if test["status"] == "failed":
+                full_name = test.get("fullName", "")
+                if not isinstance(full_name, str):
+                    return empty, []
+                name = full_name or test.get("title", "?")
+                if not isinstance(name, str):
+                    return empty, []
+                failed.append(name)
+        # A file that fails to load has no assertion, only a failed suite.
+        if suite["status"] == "failed" and not assertions:
+            name = suite.get("name", "?")
+            if not isinstance(name, str):
+                return empty, []
+            message = str(suite.get("message", ""))
+            detail = message.splitlines()[0][:120] if message else "failed to run"
+            failed.append(f"{os.path.basename(name)}: {detail}")
+    if assertion_count != total:
+        return empty, []
+    return {"files": 1, "total": total, "executed": total - pending - todo, "passed": passed,
+            "failed": max(failed_count, len(failed))}, failed
+
+
+def vitest_found_no_files(report: str, last_line: str, exit_code: int, timed_out: bool) -> bool:
+    # Vitest 2 prints this when discovery finds no files and --passWithNoTests is set,
+    # then exits without calling the JSON reporter. Require the report to be absent.
+    return (not timed_out and exit_code == 0 and last_line == "No test files found, exiting with code 0"
+            and not os.path.lexists(report))
 
 
 def _name(run: dict) -> str:
@@ -710,11 +754,15 @@ def summary_markdown(base: str, merge_base: str, paths: list[str], selection: Se
             lines.append(f"| `{_name(outcome.run)}` | {outcome.run['tier']} | {'passed' if outcome.passed else '**failed**'} "
                          f"| {outcome.executed} | {listed} | {_duration(outcome.seconds)} | {outcome.note} |")
         lines.append("")
-    if selection.skipped and selection.everything:
-        lines += [f"Skipped: {len(selection.skipped)} test project(s) of the integration tier or without what they need here.", ""]
-    elif selection.skipped:
-        lines.append(f"Skipped ({len(selection.skipped)}):")
-        lines += [f"- `{_name(skip)}`: {skip['why']}" for skip in selection.skipped]
+    skipped = selection.skipped
+    if selection.everything:
+        skipped = [skip for skip in skipped if skip["why"] == VITEST_EMPTY_REASON]
+        other_skips = len(selection.skipped) - len(skipped)
+        if other_skips:
+            lines += [f"Skipped: {other_skips} test project(s) of the integration tier or without what they need here.", ""]
+    if skipped:
+        lines.append(f"Skipped ({len(skipped)}):")
+        lines += [f"- `{_name(skip)}`: {skip['why']}" for skip in skipped]
         lines.append("")
     for project in selection.untiered:
         lines.append(f"Not in `{MANIFEST}`, so not run: `{project}`. Add it to a tier.")
@@ -917,12 +965,16 @@ def run(args: argparse.Namespace) -> int:
                 with Slot("test", test_slots, worktree=root) as test_slot:
                     test_started = time.time()
                     code, output, timed_out = _logged(
-                        [*pnpm, "--filter", entry["package"], "test", "--reporter=default",
+                        [*pnpm, "--filter", entry["package"], "test", "--no-color", "--reporter=default",
                          "--reporter=json", f"--outputFile.json={report}"],
                         os.path.join(results, "test.log"), studio_env, minutes * 60, cwd=studio_root, slot=test_slot)
                     seconds = time.time() - test_started
-                counters, failed = vitest_counters(report)
                 last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
+                if vitest_found_no_files(report, last_line, code, timed_out):
+                    selection.skipped.append({**entry, "why": VITEST_EMPTY_REASON})
+                    print(f"  skipped: {_name(entry)}; {VITEST_EMPTY_REASON}", flush=True)
+                    continue
+                counters, failed = vitest_counters(report)
                 outcome = judge(entry, counters, None, failed, [], set(), timed_out, minutes, seconds, last_line,
                                 exit_code=0 if timed_out else code)
             print(f"  {'passed' if outcome.passed else 'FAILED'}: {_name(entry)}, {outcome.executed} executed, "
@@ -1227,19 +1279,84 @@ def self_test() -> int:
     for path in ("studio/README.md", "studio/src/Hosting/Ui/README.md", "studio/docs/guide.md", "studio/tests/browser/a.spec.ts",
                  "studio/src/Hosting/Elsa.Studio.Hosting.csproj", "essentials/src/A/A.cs"):
         check(f"no vitest suite for {path}", studio_selection([path], members) == ([], ""))
+    studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
     with tempfile.TemporaryDirectory() as directory:
         report = os.path.join(directory, "vitest.json")
         with open(report, "w", encoding="utf-8") as handle:
-            json.dump({"numTotalTests": 5, "numPassedTests": 3, "numFailedTests": 1, "numPendingTests": 1, "testResults": [
+            json.dump({"numTotalTests": 5, "numPassedTests": 3, "numFailedTests": 1, "numPendingTests": 1, "numTodoTests": 0, "testResults": [
                 {"name": "/w/a.test.ts", "status": "failed", "assertionResults": [
-                    {"fullName": "a works", "status": "passed"}, {"fullName": "a breaks", "status": "failed"}]},
+                    {"fullName": "a works", "status": "passed"}, {"fullName": "a breaks", "status": "failed"},
+                    {"fullName": "a waits", "status": "skipped"}, {"fullName": "a repeats", "status": "passed"},
+                    {"fullName": "a finishes", "status": "passed"}]},
                 {"name": "/w/b.test.ts", "status": "failed", "message": "SyntaxError: bad import\n at x", "assertionResults": []}]}, handle)
         counters, broken = vitest_counters(report)
         check("vitest counters and failures are read, a file that fails to load included",
               counters == {"files": 1, "total": 5, "executed": 4, "passed": 3, "failed": 2}
               and broken == ["a breaks", "b.test.ts: SyntaxError: bad import"])
-        check("a missing vitest report reads as no results", vitest_counters(os.path.join(directory, "none.json"))[0]["files"] == 0)
-    studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
+        missing_report = os.path.join(directory, "none.json")
+        empty_message = "No test files found, exiting with code 0"
+        check("a missing Vitest report is only skipped after successful zero-file discovery",
+              vitest_found_no_files(missing_report, empty_message, 0, False)
+              and not vitest_found_no_files(missing_report, "Unhandled Rejection", 0, False)
+              and not vitest_found_no_files(missing_report, empty_message, 1, False)
+              and not vitest_found_no_files(missing_report, empty_message, 0, True))
+        missing, _ = vitest_counters(missing_report)
+        check("a Vitest process that exits without results still fails",
+              not judge(studio_entry, missing, None, [], [], set(), False, 15, 3, exit_code=1).passed)
+        check("a present Vitest report takes precedence over the empty-suite message",
+              not vitest_found_no_files(report, empty_message, 0, False))
+        for bad_json in ("{", "{}"):
+            with open(report, "w", encoding="utf-8") as handle:
+                handle.write(bad_json)
+            malformed, _ = vitest_counters(report)
+            check(f"malformed Vitest report {bad_json!r} fails even with the empty-suite message",
+                  not vitest_found_no_files(report, empty_message, 0, False)
+                  and not judge(studio_entry, malformed, None, [], [], set(), False, 15, 3).passed)
+        report_fields = {"numTotalTests": 1, "numPassedTests": 1, "numFailedTests": 0,
+                         "numPendingTests": 0, "numTodoTests": 0}
+        valid_suite = {"name": "/w/a.test.ts", "status": "passed",
+                       "assertionResults": [{"status": "passed", "fullName": "a works"}]}
+        valid_report = {**report_fields, "testResults": [valid_suite]}
+        invalid_reports = [
+            (f"{key}={value!r}", {**valid_report, key: value})
+            for key in report_fields for value in (True, "1", 0.5, -1)
+        ]
+        invalid_reports += [
+            (f"{key} exceeds the total", {**valid_report, key: 2})
+            for key in ("numPassedTests", "numFailedTests", "numPendingTests", "numTodoTests")
+        ]
+        invalid_reports += [
+            ("combined pending and todo counts exceed the total", {**valid_report, "numPendingTests": 1, "numTodoTests": 1}),
+            ("fractional total with no suite records", {**valid_report, "numTotalTests": 0.5, "testResults": []}),
+            ("a claimed pass without assertion records",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": []}]}),
+            ("a suite container that is not a list", {**valid_report, "testResults": {}}),
+            ("a missing suite record", {**valid_report, "testResults": [{}]}),
+            ("a suite entry that is not an object", {**valid_report, "testResults": [None]}),
+            ("an assertion container that is not a list",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": {}}]}),
+            ("an assertion entry that is not an object",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [None]}]}),
+            ("an assertion without a status",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{}]}]}),
+            ("a failed assertion with a nonstring name",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{"status": "failed", "fullName": ["broken"]}]}]}),
+            ("a failed assertion with a nonstring fallback title",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{"status": "failed", "title": ["broken"]}]}]}),
+            ("a failed suite with a nonstring name",
+             {**valid_report, "testResults": [{"status": "failed", "name": ["broken"], "assertionResults": []}]}),
+        ]
+        for label, payload in invalid_reports:
+            with open(report, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle)
+            malformed, failures_read = vitest_counters(report)
+            check(f"Vitest rejects {label}", malformed["files"] == 0 and not failures_read)
+        with open(report, "w", encoding="utf-8") as handle:
+            json.dump({**report_fields, "numTotalTests": 0, "numPassedTests": 0, "testResults": [
+                {**valid_suite, "status": "failed", "assertionResults": [], "message": 123}]}, handle)
+        numeric_setup_error, details = vitest_counters(report)
+        check("a numeric Vitest setup error is retained as a failed suite with no assertions",
+              numeric_setup_error["files"] == 1 and numeric_setup_error["failed"] == 1 and details == ["a.test.ts: 123"])
     check("a Studio run is named by its package", _name(studio_entry) == "@x/ui")
     check("a Studio run with a failed test fails", not judge(studio_entry, counters, None, broken, [], set(), False, 15, 3).passed)
     clean = {"files": 1, "total": 4, "executed": 4, "passed": 4, "failed": 0}

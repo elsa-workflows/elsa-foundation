@@ -27,10 +27,10 @@ internal static partial class WorkbenchPostgresPreview
             {
                 var path = $"{kind}/orders/{{Id}}";
                 var start = await EndpointAsync("start", path + "/ship", starts: true);
-                var accepted = await NodeAsync("accepted", "Elsa.Activities.Http.Activities.WriteHttpResponse",
+                var accepted = await NodeAsync("accepted", "Elsa.WriteHttpResponse",
                     ("StatusCode", Literal(202)), ("Body", BodyFrom("start")));
                 var wait = await EndpointAsync("wait", path + "/cancel", starts: false, RouteData("start"));
-                var cancelled = await NodeAsync("cancelled", "Elsa.Activities.Http.Activities.WriteHttpResponse",
+                var cancelled = await NodeAsync("cancelled", "Elsa.WriteHttpResponse",
                     ("Body", BodyFrom("wait")));
                 var publication = await PublishAsync($"HTTP wait {kind}", [start, accepted, wait, cancelled], flowchart);
                 if (gated)
@@ -117,7 +117,7 @@ internal static partial class WorkbenchPostgresPreview
                 using var oldReads = await client.GetAsync("/runtime/core-preview/workflows/instances", token);
                 Require(oldReads.StatusCode == HttpStatusCode.NotFound, "the stock Workbench does not map the preview read edge.");
 
-                var body = await NodeAsync("write", "Elsa.Activities.Primitives.Activities.WriteLine", ("text", Literal("stock-workbench-execution")));
+                var body = await NodeAsync("write", "Elsa.WriteLine", ("text", Literal("stock-workbench-execution")));
                 var published = await PublishAsync("Stock Workbench execution", [body], flowchart: false);
                 if (!published.Ok)
                     throw new InvalidOperationException($"The stock Workbench refused the authored Sequence: {published.Body}");
@@ -212,12 +212,12 @@ internal static partial class WorkbenchPostgresPreview
                 List<(string, object)> inputs = [("Path", Literal(path)), ("CanStartWorkflow", Literal(starts)),
                     ("SupportedMethods", Literal(new[] { "POST" }))];
                 if (values is not null) inputs.Add(("RouteValues", values));
-                return NodeAsync(id, "Elsa.Activities.Http.Activities.HttpEndpoint", inputs.ToArray());
+                return NodeAsync(id, "Elsa.HttpEndpoint", inputs.ToArray());
             }
 
             async Task<(bool Ok, string Body, string Version)> PublishAsync(string name, object[] activities, bool flowchart)
             {
-                string type = flowchart ? "Elsa.Activities.Flowchart.Activities.Flowchart" : "Elsa.Activities.Sequence.Activities.Sequence";
+                string type = flowchart ? "Elsa.Flowchart" : "Elsa.Sequence";
                 string kind = flowchart ? "elsa.flowchart.structure" : "elsa.sequence.structure";
                 object payload = flowchart
                     ? new { activities, startNodeId = "start", connections = activities.Length == 2
@@ -270,7 +270,7 @@ internal static partial class WorkbenchPostgresPreview
             expressionType = "JavaScript", value = new
             {
                 language = "JavaScript", source = "args.route.id", resultType = new { alias = "System.Text.Json.JsonElement?", collectionKind = "single" },
-                options = new { }, capabilityProfile = "binding-pure-v1",
+                options = new { }, capabilityProfile = "binding-readonly-v1",
                 parameters = new { route = new { kind = "ActivityResult", producerNodeId, projectionKey = "RouteData", isOptional = false } }
             }
         };

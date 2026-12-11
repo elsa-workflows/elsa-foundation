@@ -19,15 +19,8 @@ internal sealed partial class PostgresRootAdmissionStatements
     {
         if (!db.UsesRootParkOpening || !db.UsesRootPreparedStarts || !db.UsesRootLiveEventWaits || !db.UsesRootStableBody)
             throw new StoreFormatException("The first-turn checkpoint requires the prepared stable PostgreSQL root profile.");
-        try
-        {
-            var pin = await PinRootParkSourcesAsync(db, loadIssuer: true, writesJournal, token, pinInlinePreparation: true);
-            return ((pin.Marker, pin.Namespace, pin.PreparedTable!.Value), pin.Issuer!.Key);
-        }
-        catch (PostgresException error) when (IsUnavailableSelectedSchema(error))
-        {
-            throw new StoreFormatException("The qualified first-turn PostgreSQL root source is unreadable.", error);
-        }
+        var pin = await PinRootParkSourcesAsync(db, loadIssuer: true, writesJournal, token, pinInlinePreparation: true);
+        return ((pin.Marker, pin.Namespace, pin.PreparedTable!.Value), pin.Issuer!.Key);
     }
 
     internal static Task<uint> PinRetentionPolicySourceAsync(KernelDb db, CancellationToken token)
@@ -64,7 +57,6 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal static async Task<PinnedRootSource?> PinRootNamespaceAsync(KernelDb db, bool loadIssuer, CancellationToken token,
         bool writesJournal = false, bool genericPlans = false, bool prove = false)
     {
-        EfStore.RefuseSqliteShippedRuntime(db);
         try
         {
             if (db.UsesRootParkOpening)

@@ -218,8 +218,8 @@ This builds the `elsa-workbench:local` image from the repo root. Compose waits f
 creates the dedicated `elsa_actors` database through `actor-database`, and then starts `elsa-workbench`.
 
 The stock local and Compose shells enable Actor HTTP Connections. Published workflow jobs can
-use a tenant-owned HTTP connection with Basic, Bearer, or API key authentication. Isolated Test Runs
-and connections that refresh credentials are unsupported on this path. See the
+use a tenant-owned HTTP connection with Basic, Bearer, or API key authentication, as can a direct Test
+Run of the shell (spec 1261). Connections that refresh credentials are unsupported on this path. See the
 [Workbench compatibility notes](../../docs/docker.md#workbench-mixed-preview-compatibility)
 if you are replacing an earlier mixed-preview container.
 

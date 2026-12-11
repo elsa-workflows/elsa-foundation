@@ -22,6 +22,9 @@ internal abstract class RootCheckpointStatements
     /// <summary>Checks that the terminal output relations belong to the installed root schema, on engines that check it at run time.</summary>
     internal abstract Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token);
 
+    /// <summary>Whether <paramref name="error"/> says a terminal output relation is missing or is not a table.</summary>
+    internal abstract bool IsMissingRelation(Exception error);
+
     /// <summary>
     /// Records <paramref name="output"/> for the finished <paramref name="root"/> at <paramref name="revision"/>, returning the
     /// number of rows written: one when the committed history and actor checkpoint match.

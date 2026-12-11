@@ -242,16 +242,6 @@ public sealed partial class EfStore
         return count;
     }
 
-    internal static Task<List<KeptRow>> ReadKeptAsync(KernelDb db, string actor, int partition, bool lockRows, CancellationToken token,
-        int limit = int.MaxValue) =>
-        db.Database.SqlQueryRaw<KeptRow>($"""
-            SELECT k."Id", k."InboxScope" AS "Scope", k."FoundationKeptBy" AS "KeptBy", {KeptDigest(db)} AS "Digest",
-                {KeptEnvelopeDigest(db)} AS "Envelope", {KeptBytes(db)} AS "Bytes"
-            FROM "Messages" k WHERE k."Target" = {"{0}"} AND k."Partition" = {"{1}"}
-                AND {PostgresKeptParkInput(db, "k")} AND k."EventMatch" IS NULL AND k."Done" AND k."FoundationKeptBy" IS NOT NULL
-            ORDER BY k."Seq", k."Id" COLLATE "C" {(limit < int.MaxValue ? $"LIMIT {limit}" : "")} {(lockRows ? "FOR UPDATE" : "")}
-            """, actor, partition).ToListAsync(token);
-
     // The arrival quote can stop at its limit without scanning pending rows or the consumed reason.
     private const string RecoveryKeptIndex = """
         ("Partition", "Target" COLLATE "C", "FoundationKeptBy", "Seq", "Id" COLLATE "C")

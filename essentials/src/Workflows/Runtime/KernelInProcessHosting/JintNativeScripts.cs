@@ -26,11 +26,13 @@ public sealed class JintNativeScripts(IJavaScriptScriptEvaluator evaluator) : IN
             throw new NativeScriptCompletionException(invalid.Code, invalid.Message);
         }
         var value = result.Value is { } element ? JsonNode.Parse(element.GetRawText()) : null;
+        // A returned null parses to no node, as undefined does; Returned keeps them apart.
+        var returned = result.Value is not null;
         return result.SelectionState switch
         {
-            JavaScriptOutcomeSelectionState.Named => new NativeScriptResult(value, NativeScriptSelection.Named, result.OutcomeNames),
-            JavaScriptOutcomeSelectionState.Empty => new NativeScriptResult(value, NativeScriptSelection.Empty),
-            _ => new NativeScriptResult(value),
+            JavaScriptOutcomeSelectionState.Named => new NativeScriptResult(value, NativeScriptSelection.Named, result.OutcomeNames) { Returned = returned },
+            JavaScriptOutcomeSelectionState.Empty => new NativeScriptResult(value, NativeScriptSelection.Empty) { Returned = returned },
+            _ => new NativeScriptResult(value) { Returned = returned },
         };
     }
 }

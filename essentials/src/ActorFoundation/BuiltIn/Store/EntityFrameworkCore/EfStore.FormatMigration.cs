@@ -21,7 +21,8 @@ public sealed partial class EfStore
         await using var db = create();
         await using var transaction = await BeginReadCommittedAsync(db, cancellationToken);
         var stored = await ReadStoreFormatAsync(db, FormatLock.Exclusive, cancellationToken);
-        if (stored == next) return false;    // a resumed caller can observe an advance that already landed
+        if (stored == next || stored == StoreFormat.RootShipped && next == StoreFormat.RootShippedBeforeAssignmentCapture)
+            return false;    // a resumed caller can observe a shipped advance that already landed
         if (stored != expected)
             throw new StoreFormatException($"Cannot advance the kernel store from {expected}. The store records {stored}.");
 
@@ -61,13 +62,46 @@ public sealed partial class EfStore
     // Only the exact previous shipped profile can advance. Existing checkpoints, jobs, and physical definitions retain
     // their encoding. The next build can read those checkpoints before publishing the first task-specific message.
     internal Task<bool> UpgradeShippedRootFormatAsync(CancellationToken cancellationToken) =>
-        AdvanceStoreFormatAsync(StoreFormat.RootShippedBeforeUserTasks, StoreFormat.RootShipped, VerifySourceAsync,
-            AdvanceRootAuthoritiesAsync, cancellationToken);
+        AdvanceStoreFormatAsync(StoreFormat.RootShippedBeforeUserTasks, StoreFormat.RootShippedBeforeAssignmentCapture,
+            VerifyShippedSourceAsync, (db, token) => AdvanceRootAuthoritiesAsync(db, StoreFormat.RootShippedBeforeAssignmentCapture, token),
+            cancellationToken);
 
-    private static async Task VerifySourceAsync(KernelDb db, CancellationToken token)
+    internal Task<bool> UpgradeShippedAssignmentCaptureAsync(CancellationToken cancellationToken) =>
+        AdvanceStoreFormatAsync(StoreFormat.RootShippedBeforeAssignmentCapture, StoreFormat.RootShipped, VerifyShippedSourceAsync,
+            InstallAssignmentCaptureAsync, cancellationToken);
+
+    private static async Task InstallAssignmentCaptureAsync(KernelDb db, CancellationToken token)
     {
-        if (db.RequiredFormat != StoreFormat.RootShippedBeforeUserTasks)
-            throw new InvalidOperationException("The coordinated task upgrade requires the previous shipped context.");
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                SELECT pg_catalog.set_config('search_path', pg_catalog.quote_ident(ns.nspname) || ',pg_catalog,pg_temp', true)
+                FROM pg_catalog.pg_class instances JOIN pg_catalog.pg_namespace ns ON ns.oid = instances.relnamespace
+                WHERE instances.oid = pg_catalog.to_regclass('"Instances"')
+                """, token);
+            await InstallPostgresAssignmentsAsync(db, token);
+            await RequirePostgresAssignmentSchemaAsync(db, token);
+            await AdvanceRootAuthoritiesAsync(db, StoreFormat.RootShipped, token);
+        }
+        else
+        {
+            foreach (var definition in SqliteAssignmentDefinitions())
+                await ExecuteSqliteUpgradeDefinitionAsync(db, definition.Sql, token);
+        }
+
+        var definitions = StoreDefinitionsRevision.Seed(db)!;
+        var changed = await db.StoreVersions.Where(row => row.Id == StoreDefinitionsRevision.MarkerId &&
+                row.StoreSchema == definitions.StoreSchema && row.MessageProtocol == definitions.MessageProtocol &&
+                row.JournalCodec == definitions.JournalCodec)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.MessageProtocol, definitions.MessageProtocol + 1), token);
+        if (changed != 1) throw new StoreFormatException("The shipped definitions changed during assignment capture installation.");
+    }
+
+    private static async Task VerifyShippedSourceAsync(KernelDb db, CancellationToken token)
+    {
+        if (db.RequiredFormat != StoreFormat.RootShippedBeforeUserTasks &&
+            db.RequiredFormat != StoreFormat.RootShippedBeforeAssignmentCapture)
+            throw new InvalidOperationException("The coordinated upgrade requires the previous shipped context.");
 
         if (db.UsesSqliteRootRuntime)
         {
@@ -77,20 +111,20 @@ public sealed partial class EfStore
         else if (db.Database.IsNpgsql())
             await PostgresRootAdmission.VerifyEstablishedShippedSourceAsync(db, token);
         else
-            throw new NotSupportedException("Actor user task waits require a shipped SQLite or PostgreSQL store.");
+            throw new NotSupportedException("The upgrade requires a shipped SQLite or PostgreSQL store.");
     }
 
-    private static async Task AdvanceRootAuthoritiesAsync(KernelDb db, CancellationToken token)
+    private static async Task AdvanceRootAuthoritiesAsync(KernelDb db, StoreFormat next, CancellationToken token)
     {
         // SQLite uses one marker plus the provider definitions. PostgreSQL also pins the exact protocol in each
         // installed authority row. Those rows and the main protocol have to advance atomically.
         if (!db.Database.IsNpgsql()) return;
         int[] ids = [RootKeyedAdmission.AuthorityMarkerId, RootEventStarts.PublicAuthorityMarkerId,
             RetainedResponseAuthorityMarkerId, PostgresRootAdmission.PreparedWaitAuthorityMarkerId];
-        var previous = StoreFormat.RootShippedBeforeUserTasks;
+        var previous = db.RequiredFormat;
         var changed = await db.StoreVersions.Where(row => ids.Contains(row.Id) && row.StoreSchema == previous.StoreSchema &&
                 row.MessageProtocol == previous.MessageProtocol && row.JournalCodec == previous.JournalCodec)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.MessageProtocol, StoreFormat.RootShipped.MessageProtocol), token);
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.MessageProtocol, next.MessageProtocol), token);
         if (changed != ids.Length)
             throw new StoreFormatException("The old PostgreSQL root authority markers do not belong to the selected shipped format.");
     }

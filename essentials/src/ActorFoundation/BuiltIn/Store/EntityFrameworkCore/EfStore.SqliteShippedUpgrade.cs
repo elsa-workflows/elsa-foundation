@@ -17,7 +17,7 @@ public sealed partial class EfStore
     internal static async Task<bool> TryUpgradeReleasedSqliteShippedAsync(KernelDb db, CancellationToken token)
     {
         var connection = (SqliteConnection)db.Database.GetDbConnection();
-        if (new SqliteConnectionStringBuilder(connection.ConnectionString).Pooling || db.RequiredFormat != StoreFormat.RootShipped)
+        if (new SqliteConnectionStringBuilder(connection.ConnectionString).Pooling || db.RequiredFormat != StoreFormat.RootShippedBeforeAssignmentCapture)
             throw new InvalidOperationException("The released SQLite upgrade requires a dedicated current shipped connection.");
 
         try

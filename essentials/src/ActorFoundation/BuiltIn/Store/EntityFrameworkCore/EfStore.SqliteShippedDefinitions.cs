@@ -495,6 +495,8 @@ public sealed partial class EfStore
         if (db.UsesRootPlayback)
             foreach (var playback in SqlitePlaybackDefinitions(db.UsesRootPlaybackDescendants)) yield return playback;
         if (db.UsesRootTerminalOutput) yield return SqliteRootTerminalOutputDefinition();
+        if (db.UsesRootAssignmentCapture)
+            foreach (var definition in SqliteAssignmentDefinitions()) yield return definition;
         if (db.UsesRetainedRootResponse) yield return SqliteRetainedRootResponseDefinition();
         if (db.UsesPreparedWaitDelivery)
             yield return Table(RootEventAdmission.PreparedWaitReceiptTable, RootEventAdmission.PreparedWaitReceiptColumns(sqlite: true));

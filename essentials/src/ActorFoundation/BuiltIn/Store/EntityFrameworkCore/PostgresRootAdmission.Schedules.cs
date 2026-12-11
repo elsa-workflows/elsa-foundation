@@ -17,7 +17,7 @@ internal sealed partial class PostgresRootAdmission
         if (!db.UsesRootScheduleInventory || db.UsesRootScheduleControls)
             throw new NotSupportedException("The profile does not admit unversioned schedule roots.");
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
-        var pin = await RootAdmissionStatements.For(db).PinScheduleSourceAsync(db, writing: true, cancellationToken);
+        var pin = await PinScheduleSourceAsync(db, writing: true, cancellationToken);
         if (await RootScheduleInventory.FindAsync(db, tenant, key, actorType, cancellationToken, Bind) is { } existing)
             return await CompleteAsync(existing, duplicate: true);
 
@@ -50,7 +50,7 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         if (!db.UsesRootScheduleInventory) throw new NotSupportedException("The profile does not list schedule roots.");
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
-        var pin = await RootAdmissionStatements.For(db).PinScheduleSourceAsync(db, writing: false, token);
+        var pin = await PinScheduleSourceAsync(db, writing: false, token);
         return await RootScheduleInventory.ListAsync(db, tenant, definition, actorType, after, limit, token,
             sql => RootAdmissionStatements.For(db).BindScheduleRootSource(sql, pin));
     }
@@ -67,7 +67,7 @@ internal sealed partial class PostgresRootAdmission
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
         var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token)
             ?? throw new StoreFormatException("Binding the schedule owner mode requires a pinned root store.");
-        await RootAdmissionStatements.For(db).LockOwnerModeSourcesAsync(db, token);
+        await LockOwnerModeAsync(db, token);
         await RootScheduleOwnerMode.BindAsync(db, auxiliaryActor, token, sql => RootAdmissionStatements.For(db).BindOwnerModeSource(sql, pin));
         await transaction.CommitAsync(token);
     }
@@ -75,7 +75,33 @@ internal sealed partial class PostgresRootAdmission
     private static async Task RequireScheduleOwnerAsync(KernelDb db, RootSource pin, string actorType, CancellationToken token)
     {
         if (!RootScheduleOwnerMode.Applies(db)) return;
-        await RootAdmissionStatements.For(db).LockOwnerModeSourcesAsync(db, token);
+        await LockOwnerModeAsync(db, token);
         await RootScheduleOwnerMode.RequireAsync(db, actorType, token, sql => RootAdmissionStatements.For(db).BindOwnerModeSource(sql, pin));
+    }
+
+    private static async Task<RootSource> PinScheduleSourceAsync(KernelDb db, bool writing, CancellationToken token, bool loadIssuer = false)
+    {
+        var statements = RootAdmissionStatements.For(db);
+        RootSource pin;
+        try
+        {
+            pin = await statements.PinScheduleSourceAsync(db, writing, token, loadIssuer);
+        }
+        catch (Exception error) when (statements.IsUnavailableSource(error))
+        {
+            throw new StoreFormatException("The qualified schedule inventory is unreadable.", error);
+        }
+        await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
+        return pin;
+    }
+
+    private static async Task LockOwnerModeAsync(KernelDb db, CancellationToken token)
+    {
+        var statements = RootAdmissionStatements.For(db);
+        try { await statements.LockOwnerModeSourcesAsync(db, token); }
+        catch (Exception error) when (statements.IsUnavailableSource(error))
+        {
+            throw new StoreFormatException("The schedule owner mode is unreadable.", error);
+        }
     }
 }

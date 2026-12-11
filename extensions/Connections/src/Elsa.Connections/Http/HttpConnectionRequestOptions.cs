@@ -9,7 +9,7 @@ internal sealed class HttpConnectionApplication
     public required AllowedHostsPolicy Hosts { get; init; }
     public required bool AllowInsecureHttp { get; init; }
     public HashSet<string> HeaderNames { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public string? QueryName { get; set; }
+    public HashSet<string> QueryNames { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 internal static class HttpConnectionRequestOptionKeys

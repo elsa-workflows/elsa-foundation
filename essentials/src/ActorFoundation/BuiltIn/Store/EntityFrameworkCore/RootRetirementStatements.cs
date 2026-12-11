@@ -187,7 +187,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
                     AND ({parked.Clearing}::text IS NULL OR "FoundationParkClearingKind" = {retirement.Command.Kind})
                     AND coalesce("FoundationParkCleared", 0) = {parked.Cleared}) AS "Value"
                 """).SingleAsync(token)) return false;
-            var kept = await ReadKeptAsync(db, retirement.Root.Actor, retirement.Root.Partition, true, token,
+            var kept = await ParkCheckpointStatements.For(db).ReadKeptAsync(db, retirement.Root.Actor, retirement.Root.Partition, true, token,
                 parked.Clearing is null ? int.MaxValue : InMemoryStore.ParkPageLimit + 1);
             if (KeptSetDigest(kept) != parked.KeptDigest || kept.Count != parked.Count || PageLength(kept) != kept.Count) return false;
             var ids = kept.Select(row => row.Id).ToArray();

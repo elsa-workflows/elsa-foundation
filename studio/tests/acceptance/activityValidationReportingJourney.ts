@@ -93,6 +93,12 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   await expect(source).toBeFocused();
   await expect(source.getByRole("button", { name: "Choose value", exact: true })).toBeVisible();
   await capture(page, info, "output-focused");
+  await page.keyboard.press("Tab");
+  await expect(source.getByRole("button", { name: "Choose value", exact: true })).toBeFocused();
+  await expect(page.getByText("Focused the output value source.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Return to diagnostic", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Edit output value source", exact: true })).toBeFocused();
+  await capture(page, info, "output-diagnostic-return");
 
   let reviews = 0;
   page.on("request", request => { if (request.method() === "POST" && request.url().endsWith("/publication-preflight")) reviews++; });
@@ -113,4 +119,9 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   await expect(page.locator(".studio-split-button-primary")).toBeFocused();
   expect(reviews).toBe(existingReviews);
   await capture(page, info, "review-focus-return");
+  await status.press("Enter");
+  await dialog.getByRole("button", { name: "Edit output value source", exact: true }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(source).toBeFocused();
+  await capture(page, info, "review-output-focused");
 }

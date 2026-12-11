@@ -21,6 +21,19 @@ public sealed partial class EfStore
             return await RootActorStatements.For(db).ReadInboxAsync(db, tenant, reference, afterSeq, afterOccurrence, limit, cancellationToken);
         if (!postgres || Engine is not null || !db.Database.IsNpgsql())
             throw new NotSupportedException("Inbox inspection requires a PostgreSQL direct-input root profile.");
-        return await RootActorStatements.For(db).ReadInboxAsync(db, tenant, reference, afterSeq, afterOccurrence, limit, cancellationToken);
+        var statements = RootActorStatements.For(db);
+        try
+        {
+            return await statements.ReadInboxAsync(db, tenant, reference, afterSeq, afterOccurrence, limit, cancellationToken);
+        }
+        catch (Exception error) when (statements.IsUnreadableSchema(error))
+        {
+            throw new StoreFormatException("The root inbox has an unreadable schema.", error);
+        }
+        catch (Exception error) when (statements.IsRejectedInboxSchema(error))
+        {
+            await RequireStoreVersionsAsync(db, cancellationToken);
+            throw;
+        }
     }
 }

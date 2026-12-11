@@ -3,6 +3,7 @@ import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions
 import { runStatus } from "./runStatus";
 import type { QuestionDefinition, QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import { attachDashboardJson, canonicalDashboardDefinition, dashboardBackend, observeNativeWeaverBoundary, registerDashboardCleanup, openQuerySection, previewQuestion, questionBuild, seedDashboardRuns, tag, type Capture, type Resource } from "./dashboardJourneySupport";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 /** Derive period membership from the independent runtime inspection API, never Dashboard results. */
 export async function dashboardComparisonJourney(page: Page, info: TestInfo, capture: Capture) {
@@ -49,7 +50,7 @@ export async function dashboardComparisonJourney(page: Page, info: TestInfo, cap
     const baseline = await Promise.all(seeded.executionIds.map(read));
     const current = [];
     for (let index = 0; index < 4; index++) {
-      const run = await backend.api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${seeded.published.artifactId}/execute`, "POST", { sourceReferenceId: seeded.published.sourceReferenceId });
+      const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => backend.response(p, "POST", d), `/runtime/workflows/executables/${seeded.published.artifactId}/execute`, { sourceReferenceId: seeded.published.sourceReferenceId });
       await expect.poll(() => runStatus(path => backend.response(path), run.workflowExecutionId)).toBe("Completed");
       current.push(await read(run.workflowExecutionId));
     }

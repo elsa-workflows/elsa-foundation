@@ -1,8 +1,7 @@
 name: Studio Docker (consolidated gated)
 
-# Main merges publish the exact source commit only after CI succeeds.
-# NuGet/npm publication stays manual: the automatic image is built from source.
-# Manual package-backed qualification/release builds retain their provenance gates.
+# Manual package-backed builds qualify or publish the verified Studio Packages artifacts.
+# Registry writes require an explicit publish or profile candidate option.
 #
 # Each Studio flavor publishes its own image (#5768); tools/ci/studio_docker_publish.py (STUDIO_FLAVORS) maps
 # each flavor to its Docker Hub repository and Dockerfile:
@@ -12,10 +11,6 @@ name: Studio Docker (consolidated gated)
 # Every flavor job runs every gate below on its own. One flavor failing, for example because its Docker Hub
 # repository does not exist yet, does not stop the others.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       packages_run_id:
@@ -108,28 +103,23 @@ jobs:
   build:
     name: Build & optionally publish Studio ${{ matrix.flavor }}
     if: >-
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.qualify_essentials_profile != true && inputs.publish_essentials_profile_candidate != true) ||
-       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_repository.full_name == github.repository &&
-        (github.event.workflow_run.path == '.github/workflows/ci.yml' ||
-         startsWith(github.event.workflow_run.path, '.github/workflows/ci.yml@'))))
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      (inputs.publish != true || github.repository == 'elsa-workflows/elsa-foundation') &&
+      inputs.qualify_essentials_profile != true && inputs.publish_essentials_profile_candidate != true
     strategy:
       fail-fast: false
       matrix:
         flavor: [essentials, workbench, foundation]
     concurrency:
-      # A failed/PR/fork completion never enters this shared writer queue. Manual
-      # image pushes share it; build-only qualification cannot displace a publisher.
+      # Build-only qualification cannot displace a publisher.
       # Each flavor has its own writer queue: a queue holds one running and one pending job, so three flavors in
       # one queue would cancel a pending publisher.
-      group: studio-docker-${{ matrix.flavor }}-${{ (github.event_name == 'workflow_run' || inputs.publish == true) && 'publisher' || format('validation-{0}', github.run_id) }}
+      group: studio-docker-${{ matrix.flavor }}-${{ inputs.publish == true && 'publisher' || format('validation-{0}', github.run_id) }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
-      name: ${{ github.event_name == 'workflow_run' && 'studio-images' || inputs.publish == true && 'studio-publish' || 'studio-validation' }}
+      name: ${{ inputs.publish == true && 'studio-publish' || 'studio-validation' }}
     steps:
       - name: Checkout trusted workflow helpers
         uses: actions/checkout@v4
@@ -155,25 +145,12 @@ jobs:
         run: python3 "$STUDIO_IMAGE_VALIDATORS/studio_docker_publish.py" resolve-flavor
 
       - name: Require the flavor's Docker Hub repository
-        if: github.event_name == 'workflow_run' || inputs.publish == true
+        if: inputs.publish == true
         env:
           STUDIO_IMAGE: ${{ steps.flavor.outputs.image }}
         run: python3 "$STUDIO_IMAGE_VALIDATORS/studio_docker_publish.py" require-repository
 
-      - name: Verify the triggering main CI run
-        if: github.event_name == 'workflow_run'
-        id: ci_source
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" |
-            python3 "$STUDIO_IMAGE_VALIDATORS/studio_docker_publish.py" validate-source
-
       - name: Verify the selected Studio Packages run
-        if: github.event_name == 'workflow_dispatch'
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -229,7 +206,7 @@ jobs:
       - name: Checkout the verified source commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.ci_source.outputs.source_sha || steps.source.outputs.sha }}
+          ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
 
       - name: Resolve Studio paths at the verified source commit
@@ -263,7 +240,7 @@ jobs:
           echo "STUDIO_PROFILE_SOURCE=$profile" >> "$GITHUB_ENV"
 
       - name: Reject a stale main image source
-        if: github.event_name == 'workflow_run' || (inputs.publish == true && steps.source.outputs.head_branch == 'main')
+        if: inputs.publish == true && steps.source.outputs.head_branch == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -274,7 +251,6 @@ jobs:
           python3 "$STUDIO_IMAGE_VALIDATORS/studio_docker_publish.py" is-current
 
       - name: Download that run's Studio package artifact
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/download-artifact@v4
         with:
           name: elsa-foundation-studio-nuget-packages
@@ -284,7 +260,6 @@ jobs:
           run-id: ${{ steps.source.outputs.run_id }}
 
       - name: Verify Studio artifact provenance and derive image tags
-        if: github.event_name == 'workflow_dispatch'
         id: manifest
         env:
           EXPECTED_REPOSITORY: ${{ github.repository }}
@@ -354,29 +329,6 @@ jobs:
           print(f"Verified the exact {len(package_ids)} Studio package IDs at version {version} from {sha}.")
           PY
 
-      - name: Allocate the next automatic preview image tag
-        if: github.event_name == 'workflow_run'
-        id: automatic
-        env:
-          SOURCE_SHA: ${{ steps.ci_source.outputs.source_sha }}
-          STUDIO_IMAGE: ${{ steps.flavor.outputs.image }}
-        run: python3 "$STUDIO_IMAGE_VALIDATORS/studio_docker_publish.py" preview-version
-
-      - name: Resolve image build settings
-        id: image
-        env:
-          AUTO_VERSION: ${{ steps.automatic.outputs.studio_version }}
-          MANUAL_VERSION: ${{ steps.manifest.outputs.studio_version }}
-          AUTO_TAGS: ${{ steps.automatic.outputs.image_tags }}
-          MANUAL_TAGS: ${{ steps.manifest.outputs.image_tags }}
-        run: |
-          {
-            echo "version=${AUTO_VERSION:-$MANUAL_VERSION}"
-            echo 'tags<<TAGS'
-            printf '%s\n' "${AUTO_TAGS:-$MANUAL_TAGS}"
-            echo TAGS
-          } >> "$GITHUB_OUTPUT"
-
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -401,36 +353,24 @@ jobs:
         run: python3 tools/ci/verify-studio-assets.py
 
       - name: Verify the selected Studio package payload
-        if: github.event_name == 'workflow_dispatch'
         env:
           STUDIO_VERSION: ${{ steps.manifest.outputs.studio_version }}
         run: >-
           python3 "$STUDIO_IMAGE_VALIDATORS/verify_studio_nuget_packages.py"
           --packages "$STUDIO_ROOT/packages/nuget" --version "$STUDIO_VERSION" --historical-source
 
-      - name: Set up .NET for source-built Essentials packages
-        if: matrix.flavor == 'essentials' && github.event_name == 'workflow_run'
-        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
-        with:
-          dotnet-version: 10.x
-
       - name: Prepare the pinned Studio Essentials packages
         if: matrix.flavor == 'essentials'
         id: profile_prepare
         env:
           STUDIO_IMAGE: ${{ steps.flavor.outputs.image }}
-          STUDIO_VERSION: ${{ steps.image.outputs.version }}
+          STUDIO_VERSION: ${{ steps.manifest.outputs.studio_version }}
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/studio-profile-release"
           profile="$STUDIO_IMAGE_VALIDATORS/profile"
           packages="$GITHUB_WORKSPACE/$STUDIO_ROOT/packages/nuget"
           mkdir -p "$root/evidence"
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
-            packages="$root/packages"
-            python3 "$STUDIO_IMAGE_VALIDATORS/studio_profile_release.py" pack \
-              --profile "$STUDIO_PROFILE_SOURCE" --output "$packages" --version "$STUDIO_VERSION"
-          fi
           python3 "$profile/prepare.py" "$packages" --profile-source "$STUDIO_PROFILE_SOURCE" \
             --version "$STUDIO_VERSION" --output "$root/context"
           {
@@ -441,14 +381,14 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Set up QEMU for the multi-platform publisher
-        if: ${{ github.event_name == 'workflow_run' || inputs.publish == true }}
+        if: inputs.publish == true
         uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to Docker Hub
-        if: ${{ github.event_name == 'workflow_run' || inputs.publish == true }}
+        if: inputs.publish == true
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
@@ -461,17 +401,17 @@ jobs:
         with:
           context: .
           file: ${{ steps.layout.outputs.dockerfile }}
-          platforms: ${{ (github.event_name == 'workflow_run' || inputs.publish == true) && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
-          push: ${{ github.event_name == 'workflow_run' || inputs.publish == true }}
-          tags: ${{ steps.image.outputs.tags }}
-          build-args: STUDIO_VERSION=${{ steps.image.outputs.version }}
+          platforms: ${{ inputs.publish == true && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: ${{ inputs.publish == true }}
+          tags: ${{ steps.manifest.outputs.image_tags }}
+          build-args: STUDIO_VERSION=${{ steps.manifest.outputs.studio_version }}
           labels: |
             org.opencontainers.image.title=${{ steps.flavor.outputs.title }}
             org.opencontainers.image.description=${{ steps.flavor.outputs.description }}
-            org.opencontainers.image.revision=${{ steps.ci_source.outputs.source_sha || steps.source.outputs.sha }}
-            org.opencontainers.image.version=${{ steps.image.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.source.outputs.sha }}
+            org.opencontainers.image.version=${{ steps.manifest.outputs.studio_version }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            io.elsa.build.source-run=${{ steps.ci_source.outputs.source_url || format('https://github.com/{0}/actions/runs/{1}', github.repository, steps.source.outputs.run_id) }}
+            io.elsa.build.source-run=https://github.com/${{ github.repository }}/actions/runs/${{ steps.source.outputs.run_id }}
           cache-from: type=gha,scope=studio-${{ matrix.flavor }}
           cache-to: type=gha,mode=max,scope=studio-${{ matrix.flavor }}
 
@@ -480,22 +420,22 @@ jobs:
         id: profile_build
         uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6
         env:
-          STUDIO_VERSION: ${{ steps.image.outputs.version }}
-          STUDIO_PROFILE_PLATFORMS: ${{ (github.event_name == 'workflow_run' || inputs.publish == true) && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          STUDIO_VERSION: ${{ steps.manifest.outputs.studio_version }}
+          STUDIO_PROFILE_PLATFORMS: ${{ inputs.publish == true && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
         with:
           source: .
           files: ${{ env.STUDIO_IMAGE_VALIDATORS }}/profile/release.hcl
           allow: fs.read=${{ env.STUDIO_PROFILE_CONTEXT }}
           targets: profile
-          push: ${{ github.event_name == 'workflow_run' || inputs.publish == true }}
-          load: ${{ github.event_name == 'workflow_dispatch' && inputs.publish != true }}
+          push: ${{ inputs.publish == true }}
+          load: ${{ inputs.publish != true }}
           set: |
             profile.labels.org.opencontainers.image.title=${{ steps.flavor.outputs.title }}
             profile.labels.org.opencontainers.image.description=${{ steps.flavor.outputs.description }}
-            profile.labels.org.opencontainers.image.revision=${{ steps.ci_source.outputs.source_sha || steps.source.outputs.sha }}
-            profile.labels.org.opencontainers.image.version=${{ steps.image.outputs.version }}
+            profile.labels.org.opencontainers.image.revision=${{ steps.source.outputs.sha }}
+            profile.labels.org.opencontainers.image.version=${{ steps.manifest.outputs.studio_version }}
             profile.labels.org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            profile.labels.io.elsa.build.source-run=${{ steps.ci_source.outputs.source_url || format('https://github.com/{0}/actions/runs/{1}', github.repository, steps.source.outputs.run_id) }}
+            profile.labels.io.elsa.build.source-run=https://github.com/${{ github.repository }}/actions/runs/${{ steps.source.outputs.run_id }}
             studio-foundation.cache-from=type=gha,scope=studio-essentials-profile-foundation
             studio-foundation.cache-to=type=gha,mode=max,scope=studio-essentials-profile-foundation
 
@@ -503,9 +443,9 @@ jobs:
         if: matrix.flavor == 'essentials'
         id: profile_qualification
         env:
-          PUBLISH_IMAGE: ${{ github.event_name == 'workflow_run' || inputs.publish == true }}
-          SOURCE_SHA: ${{ steps.ci_source.outputs.source_sha || steps.source.outputs.sha }}
-          STUDIO_VERSION: ${{ steps.image.outputs.version }}
+          PUBLISH_IMAGE: ${{ inputs.publish == true }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          STUDIO_VERSION: ${{ steps.manifest.outputs.studio_version }}
         run: |
           set -euo pipefail
           args=()
@@ -536,10 +476,10 @@ jobs:
           retention-days: 7
 
       - name: Apply ordinary Essentials tags to the qualified staging index
-        if: matrix.flavor == 'essentials' && (github.event_name == 'workflow_run' || inputs.publish == true)
+        if: matrix.flavor == 'essentials' && inputs.publish == true
         env:
           IMAGE_DIGEST: ${{ steps.profile_qualification.outputs.digest }}
-          IMAGE_TAGS: ${{ steps.image.outputs.tags }}
+          IMAGE_TAGS: ${{ steps.manifest.outputs.image_tags }}
           STUDIO_IMAGE: ${{ steps.flavor.outputs.image }}
         run: |
           set -euo pipefail
@@ -552,7 +492,7 @@ jobs:
           docker buildx imagetools create "${tags[@]}" "$STUDIO_IMAGE@$IMAGE_DIGEST"
 
       - name: Promote the verified main digest to latest
-        if: (github.event_name == 'workflow_run' || inputs.publish == true) && (github.event_name == 'workflow_run' || steps.source.outputs.head_branch == 'main')
+        if: inputs.publish == true && steps.source.outputs.head_branch == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
           IMAGE_DIGEST: ${{ steps.profile_qualification.outputs.digest || steps.build.outputs.digest }}

@@ -102,8 +102,11 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
             throw new HttpRequestException("HTTPS to HTTP redirects are not followed.");
         }
 
-        if (applied is not null && !crossOrigin && applied.QueryName is { Length: > 0 } && previous is not null)
-            next = CopyQueryCredential(previous, next, applied.QueryName);
+        if (applied is not null && !crossOrigin && previous is not null)
+        {
+            foreach (var queryName in applied.QueryNames)
+                next = CopyQueryCredential(previous, next, queryName);
+        }
 
         request.RequestUri = next;
 
@@ -115,17 +118,24 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
         RewriteMethodIfRequired(request, status);
     }
 
+    // As .NET's own redirect handling: 300, 301 and 302 turn a POST into a GET, 303 turns anything but a GET or HEAD into
+    // a GET, and 307 and 308 keep the method and body. A dropped body takes its chunked transfer encoding with it.
     private static void RewriteMethodIfRequired(HttpRequestMessage request, System.Net.HttpStatusCode status)
     {
         var code = (int)status;
-        if (code is 307 or 308)
+        var forceGet = code switch
+        {
+            300 or 301 or 302 => request.Method == HttpMethod.Post,
+            303 => request.Method != HttpMethod.Get && request.Method != HttpMethod.Head,
+            _ => false
+        };
+        if (!forceGet)
             return;
 
-        if (code == 303 || (code is 301 or 302 && request.Method == HttpMethod.Post))
-        {
-            request.Method = HttpMethod.Get;
-            request.Content = null;
-        }
+        request.Method = HttpMethod.Get;
+        request.Content = null;
+        if (request.Headers.TransferEncodingChunked == true)
+            request.Headers.TransferEncodingChunked = false;
     }
 
     internal static bool IsCrossOrigin(Uri? previous, Uri next) => HttpOrigin.IsCrossOrigin(previous, next);
@@ -170,7 +180,7 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
         foreach (var header in applied.HeaderNames)
             request.Headers.Remove(header);
 
-        if (applied.QueryName is { Length: > 0 } && request.RequestUri is not null)
+        if (applied.QueryNames.Count > 0 && request.RequestUri is not null)
         {
             var builder = new UriBuilder(request.RequestUri);
             var query = builder.Query.TrimStart('?');
@@ -181,7 +191,7 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
                     {
                         var separator = part.IndexOf('=');
                         var name = separator < 0 ? part : part[..separator];
-                        return !string.Equals(Uri.UnescapeDataString(name), applied.QueryName, StringComparison.OrdinalIgnoreCase);
+                        return !applied.QueryNames.Contains(Uri.UnescapeDataString(name));
                     });
                 builder.Query = string.Join('&', kept);
                 request.RequestUri = builder.Uri;
@@ -197,7 +207,7 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
                 return true;
         }
 
-        return applied.QueryName is { Length: > 0 } && QueryHasName(request.RequestUri, applied.QueryName);
+        return applied.QueryNames.Any(queryName => QueryHasName(request.RequestUri, queryName));
     }
 
     private static bool QueryHasName(Uri? uri, string queryName)
@@ -216,8 +226,9 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
         return false;
     }
 
+    // The statuses .NET follows itself; a 304 or another 3xx is returned as it is.
     private static bool IsRedirect(HttpResponseMessage response) =>
-        (int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is not null;
+        (int)response.StatusCode is 300 or 301 or 302 or 303 or 307 or 308 && response.Headers.Location is not null;
 
     private static Uri ToAbsolute(Uri? requestUri, Uri location) =>
         location.IsAbsoluteUri ? location : new Uri(requestUri ?? throw new InvalidOperationException("The HTTP request has no URI."), location);

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
@@ -42,8 +43,9 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   const published = await api<{ artifactId: string; sourceReferenceId: string }>(
     `/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
   const start = async () => {
-    const { workflowExecutionId } = await api<{ workflowExecutionId: string }>(
-      `/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const { workflowExecutionId } = await executeWorkflow<{ workflowExecutionId: string }>(
+      (p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d, timeout: 15_000 }),
+      `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
     runs.push(workflowExecutionId);
     return workflowExecutionId;
   };

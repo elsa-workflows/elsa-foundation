@@ -42,28 +42,14 @@ internal sealed partial class PostgresRootAdmissionStatements
     {
         var pin = await PinRootNamespaceAsync(db, loadIssuer: writing || loadIssuer, token)
             ?? throw new StoreFormatException("PostgreSQL schedule inventory requires a pinned root store.");
-        try
-        {
-            await db.Database.ExecuteSqlRawAsync(writing
-                ? """LOCK TABLE "FoundationScheduleRoots" IN ROW EXCLUSIVE MODE"""
-                : """LOCK TABLE "FoundationScheduleRoots" IN ACCESS SHARE MODE""", token);
-        }
-        catch (Npgsql.PostgresException error) when (IsUnavailableSelectedSchema(error))
-        {
-            throw new StoreFormatException("The qualified schedule inventory is unreadable.", error);
-        }
-        await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
+        await db.Database.ExecuteSqlRawAsync(writing
+            ? """LOCK TABLE "FoundationScheduleRoots" IN ROW EXCLUSIVE MODE"""
+            : """LOCK TABLE "FoundationScheduleRoots" IN ACCESS SHARE MODE""", token);
         return pin;
     }
 
-    internal static async Task LockScheduleOwnerModeAsync(KernelDb db, CancellationToken token)
-    {
-        try { await db.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "FoundationScheduleOwnerMode" IN ACCESS SHARE MODE""", token); }
-        catch (Npgsql.PostgresException error) when (IsUnavailableSelectedSchema(error))
-        {
-            throw new StoreFormatException("The schedule owner mode is unreadable.", error);
-        }
-    }
+    internal static Task LockScheduleOwnerModeAsync(KernelDb db, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "FoundationScheduleOwnerMode" IN ACCESS SHARE MODE""", token);
 
     internal static FormattableString BindScheduleOwnerSource(FormattableString sql, PinnedRootSource pin) =>
         WithAdmissionSource(sql, pin, "/*schedule-source*/", 1, """('"FoundationScheduleOwnerMode"')""",

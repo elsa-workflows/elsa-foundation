@@ -105,11 +105,15 @@ internal sealed partial class PostgresRootAdmission
             {
                 if (retentionDelete && db.UsesRootRetentionPolicy)
                 {
+                    EfStore.RefuseSqliteShippedRuntime(db);
                     retentionMarker = await PinRootCommitNamespaceAsync(db, writesJournal: false, token);
                     retentionPolicy = await EfStore.ReadRetentionAdmissionPolicyAsync(db, tenant, retentionMarker, now: null, token);
                 }
                 else
+                {
+                    EfStore.RefuseSqliteShippedRuntime(db);
                     await PinRootNamespaceAsync(db, token);
+                }
                 var cursor = await ReadSelectionCursorAsync(db, token);
                 if (deletion)
                 {
@@ -264,6 +268,7 @@ internal sealed partial class PostgresRootAdmission
     {
         // Pin the physical source. A migration holds the exclusive format lock before this check, which also
         // binds its subsequent node lease read to the shard's actual namespace.
+        EfStore.RefuseSqliteShippedRuntime(db);
         var pin = await PinRootNamespaceAsync(db, loadIssuer: true, token, writesJournal: true, prove: true)
             ?? throw new StoreFormatException("The task upgrade requires the selected PostgreSQL root source.");
         await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", token);

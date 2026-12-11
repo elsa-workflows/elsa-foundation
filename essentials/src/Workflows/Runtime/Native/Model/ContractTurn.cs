@@ -17,6 +17,9 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public bool SavesWaitRecipes => true;
     public string OperationOrigin => Actor.Id;
     public string? TestScopeId => turn.Instance.TestScopeId;
+    public string? Tenant => turn.Instance.Tenant;
+    public bool CapturesPublishedAssignments =>
+        State.Mode != Modes.Ephemeral && turn.Instance is { ExecutableSelection: not null, TestScopeId: null };
     public NativeDecisionSource? ExactDecisionSource =>
         turn.Instance is { Subject: { } subject, ExecutableSelection: { } selection } instance
             ? new(instance.Workflow, selection, subject.Tenant, subject.SubjectId)
@@ -64,6 +67,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public void Publish(string key, string? payload, TimeSpan keep) => turn.Publish(key, payload, keep);
     public void Emit(string channel, object? item) => turn.Emit(channel, item);
     public void Record(string entry) => turn.Record(entry);
+    public void CaptureAssignment(Contract.ActorAssignmentCapture assignment) => turn.CaptureAssignment(assignment);
     internal void RecordClock()
     {
         if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Turn, Now));

@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import type { Capture, CorePreviewStack, Receipt } from "./corePreviewSmokeJourney";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 export async function corePreviewParkRecoveryJourney(page: Page, info: TestInfo, stack: CorePreviewStack,
   capture: Capture, receipt: Receipt) {
@@ -29,7 +30,7 @@ export async function corePreviewParkRecoveryJourney(page: Page, info: TestInfo,
     } }, variables: [], inputs: [], outputs: [] }
   });
   const published = await api<{ artifactId: string }>(`/publishing/workflows/${encodeURIComponent(workflow.version.id)}/publish`, {});
-  const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${encodeURIComponent(published.artifactId)}/execute`, {});
+  const started = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.post(`${stack.backend}${p}`, { data: d }), `/runtime/workflows/executables/${encodeURIComponent(published.artifactId)}/execute`, {});
   const runId = encodeURIComponent(started.workflowExecutionId);
   const runPath = `/runtime/workflows/instances/${runId}`;
   const recoveryPath = `${runPath}/recovery`;

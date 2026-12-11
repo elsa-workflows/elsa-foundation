@@ -41,7 +41,8 @@ a different scheme. The grant still stores the raw `token_type`.
 ## Secrets (AC 7)
 
 Access and refresh tokens are resolved through foundation `ISecretValueResolver` and
-registered with `IRuntimeSecretMask` so they are replaced in logs, outputs and errors.
+registered with `IRuntimeSecretMask`. What the host masks with it is the activity's recorded fault text; a result, warning
+or log line the activity writes with a token is its own to keep clean.
 
 ## SDK
 

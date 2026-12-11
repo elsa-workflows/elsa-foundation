@@ -93,7 +93,7 @@ internal sealed class ApiKeyHttpRequestAuthenticator : IHttpRequestAuthenticator
             builder.Query = builder.Query.TrimStart('?') + separator + Uri.EscapeDataString(queryName) + "=" + Uri.EscapeDataString(key.Reveal());
             request.RequestUri = builder.Uri;
             var applied = HttpConnectionHostGuard.MarkApplied(request, connection);
-            applied.QueryName = queryName;
+            applied.QueryNames.Add(queryName);
             return;
         }
 

@@ -77,6 +77,7 @@ export function ActivityDefinitionPublicationReview({
   const [dialogOpen, setDialogOpen] = useState(false);
   const localTriggerRef = useRef<HTMLButtonElement | null>(null);
   const reviewTriggerRef = triggerRef ?? localTriggerRef;
+  const afterCloseFocusRef = useRef<(() => void) | null>(null);
   const directPublishRequestedRef = useRef(false);
   const operationKeyRef = useRef<string | null>(null);
   const reviewedRecommendationRef = useRef<string | null>(null);
@@ -289,12 +290,11 @@ export function ActivityDefinitionPublicationReview({
     if (mode === "toolbar" && dialogOpen && !closeAllowed) reviewPanelRef.current?.focus();
   }, [closeAllowed, dialogOpen, mode]);
   const focusDiagnostic = async (diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement) => {
-    if (mode === "toolbar") {
-      if (closeAllowed) setDialogOpen(false);
-      // Let the dialog unmount and restore focus before focusing the editor location.
+    if (mode === "toolbar" && closeAllowed) {
+      // Start editor navigation after the dialog's focus scope restores focus.
       await new Promise<void>(resolve => {
-        if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(() => resolve());
-        else window.setTimeout(resolve, 0);
+        afterCloseFocusRef.current = resolve;
+        setDialogOpen(false);
       });
     }
     return onFocusDiagnostic(diagnostic, trigger);
@@ -422,7 +422,13 @@ export function ActivityDefinitionPublicationReview({
     {dialogOpen ? <StudioDialog open title="Review & publish" className="ad-publication-dialog"
       description="Studio saves the current draft, then checks its impact and readiness before publication."
       closeLabel="Close publication review" dismissDisabled={!closeAllowed} onClose={() => setDialogOpen(false)}
-      onCloseAutoFocus={event => { event.preventDefault(); reviewTriggerRef.current?.focus(); }}
+      onCloseAutoFocus={event => {
+        event.preventDefault();
+        reviewTriggerRef.current?.focus();
+        const afterCloseFocus = afterCloseFocusRef.current;
+        afterCloseFocusRef.current = null;
+        afterCloseFocus?.();
+      }}
       footer={<StudioDialogFooter confirmType="button" onCancel={() => setDialogOpen(false)} cancelDisabled={!closeAllowed}
         cancelLabel="Cancel"
         confirmLabel={preflight ? phase === "publishing" ? "Publishing atomically…" : `Publish ${selectedVersion || "exact version"}` : undefined}

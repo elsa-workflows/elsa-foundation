@@ -112,7 +112,7 @@ internal static partial class RootEventAdmission
         }
         if (caller is not null)
         {
-            var committedAt = bind is null ? await SqliteRootAdmission.ReadClockAsync(db, token) : await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
+            var committedAt = await EventDispatchStatements.For(db).ReadClockAsync(db, token);
             if (!caller.IsOpen || caller.Caller.Deadline <= committedAt) throw new HeldPublicEventExpired();
             caller.Caller.ExpectEventRecipients(liveRecipients + startCount);
         }

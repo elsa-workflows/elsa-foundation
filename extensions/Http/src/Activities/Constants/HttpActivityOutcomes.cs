@@ -15,6 +15,12 @@ public static class HttpActivityOutcomes
     public const string Timeout = "Timeout";
 
     /// <summary>
+    /// A response was received, but its body is larger than the host allows. The kernel ends on it with the status and
+    /// headers and no body (spec 1256).
+    /// </summary>
+    public const string ResponseTooLarge = "ResponseTooLarge";
+
+    /// <summary>
     /// A response was received but its status code was not one of the caller's authored <c>ExpectedStatusCodes</c>.
     /// When expected codes are configured a matching response instead branches on the status-code outcome named after
     /// the numeric code (e.g. <c>"200"</c>, <c>"404"</c>); this is the catch-all for everything else (issue #926).

@@ -103,7 +103,9 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     // S7: the shipped format, composed of every capability qualified together (RootProfiles.Shipped). The formats above are
     // qualification profiles, kept for their checks until K14. A widening takes the next shared protocol number.
     // A change to an engine's definitions advances its own StoreDefinitionsRevision.
-    public static StoreFormat RootShipped => Current with { MessageProtocol = 39 };
+    public static StoreFormat RootShipped => Current with { MessageProtocol = 40 };
+
+    internal static StoreFormat RootShippedBeforeAssignmentCapture => Current with { MessageProtocol = 39 };
 
     // The previous composed format is used only by the coordinated upgrade and compatibility checks.
     internal static StoreFormat RootShippedBeforeUserTasks => Current with { MessageProtocol = 38 };
@@ -167,7 +169,8 @@ internal enum RootCapabilities : long
     RetainedRootResponse = 1L << 47,
     AuthoredStandaloneEvents = 1L << 48,
     PreparedWaitDelivery = 1L << 49,
-    UserTaskWaits = 1L << 50
+    UserTaskWaits = 1L << 50,
+    AssignmentCapture = 1L << 51
 }
 
 internal static class RootProfiles
@@ -204,7 +207,8 @@ internal static class RootProfiles
     private const RootCapabilities Shipped34 = Shipped33 | RootCapabilities.Playback | RootCapabilities.PlaybackDescendants;
     private const RootCapabilities Shipped37 = KeyedStartsQualification | PublicEventHostQualification | PagedPublicEventsQualification |
         RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns;
-    internal const RootCapabilities Shipped = ShippedBeforeUserTasks | RootCapabilities.UserTaskWaits;
+    internal const RootCapabilities Shipped = ShippedBeforeAssignmentCapture | RootCapabilities.AssignmentCapture;
+    internal const RootCapabilities ShippedBeforeAssignmentCapture = ShippedBeforeUserTasks | RootCapabilities.UserTaskWaits;
     internal const RootCapabilities RetainedResponseQualification = Shipped37 | RootCapabilities.RetainedRootResponse;
     internal const RootCapabilities AuthoredStandaloneEventQualification = Shipped37 | RootCapabilities.AuthoredStandaloneEvents;
     internal const RootCapabilities ShippedBeforeUserTasks =
@@ -323,6 +327,7 @@ internal static class RootProfiles
         [RootCapabilities.ScheduleSettlement] = RootCapabilities.ScheduleInventory | RootCapabilities.JobProtocol,
         [RootCapabilities.ScheduleControls] = RootCapabilities.ScheduleInventory | RootCapabilities.TimedJobSettlement,
         [RootCapabilities.ScheduleLineage] = RootCapabilities.ScheduleSettlement | RootCapabilities.Children | RootCapabilities.Retirement,
+        [RootCapabilities.AssignmentCapture] = RootCapabilities.SequencedJournal | RootCapabilities.Retention,
         [RootCapabilities.InlinePromotion] = RootCapabilities.PreparedStarts | RootCapabilities.SequencedJournal
     };
 
@@ -694,7 +699,8 @@ internal static class StoreDefinitionsRevision
                     sqlite ? SqliteRetainedResponseRevision : PostgreSqlRetainedResponseRevision,
                 _ when db.RequiredFormat == StoreFormat.RootAuthoredStandaloneEventQualification =>
                     sqlite ? SqliteAuthoredStandaloneEventRevision : PostgreSqlAuthoredStandaloneEventRevision,
-                _ when db.RequiredFormat == StoreFormat.RootShipped ||
+                _ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,
+                _ when db.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture ||
                     db.RequiredFormat == StoreFormat.RootShippedBeforeUserTasks ||
                     db.RequiredFormat == StoreFormat.RootOptionalAuthoredStandaloneEventsQualification =>
                     sqlite ? SqliteOptionalAuthoredStandaloneEventsRevision : PostgreSqlOptionalAuthoredStandaloneEventsRevision,

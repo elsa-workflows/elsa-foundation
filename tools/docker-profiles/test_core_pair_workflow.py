@@ -210,10 +210,17 @@ class CorePairWorkflowTests(unittest.TestCase):
         inputs = blocks(self.docker, "on", 2)["workflow_dispatch"]
         self.assertRegex(inputs, r"produce_core_pair:\n(?:\s{8}.*\n)*?\s{8}type: boolean\n\s{8}default: false")
         jobs = blocks(self.docker, "jobs", 2)
-        self.assertIn("if: github.event_name != 'workflow_dispatch' || "
-                      "!(inputs.image_builder_core || inputs.produce_core_pair)", jobs["admission"])
+        self.assertIn("if: >-\n"
+                      "      github.event_name == 'workflow_dispatch' && github.repository == 'elsa-workflows/elsa-foundation' &&\n"
+                      "      github.ref == 'refs/heads/main' && !(inputs.image_builder_core || inputs.produce_core_pair)",
+                      jobs["admission"])
         self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.image_builder_core && "
                       "!inputs.produce_core_pair", jobs["image-builder-core"])
+        self.assertIn("exclusive: ${{ !(inputs.publish || inputs.build_profiles || "
+                      "inputs.publish_profiles || inputs.image_builder_core) }}", jobs["core-pair"])
+        check = steps(jobs["image-builder-core"])["Check the requested build"]
+        self.assertIn("OTHER_MODES: ${{ inputs.publish || inputs.build_profiles || inputs.publish_profiles }}", check)
+        self.assertIn('if [[ "$REQUESTED_COMMIT" != "$GITHUB_SHA" || "$OTHER_MODES" == true ]]; then', check)
         concurrency = blocks(self.docker, "concurrency", 2)["group"]
         self.assertIn("inputs.produce_core_pair", concurrency)
 

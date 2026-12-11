@@ -84,7 +84,7 @@ public sealed class KernelServing
         var snapshot = _state;
         return snapshot.HttpStarts.TryGetValue((matched.Method, matched.Template.Text), out var start) &&
             start.Route.Workflow == matched.Workflow && start.Route.Node == matched.Node &&
-            start.Route.RespondBeforeCommit == matched.RespondBeforeCommit ? (start.Route, snapshot.Slots[start.SlotId]) : null;
+            start.Route.RespondBeforeCommit == matched.RespondBeforeCommit && start.Route.Options == matched.Options ? (start.Route, snapshot.Slots[start.SlotId]) : null;
     }
 
     /// <summary>

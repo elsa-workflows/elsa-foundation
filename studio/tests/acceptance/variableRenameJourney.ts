@@ -23,8 +23,8 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
     const entry = result.items.find(item => item.definition.activityTypeKey === key);
     expect(entry, key).toBeTruthy(); return entry!.definition.headVersionId;
   }
-  const sequence = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const line = await version("Elsa.Activities.Primitives.Activities.WriteLine");
+  const sequence = await version("Elsa.Sequence");
+  const line = await version("Elsa.WriteLine");
   // One literal read the rename can follow, one computed read it can only flag, and an unrelated missing declaration
   // that keeps VF-READ-002 present before and after the rename without changing either rename count.
   const script = "'Total: ' + variables.order.total + ' / ' + variables['ord' + 'er'].total + ' / ' + variables.missingForValidation.total";

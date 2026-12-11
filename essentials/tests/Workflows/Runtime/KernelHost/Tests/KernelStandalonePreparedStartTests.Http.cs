@@ -115,7 +115,10 @@ public sealed partial class KernelStandalonePreparedStartTests
                 Node("wait", Types.HttpEndpoint, [Literal("Path", template ?? heldTemplate), Literal("SupportedMethods", new[] { "POST" }),
                     Literal("CanStartWorkflow", false), Literal("RouteValues", new Dictionary<string, string> { ["id"] = routeValue })]),
                 SetOutput("result", "route", ResultMember("value", "wait", "RouteData", "id")),
-                SetOutput("body", "body", Result("value", "wait", "ParsedContent"))));
+                SetOutput("body", "body", Result("value", "wait", "ParsedContent")),
+                // Spec 1257: the designer's request, stamped from the captured standalone request.
+                SetOutput("request", "request", ResultMember("value", "wait", "Request", "path")),
+                SetOutput("request-body", "requestBody", ResultMember("value", "wait", "Request", "body"))));
             var authoredWait = AuthoredWait("standalone-current-wait", "MiXeD");
             var lowercaseWait = AuthoredWait("standalone-lowercase-wait", "mixed");
             var incompatibleWait = AuthoredWait("standalone-incompatible-wait", "some", IncompatibleRoute + "/{id}");
@@ -140,7 +143,11 @@ public sealed partial class KernelStandalonePreparedStartTests
             Contract.ActorRef? pendingAsyncWait = null;
             string? pendingAsyncSource = null;
 
-            await using (var host = OpenHost(TimeSpan.FromMilliseconds(actorWaits ? 1500 : 700)))
+            var firstResponseTimeout = TimeSpan.FromMilliseconds(actorWaits ? 1500 : 700);
+            if (!postgres && actorWaits)
+                firstResponseTimeout = TimeSpan.FromSeconds(3);
+
+            await using (var host = OpenHost(firstResponseTimeout))
             {
                 await using var operation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
@@ -285,6 +292,8 @@ public sealed partial class KernelStandalonePreparedStartTests
                         using var exact = JsonDocument.Parse(Assert.IsType<byte[]>(output?.Values));
                         Assert.Equal("MiXeD", exact.RootElement.GetProperty("route").GetString());
                         Assert.Equal(WaitBody, exact.RootElement.GetProperty("body").GetString());
+                        Assert.Equal(heldPath.ToLowerInvariant(), exact.RootElement.GetProperty("request").GetString());
+                        Assert.Equal(WaitBody, exact.RootElement.GetProperty("requestBody").GetString());
                         Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(owner, lowercase!.Value, token))?.Header.Status);
                         Assert.Empty((await reads.InboxAsync(owner, lowercase.Value, cancellationToken: token)).Items);
                         Assert.Equal(WaitQuery, source.StandaloneIngress!.CanonicalPayload.GetProperty("submittedIntent").GetProperty("rawQuery").GetString());

@@ -3,6 +3,7 @@ import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions
 import type { QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeWeaverBoundary, openQuerySection, previewQuestion, questionAction, questionBuild, questionProperties, questionTab, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
 import { runStatus } from "./runStatus";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 /** Native authoring against real Workflow/Identity/Dashboard authorities; no provider or result mocks. */
 export async function nativeDashboardsJourney(page: Page, info: TestInfo, capture: Capture) {
@@ -179,7 +180,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await previewQuestion(page);
       const executed = await execute; expect(executed.ok()).toBe(true); expect(executed.request().headers()["if-match"]).toBe(`"${saved.revision}"`);
       await capture(page, info, "question-saved");
-      const freshRun = await backend.api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${seeded.published.artifactId}/execute`, "POST", { sourceReferenceId: seeded.published.sourceReferenceId });
+      const freshRun = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => backend.response(p, "POST", d), `/runtime/workflows/executables/${seeded.published.artifactId}/execute`, { sourceReferenceId: seeded.published.sourceReferenceId });
       await expect.poll(() => runStatus(path => backend.response(path), freshRun.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
       seeded.executionIds.push(freshRun.workflowExecutionId);
       seeded.observedInstances.push({ workflowExecutionId: freshRun.workflowExecutionId, status: (await backend.api<{ instance: { status: string } }>(`/runtime/workflows/instances/${freshRun.workflowExecutionId}`)).instance.status });

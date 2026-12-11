@@ -403,6 +403,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         public void Unsubscribe(string key, string wait) => turn.Unsubscribe(key, wait);
         public string Publish(string key, string? payload, TimeSpan keepFor) => turn.Publish(key, payload, keepFor);
         public void Record(object entry) => turn.Record(entry);
+        public void CaptureAssignment(ActorAssignmentCapture assignment) => turn.CaptureAssignment(assignment);
         public void Rebind(string workflow) => Workflow = Workflow with { Workflow = workflow };
 
         /// <summary>The model's labels, as the turn leaves them.</summary>

@@ -49,6 +49,25 @@ public sealed class KernelRuns
             : null;
     }
 
+    internal async ValueTask<bool> SupportsAssignmentCaptureAsync(CancellationToken token) =>
+        await _reads(token) is IActorAssignmentCapture { SupportsAssignmentCapture: true };
+
+    internal async ValueTask<IReadOnlyList<ActorAssignmentOccurrence>> ListAssignmentsAsync(ActorRef actor,
+        long afterRevision, int afterOrdinal, int limit, CancellationToken token) =>
+        await _reads(token) is IActorAssignmentCapture capture
+            ? await capture.ListAssignmentsAsync(Tenant, actor, afterRevision, afterOrdinal, limit, token)
+            : [];
+
+    internal async ValueTask<ActorAssignmentPayload?> ReadAssignmentAsync(ActorRef actor, long revision, int ordinal,
+        string subject, string correlation, CancellationToken token) =>
+        await _reads(token) is IActorAssignmentCapture capture
+            ? await capture.ReadAssignmentAsync(Tenant, actor, revision, ordinal, subject, correlation, token)
+            : null;
+
+    internal async ValueTask<bool> EraseAssignmentAsync(ActorRef actor, long revision, int ordinal, CancellationToken token) =>
+        await _reads(token) is IActorAssignmentCapture capture &&
+        await capture.EraseAssignmentAsync(Tenant, actor, revision, ordinal, token);
+
     /// <summary>Reads a committed journal page for this run in the host's tenant.</summary>
     public async ValueTask<Page<JournalEntry>> TailAsync(ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default)
     {

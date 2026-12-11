@@ -4,6 +4,7 @@ import type { ExpressionDescriptorsResponse } from "../../src/essentials/Elsa.St
 import { createActivityDataResponseCollector } from "./activityDataResponseCollector.mjs";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 export type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 export type Binding = { expressionType: string; value: unknown };
@@ -283,7 +284,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     const slots = await api<{ items: { slotName: string; activeActivationId: string }[] }>(`/runtime/workflows/activation-slots/${created.definition.id}`);
     const activation = slots.items.find(slot => slot.slotName === "default")?.activeActivationId; expect(activation).toBeTruthy();
     const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/publications/${activation}`);
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { inputs, sourceReferenceId: publication.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(base + p, { method: "POST", data: d }), `/runtime/workflows/executables/${publication.artifactId}/execute`, { inputs, sourceReferenceId: publication.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(() => status(run.workflowExecutionId), { timeout: 60_000 }).toBe("Completed");
     const executions = await api<{ items: { execution: Execution }[] }>(`${instance}/activity-executions`);

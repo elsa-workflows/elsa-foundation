@@ -83,6 +83,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         KernelParkRecovery.Map(endpoints);
         KernelRunCancellation.Map(endpoints);
         KernelParkInspection.Map(endpoints);
+        KernelAssignmentHistory.Map(endpoints);
     }
 
     private static void ConfigureKernelServices(IServiceCollection services)
@@ -97,6 +98,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         services.AddScoped<KernelHistoryCursor>();
         services.AddScoped<KernelPlaybackCursor>();
         services.AddApiCapabilitySource<KernelHistoryCapabilitySource>();
+        services.AddApiCapabilitySource<KernelAssignmentHistoryCapabilitySource>();
         services.AddApiCapabilitySource<KernelParkInspectionCapabilitySource>();
         ReplaceService(typeof(IWorkflowInstanceListService), typeof(KernelWorkflowInstanceListService));
         ReplaceService(typeof(IWorkflowInstanceDetailsService), typeof(KernelWorkflowInstanceDetailsService));

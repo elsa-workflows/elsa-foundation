@@ -16,7 +16,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     expect(response.ok(), `${method} ${path}: ${response.status()} ${await response.text()}`).toBe(true);
     return response.status() === 204 ? undefined as T : await response.json() as T;
   }
-  const sequenceType = "Elsa.Activities.Sequence.Activities.Sequence";
+  const sequenceType = "Elsa.Sequence";
   const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(sequenceType)}`);
   const sequence = catalog.items.find(item => item.definition.activityTypeKey === sequenceType)!.definition.headVersionId;
   const variable = (key: string, name: string, alias: string, kind: string, value: string | null): Variable => ({

@@ -83,12 +83,15 @@ public static partial class SqliteEmbeddedHosting
         using var file = await AcquireRuntimeFileAsync(path, requests: null, token);
         var upgradeConnection = new SqliteConnectionStringBuilder(file.ConnectionString) { Pooling = false }.ToString();
         await using var upgrade = KernelDb.ForSqliteRootRuntime(HostingOptions(upgradeConnection), file.AdmissionDefinitions,
-            publicEventHost: publicEventHost);
+            StoreFormat.RootShippedBeforeAssignmentCapture, publicEventHost);
         var changed = await EfStore.TryUpgradeReleasedSqliteShippedAsync(upgrade, token);
         KernelDb Previous() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
             StoreFormat.RootShippedBeforeUserTasks, publicEventHost);
         var store = new EfStore(Previous, postgres: false);
         if (!changed) changed = await store.UpgradeShippedRootFormatAsync(token);
+        var previous = new EfStore(() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
+            StoreFormat.RootShippedBeforeAssignmentCapture, publicEventHost), postgres: false);
+        changed |= await previous.UpgradeShippedAssignmentCaptureAsync(token);
         await using var current = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
             publicEventHost: publicEventHost);
         await EfStore.InstallSqliteShippedAsync(current, partitions: 1, token);

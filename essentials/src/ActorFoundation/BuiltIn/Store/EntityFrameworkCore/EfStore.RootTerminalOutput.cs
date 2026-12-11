@@ -30,7 +30,7 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             if (!db.UsesRootTerminalOutput) return false;
-            await RootCheckpointStatements.For(db).RequireTerminalOutputsAsync(db, token);
+            await RequireTerminalOutputHistoryAsync(db, token);
             // The preceding checkpoint must have advanced this root's committed history in this fenced transaction.
             return await RootCheckpointStatements.For(db).InsertTerminalOutputAsync(db, Root, Revision, Output, token) == 1;
         }
@@ -45,10 +45,24 @@ public sealed partial class EfStore
             return await ReadSqliteRootSnapshotAsync(db, _ => ReadAsync(), token);
 
         await using var pinned = await BeginPinnedRootOperationAsync(db, token);
-        await RootCheckpointStatements.For(db).RequireTerminalOutputsAsync(db, token);
+        await RequireTerminalOutputHistoryAsync(db, token);
         return await ReadAsync();
 
         Task<Contract.ActorTerminalOutput?> ReadAsync() =>
             RootCheckpointStatements.For(db).ReadTerminalOutputAsync(db, tenant, reference, endedAt, includeValues, token);
+    }
+
+    // Checks the terminal output relations of the installed root schema, on engines that check it at run time.
+    private static async Task RequireTerminalOutputHistoryAsync(KernelDb db, CancellationToken token)
+    {
+        var statements = RootCheckpointStatements.For(db);
+        try
+        {
+            await statements.RequireTerminalOutputsAsync(db, token);
+        }
+        catch (Exception error) when (statements.IsMissingRelation(error))
+        {
+            throw new StoreFormatException("The workflow terminal output history is missing from the installed root schema.", error);
+        }
     }
 }

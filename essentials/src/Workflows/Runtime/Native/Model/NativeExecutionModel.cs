@@ -251,6 +251,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
                     break;
                 case "event":
                     subscriptions.Add(new(entry.Key, wait, Keep: false));
+                    if (entry.CorrelationKey is { } correlationKey) subscriptions.Add(new(correlationKey, wait, Keep: false));
                     break;
             }
         }

@@ -139,7 +139,8 @@ public sealed class MappingStructureTests
 
         var workflow = NativeExecutableMapper.Map(Executable(root));
 
-        Assert.Equal(["Items"], workflow.Root.Inputs.Keys);
+        // ExposeIndex passes by name: Native's ForEach hides its index when it is off (spec 1256).
+        Assert.Equal(["ExposeIndex", "Items"], workflow.Root.Inputs.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -327,7 +328,7 @@ public sealed class MappingStructureTests
 
         var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-a", "answer"), Variable("v-p", "payment")));
 
-        Assert.Equal("Value", workflow.Nodes["script"].Captures["answer"]);
+        Assert.Equal("value", workflow.Nodes["script"].Captures["answer"]);
         Assert.Equal("Payload", workflow.Nodes["wait"].Captures["payment"]);
     }
 
@@ -462,12 +463,12 @@ public sealed class MappingStructureTests
 
         var send = workflow.Nodes["send"];
         Assert.True(LiteralOf(send, "DesignerResult")!.GetValue<bool>());
-        Assert.Equal("Body", send.Captures["order"]);
-        Assert.Equal("Headers", send.Captures["headers"]);
+        Assert.Equal("responseBody", send.Captures["order"]);
+        Assert.Equal("responseHeaders", send.Captures["headers"]);
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Formatted = true }, Assert.Single(send.CaptureConversions, capture => capture.Key == "order").Value);
-        Assert.Equal("Body", workflow.Nodes["plain"].Captures["text"]);
+        Assert.Equal("responseBody", workflow.Nodes["plain"].Captures["text"]);
         Assert.Empty(workflow.Nodes["plain"].CaptureConversions);
-        Assert.Equal(new Native.ResultBinding("send", "Headers.Content-Type"), workflow.Nodes["reader"].Inputs["Text"]);
+        Assert.Equal(new Native.ResultBinding("send", "responseHeaders.Content-Type"), workflow.Nodes["reader"].Inputs["Text"]);
     }
 
     [Fact]
@@ -479,7 +480,7 @@ public sealed class MappingStructureTests
 
         var send = NativeExecutableMapper.Map(Executable(root, Variable("v-s", "seen"))).Nodes["send"];
 
-        Assert.Equal("StatusCode", send.Captures["seen"]);
+        Assert.Equal("statusCode", send.Captures["seen"]);
         Assert.Empty(send.CaptureConversions);
     }
 

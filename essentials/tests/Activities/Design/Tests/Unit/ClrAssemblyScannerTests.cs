@@ -97,6 +97,19 @@ public sealed class ClrAssemblyScannerTests
             ("DELETE", "\"DELETE\""));
     }
 
+    // Spec 1256 FR-002 to FR-004: the catalog shows the defaults the kernel uses when the inputs are not set.
+    [Fact]
+    public void Http_activities_show_the_kernels_defaults()
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(HttpEndpoint).Assembly);
+        var models = CreateScanner().Scan(folder.Path);
+
+        var timeout = InputFor<SendHttpRequest>(models, nameof(SendHttpRequest.Timeout)).DefaultValue!.Value;
+        Assert.Equal(TimeSpan.FromSeconds(60), TimeSpan.Parse(timeout.GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(JsonValueKind.False, InputFor<HttpEndpoint>(models, nameof(HttpEndpoint.CanStartWorkflow)).DefaultValue!.Value.ValueKind);
+        Assert.Equal("[\"GET\"]", InputFor<HttpEndpoint>(models, nameof(HttpEndpoint.SupportedMethods)).DefaultValue!.Value.GetRawText());
+    }
+
     [Fact]
     public void CollectionTypedInputs_CarryElementAliasAndCollectionKind()
     {
@@ -429,6 +442,8 @@ public sealed class ClrAssemblyScannerTests
     [InlineData(nameof(JsonDefaultFixtureActivity.Node), "[1,2]")]
     [InlineData(nameof(JsonDefaultFixtureActivity.Object), "{}")]
     [InlineData(nameof(JsonDefaultFixtureActivity.Array), "[]")]
+    [InlineData(nameof(JsonDefaultFixtureActivity.Methods), "[\"GET\"]")]
+    [InlineData(nameof(JsonDefaultFixtureActivity.Numbers), "[1,2]")]
     public void ActivityInputAttribute_ParsesJsonTypedDefaultAsJson(string inputName, string expectedJson)
     {
         using var folder = TempAssemblyFolder.WithCopyOf(typeof(UnannotatedFixtureActivity).Assembly);
@@ -458,6 +473,8 @@ public sealed class ClrAssemblyScannerTests
     [Theory]
     [InlineData(nameof(JsonDefaultFixtureActivity.NotJson), "not json")]
     [InlineData(nameof(JsonDefaultFixtureActivity.Text), "{}")]
+    [InlineData(nameof(JsonDefaultFixtureActivity.NotArray), "GET")]
+    [InlineData(nameof(JsonDefaultFixtureActivity.ObjectText), "[\"GET\"]")]
     public void ActivityInputAttribute_KeepsStringDefault_WhenInputIsNotJsonOrDefaultIsNotJson(string inputName, string expected)
     {
         using var folder = TempAssemblyFolder.WithCopyOf(typeof(UnannotatedFixtureActivity).Assembly);
@@ -894,6 +911,8 @@ public sealed class ClrAssemblyScannerTests
         // Regenerated in place before first stable (2026-12-09) for declarations made on purpose after the pin:
         // HttpEndpoint's upload inputs and File/Files outputs (spec 1247) and its RouteValues input, SendHttpRequest's
         // header element type (spec 1250), and the nullable Text of WriteLine and Method of SendHttpRequest.
+        // Regenerated in place (2026-12-11, spec 1256): the kernel's defaults on HttpEndpoint's Start new workflows and
+        // Supported methods and SendHttpRequest's Timeout, and SendHttpRequest's ResponseTooLarge outcome.
         { typeof(HttpEndpoint), CatalogHash(typeof(HttpEndpoint)) },
         { typeof(WriteLine), CatalogHash(typeof(WriteLine)) },
         { typeof(ParallelActivity), CatalogHash(typeof(ParallelActivity)) },
@@ -978,13 +997,40 @@ public sealed class ClrAssemblyScannerTests
         Assert.Contains("Done", portNames);
         Assert.Contains("Failed", portNames);
         Assert.Contains("Timeout", portNames);
-        Assert.Equal(3, portNames.Count);
+        // Spec 1256 FR-001: the kernel ends on ResponseTooLarge when the body is larger than the host allows.
+        Assert.Contains("ResponseTooLarge", portNames);
+        Assert.Equal(4, portNames.Count);
 
         // The dynamic-outcomes descriptor tells the designer to render one port per authored ExpectedStatusCodes item.
         var dynamicOutcomes = facet.Payload.GetProperty("dynamicOutcomes");
         Assert.Equal("valuePerItem", dynamicOutcomes.GetProperty("kind").GetString());
         Assert.Equal(nameof(SendHttpRequest.ExpectedStatusCodes), dynamicOutcomes.GetProperty("source").GetString());
         Assert.Equal("Unmatched status code", dynamicOutcomes.GetProperty("unmatched").GetString());
+    }
+
+    // Spec 1256 FR-005, FR-006: a Switch ends on one outcome per case, named after its label, and on every matching
+    // label in MatchAny mode. The descriptor names the case slot and carries no source, so a reader of outcomes taken from
+    // an input's values does not read the slot as an input.
+    [Fact]
+    public void Switch_OutcomeFacet_DescribesOneOutcomePerCaseLabel()
+    {
+        var switchType = typeof(Elsa.Activities.Switch.Activities.Switch);
+        using var folder = TempAssemblyFolder.WithCopyOf(switchType.Assembly);
+
+        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == CatalogKey(switchType));
+        var facet = model.DesignFacets.Single(f => f.Kind == "elsa.outcomes");
+
+        var ports = facet.Payload.GetProperty("ports").EnumerateArray().Select(port => port.GetProperty("name").GetString()!).ToArray();
+        Assert.Equal(["Default", "Break"], ports);
+        var dynamicOutcomes = facet.Payload.GetProperty("dynamicOutcomes");
+        Assert.Equal("labelPerCase", dynamicOutcomes.GetProperty("kind").GetString());
+        Assert.Equal("Switch.Case", dynamicOutcomes.GetProperty("slot").GetString());
+        Assert.Equal("mode", dynamicOutcomes.GetProperty("modeProperty").GetString());
+        Assert.Equal("MatchAny", dynamicOutcomes.GetProperty("everyMatchMode").GetString());
+        Assert.False(dynamicOutcomes.TryGetProperty("source", out _));
+        var slot = model.DesignFacets.Single(f => f.Kind == "elsa.switch.structure").Payload.GetProperty("slots").EnumerateArray()
+            .Single(candidate => candidate.GetProperty("name").GetString() == "Switch.Case");
+        Assert.Equal("match", slot.GetProperty("labelProperty").GetString());
     }
 
     // Spec 1208: RunJavaScript's outcome facet names its script input, so draft validation can read the script, and
