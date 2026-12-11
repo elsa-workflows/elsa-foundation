@@ -69,6 +69,10 @@ public sealed record BackgroundArgs(string Workflow, string Node, string Frame, 
     /// <summary>The exact executable remembered when this job was issued, when the run selected one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExecutableSelection { get; init; }
+
+    /// <summary>The frame's committed attempt (a durable external node commits 1 before it runs); 0 when none was committed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Attempt { get; init; }
 }
 
 public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault, IReadOnlyList<string>? Outcomes = null);
@@ -551,7 +555,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var path = IterationPath(frame);
             var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target))), path, EffectKeyOf(frame, path))
             {
-                ExecutableSelection = executable?.ExecutableSelection
+                ExecutableSelection = executable?.ExecutableSelection,
+                Attempt = frame.Attempt
             };
             turn.RecordFrameStart(frame);
             var jobTimeout = node.JobTimeout ?? TimeoutInput(node, arguments.Inputs);
@@ -712,7 +717,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
             // A job whose deadline passed completes an activity that names a timeout outcome on it (SendHttpRequest's Timeout).
-            if (finished.Error == "timeout" && node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is [BackgroundAttribute { TimeoutOutcome: { } timedOut }])
+            if (finished.Error == "timeout" && BackgroundPlacement(node) is { TimeoutOutcome: { } timedOut })
                 await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
             else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
             else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r)
@@ -1175,13 +1180,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Record(string entry) => turn.Record(entry);
 
+    // A background node's placement: its class's BackgroundAttribute, or an installed activity's own (spec 1263); null inline.
+    private static NativeBackgroundPlacement? BackgroundPlacement(Node node) =>
+        node.Hosted?.Background ?? (node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is [BackgroundAttribute declared]
+            ? new NativeBackgroundPlacement(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome)
+            : null);
+
     // The job timeout a background activity takes from one of its inputs (BackgroundAttribute.TimeoutInput), else its default.
     private static TimeSpan? TimeoutInput(Node node, JsonObject inputs)
     {
-        if (node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is not [BackgroundAttribute { TimeoutInput: { } input } background]) return null;
-        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one takes the default
-        // (the activity faults on a refused one when its job runs).
-        return ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
+        if (BackgroundPlacement(node) is not { } background) return null;
+        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one, or no timeout
+        // input at all, takes the default (the activity faults on a refused one when its job runs).
+        return background.TimeoutInput is { } input && ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
             : background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
     }
 
