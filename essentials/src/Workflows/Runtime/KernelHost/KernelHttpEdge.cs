@@ -151,26 +151,23 @@ public static class KernelHttpEdge
     /// designer's message as <c>{"message": ...}</c>.
     /// </summary>
     /// <param name="files">The file values the edge read (<see cref="HttpRequest.Files"/>).</param>
-    public static KernelHttpAnswer? CheckUploads(HttpUploadLimits limits, JsonArray? files)
+    public static KernelHttpAnswer? CheckUploads(HttpUploadLimits limits, IReadOnlyList<HttpFile>? files)
     {
         ArgumentNullException.ThrowIfNull(limits);
         if (files is not { Count: > 0 }) return null;
-        var uploads = files.OfType<JsonObject>().Select(file => (FileName: Member(file, "fileName"), ContentType: Member(file, "contentType"),
-            Length: file["length"] is JsonValue length && length.TryGetValue<long>(out var bytes) ? bytes : 0)).ToArray();
-        if (limits.FileSizeLimit is { } limit && uploads.Any(file => file.Length > limit))
+        if (limits.FileSizeLimit is { } limit && files.Any(file => file.Length > limit))
             return Refused(413, $"The maximum file size allowed is {limit.ToString(CultureInfo.InvariantCulture)} bytes.");
         if (limits.AllowedFileExtensions.Count > 0 &&
-            !uploads.All(file => limits.AllowedFileExtensions.Contains(Extension(file.FileName), StringComparer.OrdinalIgnoreCase)))
+            !files.All(file => limits.AllowedFileExtensions.Contains(Extension(file.FileName), StringComparer.OrdinalIgnoreCase)))
             return Refused(415, $"Only the following file extensions are allowed: {string.Join(", ", limits.AllowedFileExtensions)}");
         if (limits.BlockedFileExtensions.Count > 0 &&
-            uploads.Any(file => limits.BlockedFileExtensions.Contains(Extension(file.FileName), StringComparer.OrdinalIgnoreCase)))
+            files.Any(file => limits.BlockedFileExtensions.Contains(Extension(file.FileName), StringComparer.OrdinalIgnoreCase)))
             return Refused(415, $"The following file extensions are not allowed: {string.Join(", ", limits.BlockedFileExtensions)}");
         if (limits.AllowedMimeTypes.Count > 0 &&
-            !uploads.All(file => limits.AllowedMimeTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase)))
+            !files.All(file => limits.AllowedMimeTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase)))
             return Refused(415, $"Only the following MIME types are allowed: {string.Join(", ", limits.AllowedMimeTypes)}");
         return null;
 
-        static string Member(JsonObject file, string name) => file[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
         // Windows drops trailing dots and spaces when it saves a file, so "evil.exe." and "evil.exe " are ".exe".
         static string Extension(string fileName) => Path.GetExtension(fileName.TrimEnd('.', ' '));
         static KernelHttpAnswer Refused(int status, string message) =>

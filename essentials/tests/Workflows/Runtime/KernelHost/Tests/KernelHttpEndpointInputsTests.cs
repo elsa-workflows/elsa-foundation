@@ -179,7 +179,7 @@ public sealed class KernelHttpEndpointInputsTests
     [Fact]
     public void Uploads_are_checked_in_order_with_the_designer_messages()
     {
-        var files = new JsonArray(File("a.txt", "text/plain", 20), File("b.EXE ", "application/octet-stream", 5));
+        Native.HttpFile[] files = [File("a.txt", "text/plain", 20), File("b.EXE ", "application/octet-stream", 5)];
 
         Assert.Null(KernelHttpEdge.CheckUploads(HttpUploadLimits.None, files));
         Assert.Null(KernelHttpEdge.CheckUploads(new HttpUploadLimits(10, [".exe"], [], []), null));
@@ -238,7 +238,8 @@ public sealed class KernelHttpEndpointInputsTests
             trigger: Values.From(new Native.HttpRequest("POST", "/uploads", null)));
 
         Assert.Equal(2, uploaded.Output!["files"]!.AsArray().Count);
-        Assert.True(JsonNode.DeepEquals(first, uploaded.Output["file"]));
+        Assert.True(JsonNode.DeepEquals(Values.From(first), uploaded.Output["file"]));
+        Assert.Equal("a.txt", uploaded.Output["file"]!["fileName"]!.GetValue<string>());
         Assert.Empty(plain.Output!["files"]!.AsArray());
         Assert.Null(plain.Output["file"]);
     }
@@ -378,7 +379,9 @@ public sealed class KernelHttpEndpointInputsTests
         var (fields, files) = Assert.NotNull(read);
         Assert.Equal("""{"one":"1","two":["2a","2b"],"empty":""}""", fields.ToJsonString());
         var blank = Assert.Single(files)!;
-        Assert.Equal("""{"name":"blank","fileName":"blank.txt","contentType":"application/octet-stream","length":0,"content":""}""", blank.ToJsonString());
+        Assert.Equal(new Native.HttpFile("blank", "blank.txt", "application/octet-stream", 0, ""), blank);
+        Assert.Equal("""{"name":"blank","fileName":"blank.txt","contentType":"application/octet-stream","length":0,"content":""}""",
+            Values.From(blank)!.ToJsonString());
     }
 
     [Fact]
@@ -431,10 +434,7 @@ public sealed class KernelHttpEndpointInputsTests
     private static JsonNode Value(IReadOnlyDictionary<string, Binding> inputs, string input) =>
         Assert.IsType<LiteralBinding>(inputs[input]).Value!;
 
-    private static JsonObject File(string fileName, string contentType, long length) => new()
-    {
-        ["name"] = "file", ["fileName"] = fileName, ["contentType"] = contentType, ["length"] = length, ["content"] = "",
-    };
+    private static Native.HttpFile File(string fileName, string contentType, long length) => new("file", fileName, contentType, length, "");
 
     private static void AssertRefused(int status, string message, KernelHttpAnswer? answer)
     {

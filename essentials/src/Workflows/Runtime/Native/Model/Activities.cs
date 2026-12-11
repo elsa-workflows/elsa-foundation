@@ -963,12 +963,23 @@ public sealed record HttpRequest(string Method, string Path, JsonNode? Body = nu
     /// stored as before. A completed <see cref="HttpEndpoint"/> holds an empty list instead.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public JsonArray? Files { get; init; }
+    public IReadOnlyList<HttpFile>? Files { get; init; }
 
     /// <summary>The first uploaded file, set by a completed <see cref="HttpEndpoint"/> only; null when there is none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public JsonObject? File { get; init; }
+    public HttpFile? File { get; init; }
 }
+
+/// <summary>
+/// An uploaded file as a workflow reads it: the spec 1247 file value, with its bytes inline as standard Base64. The JSON
+/// names are the camelCase names a converted Elsa 3 script reads (<c>file.name</c>).
+/// </summary>
+public sealed record HttpFile(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("fileName")] string FileName,
+    [property: JsonPropertyName("contentType")] string ContentType,
+    [property: JsonPropertyName("length")] long Length,
+    [property: JsonPropertyName("content")] string Content);
 
 /// <summary>An HTTP response as a workflow writes it. Its headers follow the <see cref="HttpFields"/> rules.</summary>
 public sealed record HttpResponse(int StatusCode, string ContentType, JsonNode? Body)
@@ -1051,8 +1062,8 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
     // The result reads as the designer's: Files, empty without uploads, and File, the first upload or null (spec 1247 D5).
     private static HttpRequest WithFiles(HttpRequest request) => request with
     {
-        Files = request.Files ?? new JsonArray(),
-        File = request.Files is [JsonObject first, ..] ? (JsonObject)first.DeepClone() : null,
+        Files = request.Files ?? [],
+        File = request.Files is [var first, ..] ? first : null,
     };
 
     private static bool IsTemplate(string path)

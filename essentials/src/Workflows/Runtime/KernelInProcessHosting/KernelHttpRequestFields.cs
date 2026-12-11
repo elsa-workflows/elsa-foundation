@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Elsa.Primitives.Models;
+using Kernel.Native;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Net.Http.Headers;
 
@@ -32,7 +33,7 @@ internal static class KernelHttpRequestFields
     /// is malformed. The fields read as the designer's ParsedContent does: one value as a string, several as an array. Each
     /// file is a file value in request order; a part whose file name is empty is a field.
     /// </summary>
-    internal static async Task<(JsonObject Fields, JsonArray Files)?> ReadMultipartAsync(byte[] body, string? contentType,
+    internal static async Task<(JsonObject Fields, IReadOnlyList<HttpFile> Files)?> ReadMultipartAsync(byte[] body, string? contentType,
         CancellationToken token)
     {
         if (!MediaTypeHeaderValue.TryParse(contentType, out var media)) return null;
@@ -41,7 +42,7 @@ internal static class KernelHttpRequestFields
         if (string.IsNullOrWhiteSpace(boundary) || boundary.Length > 70) return null;
 
         var fields = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var files = new JsonArray();
+        var files = new List<HttpFile>();
         try
         {
             using var stream = new MemoryStream(body, writable: false);
@@ -58,11 +59,7 @@ internal static class KernelHttpRequestFields
                 {
                     var fileName = disposition.FileNameStar.HasValue ? disposition.FileNameStar.Value : HeaderUtilities.RemoveQuotes(disposition.FileName).Value;
                     var file = WorkflowFile.FromBytes(name, fileName, section.ContentType, content.GetBuffer().AsSpan(0, (int)content.Length));
-                    files.Add(new JsonObject
-                    {
-                        ["name"] = file.Name, ["fileName"] = file.FileName, ["contentType"] = file.ContentType,
-                        ["length"] = file.Length, ["content"] = file.Content,
-                    });
+                    files.Add(new HttpFile(file.Name, file.FileName, file.ContentType, file.Length, file.Content));
                 }
                 else
                 {

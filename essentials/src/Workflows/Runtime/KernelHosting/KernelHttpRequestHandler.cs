@@ -122,7 +122,7 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
         catch (HttpFieldsException refused) { return Plain(refused.OverBound ? 431 : 400, refused.Message); }
 
         JsonNode? body = null;
-        JsonArray? files = null;
+        IReadOnlyList<HttpFile>? files = null;
         if (context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
         {
             if (request.ContentLength > bound) return TooLarge(bound);
