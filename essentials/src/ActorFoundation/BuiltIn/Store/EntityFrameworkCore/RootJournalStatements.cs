@@ -30,6 +30,15 @@ internal abstract class RootJournalStatements
     /// </summary>
     internal abstract Task<ActorSequencedJournalPage?> ReadSequencedPageAsync(KernelDb db, string sql, object?[] arguments,
         long after, long? upper, int limit, CancellationToken token);
+
+    /// <summary>Whether <paramref name="error"/> says a journal relation or column the read names does not exist.</summary>
+    internal abstract bool IsUnreadableSchema(Exception error);
+
+    /// <summary>
+    /// Whether <paramref name="error"/> says the engine rejected the read while analysing it, as it may when the store's schema
+    /// changed, so the store's version marker should be checked before the error is passed on.
+    /// </summary>
+    internal abstract bool IsRejectedSchema(Exception error);
 }
 
 /// <summary>The PostgreSQL journal pages: one statement each with the store marker and definitions stamp.</summary>
@@ -39,51 +48,44 @@ internal sealed class PostgresRootJournalStatements : RootJournalStatements
 
     private PostgresRootJournalStatements() { }
 
+    internal override bool IsUnreadableSchema(Exception error) =>
+        error is PostgresException { SqlState: PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn };
+
+    internal override bool IsRejectedSchema(Exception error) =>
+        error is PostgresException postgres && postgres.SqlState.StartsWith("42", StringComparison.Ordinal) &&
+        postgres.SqlState != PostgresErrorCodes.InsufficientPrivilege;
+
     internal override async Task<RootJournalPage> ReadPageAsync(KernelDb db, string tenant, string reference, long fromPosition,
         int limit, CancellationToken token)
     {
         var expected = db.RequiredFormat;
-        List<JournalProjection> sampled;
-        try
-        {
-            sampled = await db.Database.SqlQuery<JournalProjection>(StoreDefinitionsRevision.AddPostgresStamp($"""
-                WITH marker AS (
-                    SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
-                    FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
-                ), root AS (
-                    SELECT b."Actor", b."Partition", i."Revision", p."Position" AS "HeadPosition",
-                        CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalRevision" END AS "CancellationRevision",
-                        CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalAt" END AS "CancellationAt"
-                    FROM "FoundationRootBirths" b JOIN "Instances" i
-                        ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                        AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
-                    JOIN "Partitions" p ON p."Id" = b."Partition"
-                    WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
-                        AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
-                            AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
-                ), page AS (
-                    SELECT j."Position", j."Revision", j."Entries"
-                    FROM root r JOIN "Journal" j ON j."Partition" = r."Partition" AND j."Instance" = r."Actor"
-                    WHERE j."Position" >= {fromPosition} AND j."Revision" BETWEEN 1 AND r."Revision"
-                    ORDER BY j."Position" LIMIT {limit}
-                )
-                SELECT floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
-                    page."Position", page."Revision", page."Entries", root."Revision" AS "HeadRevision",
-                    root."HeadPosition", root."CancellationRevision", root."CancellationAt",
-                    marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp"
-                FROM (VALUES (1)) stamp(id) LEFT JOIN root ON true LEFT JOIN page ON true LEFT JOIN marker ON true
-                """)).ToListAsync(token);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
-        {
-            throw new StoreFormatException("The root journal has an unreadable schema.", error);
-        }
-        catch (PostgresException error) when (error.SqlState.StartsWith("42", StringComparison.Ordinal) &&
-            error.SqlState != PostgresErrorCodes.InsufficientPrivilege)
-        {
-            await RequireStoreVersionsAsync(db, token);
-            throw;
-        }
+        var sampled = await db.Database.SqlQuery<JournalProjection>(StoreDefinitionsRevision.AddPostgresStamp($"""
+            WITH marker AS (
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
+                FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
+            ), root AS (
+                SELECT b."Actor", b."Partition", i."Revision", p."Position" AS "HeadPosition",
+                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalRevision" END AS "CancellationRevision",
+                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalAt" END AS "CancellationAt"
+                FROM "FoundationRootBirths" b JOIN "Instances" i
+                    ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                    AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
+                JOIN "Partitions" p ON p."Id" = b."Partition"
+                WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
+                    AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
+                        AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
+            ), page AS (
+                SELECT j."Position", j."Revision", j."Entries"
+                FROM root r JOIN "Journal" j ON j."Partition" = r."Partition" AND j."Instance" = r."Actor"
+                WHERE j."Position" >= {fromPosition} AND j."Revision" BETWEEN 1 AND r."Revision"
+                ORDER BY j."Position" LIMIT {limit}
+            )
+            SELECT floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
+                page."Position", page."Revision", page."Entries", root."Revision" AS "HeadRevision",
+                root."HeadPosition", root."CancellationRevision", root."CancellationAt",
+                marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp"
+            FROM (VALUES (1)) stamp(id) LEFT JOIN root ON true LEFT JOIN page ON true LEFT JOIN marker ON true
+            """)).ToListAsync(token);
         var first = sampled[0];
         RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
         return BuildRootJournalPage(sampled);
@@ -96,16 +98,8 @@ internal sealed class PostgresRootJournalStatements : RootJournalStatements
             .Replace("/* journal-clock */", "floor(extract(epoch from statement_timestamp()) * 1000)::bigint", StringComparison.Ordinal)
             .Replace("/* marker-identity */", """, tableoid AS "PhysicalMarker" """, StringComparison.Ordinal)
             .Replace("/* journal-ready */", PostgresSequencedJournalReady("""marker."PhysicalMarker" """), StringComparison.Ordinal);
-        List<SequencedJournalRow> rows;
-        try
-        {
-            rows = await db.Database.SqlQuery<SequencedJournalRow>(StoreDefinitionsRevision.AddPostgresStamp(
-                FormattableStringFactory.Create(sql, arguments))).ToListAsync(token);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
-        {
-            throw new StoreFormatException("The sequenced journal has an unreadable schema.", error);
-        }
+        var rows = await db.Database.SqlQuery<SequencedJournalRow>(StoreDefinitionsRevision.AddPostgresStamp(
+            FormattableStringFactory.Create(sql, arguments))).ToListAsync(token);
         var format = rows[0];
         RequireSnapshotFormat(db, format.StoreSchema, format.MessageProtocol, format.JournalCodec, format.DefinitionStamp);
         if (!format.SourceReady) throw new StoreFormatException("The installed sequenced journal projection is incomplete.");
@@ -119,6 +113,10 @@ internal sealed class SqliteRootJournalStatements : RootJournalStatements
     internal static readonly SqliteRootJournalStatements Instance = new();
 
     private SqliteRootJournalStatements() { }
+
+    internal override bool IsUnreadableSchema(Exception error) => false;
+
+    internal override bool IsRejectedSchema(Exception error) => false;
 
     internal override Task<RootJournalPage> ReadPageAsync(KernelDb db, string tenant, string reference, long fromPosition,
         int limit, CancellationToken token) => ReadSqliteRootSnapshotAsync(db, async at =>

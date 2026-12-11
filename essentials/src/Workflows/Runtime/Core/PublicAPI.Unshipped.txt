@@ -14112,3 +14112,9 @@ static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.AddLiteralOu
 static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.ForStructure(Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure? structure) -> System.Collections.Generic.IEnumerable<string!>!
 Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration.CaptureAssignments.get -> bool
 Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration.CaptureAssignments.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission
+Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.Applies.get -> bool
+Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.Close() -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.WorkflowConnectionAdmission() -> void
+const Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode = "ConnectionNotAdmitted" -> string!
+static Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedMessage(string! subject) -> string!

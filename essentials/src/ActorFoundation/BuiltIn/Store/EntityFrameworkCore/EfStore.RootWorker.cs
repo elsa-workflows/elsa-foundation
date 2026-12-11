@@ -409,9 +409,20 @@ public sealed partial class EfStore
             var fences = Batch.Fenced;
             var checkFence = !Store.FenceInBatch && !Store.Unfenced && !Store.FenceIgnoresCount && !Store.UnorderedFenceLocks &&
                 Batch.DueBacklog is null;
-            var (matches, source, fenceTime) = await RootAdmissionStatements.For(db).PinMarkBindingsAsync(db, Scope.FixedPartition,
-                inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray(),
-                checkFence ? fences : null, token);
+            var statements = RootAdmissionStatements.For(db);
+            IReadOnlyList<WorkerRoot> matches;
+            PostgresRootAdmission.PinnedMarkSource source;
+            long? fenceTime;
+            try
+            {
+                (matches, source, fenceTime) = await statements.PinMarkBindingsAsync(db, Scope.FixedPartition,
+                    inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray(),
+                    checkFence ? fences : null, token);
+            }
+            catch (Exception error) when (statements.IsUnavailableSource(error))
+            {
+                throw new StoreFormatException("The qualified root store schema is unreadable.", error);
+            }
             if (matches.Any(root => !Scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
             var roots = new WorkerRoots(Scope.FixedPartition, matches);
             var checkpoints = Store.WorkerCheckpoints(PrepareWorkerMarks(roots, Batch, fences.ToDictionary(fence => fence.Partition), source), [], []);

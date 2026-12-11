@@ -19,7 +19,11 @@ public static class NativeKinds
     public const string UserTaskAccepted = "native.user-task.accepted";
     public const string UserTaskAcknowledged = "native.user-task.acknowledged";
     public const string Cancel = "native.cancel";
+    public const string LocalEvent = "native.local-event"; // a local Publish Event: only this instance's waits hear it (spec 1259)
 }
+
+/// <summary>A local Publish Event, delivered to the publishing instance after its turn commits (spec 1259).</summary>
+internal sealed record LocalEventPublished(string Event, string? CorrelationId, JsonNode? Payload);
 
 /// <summary>Deliberate defects of the model, one per check of the simulation (NATIVE.md, section 5).</summary>
 [Flags]
@@ -244,6 +248,14 @@ public sealed partial class Work
 
 public sealed record WaitEntry(string Frame, string Kind, string Key, long Creation = 0)
 {
+    /// <summary>An Event wait's second subscription, the key of its correlation id (spec 1259); null without one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CorrelationKey { get; init; }
+
+    /// <summary>An Event wait's match deadline in Unix ms (spec 1259): an event at or after it does not resume the wait.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Expires { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Due { get; init; }
 
@@ -370,8 +382,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             }
             case Contract.Kinds.Event:
-                // Friction F-N3, fixed in the merge: the kernel says which wait a delivery is for.
-                if (turn.EventWait(m) is { } eventWait) Resume(eventWait, Values.Parse(m.Payload));
+                // Friction F-N3, fixed in the merge: the kernel says which wait a delivery is for. Its key already carries
+                // the correlation rule (spec 1259); a wait past its match deadline stays as it is.
+                if (turn.EventWait(m) is { } eventWait && !Expired(eventWait)) Resume(eventWait, Values.Parse(m.Payload));
+                break;
+            case NativeKinds.LocalEvent:
+                ReceiveLocalEvent(Read<LocalEventPublished>(m));
                 break;
             case NativeKinds.UserTaskAccepted:
                 AcceptUserTask(m.Payload);
@@ -385,7 +401,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case NativeKinds.Resume:
             {
                 var stimulus = Read<ResumeStimulus>(m);
-                if (_s.Waits.FirstOrDefault(w => w.Value.Key == "event:" + stimulus.Event).Key is { } wait) Resume(wait, stimulus.Payload);
+                if (_s.Waits.FirstOrDefault(w => w.Value.Key == EventCorrelation.Key(stimulus.Event) && !Expired(w.Value)).Key is { } wait)
+                    Resume(wait, stimulus.Payload);
                 break;
             }
             case Contract.Kinds.ChildFinished:
@@ -407,6 +424,21 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 CancelWorkflow();
                 break;
         }
+    }
+
+    private bool Expired(string wait) => _s.Waits.TryGetValue(wait, out var entry) && Expired(entry);
+
+    private bool Expired(WaitEntry wait) => wait.Expires is { } expires && turn.Now >= expires;
+
+    // A local publish (spec 1259): every Event wait of this instance for the name that the publish correlation rule admits.
+    // No correlation id reaches every one of them; one reaches only those that hold it.
+    private void ReceiveLocalEvent(LocalEventPublished published)
+    {
+        var key = EventCorrelation.Key(published.Event);
+        var correlationKey = published.CorrelationId is { } correlation ? EventCorrelation.Key(published.Event, correlation) : null;
+        foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Kind == "event" && w.Value.Key == key).ToList())
+            if ((correlationKey is null || wait.CorrelationKey == correlationKey) && !Expired(wait))
+                Resume(id, published.Payload?.DeepClone());
     }
 
     // A wait is removed when its resume is processed, so a second delivery for it (two events, a stale timer) does nothing.
@@ -717,7 +749,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,
             ConsoleOutput = options.ConsoleOutput,
-            Hosted = options.HostedActivities
+            Hosted = options.HostedActivities,
+            Tenant = turn.Tenant
         };
     }
 
@@ -851,9 +884,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 RegisterUserTask(frame, id, task.Request);
                 break;
             case EventTrigger e:
-                _s.Waits[id] = new WaitEntry(frame.Id, "event", "event:" + e.Name);
-                turn.Subscribe("event:" + e.Name, id);
+            {
+                // A correlated wait also hears an uncorrelated publish, on the name's own key (spec 1259).
+                var correlationKey = e.CorrelationId is { } correlation ? EventCorrelation.Key(e.Name, correlation) : null;
+                _s.Waits[id] = new WaitEntry(frame.Id, "event", EventCorrelation.Key(e.Name)) { CorrelationKey = correlationKey, Expires = e.ExpiresAt };
+                turn.Subscribe(EventCorrelation.Key(e.Name), id);
+                if (correlationKey is not null) turn.Subscribe(correlationKey, id);
                 break;
+            }
             case HttpTrigger h:
                 // A path resolved from a route template keeps its values' case; any other path is a literal route's.
                 var key = h.Resolved ? HttpRoutes.ResolvedKey(h.Method, h.Path) : HttpRoutes.Key(h.Method, h.Path);
@@ -951,7 +989,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         switch (wait.Kind)
         {
-            case "event": turn.Unsubscribe(wait.Key, id); break;
+            case "event":
+                turn.Unsubscribe(wait.Key, id);
+                if (wait.CorrelationKey is { } correlationKey) turn.Unsubscribe(correlationKey, id);
+                break;
             case "job" when cancel: turn.CancelJob(wait.Key); break;
             case NativeUserTaskWaits.Kind when cancel:
                 if (wait.Job is { } journalJob) turn.CancelJob(journalJob.Key);
@@ -969,8 +1010,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         switch (effect)
         {
+            case PublishEffect { Local: true } p:
+                // Only this instance hears it, after this turn commits (spec 1259): no kernel publish, so no start.
+                turn.SendToSelf(NativeKinds.LocalEvent, new LocalEventPublished(p.Event, p.CorrelationId, p.Payload));
+                break;
             case PublishEffect p:
-                turn.Publish("event:" + p.Event, p.Payload?.ToJsonString(), options.EventWindow);
+                // A correlated publish reaches only the waits that hold its correlation id; Event starts listen on the
+                // name's own key, so it starts no run on this host (spec 1259 FR-004).
+                turn.Publish(p.CorrelationId is { } correlation ? EventCorrelation.Key(p.Event, correlation) : EventCorrelation.Key(p.Event),
+                    p.Payload?.ToJsonString(), options.EventWindow);
                 break;
             case DispatchEffect d:
             {
