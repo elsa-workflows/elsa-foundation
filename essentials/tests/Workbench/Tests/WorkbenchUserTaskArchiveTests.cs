@@ -80,8 +80,8 @@ public sealed class WorkbenchUserTaskArchiveTests
         Assert.DoesNotContain(capabilities!["capabilities"]!.AsArray(), item => (string?)item?["id"] == "elsa.api.user-tasks");
         var catalog = await client.GetFromJsonAsync<JsonNode>("/design/activities/catalog");
         var activities = catalog!["activities"]!.AsArray();
-        Assert.Contains(activities, item => (string?)item?["activityTypeKey"] == "Elsa.Activities.Primitives.Activities.WriteLine");
-        Assert.DoesNotContain(activities, item => (string?)item?["activityTypeKey"] == "Elsa.Activities.Primitives.Activities.CreateUserTask");
+        Assert.Contains(activities, item => (string?)item?["activityTypeKey"] == "Elsa.WriteLine");
+        Assert.DoesNotContain(activities, item => (string?)item?["activityTypeKey"] == "Elsa.CreateUserTask");
     }
 
     private static async Task<HttpClient> SignInAsync(WorkbenchProcess host)
