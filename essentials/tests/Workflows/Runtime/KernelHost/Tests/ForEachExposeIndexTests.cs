@@ -56,6 +56,20 @@ public sealed class ForEachExposeIndexTests
     }
 
     [Fact]
+    public void A_bound_read_of_a_hidden_index_is_refused_naming_the_loop()
+    {
+        // A false written in Object syntax compiles to this literal while publication still declares the index, so a bound
+        // read of it can reach the mapper; Native's loop has no index to give it.
+        var root = Node("each", Types.ForEach, [Literal("Collection", new[] { "a" }), Literal("ExposeIndex", false, "Boolean")],
+            Structure("elsa.foreach.structure", new { body = "pass" }),
+            [Slot("ForEach.Body", SetOutput("pass", "index", VariableRead("value", "currentIndex", scope: "each")))]);
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(root)));
+
+        Assert.Contains("loop 'each' is read, but that loop hides its index", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Every_pass_of_a_loop_that_hides_its_index_hides_it()
     {
         // The callbacks after the first pass do not read the inputs again; the decision is pinned on entry.

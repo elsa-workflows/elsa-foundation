@@ -1090,7 +1090,14 @@ public static class NativeExecutableMapper
                 // While and Do declare no iteration variables, so a read looks through them.
                 var nearest = scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, key));
                 if (nearest.Node == declaringScope) return key;
-                refusal = !scope.Loops.Any(enclosing => enclosing.Node == declaringScope)
+                var inside = scope.Loops.Any(enclosing => enclosing.Node == declaringScope);
+                if (inside && !Declares(declaringScope, loop, key))
+                {
+                    // A false written in Object syntax: publication declares the index, Native's loop hides it (spec 1256).
+                    refusal = $"Variable '{key}' of loop '{declaringScope}' is read, but that loop hides its index. Turn on its Expose index, or do not read '{key}'.";
+                    return null;
+                }
+                refusal = !inside
                     ? $"Variable '{key}' of loop '{declaringScope}' is read outside that loop's body. Read it inside the loop."
                     : $"Variable '{key}' of loop '{declaringScope}' is read inside loop '{nearest.Node}', which declares '{key}' too, and this host reads the inner one. Copy the outer {key} into a variable before the inner loop, and read that variable.";
                 return null;
