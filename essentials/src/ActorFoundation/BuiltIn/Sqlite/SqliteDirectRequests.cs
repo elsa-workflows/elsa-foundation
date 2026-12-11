@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
@@ -38,6 +39,7 @@ public static partial class SqliteEmbeddedHosting
         private readonly Admission admission;
         private readonly HeldRootRequests edge;
         private readonly ProtectRootStartAsync? protectRootStart;
+        private readonly ConcurrentDictionary<Task, byte> writes = new();
 
         internal SqliteDirectRequests(string path, string node, string actorType, TimeSpan window, bool supportsPublicEvents,
             bool supportsKeys, RootPublicEventHost? publicEventHost, RootAdmissionPressure? pressure = null, StoreFormat? qualificationFormat = null,
@@ -175,6 +177,23 @@ public static partial class SqliteEmbeddedHosting
             {
                 return new(null, null, Error: "lost");
             }
+        }
+
+        // A write keeps its reply lease, and so the file, until SQLite rolls back, even after its caller gave up.
+        internal async Task WhenWritesSettledAsync(CancellationToken token)
+        {
+            while (!writes.IsEmpty)
+            {
+                try { await Task.WhenAll(writes.Keys).WaitAsync(token); }
+                catch (Exception) when (!token.IsCancellationRequested) { } // Each write's caller observes its own outcome.
+            }
+        }
+
+        private void Track(Task write)
+        {
+            writes.TryAdd(write, 0);
+            _ = write.ContinueWith(settled => writes.TryRemove(settled, out _), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
         private static async Task ObserveAbandonedAsync(Task operation)
@@ -401,10 +420,11 @@ public static partial class SqliteEmbeddedHosting
                 }
             }
 
-            private static async Task<T> OnWriteWorkerAsync<T>(Func<Task<T>> work, CancellationToken token)
+            private async Task<T> OnWriteWorkerAsync<T>(Func<Task<T>> work, CancellationToken token)
             {
                 // SQLite waits synchronously for BEGIN IMMEDIATE. The worker keeps its leases until it rolls back.
                 var write = Task.Run(work, token);
+                owner.Track(write);
                 try { return await write.WaitAsync(token); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
