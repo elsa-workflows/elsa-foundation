@@ -125,9 +125,89 @@ public sealed class InstalledActivityTests
             CancellationToken.None, appliesConnections: false);
 
         Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
-        Assert.Equal("hosted.connection-unavailable", transition.Fault!.Code);
-        Assert.Contains("'connection'", transition.Fault.Message, StringComparison.Ordinal);
+        Assert.Equal(WorkflowConnectionAdmission.NotAdmittedCode, transition.Fault!.Code);
         Assert.Null(services.GetRequiredService<ConnectionLog>().Seen);
+    }
+
+    // Spec 1260: the refusal says it is about the run and not the connection, that the host applies its connections only to
+    // runs of its own tenant, and what the author can do, naming the activity and its input.
+    [Fact]
+    public async Task A_refused_bound_connection_says_the_run_is_not_admitted_and_what_the_author_can_do()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(ConnectionInput))));
+        var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
+            CancellationToken.None, appliesConnections: false);
+
+        var message = transition.Fault!.Message;
+        Assert.Equal(WorkflowConnectionAdmission.NotAdmittedMessage("ConnectionInput's connection input 'connection'"), message);
+        Assert.StartsWith("ConnectionInput's connection input 'connection' is not applied to this run.", message, StringComparison.Ordinal);
+        Assert.Contains("The refusal is about the run, not the connection", message, StringComparison.Ordinal);
+        Assert.Contains("only to runs of its own tenant", message, StringComparison.Ordinal);
+        Assert.Contains("Run the workflow in the host's tenant", message, StringComparison.Ordinal);
+        Assert.Contains("run the step without it", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("unavailable", message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Spec 1260: a connector throws its applicator's refusal (a ConnectionUnavailableException with the not-admitted code). The
+    // step records that code and the refusal's own message, not "exception" and the exception's type name.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_thrown_not_admitted_refusal_faults_the_step_with_its_code_and_message(bool revealed)
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(ThrowsClassified))));
+        await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        var refusal = WorkflowConnectionAdmission.NotAdmittedMessage("The connection 'crm'");
+
+        var transition = await runner.RunAsync(scope.ServiceProvider, Call(new JsonObject
+        {
+            ["code"] = WorkflowConnectionAdmission.NotAdmittedCode, ["message"] = refusal, ["reveal"] = revealed
+        }), CancellationToken.None, appliesConnections: false);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal(WorkflowConnectionAdmission.NotAdmittedCode, transition.Fault!.Code);
+        Assert.Equal(revealed ? refusal + " [secret:crm]" : refusal, transition.Fault.Message);
+        Assert.False(scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>().HasRegistrations("producer"));
+    }
+
+    // A long refusal is masked before it is cut, so a secret across the cut does not leak in part.
+    [Fact]
+    public async Task A_long_thrown_refusal_is_masked_before_it_is_cut()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(ThrowsClassified))));
+        await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        // The fixture appends " " and the secret, so the secret starts four characters before the cut.
+        var padding = new string('x', 2048 - 5);
+
+        var transition = await runner.RunAsync(scope.ServiceProvider, Call(new JsonObject
+        {
+            ["code"] = WorkflowConnectionAdmission.NotAdmittedCode, ["message"] = padding, ["reveal"] = true
+        }), CancellationToken.None, appliesConnections: false);
+
+        var message = transition.Fault!.Message;
+        Assert.Equal(2048, message.Length);
+        Assert.Equal(padding + " [sec", message);
+        Assert.DoesNotContain(RevealsSecret.Token[..4], message, StringComparison.Ordinal);
+    }
+
+    // Only the not-admitted code, and only in a run the host applies no connections to: any other classified exception goes on
+    // to the hosted activity's boundary as before.
+    [Theory]
+    [InlineData("ConnectionUnavailable", false)]
+    [InlineData(WorkflowConnectionAdmission.NotAdmittedCode, true)]
+    public async Task Any_other_thrown_exception_is_left_to_the_hosted_boundary(string code, bool appliesConnections)
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(ThrowsClassified))));
+        var services = new ServiceCollection().BuildServiceProvider();
+
+        var thrown = await Assert.ThrowsAsync<ClassifiedException>(() => runner.RunAsync(services,
+            Call(new JsonObject { ["code"] = code, ["message"] = "Refused." }), CancellationToken.None, appliesConnections).AsTask());
+
+        Assert.Equal(code, ((IRuntimeFaultClassification)thrown).FailureCode);
     }
 
     [Fact]
@@ -201,7 +281,7 @@ public sealed class InstalledActivityTests
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
             CancellationToken.None, appliesConnections: false);
 
-        Assert.Equal("hosted.connection-unavailable", transition.Fault?.Code);
+        Assert.Equal(WorkflowConnectionAdmission.NotAdmittedCode, transition.Fault?.Code);
         Assert.Null(services.GetRequiredService<ConnectionLog>().Seen);
     }
 
@@ -944,6 +1024,32 @@ public sealed class InstalledActivityTests
                 "fault" => ValueTask.FromResult(ActivityTransition.Fault<ActivityUnit>(new ActivityFault("connection.refused", $"Refused {Token}."))),
                 _ => ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value)),
             };
+        }
+    }
+
+    /// <summary>A classified exception, as a connector's ConnectionUnavailableException is.</summary>
+    public sealed class ClassifiedException(string code, string message) : Exception(message), IRuntimeFaultClassification
+    {
+        public bool IsRetryable => false;
+        public string? FailureCode => code;
+    }
+
+    /// <summary>Throws a classified exception, optionally after it revealed a credential.</summary>
+    public sealed class ThrowsClassified(IServiceProvider services) : Activity
+    {
+        [ActivityInput(Key = "code")]
+        public string Code { get; set; } = "";
+
+        [ActivityInput(Key = "message")]
+        public string Message { get; set; } = "";
+
+        [ActivityInput(Key = "reveal")]
+        public bool Reveal { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        {
+            if (Reveal) services.GetRequiredService<IRuntimeSecretMask>().Register(context.InvocationId, "crm", RevealsSecret.Token);
+            throw new ClassifiedException(Code, Reveal ? $"{Message} {RevealsSecret.Token}" : Message);
         }
     }
 
