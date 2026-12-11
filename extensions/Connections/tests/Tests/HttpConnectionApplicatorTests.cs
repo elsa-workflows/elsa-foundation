@@ -98,6 +98,46 @@ public sealed class HttpConnectionApplicatorTests
         Assert.Equal("/_elsa/connections/oauth/callback", Elsa.Connections.Api.ConnectionsApi.OAuthCallbackPath);
     }
 
+    // #6396: a kernel host closes the admission for a Test Run, whose partition is still the host's tenant.
+    [Fact]
+    public async Task Apply_refuses_every_connection_when_the_run_is_not_admitted_to_connections()
+    {
+        await using var provider = CreateProvider();
+        await using var scope = provider.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IConnectionManager>().CreateAsync(Tenant, new CreateConnectionRequest
+        {
+            Name = "acme",
+            AuthScheme = HttpAuthSchemes.Bearer,
+            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "api.example" },
+            SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
+            {
+                [HttpConnectionSecretFields.Token] = new() { Value = "tok-closed" }
+            }
+        });
+        var admission = new WorkflowConnectionAdmission();
+        admission.Close();
+        var applicator = ActivatorUtilities.CreateInstance<Elsa.Connections.Workflows.Services.HttpConnectionApplicator>(scope.ServiceProvider, admission);
+        var mask = (RecordingMask)scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>();
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/v1");
+        var context = new ActivityExecutionContext("wf", "actexec-closed", "attempt-1", "node-1", CancellationToken.None);
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
+            applicator.ApplyAsync(request, new ConnectionReference("acme", "http"), context).AsTask());
+
+        Assert.Equal(ConnectionFaultCodes.Unavailable, refused.Code);
+        Assert.False(request.Headers.Contains("Authorization"));
+        Assert.False(mask.HasRegistrations("actexec-closed"));
+    }
+
+    [Fact]
+    public void An_open_admission_is_the_default_and_closing_it_is_final()
+    {
+        var admission = new WorkflowConnectionAdmission();
+        Assert.True(admission.Applies);
+        admission.Close();
+        Assert.False(admission.Applies);
+    }
+
     private static ServiceProvider CreateProvider() =>
         ConnectionsTestComposition.CreateProvider(workflows: true, configure: services =>
         {

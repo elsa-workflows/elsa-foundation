@@ -130,6 +130,45 @@ public sealed class InstalledActivityTests
         Assert.Null(services.GetRequiredService<ConnectionLog>().Seen);
     }
 
+    [Fact]
+    public async Task A_run_the_host_applies_no_connections_to_closes_its_scopes_admission_before_the_activity_runs()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(BuildsItsOwnReference))));
+        var services = new ServiceCollection().AddScoped<WorkflowConnectionAdmission>().AddSingleton<ConnectionLog>().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+
+        var transition = await runner.RunAsync(scope.ServiceProvider, Call([]), CancellationToken.None, appliesConnections: false);
+
+        // The activity built its reference without a connection input; the closed admission is what an applicator refuses on.
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.False(scope.ServiceProvider.GetRequiredService<WorkflowConnectionAdmission>().Applies);
+    }
+
+    [Fact]
+    public async Task A_run_of_the_hosts_tenant_leaves_its_scopes_admission_open()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(BuildsItsOwnReference))));
+        var services = new ServiceCollection().AddScoped<WorkflowConnectionAdmission>().AddSingleton<ConnectionLog>().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+
+        await runner.RunAsync(scope.ServiceProvider, Call([]), CancellationToken.None);
+
+        Assert.True(scope.ServiceProvider.GetRequiredService<WorkflowConnectionAdmission>().Applies);
+    }
+
+    [Fact]
+    public async Task A_connection_input_declared_on_a_base_property_is_refused_in_a_run_the_host_applies_no_connections_to()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(InheritsConnectionInput))));
+        var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
+            CancellationToken.None, appliesConnections: false);
+
+        Assert.Equal("hosted.connection-unavailable", transition.Fault?.Code);
+        Assert.Null(services.GetRequiredService<ConnectionLog>().Seen);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -763,6 +802,35 @@ public sealed class InstalledActivityTests
         [ActivityInput(Key = "connection")]
         [ActivityConnection(ConnectionType = "http")]
         public ConnectionReference? Connection { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        {
+            log.Seen = Connection;
+            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+        }
+    }
+
+    /// <summary>Builds a connection reference itself, with no connection input.</summary>
+    public sealed class BuildsItsOwnReference(ConnectionLog log, WorkflowConnectionAdmission admission) : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        {
+            log.Seen = admission.Applies ? new ConnectionReference("crm", "http") : null;
+            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+        }
+    }
+
+    public abstract class ConnectorBase : Activity
+    {
+        [ActivityInput(Key = "connection")]
+        [ActivityConnection(ConnectionType = "http")]
+        public virtual ConnectionReference? Connection { get; set; }
+    }
+
+    /// <summary>Overrides its base's connection input without repeating the attributes.</summary>
+    public sealed class InheritsConnectionInput(ConnectionLog log) : ConnectorBase
+    {
+        public override ConnectionReference? Connection { get; set; }
 
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
         {

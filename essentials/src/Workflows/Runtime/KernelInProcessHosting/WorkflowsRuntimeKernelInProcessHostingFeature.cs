@@ -207,6 +207,8 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         // revealed credentials with the mask, under the activity's invocation; InstalledActivities masks fault text with it.
         // Scoped, so it holds only the values of the run whose scope it belongs to.
         services.TryAddScoped<IRuntimeSecretMask, Elsa.Workflows.Runtime.Services.Values.DefaultRuntimeSecretMask>();
+        // #6396: the installed-activity runner closes it for a run of another tenant (a Test Run); connection applicators read it.
+        services.TryAddScoped<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>();
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         var httpSelection = new KernelHttpEndpointSelection(AllowsHttp, RequiresHttp);

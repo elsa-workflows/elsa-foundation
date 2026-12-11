@@ -6,6 +6,7 @@ using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;
 using Elsa.Connections.Http;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Connections.Workflows.Services;
 
@@ -18,7 +19,8 @@ internal sealed class HttpConnectionApplicator(
     IEnumerable<IHttpRequestAuthenticator> authenticators,
     IAuthenticationSchemeRegistry schemes,
     IWorkflowExecutionPartitionAccessor partitionAccessor,
-    IRuntimeSecretMask secretMask) : IHttpConnectionApplicator
+    IRuntimeSecretMask secretMask,
+    WorkflowConnectionAdmission? admission = null) : IHttpConnectionApplicator
 {
     private readonly BoundHttpConnection _connection = new(resolver, authenticators, schemes);
 
@@ -37,6 +39,15 @@ internal sealed class HttpConnectionApplicator(
                 "connection",
                 ConnectionFaultCodes.Unavailable,
                 "A bound connection reference has no name.");
+        }
+        // #6396: the partition is the shell's tenant for every run on a kernel shell, a Test Run's included. The host closes
+        // the admission for a run of another tenant, so that run gets no connection of the host's tenant.
+        if (admission is { Applies: false })
+        {
+            throw new ConnectionUnavailableException(
+                connection.Name,
+                ConnectionFaultCodes.Unavailable,
+                "This host applies its connections only to runs of its own tenant; a Test Run gets no connection.");
         }
 
         await _connection.ApplyAsync(request, connection.Name, connection.Type ?? ConnectionTypeNames.Http,

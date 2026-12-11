@@ -36,6 +36,18 @@ module's availability reason for the pinned activity version.
   old-core triggers, since the kernel serves routes and schedules itself, so the publication preflight checks only the slot.
 - **Replaces:** `WorkflowTriggerBindingExtractor`, through the feature only.
 
+## Registered replacement contracts
+
+### `IRuntimeSecretMask` *(Core contract — `Elsa.Workflows.Runtime.Core`; default in `Elsa.Workflows.Runtime.Publications`)*
+- **Kind:** Replacement, declared by `RuntimeSecretMaskReplacementContractAttribute` (one mask per container).
+- **Implementation:** `WorkflowsRuntimeKernelInProcessHosting` registers the scoped `DefaultRuntimeSecretMask` with
+  `TryAdd`, so a host's own mask registered first is kept. Its `PostConfigureServices` fails composition with
+  `MultipleRuntimeSecretMasksException`, naming each, when more than one is registered (constitution 2.6.2).
+- **Depends on it:** `InstalledActivities`, which resolves it from each run's scope, masks the fault it records with what
+  the activity registered under its invocation, and releases the values (#6396); and `HttpConnectionApplicator`, which
+  registers a connection's revealed credentials with it.
+- **Override:** register your own mask before the feature, or `services.Replace(...)` it after.
+
 ## Owned contracts
 
 ### `IScheduleActors` *(Feature contract — `Elsa.Workflows.Runtime.KernelHost`)*
@@ -68,10 +80,10 @@ module's availability reason for the pinned activity version.
   scope of each run. An activity registers what it reveals from a secret (a connection's credentials, #6396) under its
   invocation; `InstalledActivities` masks the fault message it records with it (a returned fault, or an exception thrown
   while the activity runs or is disposed) and releases the values when the activation ends. The in-process host passes
-  `appliesConnections` only for a run whose `NativeHostedCall.Tenant` is the shell's tenant; otherwise an activity
-  whose connection input is bound faults with `hosted.connection-unavailable` before it runs. The in-process hosting
-  feature (`WorkflowsRuntimeKernelInProcessHosting`) registers the scoped `DefaultRuntimeSecretMask` with `TryAdd`, so a
-  host's own mask registered first is kept, and its `PostConfigureServices` fails startup with
-  `MultipleRuntimeSecretMasksException` when a second one is composed (constitution 2.6.2).
+  `appliesConnections` only for a run whose `NativeHostedCall.Tenant` is the shell's tenant; otherwise the runner
+  closes the scope's `WorkflowConnectionAdmission` (registered scoped by the in-process hosting feature), which a
+  connection applicator refuses on, and an activity whose connection input is bound faults with
+  `hosted.connection-unavailable` before it runs. Its registration is
+  described under [Registered replacement contracts](#registered-replacement-contracts).
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
   what a definition serves changes.

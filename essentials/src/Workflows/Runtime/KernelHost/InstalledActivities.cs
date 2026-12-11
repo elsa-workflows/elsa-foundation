@@ -83,8 +83,10 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     /// scope's <see cref="IRuntimeSecretMask"/> under its invocation. The fault text this host records is masked with it,
     /// whether the activity returned the fault or threw while it ran or was disposed, and the values are released when the
     /// activation ends. <paramref name="appliesConnections"/> says whether the host applies its tenant's connections to
-    /// this run; when it does not, an activity whose connection input is bound faults before it is created, so it can never
-    /// resolve another tenant's connection, as a protected HTTP job declines one.
+    /// this run; when it does not, the scope's <see cref="Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission"/> is
+    /// closed, so a connection applicator refuses any connection, and an activity whose connection input is bound faults
+    /// before any input is set or it runs. It can never resolve another tenant's connection, as a protected HTTP job
+    /// declines one.
     /// </remarks>
     public async ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken,
         bool appliesConnections = true)
@@ -93,6 +95,9 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         // attempt ids are named after it, as before the kernel.
         var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
         var mask = services.GetService<IRuntimeSecretMask>();
+        // Closed before the activity is created, so a connection applicator in this scope refuses every connection,
+        // whether the reference came from a bound input or the activity built it itself.
+        if (!appliesConnections) services.GetService<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>()?.Close();
         try
         {
             return Masked(await RunUnmaskedAsync(services, call, invocation, appliesConnections, cancellationToken), mask, invocation);
@@ -179,7 +184,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         var properties = InputProperties.GetOrAdd(type, Discover);
         return call.Inputs.Where(input => input.Value is not null)
             .Select(input => input.Key)
-            .FirstOrDefault(key => properties.TryGetValue(key, out var property) && property.IsDefined(typeof(ActivityConnectionAttribute), inherit: true));
+            .FirstOrDefault(key => properties.TryGetValue(key, out var property) && Attribute.IsDefined(property, typeof(ActivityConnectionAttribute), inherit: true));
     }
 
     // A returned fault's message, and a cancellation's reason, are masked; codes are not (as IRuntimeSecretMask documents).
