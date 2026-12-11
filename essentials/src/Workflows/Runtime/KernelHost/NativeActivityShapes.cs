@@ -54,6 +54,8 @@ internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string
 /// waits, even where a run begins. Unbound, an HttpEndpoint only waits and an Event may start a run, as on the old core.</item>
 /// <item>A loop body reads its own loop's item or index, or an outer loop's when no loop between declares the same name;
 /// an outer loop's item behind an inner ForEach is refused.</item>
+/// <item>A Publish Event with a correlation id resumes only the Event waits that hold it, as on the old core, but starts
+/// no run: Event starts listen on the event name alone (spec 1259).</item>
 /// <item>SendHttpRequest sends no content for an empty Content, as the old core does.</item>
 /// <item>SendHttpRequest sends its Content as text, text/plain unless its ContentType says otherwise, as the old core does.</item>
 /// <item>Result reads whose shapes differ on this host are refused until the shapes match: an HttpEndpoint request's
@@ -134,14 +136,12 @@ internal sealed class NativeActivityShape
         var @event = Add(typeof(Native.Event));
         // Start new workflows is fixed at publish on the old core: a literal boolean. Event's old default, true, is Native's.
         @event.Rules[Native.NativeStartTriggers.Input] = StartsWorkflows(true);
-        @event.Rules["CorrelationId"] = new InputRule.Unmodelled(IsNull, "this host matches events by name only", "Clear the correlation id.");
-        @event.Rules["ExpiresAt"] = new InputRule.Unmodelled(IsNull, "this host has no match deadline for an event wait", "Clear the match deadline.");
+        // CorrelationId and ExpiresAt pass by name: Native's Event narrows its wait and checks the deadline (spec 1259).
         @event.Results["Result"] = new("EventName");
         @event.Results["Payload"] = new("Payload");
 
-        var publish = Add(typeof(Native.PublishEvent));
-        publish.Rules["CorrelationId"] = new InputRule.Unmodelled(IsNull, "this host publishes events by name only", "Clear the correlation id.");
-        publish.Rules["IsLocalEvent"] = new InputRule.Unmodelled(value => IsNull(value) || IsFalse(value), "this host has no local events", "Turn off Local event.");
+        // CorrelationId and IsLocalEvent pass by name (spec 1259).
+        Add(typeof(Native.PublishEvent));
 
         Add(typeof(Native.Delay)).Rules["Duration"] = new InputRule.Literal("Milliseconds", Milliseconds, "a literal time span such as 00:00:05",
             "Use a literal duration.");

@@ -93,6 +93,10 @@ Each is refused with the node and input named, and the refusal says what to chan
   the artifact that serves it when the child starts. It is read inside the turn, so a turn that runs again after a lost
   commit may start a version published in between.
 
+Not refused, but different from the old core: a Publish Event with a correlation id resumes only the Event waits that
+hold that correlation id, as on the old core, and starts no run. Event starts listen on the event name alone
+([spec 1259](../../../../../specs/1259-kernel-event-inputs/spec.md)).
+
 ## Serving
 
 - Activations, deactivations and serving checks run one at a time on a host, so each one checks its routes and

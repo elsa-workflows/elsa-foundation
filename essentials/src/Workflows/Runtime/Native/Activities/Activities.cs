@@ -356,11 +356,19 @@ public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNo
     [Input] public string EventName { get; set; } = "";
     /// <summary>Whether a published event starts a run where one begins; false, it only waits (NativeStartTriggers).</summary>
     [Input] public bool CanStartWorkflow { get; set; } = true;
+    /// <summary>When set, the wait resumes only on a publish with this correlation id, or on one with none. Blank is none.</summary>
+    [Input] public string? CorrelationId { get; set; }
+    /// <summary>An event that arrives at or after this time does not resume the wait. Expiry does not wake or end it.</summary>
+    [Input] public DateTimeOffset? ExpiresAt { get; set; }
 
     protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
         new(CanStartWorkflow && context.TryGetTrigger(out var payload)
             ? Complete(new EventResult(EventName, payload))
-            : Suspend(new EventWaitState(EventName), new EventTrigger(EventName)));
+            : Suspend(new EventWaitState(EventName), new EventTrigger(EventName)
+            {
+                CorrelationId = EventCorrelation.Normalize(CorrelationId),
+                ExpiresAt = ExpiresAt?.ToUnixTimeMilliseconds()
+            }));
 
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<EventWaitState, JsonNode?> context) =>
         new(Complete(new EventResult(context.State.EventName, context.Trigger)));
@@ -371,6 +379,32 @@ public sealed class PublishEvent : Activity
 {
     [Input] public string EventName { get; set; } = "";
     [Input] public JsonNode? Payload { get; set; }
+    /// <summary>When set, only waits with this correlation id resume, and no run starts. Blank is none: every wait of the name hears it.</summary>
+    [Input] public string? CorrelationId { get; set; }
+    /// <summary>When true, only the waits of this instance hear the event, and no run starts.</summary>
+    [Input] public bool IsLocalEvent { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete().With(new PublishEffect(EventName, Payload)));
+    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete().With(new PublishEffect(EventName, Payload)
+    {
+        CorrelationId = EventCorrelation.Normalize(CorrelationId),
+        Local = IsLocalEvent
+    }));
+}
+
+/// <summary>How an event's correlation id becomes a kernel key (spec 1259).</summary>
+public static class EventCorrelation
+{
+    /// <summary>The key every Event wait, Event start and uncorrelated publish of <paramref name="name"/> uses.</summary>
+    public static string Key(string name) => "event:" + name;
+
+    /// <summary>
+    /// The key of a correlated publish and of the waits that hold its correlation id. The id is hashed, so the key stays
+    /// bounded; the hash has a fixed length and comes first, so no two names or ids share a key. It does not start with
+    /// <c>event:</c>, so Event starts and the standalone event relay never hear it.
+    /// </summary>
+    public static string Key(string name, string correlationId) =>
+        "event-correlation:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(correlationId))) + ":" + name;
+
+    /// <summary>A trimmed correlation id; null for a null or blank one.</summary>
+    public static string? Normalize(string? correlationId) => string.IsNullOrWhiteSpace(correlationId) ? null : correlationId.Trim();
 }

@@ -351,4 +351,27 @@ public sealed class MappingBindingTests
 
         Assert.Equal("acme-42", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["CorrelationId"]).Value!.GetValue<string>());
     }
+
+    [Fact]
+    public void An_event_keeps_its_correlation_id_and_match_deadline()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Node("wait", Types.Event,
+            [Literal("EventName", "paid", "String"), Literal("CanStartWorkflow", false, "Boolean"), Request("CorrelationId", "Order"),
+                Literal("ExpiresAt", "2026-12-31T00:00:00+00:00", "DateTimeOffset")])));
+
+        Assert.Equal(typeof(Native.Event), workflow.Root.Type);
+        Assert.Equal(new Native.VariableBinding("input", "Order"), workflow.Root.Inputs["CorrelationId"]);
+        Assert.Equal("2026-12-31T00:00:00+00:00", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["ExpiresAt"]).Value!.GetValue<string>());
+    }
+
+    [Fact]
+    public void A_publish_event_keeps_its_correlation_id_and_local_flag()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Node("publish", Types.PublishEvent,
+            [Literal("EventName", "paid", "String"), Literal("CorrelationId", "order-1", "String"), Literal("IsLocalEvent", true, "Boolean")])));
+
+        Assert.Equal(typeof(Native.PublishEvent), workflow.Root.Type);
+        Assert.Equal("order-1", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["CorrelationId"]).Value!.GetValue<string>());
+        Assert.True(Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["IsLocalEvent"]).Value!.GetValue<bool>());
+    }
 }
