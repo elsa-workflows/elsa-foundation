@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: #6396 (merged as #6861) lets the default kernel host run installed .NET activities with a connection input
 (`[ActivityConnection]` on a `ConnectionReference` property). A host applies its connections only to runs of its own

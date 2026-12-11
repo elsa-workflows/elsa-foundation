@@ -14,4 +14,4 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 - [x] T005 Tests: the code and message on both paths, the thrown-code path, other exceptions unchanged, the connector
       keeps the code (SC-001 to SC-003); mutation-check each guard
 - [x] T006 Docs and extension-point catalogs
-- [ ] T007 Build the touched projects and run the changed test classes; review rounds until clean; set the status
+- [x] T007 Build the touched projects and run the changed test classes; review rounds until clean; set the status
