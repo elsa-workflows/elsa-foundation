@@ -9,6 +9,11 @@ The test dialog reads the workflow HTTP mount from the active server's API capab
 With **Wait for workflow response** (`Sync`, the default), a reachable Write HTTP Response
 supplies the response to the original exchange. A workflow that finishes without a response returns `204`.
 A route with no published owner or waiter returns `404`.
+A workflow that waits (for example at a mid-flow HTTP Endpoint) before it writes a response does not answer the
+original request: the host holds that request until the [request deadline](#synchronous-request-deadline) and then
+returns `408`. The workflow itself keeps waiting and resumes as usual. For a start that should return at once, choose
+**Accept and run in background**. An imported Elsa 3 endpoint is `Sync`, and Elsa 3 answered such a request when the
+workflow suspended; set the response mode to `Async` after import if callers rely on that.
 
 With **Accept and run in background** (`Async`), a request that starts a workflow is answered `202 Accepted`
 once the start is admitted, with the run's `x-elsa-workflow-instance-id` header and no body. The workflow then

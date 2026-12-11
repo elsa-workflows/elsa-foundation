@@ -17,4 +17,4 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 ## Phase 3: tests and docs
 
 - [x] T007 Unit tests for mapping, route table, edge answers and handler (FR-009)
-- [x] T008 Kernel host README limits; un-skip the Elsa 3 form-files publish tests (#6664); the suspend-and-resume test stays skipped, because the kernel host holds a Sync start until the deadline when the workflow waits before it answers
+- [x] T008 Kernel host README limits; un-skip the Elsa 3 form-files publish tests (#6664); the suspend-and-resume test asserts the kernel answer: the Sync start is held until the deadline (408) and the resume reads the files

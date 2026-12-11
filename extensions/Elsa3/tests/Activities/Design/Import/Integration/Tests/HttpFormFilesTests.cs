@@ -31,11 +31,13 @@ public sealed class HttpFormFilesTests
         await AssertListsTheFilesAsync(response);
     }
 
-    [Fact(Skip = "#6664: the kernel host holds a Sync start request until the request deadline when the workflow waits at a mid-flow endpoint before it answers, so the start is not answered 202; Elsa 3 answered it when the workflow suspended.")]
+    [Fact]
     public async Task The_files_survive_a_suspend_and_resume()
     {
         // SC-004: a mid-flow endpoint between the upload and the script suspends the workflow; a second request resumes it,
-        // and the script reads the files from the persisted variable.
+        // and the script reads the files from the persisted variable. The start is Sync and the workflow waits before it
+        // answers, so the host holds the start request until the request deadline and then answers 408 (unlike Elsa 3,
+        // which answered when the workflow suspended).
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var collection = Collection();
         var root = collection[0]!["root"]!;
@@ -53,11 +55,25 @@ public sealed class HttpFormFilesTests
         connections.Add(JsonNode.Parse("""{ "source": { "activity": "resume", "port": "Done" }, "target": { "activity": "663cb5d5e47a8f6c", "port": "In" } }"""));
         await ImportAndPublishAsync(host, collection);
 
-        using var started = await host.Client.PostAsync(Endpoint, Upload());
-        Assert.True(started.StatusCode == HttpStatusCode.Accepted, await started.Content.ReadAsStringAsync());
-        using var resumed = await host.Client.GetAsync(Endpoint + "/read");
+        var started = host.Client.PostAsync(Endpoint, Upload());
+        using var resumed = await ResumeAsync(host, started);
 
         await AssertListsTheFilesAsync(resumed);
+        using var start = await started;
+        Assert.True(start.StatusCode == HttpStatusCode.RequestTimeout, $"{(int)start.StatusCode}: {await start.Content.ReadAsStringAsync()}");
+    }
+
+    /// <summary>Sends the resume request once the started workflow waits at the mid-flow endpoint (404 until then).</summary>
+    private static async Task<HttpResponseMessage> ResumeAsync(Elsa3ImportHost host, Task<HttpResponseMessage> started)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (true)
+        {
+            var response = await host.Client.GetAsync(Endpoint + "/read");
+            if (response.StatusCode != HttpStatusCode.NotFound || DateTime.UtcNow > deadline || started.IsCompleted) return response;
+            response.Dispose();
+            await Task.Delay(100);
+        }
     }
 
     [Fact]
