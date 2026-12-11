@@ -47,6 +47,7 @@ internal sealed class CommitSnapshot
     private readonly Dictionary<string, List<TreeEntry>> owned = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PackageInputs> inputs = new(StringComparer.Ordinal);
     private readonly Lazy<CentralPackages> central;
+    private string? derivedMap;
 
     public CommitSnapshot(ObjectCache cache, string commit, DatasetSource source = DatasetSource.Auto)
     {
@@ -98,7 +99,7 @@ internal sealed class CommitSnapshot
     {
         try
         {
-            return DependencyMapJson.Serialize(new CommitTree(objects, Commit, tree));
+            return derivedMap ??= DependencyMapJson.Serialize(new CommitTree(objects, Commit, tree));
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.Xml.XmlException or System.Text.Json.JsonException)
         {

@@ -14,7 +14,13 @@ public sealed class CandidatePlanTests : SyntheticHistory
     public CandidatePlanTests()
     {
         var stateRevision = Repo.WriteBack(Record);
-        pin = new CandidatePlanPin(Baseline, stateRevision, CommittedMapSha256(Baseline));
+        Repo.MoveDirectory("src", "essentials/src");
+        Repo.MoveDirectory("tests", "essentials/tests");
+        Repo.WriteLockFiles = true;
+        Repo.RegenerateMap = false;
+        Repo.Delete(DependencyMapDataset.RelativePath);
+        var source = Repo.Commit("Use a generated map from the consolidated tree");
+        pin = new CandidatePlanPin(source, stateRevision, MapSha256(DerivedMap(source)));
     }
 
     [Fact]
@@ -22,19 +28,19 @@ public sealed class CandidatePlanTests : SyntheticHistory
     {
         var before = Repo.Git("status", "--porcelain");
         var plan = Plan();
-        var reordered = CandidatePlan.Validate(Repo.Calculator, pin, Baseline, pin.PublishStateRevision,
+        var reordered = CandidatePlan.Validate(Repo.Calculator, pin, pin.SourceCommit, pin.PublishStateRevision,
             [.. ApprovedIds.Reverse()], ["elsa.tasks", "ELSA.PRIMITIVES", "Elsa.Tasks.Schedules"]);
 
         Assert.Equal(pin, plan.Pin);
         Assert.Equal(["Elsa.Http", "Elsa.Primitives", "Elsa.Tasks", "Elsa.Tasks.Schedules"], plan.ApprovedPackageIds);
         Assert.Equal(
-            [new CandidatePackage("Elsa.Primitives", "src/Primitives/Elsa.Primitives.csproj", "A"),
-             new CandidatePackage("Elsa.Tasks", "src/Tasks/Elsa.Tasks.csproj", "B"),
-             new CandidatePackage("Elsa.Tasks.Schedules", "src/Tasks/Schedules/Elsa.Tasks.Schedules.csproj", "B")],
+            [new CandidatePackage("Elsa.Primitives", "essentials/src/Primitives/Elsa.Primitives.csproj", "A"),
+             new CandidatePackage("Elsa.Tasks", "essentials/src/Tasks/Elsa.Tasks.csproj", "B"),
+             new CandidatePackage("Elsa.Tasks.Schedules", "essentials/src/Tasks/Schedules/Elsa.Tasks.Schedules.csproj", "B")],
             plan.Packages);
         Assert.Equal(plan.ApprovedPackageIds, reordered.ApprovedPackageIds);
         Assert.Equal(plan.Packages, reordered.Packages);
-        Assert.Equal(Baseline, Repo.Head);
+        Assert.Equal(pin.SourceCommit, Repo.Head);
         Assert.Equal(pin.PublishStateRevision, Repo.Git("rev-parse", "refs/heads/publish-state"));
         Assert.Equal(before, Repo.Git("status", "--porcelain"));
     }
@@ -56,7 +62,7 @@ public sealed class CandidatePlanTests : SyntheticHistory
         var movedState = Repo.WriteBack(RecordWith("Elsa.Tasks", "4.0.8-preview"));
 
         var error = Assert.Throws<VersionGateException>(() =>
-            CandidatePlan.Validate(Repo.Calculator, pin, Baseline, movedState, ApprovedIds, SelectedIds));
+            CandidatePlan.Validate(Repo.Calculator, pin, pin.SourceCommit, movedState, ApprovedIds, SelectedIds));
 
         Assert.Contains("publish-state revision", error.Message, StringComparison.Ordinal);
     }
@@ -64,7 +70,7 @@ public sealed class CandidatePlanTests : SyntheticHistory
     [Fact]
     public void A_dependency_map_from_an_earlier_source_is_refused()
     {
-        Repo.AddProject("src/New/Elsa.New.csproj");
+        Repo.AddProject("essentials/src/New/Elsa.New.csproj");
         var source = Repo.Commit("Add a new project to the map");
 
         var error = Assert.Throws<VersionGateException>(() => CandidatePlan.Validate(Repo.Calculator,
@@ -74,23 +80,33 @@ public sealed class CandidatePlanTests : SyntheticHistory
     }
 
     [Fact]
-    public void The_plan_accepts_the_digest_of_a_map_derived_from_the_source_tree()
+    public void A_committed_map_that_omits_a_new_dependency_is_refused()
     {
-        Repo.MoveDirectory("src", "essentials/src");
-        Repo.MoveDirectory("tests", "essentials/tests");
-        Repo.WriteLockFiles = true;
-        Repo.RegenerateMap = false;
-        Repo.Delete(DependencyMapDataset.RelativePath);
-        var source = Repo.Commit("Use a generated map from the consolidated tree");
-        using var objects = new ObjectCache(Repo.Calculator);
-        var tree = Repo.Calculator.ListTree(source).ToDictionary(entry => entry.Path, StringComparer.Ordinal);
-        var map = DependencyMapJson.Serialize(new CommitTree(objects, source, tree));
-        var derivedPin = pin with { SourceCommit = source, DependencyMapSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(map))) };
+        var oldMap = DerivedMap(pin.SourceCommit);
+        Repo.Write(DependencyMapDataset.RelativePath, oldMap);
+        Repo.Project("Elsa.Http").Packages.Add("Elsa.Primitives");
+        Repo.PackageVersions["Elsa.Primitives"] = "4.0.3-preview";
+        var source = Repo.Commit("Add a first-party package reference without updating the committed map");
+        Assert.Equal(Encoding.UTF8.GetBytes(oldMap), Repo.Calculator.ReadBlob($"{source}:{DependencyMapDataset.RelativePath}"));
 
-        var plan = CandidatePlan.Validate(Repo.Calculator, derivedPin, source, pin.PublishStateRevision, ApprovedIds, SelectedIds);
+        var error = Assert.Throws<VersionGateException>(() => CandidatePlan.Validate(Repo.Calculator,
+            pin with { SourceCommit = source }, source,
+            pin.PublishStateRevision, ["Elsa.Http"], ["Elsa.Http"]));
 
-        Assert.Equal(derivedPin, plan.Pin);
-        Assert.Contains(plan.Packages, package => package.ProjectPath == "essentials/src/Tasks/Elsa.Tasks.csproj");
+        Assert.Contains("dependency map", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_current_committed_map_has_the_same_digest_as_the_derived_map()
+    {
+        Repo.Write(DependencyMapDataset.RelativePath, DerivedMap(pin.SourceCommit));
+        var source = Repo.Commit("Commit the canonical map without changing the graph");
+        var sourcePin = pin with { SourceCommit = source };
+
+        var plan = CandidatePlan.Validate(Repo.Calculator, sourcePin, source, pin.PublishStateRevision, ApprovedIds, SelectedIds);
+
+        Assert.Equal(sourcePin, plan.Pin);
+        Assert.Equal(Plan().Packages, plan.Packages);
     }
 
     [Theory]
@@ -117,7 +133,7 @@ public sealed class CandidatePlanTests : SyntheticHistory
     public void The_approved_inventory_must_be_closed_even_when_selecting_an_unrelated_package()
     {
         var error = Assert.Throws<VersionGateException>(() => CandidatePlan.Validate(Repo.Calculator,
-            pin, Baseline, pin.PublishStateRevision, ["Elsa.Http", "Elsa.Tasks.Schedules"], ["Elsa.Http"]));
+            pin, pin.SourceCommit, pin.PublishStateRevision, ["Elsa.Http", "Elsa.Tasks.Schedules"], ["Elsa.Http"]));
 
         Assert.Contains("missing from the approved inventory", error.Message, StringComparison.Ordinal);
         Assert.Contains("Elsa.Tasks", error.Message, StringComparison.Ordinal);
@@ -136,16 +152,22 @@ public sealed class CandidatePlanTests : SyntheticHistory
         var source = Repo.Commit("Depend on a first-party package by ID");
 
         var error = Assert.Throws<VersionGateException>(() => CandidatePlan.Validate(Repo.Calculator,
-            pin with { SourceCommit = source, DependencyMapSha256 = CommittedMapSha256(source) }, source,
+            pin with { SourceCommit = source, DependencyMapSha256 = MapSha256(DerivedMap(source)) }, source,
             pin.PublishStateRevision, ["Elsa.Http", "Elsa.Primitives"], ["Elsa.Http"]));
 
         Assert.Contains("missing from the candidate selection", error.Message, StringComparison.Ordinal);
         Assert.Contains("Elsa.Primitives", error.Message, StringComparison.Ordinal);
     }
 
-    private string CommittedMapSha256(string source) =>
-        Convert.ToHexStringLower(SHA256.HashData(Repo.Calculator.ReadBlob($"{source}:{DependencyMapDataset.RelativePath}")));
+    private string DerivedMap(string source)
+    {
+        using var objects = new ObjectCache(Repo.Calculator);
+        var tree = Repo.Calculator.ListTree(source).ToDictionary(entry => entry.Path, StringComparer.Ordinal);
+        return DependencyMapJson.Serialize(new CommitTree(objects, source, tree));
+    }
+
+    private static string MapSha256(string map) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(map)));
 
     private CandidatePlan Plan(IReadOnlyList<string>? selected = null) =>
-        CandidatePlan.Validate(Repo.Calculator, pin, Baseline, pin.PublishStateRevision, ApprovedIds, selected ?? SelectedIds);
+        CandidatePlan.Validate(Repo.Calculator, pin, pin.SourceCommit, pin.PublishStateRevision, ApprovedIds, selected ?? SelectedIds);
 }

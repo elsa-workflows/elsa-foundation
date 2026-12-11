@@ -35,9 +35,10 @@ internal sealed class CandidatePlan
         VersionCalculator.RequireForwardOnly(repository, observedSourceCommit, record);
 
         using var objects = new ObjectCache(repository);
-        var snapshot = new CommitSnapshot(objects, observedSourceCommit);
+        // A committed map can omit dependency changes even when its project inventory still matches the source.
+        var snapshot = new CommitSnapshot(objects, observedSourceCommit, DatasetSource.Derived);
         if (!string.Equals(pin.DependencyMapSha256, snapshot.ComputeMapSha256(), StringComparison.Ordinal))
-            throw new VersionGateException("The candidate dependency map does not match the pinned SHA-256 for the source commit.");
+            throw new VersionGateException("The dependency map derived from the candidate source commit does not match the pinned SHA-256.");
 
         var lines = VersionLineSettings.Parse(snapshot.ReadFile(VersionLineSettings.RelativePath), $"{VersionLineSettings.RelativePath} at {observedSourceCommit}");
         VersionCalculator.RequireMapDescribesTree(snapshot, lines);
