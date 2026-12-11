@@ -95,7 +95,7 @@ flowchart LR
 | A coverage report: the steps and outcomes of the published workflow that are in no scenario's run | Report | A rejection path fails in production and nobody can say when it last worked |
 | Deadline periods as named settings, with short values in the test environment | Setting | A deadline scenario waits for the real period |
 
-When you ask for a stand-in, give the system, the operations the workflow calls, and the test data that must lead to each answer: success, rejection, slow answer and failure. How the platform team builds and tests connector activities is on [Building capabilities](building-capabilities.md). How the whole solution is tested, against the composition in its repository, is on [Testing an Elsa 4 solution](../solution/testing.md).
+When you ask for a stand-in, give the system, the operations the workflow calls, and the test data that must lead to each answer: success, rejection, slow answer and failure. How the platform team builds and tests connector activities is on [Building capabilities](../solution/building-capabilities.md). How the whole solution is tested, against the composition in its repository, is on [Testing an Elsa 4 solution](../solution/testing.md).
 
 ## Elsa 4 capabilities used
 

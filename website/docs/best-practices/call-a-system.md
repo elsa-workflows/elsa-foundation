@@ -74,7 +74,7 @@ flowchart LR
 | A named connection per system, for each environment | Connection | An address, a token or a key would otherwise be typed into a step, a header or a variable, or a script assembles an address or reads credentials |
 | Credentials in the secret store, referenced by the connection | Host setting | A credential is stored in a definition or in a run |
 
-When you ask for a connector activity, give its business name, inputs, result, outcomes, failures, whether it writes, and where it is used. [Extending the toolbox](extending-the-toolbox.md) shows this for "Get policy", from the Send HTTP Request prototype to the finished activity. [Building capabilities](building-capabilities.md) shows how the platform team builds it.
+When you ask for a connector activity, give its business name, inputs, result, outcomes, failures, whether it writes, and where it is used. [Extending the toolbox](extending-the-toolbox.md) shows this for "Get policy", from the Send HTTP Request prototype to the finished activity. [Building capabilities](../solution/building-capabilities.md) shows how the platform team builds it.
 
 ## Elsa 4 capabilities used
 

@@ -1,6 +1,10 @@
 # Summary
 
 * [Elsa 4 documentation](README.md)
+* [Glossary](glossary.md)
+
+## Getting started
+
 * [Run and understand the server](essentials/README.md)
   * [Try Elsa locally](essentials/quickstart.md)
   * [Your first workflow](essentials/first-workflow.md)
@@ -8,6 +12,23 @@
   * [Workflow execution](essentials/workflow-execution.md)
   * [Persistence modes](essentials/persistence-modes.md)
   * [Undo completed steps with a compensation scope](essentials/compensation.md)
+* [Elsa Studio](studio/README.md)
+  * [Organizing workflows](studio/organizing-workflows.md)
+
+## Reference
+
+<!-- The Reference layer (what exists: activities, inputs, outcomes, settings, limits) goes here. -->
+
+## Building and running
+
+* [Building and running](solution/README.md)
+  * [Building capabilities](solution/building-capabilities.md)
+  * [The repository of an Elsa 4 solution](solution/repository.md)
+  * [Testing an Elsa 4 solution](solution/testing.md)
+* [Optional modules](extensions/README.md)
+
+## Best practices
+
 * [Best practices](best-practices/README.md)
   * [Principles](best-practices/principles.md)
   * [Scope a process before you draw it](best-practices/scope-a-process.md)
@@ -43,7 +64,6 @@
   * [Do work in parallel](best-practices/parallel-work.md)
   * [Keep a process alive for days or months](best-practices/long-running-process.md)
   * [Extending the toolbox](best-practices/extending-the-toolbox.md)
-  * [Building capabilities](best-practices/building-capabilities.md)
   * [Review checklist](best-practices/review-checklist.md)
   * [Migrating from Elsa 3](best-practices/migrating-from-elsa-3/README.md)
     * [HTTP endpoints](best-practices/migrating-from-elsa-3/expose-http-api.md)
@@ -68,11 +88,7 @@
     * [People in the process](best-practices/migrating-from-elsa-3/people-in-the-process.md)
     * [Audit trail](best-practices/migrating-from-elsa-3/audit-trail.md)
     * [Tests and mocks](best-practices/migrating-from-elsa-3/test-and-mock.md)
-* [Optional modules](extensions/README.md)
-* [Elsa Studio](studio/README.md)
-  * [Organizing workflows](studio/organizing-workflows.md)
-* [Build an Elsa 4 solution](solution/README.md)
-  * [The repository of an Elsa 4 solution](solution/repository.md)
-  * [Testing an Elsa 4 solution](solution/testing.md)
-* [Glossary](glossary.md)
+
+## Contributing
+
 * [Contribute documentation](contributing/README.md)

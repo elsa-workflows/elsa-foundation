@@ -1,6 +1,6 @@
 # Building capabilities
 
-This page is for the platform team: the people who build the building blocks that workflow engineers use. Today that work is done in .NET. [Extending the toolbox](extending-the-toolbox.md) explains the same building blocks from the workflow engineer's side: what they are, when you need one and how to ask for it. This page says how to build them well, and what each page of this guide asks for.
+This page is for the platform team: the people who build the building blocks that workflow engineers use. Today that work is done in .NET. [Extending the toolbox](../best-practices/extending-the-toolbox.md) explains the same building blocks from the workflow engineer's side: what they are, when you need one and how to ask for it. This page says how to build them well, and what each page of the [best-practices guide](../best-practices/README.md) asks for.
 
 ## What you can build
 
@@ -24,12 +24,12 @@ This page is for the platform team: the people who build the building blocks tha
 4. **Report a failure as a fault** with a stable code, a category and a clear message. Do not return a success flag.
 5. **Return a typed result** with the fields the process uses. Where the answer comes from a configurable source, such as a rule set or a service with versions, include the name and version of what answered, so that it can be recorded.
 6. **Make a repeat harmless.** Use the operation key the engine gives the activity, so that a step that runs again after a crash does not write twice. Say "safe to repeat" in the activity's description, because the canvas does not show it.
-7. **Keep its contract stable.** A published workflow uses the newest installed version of the activity with the same major number. Within a major version: no removed or renamed input, output or outcome, no new outcome and no changed meaning. A breaking change gets a new major version, and the old major stays installed while workflows and their runs use it. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
+7. **Keep its contract stable.** A published workflow uses the newest installed version of the activity with the same major number. Within a major version: no removed or renamed input, output or outcome, no new outcome and no changed meaning. A breaking change gets a new major version, and the old major stays installed while workflows and their runs use it. See [Keep the contracts a workflow depends on stable](../best-practices/keep-contracts-stable.md).
 8. **Ship tests with it.** A workflow engineer cannot debug your activity.
 
 ## What the default host does not run yet
 
-The default host refuses to publish a workflow with an installed activity that waits, that runs in the background, that takes child activities, or that has a connection or credential input. The pages of this guide describe such activities as designed and mark the capability *Not yet run by the default host*.
+The default host refuses to publish a workflow with an installed activity that waits, that runs in the background, that takes child activities, or that has a connection or credential input. The pages of the best-practices guide describe such activities as designed and mark the capability *Not yet run by the default host*.
 
 ## What each page asks of you
 
@@ -37,7 +37,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Before you draw
 
-### [Scope a process before you draw it](scope-a-process.md)
+### [Scope a process before you draw it](../best-practices/scope-a-process.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -48,7 +48,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | A controlled owner tag, such as an owning team, with the agreed owners as its values | Pick list | Nobody can list the workflows of one owner |
 | Figures per step: how often a person changed the proposal, and why | Report | The owner cannot decide what to automate next |
 
-### [Draw a diagram people can read](readable-diagram.md)
+### [Draw a diagram people can read](../best-practices/readable-diagram.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -60,13 +60,13 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Entering and leaving
 
-### [Offer a process over HTTP](expose-http-api.md)
+### [Offer a process over HTTP](../best-practices/expose-http-api.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
-| A validation activity for requests | Activity | A request is checked in scripts, or "not valid" has more than one shape of findings. See [Validate input and report errors](validate-input.md) |
+| A validation activity for requests | Activity | A request is checked in scripts, or "not valid" has more than one shape of findings. See [Validate input and report errors](../best-practices/validate-input.md) |
 | One answer shape: an activity or a shared function that builds the standard body and headers | Activity | Every response carries the same script that builds headers, or two shapes of error body are in use |
-| Business permissions for endpoints | Permission | A policy name is copied from another endpoint. See [Control who may start, act, see and change](control-access.md) |
+| Business permissions for endpoints | Permission | A policy name is copied from another endpoint. See [Control who may start, act, see and change](../best-practices/control-access.md) |
 | Authentication of callers on the host, before the endpoint is reached | Host setting | Endpoint workflows start with steps that read the caller from a token |
 | The base path of the HTTP routes | Host setting | Routes of one API start with different paths |
 | The HTTP reply deadline (30 seconds unless changed) | Host setting | Callers that wait get 408, or nobody knows how long "answer when done" may take |
@@ -74,7 +74,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | Standalone triggers in the host | Trigger | A diagram starts with two triggers that join, or the same process exists once for the schedule and once for the request |
 | A plain API next to the engine for questions that hold no process | Service | Endpoint workflows read data and return it, with no decision and no write |
 
-### [Validate input and report errors](validate-input.md)
+### [Validate input and report errors](../best-practices/validate-input.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -84,7 +84,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | A rule set input on the validation activity, or a decision table, for rules across fields | Decision activity | A hand-written script checks rules that a schema cannot express |
 | The standard "not valid" answer, so every 400 body has one shape | Activity | A script maps validation errors to the error body, and that script is copied |
 
-### [Report the result to whoever started the process](notify-the-caller.md)
+### [Report the result to whoever started the process](../best-practices/notify-the-caller.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -97,7 +97,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Access
 
-### [Control who may start, act, see and change](control-access.md)
+### [Control who may start, act, see and change](../best-practices/control-access.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -111,7 +111,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | Separate tenants where two parties must not see each other's workflows, runs or connections | Host setting | A customer's name appears in a policy name |
 | A published copy of what is in force: permissions, roles, who holds what | Report | Nobody on the business side has seen the list of permissions |
 
-### [Use the caller's identity in the process](caller-identity.md)
+### [Use the caller's identity in the process](../best-practices/caller-identity.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -123,7 +123,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Working with other systems
 
-### [Call another system](call-a-system.md)
+### [Call another system](../best-practices/call-a-system.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -133,7 +133,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | A named connection per system, for each environment | Connection | An address, a token or a key would otherwise be typed into a step, a header or a variable, or a script assembles an address or reads credentials |
 | Credentials in the secret store, referenced by the connection | Host setting | A credential is stored in a definition or in a run |
 
-### [Map data between shapes](transform-data.md)
+### [Map data between shapes](../best-practices/transform-data.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -144,7 +144,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | Host functions for what a script cannot do itself, such as a look-up in reference data | Host function | A script needs data that only the host can reach |
 | Activities that return the right shape | Activity | Steps named "Fix …", "Convert …" or "Temp …" follow a call or a mapping |
 
-### [Start work in another domain and learn the result](hand-off-between-domains.md)
+### [Start work in another domain and learn the result](../best-practices/hand-off-between-domains.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -156,7 +156,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Deciding
 
-### [Make a business decision](decide.md)
+### [Make a business decision](../best-practices/decide.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -167,7 +167,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | Activities whose typed results hold the facts that decisions need | Activity | A script or a mapping produces a flag, and a decision in the diagram reads only that flag |
 | Import of existing tables in DMN | Host setting | The business already keeps its rules as DMN tables |
 
-### [Vary behaviour per product or party](vary-per-product.md)
+### [Vary behaviour per product or party](../best-practices/vary-per-product.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -180,7 +180,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Structure
 
-### [Build a process from sub-processes](compose.md)
+### [Build a process from sub-processes](../best-practices/compose.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -190,7 +190,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | Reusable activities enabled in the host, for authoring and for running | Host setting | Workflow engineers cannot build, publish or upgrade sub-processes |
 | A list of which published workflows use which version of each reusable activity | Report | Nobody knows which callers run which version of a sub-process |
 
-### [Keep process context through the steps](carry-context.md)
+### [Keep process context through the steps](../best-practices/carry-context.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -198,7 +198,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | Activities that take business values as inputs and never a "context" | Activity | An activity has one input called "context", "data" or "request" |
 | A start request through the API that carries the caller's reference as the correlation id | Agreement | A script at the start of every workflow builds the correlation id |
 
-### [Use configuration, constants and feature flags](configuration.md)
+### [Use configuration, constants and feature flags](../best-practices/configuration.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -210,7 +210,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | A decision table or a decision activity for each feature flag that changes the process | Decision activity | A flag is read in a script or in a condition |
 | A published list of the setting names and what each means | Report | A workflow engineer cannot find a setting without reading code |
 
-### [Handle large or sensitive values](payloads.md)
+### [Handle large or sensitive values](../best-practices/payloads.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -226,7 +226,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## When things go wrong
 
-### [Tell failure from rejection](fail-and-reject.md)
+### [Tell failure from rejection](../best-practices/fail-and-reject.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -235,9 +235,9 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | A short published list of fault codes and categories | Agreement | Reusable activities use codes and categories that nobody else recognises |
 | An undo activity for each activity that writes to another system | Undo activity | A write must be undone when a later step fails, and the undo is drawn by hand |
 | A custom incident strategy, when the two built-in ones do not fit | Host setting | Certain fault categories must go to another team |
-| A scope activity for a duty that must be fulfilled however the work inside it ends | Activity | A reservation must be released on every way out; see [Protect an entity from concurrent change](protect-an-entity.md) |
+| A scope activity for a duty that must be fulfilled however the work inside it ends | Activity | A reservation must be released on every way out; see [Protect an entity from concurrent change](../best-practices/protect-an-entity.md) |
 
-### [Undo partial work](undo-partial-work.md)
+### [Undo partial work](../best-practices/undo-partial-work.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -248,7 +248,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | A result on the write activity that carries what the undo needs | Activity | The undo cannot be bound to the result of its step |
 | The other system applies a write at most once per operation key, undoes it for that key, and refuses a late write whose undo has already arrived | Agreement | A scope is relied on for a system whose owner has not agreed to this |
 
-### [Protect an entity from concurrent change](protect-an-entity.md)
+### [Protect an entity from concurrent change](../best-practices/protect-an-entity.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -261,7 +261,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | One scope activity that reserves, runs the activities placed inside it, and releases however they end | Activity | The reserve-and-release pattern is used in several processes, or Release is drawn in several places in one process |
 | The owning system holds the reservation, with a maximum expiry | Agreement | Entities stay blocked until someone clears them by hand |
 
-### [Survive a repeated request](repeat-safely.md)
+### [Survive a repeated request](../best-practices/repeat-safely.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -273,7 +273,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Volume and people
 
-### [Run a job over many items](process-many-items.md)
+### [Run a job over many items](../best-practices/process-many-items.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -284,7 +284,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | "Summarise job run", which returns the totals for a job reference | Activity | The only report of a job is "started" |
 | Standalone triggers in the host, with permissions for who may manage, enable and pause them | Host setting | A script reads a schedule or an "enabled" flag from configuration, or a schedule lies far in the future to mean "off" |
 
-### [Hand a case to a person and continue](people-in-the-process.md)
+### [Hand a case to a person and continue](../best-practices/people-in-the-process.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -298,7 +298,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Keeping track
 
-### [Leave a business audit trail](audit-trail.md)
+### [Leave a business audit trail](../best-practices/audit-trail.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -310,7 +310,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | How long run history is kept, and which values are stored | Host setting | The technical history keeps personal data longer than allowed, or is gone before support needs it |
 | A link from a business record to the run, such as the run id or correlation id stored with the record | Activity | A question about a case cannot be traced to the technical history |
 
-### [Measure the process](measure-the-process.md)
+### [Measure the process](../best-practices/measure-the-process.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -322,7 +322,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | The telemetry of the host sent to the built-in receiver or to the organisation's own monitoring, with the logging routed by category | Host setting | Technical speed and load cannot be watched apart from business measures |
 | Fixed lists for reasons, as outcomes or as values of a decision table | Pick list | Rejection reasons are free text |
 
-### [Test a workflow and stand in for its surroundings](test-and-mock.md)
+### [Test a workflow and stand in for its surroundings](../best-practices/test-and-mock.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -338,7 +338,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Running and changing
 
-### [Keep the contracts a workflow depends on stable](keep-contracts-stable.md)
+### [Keep the contracts a workflow depends on stable](../best-practices/keep-contracts-stable.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -349,7 +349,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | A review of changes to settings, script libraries, connections and events in the delivery pipeline | Check in the pipeline | A change to a shared part reaches production without review |
 | Agreed contracts with other systems: fields, answers, versions | Agreement | A change in another system breaks a workflow without warning |
 
-### [Change a process that has runs in flight](change-a-running-process.md)
+### [Change a process that has runs in flight](../best-practices/change-a-running-process.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -361,9 +361,9 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | Connections, settings and secrets with the same names in every environment and different values | Host setting | A definition must be edited before it can be promoted |
 | A report of open runs per workflow version, by age and by step | Report | Nobody can say how many runs a change touches, or a release waits until "all running instances are finished" |
 | A tested procedure per process for a case that must move to new rules and cannot start again | Agreement | Open runs are deleted or cancelled to "clean up" before a release |
-| Separate rights for changing and for publishing, for workflows and for decision tables | Permission | A change is published by the person who made it, without a decision. See [Control who may start, act, see and change](control-access.md) |
+| Separate rights for changing and for publishing, for workflows and for decision tables | Permission | A change is published by the person who made it, without a decision. See [Control who may start, act, see and change](../best-practices/control-access.md) |
 
-### [Operate and recover runs](operate-and-recover.md)
+### [Operate and recover runs](../best-practices/operate-and-recover.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -379,7 +379,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 ## Waiting, time and parallel work
 
-### [Wait for something outside the workflow](wait-for-an-event.md)
+### [Wait for something outside the workflow](../best-practices/wait-for-an-event.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -388,20 +388,20 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | An adapter for every outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database | Trigger | A workflow runs on a timer only to look whether something arrived, or an operator resumes a run each time a message comes in |
 | A producer for a standalone Event trigger, owned by the application, with its own authorisation | Trigger | An event that starts work comes from a source nobody can pause, inspect or retry |
 | A stable identifier on every delivery | Trigger | A signal that is sent twice is taken twice |
-| A "get state" operation on every connector activity that starts work elsewhere, and a way to have an answer sent again | Connector activity | A deadline path cannot find out whether the answer was sent before the wait started. See [Call another system](call-a-system.md) |
+| A "get state" operation on every connector activity that starts work elsewhere, and a way to have an answer sent again | Connector activity | A deadline path cannot find out whether the answer was sent before the wait started. See [Call another system](../best-practices/call-a-system.md) |
 
-### [Act when something takes too long](deadlines.md)
+### [Act when something takes too long](../best-practices/deadlines.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
 | Operations that refuse a change that comes too late, with an outcome such as "Already paid" or "Offer cancelled" | Connector activity | An offer is cancelled and activated in the same minute, or a late payment is lost or activates the policy |
 | An "escalate" activity that informs the responsible person of a team, with the case, the step and the reason | Activity | An escalation is a mail composed in a script, or a manager finds an overdue task by scrolling through the group queue |
-| Connector activities that set their own timeout from the connection and report "no answer in time" in one agreed way | Connector activity | Seconds are tuned per call in many workflows. See [Call another system](call-a-system.md) |
+| Connector activities that set their own timeout from the connection and report "no answer in time" in one agreed way | Connector activity | Seconds are tuned per call in many workflows. See [Call another system](../best-practices/call-a-system.md) |
 | A "get state" operation for every operation that starts work elsewhere | Connector activity | A deadline path cannot find out whether the other system did the work after all |
-| An undo for every operation the "too late" path must take back | Undo activity | The "too late" path ends in a step called "notify operations". See [Undo partial work](undo-partial-work.md) |
+| An undo for every operation the "too late" path must take back | Undo activity | The "too late" path ends in a step called "notify operations". See [Undo partial work](../best-practices/undo-partial-work.md) |
 | The agreed periods as named settings, including periods in working days | Setting | The same period appears as a literal in many workflows and is changed in some of them |
 
-### [Do work in parallel](parallel-work.md)
+### [Do work in parallel](../best-practices/parallel-work.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -411,12 +411,12 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 | A limit per connection on calls at the same time, where the other system needs one | Host setting | Parallel branches and parallel runs overload another system |
 | One activity that updates a counter or a balance in the system that owns it | Connector activity | Several branches update a shared total in a workflow variable |
 
-### [Keep a process alive for days or months](long-running-process.md)
+### [Keep a process alive for days or months](../best-practices/long-running-process.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
-| Activities that stay compatible within a major version: no removed input, no changed meaning | Activity | Old runs fault after a release with "unknown input" or "unknown activity". See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md) |
-| Activities that pass the [operation key](../glossary.md#operation-key) to the other system on every write | Connector activity | A letter is sent twice after a crash. See [Survive a repeated request](repeat-safely.md) |
+| Activities that stay compatible within a major version: no removed input, no changed meaning | Activity | Old runs fault after a release with "unknown input" or "unknown activity". See [Keep the contracts a workflow depends on stable](../best-practices/keep-contracts-stable.md) |
+| Activities that pass the [operation key](../glossary.md#operation-key) to the other system on every write | Connector activity | A letter is sent twice after a crash. See [Survive a repeated request](../best-practices/repeat-safely.md) |
 | A host default for the persistence mode that fits the organisation | Host setting | Workflows whose workflow engineer chose nothing get a mode that does not fit them |
 | A view or report of open runs by age and by step | Report | Nobody can say how many runs are open, or how old the oldest is |
-| A store for large content, with activities that take and return references | Connector activity | A run's state grows with every step. See [Handle large or sensitive values](payloads.md) |
+| A store for large content, with activities that take and return references | Connector activity | A run's state grows with every step. See [Handle large or sensitive values](../best-practices/payloads.md) |
