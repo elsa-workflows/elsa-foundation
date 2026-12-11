@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Implemented ([#6871](https://github.com/elsa-workflows/elsa-foundation/pull/6871))
+**Status**: Implemented — [#6871](https://github.com/elsa-workflows/elsa-foundation/pull/6871)
 
 **Input**: #6792. A Run JavaScript body on the default (kernel) host cannot read or write workflow variables, outputs,
 the correlation id or the instance name.
@@ -121,6 +121,6 @@ after the run and the value a later step saw.
 - The skipped integration tests in `Elsa3.Activities.Design.Import.Integration.Tests` that cite #6664 also need the run
   read to report variable values (`RootVariableFrame`), a separate gap. This spec does not un-skip them; it adds unit
   tests on the kernel host instead. Un-skipping them stays with #6792's remaining done-when and slice 3.
-- `workflowState.getInstanceName()` reads only a name the same step set: the engine keeps no readable copy of the
+- `workflowState.getInstanceName()` reads only a name the same step set (#6873): the engine keeps no readable copy of the
   instance's name, so it reads null until the step sets one. `getCorrelationId()` reads the instance's correlation id.
 - Container-declared variables (a Sequence's or a Flowchart's own) stay refused on the kernel; that is slice 4's.

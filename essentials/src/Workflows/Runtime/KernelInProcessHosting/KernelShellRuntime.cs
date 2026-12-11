@@ -630,14 +630,20 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     /// <remarks>Both connection paths, installed activities and the Send HTTP Request job, ask this one method (spec 1261).</remarks>
     internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant?.Tenant);
 
-    private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
+    /// <summary>The shell's script engine: one service scope per evaluation, with the step's workflow state (spec 1264).</summary>
+    internal sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {
+        public ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
+            CancellationToken cancellationToken) =>
+            EvaluateAsync(script, arguments, undefinedAsNull, null, cancellationToken);
+
+        // The step's workflow state goes through to the evaluator (spec 1264); without it a script has no variables.
         public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
-            CancellationToken cancellationToken)
+            INativeStepState? state, CancellationToken cancellationToken)
         {
             await using var scope = scopes.CreateAsyncScope();
             var evaluator = scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>();
-            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, undefinedAsNull, cancellationToken);
+            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, undefinedAsNull, state, cancellationToken);
         }
     }
 }

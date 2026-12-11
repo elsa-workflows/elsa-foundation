@@ -196,6 +196,66 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_computed_outcome_from_a_variable_outside_the_listed_set_selects_the_catch_all()
+    {
+        // The shape the Elsa 3 converter gives setOutcome(variables.decision) on a node listing Approved and Rejected.
+        const string source =
+            "let __p;\nfunction __elsa3SetOutcome(outcome) { __p = [outcome]; }\n" +
+            "function __elsa3RouteOutcomes(outcomes) { if (outcomes === undefined) return undefined; const known = [\"Approved\",\"Rejected\"]; " +
+            "return outcomes.map(outcome => known.includes(outcome) ? outcome : \"Unlisted outcome\"); }\n" +
+            "__elsa3SetOutcome(variables.decision);\nreturn complete(undefined, __elsa3RouteOutcomes(__p));";
+        var script = Node("script", Types.RunJavaScript,
+            [Literal("Script", source, "String"), Literal("PossibleOutcomes", new[] { "Approved", "Rejected", "Unlisted outcome" }, "Object")],
+            metadata: new Dictionary<string, string>
+            {
+                [RuntimeMetadataKeys.ScriptResultInputKey] = "Script",
+                [RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true",
+            });
+
+        var turn = await RunAsync(Sequence("root", script), Variable("v-decision", "decision", "Escalated", "String"));
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_refused_instance_name_puts_the_scripts_correlation_id_back()
+    {
+        NativeTurn.RefusedLabel.Value = Native.NativeLabels.InstanceName;
+        try
+        {
+            var turn = await RunAsync(Sequence("root", Script("state", "workflowState.setCorrelationId('order-7'); workflowState.setInstanceName('Order 7');")));
+
+            Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+            Assert.Equal("workflow.label.refused", (string?)turn.Output!["Code"]);
+            Assert.Null(turn.Labels.GetValueOrDefault(Native.NativeLabels.CorrelationId));
+        }
+        finally
+        {
+            NativeTurn.RefusedLabel.Value = null;
+        }
+    }
+
+    [Fact]
+    public async Task A_blank_correlation_id_over_the_size_limit_clears_the_label_as_Set_Correlation_Id_does()
+    {
+        var turn = await RunAsync(Sequence("root", Script("state", "workflowState.setCorrelationId(' '.repeat(2000));")));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Null(turn.Labels.GetValueOrDefault(Native.NativeLabels.CorrelationId));
+    }
+
+    [Fact]
+    public async Task A_refused_write_faults_the_step_even_when_the_script_catches_it()
+    {
+        var turn = await RunAsync(Sequence("root", Script("write", "variables.Total = 2; try { setVariable('Nope', 1); } catch (e) { }")),
+            Variable("v-total", "Total", 1, "Int32"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal(Native.INativeStepState.RefusedCode, (string?)turn.Output!["Code"]);
+        Assert.Equal(1, turn.Native.Variables["Total"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task A_correlation_id_that_is_not_text_faults_the_step_and_sets_no_label()
     {
         var turn = await RunAsync(Sequence("root", Script("state", "variables.Count = 4; workflowState.setCorrelationId(42);")),
@@ -314,7 +374,8 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         options = new Native.NativeExecutionOptions
         {
             ValidateGraphOutput = options.ValidateGraphOutput,
-            Scripts = new JintNativeScripts(_provider.CreateScope().ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>()),
+            // The engine the kernel shell composes, so the step state is seen to reach the evaluator through it.
+            Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
         };
         return await NativeTurn.StartAsync(workflow, options);
     }

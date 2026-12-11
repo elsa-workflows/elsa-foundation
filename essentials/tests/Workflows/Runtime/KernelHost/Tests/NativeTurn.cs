@@ -145,7 +145,14 @@ internal sealed class NativeTurn : Models.ITurn
     public List<(string Key, string? Payload)> Published { get; } = [];
     public void Record(object entry) => Recorded.Add(JsonSerializer.SerializeToElement(entry));
     public void Rebind(string workflow) { }
-    public void SetLabel(string name, string? value) => Labels[name] = value;
+    /// <summary>A label this turn refuses to set, as a real turn does past its label limit; null refuses none.</summary>
+    public static readonly AsyncLocal<string?> RefusedLabel = new();
+
+    public void SetLabel(string name, string? value)
+    {
+        if (StringComparer.Ordinal.Equals(RefusedLabel.Value, name)) throw new ArgumentException($"Label '{name}' is over this turn's limit.");
+        Labels[name] = value;
+    }
 
     public void SetStatus(Contract.ActorStatus status, string? subStatus = null, object? output = null)
     {

@@ -36,14 +36,15 @@ public sealed class JintNativeScripts(IJavaScriptScriptEvaluator evaluator) : IN
                 WorkflowState = workflowState
             });
         }
-        catch (JavaScriptCompletionException invalid)
-        {
-            throw new NativeScriptCompletionException(invalid.Code, invalid.Message);
-        }
-        // A refused read is the step's fault, also when the script caught it and then failed another way.
+        // A refused read is the step's fault, also when the script caught it and then failed another way, its
+        // completion included.
         catch (Exception) when (variables?.Refusal is { } refused && !cancellationToken.IsCancellationRequested)
         {
             throw new NativeScriptCompletionException(INativeStepState.RefusedCode, refused);
+        }
+        catch (JavaScriptCompletionException invalid)
+        {
+            throw new NativeScriptCompletionException(invalid.Code, invalid.Message);
         }
         // A refused read faults the step even when the script caught the error it raised (spec 1222 FR-017a).
         if (variables?.Refusal is { } refusal) throw new NativeScriptCompletionException(INativeStepState.RefusedCode, refusal);
@@ -88,6 +89,8 @@ internal sealed class KernelScriptVariables(INativeStepState state) : IScriptVar
         return ExpressionVariableRead.Present(read.Value is null ? Null : JsonSerializer.SerializeToElement(read.Value));
     }
 
+    // The evaluator applies writes after the script has run (JavaScriptValueWrites), so a script never catches a write
+    // refusal: it faults the step as it is thrown.
     public void Write(string name, JsonElement? value) => state.WriteVariable(name, Node(value));
 
     public bool IsReadOnly(string name) => state.IsReadOnly(name);

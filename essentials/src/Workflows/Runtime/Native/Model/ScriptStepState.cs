@@ -184,8 +184,21 @@ internal sealed partial class Burst
     /// <summary>Applies a checked script step's outputs and labels; its variable writes are applied with the captures.</summary>
     private bool ApplyScriptState(Frame frame, ScriptStepState state)
     {
+        // The correlation id goes first: the engine knows its earlier value, so a refused instance name (the turn's
+        // label limit, which a caller's own start labels can fill) puts it back, and a faulted step applies nothing.
+        var correlation = _s.CorrelationId;
+        var appliedCorrelation = false;
         foreach (var (label, (set, value)) in ScriptLabels(state))
-            if (set && ApplyLabel(frame, label, value) is { } refused) { Fail(frame, refused); return false; }
+        {
+            if (!set) continue;
+            if (ApplyLabel(frame, label, value) is { } refused)
+            {
+                if (appliedCorrelation) ApplyLabel(frame, NativeLabels.CorrelationId, correlation);
+                Fail(frame, refused);
+                return false;
+            }
+            appliedCorrelation |= label == NativeLabels.CorrelationId;
+        }
         foreach (var (name, value) in state.Outputs) ApplyOutput(frame, name, value);
         return true;
     }

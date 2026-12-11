@@ -105,7 +105,7 @@ internal sealed partial class Burst
     /// size limit, which Set Correlation Id and Set Instance Name meet when they set it.
     /// </summary>
     private static ActivityFault? LabelRefusal(Frame frame, string label, string? value) =>
-        value is not null && System.Text.Encoding.UTF8.GetByteCount(value) > NativeLabels.MaxValueBytes
+        !string.IsNullOrWhiteSpace(value) && System.Text.Encoding.UTF8.GetByteCount(value) > NativeLabels.MaxValueBytes
             ? new ActivityFault("workflow.label.refused", $"'{frame.Node}' sets {label} to a value longer than {NativeLabels.MaxValueBytes:N0} UTF-8 bytes.")
             : null;
 
