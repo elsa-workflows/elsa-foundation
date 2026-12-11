@@ -69,7 +69,7 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     await expect(warning).toContainText("use a waiting activity");
     await expect(warning).not.toContainText("turn off");
     await expect(validation.locator('.wf-validation-message[title="cron-independent"], .wf-validation-message[title="after-cron"], .wf-validation-message[title="wait-disabled"]')).toHaveCount(0);
-    await warning.getByRole("button", { name: "Go to", exact: true }).click();
+    await warning.getByRole("button", { name: "Go to activity", exact: true }).click();
     await expect(page.locator('.react-flow__node[data-id="timer-misplaced"] .wf-node')).toHaveClass(/selected/);
     await capture(page, info, "trigger-flowchart-guidance");
 
@@ -83,7 +83,7 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     await expect(validation).toBeFocused();
     const pinned = validation.locator("li").filter({ has: page.locator('.wf-validation-message[title="timer-blocked"]') });
     await expect(pinned).toContainText("cannot start this workflow");
-    await pinned.getByRole("button", { name: "Go to", exact: true }).click();
+    await pinned.getByRole("button", { name: "Go to activity", exact: true }).click();
     await expect(page.locator('.wf-sequence-step[data-id="timer-blocked"]')).toHaveAttribute("aria-pressed", "true");
     await capture(page, info, "trigger-publication-refused");
     await page.getByRole("button", { name: "Move Timer up", exact: true }).click();
