@@ -196,6 +196,37 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_correlation_id_that_is_not_text_faults_the_step_and_sets_no_label()
+    {
+        var turn = await RunAsync(Sequence("root", Script("state", "variables.Count = 4; workflowState.setCorrelationId(42);")),
+            Variable("v-count", "Count", 3, "Int32"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.False(turn.Labels.ContainsKey(Native.NativeLabels.CorrelationId));
+        Assert.Equal(3, turn.Native.Variables["Count"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Under_Fault_a_scripts_read_modify_write_is_no_lost_update()
+    {
+        // FR-003: a script's writes meet the node's lost-update mode. An inline script reads and writes in one turn, so no
+        // other step commits between its read and its write (ADR 0090 decision 7): even a strict node never faults on it.
+        var strict = Node("add", Types.RunJavaScript, [Literal("Script", "variables.Count = variables.Count + 1;", "String")],
+            metadata: new Dictionary<string, string>
+            {
+                [RuntimeMetadataKeys.ScriptResultInputKey] = "Script",
+                [RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true",
+                [RuntimeMetadataKeys.LostUpdateMode] = RuntimeMetadataKeys.LostUpdateModeFault,
+            });
+
+        var turn = await RunAsync(Sequence("root", strict, Script("again", "variables.Count = variables.Count + 1;")),
+            Variable("v-count", "Count", 3, "Int32"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(5, turn.Native.Variables["Count"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task A_script_in_a_reusable_activitys_body_writes_its_own_variable()
     {
         // Spec 1241: the body sets total from its input (7); its script adds one; the body's output reads 8. The workflow's
