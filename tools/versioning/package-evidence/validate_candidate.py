@@ -101,6 +101,22 @@ def require_element(parent, tag, name):
     return elements[0]
 
 
+def require_fingerprint(archive, expected, name):
+    fingerprint = json.loads(archive.read(FINGERPRINT_ENTRY), object_pairs_hook=unique_members)
+    if (not isinstance(fingerprint, dict) or type(fingerprint.get("schema_version")) is not int or
+            fingerprint["schema_version"] != 1 or fingerprint.get("fingerprint") != expected):
+        raise ValueError(f"{name} does not carry the planned input fingerprint")
+
+
+def capture_package(path, contents):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while block := stream.read(1024 * 1024):
+            digest.update(block)
+            contents.write(block)
+    return digest.hexdigest()
+
+
 def check_group(dependencies, selected, first_party, name):
     seen = set()
     for dependency in dependencies:
@@ -156,12 +172,8 @@ def validate_staged(plan_path, staging):
             raise ValueError(f"{path.name} must be a regular staged nupkg")
         # Inspect and hash the same captured bytes, never reopen the staged path for a digest.
         name = path.name
-        digest = hashlib.sha256()
         with TemporaryFile() as contents:
-            with path.open("rb") as stream:
-                while block := stream.read(1024 * 1024):
-                    digest.update(block)
-                    contents.write(block)
+            digest = capture_package(path, contents)
             contents.seek(0)
             with zipfile.ZipFile(contents) as archive:
                 _, nuspec = read_nuspec(archive, name, case_insensitive=True)
@@ -177,14 +189,11 @@ def validate_staged(plan_path, staging):
                     raise ValueError(f"{name} does not carry the planned stable version {expected['version']}")
                 if require_element(metadata, "repository", name).get("commit") != pins["source_commit"]:
                     raise ValueError(f"{name} does not carry the pinned source commit")
-                fingerprint = json.loads(archive.read(FINGERPRINT_ENTRY), object_pairs_hook=unique_members)
-                if (not isinstance(fingerprint, dict) or type(fingerprint.get("schema_version")) is not int or
-                        fingerprint["schema_version"] != 1 or fingerprint.get("fingerprint") != expected["fingerprint"]):
-                    raise ValueError(f"{name} does not carry the planned input fingerprint")
+                require_fingerprint(archive, expected["fingerprint"], name)
                 check_dependencies(metadata, selected, first_party, name)
 
         validated[key] = {"package_id": expected["package_id"], "version": expected["version"],
-                          "name": name, "sha256": digest.hexdigest()}
+                          "name": name, "sha256": digest}
 
     missing = wanted - validated.keys()
     if missing:
