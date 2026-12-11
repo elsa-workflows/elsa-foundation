@@ -23,7 +23,7 @@ Today:
    `ConnectionUnavailable`. A missing connection or a missing secret raises the same code. The kernel then records it as
    a generic `exception` fault whose message starts with the exception's type name.
 2. **The two paths disagree.** Read Customer faults with `hosted.connection-unavailable` and a different message.
-3. **"Unavailable" is the wrong frame.** Nothing is wrong with `crm`. This run just is not admitted to it.
+3. **"Unavailable" is the wrong frame.** The refusal is not about `crm`. This run just is not admitted to it.
 
 ## Behaviour that stays
 
@@ -38,13 +38,13 @@ reference itself. Which runs are admitted is not decided here (a Test Run is dec
   Workflows Runtime Core owns the value (`WorkflowConnectionAdmission.NotAdmittedCode`), because the kernel host cannot
   reference Connections; `ConnectionFaultCodes.NotAdmitted` names it for the Connections module.
 - **FR-002 One honest message.** Both paths use one message builder
-  (`WorkflowConnectionAdmission.NotAdmittedMessage(subject)`). It says that nothing is wrong with the connection, that the
+  (`WorkflowConnectionAdmission.NotAdmittedMessage(subject)`). It says that the refusal is about the run, not the connection (which was not looked up), that the
   host applies its connections only to runs of its own tenant and this run's tenant is not admitted to them, and what the
-  author can do: run the workflow in the host's tenant, or clear the connection input. The bound-input subject names the
+  author can do: run the workflow in the host's tenant, or run the step without the connection. The bound-input subject names the
   activity and the input; the applicator subject names the connection.
 - **FR-003 The code reaches the step fault.** An installed activity that throws a classified exception
   (`IRuntimeFaultClassification`) with this code, in a run whose admission the host closed, faults with that code and the
-  exception's message, not with `exception` and the exception's type name. The message is masked as any fault text is. No
+  exception's message, not with `exception` and the exception's type name. The message is masked as any fault text is, before it is cut to length. No
   other thrown exception changes how it is recorded.
 - **FR-004 Nothing else changes.** `ConnectionUnavailable` keeps its meaning and its throw sites. Code that branches on
   `ConnectionUnavailableException` (the connection manager's test, OAuth2 client secret resolution, the Connections API's
@@ -53,7 +53,7 @@ reference itself. Which runs are admitted is not decided here (a Test Run is dec
 
 ## Out of scope
 
-- A warning before a run starts. It was dropped when the owner decided that a Test Run gets the shell's connections.
+- A warning before a run starts. It was dropped because Test Runs are to get the shell's connections (#6868).
 - Which runs are admitted to the host's connections.
 - Native `Send HTTP Request` on the kernel host, which applies a connection only to a protected job of the host's tenant
   through its own path.

@@ -19,8 +19,8 @@ applicator. The kernel runner records a classified exception with that code as i
 ### Code and message (`Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission`)
 
 - `public const string NotAdmittedCode = "ConnectionNotAdmitted";`
-- `public static string NotAdmittedMessage(string subject)`: `"{subject} is not applied to this run. Nothing is wrong with
-  the connection: …"`, then what to do.
+- `public static string NotAdmittedMessage(string subject)`: `"{subject} is not applied to this run. The refusal is about
+  the run, not the connection, which was not looked up: …"`, then what to do.
 
 ### Kernel runner (`InstalledActivities`)
 

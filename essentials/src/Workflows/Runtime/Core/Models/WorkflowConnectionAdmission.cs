@@ -31,8 +31,8 @@ public sealed class WorkflowConnectionAdmission
     public static string NotAdmittedMessage(string subject)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
-        return $"{subject} is not applied to this run. Nothing is wrong with the connection: this host applies its connections " +
-            "only to runs of its own tenant, and this run's tenant is not admitted to them. Run the workflow in the host's tenant " +
-            "to use the connection, or clear the connection input to run the step without it.";
+        return $"{subject} is not applied to this run. The refusal is about the run, not the connection, which was not looked up: " +
+            "this host applies its connections only to runs of its own tenant, and this run's tenant is not admitted to them. " +
+            "Run the workflow in the host's tenant to use the connection, or run the step without it.";
     }
 }

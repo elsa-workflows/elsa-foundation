@@ -131,7 +131,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 catch (Exception error) when (!appliesConnections && !cancellationToken.IsCancellationRequested &&
                     ThrownNotAdmitted(error) is { } refused)
                 {
-                    transition = Masked(refused, mask, invocation);
+                    transition = Truncated(Masked(refused, mask, invocation));
                 }
                 catch (Exception error) when (!cancellationToken.IsCancellationRequested && mask?.HasRegistrations(invocation) == true)
                 {
@@ -251,10 +251,15 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         var cause = error is TargetInvocationException { InnerException: { } inner } ? inner : error;
         return cause is Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification
             { FailureCode: Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode }
-            ? Fault(Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode,
-                cause.Message[..Math.Min(cause.Message.Length, 2048)])
+            ? Fault(Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode, cause.Message)
             : null;
     }
+
+    // Cut after masking, as MaskedFault does: a secret cut in two no longer matches its registered value.
+    private static Native.Transition Truncated(Native.Transition transition) =>
+        transition.Fault is { Message.Length: > 2048 } fault
+            ? transition with { Fault = fault with { Message = fault.Message[..2048] } }
+            : transition;
 
     // A returned fault's message, and a cancellation's reason, are masked; codes are not (as IRuntimeSecretMask documents).
     private static Native.Transition Masked(Native.Transition transition, IRuntimeSecretMask? mask, string invocation) =>

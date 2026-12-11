@@ -129,10 +129,10 @@ public sealed class InstalledActivityTests
         Assert.Null(services.GetRequiredService<ConnectionLog>().Seen);
     }
 
-    // Spec 1260: the refusal says the connection is fine, that the host applies its connections only to runs of its own
-    // tenant, and what the author can do, naming the activity and its input.
+    // Spec 1260: the refusal says it is about the run and not the connection, that the host applies its connections only to
+    // runs of its own tenant, and what the author can do, naming the activity and its input.
     [Fact]
-    public async Task A_refused_bound_connection_says_the_connection_is_fine_and_what_the_author_can_do()
+    public async Task A_refused_bound_connection_says_the_run_is_not_admitted_and_what_the_author_can_do()
     {
         var runner = new InstalledActivities(new Registry((Alias, typeof(ConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
@@ -143,10 +143,10 @@ public sealed class InstalledActivityTests
         var message = transition.Fault!.Message;
         Assert.Equal(WorkflowConnectionAdmission.NotAdmittedMessage("ConnectionInput's connection input 'connection'"), message);
         Assert.StartsWith("ConnectionInput's connection input 'connection' is not applied to this run.", message, StringComparison.Ordinal);
-        Assert.Contains("Nothing is wrong with the connection", message, StringComparison.Ordinal);
+        Assert.Contains("The refusal is about the run, not the connection", message, StringComparison.Ordinal);
         Assert.Contains("only to runs of its own tenant", message, StringComparison.Ordinal);
         Assert.Contains("Run the workflow in the host's tenant", message, StringComparison.Ordinal);
-        Assert.Contains("clear the connection input", message, StringComparison.Ordinal);
+        Assert.Contains("run the step without it", message, StringComparison.Ordinal);
         Assert.DoesNotContain("unavailable", message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -171,6 +171,27 @@ public sealed class InstalledActivityTests
         Assert.Equal(WorkflowConnectionAdmission.NotAdmittedCode, transition.Fault!.Code);
         Assert.Equal(revealed ? refusal + " [secret:crm]" : refusal, transition.Fault.Message);
         Assert.False(scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>().HasRegistrations("producer"));
+    }
+
+    // A long refusal is masked before it is cut, so a secret across the cut does not leak in part.
+    [Fact]
+    public async Task A_long_thrown_refusal_is_masked_before_it_is_cut()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(ThrowsClassified))));
+        await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        // The fixture appends " " and the secret, so the secret starts four characters before the cut.
+        var padding = new string('x', 2048 - 5);
+
+        var transition = await runner.RunAsync(scope.ServiceProvider, Call(new JsonObject
+        {
+            ["code"] = WorkflowConnectionAdmission.NotAdmittedCode, ["message"] = padding, ["reveal"] = true
+        }), CancellationToken.None, appliesConnections: false);
+
+        var message = transition.Fault!.Message;
+        Assert.Equal(2048, message.Length);
+        Assert.Equal(padding + " [sec", message);
+        Assert.DoesNotContain(RevealsSecret.Token[..4], message, StringComparison.Ordinal);
     }
 
     // Only the not-admitted code, and only in a run the host applies no connections to: any other classified exception goes on

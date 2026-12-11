@@ -9,7 +9,7 @@ namespace Elsa.Connections.Core.Exceptions;
 /// The activity fault recorder reads retryability and the failure code through
 /// <see cref="IRuntimeFaultClassification"/>. A workflow connection applicator also throws it, with
 /// <see cref="ConnectionFaultCodes.NotAdmitted"/>, for a run whose connection admission is closed (a run of another
-/// tenant): the connection is fine, but that run is not allowed to use it (spec 1260).
+/// tenant): the refusal is about the run, not the connection (spec 1260).
 /// </summary>
 public sealed class ConnectionUnavailableException : Exception, IRuntimeFaultClassification
 {
