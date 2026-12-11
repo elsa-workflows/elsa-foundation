@@ -39,7 +39,7 @@ expected to stay. Every new type and member carries a `<remarks>` naming slice 3
    - `INativeStepState`: `VariableNames`, `ReadVariable(name)` → `NativeVariableRead(Found, Value, Refusal)`,
      `IsReadOnly(name)`, `WriteVariable(name, value)`, `TryGetOutput(name, out value)`, `SetOutput(name, value)`,
      `CorrelationId { get; set; }`, `InstanceName { get; set; }`.
-   - `ActivityContext.StepState` (`INativeStepState?`), copied by the start/resume contexts.
+   - `ActivityContext.StepState` (`INativeStepState?`), set for a leaf's execution (a script node is a leaf).
    - `INativeScripts.EvaluateAsync(script, arguments, undefinedAsNull, INativeStepState? state, ct)`, a default
      interface method that falls back to the existing overload, so stub engines keep compiling.
    - The twin `RunJavaScript` passes `context.StepState`.

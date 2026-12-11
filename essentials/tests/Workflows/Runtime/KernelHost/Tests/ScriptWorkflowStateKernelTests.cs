@@ -1,0 +1,224 @@
+using System.Text.Json.Nodes;
+using Elsa.Expressions;
+using Elsa.Expressions.Core.Models;
+using Elsa.Expressions.JavaScript;
+using Elsa.Expressions.JavaScript.Core.Contracts;
+using Elsa.Expressions.JavaScript.Jint;
+using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelHosting;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Contract = Kernel.Foundation.Contracts;
+using Native = Kernel.Native;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+/// <summary>
+/// Spec 1264 (#6792): a Run JavaScript body on the kernel host reads and writes workflow variables, outputs, the
+/// correlation id and the instance name, and its writes commit with the step (ADR 0090, kept by ADR 0099).
+/// <para>
+/// These are the acceptance tests of an interim piece of ADR 0101 slice 3 (#6779). When slice 3 moves Run JavaScript into
+/// its module class, they stay as its acceptance criteria: workflow variables are usable in JavaScript. The wiring they
+/// run through is not meant as the settled contract.
+/// </para>
+/// </summary>
+public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
+{
+    private ServiceProvider _provider = null!;
+
+    public Task InitializeAsync()
+    {
+        var services = new ServiceCollection();
+        new ExpressionsFeature().ConfigureServices(services);
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        _provider = services.BuildServiceProvider();
+        return Task.CompletedTask;
+    }
+
+    public async Task DisposeAsync() => await _provider.DisposeAsync();
+
+    [Fact]
+    public async Task A_script_that_updates_a_variable_is_read_by_a_later_step()
+    {
+        // SC-001: the converted form of Elsa 3's setTotal(getTotal() * 0.9).
+        var root = Sequence("root",
+            Script("discount", "variables.Total = variables.Total * 0.9;"),
+            SetOutput("after", "total", VariableRead("value", "v-total")));
+
+        var turn = await RunAsync(root, Variable("v-total", "Total", 100, "Double"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(90, turn.Output!["total"]!.GetValue<double>());
+    }
+
+    [Fact]
+    public async Task A_script_reads_a_variable_by_a_literal_and_by_a_computed_name()
+    {
+        var root = Sequence("root",
+            Script("read", "const name = 'To' + 'tal'; return getVariable('Total') + variables[name] + (variables.Unknown === undefined ? 1 : 1000);",
+                captures: [Capture("result", "Sum")]),
+            SetOutput("after", "sum", VariableRead("value", "v-sum")));
+
+        var turn = await RunAsync(root, Variable("v-total", "Total", 20, "Int32"), Variable("v-sum", "Sum"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(41, turn.Output!["sum"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task SetVariable_writes_the_variable_whole()
+    {
+        var turn = await RunAsync(Sequence("root", Script("set", "setVariable('Status', 'done');")), Variable("v-status", "Status", "open", "String"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal("done", turn.Native.Variables["Status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_script_that_writes_and_then_throws_writes_nothing()
+    {
+        var turn = await RunAsync(Sequence("root", Script("fail", "variables.Status = 'done'; throw new Error('boom');")),
+            Variable("v-status", "Status", "open", "String"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("javascript.failed", (string?)turn.Output!["Code"]);
+        Assert.Equal("open", turn.Native.Variables["Status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_loop_item_is_read_only_to_a_script()
+    {
+        var root = Node("loop", Types.ForEach, [Literal("Collection", new[] { 1, 2 })], Structure("elsa.foreach.structure", new { body = "change" }),
+            [Slot("ForEach.Body", Script("change", "variables.Seen = variables.currentItem; variables.currentItem = 5;"))]);
+
+        var turn = await RunAsync(root, Variable("v-seen", "Seen", 0, "Int32"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Contains("read-only", (string?)turn.Output!["Message"], StringComparison.Ordinal);
+        Assert.Equal(0, turn.Native.Variables["Seen"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_write_to_an_undeclared_variable_faults_the_step()
+    {
+        var turn = await RunAsync(Sequence("root", Script("write", "variables.Total = 2; variables.Nowhere = 1;")), Variable("v-total", "Total", 1, "Int32"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal(Native.INativeStepState.RefusedCode, (string?)turn.Output!["Code"]);
+        Assert.Contains("'Nowhere'", (string?)turn.Output["Message"], StringComparison.Ordinal);
+        Assert.Equal(1, turn.Native.Variables["Total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_capture_of_the_same_variable_wins_over_the_scripts_write()
+    {
+        var turn = await RunAsync(Sequence("root", Script("both", "variables.Answer = 1; return 2;", captures: [Capture("result", "Answer")])),
+            Variable("v-answer", "Answer"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(2, turn.Native.Variables["Answer"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_null_written_to_a_number_variable_meets_its_null_contract()
+    {
+        var turn = await RunAsync(Sequence("root", Script("clear", "variables.Count = null;")), Variable("v-count", "Count", 3, "Int32"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("VF-ACT-004", (string?)turn.Output!["Code"]);
+        Assert.Equal(3, turn.Native.Variables["Count"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_script_sets_the_workflow_output_correlation_id_and_instance_name()
+    {
+        var root = Sequence("root", Script("state",
+            "workflowState.setOutput('Result', 42); workflowState.setCorrelationId('order-7'); workflowState.setInstanceName('Order 7');" +
+            " return workflowState.getOutput('Result') + workflowState.getCorrelationId().length;", captures: [Capture("result", "Echo")]),
+            SetOutput("echo", "echo", VariableRead("value", "v-echo")));
+
+        var turn = await RunAsync(root, Variable("v-echo", "Echo"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(42, turn.Output!["Result"]!.GetValue<int>());
+        // The script read back what it set within the same step.
+        Assert.Equal(49, turn.Output["echo"]!.GetValue<int>());
+        Assert.Equal("order-7", turn.Labels[Native.NativeLabels.CorrelationId]);
+        Assert.Equal("Order 7", turn.Labels[Native.NativeLabels.InstanceName]);
+    }
+
+    [Fact]
+    public async Task A_script_that_faults_sets_no_output_or_label()
+    {
+        var turn = await RunAsync(Sequence("root", Script("state",
+            "workflowState.setOutput('Result', 42); workflowState.setCorrelationId('order-7'); throw new Error('boom');")));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.False(turn.Labels.ContainsKey(Native.NativeLabels.CorrelationId));
+        Assert.False(turn.Native.Variables.ContainsKey("output"));
+    }
+
+    [Fact]
+    public async Task A_script_in_a_reusable_activitys_body_writes_its_own_variable()
+    {
+        // Spec 1241: the body sets total from its input (7); its script adds one; the body's output reads 8. The workflow's
+        // own variable is not visible in the body, so the script reads undefined for it.
+        var inner = Script("bump", "variables.total = variables.total + (variables.Outer === undefined ? 1 : 100);");
+        var root = Sequence("root",
+            MappingStructureTests.Graph("approve", out _, inner: inner),
+            SetOutput("approved", "approved", VariableRead("value", "v-out")));
+
+        var turn = await RunAsync(root, Variable("v-out", "out"), Variable("v-outer", "Outer", 5, "Int32"));
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.Equal(8, turn.Output!["approved"]!.GetValue<int>());
+        Assert.Equal(5, turn.Native.Variables["Outer"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void A_script_node_maps_its_pinned_names_and_the_loops_read_only_names()
+    {
+        var plan = new ScriptBodyReadPlan("Script", "JavaScript", new Dictionary<string, VariableExpressionParameterBinding>
+        {
+            ["variables.Total"] = new(WorkflowScope, "v-total", ExpressionParameterSurfaces.Variables),
+        });
+        var script = Node("read", Types.RunJavaScript, [Literal("Script", "return variables.Total + variables.currentItem;", "String")],
+            metadata: new Dictionary<string, string> { [RuntimeMetadataKeys.ScriptBodyReadPlan] = plan.Serialize() });
+        var root = Node("loop", Types.ForEach, [Literal("Collection", new[] { 1 })], Structure("elsa.foreach.structure", new { body = "read" }),
+            [Slot("ForEach.Body", script)]);
+
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-total", "Total", 1, "Int32")));
+
+        var access = workflow.Nodes["read"].Script!;
+        Assert.Equal(new Native.HostVariableRead("Total", "Total"), access.Variables[0]);
+        Assert.Contains(access.Variables, read => read is { Name: "currentItem", Variable: "currentItem" });
+        Assert.Contains("currentItem", access.ReadOnly);
+        Assert.False(access.WorkflowState);
+        // A node whose script uses no workflow state gets none.
+        Assert.Null(NativeExecutableMapper.Map(Executable(Sequence("plain", Node("js", Types.RunJavaScript, [Literal("Script", "return 1;", "String")]))))
+            .Nodes["js"].Script);
+    }
+
+    // A Run JavaScript node as publication compiles one whose body may write any visible variable and use workflowState.
+    private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Script(string id, string source, Elsa.Workflows.Runtime.Core.Models.RuntimeOutputCapture[]? captures = null) =>
+        Node(id, Types.RunJavaScript, [Literal("Script", source, "String")], captures: captures, metadata: new Dictionary<string, string>
+        {
+            [RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true",
+            ["accessesWorkflowState"] = "true",
+        });
+
+    private async Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables)
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(root, variables));
+        var options = MappedRunTests.GraphOutputOptions();
+        options = new Native.NativeExecutionOptions
+        {
+            ValidateGraphOutput = options.ValidateGraphOutput,
+            Scripts = new JintNativeScripts(_provider.CreateScope().ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>()),
+        };
+        return await NativeTurn.StartAsync(workflow, options);
+    }
+}

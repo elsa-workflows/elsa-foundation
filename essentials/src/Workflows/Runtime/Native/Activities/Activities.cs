@@ -154,7 +154,8 @@ public sealed class Inline : Activity<JsonNode?>
 public sealed record RunJavaScriptResult(JsonNode? Value);
 
 /// <summary>
-/// The old core's RunJavaScript: a program that sees its <see cref="Arguments"/> as <c>args</c>, run in the turn by the
+/// The old core's RunJavaScript: a program that sees its <see cref="Arguments"/> as <c>args</c>, and the workflow state its
+/// node may use through <see cref="ActivityContext.StepState"/> (spec 1264), run in the turn by the
 /// host's engine (<see cref="INativeScripts"/>). Its returned value is the result and never selects an outcome (spec 1208
 /// FR-008). It selects only by returning <c>complete(result, outcomes)</c> (FR-007): every name, each <c>Done</c> or one of
 /// <see cref="PossibleOutcomes"/>, is followed, as Elsa 3's <c>setOutcomes</c> fired each; <c>complete(result, [])</c>
@@ -189,7 +190,7 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
             if (Arguments is not (null or JsonObject))
                 return Fault("javascript.arguments.invalid", "RunJavaScript's arguments must be an object.");
             if (context.Scripts is not { } scripts) return Fault("javascript.unavailable", "The host composes no script engine for RunJavaScript.");
-            try { evaluation = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.UndefinedAsNull, context.CancellationToken); }
+            try { evaluation = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.UndefinedAsNull, context.StepState, context.CancellationToken); }
             // A cancelled turn is abandoned, whatever an engine throws for it (an engine's own cancellation need not be an OperationCanceledException).
             catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
             catch (NativeScriptCompletionException invalid) { return Fault(invalid.Code, invalid.Message); }

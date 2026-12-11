@@ -85,6 +85,8 @@ internal static class NativeRecoveryMaterial
         if (n.Cases.Count != 0) material["Cases"] = DescribeCases(n);
         if (n.Graph is not null) material["Graph"] = DescribeGraph(n);
         if (n.OutputAssignment is { } assignment) material["OutputAssignment"] = Values.From(assignment);
+        // The workflow state a script may use is part of what it reads and writes (spec 1264); any other node describes as before.
+        if (n.Script is { } script) material["Script"] = Values.From(script);
         // An installed activity is part of what a hosted node is; any other node describes as before.
         if (n.Hosted is { } hosted) material["Hosted"] = Values.From(hosted);
         return material;

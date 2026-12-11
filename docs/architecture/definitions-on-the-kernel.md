@@ -350,6 +350,17 @@ section lists what is applied.
   JavaScript could move safely.
 - **Failure.** Without an evaluator, or when the evaluation throws, the activation faults with `expression.failed`,
   naming the node and input.
+- **A script body's workflow state (spec 1264, #6792).** A RunJavaScript node whose publication pinned a body read plan,
+  a may-write set or mark, or workflow-state access gets `Node.Script`: its pinned names, its computed-read candidates,
+  then every variable visible where it runs, each with the Native variable that serves it or the mapper's refusal; the
+  loops' items and indexes as read-only names; and whether it may use `workflowState`. The model gives the step an
+  `INativeStepState` over it. Reads go through the model's own read, so they are recorded for the lost-update rule.
+  Every write (a variable, an output, the correlation id, the instance name) is kept on the step state and applied in
+  the step's `Complete`: checked first (Set Output's rules, the label size, each variable's null contract, the node's
+  lost-update mode), then applied, the script's variable writes before the captures. A step that faults, is cancelled
+  or suspends applies none. The host adapts the step state to the JavaScript evaluator's variable session and
+  workflow-state surface. This is an interim piece of ADR 0101 slice 3 (#6779), which owns where the surface goes when
+  RunJavaScript becomes its module class.
 
 ## Where it lives
 
@@ -391,8 +402,6 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 - The record of a computed variable read (spec 1222 FR-010): the kernel keeps no input read set, so a read is not
   recorded with its version. The kernel also holds no withheld value, so the protection checks of FR-018 and FR-020
   have nothing to refuse here.
-- The `variables` root in a RunJavaScript body (spec 1222 FR-033): the kernel's RunJavaScript gives its program `args`
-  only, so a body that reads a variable fails.
 - The type default of an unset enum-typed variable (spec 1232 FR-001c): it reads null. A `Boolean` or number variable
   starts at `false` or `0` (#6794).
 - Studio's run views on the projections, which is the rest of K10.

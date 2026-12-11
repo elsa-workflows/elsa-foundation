@@ -298,37 +298,20 @@ public sealed class MappingRefusalTests
     }
 
     [Theory]
-    [InlineData("return variables.order;", true)]
-    [InlineData("variables.total = args.total; return 1;", true)]
-    [InlineData("setVariable('total', 1);", true)]
-    [InlineData("const name = args.name; return getVariable(name);", true)]
-    [InlineData("return complete(args.total, ['approve']);", false)]
-    [InlineData("const variables = 1;", true)]
-    [InlineData("let sum = 0; for (let i = 0; i < args.items.length; i++) sum += args.items[i]; return sum;", false)]
-    [InlineData("return args.map[args.key];", false)]
-    [InlineData("return this;", false)]
-    [InlineData("return globalThis.variables;", true)]
-    public void A_script_the_host_cannot_give_workflow_variables_is_refused_at_publish(string script, bool refused)
+    [InlineData("return variables.order;")]
+    [InlineData("variables.total = args.total; return 1;")]
+    [InlineData("setVariable('total', 1);")]
+    [InlineData("const name = args.name; return getVariable(name);")]
+    [InlineData("return complete(args.total, ['approve']);")]
+    [InlineData("const variables = 1;")]
+    [InlineData("return globalThis.variables;")]
+    public void A_script_that_uses_workflow_variables_maps_on_a_host_with_every_capability(string script)
     {
-        // #5888: a Native script runs with no variable session, so publishing refuses one that reads or writes variables;
-        // the shell's own predicate, on the JavaScript read analyzer, decides which.
-        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-        new Elsa.Expressions.JavaScript.JavaScriptFeature().ConfigureServices(services);
-        var usesVariables = KernelHosting.WorkflowsRuntimeKernelInProcessHostingFeature.ScriptVariableUse(
-            Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services))!;
-        var capabilities = KernelHostCapabilities.All with { ScriptUsesVariables = usesVariables };
+        // #6792, spec 1264: the host gives a script its workflow state, so publishing no longer refuses one that reads or
+        // writes variables (the #5888 refusal is gone).
         var executable = Executable(Sequence("root", Node("script", Types.RunJavaScript, [Literal("Script", script, "String")])));
 
-        if (!refused)
-        {
-            Assert.Equal(typeof(Kernel.Native.RunJavaScript), NativeExecutableMapper.Map(executable, capabilities).Nodes["script"].Type);
-            return;
-        }
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable, capabilities));
-        AssertActivity(refusal, "script");
-        Assert.Contains(KernelHostCapabilities.ScriptVariablesUnavailable, refusal.Message, StringComparison.Ordinal);
-        // A slot already published is mapped again without the check, as it is without the installed-activity check.
-        Assert.NotNull(NativeExecutableMapper.Map(executable, capabilities.Published));
+        Assert.Equal(typeof(Kernel.Native.RunJavaScript), NativeExecutableMapper.Map(executable, KernelHostCapabilities.All).Nodes["script"].Type);
     }
 
     [Fact]
