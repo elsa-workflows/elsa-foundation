@@ -34,8 +34,10 @@ internal sealed record AbsentDefault(string Native, Func<Func<string, bool>, boo
 /// <param name="Members">The members a read may select, by their old names, to their Native names; null when any member may be read as it is named.</param>
 /// <param name="Refused">For a projection whose shape differs on this host: why, and what to read instead.</param>
 /// <param name="LowercaseFirstMember">Whether the first selected member is a name canonicalized to lower case.</param>
+/// <param name="LowercaseKeysOf">A member whose keys are canonicalized to lower case, such as a request's headers: a read
+/// selecting one of its keys selects it in lower case.</param>
 internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string, string>? Members = null, string? Refused = null,
-    bool LowercaseFirstMember = false);
+    bool LowercaseFirstMember = false, string? LowercaseKeysOf = null);
 
 /// <summary>
 /// What the mapper knows about each release 1 activity: how its compiled inputs, keyed as the old core's activity declares
@@ -58,14 +60,16 @@ internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string
 /// no run: Event starts listen on the event name alone (spec 1259).</item>
 /// <item>SendHttpRequest sends no content for an empty Content, as the old core does.</item>
 /// <item>SendHttpRequest sends its Content as text, text/plain unless its ContentType says otherwise, as the old core does.</item>
-/// <item>Result reads whose shapes differ on this host are refused until the shapes match: an HttpEndpoint request's
-/// path, headers, query and body. An HttpEndpoint's ParsedContent reads the same for a JSON
-/// or text body; for a body with no content type the old core reads null and Native the body.</item>
+/// <item>An HttpEndpoint's ParsedContent reads the same for a JSON or text body; for a body with no content type the old
+/// core reads null and Native the body.</item>
 /// </list>
 /// </remarks>
 internal sealed class NativeActivityShape
 {
     private static readonly Dictionary<Type, NativeActivityShape> Shapes = Build();
+
+    /// <summary>The input that makes a Native activity complete with the designer's result (spec 1250, spec 1257).</summary>
+    private const string DesignerResult = "DesignerResult";
 
     private readonly Dictionary<string, string> _nativeInputs;
 
@@ -109,9 +113,25 @@ internal sealed class NativeActivityShape
                  {
                      typeof(Native.Sequence), typeof(Native.If), typeof(Native.Switch), typeof(Native.For), typeof(Native.While),
                      typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Break), typeof(Native.Flowchart),
-                     typeof(Native.WriteLine), typeof(Native.WriteLines), typeof(Native.Fault), typeof(Native.WriteHttpResponse),
+                     typeof(Native.WriteLine), typeof(Native.WriteLines), typeof(Native.Fault),
                  })
             Add(type);
+
+        // Spec 1257: each of these completes with the designer's result when DesignerResult is on, which every published node
+        // asks for, so a read selects inside the designer's shape by the designer's names.
+        NativeActivityShape Designer(Type type)
+        {
+            var shape = Add(type);
+            shape.AbsentDefaults.Add(new(DesignerResult, _ => true, JsonValue.Create(true)));
+            shape.Results["$result"] = new("");
+            return shape;
+        }
+
+        var respond = Designer(typeof(Native.WriteHttpResponse));
+        respond.Results["StatusCode"] = new("statusCode");
+        respond.Results["Headers"] = new("headers");
+        respond.Results["Body"] = new("body");
+        respond.Results["ContentType"] = new("contentType");
 
         // Spec 1248: a computed outcome that evaluates to null completes with done, so Complete must know it is bound.
         var complete = Add(typeof(Native.Complete));
@@ -123,7 +143,7 @@ internal sealed class NativeActivityShape
         // ExposeIndex passes by name: Native's ForEach hides currentIndex when it is off (spec 1256).
 
         Add(typeof(Native.Inline)).Results["$result"] = new("");
-        Add(typeof(Native.RunJavaScript)).Results["result"] = new("Value");
+        Designer(typeof(Native.RunJavaScript)).Results["result"] = new("value");
         Add(typeof(Native.EvaluateDecision)).Results["$result"] = new("");
 
         var userTask = Add(typeof(Native.CreateUserTask));
@@ -145,8 +165,8 @@ internal sealed class NativeActivityShape
         Add(typeof(Native.Delay)).Rules["Duration"] = new InputRule.Literal("Milliseconds", Milliseconds, "a literal time span such as 00:00:05",
             "Use a literal duration.");
 
-        Add(typeof(Native.Timer)).Results["Result"] = new("Interval");
-        Add(typeof(Native.Cron)).Results["Result"] = new("Expression");
+        Designer(typeof(Native.Timer)).Results["Result"] = new("interval");
+        Designer(typeof(Native.Cron)).Results["Result"] = new("expression");
 
         var dispatch = Add(typeof(Native.DispatchWorkflow));
         // The definition id as given: the host resolves it to the artifact it serves when the child starts
@@ -166,7 +186,10 @@ internal sealed class NativeActivityShape
         dispatch.Results["Status"] = new(nameof(Native.DispatchResult.Status));
         dispatch.Results["ChildWorkflowExecutionId"] = new(nameof(Native.DispatchResult.ChildWorkflowExecutionId));
 
+        // The endpoint's result keeps the Native request's members, so RouteData and ParsedContent keep their paths, and adds
+        // the designer's request as Request. Its whole result is not the designer's and stays unmapped.
         var endpoint = Add(typeof(Native.HttpEndpoint));
+        endpoint.AbsentDefaults.Add(new(DesignerResult, _ => true, JsonValue.Create(true)));
         // The HttpEndpoint's default for Start new workflows is false: it only waits. Native's default is true, so false is
         // bound when the node leaves it out, as a node published before the designer declared that default does.
         endpoint.Rules[Native.NativeStartTriggers.Input] = StartsWorkflows(false);
@@ -183,24 +206,23 @@ internal sealed class NativeActivityShape
         endpoint.Rules["AllowedFileExtensions"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the allowed file extensions.");
         endpoint.Rules["BlockedFileExtensions"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the blocked file extensions.");
         endpoint.Rules["AllowedMimeTypes"] = new InputRule.Unmodelled(IsNullOrEmpty, "this host's HTTP edge does not check uploaded files", "Clear the allowed MIME types.");
-        // A request's method reads alike. Its path, headers, query, and body can differ and are refused.
-        endpoint.Results["Request"] = new(null, new Dictionary<string, string>(StringComparer.Ordinal) { ["method"] = "Method" });
+        // Its header names are in lower case (HttpFields), so a read of one header selects it so.
+        endpoint.Results["Request"] = new("Request", LowercaseKeysOf: "headers");
         endpoint.Results["RouteData"] = new("RouteValues", LowercaseFirstMember: true);
         endpoint.Results["ParsedContent"] = new("Body");
 
-        var send = Add(typeof(Native.SendHttpRequest));
+        var send = Designer(typeof(Native.SendHttpRequest));
         send.Rules["Content"] = new InputRule.Pass("Body");
         send.Rules["RequestHeaders"] = new InputRule.Pass("Headers");
         send.Rules["Connection"] = new InputRule.Literal("Connection", ConnectionName, "a literal Connection reference", "Select the Connection directly.");
         send.AbsentDefaults.Add(new("Method", bound => !bound("Method"), JsonValue.Create("GET")));
         // The old Content is text, sent as it is with its ContentType, text/plain by default.
         send.AbsentDefaults.Add(new("ContentType", bound => bound("Content") && !bound("ContentType"), JsonValue.Create("text/plain")));
-        send.Results["StatusCode"] = new("StatusCode");
-        // Every published node asks for the designer's result (spec 1250): the body as text, and each header's values as
-        // an array under the name the server sent.
-        send.AbsentDefaults.Add(new(nameof(Native.SendHttpRequest.DesignerResult), _ => true, JsonValue.Create(true)));
-        send.Results["ResponseBody"] = new(nameof(Native.HttpResponseResult.Body));
-        send.Results["ResponseHeaders"] = new(nameof(Native.HttpResponseResult.Headers));
+        // The designer's result (spec 1250, spec 1257): the body as text, and each header's values as an array under the name
+        // the server sent.
+        send.Results["StatusCode"] = new("statusCode");
+        send.Results["ResponseBody"] = new("responseBody");
+        send.Results["ResponseHeaders"] = new("responseHeaders");
 
         // A GraphActivity's inputs and results are its boundary's own (NativeExecutableMapper.MapGraph).
         Add(typeof(Native.GraphActivity)).Results["$result"] = new("");
