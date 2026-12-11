@@ -65,14 +65,14 @@ For every variable on a non-default driver, ask the owner what the driver was fo
 
 | Item | Owner |
 |---|---|
-| List every variable on a non-default driver and ask its owner what the driver was for | Process engineer |
-| List every variable that holds a token, a key or a connection description | Process engineer |
+| List every variable on a non-default driver and ask its owner what the driver was for | Workflow engineer |
+| List every variable that holds a token, a key or a connection description | Workflow engineer |
 | Rotate every credential found in a definition or kept in stored runs | Operations |
-| Create connections and secrets for the systems behind those variables | .NET engineer, with operations |
-| Build the store activities, and decide retention and deletion for the store | .NET engineer, with an architect |
-| Replace token steps and connection variables by a connection on the activity | Process engineer |
-| Replace payload workflows by the store activities and pass references | Process engineer |
-| Remove full messages from variables where a reference is enough | Process engineer |
-| Review upload limits on endpoints that take files | Process engineer |
+| Create connections and secrets for the systems behind those variables | Platform team, with operations |
+| Build the store activities, and decide retention and deletion for the store | Platform team, with an architect |
+| Replace token steps and connection variables by a connection on the activity | Workflow engineer |
+| Replace payload workflows by the store activities and pass references | Workflow engineer |
+| Remove full messages from variables where a reference is enough | Workflow engineer |
+| Review upload limits on endpoints that take files | Workflow engineer |
 
 A sound order is: rotate what has leaked, then connections and secrets, then the store activities, then the workflows with the largest messages.

@@ -64,11 +64,11 @@ A compensation scope does not reach into a reusable activity it calls. A reusabl
 
 | Item | Owner |
 |---|---|
-| Per row of writes: what remains when each write fails, and what must happen to it | Process engineer, with a domain expert |
-| Per write activity: build the undo, and make both use the operation key | .NET engineer |
+| Per row of writes: what remains when each write fails, and what must happen to it | Workflow engineer, with a domain expert |
+| Per write activity: build the undo, and make both use the operation key | Platform team |
 | Agree with the owner of each system that it applies a write once per key and can undo it | Architect |
-| Group the writes into compensation scopes and order them, hardest to undo last | Process engineer |
-| Decide and draw the business path for Compensated | Process engineer, with a domain expert |
+| Group the writes into compensation scopes and order them, hardest to undo last | Workflow engineer |
+| Decide and draw the business path for Compensated | Workflow engineer, with a domain expert |
 | Decide who handles a compensation that keeps failing | Operations |
 | Clean up what earlier failed runs left behind, before the first scoped run | Operations and domain expert |
 

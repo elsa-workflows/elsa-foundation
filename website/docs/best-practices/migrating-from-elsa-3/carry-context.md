@@ -8,7 +8,7 @@ Elsa 3 did not give a dispatched workflow its caller's correlation id, and a scr
 
 1. A "transaction info" object, built at the start of the process and passed in and out of nearly every sub-workflow. Sub-workflows update it by script: identifiers, lock information, errors, decisions.
 2. A correlation id composed by a script at every entry point, for example a new identifier joined to the caller's reference, and taken apart again by other scripts wherever one half is needed.
-3. A Correlate step at the start of every sub-workflow, with the business key it was given.
+3. A Correlate step (the Elsa 3 activity) at the start of every sub-workflow, with the business key it was given.
 4. Variables typed Object for almost everything, because the object travels as a whole.
 
 A workflow used as an activity ran inside its caller, and a script in it could read a variable of the caller by name. Some sub-workflows relied on that without declaring anything.
@@ -30,7 +30,7 @@ Search your export for:
 - Scripts that read an object, change a field and return it; scripts that serialise and parse an object to copy it.
 - Scripts that only return the correlation id, the instance id or the business key.
 - Scripts that build or split a correlation id.
-- Correlate at the start of reusable definitions.
+- Elsa 3 Correlate steps at the start of reusable definitions.
 - Variables typed Object, counted per definition.
 - Script reads of a name that the definition does not declare as a variable or an input.
 - Fields in the context object named status, progress, step or errors.
@@ -44,7 +44,7 @@ For the context object, list its fields and mark each: identity of the run, busi
 | Correlation id passed to children as input or inside the context object | Carried by the engine to dispatched workflows |
 | Script that returns the correlation id or the instance id | A workflow instance parameter |
 | Composite correlation id, split by scripts | One correlation id; the other half is a typed variable or an input |
-| Correlate at the start of every sub-workflow | Correlate once, at the start of the process |
+| Elsa 3 Correlate at the start of every sub-workflow | **Set Correlation Id** once, at the start of the process, or a correlation id given when the run starts |
 | Context object in and out of every sub-workflow | Typed inputs for what the sub-process reads, typed outputs for what it produces |
 | Script that merges a returned object into the context | Outputs captured into the variables they belong to |
 | Read of a caller's variable from inside a sub-workflow | An input of the reusable activity |
@@ -53,8 +53,8 @@ For the context object, list its fields and mark each: identity of the run, busi
 ## What the converter does
 
 - The functions that read the correlation id and the instance id convert to a workflow instance parameter. The function that reads the instance name is refused (`VF-IMP-005`); pass the value as an input.
-- Correlate and Set Name convert. In a reusable body they act on the calling workflow's run, as in Elsa 3.
-- A script call that sets the correlation id converts in a Run JavaScript body the converter supports, and is refused elsewhere and in a reusable body (`VF-IMP-005`); use Correlate there.
+- Elsa 3 Correlate converts to **Set Correlation Id**, and Set Name converts. In a reusable body they act on the calling workflow's run, as in Elsa 3.
+- A script call that sets the correlation id converts in a Run JavaScript body the converter supports, and is refused elsewhere and in a reusable body (`VF-IMP-005`); use **Set Correlation Id** there.
 - A variable or input whose generated accessor has a built-in name, such as CorrelationId, is refused (`VF-IMP-002`); rename it.
 - A converted reusable body reads its own inputs and variables. A caller's inputs and variables are not visible in it; pass what the body needs as an input before you export.
 - A script in a reusable body that sets one of the body's inputs is refused (`VF-IMP-005`); copy the input into a variable and set that.
@@ -64,12 +64,12 @@ For the context object, list its fields and mark each: identity of the run, busi
 
 | Item | Owner |
 |---|---|
-| List the fields of each context object and mark them: identity, business state, progress | Process engineer |
-| Per sub-workflow, list which fields it reads and writes | Process engineer |
-| Find reads of undeclared names in reusable bodies and turn them into inputs, before export | Process engineer |
-| Decide the correlation id: one value, set once; move the other half to a variable | Process engineer and .NET engineer |
-| Provide named types for the business facts | .NET engineer |
-| Replace the context input and output by typed inputs and outputs, sub-workflow by sub-workflow | Process engineer |
-| Remove status, progress and error fields; rely on run history, outcomes and faults | Process engineer |
+| List the fields of each context object and mark them: identity, business state, progress | Workflow engineer |
+| Per sub-workflow, list which fields it reads and writes | Workflow engineer |
+| Find reads of undeclared names in reusable bodies and turn them into inputs, before export | Workflow engineer |
+| Decide the correlation id: one value, set once; move the other half to a variable | Workflow engineer and platform team |
+| Provide named types for the business facts | Platform team |
+| Replace the context input and output by typed inputs and outputs, sub-workflow by sub-workflow | Workflow engineer |
+| Remove status, progress and error fields; rely on run history, outcomes and faults | Workflow engineer |
 
 A sound order is: fix the undeclared reads before the export, convert, then narrow the sub-processes from the innermost outward, each together with its call sites.

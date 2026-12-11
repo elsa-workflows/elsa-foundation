@@ -1,6 +1,6 @@
 # Principles
 
-The pages of this guide each solve one problem. They rest on eight principles. When a situation is not covered by a page, decide by these.
+The pages of this guide each solve one problem. They rest on nine principles. When a situation is not covered by a page, decide by these.
 
 The guide in one sentence: **a workflow diagram reads as the business procedure, and everything that is not the business procedure is supplied once, by the party that owns it.**
 
@@ -30,17 +30,19 @@ Page: [Make a business decision](decide.md).
 
 `failure-and-rejection-differ`
 
-A rejection means the step worked and the answer is no. A failure means the step did not work. A rejection is an outcome with a business name, and the diagram shows what follows. A failure is a fault; the diagram does not show it, and the workflow's incident strategy decides what happens to the run.
+A rejection means the step worked and the answer is no. A failure means the step did not work. A rejection is an outcome with a business name, and the diagram shows what follows. A failure is a [fault](../glossary.md#fault). The diagram does not draw it after every step; the workflow's incident strategy decides what happens to the run.
 
-Pages: [Tell failure from rejection](fail-and-reject.md), [Undo partial work](undo-partial-work.md).
+A failure is drawn in one place only: where the business itself must act on it. Examples are a report to the caller that the request could not be handled, and the undo of steps that already completed. Such a path has a business name, such as "Could not be handled", and it is drawn once, at the boundary of the process, not after each step.
+
+Pages: [Tell failure from rejection](fail-and-reject.md), [Undo partial work](undo-partial-work.md), [Report the result to whoever started the process](notify-the-caller.md).
 
 ## 4. A reusable activity is a business sub-process; an activity is a technical capability
 
 `activity-is-a-technical-capability`
 
-Process engineers build reusable activities: sub-processes with a business name, drawn as a graph. .NET engineers build activities: capabilities in code, such as calling a system, validating a message or reserving an entity.
+Workflow engineers draw reusable activities: sub-processes with a business name, drawn as a graph. The platform team builds activities: capabilities in code, such as calling a system, validating a message or reserving an entity. In the toolbox both look like one step. The difference is what is inside: a reusable activity holds business steps, an activity holds technical work.
 
-When a reusable activity contains no business decision, has a technical input and output and is called from many places, it is standing in for an activity that nobody built. Ask for the activity.
+When a reusable activity contains no business decision, has a technical input and output and is called from many places, it is standing in for an activity that nobody built. Ask for the activity. See [Extending the toolbox](extending-the-toolbox.md).
 
 Pages: [Build a process from sub-processes](compose.md), [Call another system](call-a-system.md).
 
@@ -88,3 +90,14 @@ Pages: [Offer a process over HTTP](expose-http-api.md), [Test a workflow and sta
 When four products follow the same procedure with different rules, there is one workflow and the differences are data: a row in a table, a parameter, a named sub-process chosen at run time. A copy of the workflow per product starts identical and drifts apart with every change, until nobody can say which differences are intended.
 
 Pages: [Vary behaviour per product or party](vary-per-product.md), [Make a business decision](decide.md).
+
+## 9. Depend on contracts, not on internals
+
+`depend-on-contracts`
+
+A workflow depends on many things it does not own: activities, reusable activities, decision tables, other workflows, settings, connections, events and other systems. Each of these has a contract: its name, its inputs, its outputs and its outcomes. A workflow uses the contract and nothing behind it. The owner of each part may change everything behind the contract without telling anyone, and changes the contract only with a new major version.
+
+Know which parts are fixed when a workflow is published and which are read while it runs. A fixed part cannot break a published workflow. A part that is read while the workflow runs can, so it is changed and released with care.
+
+Pages: [Keep the contracts a workflow depends on stable](keep-contracts-stable.md), [Change a process that has runs in flight](change-a-running-process.md), [Build a process from sub-processes](compose.md).
+

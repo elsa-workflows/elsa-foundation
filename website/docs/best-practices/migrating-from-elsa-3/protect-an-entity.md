@@ -4,7 +4,7 @@ The Elsa 4 practice is on [Protect an entity from concurrent change](../protect-
 
 ## Typical Elsa 3 shape
 
-Elsa 3 gives a process engineer no lock and no scope. A set that must keep two requests off one policy builds both itself:
+Elsa 3 gives a workflow engineer no lock and no scope. A set that must keep two requests off one policy builds both itself:
 
 - **Lock wrapper workflows.** A lock service runs outside the engine. For each of its operations there is a reusable workflow that wraps one HTTP call: try to acquire, release, extend, read. Each looks up the address, fetches a token, calls, and reshapes the answer.
 - **Acquire early.** The process acquires the lock near its start, with an expiry that the wrapper demands. The lock token is written into the context object that travels through the process.
@@ -65,12 +65,12 @@ Ask operations how often a lock is cleared by hand. The number tells you how man
 
 | Item | Owner |
 |---|---|
-| List every path after the acquire and whether it releases, Faults in called definitions included | Process engineer |
+| List every path after the acquire and whether it releases, Faults in called definitions included | Workflow engineer |
 | Decide per entity: check on write, or reservation | Architect, with the owner of the system |
-| Give the lock service a maximum expiry, and clear the locks that are held today | .NET engineer and operations |
-| Build Reserve and Release with outcomes, a default expiry and a harmless second release | .NET engineer |
-| Put the reserved work in a compensation scope; remove every hand-drawn release | Process engineer |
-| Turn the conflict into the outcome "In use" and agree the answer to the caller | Process engineer, with a domain expert |
-| Remove the lock token from the context object and the locking feature flags | Process engineer |
+| Give the lock service a maximum expiry, and clear the locks that are held today | Platform team and operations |
+| Build Reserve and Release with outcomes, a default expiry and a harmless second release | Platform team |
+| Put the reserved work in a compensation scope; remove every hand-drawn release | Workflow engineer |
+| Turn the conflict into the outcome "In use" and agree the answer to the caller | Workflow engineer, with a domain expert |
+| Remove the lock token from the context object and the locking feature flags | Workflow engineer |
 
 A sound order is: limit the expiry in the lock service first, because that helps the running setup at once. Then build the activities, and change the process last.

@@ -2,9 +2,17 @@
 
 ## Problem
 
-A process writes to several systems that do not share a transaction: it registers the policyholder, then the policy, then the first premium invoice. The third write fails. The first two are in place and belong to nothing.
+A process writes to several systems that do not share a transaction. It registers the policyholder, then the policy, then the first premium invoice. The third write fails. The first two are in place and belong to nothing.
 
-Without a plan for this, the run ends in a failure whose message says "manual intervention required", and someone has to work out what was written and remove it by hand.
+Without a plan for this, the run ends in a failure whose message says "manual intervention required". Someone has to work out what was written and remove it by hand.
+
+## What you get without doing anything
+
+- A step that fails raises a [fault](../glossary.md#fault), and the workflow's [incident strategy](../glossary.md#incident-strategy) decides what happens to the run.
+- The run history shows which steps completed before the failure.
+- Every step has an [operation key](../glossary.md#operation-key) that stays the same when the step is repeated, so a write activity can tell a repeat from a new write.
+
+Nothing is undone for you. Writes that completed before the failure stay in place until a step undoes them. Cancelling a run does not undo anything either.
 
 ## Practice
 
@@ -23,14 +31,29 @@ flowchart TB
     S -->|Compensated| E[Report: registration not completed]
 ```
 
-The scope runs its steps in order. If a step fails, the scope runs the undo of each completed step, newest first, and ends with the outcome **Compensated**. If all steps complete it ends with **Done**.
+The scope runs its steps in order. If a step fails, the scope runs the undo of each completed step, newest first, and ends with the outcome **Compensated**. If all steps complete, it ends with **Done**.
 
-Four rules follow:
+| The situation | Use |
+|---|---|
+| A later step fails and the completed writes must be removed | The scope undoes them and ends with **Compensated** |
+| The business decides to roll back without a failure, for example the applicant withdraws | **Compensate** |
+| The work must not be undone any more, for example once the customer has been informed | **Confirm** |
+| The rest of the workflow cannot continue after an undo | "Fault after compensation" on the scope |
+
+## Why
+
+- **A hand-drawn undo exists only on the paths someone thought of.** It is missing on the others.
+- **A scope undoes exactly what completed.** Nobody has to work out from a fault message what was written.
+- **Newest first keeps the systems consistent.** A policy is cancelled before its policyholder is removed.
+- **A repair by hand is slow and error-prone.** It also needs someone who knows every system the process touched.
+
+## Rules
 
 1. **A write and its undo are designed together.** A write activity without an undo can only be the last step of a scope.
 2. **Order the steps so that the hardest to undo comes last.** What cannot be undone at all, such as sending a letter, comes after everything that can fail.
-3. **"Compensated" is a business path.** Decide what the customer and the organisation are told when a registration was rolled back, and draw it.
-4. **A sub-process that writes undoes its own writes.** A scope does not undo work inside a reusable activity it calls, so that activity needs its own scope.
+3. **"Compensated" is a business path.** Decide what the customer and the organisation are told when a registration was rolled back, and draw it. This is the one place where a failure is drawn. See [Tell failure from rejection](fail-and-reject.md).
+4. **A sub-process that writes undoes its own writes.** A scope does not undo work inside a reusable activity it calls, so that activity needs its own scope. See [Build a process from sub-processes](compose.md).
+5. **Writes and undos use the operation key.** A repeat after a crash or a retry must not write twice. See [Survive a repeated request](repeat-safely.md).
 
 ## In the workflow
 
@@ -40,52 +63,42 @@ Four rules follow:
 4. Give the compensation what it needs from its step by binding its input to the step's result, for example the registration number to cancel. Do not carry it in a workflow variable when the scope runs in a loop.
 5. Connect both outcomes of the scope, **Done** and **Compensated**.
 6. Decide how the scope ends after undoing. By default it ends with Compensated and the workflow continues on that path. Turn on "fault after compensation" when the rest of the workflow cannot sensibly continue; the workflow's incident strategy then applies.
-7. When the work must not be undone any more, for example once the customer has been informed, use **Confirm**. Later failures then leave the confirmed steps alone.
-8. When the business decides to roll back without a failure, for example the applicant withdraws, use **Compensate**.
+7. When the work must not be undone any more, use **Confirm**. Later failures then leave the confirmed steps alone.
+8. When the business decides to roll back without a failure, use **Compensate**.
 
-Do not draw undo paths by hand after individual failures. A hand-drawn undo exists on the paths someone thought of and is missing on the others.
+Do not draw undo paths by hand after individual failures.
 
-## Provided by the .NET engineer
+## Building blocks
 
-| What | Why |
-|---|---|
-| An undo activity for every activity that writes to another system | So the write can be a step with a compensation |
-| Writes and undos that use the operation key the engine gives them | So a repeat after a crash or a retry does not write twice |
-| An undo that works whether or not the write happened | So a write with an uncertain outcome can still be settled |
-| A fault with the category `outcome-unknown` when a call timed out and the activity cannot tell whether the write happened | So the scope treats the step as possibly done and settles it |
-| A result on the write activity that carries what the undo needs | So the process engineer can bind it |
+| Building block | Kind | You need it when |
+|---|---|---|
+| An undo activity for every activity that writes to another system | Undo activity | A write activity exists without an undo activity, or a failure message asks for manual intervention |
+| Writes and undos that use the operation key the engine gives them | Activity | A repeat after a crash or a retry writes twice |
+| An undo that works whether or not the write happened | Undo activity | An undo activity fails when there is nothing to undo |
+| A fault with the category `outcome-unknown` when a call timed out and the activity cannot tell whether the write happened | Activity | A write with an uncertain result is treated as not done, and is left in place |
+| A result on the write activity that carries what the undo needs | Activity | The undo cannot be bound to the result of its step |
+| The other system applies a write at most once per operation key, undoes it for that key, and refuses a late write whose undo has already arrived | Agreement | A scope is relied on for a system whose owner has not agreed to this |
 
-The system on the other side has duties too. It applies a write at most once per operation key, undoes it for that key when it exists, and refuses a late write whose undo has already arrived. Agree this with the owner of that system before relying on a scope.
+When you ask for a write activity, ask for its undo at the same time. Say what the undo needs from the result of the write. See [Extending the toolbox](extending-the-toolbox.md).
 
 ## Elsa 4 capabilities used
 
-- **Compensation Scope**: ordered steps, each with an optional compensation; undo newest first; the outcomes Done and Compensated; automatic retries of a failing compensation, with an optional wait between attempts.
-- **Compensate** and **Confirm**.
-- **Operation keys** on activities, stable across repeats of the same step.
-- **Incidents and operator actions**: when a compensation keeps failing, the scope waits and an operator can retry it, resolve it or abandon the recovery.
+- **Compensation Scope**: ordered steps, each with an optional compensation; undo newest first; the outcomes Done and Compensated; automatic retries of a failing compensation, with an optional wait between attempts. *Not yet run by the default host.*
+- **Compensate**: rolls back the scope on a business decision. *Not yet run by the default host.*
+- **Confirm**: keeps the completed steps from being undone by later failures. *Not yet run by the default host.*
+- **Operation keys**: on activities, stable across repeats of the same step.
+- **Compensation incidents and operator actions**: when a compensation keeps failing, the scope waits and an operator can retry it, resolve it or abandon the recovery. *Not yet run by the default host.*
 
-A compensation scope does not undo across the boundary of a reusable activity or across workflows, and cancelling a run does not run compensations.
-
-## Signs it is going wrong
-
-In the workflow or its runs. The process engineer redraws the workflow:
-
-- Several writes in a row, each followed by its own failure handling.
-- An undo that is drawn on one failure path and absent on the next.
-- A process that leaves records behind in one system when another system refuses.
-- A step that cannot be undone placed before steps that can fail.
-
-A capability is missing. Ask the .NET engineer for it:
-
-- A write activity exists without an undo activity.
-- A failure message asks for manual intervention.
-- An undo activity fails when there is nothing to undo.
+A compensation scope does not undo across the boundary of a reusable activity or across workflows. Cancelling a run does not run compensations.
 
 ## Checks
 
 - [ ] Every group of writes that must succeed or fail together is in one compensation scope.
-- [ ] Every step except the last has a compensation, or a stated reason why it has none.
+- [ ] Every step except the last has a compensation, or its description says why it has none.
 - [ ] Both outcomes of every scope are connected.
+- [ ] The Compensated path leads to a step with a business name.
 - [ ] No undo is drawn by hand outside a scope.
+- [ ] No two writes in a row each have their own failure path.
 - [ ] Every reusable activity that writes has its own scope.
-- [ ] Steps that cannot be undone come last.
+- [ ] No step that cannot be undone comes before a step that can fail.
+- [ ] No Fault message asks for manual intervention to remove written data.

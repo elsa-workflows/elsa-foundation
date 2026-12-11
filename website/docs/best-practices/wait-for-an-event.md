@@ -6,6 +6,15 @@ A process reaches a point where it can do nothing until something happens elsewh
 
 The process must stop there and continue at the right moment, in the right run. If it asks "has it happened yet?" every few minutes, the diagram fills with a loop that is not part of the procedure, and thousands of runs do work while nothing happens. If the answer reaches the wrong run, one customer's payment activates another customer's policy.
 
+## What you get without doing anything
+
+- A run that reaches **Event**, **HTTP Endpoint** (in the middle of a workflow) or **Delay** is stored and does nothing until its message or its time comes. It survives a restart.
+- **Publish Event** saves the event with the step and delivers it after the step, at least once, to the runs that wait for its name and to the workflows that start on its name.
+- A waiting HTTP Endpoint resumes only the run whose route values match the request. A call-back that no run waits for is answered with 404.
+- **Set Correlation Id** gives a run its business key, and a workflow started with **Dispatch Workflow** takes it over.
+
+Not done for you: an event that is published before the wait exists is not kept for it. And nothing ends a wait whose answer never comes.
+
 ## Practice
 
 **Draw the wait as one step that names the event, and let the engine find the run by its business key.**
@@ -17,15 +26,29 @@ flowchart LR
     P[Payment received for policy P-1042] -.->|"event: first premium paid, key: P-1042"| B
 ```
 
-The wait is one box. The run is stored when it reaches the box and continues when the event for its key arrives. Nothing runs in between.
+| The answer comes from | Wait with |
+|---|---|
+| Another workflow | **Event**, with the event name and the business key as correlation id |
+| Another system that can call an address | **HTTP Endpoint** in the middle of the workflow, with the business key in the path |
+| Another system that sends a message, a file or a change | An adapter that turns the signal into a call-back or an event |
+| Nobody: a period must pass | **Delay** |
 
-Five rules follow:
+## Why
 
-1. **A wait is a step, not a loop.** A waiting run does no work: its state is stored and it continues when a message for it arrives. A loop with a delay and a check does work in every run, on every pass.
-2. **The event name says what happened. The correlation id says for which case.** The name is fixed: "first premium paid". The correlation id is the business key: the policy number. The wait and the publisher both fill it, and the engine resumes only the runs that wait for that name with that key.
-3. **The wait is in place before the answer can come.** The engine does not hold an early event for you. An event is delivered to the runs that wait at the moment it is published, and it is not kept for a wait that starts later. The order in the diagram therefore matters. See "Keeping the answer from being missed" below.
-4. **Every wait has a deadline.** A wait without one is a run that can stay open for ever. How long the wait lasts is for the business to say: a minute or three months costs the engine the same, because a waiting run is stored and does nothing. What a long wait does change is what the run finds when it continues: values it read before the wait can be out of date. See [Act when something takes too long](deadlines.md) and [Keep a process alive for days or months](long-running-process.md).
+- **A wait is a step, not a loop.** A waiting run does no work: its state is stored and it continues when a message for it arrives. A loop with a delay and a check does work in every run, on every pass.
+- **The name and the key do different work.** The name says what happened. The [correlation id](../glossary.md#correlation-id) says for which case. Mixed into one, every case needs its own event name, and the publisher must know which runs exist.
+- **The engine does not hold an early event.** An event is delivered to the runs that wait at the moment it is published. The order in the diagram therefore matters.
+- **A wait without a deadline can stay open for ever.** How long the wait lasts is for the business to say: a minute or three months costs the engine the same. What a long wait changes is what the run finds when it continues: values it read before the wait can be out of date.
+- **The host owns the doors.** A workflow that reaches out to look for a signal polls. A signal that comes in through a door of the host can be checked, paused and retried.
+
+## Rules
+
+1. **Draw the wait as one step.** No loop with a delay and a check.
+2. **The event name is fixed and says what happened; the correlation id is the business key.** The wait and the publisher both fill it, and the engine resumes only the runs that wait for that name with that key.
+3. **The wait is in place before the answer can come.** See "Keeping the answer from being missed" below.
+4. **Every wait has a deadline.** See [Act when something takes too long](deadlines.md) and [Keep a process alive for days or months](long-running-process.md).
 5. **A signal from outside the host comes in through a door that the host owns**: an HTTP call-back or a trigger. The workflow does not reach out to look for it.
+6. **An event is a contract.** Its name, its key and the fields of its payload change only with a new event name. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
 
 ## In the workflow
 
@@ -53,52 +76,47 @@ Five rules follow:
 2. Make the answer something that can be asked for again. The other party publishes the event again on request, or offers the result as a "get state" operation. A call-back that no run waits for is answered with 404, so a sender that retries delivers it later.
 3. Recover through the deadline path. Before the deadline path treats the answer as missing, it asks the other party for the state once. An answer that was missed is found there.
 
-**Starting a workflow on an event** is a different thing from waiting in one. Leave **Start new workflows** on, or attach the workflow to a standalone Event trigger. Both listen to the event name and start a new run for every event. A correlation id does not select which workflows start; the business key then travels in the payload.
+**Starting a workflow on an event** is a different thing from waiting in one. Leave **Start new workflows** on, or attach the workflow to a [standalone](../glossary.md#standalone-trigger) Event trigger. Both listen to the event name and start a new run for every event. A correlation id does not select which workflows start; the business key then travels in the payload.
 
-## Provided by the .NET engineer
+## Building blocks
 
-| What | Why |
-|---|---|
-| A published list of events: the name, which business key is the correlation id, and a named type for the payload | So the publisher and the waiting workflow agree without reading each other's diagram, and the waiting workflow picks fields of the payload by name |
-| An adapter for every outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database | So the signal reaches the host as a call-back on a waiting HTTP Endpoint, or as a delivery to a trigger whose workflow publishes the event with its key. The workflow never polls |
-| An application-owned event producer for a standalone Event trigger, with its own authorisation | So an event that starts work comes from a trusted source and can be paused, inspected and retried by operations |
-| A stable identifier on every delivery | So a signal that is sent twice is taken once |
-| A "get state" operation on every connector activity that starts work elsewhere, and a way to have an answer sent again | So a missed or late answer can be recovered. See [Call another system](call-a-system.md) |
+| Building block | Kind | You need it when |
+|---|---|---|
+| A published list of events: the name, which business key is the correlation id, and the fields of the payload | Agreement | Event names contain a policy number, or the waiting workflow cannot tell which fields the payload has |
+| One agreed way to write each business key | Agreement | Two workflows write the same key in different ways, for example with and without leading zeros |
+| An adapter for every outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database | Trigger | A workflow runs on a timer only to look whether something arrived, or an operator resumes a run each time a message comes in |
+| A producer for a standalone Event trigger, owned by the application, with its own authorisation | Trigger | An event that starts work comes from a source nobody can pause, inspect or retry |
+| A stable identifier on every delivery | Trigger | A signal that is sent twice is taken twice |
+| A "get state" operation on every connector activity that starts work elsewhere, and a way to have an answer sent again | Connector activity | A deadline path cannot find out whether the answer was sent before the wait started. See [Call another system](call-a-system.md) |
+
+When you ask for an adapter, name the signal, the event name or call-back address it must become, and which field of the signal is the business key.
 
 ## Elsa 4 capabilities used
 
-- **Event**: waits in the middle of a workflow for an event with a given name, narrowed by a correlation id, or starts a workflow on the name; the outputs are the event name and the payload.
-- **Publish Event**: publishes an event by name with a correlation id and a payload, and continues with Done. The event is saved with the step and delivered after it, at least once: to the waiting runs with that name and correlation id, and to the workflows that start on the name. It also has an option for an event that stays inside the publishing run.
-- **Correlation**: **Set Correlation Id** sets the run's correlation id; a workflow started with Dispatch Workflow takes it over unless it is given another.
-- **HTTP Endpoint as a wait**: a path with parameters and Route values, so that one request resumes one run.
+- **Event**: waits in the middle of a workflow for an event with a given name, or starts a workflow on the name; the outputs are the event name and the payload.
+- **Event correlation id**: narrows the wait to the event for one business key. *Not yet run by the default host.*
+- **Event match deadline**: limits until when an event may still resume the wait. *Not yet run by the default host.*
+- **Publish Event**: publishes an event by name with a payload, and continues with Done. The event is saved with the step and delivered after it, at least once: to the waiting runs with that name, and to the workflows that start on the name.
+- **Publish Event correlation id**: delivers the event only to the runs that wait with the same correlation id. *Not yet run by the default host.*
+- **Local event on Publish Event**: an event that stays inside the publishing run. *Not yet run by the default host.*
+- **Set Correlation Id**: sets the run's correlation id; a workflow started with Dispatch Workflow takes it over unless it is given another.
+- **HTTP Endpoint as a wait**: a path with parameters and Route values, so that one request resumes one run. It runs when the host serves wait routes; the default host does.
 - **Standalone triggers**: HTTP, Event, Timer and Cron entry points that are managed apart from the diagram, created paused, with their own grants and delivery history.
 - **Delay**, for the deadline next to the wait.
-
-## Signs it is going wrong
-
-In the workflow or its runs. The process engineer redraws the workflow:
-
-- A diagram has a loop whose only content is a delay and a question.
-- Many runs wake up at the same moment and most find nothing to do.
-- An event resumes more than one run, or a run continues with another customer's data.
-- Runs wait for months for an answer that was sent before they started to wait.
-- An event payload holds a complete document or a complete policy.
-- Nobody can say what happens when the answer never comes.
-
-A capability is missing. Ask the .NET engineer for it:
-
-- A workflow runs on a timer only to look whether something arrived.
-- Event names contain a policy number or another key.
-- Two workflows write the same business key in different ways, for example with and without leading zeros.
-- A run is resumed by an operator each time a message from a certain system comes in.
 
 ## Checks
 
 - [ ] No loop exists whose body is a delay followed by a check on another system.
-- [ ] Every Event that waits has a fixed name and a correlation id, and Start new workflows is off.
+- [ ] Every Event that waits has a fixed name.
+- [ ] Every Event that waits has a correlation id.
+- [ ] Every Event that waits has Start new workflows off.
 - [ ] Every Publish Event that answers one case has the same correlation id as the wait for that case.
 - [ ] No event name contains a business key.
 - [ ] Every waiting HTTP Endpoint has a path parameter that is filled from Route values.
-- [ ] Every wait has a deadline path, and that path asks for the state before it treats the answer as missing.
+- [ ] Every wait has a deadline path.
+- [ ] Every deadline path asks for the state before it treats the answer as missing.
 - [ ] Where the other party can answer at once, the wait starts on a path beside the request, not after it.
 - [ ] Event payloads carry identifiers and results, not documents.
+- [ ] No variable holds a whole event payload.
+- [ ] No workflow runs on a timer only to look whether something arrived.
+- [ ] No run of the workflow has waited longer than the deadline on its wait.

@@ -70,12 +70,13 @@ Then list the jobs: what each selects, what it does per item, its schedule, and 
 
 | Item | Owner |
 |---|---|
-| List the jobs: selection, work per item, schedule, who gets the result | Process engineer, with operations |
-| Make each per-item workflow startable on its own, with business outcomes | Process engineer |
-| Build the selecting activities and the job run record activities | .NET engineer |
-| Replace the trigger workflows by one job workflow per kind of job, with inputs | Process engineer |
-| Create a standalone trigger per schedule and hand pause and enable to operations | Process engineer and operations |
-| Remove the singleton strategy, the "enabled" checks, the schedule configuration and the workaround delays | Process engineer |
-| Add the summary step and agree who receives it | Process engineer, with operations |
+| List the jobs: selection, work per item, schedule, who gets the result | Workflow engineer, with operations |
+| Make each per-item workflow startable on its own, with business outcomes | Workflow engineer |
+| Build the selecting activities and the job run record activities | Platform team |
+| Replace the trigger workflows by one job workflow per kind of job, with inputs | Workflow engineer |
+| Give each item run the item's business key as correlation id and the job reference as an input; a converted dispatch gives it the job run's correlation id | Workflow engineer |
+| Create a standalone trigger per schedule and hand pause and enable to operations | Workflow engineer and operations |
+| Remove the singleton strategy, the "enabled" checks, the schedule configuration and the workaround delays | Workflow engineer |
+| Add the summary step and agree who receives it | Workflow engineer, with operations |
 
 A sound order is: first make the per-item workflows stand on their own, then move one job end to end, and only then replace the remaining triggers.

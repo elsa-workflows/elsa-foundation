@@ -1,6 +1,6 @@
 # Review checklist
 
-Use this list to review a workflow before it is published. It collects the checks of every page in this guide. Each check is a statement that is true when the practice is followed. A check that fails links back to the page that explains what to do.
+Use this list to review a workflow before it is published, and to find the faults in workflows that already exist. It collects the checks of every page in this guide. Each check is a statement that is true when the practice is followed. A check that fails links back to the page that explains what to do.
 
 You do not need every section for every workflow. Start with the five checks below, then use the sections that match what the workflow does.
 
@@ -22,5 +22,13 @@ Some checks need no judgement. A script over the definitions can find:
 - a response whose status contradicts its body;
 - a variable whose name or default value looks like a credential;
 - the same script, or the same call with the same settings, in more than one workflow;
-- a reusable activity that contains one call and no decision.
+- a reusable activity that contains one call and no decision;
+- a step whose name is the name of its activity type, or two steps in one diagram with the same name;
+- an **If** or **Switch** whose name does not end with a question mark, or a branch named "True", "False", "Default" or a bare code;
+- an end, or an outcome of an activity or reusable activity you build or draw, named "Done", "End", "OK", "Fail" or "Error";
+- a diagram with more than one start, or with more than 50 boxes;
+- a chain of reusable activities under a workflow deeper than three;
+- a name that contains the name of a system, a table or a technical type.
+
+The list on [Draw a diagram people can read](readable-diagram.md) explains the diagram rules among these.
 

@@ -5,15 +5,18 @@ Reads the problem pages in website/docs/best-practices/ and writes, in the same 
 
   README.md                  the index of the guide
   review-checklist.md        the Checks of every page
-  providing-capabilities.md  the "Provided by the .NET engineer" table of every page
+  building-capabilities.md   the "Building blocks" table of every page
   catalogue.json             one entry per page, for skills
+
+Every problem page follows TEMPLATE.md beside this script. The script refuses a page whose
+sections differ from the template, or whose Checks or Building blocks are empty.
 
 Run from the repository root:
 
   python tools/docs/best-practices/generate.py          write the files
   python tools/docs/best-practices/generate.py --check  fail when a file is out of date
 
-The introductions of the two collected pages are head-checks.md and head-provided.md beside
+The introductions of the two collected pages are head-checks.md and head-building.md beside
 this script. The principles, capabilities and evidence of each page are in pages.json beside
 this script, so that a page holds only what a reader needs. To add a page, add its id to GROUPS
 below and an entry to pages.json.
@@ -38,7 +41,7 @@ GROUPS = [
     ("When things go wrong", ["fail-and-reject", "undo-partial-work", "protect-an-entity", "repeat-safely"]),
     ("Volume and people", ["process-many-items", "people-in-the-process"]),
     ("Keeping track", ["audit-trail", "measure-the-process", "test-and-mock"]),
-    ("Running and changing", ["operate-and-recover", "change-a-running-process"]),
+    ("Running and changing", ["keep-contracts-stable", "change-a-running-process", "operate-and-recover"]),
     ("Waiting, time and parallel work", ["wait-for-an-event", "deadlines", "parallel-work", "long-running-process"]),
 ]
 
@@ -57,9 +60,38 @@ def title_of(text):
     return re.search(r"^# (.+)$", text, re.M).group(1).strip()
 
 
-def bullets_after(text, lead):
-    match = re.search(re.escape(lead) + r"\s*\n\n((?:- .*(?:\n|$))+)", text)
-    return [line[2:].strip() for line in match.group(1).splitlines()] if match else []
+SECTIONS = [
+    "Problem",
+    "What you get without doing anything",
+    "Practice",
+    "Why",
+    "Rules",
+    "In the workflow",
+    "Building blocks",
+    "Elsa 4 capabilities used",
+    "Checks",
+]
+NOT_YET = "*Not yet run by the default host.*"
+
+
+class PageError(Exception):
+    pass
+
+
+def headings(text):
+    # Level-2 headings outside fenced code blocks.
+    found, fenced = [], False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+        elif not fenced and line.startswith("## "):
+            found.append(line[3:].strip())
+    return found
+
+
+def table_rows(text):
+    rows = [line for line in text.splitlines() if line.startswith("|")]
+    return [[cell.strip() for cell in row.strip("|").split("|")] for row in rows[2:]], "\n".join(rows)
 
 
 def section(text, name):
@@ -77,12 +109,17 @@ def build():
         for page_id in ids:
             text = read(page_id + ".md")
             meta = dict(pages[page_id], id=page_id, title=title_of(text))
+            if headings(text) != SECTIONS:
+                raise PageError(f"{page_id}.md: sections are {headings(text)}, the template asks for {SECTIONS}. See TEMPLATE.md")
             checks = [line[6:].strip() for line in section(text, "Checks").splitlines() if line.startswith("- [ ]")]
-            provided = section(text, "Provided by the .NET engineer")
-            table = "\n".join(line for line in provided.splitlines() if line.startswith("|"))
-            going_wrong = section(text, "Signs it is going wrong")
-            signs_workflow = bullets_after(going_wrong, "The process engineer redraws the workflow:")
-            signs = bullets_after(going_wrong, "Ask the .NET engineer for it:")
+            blocks, table = table_rows(section(text, "Building blocks"))
+            if not checks:
+                raise PageError(f"{page_id}.md: Checks has no '- [ ] ' items")
+            if not blocks or any(len(row) != 3 for row in blocks):
+                raise PageError(f"{page_id}.md: Building blocks needs a table with the columns Building block, Kind, You need it when")
+            not_yet = [re.match(r"- \*\*(.+?)\*\*", line).group(1)
+                       for line in section(text, "Elsa 4 capabilities used").splitlines()
+                       if line.startswith("- **") and line.rstrip().endswith(NOT_YET)]
             has_migration = os.path.exists(os.path.join(ROOT, MIGRATION, page_id + ".md"))
             catalogue.append({
                 "id": meta["id"],
@@ -93,8 +130,8 @@ def build():
                 "evidence": meta.get("evidence"),
                 "principles": meta.get("principles", []),
                 "capabilities": meta.get("capabilities", []),
-                "signsWorkflowWrong": signs_workflow,
-                "signsCapabilityMissing": signs,
+                "notYetOnDefaultHost": not_yet,
+                "buildingBlocks": [{"name": row[0], "kind": row[1], "neededWhen": row[2]} for row in blocks],
                 "checks": checks,
             })
             checks_out.append(f"### [{meta['title']}]({page_id}.md)\n\n" + "\n".join("- [ ] " + c for c in checks) + "\n")
@@ -106,24 +143,33 @@ def build():
         "# Best practices\n\n"
         "This guide shows how to solve business process problems with Elsa 4 workflows. "
         "It is organised by problem: each page takes one thing a process has to do and says how to model it.\n\n"
-        "The guide has two readers. A **process engineer** draws the workflow. "
-        "A **.NET engineer** provides the technical capabilities the workflow uses: activities, connections, functions and policies. "
-        "Every page says what each of them does.\n\n"
+        "The guide is written for the **workflow engineer**: the person who draws the workflow. "
+        "Some practices need [building blocks](extending-the-toolbox.md) that are not drawn: activities built in code, connections, "
+        "functions, permissions, settings. Every page names the building blocks it needs and when you need them, "
+        "so you know what to ask for. The platform team that builds them finds what each page asks of them on "
+        "[Building capabilities](building-capabilities.md). The words are explained in the [glossary](../glossary.md).\n\n"
         "Every problem page has the same parts:\n\n"
         "- **Problem**: what the process has to do, and what goes wrong when it is done the quick way.\n"
-        "- **Practice**: the rule, with a small diagram.\n"
-        "- **In the workflow**: the steps for the process engineer.\n"
-        "- **Provided by the .NET engineer**: what must be in the toolbox before those steps can be drawn.\n"
-        "- **Elsa 4 capabilities used**: the activities and features the page relies on.\n"
-        "- **Signs it is going wrong**: what you notice in workflows and runs that already exist. "
-        "The first list is repaired in the workflow. The second list means a capability is missing, and the .NET engineer adds it.\n"
+        "- **What you get without doing anything**: what Elsa 4 already does or keeps, so that nobody draws it again.\n"
+        "- **Practice**: the rule, with a small diagram, and a table where you must choose.\n"
+        "- **Why**: what the practice protects.\n"
+        "- **Rules**: the rules that follow from it.\n"
+        "- **In the workflow**: the steps in the designer.\n"
+        "- **Building blocks**: what must be in the toolbox or around the process, and the sign that it is missing.\n"
+        "- **Elsa 4 capabilities used**: the activities and features the page relies on. "
+        "A capability marked *Not yet run by the default host* is described as designed; the default host refuses it today.\n"
         "- **Checks**: what a reviewer ticks before a workflow is published. "
-        "The signs tell you where to look in what exists. The checks keep the same faults out of what is new.\n\n"
+        "The same checks find the faults in workflows that already exist.\n\n"
         "Start with the [principles](principles.md). Then read the pages for the problems your process has.\n\n"
+        "The guide is also written to be read by AI assistants. Take the pages your organisation needs and let your own "
+        "assistant derive its skills from them, for example to draw workflows, to ask for building blocks or to review. "
+        "`catalogue.json` gives every page in a form a tool can read. The guide follows what Elsa 4 offers: "
+        "when a capability changes, the pages that name it change with it.\n\n"
     )
     index_tail = (
-        "## For .NET engineers\n\n"
-        "- [Providing capabilities](providing-capabilities.md)\n\n"
+        "## Building blocks\n\n"
+        "- [Extending the toolbox](extending-the-toolbox.md)\n"
+        "- [Building capabilities](building-capabilities.md)\n\n"
         "## For reviews\n\n"
         "- [Review checklist](review-checklist.md)\n\n"
         "## Coming from Elsa 3\n\n"
@@ -139,18 +185,19 @@ def build():
         "- Hector Garcia-Molina and Kenneth Salem, *Sagas*: undoing completed steps.\n"
         "- Marlon Dumas, Marcello La Rosa, Jan Mendling and Hajo Reijers, *Fundamentals of Business Process Management*: the lifecycle from discovery to monitoring.\n\n"
         "## For tools\n\n"
-        "`catalogue.json` in this folder lists every page with its id, principles, capabilities and checks. "
-        "It is generated from the pages, as are the review checklist and the tables on the capabilities page. "
+        "`catalogue.json` in this folder lists every page with its id, principles, capabilities, building blocks and checks, "
+        "and the capabilities the default host does not run yet. "
+        "It is generated from the pages, as are this index, the review checklist and the tables on Building capabilities. "
         "Change a page, then run `python tools/docs/best-practices/generate.py`.\n"
     )
     with io.open(os.path.join(HERE, "head-checks.md"), encoding="utf-8") as handle:
         head_checks = handle.read()
-    with io.open(os.path.join(HERE, "head-provided.md"), encoding="utf-8") as handle:
-        head_provided = handle.read()
+    with io.open(os.path.join(HERE, "head-building.md"), encoding="utf-8") as handle:
+        head_building = handle.read()
     return {
         "README.md": index_head + "\n".join(index) + "\n" + index_tail,
         "review-checklist.md": head_checks + "\n".join(checks_out),
-        "providing-capabilities.md": head_provided + "\n".join(provided_out),
+        "building-capabilities.md": head_building + "\n".join(provided_out),
         "catalogue.json": json.dumps({"guide": "elsa-4-best-practices", "pages": catalogue}, indent=2, ensure_ascii=False) + "\n",
     }
 
@@ -158,7 +205,12 @@ def build():
 def main():
     check = "--check" in sys.argv[1:]
     stale = []
-    for name, content in build().items():
+    try:
+        files = build()
+    except PageError as error:
+        print(error)
+        return 1
+    for name, content in files.items():
         path = os.path.join(ROOT, name)
         if check:
             current = read(name) if os.path.exists(path) else None

@@ -68,14 +68,14 @@ The list of paths read from the settings section is the list of settings functio
 
 | Item | Owner |
 |---|---|
-| List every path read from configuration and every flag | Process engineer |
-| Agree the namespace and the names of the settings functions | .NET engineer and process engineer, with operations |
-| Register the old configuration function under the namespace, as a bridge for conversion | .NET engineer |
-| Provide the named settings functions and publish their list | .NET engineer |
-| Sort the variable defaults and provide pick lists and connections for the keys | .NET engineer |
-| Per flag: decide whether it is still needed, and model it as a decision | Process engineer, with a domain expert |
-| Replace parsing scripts by calls to the named functions | Process engineer |
-| Move schedules to triggers and remove literal ids | Process engineer, with operations |
-| Remove the bridge function when no script calls it | .NET engineer |
+| List every path read from configuration and every flag | Workflow engineer |
+| Agree the namespace and the names of the settings functions | Platform team and workflow engineer, with operations |
+| Register the old configuration function under the namespace, as a bridge for conversion | Platform team |
+| Provide the named settings functions and publish their list | Platform team |
+| Sort the variable defaults and provide pick lists and connections for the keys | Platform team |
+| Per flag: decide whether it is still needed, and model it as a decision | Workflow engineer, with a domain expert |
+| Replace parsing scripts by calls to the named functions | Workflow engineer |
+| Move schedules to triggers and remove literal ids | Workflow engineer, with operations |
+| Remove the bridge function when no script calls it | Platform team |
 
 A sound order is: the bridge first, so that definitions convert; then the named functions and pick lists; then the scripts, most-copied look-up first.

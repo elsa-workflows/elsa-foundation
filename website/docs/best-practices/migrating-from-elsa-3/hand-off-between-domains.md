@@ -59,12 +59,12 @@ For each hand-off, record: who asks, what is asked, what comes back, which answe
 
 | Item | Owner |
 |---|---|
-| List the hand-offs: caller, request, result, answers, and whether the caller acts on the answer | Process engineer, with the owners of both domains |
-| Decide per hand-off: same host or another host, wait or answer later | Process engineer and .NET engineer |
-| Per receiving domain: publish one workflow per request with typed inputs and outputs | Process engineer of that domain |
-| Replace HTTP calls to the own host by Dispatch Workflow and remove the internal endpoints | Process engineer |
-| Build connector activities and connections for domains on another host | .NET engineer |
-| Give every hand-off a path for each answer, placed before the result is reported | Process engineer |
-| Remove the correlation id from inputs, headers and context objects | Process engineer |
+| List the hand-offs: caller, request, result, answers, and whether the caller acts on the answer | Workflow engineer, with the owners of both domains |
+| Decide per hand-off: same host or another host, wait or answer later | Workflow engineer and the platform team |
+| Per receiving domain: publish one workflow per request with typed inputs and outputs | Workflow engineer of that domain |
+| Replace HTTP calls to the own host by Dispatch Workflow and remove the internal endpoints | Workflow engineer |
+| Build connector activities and connections for domains on another host | Platform team |
+| Give every hand-off a path for each answer, placed before the result is reported | Workflow engineer |
+| Remove the correlation id from inputs, headers and context objects | Workflow engineer |
 
 A sound order is: fix the hand-offs whose result is never learned first, because those hide failures today, then replace the generic connector request by request.

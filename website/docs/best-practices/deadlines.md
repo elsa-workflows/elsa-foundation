@@ -6,6 +6,15 @@ A process waits for the first premium payment. Most policyholders pay within a w
 
 "How long do we wait, and what do we do then?" is a business question. The answer differs per step: remind after 14 days, cancel after 30; escalate an assessment after two working days; give up on a calculation after 20 seconds. When the answer is missing from the diagram, it ends up in an operator's weekly clean-up.
 
+## What you get without doing anything
+
+- **Delay** suspends a path for a duration. The timer is stored with the run and survives a restart.
+- Several connections that leave one step run side by side, so a Delay can run next to a wait.
+- **Finish** ends the run with everything that still runs or waits in it, and withdraws its open tasks.
+- **Send HTTP Request** gives up after 60 seconds when you set no Timeout, and reports it as the **Timeout** outcome.
+
+Not done for you: no wait in Elsa 4 ends on its event or on a deadline, whichever comes first. A wait without a deadline path waits for ever. A Delay counts calendar time: a business calendar with working days and holidays is not built in.
+
 ## Practice
 
 **Give every wait a deadline path next to it. The deadline path is a business path: it reminds, escalates, or ends with its own result.**
@@ -22,28 +31,44 @@ flowchart LR
     G -->|Yes| I[Nothing to do]
 ```
 
-Two paths leave "Send payment request" and run side by side. One waits for the payment, the other for 30 days. Both stay alive until one of them ends the run.
+| When the deadline passes | Use | The wait |
+|---|---|---|
+| Someone must be reminded, and the work goes on | Reminder on the deadline path | Stays open |
+| Someone else must be told or take over | Escalation on the deadline path | Stays open |
+| The case ends with a business result, such as a cancelled offer | "Too late" procedure, ended with **Finish** | Ends with the run |
+| A call to another system takes too long | **Timeout** on the call and its **Timeout** outcome | Not a wait: the call ends |
 
-Five rules follow:
+## Why
 
-1. **A deadline is a business rule.** It has a duration, an owner, and an answer to "what then": remind, escalate, or end.
-2. **The deadline is a durable Delay on its own path, never a loop that counts.** The run is stored while the Delay runs and survives a restart.
-3. **The two paths race, and the diagram says who wins.** The other path is not stopped for you. Each path records in its own variable that it has continued, and checks the other's variable before it acts. For the moment in which both continue together, the system that owns the offer decides: "Cancel offer" answers "Already paid" and "Activate policy" answers "Offer cancelled", as outcomes.
-4. **Escalation, "too late" and failure are three different things.** Escalation: the work goes on, and someone else is informed or takes over. "Too late": the process ends with a business result, such as a cancelled offer. Failure: a step could not do its work. Only the last is a fault. See [Tell failure from rejection](fail-and-reject.md).
-5. **A deadline is "not before", not "exactly at".** A Delay can complete later than its duration when the host is stopped or busy. Do not build rules that depend on the minute.
+- **A deadline is a business rule.** It has a duration, an owner and an answer to "what then". Left out of the diagram, it is decided by an operator case by case.
+- **A loop that counts is work in every run.** A Delay is stored and does nothing until its time.
+- **The two paths race.** The other path is not stopped for you. Without a check on each side, a late payment can activate a cancelled offer, or be lost.
+- **Escalation, "too late" and failure are three different things.** Escalation: the work goes on, and someone else is informed or takes over. "Too late": the process ends with a business result. Failure: a step could not do its work. Only the last is a [fault](../glossary.md#fault). See [Tell failure from rejection](fail-and-reject.md).
+- **A Delay is "not before", not "exactly at".** It can complete later than its duration when the host is stopped or busy.
+
+## Rules
+
+1. **Every wait has a deadline path with a duration, an owner and a "what then".** Remind, escalate or end.
+2. **The deadline is a durable Delay on its own path, never a loop that counts.**
+3. **The diagram says who wins the race.** Each path records in its own variable that it has continued, and checks the other's variable before it acts. For the moment in which both continue together, the system that owns the offer decides: "Cancel offer" answers "Already paid" and "Activate policy" answers "Offer cancelled", as [outcomes](../glossary.md#outcome). See [Protect an entity from concurrent change](protect-an-entity.md).
+4. **A deadline path never ends in a fault.** "Too late" is a business result. See [Tell failure from rejection](fail-and-reject.md).
+5. **Do not build rules that depend on the minute.** A deadline is "not before".
+6. **A period the business may change is a named setting.** A period in working days, such as "two working days", is a named setting with the duration the business agreed for it. See [Use configuration, constants and feature flags](configuration.md).
+7. **Do not hold a reservation while a deadline runs.** See [Protect an entity from concurrent change](protect-an-entity.md).
 
 ## In the workflow
 
 **A deadline on a wait** (an event, a call-back, a person):
 
 1. Let two connections leave the step before the wait. One goes to the wait, the other to a **Delay**.
-2. Enter the Delay's duration as a time span, for example `30.00:00:00` for 30 days. When the period differs per product, take the duration from a value of the case, for example the result of a decision. See [Vary behaviour per product or party](vary-per-product.md).
+2. Enter the Delay's duration as a time span, for example `30.00:00:00` for 30 days. When the period is a named setting, read it in the duration. When the period differs per product, take the duration from a value of the case, for example the result of a decision. See [Vary behaviour per product or party](vary-per-product.md).
 3. Give each path its own variable and set it in the path's first step: "payment received" on the wait path, "deadline passed" on the deadline path. See [Do work in parallel](parallel-work.md) for why each path writes its own variable.
 4. After the Delay, check "payment received". If it is set, end the path. If not, continue with the "too late" procedure.
 5. After the wait, check "deadline passed". Decide with the business what a late answer means: refund, reopen, or accept anyway. Draw that branch.
 6. Connect the outcomes "Already paid" and "Offer cancelled" of the steps that change the offer. They are the answer for the case in which both paths passed their check.
 7. End the "too late" procedure with **Finish** when the run has nothing left to do. Finish ends the workflow and whatever still waits in it, so the open wait does not keep the run alive. An open task of the run is withdrawn.
 8. End the normal path with **Finish** as well when the process is done long before the Delay, so that the run does not stay open until the Delay completes.
+9. Write the duration in the description of the Delay, with the business rule it comes from.
 
 **Remind first, then give up:** put the steps on one deadline path. Delay 14 days, check, send reminder, Delay 16 days, check, cancel. Do not start a second run to do the reminding.
 
@@ -51,58 +76,46 @@ Five rules follow:
 
 **A deadline on a call to another system:** set **Timeout** on **Send HTTP Request** and connect the **Timeout** outcome. Without a value the call is given 60 seconds. Decide what Timeout means for the business step: try a second source, continue without the optional data, or stop. See [Call another system](call-a-system.md).
 
-Do not hold a reservation while a deadline runs. See [Protect an entity from concurrent change](protect-an-entity.md).
+The match deadline on **Event** is not a deadline in this sense. It limits until when an event may still resume the wait. It does not wake, time out or cancel the wait. Use a Delay path to act.
 
-## Provided by the .NET engineer
+## Building blocks
 
-| What | Why |
-|---|---|
-| Operations that refuse a change that comes too late, with an outcome: "Already paid", "Offer cancelled" | So the system that owns the entity decides when both paths act at the same moment. See [Protect an entity from concurrent change](protect-an-entity.md) |
-| An "escalate" activity that informs the responsible person of a team, with the case, the step and the reason | So escalation is one step with a business name, and not a mail composed in a script |
-| Connector activities that set their own timeout from the connection and report "no answer in time" in one agreed way | So the process engineer does not tune seconds per call. See [Call another system](call-a-system.md) |
-| A "get state" operation for every operation that starts work elsewhere | So the deadline path can ask once before it declares the answer missing |
-| An undo for every operation the "too late" path must take back | So "cancel the offer" is a step and not a note for operations. See [Undo partial work](undo-partial-work.md) |
-| The agreed periods as named settings, when the business changes them without a new version of the process | So "30 days" is not typed in twelve diagrams. See [Use configuration, constants and feature flags](configuration.md) |
+| Building block | Kind | You need it when |
+|---|---|---|
+| Operations that refuse a change that comes too late, with an outcome such as "Already paid" or "Offer cancelled" | Connector activity | An offer is cancelled and activated in the same minute, or a late payment is lost or activates the policy |
+| An "escalate" activity that informs the responsible person of a team, with the case, the step and the reason | Activity | An escalation is a mail composed in a script, or a manager finds an overdue task by scrolling through the group queue |
+| Connector activities that set their own timeout from the connection and report "no answer in time" in one agreed way | Connector activity | Seconds are tuned per call in many workflows. See [Call another system](call-a-system.md) |
+| A "get state" operation for every operation that starts work elsewhere | Connector activity | A deadline path cannot find out whether the other system did the work after all |
+| An undo for every operation the "too late" path must take back | Undo activity | The "too late" path ends in a step called "notify operations". See [Undo partial work](undo-partial-work.md) |
+| The agreed periods as named settings, including periods in working days | Setting | The same period appears as a literal in many workflows and is changed in some of them |
+
+When you ask for a named period, give its name, its value, who in the business owns it, and whether it is counted in calendar days or in working days.
 
 ## Elsa 4 capabilities used
 
-- **Delay**: suspends the run for a duration and completes with Done. The timer is stored with the run and survives a restart.
+- **Delay**: suspends the path for a duration and completes with Done. The timer is stored with the run and survives a restart.
 - **Flowchart paths**: several connections that leave one step run side by side; workflow variables are shared between them.
 - **Finish**: ends the workflow at that point, with whatever still runs or waits in it.
 - **Send HTTP Request**: the Timeout input and the Timeout outcome.
 - **Event**, **HTTP Endpoint** and **Create User Task**, as the waits that a deadline guards. See [Wait for something outside the workflow](wait-for-an-event.md).
 - **User task inbox**: a manager reassigns an open task to another person or group.
-
-The Match deadline input on Event is not a deadline in this sense. It limits until when an event may still resume the wait. It does not wake, time out or cancel the wait. Use a Delay path to act.
-
-## Signs it is going wrong
-
-In the workflow or its runs. The process engineer redraws the workflow:
-
-- Runs that have been waiting for longer than any business rule allows.
-- A loop that adds one to a counter, waits a minute and asks again.
-- A separate scheduled workflow that searches for runs that are "stuck" and ends them.
-- A timeout that is reported as a server error to the customer.
-- A payment that arrives after the cancellation and is silently lost, or silently activates the policy.
-- An escalation that ends the task, so that the work of the first person is lost.
-- A deadline whose duration nobody in the business recognises.
-
-A capability is missing. Ask the .NET engineer for it:
-
-- The "too late" path ends in a step called "notify operations".
-- An offer is cancelled and activated in the same minute, and nobody was told.
-- The same period appears as a literal in many workflows and is changed in some of them.
-- A deadline path cannot find out whether the other system did the work after all.
-- An overdue task is found by a manager who scrolls through the group queue.
+- **Named settings**: read through a host function when the step runs.
 
 ## Checks
 
 - [ ] Every wait for an event, a call-back or a person has a deadline path with a Delay.
-- [ ] Every deadline path reminds, escalates or ends in a business result. None ends in a fault or in "notify operations".
-- [ ] The path after the wait checks whether the deadline has passed, and the path after the Delay checks whether the answer arrived.
+- [ ] Every deadline path reminds, escalates or ends in a business result.
+- [ ] No deadline path ends in a fault.
+- [ ] No deadline path ends in a step whose only job is to notify operations.
+- [ ] The path after the wait checks whether the deadline has passed.
+- [ ] The path after the Delay checks whether the answer arrived.
 - [ ] Each of the two paths writes its own variable.
 - [ ] The steps that change the entity on either path have a connected outcome for "the other side was first".
-- [ ] An escalation leaves the wait or the task open.
-- [ ] Every Send HTTP Request has a Timeout and a connected Timeout outcome.
+- [ ] No escalation path ends the wait or the task.
+- [ ] Every Send HTTP Request has a Timeout.
+- [ ] Every Send HTTP Request has a connected Timeout outcome.
 - [ ] No loop counts time.
-- [ ] The duration of every deadline is named in the description of the step, with the business rule it comes from.
+- [ ] No separate scheduled workflow searches for stuck runs and ends them.
+- [ ] The description of every Delay names its duration and the business rule it comes from.
+- [ ] No Delay duration that the business may change is typed as a literal.
+- [ ] No run of the workflow has waited longer than its longest deadline.

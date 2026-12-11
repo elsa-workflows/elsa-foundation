@@ -24,7 +24,7 @@ In one analysed setup of 220 definitions:
 - one product's copy of a persistence workflow called the create operation of another product, and the export could not say whether that was intended. In the same copy the messages of two faults were swapped. Another product's copy had kept the first product's step names;
 - 3 call sites chose the workflow to start with an expression.
 
-The intake of a transaction existed as three copies, one per domain, with the same skeleton: receive, read the caller's identity, correlate, fetch schemas, validate, dispatch, answer "accepted". A comparison on 24 points found a few differences that were the reason for the copies: the path, the access policy, the schemas and the workflow to start. Among the others:
+The intake of a transaction existed as three copies, one per domain, with the same skeleton: receive, read the caller's identity, set the correlation id, fetch schemas, validate, dispatch, answer "accepted". A comparison on 24 points found a few differences that were the reason for the copies: the path, the access policy, the schemas and the workflow to start. Among the others:
 
 - a failed identity read was answered with an error in one copy; the other two had no path for it and sent no response;
 - a failed schema fetch was answered with status 500 in one copy and with status 200 around a body that says 500 in the other two;
@@ -57,7 +57,7 @@ For each group of copies, mark every difference as intended or drift. Intended d
 | The same product switch in several workflows | One lookup of the product rules at the start |
 | Product name typed into a condition | One identifier from a pick list |
 | Per-party settings read by a script | Rows in a table, or a named settings function; see [configuration](../configuration.md) |
-| Dispatch with a target read from configuration | Dispatch Workflow with a computed target, the id taken from the product table |
+| Dispatch with a target read from configuration | For a few variants that seldom change: a Switch with one Dispatch Workflow per variant, each target picked from the list. For many or often-changing variants: Dispatch Workflow with a computed target, the id taken from the product table |
 | A copy with a truly different procedure | Its own workflow, with shared steps as reusable activities |
 
 ## What the converter does
@@ -73,12 +73,13 @@ For each group of copies, mark every difference as intended or drift. Intended d
 
 | Item | Owner |
 |---|---|
-| Find the groups of copies and list every difference per group | Process engineer |
-| Mark each difference as intended or drift; decide each drift | Process engineer, with a domain expert |
-| Agree one identifier per product and party, and its source | Domain expert and .NET engineer |
-| Build the product table from the intended differences, with test cases | Domain expert, with a process engineer |
-| Provide the pick list and the activities whose behaviour is an input | .NET engineer |
-| Merge each group of copies into one workflow that reads the table | Process engineer |
-| For each computed target: take the id from the table and check that every id is published | Process engineer and .NET engineer |
+| Find the groups of copies and list every difference per group | Workflow engineer |
+| Mark each difference as intended or drift; decide each drift | Workflow engineer, with a domain expert |
+| Agree one identifier per product and party, and its source | Domain expert and the platform team |
+| Build the product table from the intended differences, with test cases | Domain expert, with a workflow engineer |
+| Provide the pick list and the activities whose behaviour is an input | Platform team |
+| Merge each group of copies into one workflow that reads the table | Workflow engineer |
+| For each computed target: replace it by a Switch with targets picked from the list when there are a few variants; otherwise take the id from the product table | Workflow engineer |
+| For each computed target that stays: check in the pipeline that every id in the product table is published | Workflow engineer and the platform team |
 
 A sound order is: compare before you convert, because drift is easier to read in the original, then merge group by group, starting with the copies that changed most often.

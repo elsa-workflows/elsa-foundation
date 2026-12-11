@@ -23,29 +23,53 @@
         "dispatch-workflow",
         "folders-and-tags"
       ],
-      "signsWorkflowWrong": [
-        "Two people give different answers to \"where does this process start?\".",
-        "The diagram has no end that the business would count.",
-        "A change needs the agreement of three departments, and none of them decides.",
-        "The first version tries to cover every exception and is not finished after months.",
-        "A process is fully automatic on paper and half the cases are repaired by hand afterwards.",
-        "A workflow has one step and returns what that step returns."
-      ],
-      "signsCapabilityMissing": [
-        "The process starts with steps that fetch what the trigger should have delivered.",
-        "A third of the workflows return data and have no decision and no wait.",
-        "Every case goes to a person because there is no way to show a proposal.",
-        "Nobody can list the workflows of one owner."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "The triggers the start events need, with standalone triggers in the host",
+          "kind": "Trigger",
+          "neededWhen": "The process starts with steps that fetch what the trigger should have delivered"
+        },
+        {
+          "name": "Services for queries and calculations that hold no procedure",
+          "kind": "Service",
+          "neededWhen": "Many workflows return data and have no decision and no wait"
+        },
+        {
+          "name": "Activities for the technical steps the main path uses",
+          "kind": "Activity",
+          "neededWhen": "The first diagram cannot be the main path alone, because technical steps fill it"
+        },
+        {
+          "name": "User task forms that show a proposal and take a correction",
+          "kind": "Activity",
+          "neededWhen": "Every case goes to a person because there is no way to show a proposal"
+        },
+        {
+          "name": "A controlled owner tag, such as an owning team, with the agreed owners as its values",
+          "kind": "Pick list",
+          "neededWhen": "Nobody can list the workflows of one owner"
+        },
+        {
+          "name": "Figures per step: how often a person changed the proposal, and why",
+          "kind": "Report",
+          "neededWhen": "The owner cannot decide what to automate next"
+        }
       ],
       "checks": [
-        "The description names the start event, the business result, the other ends and what is outside.",
-        "The workflow has one owner, recorded as a tag and in the description.",
+        "The description names the start event.",
+        "The description names the business result.",
+        "The description names the other ends.",
+        "The description names what is outside.",
+        "The description names one owner.",
+        "The workflow has an owner tag whose value is one of the controlled values of that tag in Studio.",
         "The main path can be pointed out in the diagram, from the start to the result.",
-        "Every exception in the diagram is on the list agreed with the owner.",
-        "Every step of the main path is marked automatic, assisted or by a person.",
+        "Every exception in the diagram is on the list of exceptions in the workflow's description.",
+        "Every step of the main path is marked automatic, assisted or by a person in its description.",
         "A case the rules do not cover goes to a person and does not fail.",
         "Work that passes to another owner is another process.",
-        "The workflow holds a procedure: an order of steps with a decision, a wait or a result that can fail halfway."
+        "The workflow holds a procedure: an order of steps with a decision, a wait or a result that can fail halfway.",
+        "The workflow has more than one step."
       ]
     },
     {
@@ -71,32 +95,51 @@
         "activity-definitions",
         "folders"
       ],
-      "signsWorkflowWrong": [
-        "A domain expert asks what a box does.",
-        "Boxes carry the name of their activity type, with or without a number.",
-        "A decision is named \"Check\" or \"Switch\" and its branches are \"True\" and \"False\".",
-        "The diagram does not fit on a screen at a size where the names can be read.",
-        "Arrows cross, or the main path turns back on itself.",
-        "All paths end in one box called \"End\", so the diagram does not say what the results are.",
-        "A reusable activity contains one step.",
-        "The same step has three different names in three diagrams."
-      ],
-      "signsCapabilityMissing": [
-        "More than one box in ten sets a variable or runs a script.",
-        "The same three boxes stand in front of every call to a system.",
-        "Branches are named after status codes because the activity returns a code.",
-        "Diagrams grow past the limit and nobody notices until a review."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "Activities with a business display name and a short description",
+          "kind": "Activity",
+          "neededWhen": "Boxes carry the name of their activity type, with or without a number"
+        },
+        {
+          "name": "Activities that return a result in the shape the next step needs, and connector activities that do their own lookup, token and mapping",
+          "kind": "Connector activity",
+          "neededWhen": "The same three boxes stand in front of every call to a system, or more than one box in ten sets a variable or runs a script"
+        },
+        {
+          "name": "Activities with declared outcomes that carry business names",
+          "kind": "Activity",
+          "neededWhen": "Branches are named after status codes because the activity returns a code"
+        },
+        {
+          "name": "A check that runs the diagram checks of step 10 over the exported definitions, in the delivery pipeline",
+          "kind": "Check in the pipeline",
+          "neededWhen": "Diagrams grow past the limit and nobody notices until a review"
+        },
+        {
+          "name": "A short list of agreed terms and step names for the domain, kept with the process's folder",
+          "kind": "Agreement",
+          "neededWhen": "The same step has three different names in three diagrams"
+        }
       ],
       "checks": [
         "Every step is named as a verb and an object, in the words of the business.",
-        "Every decision is named as a question and every branch as an answer.",
-        "The diagram has one start, and every end is named after a business result.",
+        "No step carries the name of its activity type.",
+        "Every decision is named as a question.",
+        "Every branch of a decision is named as an answer.",
+        "The diagram has one start.",
+        "Every end is named after a business result.",
+        "No outcome of an activity or reusable activity you build or draw is named \"Done\", \"End\", \"OK\", \"Fail\" or \"Error\".",
         "The main path can be followed in one direction without turning back.",
-        "The diagram has at most 50 boxes, and a reason is recorded when it has more than 15.",
+        "The diagram has at most 50 boxes.",
+        "The workflow's description gives a reason when the diagram has more than 15 boxes.",
         "No box only moves data.",
-        "Blocks are at most two deep, and reusable activities at most three deep.",
+        "Blocks are at most two deep.",
+        "Reusable activities are at most three deep.",
+        "No reusable activity contains only one step.",
         "One thing has one name across the diagrams of the process.",
-        "A domain expert has read the diagram and confirmed that it is the procedure."
+        "The workflow's description names the domain expert who read the diagram and confirmed that it is the procedure."
       ]
     },
     {
@@ -118,27 +161,69 @@
         "standalone-triggers",
         "dispatch-workflow"
       ],
-      "signsWorkflowWrong": [
-        "An endpoint workflow has tens of activities and most of them are responses.",
-        "The same process exists twice: once behind the endpoint and once for the schedule.",
-        "A diagram starts with two triggers that join.",
-        "A response says 200 and its body says something failed.",
-        "A response for \"the other system did not answer\" is drawn after every call.",
-        "A caller waits for an answer while the workflow waits for a person."
+      "notYetOnDefaultHost": [
+        "HTTP Endpoint authorization",
+        "HTTP Endpoint request timeout and request size limit",
+        "HTTP Endpoint upload checks"
       ],
-      "signsCapabilityMissing": [
-        "Every endpoint workflow starts with the same steps that read the caller from a token.",
-        "Every response carries the same script that builds headers.",
-        "Endpoint workflows exist that read data and return it, with no decision and no write.",
-        "Two shapes of error body are in use."
+      "buildingBlocks": [
+        {
+          "name": "A validation activity for requests",
+          "kind": "Activity",
+          "neededWhen": "A request is checked in scripts, or \"not valid\" has more than one shape of findings. See [Validate input and report errors](validate-input.md)"
+        },
+        {
+          "name": "One answer shape: an activity or a shared function that builds the standard body and headers",
+          "kind": "Activity",
+          "neededWhen": "Every response carries the same script that builds headers, or two shapes of error body are in use"
+        },
+        {
+          "name": "Business permissions for endpoints",
+          "kind": "Permission",
+          "neededWhen": "A policy name is copied from another endpoint. See [Control who may start, act, see and change](control-access.md)"
+        },
+        {
+          "name": "Authentication of callers on the host, before the endpoint is reached",
+          "kind": "Host setting",
+          "neededWhen": "Endpoint workflows start with steps that read the caller from a token"
+        },
+        {
+          "name": "The base path of the HTTP routes",
+          "kind": "Host setting",
+          "neededWhen": "Routes of one API start with different paths"
+        },
+        {
+          "name": "The HTTP reply deadline (30 seconds unless changed)",
+          "kind": "Host setting",
+          "neededWhen": "Callers that wait get 408, or nobody knows how long \"answer when done\" may take"
+        },
+        {
+          "name": "The largest request body (1 MiB unless changed)",
+          "kind": "Host setting",
+          "neededWhen": "Callers get 413 for requests the business expects"
+        },
+        {
+          "name": "Standalone triggers in the host",
+          "kind": "Trigger",
+          "neededWhen": "A diagram starts with two triggers that join, or the same process exists once for the schedule and once for the request"
+        },
+        {
+          "name": "A plain API next to the engine for questions that hold no process",
+          "kind": "Service",
+          "neededWhen": "Endpoint workflows read data and return it, with no decision and no write"
+        }
       ],
       "checks": [
         "The endpoint workflow contains no business decision other than \"is the request valid\".",
-        "The process behind the endpoint can be started without HTTP.",
+        "The process behind the endpoint is a reusable activity or a workflow of its own.",
         "A workflow has at most one trigger in its diagram.",
-        "Every Write HTTP Response is a business answer; none answers for a technical failure.",
+        "No process exists twice, once behind an endpoint and once for a schedule.",
+        "Every Write HTTP Response is a business answer.",
+        "No Write HTTP Response answers for a technical failure.",
         "No response has a status that disagrees with its body.",
-        "A process that waits or runs long is dispatched and answered with 202.",
+        "Every Write HTTP Response builds its body and headers with the shared answer shape.",
+        "A process that waits for a person, an event or a date is started with Dispatch Workflow.",
+        "Every endpoint that dispatches its process answers 202 with a reference.",
         "No workflow reads a token to find out who calls.",
         "No endpoint workflow only reads data and returns it."
       ]
@@ -162,29 +247,48 @@
         "write-http-response",
         "input-options"
       ],
-      "signsWorkflowWrong": [
-        "The same data is validated in the endpoint workflow and again in the process.",
-        "A request that is not valid is answered with a server error.",
-        "A workflow has a copy \"without validation\".",
-        "A validation loop runs over an empty list, so nothing is checked.",
-        "Validation is switched off by replacing the schema with an empty one.",
-        "The sender gets the first error only and must submit again to see the next.",
-        "Scripts named \"fix\" follow the validation."
+      "notYetOnDefaultHost": [
+        "HTTP Endpoint upload checks"
       ],
-      "signsCapabilityMissing": [
-        "Each validation takes three steps: fetch the schema, handle \"schema not found\", validate.",
-        "A script maps validation errors to the error body, and that script is copied.",
-        "A schema is pasted into an activity input or a variable default.",
-        "A long script checks fields one by one.",
-        "A validation result is a text that callers search for a status code."
+      "buildingBlocks": [
+        {
+          "name": "A validation activity, such as \"Validate application\" or one general \"Validate against schema\", with the outcomes Valid and Invalid and a typed list of findings",
+          "kind": "Activity",
+          "neededWhen": "A validation takes several steps (fetch the schema, handle \"schema not found\", validate), or a long script checks fields one by one"
+        },
+        {
+          "name": "Schema names offered as a list on the validation activity",
+          "kind": "Pick list",
+          "neededWhen": "A schema is pasted into an activity input or a variable default"
+        },
+        {
+          "name": "A schema store that keeps schemas by name and version, readable by the documentation of your API as well",
+          "kind": "Host setting",
+          "neededWhen": "Schemas are copied between workflows, or the API documentation and the validation disagree"
+        },
+        {
+          "name": "A rule set input on the validation activity, or a decision table, for rules across fields",
+          "kind": "Decision activity",
+          "neededWhen": "A hand-written script checks rules that a schema cannot express"
+        },
+        {
+          "name": "The standard \"not valid\" answer, so every 400 body has one shape",
+          "kind": "Activity",
+          "neededWhen": "A script maps validation errors to the error body, and that script is copied"
+        }
       ],
       "checks": [
         "Data that enters from outside passes one validation activity before any other step uses it.",
-        "The validation activity has the outcomes Valid and Invalid, and both are connected.",
+        "The validation activity has the outcomes Valid and Invalid.",
+        "Both outcomes of the validation activity are connected.",
         "Invalid is answered with a business answer that carries all findings.",
+        "No request that is not valid is answered with a server error.",
         "No schema text is in an activity input or a variable.",
         "No workflow behind the edge validates the same data again.",
-        "Inputs of workflows and reusable activities are typed, and Required where needed.",
+        "No copy of a workflow exists without its validation.",
+        "No validation runs in a loop over items that collects errors in a variable.",
+        "Inputs of workflows and reusable activities are typed.",
+        "Every input without which the process cannot run is marked Required.",
         "No script builds or rewrites the list of findings."
       ]
     },
@@ -209,27 +313,57 @@
         "incidents",
         "run-history"
       ],
-      "signsWorkflowWrong": [
-        "The report is the last step of the successful path only.",
-        "A caller is told \"accepted\" and then hears nothing when the process fails.",
-        "A step that can change the result runs after the report.",
-        "Several small workflows each decide who is told.",
-        "A failed call-back leaves no trace and has no path.",
-        "Callers poll for a result because they do not trust the report."
+      "notYetOnDefaultHost": [
+        "Compensation Scope",
+        "Publish Event correlation id",
+        "Connector activities with a connection input"
       ],
-      "signsCapabilityMissing": [
-        "The report is built in the workflow from a mapping, a token step and an HTTP call.",
-        "A script selects the recipient's address or message format.",
-        "Nobody can say whether a given caller was told a given result."
+      "buildingBlocks": [
+        {
+          "name": "A call-back activity per kind of caller, named after the business act, such as \"Report result to intermediary\", with the outcomes \"Delivered\" and \"Not delivered\", and \"Refused\" when the recipient can refuse a report",
+          "kind": "Connector activity",
+          "neededWhen": "The report is built in the workflow from a mapping, a token step and an HTTP call"
+        },
+        {
+          "name": "A named connection per recipient or per kind of recipient",
+          "kind": "Connection",
+          "neededWhen": "A script selects the recipient's address or message format"
+        },
+        {
+          "name": "Repeated attempts for short failures inside the call-back activity, before it ends with \"Not delivered\"",
+          "kind": "Connector activity",
+          "neededWhen": "A single failed call ends the report, or retries are drawn in the workflow"
+        },
+        {
+          "name": "The [operation key](../glossary.md#operation-key) sent with the report, so the recipient can drop a second copy",
+          "kind": "Connector activity",
+          "neededWhen": "A recipient gets the same result twice and acts on it twice"
+        },
+        {
+          "name": "A delivery record per attempt: recipient, reference, time and the recipient's answer",
+          "kind": "Report",
+          "neededWhen": "Nobody can say whether a given caller was told a given result"
+        },
+        {
+          "name": "The reference, the result messages and what a repeat looks like, agreed with each caller",
+          "kind": "Agreement",
+          "neededWhen": "A caller cannot match a result to its request"
+        }
       ],
       "checks": [
         "Every process that answers \"accepted\" has a report step.",
         "Every business ending of the process leads to the report step.",
-        "The Faulted, Cancelled and DispatchFailed outcomes of the dispatched process lead to the report step.",
+        "The Faulted outcome of the dispatched process leads to the report step.",
+        "The Cancelled outcome of the dispatched process leads to the report step.",
+        "The DispatchFailed outcome of the dispatched process leads to the report step.",
+        "No path for a failure is drawn after a single step.",
+        "\"Could not be handled\" is drawn once, in the outer workflow.",
         "No step that can fail or reject comes after the report step.",
-        "Every outcome of the report step is connected, and \"Not delivered\" has an owner.",
+        "Every outcome of the report step is connected.",
+        "The \"Not delivered\" path ends at a user task or at a later attempt.",
         "The acceptance and the result carry the same reference.",
-        "Every call-back leaves a delivery record."
+        "Every call-back leaves a delivery record.",
+        "No script selects the address or message format of a recipient."
       ]
     },
     {
@@ -255,30 +389,67 @@
         "user-tasks",
         "run-inspection-tiers"
       ],
-      "signsWorkflowWrong": [
-        "Policy names that contain the name of an operation, a customer or an environment.",
-        "About as many policies as endpoints.",
-        "One policy on endpoints that have nothing in common.",
-        "An endpoint that starts work guarded by a permission that is about reading.",
-        "Authorize on and Policy empty.",
-        "A Policy filled in and Authorize off.",
-        "A condition or script that compares a role or group name.",
-        "Nobody on the business side has seen the list of permissions."
+      "notYetOnDefaultHost": [
+        "HTTP Endpoint authorization"
       ],
-      "signsCapabilityMissing": [
-        "A process engineer asks which policy name to type, and the answer is \"copy it from that other endpoint\".",
-        "A new endpoint needs a change in host code before it can be secured.",
-        "A call to an endpoint answers with a server error because its policy is unknown.",
-        "A role exists that matches no row of any matrix."
+      "buildingBlocks": [
+        {
+          "name": "The business permissions from the matrix, registered with the host",
+          "kind": "Permission",
+          "neededWhen": "A workflow engineer asks which policy name to type, and the answer is \"copy it from that other endpoint\""
+        },
+        {
+          "name": "Roles that match the business roles, each holding its permissions",
+          "kind": "Permission",
+          "neededWhen": "A role exists that matches no row of any matrix, or granting access needs a code change"
+        },
+        {
+          "name": "The mapping from the identity provider to roles: claim mapping for callers that present a token, provisioning for people who sign in",
+          "kind": "Host setting",
+          "neededWhen": "Group or scope names of the identity provider appear in workflows or policy names"
+        },
+        {
+          "name": "A named policy in host code, only where a permission is not enough, such as a required client certificate",
+          "kind": "Permission",
+          "neededWhen": "An endpoint needs a condition that no permission expresses"
+        },
+        {
+          "name": "Authentication of callers on the host, before the endpoint is reached",
+          "kind": "Host setting",
+          "neededWhen": "Workflows read the caller from a token"
+        },
+        {
+          "name": "The list of public endpoints, each with its reason, kept with the pipeline checks",
+          "kind": "Agreement",
+          "neededWhen": "Nobody can say whether an open endpoint is open on purpose"
+        },
+        {
+          "name": "A pipeline check that refuses an endpoint with Authorize on and no Policy, with a Policy and Authorize off, with Authorize off and not on the public list, or with a Policy that is not registered",
+          "kind": "Check in the pipeline",
+          "neededWhen": "A wrong setting is found only when a reviewer happens to see it"
+        },
+        {
+          "name": "Separate tenants where two parties must not see each other's workflows, runs or connections",
+          "kind": "Host setting",
+          "neededWhen": "A customer's name appears in a policy name"
+        },
+        {
+          "name": "A published copy of what is in force: permissions, roles, who holds what",
+          "kind": "Report",
+          "neededWhen": "Nobody on the business side has seen the list of permissions"
+        }
       ],
       "checks": [
-        "Every endpoint has Authorize on and a policy, or is on the list of public endpoints with a reason.",
-        "No endpoint has a policy while Authorize is off.",
-        "Every policy is a permission from the agreed list or a named policy the .NET engineer provided.",
-        "Every permission is named `resource:verb` in business words, with no operation, customer or environment in it.",
+        "Every endpoint not on the list of public endpoints has Authorize on.",
+        "Every endpoint with Authorize on has a Policy.",
+        "No endpoint has a Policy while Authorize is off.",
+        "Every endpoint with Authorize off is on the list of public endpoints, with a reason.",
+        "Every Policy is a permission registered with the host or a named policy registered with the host.",
+        "Every permission is named `resource:verb` in business words.",
+        "No permission or policy name contains an operation, a customer or an environment.",
         "An endpoint that starts or changes something does not share a permission with endpoints that only read.",
         "No test, mock or tooling endpoint is in a workflow that goes to production.",
-        "Every user task has a group or an assignee from the access matrix.",
+        "Every user task has a group or an assignee.",
         "No condition or script tests a role, a group or a permission.",
         "The right to publish is held by fewer people than the right to change."
       ]
@@ -304,25 +475,41 @@
         "connections",
         "outcomes"
       ],
-      "signsWorkflowWrong": [
-        "A script takes a token apart, or looks for a claim by name.",
-        "A workflow reads a role or a scope and branches on it. That rule belongs in the endpoint's policy.",
-        "A condition contains the name of a partner or a customer.",
-        "A caller who asks for someone else's policy gets a server error, or gets the policy.",
-        "A credential or a token is stored in a variable or forwarded to another system.",
-        "The rule about who may do what to which item exists only in an authorization policy name."
-      ],
-      "signsCapabilityMissing": [
-        "A workflow input is called token, claims, user or headers.",
-        "A process engineer asks how to read a claim in an expression.",
-        "The same lookup \"which partner is this\" is done at the start of several workflows.",
-        "A request contains a field that states the caller's own identity or role, and a workflow trusts it."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "One mapping from claim to caller fact, for example \"calling party\" from the claim that holds the party's identifier",
+          "kind": "Host setting",
+          "neededWhen": "A workflow input is called token, claims, user or headers, or a workflow engineer asks how to read a claim"
+        },
+        {
+          "name": "An entry point that authenticates the caller and passes the caller facts to the workflow as its declared inputs. The caller cannot set the facts itself",
+          "kind": "Trigger",
+          "neededWhen": "Several workflows start with the same steps that find out which partner is calling, or a workflow trusts a field in the request that states the caller's own identity"
+        },
+        {
+          "name": "A look-up of the calling party in a registry of parties, with what differs per party: the kind of party, how to report, which products",
+          "kind": "Activity",
+          "neededWhen": "Per-party settings are looked up in scripts, or a condition contains a partner's name"
+        },
+        {
+          "name": "One connection per system the process calls, with rights that fit what the process does",
+          "kind": "Connection",
+          "neededWhen": "A token is stored in a variable or forwarded to another system"
+        },
+        {
+          "name": "For a system that must know the end user: an activity that takes the calling party as a business input",
+          "kind": "Connector activity",
+          "neededWhen": "The caller's credentials are passed to another system"
+        }
       ],
       "checks": [
         "The workflow declares each caller fact it uses as a typed input with a business name.",
+        "No input is called token, claims, user or headers.",
         "No input, variable or expression holds a token, a claim set or request headers.",
-        "No workflow branches on a role, a scope or a group; those are checked by the endpoint's policy.",
-        "Every caller fact is set by the entry point and cannot be set from the request body.",
+        "No script looks for a claim by name.",
+        "No workflow branches on a role, a scope or a group.",
+        "No caller fact is mapped from the request body.",
         "Every rule that depends on the caller is an If or a decision table labelled as a question.",
         "A caller who is not allowed gets a business answer through a declared outcome.",
         "No condition contains the name of a calling party.",
@@ -340,7 +527,8 @@
       "principles": [
         "diagram-is-the-procedure",
         "activity-is-a-technical-capability",
-        "configuration-is-named"
+        "configuration-is-named",
+        "depend-on-contracts"
       ],
       "capabilities": [
         "connections",
@@ -348,19 +536,46 @@
         "send-http-request",
         "connector-activity"
       ],
-      "signsWorkflowWrong": [
-        "A diagram shows \"look up address\", \"get token\", \"send\", \"check status\", \"set result\" around every call.",
-        "A workflow variable holds a token, a password or a client secret.",
-        "The same system is called in three different ways in three workflows.",
-        "A caller has to check the content of the result to find out whether the call worked."
+      "notYetOnDefaultHost": [
+        "Connector activity with a connection input"
       ],
-      "signsCapabilityMissing": [],
+      "buildingBlocks": [
+        {
+          "name": "\"Get policy\" and one activity per business operation on a system",
+          "kind": "Connector activity",
+          "neededWhen": "The same Send HTTP Request, with the same settings, appears in more than one workflow, or a call needs more than an address and a body"
+        },
+        {
+          "name": "An activity in place of a reusable activity that wraps one call",
+          "kind": "Connector activity",
+          "neededWhen": "A reusable activity has a fixed technical input and output, no business decision and many callers, and callers pass it the same constant every time, such as the name of the system"
+        },
+        {
+          "name": "Outcomes named after the business answers, and a fault when the system cannot be reached or answers outside its contract",
+          "kind": "Connector activity",
+          "neededWhen": "A caller checks the content of the result to find out whether the call worked"
+        },
+        {
+          "name": "A named connection per system, for each environment",
+          "kind": "Connection",
+          "neededWhen": "An address, a token or a key would otherwise be typed into a step, a header or a variable, or a script assembles an address or reads credentials"
+        },
+        {
+          "name": "Credentials in the secret store, referenced by the connection",
+          "kind": "Host setting",
+          "neededWhen": "A credential is stored in a definition or in a run"
+        }
+      ],
       "checks": [
-        "No credential, token or key is in a variable, an input, a header or an address.",
-        "Every Send HTTP Request has a connection, a timeout and connected failure outcomes.",
-        "No reusable workflow exists only to wrap one call.",
+        "No variable holds a credential, a token or a key.",
+        "No input, header or address holds a credential, a token or a key.",
+        "Every Send HTTP Request has a connection.",
+        "Every Send HTTP Request has a Timeout, or its step description says that the default of 60 seconds is meant.",
+        "Every Send HTTP Request has its Failed, Timeout and Unmatched status code outcomes connected.",
+        "No reusable activity exists only to wrap one call.",
         "No script builds an address from configuration.",
-        "Every call to another system that occurs twice is an activity."
+        "No Send HTTP Request with the same connection and address appears in more than one workflow.",
+        "No step after a call reads a field of the result to find out whether the call worked."
       ]
     },
     {
@@ -373,7 +588,8 @@
       "principles": [
         "diagram-is-the-procedure",
         "activity-is-a-technical-capability",
-        "pass-data-narrowly"
+        "pass-data-narrowly",
+        "depend-on-contracts"
       ],
       "capabilities": [
         "typed-inputs-and-outputs",
@@ -382,30 +598,55 @@
         "javascript-libraries",
         "host-functions"
       ],
-      "signsWorkflowWrong": [
-        "A diagram has more Set Variable and Run JavaScript steps than business steps.",
-        "A loop appends to a list variable and the next step reads the list.",
-        "A value is serialized and parsed again \"to be safe\".",
-        "A script is longer than the screen.",
-        "A value changes type halfway: a number becomes a text, an object becomes a list of one.",
-        "Nobody can say which fields a variable holds without opening a run."
+      "notYetOnDefaultHost": [
+        "Run JavaScript with workflow variables"
       ],
-      "signsCapabilityMissing": [
-        "Steps named \"Fix …\", \"Convert …\" or \"Temp …\" follow a call or a mapping.",
-        "The same function body appears in more than one script.",
-        "Most variables have a free-form type.",
-        "A script is fetched from a store and run in place.",
-        "A mapping of a hundred lines is written inside an activity input."
+      "buildingBlocks": [
+        {
+          "name": "A mapping activity: the source message and the mapping name in, a typed message out. Mappings are kept by name and version",
+          "kind": "Activity",
+          "neededWhen": "A mapping of many lines is written inside an activity input, or a mapping script is fetched from a store and run in place"
+        },
+        {
+          "name": "The mapping names as a pick list on the mapping activity",
+          "kind": "Pick list",
+          "neededWhen": "A mapping name is typed into a step"
+        },
+        {
+          "name": "Registered types for the messages that workflows exchange",
+          "kind": "Host setting",
+          "neededWhen": "Most variables have a free-form type"
+        },
+        {
+          "name": "A script library with the shared functions",
+          "kind": "Script library",
+          "neededWhen": "The same function body appears in more than one script"
+        },
+        {
+          "name": "Host functions for what a script cannot do itself, such as a look-up in reference data",
+          "kind": "Host function",
+          "neededWhen": "A script needs data that only the host can reach"
+        },
+        {
+          "name": "Activities that return the right shape",
+          "kind": "Activity",
+          "neededWhen": "Steps named \"Fix …\", \"Convert …\" or \"Temp …\" follow a call or a mapping"
+        }
       ],
       "checks": [
-        "Inputs and outputs of workflows and reusable activities are typed; free-form types are the exception and have a reason.",
+        "Every input and output of a workflow or reusable activity has a type.",
+        "Every input, output or variable with a free-form type has a description that says why.",
         "No step exists only to copy a field into a variable.",
         "No script serializes and parses a value to copy it.",
         "No loop exists only to build a list.",
         "No function body occurs in more than one script.",
-        "A mapping between two messages is one activity, and the mapping is referenced by name.",
+        "Every mapping between two messages is one mapping activity.",
+        "Every mapping activity selects its mapping by name.",
         "No step repairs the result of the step before it.",
-        "Every Run JavaScript step has a name that says what it produces."
+        "No step name starts with \"Fix\", \"Convert\" or \"Temp\".",
+        "Every Run JavaScript step has a name that says what it produces.",
+        "No Run JavaScript body reads or writes a workflow variable.",
+        "The workflow has fewer Set Variable and Run JavaScript steps than business steps."
       ]
     },
     {
@@ -419,7 +660,8 @@
         "diagram-is-the-procedure",
         "pass-data-narrowly",
         "failure-and-rejection-differ",
-        "activity-is-a-technical-capability"
+        "activity-is-a-technical-capability",
+        "depend-on-contracts"
       ],
       "capabilities": [
         "dispatch-workflow",
@@ -428,23 +670,43 @@
         "correlation",
         "connector-activity"
       ],
-      "signsWorkflowWrong": [
-        "A process ends as successful while work it started elsewhere failed.",
-        "The result of a dispatch is stored in a variable that nothing reads.",
-        "Two domains each hold a copy of the other's message format.",
-        "A caller polls another domain to find out whether its request is done.",
-        "A correlation id is passed as an input and rebuilt by a script on the other side."
+      "notYetOnDefaultHost": [
+        "Event correlation id",
+        "Publish Event correlation id"
       ],
-      "signsCapabilityMissing": [
-        "A workflow builds another domain's query or message by hand.",
-        "A workflow selects a connection or a path with a string to reach another domain.",
-        "A workflow calls an address of its own host.",
-        "One generic \"call other domain\" step is used for every request, and the request kind is an input."
+      "buildingBlocks": [
+        {
+          "name": "A connector activity per operation of a domain that runs elsewhere, named after the request: \"Register party\"",
+          "kind": "Connector activity",
+          "neededWhen": "A workflow builds another domain's query or message by hand, or one generic \"call other domain\" step is used for every request with the request kind as an input"
+        },
+        {
+          "name": "A named connection to that domain",
+          "kind": "Connection",
+          "neededWhen": "A workflow selects a connection or a path with a string to reach another domain"
+        },
+        {
+          "name": "Named types for the request and the result of each hand-off",
+          "kind": "Activity",
+          "neededWhen": "Two domains each hold a copy of the other's message format"
+        },
+        {
+          "name": "An event source for results that arrive from outside the host",
+          "kind": "Trigger",
+          "neededWhen": "A caller polls another domain to find out whether its request is done"
+        },
+        {
+          "name": "A published list of hand-offs per domain: request, inputs, outputs, answers, event names",
+          "kind": "Agreement",
+          "neededWhen": "A workflow engineer of another domain must open the workflows to find out how to use them"
+        }
       ],
       "checks": [
         "Every hand-off has a named request with typed inputs and outputs, owned by the receiving domain.",
-        "Every hand-off has a path for each answer, and the caller cannot end before it has the answer.",
-        "Every Dispatch Workflow that does not wait is followed by a wait for the result, or has a stated reason why the result does not matter.",
+        "Every hand-off has a path for each answer.",
+        "No path of the caller reports its result before the answer of the hand-off has arrived.",
+        "Every Dispatch Workflow that does not wait is followed by a wait for the result, or the step's description says why the result does not matter.",
+        "Every captured result of a Dispatch Workflow is read by a later step.",
         "Every Event that waits for a result has a correlation id.",
         "No workflow calls an address of its own host.",
         "No correlation id is passed as an input.",
@@ -471,26 +733,51 @@
         "outcomes",
         "complete"
       ],
-      "signsWorkflowWrong": [
-        "The diagram shows a branch, and the reason for it is in a script.",
-        "The same list of product names or status numbers is repeated in several switches.",
-        "A condition on a branch is longer than one line.",
-        "Two workflows answer the same business question differently.",
-        "A rule is switched off by a flag that sits in front of it in a script."
-      ],
-      "signsCapabilityMissing": [
-        "A script or a mapping returns a flag, and a decision in the diagram reads only that flag.",
-        "An activity returns a numeric status and every workflow that uses it has the same switch on the same numbers.",
-        "A domain expert asks an engineer what the rule is.",
-        "A rule is changed by editing a workflow."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "Decisions enabled in the host",
+          "kind": "Host setting",
+          "neededWhen": "Rules live in scripts or settings, or a rule is changed by editing a workflow"
+        },
+        {
+          "name": "Access to the decision tables for the domain experts who own them",
+          "kind": "Permission",
+          "neededWhen": "A domain expert asks the workflow engineer what the rule is"
+        },
+        {
+          "name": "A decision activity per decision that a table cannot hold, with the answers as declared outcomes",
+          "kind": "Decision activity",
+          "neededWhen": "An activity returns a numeric status, and every workflow that uses it has the same Switch on the same numbers"
+        },
+        {
+          "name": "The reasons and the rule set version in the result of a decision activity",
+          "kind": "Decision activity",
+          "neededWhen": "A service decides and the workflow receives only yes or no"
+        },
+        {
+          "name": "Activities whose typed results hold the facts that decisions need",
+          "kind": "Activity",
+          "neededWhen": "A script or a mapping produces a flag, and a decision in the diagram reads only that flag"
+        },
+        {
+          "name": "Import of existing tables in DMN",
+          "kind": "Host setting",
+          "neededWhen": "The business already keeps its rules as DMN tables"
+        }
       ],
       "checks": [
-        "Every decision is labelled as a question and every branch as an answer.",
+        "Every decision is labelled as a question.",
+        "Every branch of a decision is labelled as an answer.",
         "No branch condition tests a raw code where a named answer exists.",
+        "No branch condition has more than one comparison.",
         "No script returns only true or false to feed a decision.",
         "Every rule set with more than one input is a decision table or a decision activity.",
-        "Every decision table has saved test cases that include its boundary values.",
-        "Every Evaluate Decision has its NoMatch and Refused outcomes connected.",
+        "Every decision table has saved test cases.",
+        "The saved test cases of every decision table include its boundary values.",
+        "Every Evaluate Decision has its NoMatch outcome connected.",
+        "Every Evaluate Decision has its Refused outcome connected.",
+        "No list of case values occurs in more than one Switch.",
         "The same business question is answered in one place."
       ]
     },
@@ -505,7 +792,8 @@
         "vary-by-data",
         "diagram-is-the-procedure",
         "routing-and-criteria-together",
-        "configuration-is-named"
+        "configuration-is-named",
+        "depend-on-contracts"
       ],
       "capabilities": [
         "decisions",
@@ -515,24 +803,50 @@
         "dispatch-workflow-computed-target",
         "activity-definitions"
       ],
-      "signsWorkflowWrong": [
-        "The same switch on product appears in more than one workflow.",
-        "A product is spelled in different ways in different conditions.",
-        "A correction was made in one product's workflow and is absent in the others.",
-        "A new product took changes in many diagrams.",
-        "A branch for a product that is no longer sold is still in the diagram."
-      ],
-      "signsCapabilityMissing": [
-        "A script holds a list of product names or maps a product name to a key.",
-        "Product names are typed into conditions.",
-        "A workflow exists per product and each one only sets two constants and calls a shared workflow."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "The product list as a pick list on every activity input that takes a product",
+          "kind": "Pick list",
+          "neededWhen": "A product name is typed into a condition or an input"
+        },
+        {
+          "name": "One source for that list, shared with the product table and with other systems",
+          "kind": "Agreement",
+          "neededWhen": "A product is spelled in different ways in different places, or a script maps a product name to a key"
+        },
+        {
+          "name": "Activities whose per-product behaviour is an input, with the allowed values as a pick list",
+          "kind": "Activity",
+          "neededWhen": "A Switch around a step chooses how that step is done"
+        },
+        {
+          "name": "Access to the product table for its owners",
+          "kind": "Permission",
+          "neededWhen": "Adding a product needs the platform team"
+        },
+        {
+          "name": "The published workflows offered as a list when a row of the product table is made",
+          "kind": "Pick list",
+          "neededWhen": "A workflow id in the product table is typed by hand"
+        },
+        {
+          "name": "A check that every workflow id in the product table is published in every environment that uses the table",
+          "kind": "Check in the pipeline",
+          "neededWhen": "A product table holds workflow ids for a computed Dispatch Workflow target"
+        }
       ],
       "checks": [
-        "Every product has one identifier, and no condition or script contains a product name as text.",
-        "The product is looked up in one step per process, and an unknown product has its own path.",
+        "No condition or script contains a product name as text.",
+        "Every activity input that takes a product offers a pick list.",
+        "The product is looked up in one step per process.",
+        "The product lookup has its own path for an unknown product.",
+        "No Switch on the product occurs in more than one workflow.",
         "No two workflows differ only in constants.",
         "Every workflow that exists per product has a note that states how its procedure differs.",
-        "Every Dispatch Workflow with a computed target takes the id from the product table and not from the request.",
+        "Every Dispatch Workflow target is picked from the list, or the step's description says why it is computed.",
+        "Every Dispatch Workflow with a computed target takes the id from the product table.",
+        "No Dispatch Workflow target is computed from the request.",
         "All variants that one computed target can start have the same inputs and outputs.",
         "Every workflow id in the product table is published in every environment that uses the table."
       ]
@@ -547,7 +861,8 @@
       "principles": [
         "activity-is-a-technical-capability",
         "diagram-is-the-procedure",
-        "pass-data-narrowly"
+        "pass-data-narrowly",
+        "depend-on-contracts"
       ],
       "capabilities": [
         "activity-definitions",
@@ -558,28 +873,50 @@
         "activity-versions",
         "upgrade-plans"
       ],
-      "signsWorkflowWrong": [
-        "The top diagram of a process shows steps named after techniques.",
-        "A sub-process takes the whole request and returns the whole request with a few fields changed.",
-        "The caller unwraps the result of a sub-process through several levels before it can use it.",
-        "A chain of sub-processes is many levels deep and the middle levels have one step each.",
-        "A separate workflow is dispatched for work that is a plain step of the caller.",
-        "Nobody knows which callers run which version of a sub-process."
-      ],
-      "signsCapabilityMissing": [
-        "A reusable activity has a technical name, a fixed technical input and output, no business decision and many callers.",
-        "Callers pass the same constant into a reusable activity every time.",
-        "Inputs and outputs are typed as \"object\" because no named type exists."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "An activity for every technical step the sub-processes need: a call, a mapping, a lookup",
+          "kind": "Activity",
+          "neededWhen": "A reusable activity has a technical name, a fixed technical input and output, no business decision and many callers"
+        },
+        {
+          "name": "A setting for a value that every caller passes the same way",
+          "kind": "Setting",
+          "neededWhen": "Callers pass the same constant into a reusable activity every time"
+        },
+        {
+          "name": "Named types for the values that cross a boundary",
+          "kind": "Activity",
+          "neededWhen": "Inputs and outputs are typed as \"object\" because no named type exists"
+        },
+        {
+          "name": "Reusable activities enabled in the host, for authoring and for running",
+          "kind": "Host setting",
+          "neededWhen": "Workflow engineers cannot build, publish or upgrade sub-processes"
+        },
+        {
+          "name": "A list of which published workflows use which version of each reusable activity",
+          "kind": "Report",
+          "neededWhen": "Nobody knows which callers run which version of a sub-process"
+        }
       ],
       "checks": [
-        "Every reusable activity has a business name, typed inputs and outputs, and declared outcomes.",
+        "Every reusable activity has a business name.",
+        "Every input and output of a reusable activity has a type more specific than \"object\".",
+        "Every reusable activity declares its outcomes.",
         "No reusable activity exists only to wrap one technical step.",
+        "No reusable activity receives the same constant from every caller.",
         "No input or output of a reusable activity carries the whole request where a few values are used.",
-        "Every declared output is set on every path that completes, in one way.",
-        "Every outcome of every reusable activity and every Dispatch Workflow is connected.",
-        "Every Dispatch Workflow has a stated reason for a separate run: own trigger, own life, other owner or one run per item.",
+        "No caller unwraps the result of a reusable activity through several levels before it uses it.",
+        "Every declared output is set on every path that completes.",
+        "No declared output is set both by Set Output and by a mapped variable.",
+        "Every outcome of every reusable activity is connected by its caller.",
+        "Every outcome that the step's wait setting can give is connected.",
+        "Every Dispatch Workflow's description names which of the four reasons applies.",
         "Every level of nesting has a name a domain expert recognises.",
-        "Callers are moved to a new version through an upgrade plan, and the changed workflows are published."
+        "No reusable activity only passes its inputs on to one other step.",
+        "No draft that an upgrade plan changed is left unpublished."
       ]
     },
     {
@@ -601,25 +938,36 @@
         "activity-definitions",
         "run-history"
       ],
-      "signsWorkflowWrong": [
-        "One object is an input and an output of nearly every sub-process.",
-        "Scripts copy an object, change one field and write it back.",
-        "The same one-line script that returns the correlation id appears on most steps.",
-        "A sub-process breaks when a field is added to an object it does not use.",
-        "A \"status\" or \"progress\" field is updated after every step."
-      ],
-      "signsCapabilityMissing": [
-        "A script at the start of every workflow builds the correlation id.",
-        "Variables are typed \"object\" because the right type is not offered.",
-        "An activity has one input called \"context\", \"data\" or \"request\"."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "Named types for the business facts: policy number, money, period",
+          "kind": "Activity",
+          "neededWhen": "Variables are typed \"object\" because the right type is not offered"
+        },
+        {
+          "name": "Activities that take business values as inputs and never a \"context\"",
+          "kind": "Activity",
+          "neededWhen": "An activity has one input called \"context\", \"data\" or \"request\""
+        },
+        {
+          "name": "A start request through the API that carries the caller's reference as the correlation id",
+          "kind": "Agreement",
+          "neededWhen": "A script at the start of every workflow builds the correlation id"
+        }
       ],
       "checks": [
         "No input or output of a reusable activity is a context object that the body only partly uses.",
-        "No correlation id or run id is stored in a variable or passed as an input.",
-        "Every variable has a type more specific than a generic object, or a stated reason.",
+        "No object is both an input and an output of most reusable activities in a process.",
+        "No correlation id or run id is stored in a variable.",
+        "No correlation id or run id is passed as an input.",
+        "No script only returns the correlation id or the id of the run.",
+        "No script builds or splits a correlation id.",
+        "Every variable has a type more specific than a generic object, or its description says why.",
         "Every variable is read by at least one step after the step that writes it.",
         "No two parallel branches write the same variable.",
         "No step exists only to update a status or progress value.",
+        "No script copies an object, changes one field and writes it back.",
         "No script merges a returned object into a larger one."
       ]
     },
@@ -633,7 +981,8 @@
       "principles": [
         "configuration-is-named",
         "routing-and-criteria-together",
-        "diagram-is-the-procedure"
+        "diagram-is-the-procedure",
+        "depend-on-contracts"
       ],
       "capabilities": [
         "host-functions",
@@ -644,28 +993,55 @@
         "standalone-triggers",
         "decision-tables"
       ],
-      "signsWorkflowWrong": [
-        "A setting key is misspelled in one workflow and the step falls back to a default without a word.",
-        "Two workflows read the same setting under keys that differ in one letter.",
-        "A flag is read in a script and the lines after an early return never run.",
-        "The same code is spelled three ways across diagrams.",
-        "A scheduled job runs on another job's schedule.",
-        "Moving a workflow to another environment needs edits in the workflow."
-      ],
-      "signsCapabilityMissing": [
-        "A script reads a whole settings object to use one field of it.",
-        "The same lines that find an entry by key appear in many scripts.",
-        "Workflow variables have defaults such as a schema key, a connector key or a product code.",
-        "A version number is written as a literal inside a look-up script.",
-        "A workflow has a variable whose default is the id of another workflow, a tenant or a party."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "A named settings function per group of settings. It returns the one value asked for, as JSON, and never a secret",
+          "kind": "Host function",
+          "neededWhen": "A script reads a whole settings object to use one field of it, or the same lines that find an entry by key appear in many scripts"
+        },
+        {
+          "name": "Named settings, such as the quote validity in days",
+          "kind": "Setting",
+          "neededWhen": "A constant that the business may change is typed into a step or held in a variable default"
+        },
+        {
+          "name": "Small helper functions, where a setting needs a calculation around it",
+          "kind": "Script library",
+          "neededWhen": "The same calculation around a setting appears in several scripts"
+        },
+        {
+          "name": "Pick lists on activity inputs, fixed or from data, for product codes, schema names, mapping names, tenants and parties",
+          "kind": "Pick list",
+          "neededWhen": "A variable default holds a schema key, a product code, a tenant id or a party id, or the same code is typed in several workflows"
+        },
+        {
+          "name": "A named connection for every system",
+          "kind": "Connection",
+          "neededWhen": "A variable default holds an address or a connector key"
+        },
+        {
+          "name": "A decision table or a decision activity for each feature flag that changes the process",
+          "kind": "Decision activity",
+          "neededWhen": "A flag is read in a script or in a condition"
+        },
+        {
+          "name": "A published list of the setting names and what each means",
+          "kind": "Report",
+          "neededWhen": "A workflow engineer cannot find a setting without reading code"
+        }
       ],
       "checks": [
-        "No script parses a settings object or searches a list for a key.",
+        "No script parses a settings object.",
+        "No script searches a list for a key.",
         "Every setting a workflow uses is read through a named function or declared as an input.",
-        "No variable default holds an address, an id of another workflow, a tenant id or a party id.",
-        "Values with a fixed set of choices are chosen from a pick list.",
+        "No variable default holds an address.",
+        "No variable default holds an id of another workflow, a tenant id or a party id.",
+        "Every input with a fixed set of choices is chosen from a pick list.",
         "Every feature flag that changes the process is a branch with a business question as its label.",
         "No setting that a script can read holds a secret.",
+        "Every schedule is set on a trigger, not read by a script.",
+        "The workflow's description lists the settings it reads.",
         "The workflow can move to another environment without a change to its definition."
       ]
     },
@@ -689,29 +1065,69 @@
         "run-history",
         "http-endpoint-limits"
       ],
-      "signsWorkflowWrong": [
-        "Runs become slower as the process goes on, because each step saves the same large value again.",
-        "A token or a key can be read in the history of a run.",
-        "An address in a log line contains a key.",
-        "A variable of a free-form type holds the full request from start to end.",
-        "A bank account number is visible in the inputs of a step that does not use it.",
-        "A request with a large file is refused and nobody knows which limit applied."
+      "notYetOnDefaultHost": [
+        "Credential inputs",
+        "HTTP Endpoint upload checks"
       ],
-      "signsCapabilityMissing": [
-        "A workflow calls a store with Send HTTP Request and an access token in the address.",
-        "Variables hold whole messages that only one later step reads.",
-        "A variable is named after a token, a key or a connection description.",
-        "A script builds a header from a credential.",
-        "The same document is saved at several points \"to be sure\"."
+      "buildingBlocks": [
+        {
+          "name": "Store activities: \"Store document\" returns a reference, \"Get document\" and \"Delete document\" take one",
+          "kind": "Activity",
+          "neededWhen": "A workflow calls a store with Send HTTP Request, or the same document is saved at several points \"to be sure\""
+        },
+        {
+          "name": "Activities that fetch, use and drop, such as \"Add documents to claim file\", which takes references and returns a status",
+          "kind": "Activity",
+          "neededWhen": "Variables hold whole messages that only one later step reads"
+        },
+        {
+          "name": "A connection for each system that needs a key",
+          "kind": "Connection",
+          "neededWhen": "A variable is named after a token, a key or a connection description, or a script builds a header from a credential"
+        },
+        {
+          "name": "Credential inputs on activities that need a key and have no connection",
+          "kind": "Activity",
+          "neededWhen": "A key is typed into an input or read from a variable"
+        },
+        {
+          "name": "Sensitive inputs on activities that take personal data",
+          "kind": "Activity",
+          "neededWhen": "A bank account number is visible in the inputs of a step"
+        },
+        {
+          "name": "A mark on every input that an activity copies into its result, its own state or a fault",
+          "kind": "Activity",
+          "neededWhen": "A secret bound to such an input can be read in a run"
+        },
+        {
+          "name": "A secret store, with rotation",
+          "kind": "Host setting",
+          "neededWhen": "A secret is in a definition, an export or a run"
+        },
+        {
+          "name": "Retention, deletion and access rights for the document store",
+          "kind": "Agreement",
+          "neededWhen": "Nobody knows how long a stored document is kept or who deletes it"
+        },
+        {
+          "name": "The host limits for request and answer size",
+          "kind": "Host setting",
+          "neededWhen": "A request with a large file is refused and nobody knows which limit applied"
+        }
       ],
       "checks": [
         "No variable holds a document, a file or a full answer that only one step uses.",
         "Documents are passed between workflows as references.",
-        "No variable, input, header, address or script holds a credential, a token or a key.",
+        "No variable holds a credential, a token or a key.",
+        "No input, header or address holds a credential, a token or a key as text.",
+        "No script holds or builds a credential, a token or a key.",
         "Every credential is a secret binding or comes from a connection.",
-        "Inputs that take personal data are marked sensitive by their activity.",
+        "Every input that takes personal data is marked sensitive by its activity.",
         "Personal data in variables is limited to what a later decision or step reads.",
-        "Upload limits are set on every endpoint that takes files."
+        "No step receives personal data that it does not use.",
+        "No document is stored at more than one point of the same process.",
+        "Every endpoint that takes files has upload limits set."
       ]
     },
     {
@@ -734,27 +1150,57 @@
         "compensation-scope",
         "http-endpoint-fault-mapping"
       ],
-      "signsWorkflowWrong": [
-        "A decision after most steps asks whether the step succeeded.",
-        "A failure path is drawn next to every business path, so each step has two exits and a join.",
-        "A customer-facing \"rejected\" is reported with a server-error status.",
-        "An HTTP response says 200 while its body says something went wrong.",
-        "An outcome is declared on a reusable activity and no path in its body ever completes with it.",
-        "The undo of a write is drawn by hand on some failure paths and forgotten on others."
+      "notYetOnDefaultHost": [
+        "Other incident strategies",
+        "Compensation Scope",
+        "Installed activities with child activities"
       ],
-      "signsCapabilityMissing": [
-        "Reusable activities have an outcome called \"Fail\" or \"Error\" next to their business outcomes.",
-        "A sub-process returns an object with a success flag, a status code and a list of errors.",
-        "The same block of \"build error, report it, end\" is copied after every step."
+      "buildingBlocks": [
+        {
+          "name": "Activities that declare their business outcomes",
+          "kind": "Activity",
+          "neededWhen": "A decision after a step tests a success flag or a status code that the activity returned"
+        },
+        {
+          "name": "Activities that fault with a stable code, a category and a clear message",
+          "kind": "Activity",
+          "neededWhen": "Incidents cannot be triaged, or the same failure has different codes in different places"
+        },
+        {
+          "name": "A short published list of fault codes and categories",
+          "kind": "Agreement",
+          "neededWhen": "Reusable activities use codes and categories that nobody else recognises"
+        },
+        {
+          "name": "An undo activity for each activity that writes to another system",
+          "kind": "Undo activity",
+          "neededWhen": "A write must be undone when a later step fails, and the undo is drawn by hand"
+        },
+        {
+          "name": "A custom incident strategy, when the two built-in ones do not fit",
+          "kind": "Host setting",
+          "neededWhen": "Certain fault categories must go to another team"
+        },
+        {
+          "name": "A scope activity for a duty that must be fulfilled however the work inside it ends",
+          "kind": "Activity",
+          "neededWhen": "A reservation must be released on every way out; see [Protect an entity from concurrent change](protect-an-entity.md)"
+        }
       ],
       "checks": [
-        "No outcome is named Fail, Failed or Error next to business outcomes.",
-        "Every declared outcome is reached by at least one Complete, and every outcome is connected by the caller.",
-        "Every Fault has a code and a category from the published list.",
+        "No reusable activity you build declares an outcome named Fail, Failed or Error next to its business outcomes.",
+        "Every built-in failure outcome, such as Failed, Timeout and Unmatched status code on Send HTTP Request, is connected to a Fault or to the boundary path.",
+        "No failure path is drawn after a step except at the boundary of the process.",
+        "Every declared outcome of a reusable activity is reached by at least one Complete.",
+        "Every declared outcome is connected by the caller.",
+        "Every Fault has a code from the published list.",
+        "Every Fault has a category from the published list.",
         "No decision tests a success flag or a status code that an activity returned.",
-        "The workflow's incident strategy is chosen on purpose and the reason is in its description.",
-        "Writes to other systems that a later failure must undo are in a compensation scope.",
-        "No response is written by hand for a technical failure."
+        "No reusable activity returns an object with a success flag, a status code or a list of errors.",
+        "The workflow's description states why its incident strategy was chosen.",
+        "Every write to another system that a later failure must undo is in a compensation scope.",
+        "No response is written by hand for a technical failure.",
+        "No rejection is answered with a server-error status."
       ]
     },
     {
@@ -775,24 +1221,54 @@
         "operation-key",
         "incidents"
       ],
-      "signsWorkflowWrong": [
-        "Several writes in a row, each followed by its own failure handling.",
-        "An undo that is drawn on one failure path and absent on the next.",
-        "A process that leaves records behind in one system when another system refuses.",
-        "A step that cannot be undone placed before steps that can fail."
+      "notYetOnDefaultHost": [
+        "Compensation Scope",
+        "Compensate",
+        "Confirm",
+        "Compensation incidents and operator actions"
       ],
-      "signsCapabilityMissing": [
-        "A write activity exists without an undo activity.",
-        "A failure message asks for manual intervention.",
-        "An undo activity fails when there is nothing to undo."
+      "buildingBlocks": [
+        {
+          "name": "An undo activity for every activity that writes to another system",
+          "kind": "Undo activity",
+          "neededWhen": "A write activity exists without an undo activity, or a failure message asks for manual intervention"
+        },
+        {
+          "name": "Writes and undos that use the operation key the engine gives them",
+          "kind": "Activity",
+          "neededWhen": "A repeat after a crash or a retry writes twice"
+        },
+        {
+          "name": "An undo that works whether or not the write happened",
+          "kind": "Undo activity",
+          "neededWhen": "An undo activity fails when there is nothing to undo"
+        },
+        {
+          "name": "A fault with the category `outcome-unknown` when a call timed out and the activity cannot tell whether the write happened",
+          "kind": "Activity",
+          "neededWhen": "A write with an uncertain result is treated as not done, and is left in place"
+        },
+        {
+          "name": "A result on the write activity that carries what the undo needs",
+          "kind": "Activity",
+          "neededWhen": "The undo cannot be bound to the result of its step"
+        },
+        {
+          "name": "The other system applies a write at most once per operation key, undoes it for that key, and refuses a late write whose undo has already arrived",
+          "kind": "Agreement",
+          "neededWhen": "A scope is relied on for a system whose owner has not agreed to this"
+        }
       ],
       "checks": [
         "Every group of writes that must succeed or fail together is in one compensation scope.",
-        "Every step except the last has a compensation, or a stated reason why it has none.",
+        "Every step except the last has a compensation, or its description says why it has none.",
         "Both outcomes of every scope are connected.",
+        "The Compensated path leads to a step with a business name.",
         "No undo is drawn by hand outside a scope.",
+        "No two writes in a row each have their own failure path.",
         "Every reusable activity that writes has its own scope.",
-        "Steps that cannot be undone come last."
+        "No step that cannot be undone comes before a step that can fail.",
+        "No Fault message asks for manual intervention to remove written data."
       ]
     },
     {
@@ -811,24 +1287,63 @@
         "outcomes",
         "start-idempotency-key"
       ],
-      "signsWorkflowWrong": [
-        "Entities that stay blocked until someone clears them by hand.",
-        "Release steps on some failure paths and not on others.",
-        "A reservation held while the process waits for a person.",
-        "\"Already in use\" reported as a server error."
+      "notYetOnDefaultHost": [
+        "Compensation Scope",
+        "Installed activities with child activities"
       ],
-      "signsCapabilityMissing": [
-        "A workflow passes an expiry far in the future because the activity demands one and no default exists.",
-        "Release is drawn in several places in one process.",
-        "A conflict surfaces as a failure with an incident, and someone closes these incidents every day."
+      "buildingBlocks": [
+        {
+          "name": "Write activities that refuse an outdated write and report it as an outcome",
+          "kind": "Activity",
+          "neededWhen": "A process reserves an entity only to avoid overwriting a change"
+        },
+        {
+          "name": "**Reserve** with the outcomes Reserved and In use",
+          "kind": "Activity",
+          "neededWhen": "A conflict surfaces as a failure with an incident, and someone closes these incidents every day"
+        },
+        {
+          "name": "An expiry on Reserve with a sensible default and an upper limit",
+          "kind": "Activity",
+          "neededWhen": "A workflow passes an expiry far in the future because the activity demands one and no default exists"
+        },
+        {
+          "name": "**Release** that succeeds when the reservation is already gone or expired",
+          "kind": "Undo activity",
+          "neededWhen": "Releasing twice, or after expiry, faults"
+        },
+        {
+          "name": "A reservation result that Release takes as input",
+          "kind": "Activity",
+          "neededWhen": "A token is copied through variables to reach Release"
+        },
+        {
+          "name": "**Hold reservation**: takes the reservation, returns it, and does nothing else",
+          "kind": "Activity",
+          "neededWhen": "A compensation scope has no first step to carry Release as its undo"
+        },
+        {
+          "name": "One scope activity that reserves, runs the activities placed inside it, and releases however they end",
+          "kind": "Activity",
+          "neededWhen": "The reserve-and-release pattern is used in several processes, or Release is drawn in several places in one process"
+        },
+        {
+          "name": "The owning system holds the reservation, with a maximum expiry",
+          "kind": "Agreement",
+          "neededWhen": "Entities stay blocked until someone clears them by hand"
+        }
       ],
       "checks": [
-        "A reservation is used only where a check on write is not enough.",
+        "Every Reserve is for an entity whose owning system cannot refuse an outdated write, or for work that is long or touches several systems.",
         "Every Reserve has both outcomes connected.",
-        "Every reservation has an expiry that matches the duration of the work.",
-        "The work between reserve and release is in a compensation scope, with Release as the undo of the first step and as the last step.",
+        "Every reservation has an expiry.",
+        "No reservation has an expiry longer than the upper limit of its activity.",
+        "The work between reserve and release is in a compensation scope.",
+        "The first step of that scope has Release as its undo.",
+        "The last step of that scope is Release.",
         "Release appears nowhere outside that scope.",
-        "Nothing waits for a person or another party while a reservation is held."
+        "Nothing waits for a person or another party while a reservation is held.",
+        "No \"In use\" answer is reported to the caller as a server error."
       ]
     },
     {
@@ -850,25 +1365,44 @@
         "outcomes",
         "standalone-triggers"
       ],
-      "signsWorkflowWrong": [
-        "Two runs for one business request, a few seconds apart.",
-        "A run that fails with \"already exists\" from another system.",
-        "An import that stops at the first file it has seen before.",
-        "A caller that is told to \"wait and not retry\".",
-        "A new random id as the only identity of a request."
-      ],
-      "signsCapabilityMissing": [
-        "A workflow generates its own identifier for a request at the start, so two arrivals of one request can never be matched.",
-        "A script searches earlier records to find out whether a request is new.",
-        "A write activity has no key that the other system can recognise."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "Write activities that send the operation key of the step to the other system, and say \"safe to repeat\" in their description",
+          "kind": "Activity",
+          "neededWhen": "A run fails with \"already exists\" from another system, or a write activity sends no key the other system can recognise"
+        },
+        {
+          "name": "A registration activity per kind of business request, with the outcomes Registered and Already registered",
+          "kind": "Activity",
+          "neededWhen": "Two runs exist for one business request, or a script searches earlier records to find out whether a request is new"
+        },
+        {
+          "name": "An \"imported before?\" check that reads the system of record",
+          "kind": "Activity",
+          "neededWhen": "An import stops at the first file it has seen before"
+        },
+        {
+          "name": "A rule for each caller: it sends a request key with a start and repeats it on a retry",
+          "kind": "Agreement",
+          "neededWhen": "A workflow makes its own identifier for a request at the start, or a caller is told to wait and not retry"
+        },
+        {
+          "name": "The agreement with the owner of each system that it accepts and remembers the operation key",
+          "kind": "Agreement",
+          "neededWhen": "A write activity sends a key, but nobody knows whether the other system checks it"
+        }
       ],
       "checks": [
-        "Every start by another system or application carries an idempotency key, and the caller repeats the key on a retry.",
-        "Every process that creates something has a business check with a drawn path for \"already registered\".",
+        "The workflow's description says how each caller sends a request key with a start.",
+        "Every process that creates something has a business check with the outcome **Already registered**.",
+        "Every **Already registered** outcome is connected to a path.",
         "No \"already done\" situation ends in a fault.",
-        "Every activity that writes to another system uses the operation key.",
+        "Every activity that writes to another system says in its description that it is safe to repeat.",
         "Every import step checks what was imported before and has an outcome for it.",
-        "No workflow that is started with a key has the persistence mode Ephemeral."
+        "No workflow that is started with a key has the persistence mode Ephemeral.",
+        "No workflow makes a new random identifier at the start as the only identity of a request.",
+        "In the runs, no business key is the correlation id of two runs that both passed **Registered**."
       ]
     },
     {
@@ -894,18 +1428,40 @@
         "incident-strategies",
         "start-idempotency-key"
       ],
-      "signsWorkflowWrong": [
-        "One trigger workflow per job, each a copy of the others with one name changed.",
-        "A schedule far in the future that means \"off\".",
-        "A diagram that asks \"started by the schedule?\" before most steps.",
-        "One failed item ends the run, and the remaining items wait until the next night.",
-        "The only report of a job is \"started\".",
-        "A fixed delay between items to slow the job down."
+      "notYetOnDefaultHost": [
+        "Bulk Dispatch Workflows"
       ],
-      "signsCapabilityMissing": [
-        "A script in the job workflow advances a page number or a cursor.",
-        "A script reads a schedule or an \"enabled\" flag from configuration.",
-        "The job workflow pushes results into a list variable after every item."
+      "buildingBlocks": [
+        {
+          "name": "A selecting activity per source, which returns a batch of at most 1,000 item keys and the outcome \"No more items\"",
+          "kind": "Activity",
+          "neededWhen": "A script in the job workflow advances a page number or a cursor"
+        },
+        {
+          "name": "A selection that marks the items it hands out, or that selects by a state the per-item workflow changes",
+          "kind": "Activity",
+          "neededWhen": "A second run picks up the same items as the first"
+        },
+        {
+          "name": "\"Open job run\" with the outcomes Opened and Already running, and a job run record behind it",
+          "kind": "Activity",
+          "neededWhen": "Two runs of one job overlap, or a job relies on a setting that allows one run at a time"
+        },
+        {
+          "name": "\"Record item result\", which stores the result with the job reference",
+          "kind": "Activity",
+          "neededWhen": "The job workflow pushes results into a list variable after every item"
+        },
+        {
+          "name": "\"Summarise job run\", which returns the totals for a job reference",
+          "kind": "Activity",
+          "neededWhen": "The only report of a job is \"started\""
+        },
+        {
+          "name": "Standalone triggers in the host, with permissions for who may manage, enable and pause them",
+          "kind": "Host setting",
+          "neededWhen": "A script reads a schedule or an \"enabled\" flag from configuration, or a schedule lies far in the future to mean \"off\""
+        }
       ],
       "checks": [
         "The per-item workflow can be started for one item without the job.",
@@ -915,8 +1471,13 @@
         "No script in a job workflow handles paging.",
         "Every Bulk Dispatch Workflows receives at most 1,000 items.",
         "No slot of a Bulk Dispatch Workflows writes a variable that is declared outside it.",
-        "Every job workflow ends with a summary step and reports it.",
-        "A second start of a job that is still running ends on a drawn path."
+        "Every Dispatch Workflow that starts an item run sets the item's business key as its correlation id.",
+        "Every Dispatch Workflow that starts an item run passes the job reference as an input.",
+        "Every per-item workflow target is picked from the list.",
+        "Every job workflow ends with a summary step.",
+        "Every job workflow reports its summary.",
+        "A second start of a job that is still running ends on a drawn path.",
+        "No Delay between items slows the job down."
       ]
     },
     {
@@ -938,29 +1499,58 @@
         "outcomes",
         "decisions"
       ],
-      "signsWorkflowWrong": [
-        "A process that ends with \"ticket created\" and a second process that starts with \"ticket approved\".",
-        "The original request is stored so that it can be sent in again after approval.",
-        "A case that needs a person is reported to the caller as a server error.",
-        "A case that no rule covers is treated as the most common case, because that was the default branch.",
-        "A task with the title \"Approval\" and no facts, so the person has to search for the case.",
-        "A four-eyes rule that can be switched off in a script.",
-        "The whole case, with all documents, copied into the task."
-      ],
-      "signsCapabilityMissing": [
-        "A workflow creates a ticket in another system through a call and then ends.",
-        "A workflow starts with \"is this a re-submit?\" and looks up an earlier decision.",
-        "A script compares two user ids."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "User tasks in the host, with the inbox and the form editor",
+          "kind": "Host setting",
+          "neededWhen": "A workflow creates a ticket in another system through a call and then ends"
+        },
+        {
+          "name": "Permissions to read, act on and manage tasks, held by the roles of the business",
+          "kind": "Permission",
+          "neededWhen": "People cannot see the tasks they must decide, or can act on tasks of another team"
+        },
+        {
+          "name": "Groups that match the teams of the business",
+          "kind": "Host setting",
+          "neededWhen": "A task is assigned to a named person because there is no group for the team"
+        },
+        {
+          "name": "The four-eyes rule: a task access rule that refuses the person who decided the related task, or a check activity with the outcome \"Same person\"",
+          "kind": "Permission",
+          "neededWhen": "A script compares two user ids, or a four-eyes check can be switched off"
+        },
+        {
+          "name": "Forms, or a form provider for an existing form system",
+          "kind": "Host setting",
+          "neededWhen": "A person types a reason or an amount in a free text field without checks"
+        },
+        {
+          "name": "Activities that fetch what a task refers to",
+          "kind": "Activity",
+          "neededWhen": "The whole case, with all documents, is copied into the task"
+        },
+        {
+          "name": "A task screen in the business application, through the task API",
+          "kind": "Agreement",
+          "neededWhen": "Staff do not work in Studio and decide in another application"
+        }
       ],
       "checks": [
         "Every point where a person decides is a Create User Task in the process that needs the decision.",
         "Every action of every task is connected to a path.",
         "Every task title names the case.",
         "No process ends where it waits for a person and continues as a new request.",
-        "Every four-eyes approval is two tasks, and the rule that the persons differ is not a script.",
+        "No workflow starts by asking whether the request is a re-submit of an earlier one.",
+        "Every four-eyes approval is two tasks.",
+        "No script checks that the two persons of a four-eyes approval differ.",
         "No task carries a document or a file by value.",
+        "No task carries a secret.",
         "The decision whether a person is needed is a decision in the diagram or a decision table.",
-        "Every decision and every Switch has a connected path for the case that no rule covers, and that path leads to a task for a person or to a business result."
+        "Every user task has a deadline path with a Delay.",
+        "Every Switch and every Evaluate Decision has a connected path for the case that no rule covers (**Default** or **NoMatch**).",
+        "Every path for the case that no rule covers leads to a task for a person or to a business result."
       ]
     },
     {
@@ -984,27 +1574,57 @@
         "evaluate-decision",
         "log"
       ],
-      "signsWorkflowWrong": [
-        "A Log or a \"write history\" step after every activity.",
-        "One large object that travels through all steps and collects statuses, ids and errors.",
-        "The business record is switched on and off by a flag.",
-        "A recording step exists on the successful path and is absent on the rejection path.",
-        "The reason for a decision cannot be found a month later.",
-        "Full requests with personal data in log messages."
+      "notYetOnDefaultHost": [
+        "Compensation Scope"
       ],
-      "signsCapabilityMissing": [
-        "A workflow builds a \"history\" or \"timeline\" object in a script and sends it somewhere at the end.",
-        "A decision is made by a service and the workflow receives only yes or no.",
-        "A Log step is used to keep something that must be shown to a regulator."
+      "buildingBlocks": [
+        {
+          "name": "A recording activity for the system of record, named after the business event or with the event as an input",
+          "kind": "Activity",
+          "neededWhen": "A business event must be shown later, or a script builds a \"history\" object and sends it at the end"
+        },
+        {
+          "name": "The recording activity uses the [operation key](../glossary.md#operation-key)",
+          "kind": "Activity",
+          "neededWhen": "Always: a repeated step must not record the event twice"
+        },
+        {
+          "name": "Results that name what answered and its version, for calls to services and rule engines",
+          "kind": "Activity",
+          "neededWhen": "The workflow cannot tell which version of a service or rule set answered"
+        },
+        {
+          "name": "A decision activity that returns the rule set, its version and the reasons, when another system makes the decision",
+          "kind": "Decision activity",
+          "neededWhen": "A service decides and the workflow receives only yes or no"
+        },
+        {
+          "name": "Host logging routed by category, with the workflow instance id on every entry",
+          "kind": "Host setting",
+          "neededWhen": "Log entries of processes do not reach the place where operations looks"
+        },
+        {
+          "name": "How long run history is kept, and which values are stored",
+          "kind": "Host setting",
+          "neededWhen": "The technical history keeps personal data longer than allowed, or is gone before support needs it"
+        },
+        {
+          "name": "A link from a business record to the run, such as the run id or correlation id stored with the record",
+          "kind": "Activity",
+          "neededWhen": "A question about a case cannot be traced to the technical history"
+        }
       ],
       "checks": [
         "Every business event on the organisation's list has a recording step on every path where it can happen.",
-        "Every recorded decision includes the rule set, its version and the reasons.",
-        "No step exists only to note that another step ran.",
-        "No variable holds a status object that is updated by more than one step.",
-        "No Log message contains personal data, a secret or a whole request.",
+        "Every recording activity uses the operation key.",
+        "Every recording contains the outcome and the reasons.",
+        "Every recording names each configurable part the step used, with its version.",
+        "Evidence is recorded after each event, not only at the start or the end of a run.",
         "No fact that must be kept is recorded only with Log.",
-        "Every recording activity uses the operation key."
+        "No step exists only to say that another step ran.",
+        "No variable holds a status object that more than one step updates.",
+        "No recording or Log message contains a secret or a full request.",
+        "No recording or Log message contains personal data that the record does not need."
       ]
     },
     {
@@ -1031,29 +1651,55 @@
         "log",
         "telemetry-collection"
       ],
-      "signsWorkflowWrong": [
-        "The only figure anyone quotes is the number of failed runs.",
-        "A rejected application counts as a success because its run completed.",
-        "A phase the owner asks about is spread over twelve unnamed steps.",
-        "A wait happens inside an activity, so the time shows as work.",
-        "Every team has its own spreadsheet with its own definition of cycle time.",
-        "Figures change when old runs are removed."
-      ],
-      "signsCapabilityMissing": [
-        "A workflow builds counters or timestamps in variables and sends them somewhere at the end.",
-        "Someone opens runs one by one to work out an average.",
-        "The owner's report is made from log lines.",
-        "Rejections are counted by searching for a word in a message."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "Dashboards in the host, with the workflow questions and the permission for owners to read them",
+          "kind": "Host setting",
+          "neededWhen": "Someone opens runs one by one to work out an average"
+        },
+        {
+          "name": "A recording activity that stores the business result, its reason, the milestone times and the correlation id",
+          "kind": "Activity",
+          "neededWhen": "A workflow builds counters or timestamps in variables and sends them somewhere at the end"
+        },
+        {
+          "name": "A dataset for the dashboards over those business records, with result, reason and product as fields",
+          "kind": "Report",
+          "neededWhen": "The owner's report is made from log lines, or rejections are counted by searching for a word in a message"
+        },
+        {
+          "name": "Figures per milestone over many runs: an export of the run history to the reporting store, or times written by the recording activity",
+          "kind": "Report",
+          "neededWhen": "Every team has its own spreadsheet with its own definition of cycle time"
+        },
+        {
+          "name": "Retention of runs and of telemetry that matches the period the owner reports on",
+          "kind": "Host setting",
+          "neededWhen": "Figures change when old runs are removed"
+        },
+        {
+          "name": "The telemetry of the host sent to the built-in receiver or to the organisation's own monitoring, with the logging routed by category",
+          "kind": "Host setting",
+          "neededWhen": "Technical speed and load cannot be watched apart from business measures"
+        },
+        {
+          "name": "Fixed lists for reasons, as outcomes or as values of a decision table",
+          "kind": "Pick list",
+          "neededWhen": "Rejection reasons are free text"
+        }
       ],
       "checks": [
-        "Every measure is written down with the question it answers and its owner.",
+        "The workflow's description lists every measure with the question it answers.",
+        "The workflow's description names the owner of every measure.",
         "Every milestone the owner wants timed is one named step, block or reusable activity.",
         "Every wait is a step of its own.",
-        "Every path ends with a recording step that writes the business result and, for a rejection, a reason from a fixed list.",
+        "On every path, the recording of the last business event carries the business result.",
+        "Every recorded rejection carries a reason from a fixed list.",
         "The run carries the business key as its correlation id.",
         "No variable holds a counter or a timestamp that exists only for reporting.",
-        "Business measures are counted from business records, not from run status.",
-        "The period the owner reports on is covered by the retention of the data behind it."
+        "Every business measure on the owner's dashboard reads business records, not run status.",
+        "The host's retention of the data behind each measure covers the period the owner reports on."
       ]
     },
     {
@@ -1079,32 +1725,221 @@
         "run-history",
         "user-task-api"
       ],
-      "signsWorkflowWrong": [
-        "An input named \"debug\", \"dry run\" or \"bypass\" on a workflow that runs in production.",
-        "A branch that turns off a check, a reservation or a write \"for testing\".",
-        "A mock of a system built as a workflow with an endpoint.",
-        "Test endpoints next to the production endpoints, with weaker access rules.",
-        "A scheduled job in production that starts a workflow named \"Test\".",
-        "A copy of a workflow with the validation removed, used for tests and bulk loads."
-      ],
-      "signsCapabilityMissing": [
-        "A workflow with \"Mock\" or \"Test\" in its name is published in production.",
-        "Process engineers test by publishing to production and watching.",
-        "An endpoint exists that runs part of a process \"without consequences\".",
-        "A change is tested by one person who runs the main path once.",
-        "A rejection path fails in production and nobody can say when it last worked."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "The same connection names in every environment, each with its own address and credentials",
+          "kind": "Connection",
+          "neededWhen": "A workflow is changed when it moves between environments, or a connector key in configuration points to a mock"
+        },
+        {
+          "name": "A stand-in service for each system that has no test instance, reached through the test connection",
+          "kind": "Connection",
+          "neededWhen": "A mock of a system is built as a workflow with an endpoint"
+        },
+        {
+          "name": "Stand-ins whose answer is chosen by the test data, including a rejection, a slow answer and a failure",
+          "kind": "Connection",
+          "neededWhen": "A rejection or failure path can only be reached by changing the workflow"
+        },
+        {
+          "name": "A test environment that Studio connects to",
+          "kind": "Host setting",
+          "neededWhen": "Workflow engineers test by publishing to production and watching"
+        },
+        {
+          "name": "Tests for every connector activity, run without a live system",
+          "kind": "Check in the pipeline",
+          "neededWhen": "A connector activity's mapping or failure behaviour is only seen in a workflow run"
+        },
+        {
+          "name": "A release step that selects what goes to production",
+          "kind": "Check in the pipeline",
+          "neededWhen": "A workflow with \"Mock\" or \"Test\" in its name is published in production"
+        },
+        {
+          "name": "A scenario runner that starts each scenario, delivers what the run waits for, and compares the run with the expectation",
+          "kind": "Check in the pipeline",
+          "neededWhen": "A change is tested by one person who runs the main path once"
+        },
+        {
+          "name": "A coverage report: the steps and outcomes of the published workflow that are in no scenario's run",
+          "kind": "Report",
+          "neededWhen": "A rejection path fails in production and nobody can say when it last worked"
+        },
+        {
+          "name": "Deadline periods as named settings, with short values in the test environment",
+          "kind": "Setting",
+          "neededWhen": "A deadline scenario waits for the real period"
+        }
       ],
       "checks": [
-        "No workflow in the production set has a name or a route that marks it as a test or a mock.",
-        "No production workflow has an input, variable or branch that exists for testing.",
-        "Every system a workflow calls is reached through a named connection that exists in the test environment.",
+        "No workflow in the production set has a name that marks it as a test or a mock.",
+        "No workflow in the production set has a route that marks it as a test or a mock.",
+        "No production workflow has an input that exists for testing.",
+        "No production workflow has a branch that turns off a check, a reservation or a write for testing.",
+        "Every system a workflow calls is reached through a named connection.",
+        "Every connection a workflow uses exists in the test environment.",
         "Every decision table has saved test cases.",
-        "Every connector activity has unit tests.",
-        "Every process has a scenario for the main path, for each rejection, for each deadline and for each failure a step can report.",
-        "Every end and every connected outcome of the workflow is reached by at least one scenario.",
+        "Every connector activity the workflow uses has tests in the pipeline.",
+        "The test set has a scenario for the main path of every process.",
+        "The test set has a scenario for each rejection, each deadline and each failure a step can report.",
+        "The coverage report shows every end and every connected outcome reached by at least one scenario.",
         "The scenarios run in the pipeline before a version is published to production.",
-        "No scenario waits for a real deadline period, and none calls a production system.",
-        "No endpoint runs a part of a process outside the normal entry."
+        "No scenario waits for a real deadline period.",
+        "No scenario calls a production system.",
+        "No endpoint runs a part of a process outside the normal entry.",
+        "No production trigger starts a workflow that exists for testing."
+      ]
+    },
+    {
+      "id": "keep-contracts-stable",
+      "title": "Keep the contracts a workflow depends on stable",
+      "group": "Running and changing",
+      "path": "keep-contracts-stable.md",
+      "migrationPath": null,
+      "evidence": "field",
+      "principles": [
+        "depend-on-contracts",
+        "configuration-is-named",
+        "activity-is-a-technical-capability"
+      ],
+      "capabilities": [
+        "workflow-versions",
+        "reusable-activity-versions",
+        "activity-versions",
+        "decision-table-versions",
+        "dispatch-target-pinning",
+        "upgrade-plans"
+      ],
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "Activities whose contract stays compatible within a major version",
+          "kind": "Activity",
+          "neededWhen": "A deployment of an activity breaks workflows that were not changed"
+        },
+        {
+          "name": "The old major version of an activity kept installed while workflows and runs use it",
+          "kind": "Host setting",
+          "neededWhen": "A run started months ago faults because its activity version is gone"
+        },
+        {
+          "name": "A list of which published workflows use which setting, script function, connection and event",
+          "kind": "Report",
+          "neededWhen": "Nobody can say what a change to a setting or a library will reach"
+        },
+        {
+          "name": "Named settings, read through a host function, instead of values typed into steps",
+          "kind": "Setting",
+          "neededWhen": "A value that may change is typed into several workflows"
+        },
+        {
+          "name": "A review of changes to settings, script libraries, connections and events in the delivery pipeline",
+          "kind": "Check in the pipeline",
+          "neededWhen": "A change to a shared part reaches production without review"
+        },
+        {
+          "name": "Agreed contracts with other systems: fields, answers, versions",
+          "kind": "Agreement",
+          "neededWhen": "A change in another system breaks a workflow without warning"
+        }
+      ],
+      "checks": [
+        "No step reads a variable of a reusable activity or of another workflow.",
+        "No step reads a field that the result of the step before it does not declare.",
+        "Every Dispatch Workflow target is picked from the list, or the step's description says why it is computed.",
+        "No reusable activity changed an input, output or outcome without a new major version.",
+        "The workflow's description lists the settings, script libraries, connections and events it uses.",
+        "No setting, script function, connection or event that the workflow uses has changed its meaning under the same name."
+      ]
+    },
+    {
+      "id": "change-a-running-process",
+      "title": "Change a process that has runs in flight",
+      "group": "Running and changing",
+      "path": "change-a-running-process.md",
+      "migrationPath": null,
+      "evidence": "none",
+      "principles": [
+        "diagram-is-the-procedure",
+        "configuration-is-named",
+        "depend-on-contracts"
+      ],
+      "capabilities": [
+        "workflow-versions",
+        "publish-unpublish-restore",
+        "pinned-versions",
+        "reusable-activity-versions",
+        "upgrade-plans",
+        "dispatch-target-pinning",
+        "decision-table-versions",
+        "definition-reconciliation",
+        "export"
+      ],
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "Activities that stay compatible within a major version: no removed input, no changed meaning, no new outcome",
+          "kind": "Activity",
+          "neededWhen": "Old runs fault after a deployment with an unknown activity or input"
+        },
+        {
+          "name": "The old major version of an activity kept installed next to the new one while runs use it",
+          "kind": "Host setting",
+          "neededWhen": "A run started months ago faults because its activity version is gone"
+        },
+        {
+          "name": "A release pipeline that takes workflows, reusable activities and decision tables from source control and brings them to each environment in a fixed order: tables, then reusable activities, then workflows",
+          "kind": "Check in the pipeline",
+          "neededWhen": "Workflow and decision table reach production on different days, or a definition is changed by hand in production"
+        },
+        {
+          "name": "Reconciliation of workflow definitions from a folder of files or a Git repository at start-up, with publication switched on where the environment must follow the source",
+          "kind": "Host setting",
+          "neededWhen": "Production holds what was clicked, not what was reviewed"
+        },
+        {
+          "name": "The pipeline step that carries reusable activities and decision tables to the next environment and publishes them",
+          "kind": "Check in the pipeline",
+          "neededWhen": "Version numbers differ between acceptance and production for the same content"
+        },
+        {
+          "name": "Connections, settings and secrets with the same names in every environment and different values",
+          "kind": "Host setting",
+          "neededWhen": "A definition must be edited before it can be promoted"
+        },
+        {
+          "name": "A report of open runs per workflow version, by age and by step",
+          "kind": "Report",
+          "neededWhen": "Nobody can say how many runs a change touches, or a release waits until \"all running instances are finished\""
+        },
+        {
+          "name": "A tested procedure per process for a case that must move to new rules and cannot start again",
+          "kind": "Agreement",
+          "neededWhen": "Open runs are deleted or cancelled to \"clean up\" before a release"
+        },
+        {
+          "name": "Separate rights for changing and for publishing, for workflows and for decision tables",
+          "kind": "Permission",
+          "neededWhen": "A change is published by the person who made it, without a decision. See [Control who may start, act, see and change](control-access.md)"
+        }
+      ],
+      "checks": [
+        "Every change in the release is marked compatible or breaking in the release note.",
+        "The release note says what happens to runs in flight.",
+        "The release note names who decided what happens to runs in flight.",
+        "Every workflow that uses a changed reusable activity is published again, or the release note says why it stays on the old version.",
+        "Every workflow that uses a changed decision table is published again, or the release note says why it stays on the old version.",
+        "Every workflow whose decision table changed in the release is published again.",
+        "Every workflow started by a computed Dispatch Workflow target keeps its inputs compatible.",
+        "No input, output or outcome is removed or renamed without a new major version.",
+        "New fields in an HTTP request are optional, or the change has its own route.",
+        "Every activity version, connection and setting that an older published version uses stays available while runs of that version exist.",
+        "Definitions and decision tables in production come from source control through the pipeline.",
+        "Connections and settings have the same names in every environment.",
+        "No open run was deleted or cancelled for a release.",
+        "Every version number means the same content in every environment."
       ]
     },
     {
@@ -1129,82 +1964,76 @@
         "run-retention",
         "runtime-permissions"
       ],
-      "signsWorkflowWrong": [
-        "A loop with a counter and a Delay around a call.",
-        "The same \"report the error\" steps after many activities, or a dispatch to an \"incident\" workflow on every failure path.",
-        "Faulted runs that are weeks old.",
-        "Callers are asked to send the request again after a failure.",
-        "Runs that completed while a step in them failed, and nobody chose Continue with incidents on purpose.",
-        "Operators delete faulted runs and start new ones by hand.",
-        "A time-out is discovered in production because nobody set one."
+      "notYetOnDefaultHost": [
+        "Other incident strategies",
+        "Compensation Scope"
       ],
-      "signsCapabilityMissing": [
-        "A process engineer asks how many times a call is tried, and nobody can say.",
-        "An operator retries a run and the customer gets two letters.",
-        "Operations hears about a faulted run from the customer.",
-        "Every incident has the same code and the message of an exception."
+      "buildingBlocks": [
+        {
+          "name": "Retry with back-off inside every connector activity, for failures that can pass: a time-out, a refused connection, a \"try again later\" answer",
+          "kind": "Connector activity",
+          "neededWhen": "A loop with a counter and a Delay is drawn around a call, or nobody can say how many times a call is tried"
+        },
+        {
+          "name": "The number of attempts, the waiting time and the time-out per connection or per system",
+          "kind": "Host setting",
+          "neededWhen": "A time-out is found in production because nobody set one, or changing a retry needs a new version of a workflow"
+        },
+        {
+          "name": "A fault with a stable code, a category and \"can be retried\", raised only when the attempts are used up",
+          "kind": "Connector activity",
+          "neededWhen": "Every incident has the same code and a technical message"
+        },
+        {
+          "name": "Operation keys passed to the receiving system on every write",
+          "kind": "Connector activity",
+          "neededWhen": "An operator retries a run and the customer gets two letters"
+        },
+        {
+          "name": "An alert when a run faults, an incident stays open or a run is parked",
+          "kind": "Report",
+          "neededWhen": "Operations hears about a faulted run from the customer, or faulted runs are weeks old"
+        },
+        {
+          "name": "A runbook per fault code: what it means, who repairs it, whether to retry",
+          "kind": "Agreement",
+          "neededWhen": "Recovery depends on one person"
+        },
+        {
+          "name": "An incident strategy for fault categories that need other handling than stop or continue",
+          "kind": "Host setting",
+          "neededWhen": "Neither Fault nor Continue with incidents fits a category of failure"
+        },
+        {
+          "name": "The reply deadline of HTTP endpoints, and how long finished, cancelled and faulted runs are kept",
+          "kind": "Host setting",
+          "neededWhen": "Callers wait too long for an answer, or old runs are removed by hand"
+        },
+        {
+          "name": "Roles that give operations `workflows/runtime:manage` without the right to change or publish workflows",
+          "kind": "Permission",
+          "neededWhen": "The people who recover runs can also change the process"
+        }
       ],
       "checks": [
         "No loop in the diagram exists only to try a failed call again.",
         "No path in the diagram exists only to report a technical failure to operations.",
-        "The incident strategy is chosen on purpose and the reason is in the description.",
-        "Every Send HTTP Request has a Timeout that the business agreed, or uses the default on purpose.",
-        "Timeout and Failed outcomes lead to a business path or to a Fault, never to a normal end.",
+        "No failure path dispatches a workflow whose only job is to report the failure.",
+        "The workflow's description gives the reason for its incident strategy.",
+        "Every Send HTTP Request has a Timeout, or its step description says that the default of 60 seconds is meant.",
+        "No Timeout outcome leads to a normal end.",
+        "No Failed outcome leads to a normal end.",
+        "No run of the workflow completed while a step in it faulted, unless the workflow uses Continue with incidents.",
         "Every step that writes to another system is safe to repeat.",
-        "The description names the team that owns the workflow's incidents.",
-        "Every fault code the workflow can raise has a runbook entry.",
-        "An alert exists for faulted runs, open incidents and parked runs.",
-        "Operations holds `workflows/runtime:manage` and does not hold the right to publish."
-      ]
-    },
-    {
-      "id": "change-a-running-process",
-      "title": "Change a process that has runs in flight",
-      "group": "Running and changing",
-      "path": "change-a-running-process.md",
-      "migrationPath": null,
-      "evidence": "none",
-      "principles": [
-        "diagram-is-the-procedure",
-        "configuration-is-named"
-      ],
-      "capabilities": [
-        "workflow-versions",
-        "publish-unpublish-restore",
-        "pinned-versions",
-        "reusable-activity-versions",
-        "upgrade-plans",
-        "dispatch-target-pinning",
-        "decision-table-versions",
-        "definition-reconciliation",
-        "export"
-      ],
-      "signsWorkflowWrong": [
-        "A reusable activity is published and nobody knows which workflows still use the old version.",
-        "A decision table is changed and the process shows no change, or changes on a day nobody chose.",
-        "Workflow and decision table reach production on different days.",
-        "A required field is added to an API and existing callers get rejections.",
-        "A run started before the change fails on the first step after its wait.",
-        "Version numbers differ between acceptance and production for the same content.",
-        "Open runs are deleted to \"clean up\" before a release."
-      ],
-      "signsCapabilityMissing": [
-        "A definition is changed by hand in production because the pipeline cannot bring it there.",
-        "Old runs fault after a deployment with an unknown activity or input.",
-        "Nobody can say which version of a decision table a published workflow uses.",
-        "A release waits until \"all running instances are finished\"."
-      ],
-      "checks": [
-        "Every change in the release is marked compatible or breaking.",
-        "The release note says what happens to runs in flight and who decided it.",
-        "Every workflow that uses a changed reusable activity or decision table is either published again or left on the old version on purpose.",
-        "No Evaluate Decision is expected to follow a new table version without a new publication of its workflow.",
-        "Every workflow started by a computed Dispatch Workflow target keeps its inputs compatible.",
-        "No input, output or outcome is removed or renamed without a new major version.",
-        "New fields in an HTTP request are optional, or the change has its own route.",
-        "Everything an older published version uses stays available while runs of that version exist.",
-        "Definitions and decision tables in production come from source control through the pipeline.",
-        "Connections and settings have the same names in every environment."
+        "The workflow's description names the team that owns its incidents.",
+        "Every fault code the workflow can raise has an entry in the runbook.",
+        "An alert exists for faulted runs.",
+        "An alert exists for open incidents.",
+        "An alert exists for parked runs.",
+        "No faulted run of the workflow is older than the repair period in the workflow's description.",
+        "No faulted or cancelled run of the workflow is followed by a run for the same case that was started by hand.",
+        "Operations holds `workflows/runtime:manage`.",
+        "Operations does not hold the right to publish."
       ]
     },
     {
@@ -1226,29 +2055,59 @@
         "standalone-triggers",
         "delay"
       ],
-      "signsWorkflowWrong": [
-        "A diagram has a loop whose only content is a delay and a question.",
-        "Many runs wake up at the same moment and most find nothing to do.",
-        "An event resumes more than one run, or a run continues with another customer's data.",
-        "Runs wait for months for an answer that was sent before they started to wait.",
-        "An event payload holds a complete document or a complete policy.",
-        "Nobody can say what happens when the answer never comes."
+      "notYetOnDefaultHost": [
+        "Event correlation id",
+        "Event match deadline",
+        "Publish Event correlation id",
+        "Local event on Publish Event"
       ],
-      "signsCapabilityMissing": [
-        "A workflow runs on a timer only to look whether something arrived.",
-        "Event names contain a policy number or another key.",
-        "Two workflows write the same business key in different ways, for example with and without leading zeros.",
-        "A run is resumed by an operator each time a message from a certain system comes in."
+      "buildingBlocks": [
+        {
+          "name": "A published list of events: the name, which business key is the correlation id, and the fields of the payload",
+          "kind": "Agreement",
+          "neededWhen": "Event names contain a policy number, or the waiting workflow cannot tell which fields the payload has"
+        },
+        {
+          "name": "One agreed way to write each business key",
+          "kind": "Agreement",
+          "neededWhen": "Two workflows write the same key in different ways, for example with and without leading zeros"
+        },
+        {
+          "name": "An adapter for every outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database",
+          "kind": "Trigger",
+          "neededWhen": "A workflow runs on a timer only to look whether something arrived, or an operator resumes a run each time a message comes in"
+        },
+        {
+          "name": "A producer for a standalone Event trigger, owned by the application, with its own authorisation",
+          "kind": "Trigger",
+          "neededWhen": "An event that starts work comes from a source nobody can pause, inspect or retry"
+        },
+        {
+          "name": "A stable identifier on every delivery",
+          "kind": "Trigger",
+          "neededWhen": "A signal that is sent twice is taken twice"
+        },
+        {
+          "name": "A \"get state\" operation on every connector activity that starts work elsewhere, and a way to have an answer sent again",
+          "kind": "Connector activity",
+          "neededWhen": "A deadline path cannot find out whether the answer was sent before the wait started. See [Call another system](call-a-system.md)"
+        }
       ],
       "checks": [
         "No loop exists whose body is a delay followed by a check on another system.",
-        "Every Event that waits has a fixed name and a correlation id, and Start new workflows is off.",
+        "Every Event that waits has a fixed name.",
+        "Every Event that waits has a correlation id.",
+        "Every Event that waits has Start new workflows off.",
         "Every Publish Event that answers one case has the same correlation id as the wait for that case.",
         "No event name contains a business key.",
         "Every waiting HTTP Endpoint has a path parameter that is filled from Route values.",
-        "Every wait has a deadline path, and that path asks for the state before it treats the answer as missing.",
+        "Every wait has a deadline path.",
+        "Every deadline path asks for the state before it treats the answer as missing.",
         "Where the other party can answer at once, the wait starts on a path beside the request, not after it.",
-        "Event payloads carry identifiers and results, not documents."
+        "Event payloads carry identifiers and results, not documents.",
+        "No variable holds a whole event payload.",
+        "No workflow runs on a timer only to look whether something arrived.",
+        "No run of the workflow has waited longer than the deadline on its wait."
       ]
     },
     {
@@ -1272,32 +2131,56 @@
         "create-user-task",
         "user-task-inbox"
       ],
-      "signsWorkflowWrong": [
-        "Runs that have been waiting for longer than any business rule allows.",
-        "A loop that adds one to a counter, waits a minute and asks again.",
-        "A separate scheduled workflow that searches for runs that are \"stuck\" and ends them.",
-        "A timeout that is reported as a server error to the customer.",
-        "A payment that arrives after the cancellation and is silently lost, or silently activates the policy.",
-        "An escalation that ends the task, so that the work of the first person is lost.",
-        "A deadline whose duration nobody in the business recognises."
-      ],
-      "signsCapabilityMissing": [
-        "The \"too late\" path ends in a step called \"notify operations\".",
-        "An offer is cancelled and activated in the same minute, and nobody was told.",
-        "The same period appears as a literal in many workflows and is changed in some of them.",
-        "A deadline path cannot find out whether the other system did the work after all.",
-        "An overdue task is found by a manager who scrolls through the group queue."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "Operations that refuse a change that comes too late, with an outcome such as \"Already paid\" or \"Offer cancelled\"",
+          "kind": "Connector activity",
+          "neededWhen": "An offer is cancelled and activated in the same minute, or a late payment is lost or activates the policy"
+        },
+        {
+          "name": "An \"escalate\" activity that informs the responsible person of a team, with the case, the step and the reason",
+          "kind": "Activity",
+          "neededWhen": "An escalation is a mail composed in a script, or a manager finds an overdue task by scrolling through the group queue"
+        },
+        {
+          "name": "Connector activities that set their own timeout from the connection and report \"no answer in time\" in one agreed way",
+          "kind": "Connector activity",
+          "neededWhen": "Seconds are tuned per call in many workflows. See [Call another system](call-a-system.md)"
+        },
+        {
+          "name": "A \"get state\" operation for every operation that starts work elsewhere",
+          "kind": "Connector activity",
+          "neededWhen": "A deadline path cannot find out whether the other system did the work after all"
+        },
+        {
+          "name": "An undo for every operation the \"too late\" path must take back",
+          "kind": "Undo activity",
+          "neededWhen": "The \"too late\" path ends in a step called \"notify operations\". See [Undo partial work](undo-partial-work.md)"
+        },
+        {
+          "name": "The agreed periods as named settings, including periods in working days",
+          "kind": "Setting",
+          "neededWhen": "The same period appears as a literal in many workflows and is changed in some of them"
+        }
       ],
       "checks": [
         "Every wait for an event, a call-back or a person has a deadline path with a Delay.",
-        "Every deadline path reminds, escalates or ends in a business result. None ends in a fault or in \"notify operations\".",
-        "The path after the wait checks whether the deadline has passed, and the path after the Delay checks whether the answer arrived.",
+        "Every deadline path reminds, escalates or ends in a business result.",
+        "No deadline path ends in a fault.",
+        "No deadline path ends in a step whose only job is to notify operations.",
+        "The path after the wait checks whether the deadline has passed.",
+        "The path after the Delay checks whether the answer arrived.",
         "Each of the two paths writes its own variable.",
         "The steps that change the entity on either path have a connected outcome for \"the other side was first\".",
-        "An escalation leaves the wait or the task open.",
-        "Every Send HTTP Request has a Timeout and a connected Timeout outcome.",
+        "No escalation path ends the wait or the task.",
+        "Every Send HTTP Request has a Timeout.",
+        "Every Send HTTP Request has a connected Timeout outcome.",
         "No loop counts time.",
-        "The duration of every deadline is named in the description of the step, with the business rule it comes from."
+        "No separate scheduled workflow searches for stuck runs and ends them.",
+        "The description of every Delay names its duration and the business rule it comes from.",
+        "No Delay duration that the business may change is typed as a literal.",
+        "No run of the workflow has waited longer than its longest deadline."
       ]
     },
     {
@@ -1319,24 +2202,47 @@
         "variable-write-history",
         "bulk-dispatch"
       ],
-      "signsWorkflowWrong": [
-        "A result that is right in most runs and wrong in some, with no failure reported.",
-        "A variable named \"result\" that three branches write.",
-        "A join that never continues because one of its branches waits for something that does not come.",
-        "Branches that pass values to each other through variables.",
-        "A diagram with twenty parallel branches, one per item."
+      "notYetOnDefaultHost": [
+        "Installed activities that run in the background",
+        "Bulk Dispatch Workflows"
       ],
-      "signsCapabilityMissing": [
-        "A branch calls an activity only to wait for another branch.",
-        "A script after the join repairs a variable that two branches wrote.",
-        "Parallel branches are drawn and the calls still take the sum of their durations."
+      "buildingBlocks": [
+        {
+          "name": "Connector activities that are safe to run next to each other: no shared state, one result per call",
+          "kind": "Connector activity",
+          "neededWhen": "Two branches that call the same system get each other's results"
+        },
+        {
+          "name": "Connector activities that run their call in the background, so that a slow call does not hold up the other branches",
+          "kind": "Connector activity",
+          "neededWhen": "Parallel branches are drawn and the calls still take the sum of their durations"
+        },
+        {
+          "name": "Activities that return their result and do not write workflow variables themselves",
+          "kind": "Activity",
+          "neededWhen": "A script after the join repairs a variable that two branches wrote, or the validation cannot see a write"
+        },
+        {
+          "name": "A limit per connection on calls at the same time, where the other system needs one",
+          "kind": "Host setting",
+          "neededWhen": "Parallel branches and parallel runs overload another system"
+        },
+        {
+          "name": "One activity that updates a counter or a balance in the system that owns it",
+          "kind": "Connector activity",
+          "neededWhen": "Several branches update a shared total in a workflow variable"
+        }
       ],
       "checks": [
         "No branch reads a variable that another branch of the same split writes.",
-        "No two branches write the same variable; the draft shows no warning about writes without a defined order, and a run shows no overwritten write.",
+        "No two branches write the same variable.",
+        "The draft shows no warning about writes without a defined order.",
+        "No run of the workflow shows a write that overwrote another branch.",
         "Every branch of a split reaches the same join, or ends on purpose.",
         "The results are combined in one step after the join.",
+        "No step after the join only repairs a variable that two branches wrote.",
         "A business answer of a branch is an outcome or a result, not a fault.",
+        "No branch contains a step whose only job is to wait for another branch.",
         "No split has one branch per item of a list."
       ]
     },
@@ -1359,28 +2265,44 @@
         "incidents",
         "run-history"
       ],
-      "signsWorkflowWrong": [
-        "Runs that are older than the longest duration the business can explain.",
-        "A run that continues after six weeks with the premium that was calculated on day one.",
-        "A second run is started for a case whose first run stopped on a fault.",
-        "A variable that holds a complete document for the whole life of the run.",
-        "A policy that stays reserved because its run waits for a person.",
-        "Operators who end runs by hand every week."
-      ],
-      "signsCapabilityMissing": [
-        "Nobody can say how many runs are open, or how old the oldest is.",
-        "Old runs fault after a release with \"unknown input\" or \"unknown activity\".",
-        "A run's state grows with every step.",
-        "After a crash, a letter is sent twice."
+      "notYetOnDefaultHost": [],
+      "buildingBlocks": [
+        {
+          "name": "Activities that stay compatible within a major version: no removed input, no changed meaning",
+          "kind": "Activity",
+          "neededWhen": "Old runs fault after a release with \"unknown input\" or \"unknown activity\". See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md)"
+        },
+        {
+          "name": "Activities that pass the [operation key](../glossary.md#operation-key) to the other system on every write",
+          "kind": "Connector activity",
+          "neededWhen": "A letter is sent twice after a crash. See [Survive a repeated request](repeat-safely.md)"
+        },
+        {
+          "name": "A host default for the persistence mode that fits the organisation",
+          "kind": "Host setting",
+          "neededWhen": "Workflows whose workflow engineer chose nothing get a mode that does not fit them"
+        },
+        {
+          "name": "A view or report of open runs by age and by step",
+          "kind": "Report",
+          "neededWhen": "Nobody can say how many runs are open, or how old the oldest is"
+        },
+        {
+          "name": "A store for large content, with activities that take and return references",
+          "kind": "Connector activity",
+          "neededWhen": "A run's state grows with every step. See [Handle large or sensitive values](payloads.md)"
+        }
       ],
       "checks": [
         "Every wait has a deadline path.",
-        "The persistence mode is chosen on purpose and is not Ephemeral.",
+        "The persistence mode is not Ephemeral.",
+        "The workflow's description says why the persistence mode was chosen.",
         "No variable holds a document, a file or a complete record of another system.",
         "Values that can change are read again after every wait.",
         "Nothing is reserved while the run waits.",
-        "The description says why the persistence mode was chosen.",
-        "For every change of the process, the treatment of runs in flight is decided before publication."
+        "No run is older than the longest duration the workflow's deadlines allow.",
+        "No second run was started for a case whose first run stopped on a fault.",
+        "For every change of the process, the release note says what happens to runs in flight."
       ]
     }
   ]

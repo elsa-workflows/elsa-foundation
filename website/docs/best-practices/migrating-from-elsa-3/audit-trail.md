@@ -43,8 +43,8 @@ For each record you find, ask who reads it and for how long it must exist. Recor
 | Context object that collects statuses and ids | Gone; the run's timeline and activity records hold what happened |
 | "Latest state" saved at the end | Gone |
 | Snapshots of the message per stage | Recorded activity inputs and outputs for the technical view; a reference in the business record where the business needs the document |
-| History sub-workflow at the end, behind a flag | A recording step at each business event, on every path |
-| Answer of a rules service without its reasons | Evaluate Decision with the responsible rules, or a decision activity that returns rule set, version and reasons |
+| History sub-workflow at the end, behind a flag | A recording step after each business event, on every path, with the outcome and the configuration used |
+| Answer of a rules service without its reasons | Evaluate Decision with the responsible rules and the table version selected on the step, or a decision activity that returns rule set, version and reasons |
 | Log persistence settings | Capture and retention settings of the host |
 | Log to named sinks | Log to the host's logging, routed by category |
 
@@ -60,12 +60,12 @@ For each record you find, ask who reads it and for how long it must exist. Recor
 
 | Item | Owner |
 |---|---|
-| List the business events that must be recorded, with reader and retention | Domain expert and compliance, with a process engineer |
-| Build the recording activity for the system of record | .NET engineer |
-| Place a recording step at each event, also on rejection paths | Process engineer |
-| Make decisions return their rule version and reasons | .NET engineer and domain expert |
-| Set capture and retention of run history on the host; route Log categories | .NET engineer and operations |
-| Remove the context object's status fields, the snapshot steps and the "latest state" save | Process engineer |
-| Review Log messages for personal data | Process engineer |
+| List the business events that must be recorded, with reader and retention | Domain expert and compliance, with a workflow engineer |
+| Build the recording activity for the system of record | Platform team |
+| Place a recording step after each event, also on rejection and cancellation paths | Workflow engineer |
+| Make decisions and calls to configurable services return the name and version of what answered, with the reasons | Platform team and domain expert |
+| Set capture and retention of run history on the host; route Log categories | Platform team and operations |
+| Remove the context object's status fields, the snapshot steps and the "latest state" save | Workflow engineer |
+| Review Log messages for personal data | Workflow engineer |
 
-A sound order is: agree the list of business events first. Remove the hand-made trail only after the recording steps exist, and do it together with the work on [Keep process context](../carry-context.md), because both remove the same object.
+A sound order is: agree the list of business events first. Remove the hand-made trail only after the recording steps exist, and do it together with the work on [Keep process context through the steps](../carry-context.md), because both remove the same object.

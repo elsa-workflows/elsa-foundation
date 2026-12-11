@@ -4,7 +4,7 @@ The Elsa 4 practice is on [Build a process from sub-processes](../compose.md). T
 
 ## Typical Elsa 3 shape
 
-In Elsa 3 a workflow marked "usable as activity" was the only way for a process engineer to reuse anything. It was therefore used for two different things:
+In Elsa 3 a workflow marked "usable as activity" was the only way for a workflow engineer to reuse anything. It was therefore used for two different things:
 
 1. Business sub-processes: "handle the policy request", "pre-process the claim".
 2. Technical capabilities that the toolbox did not have: run a transformation, run a query, call a plugin, report an error.
@@ -36,14 +36,14 @@ Search your export for:
 - A Finish activity or a trigger inside a reusable definition.
 - The auto-update setting per reusable definition.
 
-Sort the reusable definitions into two lists: business sub-processes and technical wrappers. The second list is the work for the .NET engineer.
+Sort the reusable definitions into two lists: business sub-processes and technical wrappers. The second list is the work for the platform team.
 
 ## What it becomes in Elsa 4
 
 | Elsa 3 | Elsa 4 |
 |---|---|
 | Workflow usable as activity, a business sub-process | A reusable activity with typed inputs, outputs and business outcomes |
-| Workflow usable as activity, a technical wrapper | An activity provided by the .NET engineer; the wrapper is removed |
+| Workflow usable as activity, a technical wrapper | An activity built by the platform team; the wrapper is removed |
 | The whole message and a context object in and out | The values the sub-process uses and produces |
 | Execute Workflow | Dispatch Workflow that waits for completion |
 | Dispatch Workflow without waiting | Dispatch Workflow; the outcome is Dispatched |
@@ -67,12 +67,12 @@ Sort the reusable definitions into two lists: business sub-processes and technic
 
 | Item | Owner |
 |---|---|
-| Sort reusable definitions into business sub-processes and technical wrappers | Process engineer and .NET engineer |
-| Build an activity for each technical wrapper and replace its call sites | .NET engineer, then process engineer |
-| Per business sub-process: name it, narrow its inputs and outputs, give it business outcomes | Process engineer, with a domain expert |
-| Remove levels that add no business meaning | Process engineer |
-| Per dispatch: decide reusable activity or separate workflow, and whether the caller waits | Process engineer |
-| Remove Finish and triggers from reusable bodies before export | Process engineer |
-| Agree how callers are upgraded now that they stay on their version | Process engineer and .NET engineer |
+| Sort reusable definitions into business sub-processes and technical wrappers | Workflow engineer and platform team |
+| Build an activity for each technical wrapper and replace its call sites | Platform team, then workflow engineer |
+| Per business sub-process: name it, narrow its inputs and outputs, give it business outcomes | Workflow engineer, with a domain expert |
+| Remove levels that add no business meaning | Workflow engineer |
+| Per dispatch: decide reusable activity or separate workflow (only for one of the four reasons on the main page), and whether the caller waits | Workflow engineer |
+| Remove Finish and triggers from reusable bodies before export | Workflow engineer |
+| Agree how callers are upgraded now that they stay on their version | Workflow engineer and platform team |
 
 A sound order is: replace the technical wrappers first, because that shortens every chain, then reshape the business sub-processes from the innermost outward together with their call sites.

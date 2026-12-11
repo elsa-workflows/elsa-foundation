@@ -2,19 +2,23 @@
 
 This guide shows how to solve business process problems with Elsa 4 workflows. It is organised by problem: each page takes one thing a process has to do and says how to model it.
 
-The guide has two readers. A **process engineer** draws the workflow. A **.NET engineer** provides the technical capabilities the workflow uses: activities, connections, functions and policies. Every page says what each of them does.
+The guide is written for the **workflow engineer**: the person who draws the workflow. Some practices need [building blocks](extending-the-toolbox.md) that are not drawn: activities built in code, connections, functions, permissions, settings. Every page names the building blocks it needs and when you need them, so you know what to ask for. The platform team that builds them finds what each page asks of them on [Building capabilities](building-capabilities.md). The words are explained in the [glossary](../glossary.md).
 
 Every problem page has the same parts:
 
 - **Problem**: what the process has to do, and what goes wrong when it is done the quick way.
-- **Practice**: the rule, with a small diagram.
-- **In the workflow**: the steps for the process engineer.
-- **Provided by the .NET engineer**: what must be in the toolbox before those steps can be drawn.
-- **Elsa 4 capabilities used**: the activities and features the page relies on.
-- **Signs it is going wrong**: what you notice in workflows and runs that already exist. The first list is repaired in the workflow. The second list means a capability is missing, and the .NET engineer adds it.
-- **Checks**: what a reviewer ticks before a workflow is published. The signs tell you where to look in what exists. The checks keep the same faults out of what is new.
+- **What you get without doing anything**: what Elsa 4 already does or keeps, so that nobody draws it again.
+- **Practice**: the rule, with a small diagram, and a table where you must choose.
+- **Why**: what the practice protects.
+- **Rules**: the rules that follow from it.
+- **In the workflow**: the steps in the designer.
+- **Building blocks**: what must be in the toolbox or around the process, and the sign that it is missing.
+- **Elsa 4 capabilities used**: the activities and features the page relies on. A capability marked *Not yet run by the default host* is described as designed; the default host refuses it today.
+- **Checks**: what a reviewer ticks before a workflow is published. The same checks find the faults in workflows that already exist.
 
 Start with the [principles](principles.md). Then read the pages for the problems your process has.
+
+The guide is also written to be read by AI assistants. Take the pages your organisation needs and let your own assistant derive its skills from them, for example to draw workflows, to ask for building blocks or to review. `catalogue.json` gives every page in a form a tool can read. The guide follows what Elsa 4 offers: when a capability changes, the pages that name it change with it.
 
 ## Before you draw
 
@@ -70,8 +74,9 @@ Start with the [principles](principles.md). Then read the pages for the problems
 
 ## Running and changing
 
-- [Operate and recover runs](operate-and-recover.md)
+- [Keep the contracts a workflow depends on stable](keep-contracts-stable.md)
 - [Change a process that has runs in flight](change-a-running-process.md)
+- [Operate and recover runs](operate-and-recover.md)
 
 ## Waiting, time and parallel work
 
@@ -80,9 +85,10 @@ Start with the [principles](principles.md). Then read the pages for the problems
 - [Do work in parallel](parallel-work.md)
 - [Keep a process alive for days or months](long-running-process.md)
 
-## For .NET engineers
+## Building blocks
 
-- [Providing capabilities](providing-capabilities.md)
+- [Extending the toolbox](extending-the-toolbox.md)
+- [Building capabilities](building-capabilities.md)
 
 ## For reviews
 
@@ -107,4 +113,4 @@ The guide stands on established practice in business process automation. These s
 
 ## For tools
 
-`catalogue.json` in this folder lists every page with its id, principles, capabilities and checks. It is generated from the pages, as are the review checklist and the tables on the capabilities page. Change a page, then run `python tools/docs/best-practices/generate.py`.
+`catalogue.json` in this folder lists every page with its id, principles, capabilities, building blocks and checks, and the capabilities the default host does not run yet. It is generated from the pages, as are this index, the review checklist and the tables on Building capabilities. Change a page, then run `python tools/docs/best-practices/generate.py`.

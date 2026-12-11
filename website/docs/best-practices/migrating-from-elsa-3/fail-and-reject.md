@@ -41,7 +41,7 @@ Then, per failing path, answer one question: is this a business answer or a repa
 |---|---|
 | Success and Fail outcomes plus an error object | Business outcomes only; a failure is a fault |
 | Decision on the success flag after each call | Gone |
-| Dispatch to an incident workflow | The workflow's incident strategy |
+| Dispatch to an incident workflow | The workflow's incident strategy; a report "Could not be handled" only at the boundary of the process, where the caller must be told |
 | Copied error block per step | Gone; one Fault with code and category where the sub-process itself detects a failure |
 | Rejection carried as a status code in the message | A declared outcome with a business name |
 | Hand-written error response per branch | The endpoint's fixed mapping for failures; hand-written responses for business answers only |
@@ -59,12 +59,12 @@ Then, per failing path, answer one question: is this a business answer or a repa
 
 | Item | Owner |
 |---|---|
-| Mark every failing path as business answer or repair job | Process engineer, with a domain expert |
-| Agree the list of fault codes and categories | .NET engineer and process engineer |
-| Per reusable definition: replace Fail with named business outcomes; turn repair jobs into faults | Process engineer |
-| Choose the incident strategy per workflow and remove the incident workflow | Process engineer |
-| Remove success checks and error blocks at the call sites | Process engineer |
-| Review every endpoint: failures answered by the endpoint, business answers by the workflow | Process engineer |
-| Find writes that need undoing and give their activities a compensation | .NET engineer |
+| Mark every failing path as business answer or repair job | Workflow engineer, with a domain expert |
+| Agree the list of fault codes and categories | Platform team and workflow engineer |
+| Per reusable definition: replace Fail with named business outcomes; turn repair jobs into faults | Workflow engineer |
+| Choose the incident strategy per workflow and remove the incident workflow | Workflow engineer |
+| Remove success checks and error blocks at the call sites | Workflow engineer |
+| Review every endpoint: failures answered by the endpoint, business answers by the workflow | Workflow engineer |
+| Find writes that need undoing and give their activities a compensation | Platform team |
 
 A sound order is bottom-up: change a reusable definition and its call sites together, starting with the ones called most.

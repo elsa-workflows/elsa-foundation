@@ -65,13 +65,13 @@ For each validation, record what is validated, against which schema, and who rec
 
 | Item | Owner |
 |---|---|
-| List every validation: what, which schema, who gets the findings | Process engineer |
+| List every validation: what, which schema, who gets the findings | Workflow engineer |
 | Choose the shape of a finding and of the "not valid" answer | Architect, with the owners of the API |
-| Build the validation activity with Valid and Invalid, a schema pick list and a fault for a missing schema | .NET engineer |
-| Move inline schemas to the schema store | Process engineer |
-| Decide per rule script: decision table, rule set, or part of the schema | Process engineer, with a domain expert |
-| Replace each four-part validation by the one activity | Process engineer |
-| Type the inputs of inner workflows and remove their validations | Process engineer |
-| Remove the copies without validation | Process engineer |
+| Build the validation activity with Valid and Invalid, a schema pick list and a fault for a missing schema | Platform team |
+| Move inline schemas to the schema store | Workflow engineer |
+| Decide per rule script: decision table, rule set, or part of the schema | Workflow engineer, with a domain expert |
+| Replace each four-part validation by the one activity | Workflow engineer |
+| Type the inputs of inner workflows and remove their validations | Workflow engineer |
+| Remove the copies without validation | Workflow engineer |
 
 A sound order is: agree the shape of a finding, build the activity as a replacement so that definitions convert, then simplify the intakes one by one.

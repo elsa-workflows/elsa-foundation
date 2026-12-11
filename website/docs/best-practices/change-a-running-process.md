@@ -8,9 +8,20 @@ Four questions must have an answer before anything is published. Which rules app
 
 Without answers, the change reaches production in parts. The workflow is new and the table is old. A run started in June continues with half of July's rules.
 
+## What you get without doing anything
+
+- A run keeps the published version of the workflow it started with. Publishing changes new runs only.
+- A published workflow keeps the exact version of each [reusable activity](../glossary.md#reusable-activity) it uses, the version of each [decision table](../glossary.md#decision-table) selected on its steps, and each Dispatch Workflow target picked from the list.
+- Publishing a reusable activity refuses a breaking change without a new major version.
+- Studio shows when a newer version of a reusable activity is available, and reviews the move before you make it.
+- A saved version is a fixed snapshot. Unpublish stops new starts and leaves open runs alone.
+- The persistence mode and the incident strategy are part of the published version.
+
+Not fixed for you: an [activity](../glossary.md#activity) built in code moves to the newest installed version with the same major number. Settings, [script libraries](../glossary.md#script-library), [connections](../glossary.md#connection) and computed Dispatch Workflow targets are read while the run goes. And there is no action that moves a run in flight to a newer version of its workflow.
+
 ## Practice
 
-**Every published version is fixed, and so is everything it uses. Decide for each change whether it is compatible or breaking, choose what happens to runs in flight, and move workflow, reusable activities, decision tables and configuration through the environments as one release.**
+**A published version fixes the workflow, its reusable activities, its decision tables and the dispatch targets picked from the list. Activities built in code move within their major version, and settings, script libraries, connections and computed dispatch targets are read while the run goes. Decide for each change whether it is compatible or breaking, choose what happens to runs in flight, and move workflow, reusable activities, decision tables and configuration through the environments as one release.**
 
 ```mermaid
 flowchart TD
@@ -21,11 +32,26 @@ flowchart TD
     D -->|No| F[Operations moves each case<br/>by an agreed procedure]
 ```
 
-Five rules follow:
+| Runs in flight | Use when | What happens |
+|---|---|---|
+| Let them finish | The old rules may still be applied to open cases | Publish. Open runs finish on their own version |
+| End and start again | The old rules may not be applied any more, and the case can start again | Each open run ends through its business path, and a new run starts on the new version |
+| Move by procedure | The case must follow the new rules and cannot start again | Operations follows an agreed, tested procedure per case. The engine does not move a run |
 
-1. **A run keeps the version it started with**: the workflow, the reusable activities inside it and the decision tables it evaluates. Publishing changes new runs only.
-2. **A caller is bound to an exact version.** A workflow gets a newer reusable activity or decision table only when it is changed and published again. Nothing follows "the newest" by itself, except a Dispatch Workflow whose target is computed.
-3. **Name each change compatible or breaking.** Removing or renaming an input, output or outcome, making an optional input required, changing a type or a default, and adding an outcome are breaking. Adding an optional input or output is compatible.
+Which parts are fixed at publication, and which a change reaches while a run goes, is listed in full on [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
+
+## Why
+
+- **A run must know its rules.** A run that starts on June's rules and continues on July's cannot be explained to the customer or to an auditor.
+- **A breaking change in a part reaches every workflow that uses it.** Named compatible or breaking, a change can be checked before it is published, not after runs fault.
+- **The parts that move while a run goes reach old runs too.** A new activity version within the same major, a setting or a script library reaches a run that started months ago. They must stay compatible.
+- **Half a release is a new, untested process.** A new workflow with an old table behaves in a way nobody reviewed.
+
+## Rules
+
+1. **A run keeps the version it started with**: the workflow, the reusable activities inside it, the decision tables it evaluates and the dispatch targets picked from the list. Publishing changes new runs only.
+2. **A caller is bound to an exact version of a reusable activity and a decision table.** A workflow gets a newer one only when it is changed and published again. An activity built in code, a computed Dispatch Workflow target, settings and script libraries do not wait for that. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
+3. **Name each change compatible or breaking.** What is breaking is listed in [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
 4. **Choose for runs in flight before publishing**: let them finish, end them and start again, or have operations move them. Write the choice in the release note.
 5. **One release, one source.** The definitions and tables that belong together come from source control and reach each environment together. Configuration differs per environment and is found by name.
 
@@ -50,7 +76,7 @@ Five rules follow:
 **For an HTTP contract:**
 
 1. Add fields as optional. A caller that does not send them still gets a valid answer.
-2. For a breaking change, publish a new route next to the old one, for example with a version in the path, and keep the old one until the callers have moved. See [Expose an HTTP API](expose-http-api.md).
+2. For a breaking change, publish a new route next to the old one, for example with a version in the path, and keep the old one until the callers have moved. See [Offer a process over HTTP](expose-http-api.md).
 
 **After the change:**
 
@@ -58,19 +84,19 @@ Five rules follow:
 2. To stop new starts without a successor, use **Unpublish**. Open runs go on. **Restore** brings the publication back.
 3. To go back, publish the earlier saved version again. Runs started on the withdrawn version finish on it, so decide for those too.
 
-## Provided by the .NET engineer
+## Building blocks
 
-| What | Why |
-|---|---|
-| Activities that stay compatible within a major version: no removed input, no changed meaning, no new outcome | So older published workflows and their open runs keep working after a deployment |
-| A new version of an activity next to the old one for a breaking change, with the old one kept installed while runs use it | A run started months ago still calls the old one |
-| A release pipeline that takes workflows, reusable activities and decision tables from source control and brings them to each environment in a fixed order: tables, then reusable activities, then workflows | So no environment gets half a change |
-| Reconciliation of workflow definitions from a folder of files or from a Git repository at start-up, with publication switched on where the environment must follow the source | So production holds what was reviewed, not what was clicked |
-| The step that carries reusable activities and decision tables to the next environment and publishes them | A table exports as a file through the API; the pipeline does the rest |
-| Connections, settings and secrets with the same names in every environment and different values | So a definition is promoted unchanged |
-| A report of open runs per workflow version, by age and by step | So "may they finish" is answered with numbers |
-| An agreed, tested procedure for a case that must move to new rules and cannot start again | Moving a run is an operations task with its own controls, not a modelling step |
-| Separate rights for changing and for publishing, for workflows and for decision tables | So a release is a decision. See [Control who may start, act, see and change](control-access.md) |
+| Building block | Kind | You need it when |
+|---|---|---|
+| Activities that stay compatible within a major version: no removed input, no changed meaning, no new outcome | Activity | Old runs fault after a deployment with an unknown activity or input |
+| The old major version of an activity kept installed next to the new one while runs use it | Host setting | A run started months ago faults because its activity version is gone |
+| A release pipeline that takes workflows, reusable activities and decision tables from source control and brings them to each environment in a fixed order: tables, then reusable activities, then workflows | Check in the pipeline | Workflow and decision table reach production on different days, or a definition is changed by hand in production |
+| Reconciliation of workflow definitions from a folder of files or a Git repository at start-up, with publication switched on where the environment must follow the source | Host setting | Production holds what was clicked, not what was reviewed |
+| The pipeline step that carries reusable activities and decision tables to the next environment and publishes them | Check in the pipeline | Version numbers differ between acceptance and production for the same content |
+| Connections, settings and secrets with the same names in every environment and different values | Host setting | A definition must be edited before it can be promoted |
+| A report of open runs per workflow version, by age and by step | Report | Nobody can say how many runs a change touches, or a release waits until "all running instances are finished" |
+| A tested procedure per process for a case that must move to new rules and cannot start again | Agreement | Open runs are deleted or cancelled to "clean up" before a release |
+| Separate rights for changing and for publishing, for workflows and for decision tables | Permission | A change is published by the person who made it, without a decision. See [Control who may start, act, see and change](control-access.md) |
 
 ## Elsa 4 capabilities used
 
@@ -78,43 +104,27 @@ Five rules follow:
 - **Publish, Unpublish, Restore**: publishing a version makes it the one new runs start on. Unpublish stops new starts and leaves open runs and the published content in place.
 - **Pinned runs**: a run and its waits stay bound to the exact published content they started on. That content is kept while runs refer to it.
 - **Reusable activity versions**: a published workflow stays on the activity version it was published with. A comparison classifies a change and states the smallest version increase it needs.
+- **Activity versions**: a published workflow uses the newest installed version of an activity built in code with the same major number; a step faults when none is installed.
 - **Change exact version** and **Activity definition upgrades**: review and apply a move to a newer activity version, per step or as a plan over many workflows.
-- **Dispatch Workflow**: a literal target is fixed at publication of the caller and its inputs are checked then; a computed target is resolved when the step runs.
+- **Dispatch Workflow**: a target picked from the list is fixed at publication of the caller and its inputs are checked then; a computed target is resolved when the step runs.
 - **Decision tables**: drafts and immutable numbered published versions. Evaluate Decision binds an exact version or the latest at publication of the workflow, and the workflow carries that content.
 - **Persistence mode and incident strategy** are part of the published version.
 - **Reconciliation from files or Git**: definitions are read at start-up and can be published in the same step. A file that changes content under an existing version number is not applied, so every change gets a new number.
 - **Export**: "Export JSON" and "Export artifact" for a workflow; a decision table as a decision file.
 
-For the life of a single long run, see [Keep a process alive for days or months](long-running-process.md).
-
-## Signs it is going wrong
-
-In the workflow or its runs. The process engineer redraws the workflow:
-
-- A reusable activity is published and nobody knows which workflows still use the old version.
-- A decision table is changed and the process shows no change, or changes on a day nobody chose.
-- Workflow and decision table reach production on different days.
-- A required field is added to an API and existing callers get rejections.
-- A run started before the change fails on the first step after its wait.
-- Version numbers differ between acceptance and production for the same content.
-- Open runs are deleted to "clean up" before a release.
-
-A capability is missing. Ask the .NET engineer for it:
-
-- A definition is changed by hand in production because the pipeline cannot bring it there.
-- Old runs fault after a deployment with an unknown activity or input.
-- Nobody can say which version of a decision table a published workflow uses.
-- A release waits until "all running instances are finished".
-
 ## Checks
 
-- [ ] Every change in the release is marked compatible or breaking.
-- [ ] The release note says what happens to runs in flight and who decided it.
-- [ ] Every workflow that uses a changed reusable activity or decision table is either published again or left on the old version on purpose.
-- [ ] No Evaluate Decision is expected to follow a new table version without a new publication of its workflow.
+- [ ] Every change in the release is marked compatible or breaking in the release note.
+- [ ] The release note says what happens to runs in flight.
+- [ ] The release note names who decided what happens to runs in flight.
+- [ ] Every workflow that uses a changed reusable activity is published again, or the release note says why it stays on the old version.
+- [ ] Every workflow that uses a changed decision table is published again, or the release note says why it stays on the old version.
+- [ ] Every workflow whose decision table changed in the release is published again.
 - [ ] Every workflow started by a computed Dispatch Workflow target keeps its inputs compatible.
 - [ ] No input, output or outcome is removed or renamed without a new major version.
 - [ ] New fields in an HTTP request are optional, or the change has its own route.
-- [ ] Everything an older published version uses stays available while runs of that version exist.
+- [ ] Every activity version, connection and setting that an older published version uses stays available while runs of that version exist.
 - [ ] Definitions and decision tables in production come from source control through the pipeline.
 - [ ] Connections and settings have the same names in every environment.
+- [ ] No open run was deleted or cancelled for a release.
+- [ ] Every version number means the same content in every environment.

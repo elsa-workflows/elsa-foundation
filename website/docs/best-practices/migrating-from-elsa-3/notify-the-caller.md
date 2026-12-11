@@ -61,12 +61,12 @@ Per process, write down: who is told, on which endings, by which step, and what 
 
 | Item | Owner |
 |---|---|
-| Per process: list who is told, on which endings, and what happens when the message does not arrive | Process engineer, with the owner of the process |
-| Agree with each caller: the reference, the result messages, and what a repeat looks like | Process engineer and .NET engineer, with the caller |
-| Build the call-back activity with connections, outcomes and a delivery record | .NET engineer |
-| Split each asynchronous process into an outer workflow that reports and the process itself | Process engineer |
-| Move steps that can change the result to before the report | Process engineer |
-| Decide the path for "Not delivered" | Process engineer, with operations |
-| Replace the wrapper workflows by one report step and recipient data | Process engineer |
+| Per process: list who is told, on which endings, and what happens when the message does not arrive | Workflow engineer, with the owner of the process |
+| Agree with each caller: the reference, the result messages, and what a repeat looks like | Workflow engineer and the platform team, with the caller |
+| Build the call-back activity with connections, outcomes and a delivery record | Platform team |
+| Split each asynchronous process into an outer workflow that reports and the process itself | Workflow engineer |
+| Move steps that can change the result to before the report | Workflow engineer |
+| Decide the path for "Not delivered" | Workflow engineer, with operations |
+| Replace the wrapper workflows by one report step and recipient data | Workflow engineer |
 
 A sound order is: first make every ending reach the report, because that closes the gap callers notice, then replace the generic inform workflow by the call-back activity.

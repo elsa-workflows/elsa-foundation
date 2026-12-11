@@ -44,7 +44,7 @@ Draw the whole loop once, across the applications, before you plan. The process 
 | Approval record that is verified and marked as used | The chosen action is the outcome of the task; nothing to verify afterwards |
 | Re-submit as a new request | Gone; the same run continues |
 | Stored original request | Gone; the run still has its data |
-| Four-eyes script | Two tasks and a rule provided by the .NET engineer |
+| Four-eyes script | Two tasks and a four-eyes rule provided by the platform team |
 | Endpoints that list tickets | The inbox and the task API |
 | Feature flag in front of the check | A decision in the diagram or a decision table |
 
@@ -62,13 +62,14 @@ Open tickets and approvals of the old setup are data, not definitions. Decide wh
 
 | Item | Owner |
 |---|---|
-| Draw the full loop from "needs a person" to "process continues", across applications | Process engineer, with a domain expert |
-| List the tasks: who decides, on what facts, with which actions | Process engineer, with a domain expert |
-| Enable user tasks, define the groups, and build or connect the forms | .NET engineer |
+| Draw the full loop from "needs a person" to "process continues", across applications | Workflow engineer, with a domain expert |
+| List the tasks: who decides, on what facts, with which actions | Workflow engineer, with a domain expert |
+| Enable user tasks, define the groups, and build or connect the forms | Platform team |
 | Decide where staff work: the inbox, or tasks shown in the business application | Architect |
-| Provide the four-eyes rule | .NET engineer |
-| Replace ticket creation by a task and connect its actions; remove the re-submit path | Process engineer |
+| Provide the four-eyes rule | Platform team |
+| Replace ticket creation by a task and connect its actions; remove the re-submit path | Workflow engineer |
+| Give every task a deadline path | Workflow engineer, with a domain expert |
 | Decide what happens to tickets and approvals that are open at the moment of migration | Domain expert and operations |
-| Retire the ticket endpoints once no front end calls them | Process engineer |
+| Retire the ticket endpoints once no front end calls them | Workflow engineer |
 
 A sound order is: take one kind of exception, move it completely including the staff screen, and run it next to the old loop before you move the others.

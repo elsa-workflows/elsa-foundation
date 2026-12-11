@@ -42,7 +42,7 @@ For each find, write down the claim that was read and the business fact that the
 |---|---|
 | Workflow reads the Authorization header | Not possible: credential headers are removed before a workflow sees the request |
 | Token activity and claim script at the start of each workflow | One trusted intake that sets caller facts as declared workflow inputs |
-| Claim names in scripts or in a configuration function | One mapping from claim to caller fact, kept by the .NET engineer; the workflow sees business names only |
+| Claim names in scripts or in a configuration function | One mapping from claim to caller fact, kept by the platform team; the workflow sees business names only |
 | A role or scope read in a workflow | The policy on the endpoint |
 | Per-party settings looked up in a script | A registry or decision table, read by the calling party |
 | A rule on the caller inside a script or a settings object | A decision labelled as a question, with a business rejection as its "no" |
@@ -62,13 +62,13 @@ The first row is the one that forces the change. A converted workflow that depen
 
 | Item | Owner |
 |---|---|
-| List every place a workflow reads the token or the headers, with the fact it wanted | Process engineer |
-| Agree the caller facts per process and add them to the access matrix | Process engineer, with a domain expert |
-| Build the intake that authenticates and sets the facts; decide where it sits | .NET engineer |
-| Write the mapping from the identity provider's claims to parties and roles | .NET engineer |
-| Declare the facts as typed inputs and remove the token steps | Process engineer |
-| Move per-party settings into a registry or decision table | Process engineer and .NET engineer |
-| Rework each rule on the caller into a labelled decision with a rejection outcome | Process engineer, with a domain expert |
-| Replace forwarded tokens by connections; rotate any credential that was stored in runs | .NET engineer, with operations |
+| List every place a workflow reads the token or the headers, with the fact it wanted | Workflow engineer |
+| Agree the caller facts per process and add them to the access matrix | Workflow engineer, with a domain expert |
+| Build the intake that authenticates and sets the facts; decide where it sits | Platform team |
+| Write the mapping from the identity provider's claims to parties and roles | Platform team |
+| Declare the facts as typed inputs and remove the token steps | Workflow engineer |
+| Move per-party settings into a registry or decision table | Workflow engineer and the platform team |
+| Rework each rule on the caller into a labelled decision with a rejection outcome | Workflow engineer, with a domain expert |
+| Replace forwarded tokens by connections; rotate any credential that was stored in runs | Platform team, with operations |
 
 A sound order is: the intake and one process first, end to end, because every other process reuses that intake. Do this before converting in bulk, since workflows that read the token will not run until it is done.

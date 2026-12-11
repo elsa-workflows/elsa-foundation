@@ -58,11 +58,11 @@ One wrapper often becomes more than one activity. A generic "query executor" wit
 
 | Item | Owner |
 |---|---|
-| List the target systems and create a connection for each | .NET engineer, with operations |
+| List the target systems and create a connection for each | Platform team, with operations |
 | Move credentials to the secret store and rotate any that were stored in definitions or runs | Operations |
-| For each wrapper, list the business operations behind its call sites | Process engineer |
-| Build a connector activity per operation, most-called first | .NET engineer |
-| Replace the call sites; remove the wrapper when the last one is gone | Process engineer |
-| Decide per remaining single call: Send HTTP Request with a connection, or an activity | Process engineer |
+| For each wrapper, list the business operations behind its call sites | Workflow engineer |
+| Build a connector activity per operation, most-called first | Platform team |
+| Replace the call sites; remove the wrapper when the last one is gone | Workflow engineer |
+| Decide per remaining single call: Send HTTP Request with a connection, or an activity | Workflow engineer |
 
 A sound order is: connections and secrets first, so converted workflows run; activities next, most-called first; call sites last.

@@ -6,6 +6,17 @@ To assess an application the process needs three things: a credit check, the cla
 
 Parallel work has two traps. Steps that do depend on each other get drawn side by side, and the process works on most days. And two branches write the same variable, so the result depends on which one finished last.
 
+## What you get without doing anything
+
+- Several connections that leave one step start several paths side by side.
+- A step with several incoming connections waits for the paths that can still arrive. There is no separate join step. A path that was not taken does not hold the join up.
+- **Parallel** runs named branches together and completes when all have completed. A faulted branch faults the Parallel.
+- **Send HTTP Request** runs its call outside the run's own turn, so calls in parallel branches overlap.
+- When branches write the same variable, the draft shows a warning that names the variable and the steps that write it.
+- After a run, the **Variables** tab shows the write history of each variable and the writes that overwrote another branch.
+
+Not done for you: the warning does not stop publication, and the engine does not decide which branch should win. Parallel branches are scheduled together and each makes progress when it has something to do. They are not threads.
+
 ## Practice
 
 **Run steps side by side only when none of them needs another's result, let each branch keep its own result, and combine the results after the branches have joined.**
@@ -20,15 +31,29 @@ flowchart LR
     D --> E
 ```
 
-Three connections leave "Receive application", so three paths run side by side. "Assess application" has three incoming connections and starts when all three have arrived.
+| Situation | Use |
+|---|---|
+| A few fixed branches in a flowchart | One connection per branch from the step before the split; join at the step that needs all results |
+| One closed block of branches inside a larger sequence | **Parallel** |
+| The case decides which branches run | **Switch** in the MatchAny mode |
+| Many items of the same kind | **Bulk Dispatch Workflows**, see [Run a job over many items](process-many-items.md) |
+| A deadline next to a wait | Two paths that do not join, see [Act when something takes too long](deadlines.md) |
 
-Five rules follow:
+## Why
+
+- **A branch that reads another's result is a hidden sequence.** It works on the days the other branch is faster, and fails on the others.
+- **Two branches that write one variable give a result that depends on timing.** The last write that is committed wins, and that can differ from run to run.
+- **A failure in one branch is a failure of the whole.** The step after the join needs every result. An answer such as "no history found" is an outcome of the branch, not a failure. See [Tell failure from rejection](fail-and-reject.md).
+- **Parallel is for steps that wait.** Calls to other systems, events and people's tasks overlap. Steps that only compute gain nothing from being drawn side by side.
+
+## Rules
 
 1. **Independent means: no branch reads what another branch writes.** If the address check needs the corrected name from the credit check, they are a sequence.
-2. **Each branch writes its own variables.** When two branches write one variable, the last write that is committed wins, and that can differ from run to run.
+2. **Each branch writes its own variables.**
 3. **Combine after the join, in one step.** The step after the join reads the three results and builds what the process needs.
-4. **A failure in one branch is a failure of the whole.** The join does not continue with two results out of three. An answer such as "no history found" is an outcome of the branch, not a failure. See [Tell failure from rejection](fail-and-reject.md).
-5. **Parallel is for steps that wait.** Calls to other systems, events and people's tasks overlap. Steps that only compute gain nothing from being drawn side by side.
+4. **Every branch reaches the join.** When a branch may be skipped, decide inside the branch and let it complete with an empty result.
+5. **Draw side by side only steps that wait.**
+6. **Do not draw one branch per item of a list.** See [Run a job over many items](process-many-items.md).
 
 ## In the workflow
 
@@ -41,7 +66,7 @@ Five rules follow:
 
 **With the Parallel activity:** add **Parallel**, give each branch a name and one activity (a sequence when the branch has several steps). Parallel completes with Done when every branch has completed. Use it when the parallel part is one closed block inside a larger sequence.
 
-**Validation tells you about shared writes.** When branches write the same variable, the draft shows a warning that names the variable and the steps that write it. The workflow can still be published. Treat the warning as a defect and resolve it in one of three ways: put the writes on one path, give each branch its own variable, or write once after the join. After a run, the **Variables** tab of the run shows the write history of each variable and the writes that overwrote another branch.
+**Resolve every warning about shared writes.** When branches write the same variable, the draft shows a warning. The workflow can still be published. Treat the warning as a defect and resolve it in one of three ways: put the writes on one path, give each branch its own variable, or write once after the join. After a run, check the **Variables** tab of the run for writes that overwrote another branch.
 
 **When one branch may be skipped:** decide inside the branch and let it complete with an empty result. Do not leave the branch out of the join on some days.
 
@@ -51,19 +76,17 @@ Five rules follow:
 
 **A deadline next to a wait** is also two paths that leave one step, but they do not join. See [Act when something takes too long](deadlines.md).
 
-## Provided by the .NET engineer
+## Building blocks
 
 Nothing is needed for the pattern itself. These decide whether it works well:
 
-| What | Why |
-|---|---|
-| Connector activities that are safe to run next to each other: no shared state, one result per call | So three calls to three systems can overlap |
-| Connector activities that declare they are safe to run in the background (`[BackgroundExecutionSafe]`), with that placement set on the steps whose calls must overlap | So a slow call in one branch does not hold up the other branches |
-| Activities that return their result and do not write workflow variables themselves | So the process engineer decides where each result goes, and the validation sees every write |
-| A limit per connection on calls at the same time, where the other system needs one | So parallel branches and parallel runs do not overload it |
-| For a counter or a balance that several branches must update: one activity that does the update in the owning system | So no update is lost. A workflow variable is not the place for a shared total |
-
-An engineer can mark an activity type so that a write based on an outdated read faults instead of applying. This is a setting on the activity type, not something the process engineer selects. Prefer a design in which branches do not share variables.
+| Building block | Kind | You need it when |
+|---|---|---|
+| Connector activities that are safe to run next to each other: no shared state, one result per call | Connector activity | Two branches that call the same system get each other's results |
+| Connector activities that run their call in the background, so that a slow call does not hold up the other branches | Connector activity | Parallel branches are drawn and the calls still take the sum of their durations |
+| Activities that return their result and do not write workflow variables themselves | Activity | A script after the join repairs a variable that two branches wrote, or the validation cannot see a write |
+| A limit per connection on calls at the same time, where the other system needs one | Host setting | Parallel branches and parallel runs overload another system |
+| One activity that updates a counter or a balance in the system that owns it | Connector activity | Several branches update a shared total in a workflow variable |
 
 ## Elsa 4 capabilities used
 
@@ -74,31 +97,18 @@ An engineer can mark an activity type so that a write based on an outdated read 
 - **Variable write order**: one run never applies two writes at the same moment; among writes without a defined order the last committed one wins; draft validation reports them.
 - **Variable write history**: per run, the writes to each variable in commit order, the winning write, and the writes that overwrote a concurrent branch.
 - **Send HTTP Request** runs its call outside the run's own turn, so calls in parallel branches overlap.
-- **Bulk Dispatch Workflows**, for a list of items. See [Run a job over many items](process-many-items.md).
-
-Parallel branches are scheduled together and each makes progress when it has something to do. They are not threads.
-
-## Signs it is going wrong
-
-In the workflow or its runs. The process engineer redraws the workflow:
-
-- A result that is right in most runs and wrong in some, with no failure reported.
-- A variable named "result" that three branches write.
-- A join that never continues because one of its branches waits for something that does not come.
-- Branches that pass values to each other through variables.
-- A diagram with twenty parallel branches, one per item.
-
-A capability is missing. Ask the .NET engineer for it:
-
-- A branch calls an activity only to wait for another branch.
-- A script after the join repairs a variable that two branches wrote.
-- Parallel branches are drawn and the calls still take the sum of their durations.
+- **Installed activities that run in the background**: an activity built in code that runs its work outside the run's own turn, so calls in parallel branches overlap. *Not yet run by the default host.*
+- **Bulk Dispatch Workflows**: one run per item of a list, with a fixed number in progress at the same time. *Not yet run by the default host.*
 
 ## Checks
 
 - [ ] No branch reads a variable that another branch of the same split writes.
-- [ ] No two branches write the same variable; the draft shows no warning about writes without a defined order, and a run shows no overwritten write.
+- [ ] No two branches write the same variable.
+- [ ] The draft shows no warning about writes without a defined order.
+- [ ] No run of the workflow shows a write that overwrote another branch.
 - [ ] Every branch of a split reaches the same join, or ends on purpose.
 - [ ] The results are combined in one step after the join.
+- [ ] No step after the join only repairs a variable that two branches wrote.
 - [ ] A business answer of a branch is an outcome or a result, not a fault.
+- [ ] No branch contains a step whose only job is to wait for another branch.
 - [ ] No split has one branch per item of a list.

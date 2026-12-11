@@ -61,13 +61,13 @@ Mark every hit as one of three: a test of a process, a stand-in for a system, or
 
 | Item | Owner |
 |---|---|
-| Mark every test, mock and debug hit as test, stand-in or production | Process engineer |
-| Leave test and mock definitions out of the import | Process engineer |
-| Set up the test environment and its connections | .NET engineer |
-| Build stand-in services for systems without a test instance | .NET engineer |
-| Remove dry-run and debug inputs and the branches that read them | Process engineer |
-| Turn the cases behind the old test endpoints into a list of test cases with expected results | Process engineer, with a domain expert |
-| Move calculation and rule tests to decision test cases or unit tests | Domain expert and .NET engineer |
+| Mark every test, mock and debug hit as test, stand-in or production | Workflow engineer |
+| Leave test and mock definitions out of the import | Workflow engineer |
+| Set up the test environment and its connections | Platform team |
+| Build stand-in services for systems without a test instance | Platform team |
+| Remove dry-run and debug inputs and the branches that read them | Workflow engineer |
+| Turn the cases behind the old test endpoints into a list of test cases with expected results | Workflow engineer, with a domain expert |
+| Move calculation and rule tests to decision test cases or unit tests | Domain expert and platform team |
 | Close test endpoints in the old setup that are open more widely than the process they test | Operations |
 
 A sound order is: sort the hits first, so that nothing for testing is migrated by accident, and keep the old test cases as the acceptance set for the migrated processes.

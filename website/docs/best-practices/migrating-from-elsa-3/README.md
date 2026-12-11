@@ -8,13 +8,14 @@ The practices themselves are on the pages of the main guide. Each page here mirr
 
 In one analysed setup of 220 definitions:
 
-- about 65% of all activities were not business steps. They moved data, joined paths, signalled errors or prepared calls;
+- about 65% of the 4,108 activities were not business steps. They moved data, joined paths, signalled errors or prepared calls;
 - the largest definition had 169 activities for about 6 business steps;
+- the longest chain of definitions that call each other was 12 deep;
 - 38% of the scripts of 100 characters or more were exact copies of another script;
 - about 20 definitions existed only to wrap one call to another system;
 - copies of the same process had drifted apart in more than a dozen behaviours, and the drift had produced defects nobody had noticed.
 
-A conversion alone would have moved all of that to Elsa 4 unchanged.
+A conversion alone would have moved all of that to Elsa 4 unchanged. What a readable diagram looks like instead is on [Draw a diagram people can read](../readable-diagram.md).
 
 ## Step 1: take stock
 
@@ -44,7 +45,7 @@ Group every activity by its purpose:
 | Group | Typical Elsa 3 activity types | Guide page |
 |---|---|---|
 | Moving data | Set Variable, Set Output, scripts that copy | [Keep process context](carry-context.md), [Map data](transform-data.md) |
-| Graph mechanics | Start, End, joins, containers | [Do independent steps at the same time](../parallel-work.md) |
+| Graph mechanics | Start, End, joins, containers | [Do work in parallel](../parallel-work.md) |
 | Signalling errors | Fault, Complete with a failure outcome, hand-written error responses, dispatch to an incident workflow | [Failure and rejection](fail-and-reject.md) |
 | Preparing calls | Configuration lookups, token requests, raw HTTP requests | [Calls to other systems](call-a-system.md) |
 | Calls to other definitions | Reusable definitions, dispatch, execute | [Sub-processes](compose.md) |
@@ -68,7 +69,7 @@ Go through the mirror pages and search your export for each shape. Record every 
 - Volume and people: [Many items](process-many-items.md), [People in the process](people-in-the-process.md).
 - Keeping track: [Audit trail](audit-trail.md), [Testing and mocking](test-and-mock.md).
 
-Some problems leave no shape to search for, because Elsa 3 setups often solved them outside the engine. If your workflows poll, end and get re-submitted, or use very short delays, look at [Wait for an event](../wait-for-an-event.md), [Deadlines](../deadlines.md), [Parallel work](../parallel-work.md) and [Long-running processes](../long-running-process.md).
+Some problems leave no shape to search for, because Elsa 3 setups often solved them outside the engine. If your workflows poll, end and get re-submitted, or use very short delays, look at [Wait for something outside the workflow](../wait-for-an-event.md), [Act when something takes too long](../deadlines.md), [Do work in parallel](../parallel-work.md) and [Keep a process alive for days or months](../long-running-process.md).
 
 ## Step 5: look for defects while you are there
 
@@ -85,9 +86,9 @@ Give each definition one of four destinations:
 
 | Destination | Meaning | Who acts |
 |---|---|---|
-| Stays a workflow | It holds a business procedure. Convert it, then apply the practices | Process engineer |
-| Becomes an activity | It is a technical capability wrapped in a workflow | .NET engineer |
-| Becomes configuration or data | It exists to pass constants or to select a variant | Process engineer and .NET engineer |
+| Stays a workflow | It holds a business procedure. Convert it, then apply the practices | Workflow engineer |
+| Becomes an activity | It is a technical capability wrapped in a workflow | Platform team |
+| Becomes configuration or data | It exists to pass constants or to select a variant | Workflow engineer and platform team |
 | Leaves the engine | It holds no process: a query, documentation, test tooling | Architect |
 
 Do not sort by name or folder. Sort by what the definition contains: a decision on business data, an order of business steps, or neither.

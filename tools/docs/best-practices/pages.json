@@ -20,7 +20,8 @@
     "principles": [
       "diagram-is-the-procedure",
       "activity-is-a-technical-capability",
-      "configuration-is-named"
+      "configuration-is-named",
+      "depend-on-contracts"
     ],
     "capabilities": [
       "connections",
@@ -65,7 +66,8 @@
   "change-a-running-process": {
     "principles": [
       "diagram-is-the-procedure",
-      "configuration-is-named"
+      "configuration-is-named",
+      "depend-on-contracts"
     ],
     "capabilities": [
       "workflow-versions",
@@ -84,7 +86,8 @@
     "principles": [
       "activity-is-a-technical-capability",
       "diagram-is-the-procedure",
-      "pass-data-narrowly"
+      "pass-data-narrowly",
+      "depend-on-contracts"
     ],
     "capabilities": [
       "activity-definitions",
@@ -101,7 +104,8 @@
     "principles": [
       "configuration-is-named",
       "routing-and-criteria-together",
-      "diagram-is-the-procedure"
+      "diagram-is-the-procedure",
+      "depend-on-contracts"
     ],
     "capabilities": [
       "host-functions",
@@ -202,7 +206,8 @@
       "diagram-is-the-procedure",
       "pass-data-narrowly",
       "failure-and-rejection-differ",
-      "activity-is-a-technical-capability"
+      "activity-is-a-technical-capability",
+      "depend-on-contracts"
     ],
     "capabilities": [
       "dispatch-workflow",
@@ -210,6 +215,22 @@
       "publish-event",
       "correlation",
       "connector-activity"
+    ],
+    "evidence": "field"
+  },
+  "keep-contracts-stable": {
+    "principles": [
+      "depend-on-contracts",
+      "configuration-is-named",
+      "activity-is-a-technical-capability"
+    ],
+    "capabilities": [
+      "workflow-versions",
+      "reusable-activity-versions",
+      "activity-versions",
+      "decision-table-versions",
+      "dispatch-target-pinning",
+      "upgrade-plans"
     ],
     "evidence": "field"
   },
@@ -435,7 +456,8 @@
     "principles": [
       "diagram-is-the-procedure",
       "activity-is-a-technical-capability",
-      "pass-data-narrowly"
+      "pass-data-narrowly",
+      "depend-on-contracts"
     ],
     "capabilities": [
       "typed-inputs-and-outputs",
@@ -480,7 +502,8 @@
       "vary-by-data",
       "diagram-is-the-procedure",
       "routing-and-criteria-together",
-      "configuration-is-named"
+      "configuration-is-named",
+      "depend-on-contracts"
     ],
     "capabilities": [
       "decisions",

@@ -57,7 +57,7 @@ To get from the old names to permissions, make a table with one row per endpoint
 
 ## What the converter does
 
-- Authorize and Policy on an HTTP endpoint are carried over unchanged, with no finding. Check after conversion that the host you publish to defines each policy name and accepts authorization on the endpoint.
+- Authorize and Policy on an HTTP endpoint are carried over unchanged, with no finding. The Elsa 4 practice keeps them on the endpoint, with the policy a business permission. The default host does not run them yet and refuses to publish an endpoint that has Authorize on or a Policy set. Until it does, clear them and use a standalone HTTP trigger with source access "Authenticated caller" and a grant. Check that the host you publish to defines each policy name.
 - The converter does not create roles, policies, triggers or grants.
 - It does not report an endpoint that has authorization switched off. Find those yourself, before you migrate.
 - Activities are converted under their own import permissions; bringing users and roles across is a separate step from converting workflows.
@@ -66,17 +66,17 @@ To get from the old names to permissions, make a table with one row per endpoint
 
 | Item | Owner |
 |---|---|
-| List every endpoint with its Authorize and Policy values | Process engineer |
-| Write down what each policy admits, from the host code | .NET engineer |
-| Close or remove endpoints that are open by accident, before migrating | .NET engineer and process engineer |
-| Fill in the access matrix per process, in business roles | Process engineer, with a domain expert |
-| Make the endpoint table and group it into `resource:verb` permissions; have the process owner agree the list | Process engineer, with the process owner |
-| Register the permissions; replace each old policy name on each endpoint | .NET engineer and process engineer |
-| Give every endpoint that had no policy the `read` permission of its API, or list it as public | Process engineer |
-| Put the mechanical checks on Authorize and Policy in the pipeline | .NET engineer |
-| Create roles, map the identity provider to them, grant permissions | .NET engineer |
-| Decide per entry point: HTTP Endpoint with a policy, or a standalone trigger with a grant | .NET engineer and process engineer |
+| List every endpoint with its Authorize and Policy values | Workflow engineer |
+| Write down what each policy admits, from the host code | Platform team |
+| Close or remove endpoints that are open by accident, before migrating | Platform team and workflow engineer |
+| Fill in the access matrix per process, in business roles | Workflow engineer, with a domain expert |
+| Make the endpoint table and group it into `resource:verb` permissions; have the process owner agree the list | Workflow engineer, with the process owner |
+| Register the permissions; replace each old policy name on each endpoint | Platform team and workflow engineer |
+| Give every endpoint that had no policy the `read` permission of its API, or list it as public | Workflow engineer |
+| Put the mechanical checks on Authorize and Policy in the pipeline | Platform team |
+| Create roles, map the identity provider to them, grant permissions | Platform team |
+| Decide per entry point: HTTP Endpoint with a policy, or a standalone trigger with a grant | Platform team and workflow engineer |
 | Decide who may publish, and who may inspect values | Process owner |
-| Move test and tooling endpoints out of the production set | Process engineer |
+| Move test and tooling endpoints out of the production set | Workflow engineer |
 
 A sound order is: close what is open by accident first, because that does not wait for a migration. Then the matrix, then roles and grants, then the entry points.

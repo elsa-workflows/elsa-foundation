@@ -39,7 +39,7 @@ Then ask the owners of the calling systems one question: what do you do when you
 | Elsa 3 | Elsa 4 |
 |---|---|
 | New unique id per arrival as the identity of a request | A request key supplied by the caller, sent as the start idempotency key |
-| Reference cut from the correlation id by a script | The business key, set once with Set Correlation Id and taken over by the runs it starts |
+| Reference cut from the correlation id by a script | The business key, set once with Set Correlation Id; a run it starts takes it over unless that run has a business key of its own |
 | No check on a repeated creation | A registration step with the outcome Already registered |
 | Reservation used to reject a second request | A reservation where it is needed, and a start key so a repeat does not compete with the original |
 | Singleton activation strategy | A start key, and an "Open job run" step with the outcome Already running |
@@ -48,7 +48,7 @@ Then ask the owners of the calling systems one question: what do you do when you
 
 ## What the converter does
 
-- Correlate converts to Set Correlation Id. A script call `getCorrelationId()` converts to a read of the run's correlation id.
+- The Elsa 3 activity that sets the correlation id converts to Set Correlation Id. A script call `getCorrelationId()` converts to a read of the run's correlation id.
 - A singleton, correlated singleton, correlation or custom activation strategy is refused (`ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`). Elsa 4 starts a run for every start request; change the definition in Elsa 3 and export again.
 - Dispatch Workflow with an empty correlation id gives the child the parent's correlation id. A converted bulk dispatch without a correlation function does the same; the warning `ELS3-BEHAVIOUR-BULK-DISPATCH-ITEM-INPUTS` names this difference.
 - The converter adds no idempotency key and no business check. Callers must start sending a key.
@@ -58,12 +58,12 @@ Then ask the owners of the calling systems one question: what do you do when you
 
 | Item | Owner |
 |---|---|
-| List every entry that creates or changes something, with what its callers do on a missing answer | Process engineer, with the owners of the calling systems |
+| List every entry that creates or changes something, with what its callers do on a missing answer | Workflow engineer, with the owners of the calling systems |
 | Agree a request key with each caller and how it is sent | Architect |
-| Replace the generated id by the business key as correlation id | Process engineer |
-| Build the registration activities and the "imported before" checks | .NET engineer |
-| Make write activities pass the operation key, and agree with each system owner that it is honoured | .NET engineer |
-| Turn "already exists" faults into outcomes with a drawn path | Process engineer |
-| Remove the singleton strategy before the export | Process engineer |
+| Replace the generated id by the business key as correlation id | Workflow engineer |
+| Build the registration activities and the "imported before" checks | Platform team |
+| Make write activities pass the operation key and say "safe to repeat" in their description, and agree with each system owner that the key is honoured | Platform team |
+| Turn "already exists" faults into outcomes with a drawn path | Workflow engineer |
+| Remove the singleton strategy before the export | Workflow engineer |
 
 A sound order is: start with the entries that create money or contracts, because a repeat costs most there.

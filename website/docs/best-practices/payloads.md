@@ -4,11 +4,22 @@
 
 Some values should not travel through a workflow as ordinary data. A claim arrives with photos and a medical report. A step needs the key of the document archive. An application holds a bank account number and a date of birth.
 
-A workflow run is durable: what the workflow holds is stored with the run and shown in its history. A large document is then written again and again, a key can be read by everyone who may open a run, and personal data stays in history long after the process has ended.
+A workflow run is durable: what the workflow holds is stored with the run and shown in its history. A large document is then written again and again. A key can be read by everyone who may open a run. Personal data stays in history long after the process has ended.
+
+## What you get without doing anything
+
+- A secret is kept in a secret store. A step that is bound to it reads it when the step runs, and the run records only the reference.
+- Publication refuses a secret where it would be stored or shown. That is a variable, a script or an expression that combines it with other text, and a log line. It is also the body of **Write HTTP Response**, the inputs passed by **Dispatch Workflow**, and an input of a [reusable activity](../glossary.md#reusable-activity).
+- A value resolved from a secret is masked in [faults](../glossary.md#fault), [incidents](../glossary.md#incident) and logs that the runtime writes.
+- A value on an input that its activity marks as sensitive is masked in views and logs.
+- The host refuses a request body above its size limit before the workflow starts.
+- **Send HTTP Request** stops reading an answer above its size limit and ends on the outcome **ResponseTooLarge**.
+
+Everything else that a workflow holds is stored with the run: every variable, every output and the inputs of every activity. A masked value is stored too. How long run history is kept is set by operations.
 
 ## Practice
 
-**Keep the document in a store and pass its reference. Bind a secret to the activity that uses it, and to nothing else.**
+**Keep the document in a store and pass its reference. Bind a secret to the activity that uses it, and to nothing else. Hold personal data only as far as the process needs it.**
 
 ```mermaid
 flowchart LR
@@ -17,14 +28,28 @@ flowchart LR
     C --> D[Add documents to claim file]
 ```
 
-"Store documents" returns references. "Assess claim" and "Add documents to claim file" receive the references and read what they need.
+| The value | How the workflow holds it |
+|---|---|
+| A document or a file | A reference, with its name and the few facts the process decides on |
+| A large answer of which a later step needs one value | That value only, taken in the expression of the next input |
+| A value that only one step needs | Nothing: one activity fetches, uses and drops it |
+| A key, a token or a password | Nothing: a connection, or a secret bound to the input that uses it |
+| Personal data | Only the fact a decision needs, such as the age; on inputs marked sensitive |
 
-Five rules follow:
+## Why
 
-1. **What a workflow holds is stored with the run.** That is every variable, every output and the inputs of every activity. Choose what the workflow holds with that in mind.
+- **What a workflow holds is stored with the run.** That is every variable, every output and the inputs of every activity.
+- **A large value is written again with every save.** Runs become slower as the process goes on.
+- **A key in a run can be read by everyone who may open the run.** It also stays in stored runs after it is rotated.
+- **Personal data in a run lives as long as the run history.** That is often longer than the process needs it.
+- **Masking hides a value; it does not remove it.** A masked value is still stored with the run.
+
+## Rules
+
+1. **Choose what the workflow holds knowing that it is stored.** Every variable, output and input is part of the run.
 2. **A large value is passed as a reference.** The document stays in a store. The workflow holds its id, its name and the few facts the process decides on.
 3. **A value that only one step needs stays inside that step.** One activity fetches, uses and drops it, and returns the result: a status, an id, a summary.
-4. **A secret is bound where it is used.** The input of the activity that needs the key refers to the secret by name. The run stores the reference, never the value.
+4. **A secret is bound where it is used.** The input of the activity that needs the key refers to the secret by name. The run stores the reference, never the value. See [Call another system](call-a-system.md).
 5. **Personal data is kept only as far as the process needs it.** If a branch depends on the age, hold the age or the decision, not the whole application.
 
 ## In the workflow
@@ -32,16 +57,10 @@ Five rules follow:
 1. When a request brings a document, store it in the first step and continue with the reference. Do not put the document in a variable.
 2. Pass the reference to reusable activities and dispatched workflows. Each step that needs the content reads it through an activity.
 3. When a step needs a value from a large answer, take that value in the expression of the next input. Do not keep the whole answer. See [Map data between shapes](transform-data.md).
-4. For a credential, select the secret in the secret picker on the activity input. In most cases you select a **Connection** and never see a secret at all. See [Call another system](call-a-system.md).
-5. Do not try to move a secret through the workflow. Publication refuses a secret in the places where it would be stored or shown:
-   - a variable, by Set Variable or as a starting value;
-   - a script or an expression that would combine it with other text;
-   - a log line or a line written to the console;
-   - the body of **Write HTTP Response**;
-   - the inputs passed by **Dispatch Workflow**;
-   - an input of a reusable activity.
+4. For a credential, select the secret in the secret picker on the activity input. In most cases you select a **Connection** and never see a secret at all.
+5. Do not try to move a secret through the workflow. Publication refuses it in a variable, a script, a log line, a response body, the inputs of a dispatch and the inputs of a reusable activity.
 6. When several activities need the same secret, bind each of them to the same secret.
-7. For personal data, bind it to inputs that the activity marks as sensitive. A sensitive value is masked in views and logs. It is still stored with the run, so rule 5 still applies.
+7. For personal data, bind it to inputs that the activity marks as sensitive.
 8. Know the limits you meet as an author:
 
 | Where | Limit |
@@ -51,55 +70,44 @@ Five rules follow:
 | The answer to Send HTTP Request | 256 KiB unless the host changes it. A larger answer ends on the outcome **ResponseTooLarge**, without the body |
 | The data of a user task | The prefill and the response of each task can use up to 64 KiB of JSON |
 
-## Provided by the .NET engineer
+## Building blocks
 
-| What | Why |
-|---|---|
-| Store activities: "Store document" returns a reference, "Get document" and "Delete document" take one | So a workflow passes references and the store is reached in one way |
-| Activities that fetch, use and drop: "Add documents to claim file" takes references and returns a status | So bulky data never enters the run |
-| Credential inputs on activities that need a key and have no connection | So the designer offers the secret picker and refuses a typed value |
-| Sensitive inputs on activities that take personal data | So the value is masked in views and logs |
-| A mark on every input that an activity copies into its result, its own state or a fault | So publication refuses a secret there |
-| A secret store, with rotation | So no secret is in a definition, an export or a run |
-| The store itself: retention, deletion and access rights | The engine commits the run; a document in a store is yours to keep consistent and to delete |
-| The host limits for request and answer size | So the limits fit your messages and are the same everywhere |
+| Building block | Kind | You need it when |
+|---|---|---|
+| Store activities: "Store document" returns a reference, "Get document" and "Delete document" take one | Activity | A workflow calls a store with Send HTTP Request, or the same document is saved at several points "to be sure" |
+| Activities that fetch, use and drop, such as "Add documents to claim file", which takes references and returns a status | Activity | Variables hold whole messages that only one later step reads |
+| A connection for each system that needs a key | Connection | A variable is named after a token, a key or a connection description, or a script builds a header from a credential |
+| Credential inputs on activities that need a key and have no connection | Activity | A key is typed into an input or read from a variable |
+| Sensitive inputs on activities that take personal data | Activity | A bank account number is visible in the inputs of a step |
+| A mark on every input that an activity copies into its result, its own state or a fault | Activity | A secret bound to such an input can be read in a run |
+| A secret store, with rotation | Host setting | A secret is in a definition, an export or a run |
+| Retention, deletion and access rights for the document store | Agreement | Nobody knows how long a stored document is kept or who deletes it |
+| The host limits for request and answer size | Host setting | A request with a large file is refused and nobody knows which limit applied |
 
-A credential input accepts a secret reference or nothing. A literal or an expression on it is refused when the workflow is saved. A secret is resolved each time the activity starts and again after every wait, so a rotated secret is picked up without a change to the workflow.
+A credential input accepts a secret reference or nothing. A secret is resolved each time the activity starts and again after every wait, so a rotated secret is picked up without a change to the workflow.
 
 ## Elsa 4 capabilities used
 
 - **Secrets**: a secret store, and a secret binding on activity inputs that is resolved at each activation. The run records the reference and a "withheld" marker.
 - **Masking**: a value resolved from a secret is masked in faults, incidents and logs that the runtime writes.
-- **Credential and sensitive inputs**: declared by the activity, enforced at save and at publication.
-- **Refused secret bindings**: on inputs that persist, return or show their value.
-- **HTTP Endpoint limits**: request size and upload limits checked before the workflow starts.
+- **Refused secret bindings**: publication refuses a secret on inputs that store, return or show their value.
+- **Sensitive inputs**: declared by the activity; the value is masked in views and logs.
+- **Credential inputs**: declared by an activity built in code; only a secret reference is accepted. *Not yet run by the default host.*
+- **Request size limit of the host**: a request body above the limit is refused with 413 before the workflow starts.
+- **HTTP Endpoint upload checks**: file size and allowed types checked before the workflow starts. *Not yet run by the default host.*
+- **Send HTTP Request answer limit**: an answer above the limit ends on ResponseTooLarge.
 - **Run history**: shows variables, inputs and outputs of a run to those who may read it.
-
-## Signs it is going wrong
-
-In the workflow or its runs. The process engineer redraws the workflow:
-
-- Runs become slower as the process goes on, because each step saves the same large value again.
-- A token or a key can be read in the history of a run.
-- An address in a log line contains a key.
-- A variable of a free-form type holds the full request from start to end.
-- A bank account number is visible in the inputs of a step that does not use it.
-- A request with a large file is refused and nobody knows which limit applied.
-
-A capability is missing. Ask the .NET engineer for it:
-
-- A workflow calls a store with Send HTTP Request and an access token in the address.
-- Variables hold whole messages that only one later step reads.
-- A variable is named after a token, a key or a connection description.
-- A script builds a header from a credential.
-- The same document is saved at several points "to be sure".
 
 ## Checks
 
 - [ ] No variable holds a document, a file or a full answer that only one step uses.
 - [ ] Documents are passed between workflows as references.
-- [ ] No variable, input, header, address or script holds a credential, a token or a key.
+- [ ] No variable holds a credential, a token or a key.
+- [ ] No input, header or address holds a credential, a token or a key as text.
+- [ ] No script holds or builds a credential, a token or a key.
 - [ ] Every credential is a secret binding or comes from a connection.
-- [ ] Inputs that take personal data are marked sensitive by their activity.
+- [ ] Every input that takes personal data is marked sensitive by its activity.
 - [ ] Personal data in variables is limited to what a later decision or step reads.
-- [ ] Upload limits are set on every endpoint that takes files.
+- [ ] No step receives personal data that it does not use.
+- [ ] No document is stored at more than one point of the same process.
+- [ ] Every endpoint that takes files has upload limits set.

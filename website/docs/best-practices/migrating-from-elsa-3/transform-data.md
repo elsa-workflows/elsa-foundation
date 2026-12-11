@@ -56,7 +56,7 @@ Group the copied scripts by what they do. Each group is one library function, on
 
 - Generated accessors such as `getOrder()` and `getVariable("Order")` convert to a read of the variable by name.
 - `toJson(x)` converts to `JSON.stringify(x)` with a warning (`ELS3-BEHAVIOUR-TOJSON-STRINGIFY`), because the two escape differently.
-- An input expression that changes a value it read from a variable is refused (`ELS3-INPUT-CHANGES-VARIABLE`). Move the change into a Run JavaScript step before the input, or change a local copy.
+- An input expression that changes a value it read from a variable is refused (`ELS3-INPUT-CHANGES-VARIABLE`). Move the change into a Run JavaScript step before the input that takes the value through its Arguments and returns the changed value as its Result, or change a local copy.
 - A call to a custom function is refused unless the host registers a host function or a script library with that function (`ELS3-JS-HOST-FUNCTION-MISSING`). The call then converts to the name with its namespace.
 - A custom transformation activity is refused (`ELS3-ACTIVITY-UNMAPPED-TYPE`) until an Elsa 4 activity declares that it replaces that Elsa 3 type.
 - A variable of a custom type that Elsa 4 does not know converts as a free-form value, with a note (`ELS3-VARIABLE-TYPE-UNREGISTERED`), until a host feature registers the type.
@@ -67,12 +67,12 @@ Group the copied scripts by what they do. Each group is one library function, on
 
 | Item | Owner |
 |---|---|
-| Group the copied scripts and name the function behind each group | Process engineer and .NET engineer |
-| Provide the script library and the host functions under an agreed namespace | .NET engineer, with operations |
-| Build the mapping activity and move mappings to the place where they are kept by name | .NET engineer |
-| List the messages that workflows exchange and register their types | .NET engineer, with an architect |
-| Per reusable definition: type the inputs and outputs, then remove copies and repair steps at its call sites | Process engineer |
-| Replace loops that build a list by an expression | Process engineer |
-| Review each remaining Run JavaScript step: workflow-specific logic, or a missing function or activity | Process engineer |
+| Group the copied scripts and name the function behind each group | Workflow engineer and the platform team |
+| Provide the script library and the host functions under an agreed namespace | Platform team, with operations |
+| Build the mapping activity and move mappings to the place where they are kept by name | Platform team |
+| List the messages that workflows exchange and register their types | Platform team, with an architect |
+| Per reusable definition: type the inputs and outputs, then remove copies and repair steps at its call sites | Workflow engineer |
+| Replace loops that build a list by an expression | Workflow engineer |
+| Review each remaining Run JavaScript step: workflow-specific logic, or a missing function or activity | Workflow engineer |
 
 A sound order is: the library and the mapping activity first, so that definitions convert; then types, bottom-up from the most-called reusable definitions; repair steps last, because most of them disappear with the types.

@@ -36,7 +36,7 @@ Search your export for:
 
 For each decision you find, record: the business question, the possible answers, where the criteria are, and who owns them. That list is worth having even before you migrate.
 
-Separate the technical checks from the business decisions first. Most technical checks disappear with the practice on [Tell failure from rejection](fail-and-reject.md), and what remains is the real list.
+Separate the technical checks from the business decisions first. Most technical checks disappear with the practice on [Tell failure from rejection](../fail-and-reject.md), and what remains is the real list.
 
 ## What it becomes in Elsa 4
 
@@ -63,11 +63,11 @@ Not every external rules service should become a table. A calculation engine sta
 
 | Item | Owner |
 |---|---|
-| List the business decisions: question, answers, where the criteria are, owner | Process engineer, with a domain expert |
-| Per decision choose the form: simple branch, decision table, or decision activity | Process engineer and .NET engineer |
-| Enable the Decisions module and give the owners access | .NET engineer |
-| Rebuild script and settings rules as tables, with test cases taken from known cases | Domain expert, with a process engineer |
-| Build decision activities for engines and rules services, with named outcomes | .NET engineer |
-| Replace repeated switches by the shared table or activity | Process engineer |
+| List the business decisions: question, answers, where the criteria are, owner | Workflow engineer, with a domain expert |
+| Per decision choose the form: simple branch, decision table, or decision activity | Workflow engineer and the platform team |
+| Enable the Decisions module and give the owners access | Platform team |
+| Rebuild script and settings rules as tables, with test cases taken from known cases | Domain expert, with a workflow engineer |
+| Build decision activities for engines and rules services, with named outcomes | Platform team |
+| Replace repeated switches by the shared table or activity | Workflow engineer |
 
 A sound order is: make the list, then move the decisions the business changes most often, because those gain most from being readable.
