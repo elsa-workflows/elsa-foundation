@@ -146,14 +146,22 @@ public sealed class InstalledActivityTests
         Assert.False(scope.ServiceProvider.GetRequiredService<WorkflowConnectionAdmission>().Applies);
     }
 
+    // Spec 1260: a direct Test Run's actors live in the shell's private Test Run namespace, which belongs to the shell's
+    // tenant, so it gets the shell tenant's connections; any other scope gets none.
     [Theory]
-    [InlineData("default", true)]
-    [InlineData("elsa-private-workflow-test-run-1", false)]
-    [InlineData("Default", false)]
-    [InlineData("other", false)]
-    [InlineData(null, false)]
-    public void A_shell_applies_its_connections_only_to_a_run_admitted_under_its_own_tenant(string? admitted, bool applies) =>
-        Assert.Equal(applies, Elsa.Workflows.Runtime.KernelHosting.KernelShellRuntime.AppliesConnections(admitted, "default"));
+    [InlineData("default", "elsa-private-test", "default")]
+    [InlineData("elsa-private-test", "elsa-private-test", "default")]
+    [InlineData("default", null, "default")]
+    [InlineData("elsa-private-other-shell", "elsa-private-test", null)]
+    [InlineData("ELSA-PRIVATE-TEST", "elsa-private-test", null)]
+    [InlineData("Default", "elsa-private-test", null)]
+    [InlineData("other", "elsa-private-test", null)]
+    [InlineData("elsa-private-test", null, null)]
+    [InlineData(null, "elsa-private-test", null)]
+    [InlineData(null, null, null)]
+    public void A_shell_applies_its_tenants_connections_only_to_its_own_runs_and_its_own_Test_Runs(string? admitted, string? testTenant,
+        string? applied) =>
+        Assert.Equal(applied, Elsa.Workflows.Runtime.KernelHosting.KernelShellRuntime.ConnectionTenant(admitted, "default", testTenant));
 
     [Fact]
     public async Task A_run_of_the_hosts_tenant_leaves_its_scopes_admission_open()

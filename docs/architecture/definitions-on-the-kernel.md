@@ -146,7 +146,9 @@ toolbox lists such a type as unavailable, with the refusal as its reason. A conn
 its value is a connection reference with no secret, and the activity resolves the connection itself from its scope's
 services (`IHttpConnectionApplicator`, which `ActorHttpConnections` composes). The host applies its tenant's
 connections only to a run the foundation admitted under that tenant, as it does for a protected HTTP job: the hosted call
-carries the instance's tenant. In a run of another tenant (a Test Run's isolated one) the host closes the run scope's
+carries the instance's tenant. A direct Test Run counts as the shell's tenant (spec 1261): its actors live in the shell's
+private Test Run namespace, which keeps ingress and expiry apart but holds no connections, so its connections are the
+shell tenant's, for installed activities and Send HTTP Request alike. In a run of another tenant the host closes the run scope's
 `WorkflowConnectionAdmission`, so `HttpConnectionApplicator` refuses every connection however the activity built the
 reference, and an activity whose connection input is bound faults with `hosted.connection-unavailable` before it runs.
 What it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its invocation;

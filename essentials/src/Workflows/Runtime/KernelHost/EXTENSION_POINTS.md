@@ -56,10 +56,11 @@ module's availability reason for the pinned activity version.
 
 ### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
 - **Kind:** scoped value, one per run scope, open by default. `WorkflowsRuntimeKernelInProcessHosting` registers it with
-  `TryAdd`; `InstalledActivities` closes it before it creates the activity when the run's tenant is not the shell's.
+  `TryAdd`; `InstalledActivities` closes it before it creates the activity when the run was admitted under neither the
+  shell's tenant nor the shell's own Test Run namespace (spec 1261): a direct Test Run belongs to the shell's tenant.
 - **Depends on it:** every `IHttpConnectionApplicator` that resolves connections (today `HttpConnectionApplicator`), which
-  refuses every connection when it is closed (#6396). A Test Run's scope has the shell's partition, so this is what keeps
-  the host tenant's connections out of it.
+  refuses every connection when it is closed (#6396). Every run scope has the shell's partition, so this is what keeps
+  the host tenant's connections out of a run of another tenant.
 
 ## Owned contracts
 
