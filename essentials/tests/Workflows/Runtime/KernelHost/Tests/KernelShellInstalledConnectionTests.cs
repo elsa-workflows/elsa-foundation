@@ -181,11 +181,7 @@ public sealed class KernelShellInstalledConnectionTests
                 await shell.StopAsync(stop.Token);
             }
         }
-        finally
-        {
-            SqliteConnection.ClearAllPools();
-            directory.Delete(recursive: true);
-        }
+        finally { directory.Delete(recursive: true); }
     }
 
     /// <summary>A connector activity: it applies its bound connection to a request and answers the status code.</summary>

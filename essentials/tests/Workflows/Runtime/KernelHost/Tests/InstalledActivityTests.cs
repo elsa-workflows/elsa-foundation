@@ -228,6 +228,28 @@ public sealed class InstalledActivityTests
         Assert.False(scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>().HasRegistrations("producer"));
     }
 
+    // The kernel shell runs each activation in its own scope; a scoped service that throws while that scope is disposed is
+    // masked too, because the runner disposes the scope before it releases what the activity revealed.
+    [Fact]
+    public async Task What_an_installed_activity_revealed_is_masked_when_its_run_scope_fails_to_dispose()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(UsesLeakyClient))));
+        await using var services = new ServiceCollection()
+            .AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>()
+            .AddScoped<LeakyClient>()
+            .BuildServiceProvider();
+        var scope = services.CreateAsyncScope();
+        var mask = scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>();
+
+        var transition = await runner.RunInScopeAsync(scope, Call([]), CancellationToken.None, appliesConnections: true);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal("exception", transition.Fault!.Code);
+        Assert.DoesNotContain(RevealsSecret.Token, transition.Fault.Message, StringComparison.Ordinal);
+        Assert.Contains("[secret:crm]", transition.Fault.Message, StringComparison.Ordinal);
+        Assert.False(mask.HasRegistrations("producer"));
+    }
+
     [Fact]
     public async Task A_completed_installed_activity_releases_what_it_revealed()
     {
@@ -879,6 +901,23 @@ public sealed class InstalledActivityTests
                 "fault" => ValueTask.FromResult(ActivityTransition.Fault<ActivityUnit>(new ActivityFault("connection.refused", $"Refused {Token}."))),
                 _ => ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value)),
             };
+        }
+    }
+
+    /// <summary>A scoped client that throws with the credential it was given when its scope disposes it.</summary>
+    public sealed class LeakyClient : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => throw new InvalidOperationException($"Closing the session for {RevealsSecret.Token} failed.");
+    }
+
+    /// <summary>Registers a credential it revealed and completes; its scoped client fails when the scope is disposed.</summary>
+    public sealed class UsesLeakyClient(IRuntimeSecretMask mask, LeakyClient client) : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        {
+            GC.KeepAlive(client);
+            mask.Register(context.InvocationId, "crm", RevealsSecret.Token);
+            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
         }
     }
 

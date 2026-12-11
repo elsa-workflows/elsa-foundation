@@ -115,17 +115,24 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
         RewriteMethodIfRequired(request, status);
     }
 
+    // As .NET's own redirect handling: 300, 301 and 302 turn a POST into a GET, 303 turns anything but a GET or HEAD into
+    // a GET, and 307 and 308 keep the method and body. A dropped body takes its chunked transfer encoding with it.
     private static void RewriteMethodIfRequired(HttpRequestMessage request, System.Net.HttpStatusCode status)
     {
         var code = (int)status;
-        if (code is 307 or 308)
+        var forceGet = code switch
+        {
+            300 or 301 or 302 => request.Method == HttpMethod.Post,
+            303 => request.Method != HttpMethod.Get && request.Method != HttpMethod.Head,
+            _ => false
+        };
+        if (!forceGet)
             return;
 
-        if (code == 303 || (code is 301 or 302 && request.Method == HttpMethod.Post))
-        {
-            request.Method = HttpMethod.Get;
-            request.Content = null;
-        }
+        request.Method = HttpMethod.Get;
+        request.Content = null;
+        if (request.Headers.TransferEncodingChunked == true)
+            request.Headers.TransferEncodingChunked = false;
     }
 
     internal static bool IsCrossOrigin(Uri? previous, Uri next) => HttpOrigin.IsCrossOrigin(previous, next);
@@ -216,8 +223,9 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
         return false;
     }
 
+    // The statuses .NET follows itself; a 304 or another 3xx is returned as it is.
     private static bool IsRedirect(HttpResponseMessage response) =>
-        (int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is not null;
+        (int)response.StatusCode is 300 or 301 or 302 or 303 or 307 or 308 && response.Headers.Location is not null;
 
     private static Uri ToAbsolute(Uri? requestUri, Uri location) =>
         location.IsAbsoluteUri ? location : new Uri(requestUri ?? throw new InvalidOperationException("The HTTP request has no URI."), location);

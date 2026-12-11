@@ -607,8 +607,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     {
         public async ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken)
         {
+            // The runner disposes the scope while what the activity revealed is still registered, so a disposal failure is
+            // masked too; disposing it again here is a no-op unless the runner never got the scope.
             await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunAsync(scope.ServiceProvider, call, cancellationToken,
+            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunInScopeAsync(scope, call, cancellationToken,
                 appliesConnections: AppliesConnections(call.Tenant, tenant));
         }
     }

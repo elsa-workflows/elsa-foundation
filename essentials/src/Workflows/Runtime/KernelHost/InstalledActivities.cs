@@ -88,8 +88,20 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     /// before any input is set or it runs. Through <c>IHttpConnectionApplicator</c> it can never resolve another tenant's
     /// connection, as a protected HTTP job declines one.
     /// </remarks>
-    public async ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken,
-        bool appliesConnections = true)
+    public ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken,
+        bool appliesConnections = true) =>
+        RunCoreAsync(services, call, dispose: null, cancellationToken, appliesConnections);
+
+    /// <summary>
+    /// Runs one activation with services from <paramref name="scope"/>, and disposes the scope before the revealed values
+    /// are released, so what a scoped service throws while it is disposed is masked as the activity's own exception is.
+    /// </summary>
+    public ValueTask<Native.Transition> RunInScopeAsync(AsyncServiceScope scope, Native.NativeHostedCall call, CancellationToken cancellationToken,
+        bool appliesConnections) =>
+        RunCoreAsync(scope.ServiceProvider, call, scope.DisposeAsync, cancellationToken, appliesConnections);
+
+    private async ValueTask<Native.Transition> RunCoreAsync(IServiceProvider services, Native.NativeHostedCall call, Func<ValueTask>? dispose,
+        CancellationToken cancellationToken, bool appliesConnections)
     {
         // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
         // attempt ids are named after it, as before the kernel.
@@ -100,7 +112,16 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         if (!appliesConnections) services.GetService<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>()?.Close();
         try
         {
-            return Masked(await RunUnmaskedAsync(services, call, invocation, appliesConnections, cancellationToken), mask, invocation);
+            Native.Transition transition;
+            try
+            {
+                transition = await RunUnmaskedAsync(services, call, invocation, appliesConnections, cancellationToken);
+            }
+            finally
+            {
+                if (dispose is not null) await dispose();
+            }
+            return Masked(transition, mask, invocation);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested) { throw; }
         // An exception is recorded as the hosted activity's boundary records it, masked; without registrations it goes on

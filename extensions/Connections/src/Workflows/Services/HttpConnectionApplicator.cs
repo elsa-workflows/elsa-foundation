@@ -117,7 +117,10 @@ internal sealed class BoundHttpConnection(
         }
 
         var masked = new MaskingResolvedConnection(resolved, secretMask, executionId);
+        var headersBefore = HeaderValues(request);
+        var queryBefore = QueryNames(request.RequestUri);
         await authenticator.ApplyAsync(request, masked, cancellationToken);
+        TrackApplied(request, resolved, headersBefore, queryBefore);
         if (actorJob)
         {
             if (request.Headers.Contains("Host") ||
@@ -127,6 +130,36 @@ internal sealed class BoundHttpConnection(
         }
         RegisterAppliedValues(request, secretMask, executionId, resolved.Name, maskAuthorizationParameter: actorJob);
     }
+
+    // The redirect handler strips, and keeps to the connection's hosts, only what is recorded as applied. The built-in
+    // authenticators record it themselves; a custom one may set a header or query value directly. Whatever the authenticator
+    // added or changed is recorded here, so it cannot follow a redirect the connection's host policy refuses.
+    private static void TrackApplied(HttpRequestMessage request, IResolvedConnection connection,
+        IReadOnlyDictionary<string, string> headersBefore, IReadOnlySet<string> queryBefore)
+    {
+        var changedHeaders = HeaderValues(request)
+            .Where(header => !headersBefore.TryGetValue(header.Key, out var before) || before != header.Value)
+            .Select(header => header.Key)
+            .ToList();
+        var addedQuery = QueryNames(request.RequestUri).Where(name => !queryBefore.Contains(name)).ToList();
+        if (changedHeaders.Count == 0 && addedQuery.Count == 0)
+            return;
+
+        var applied = HttpConnectionHostGuard.MarkApplied(request, connection);
+        foreach (var header in changedHeaders)
+            applied.HeaderNames.Add(header);
+        applied.QueryName ??= addedQuery.FirstOrDefault();
+    }
+
+    private static Dictionary<string, string> HeaderValues(HttpRequestMessage request) =>
+        request.Headers.ToDictionary(header => header.Key, header => string.Join("\n", header.Value), StringComparer.OrdinalIgnoreCase);
+
+    private static HashSet<string> QueryNames(Uri? uri) =>
+        uri?.Query is { Length: > 1 } query
+            ? query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(part => Uri.UnescapeDataString(part.IndexOf('=') is var separator and >= 0 ? part[..separator] : part))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
     private static void RegisterAppliedValues(HttpRequestMessage request, IRuntimeSecretMask mask, string activityExecutionId,
         string connectionName, bool maskAuthorizationParameter)
