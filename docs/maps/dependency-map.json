@@ -2477,11 +2477,6 @@
       "line": null,
       "edges": [
         {
-          "type": "internal",
-          "id": "Elsa.Serialization.Core",
-          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
-        },
-        {
           "type": "external",
           "id": "Microsoft.Extensions.Configuration",
           "version": "10.0.10"
