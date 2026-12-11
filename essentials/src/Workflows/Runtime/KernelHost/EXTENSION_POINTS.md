@@ -95,6 +95,11 @@ module's availability reason for the pinned activity version.
   as `definition_unsupported`.
 - Installed .NET activities are the shell's registered `IActivity` types, run through the host's
   `INativeHostedActivities` runner, which the host passes as `NativeExecutionOptions.HostedActivities` ([mapping rules](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).
+- Installed composites (spec 1265) are the activity registry's registrations of public-contract
+  `Elsa.Activities.CompositeActivity` classes. `KernelActivityRegistry` keeps them available, the mapper maps them to
+  `Native.HostedComposite`, and `InstalledComposites`, which the in-process host passes as
+  `NativeExecutionOptions.HostedComposites` (`INativeHostedComposites`), creates and calls the class for each callback.
+  It is no extension point of its own: a module contributes a composite with `AddActivity<T>()`.
 - `IRuntimeSecretMask` *(replacement contract, `Elsa.Workflows.Runtime.Core`)*: `InstalledActivities` resolves it from the
   scope of each run. An activity registers what it reveals from a secret (a connection's credentials, #6396) under its
   invocation; `InstalledActivities` masks the fault message it records with it (a returned fault, or an exception thrown

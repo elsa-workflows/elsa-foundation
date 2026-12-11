@@ -141,8 +141,10 @@ The host (`InstalledActivities`) runs it through `NativeExecutionOptions.HostedA
 type from a scope of the shell's services, sets its `[ActivityInput]` properties by key, runs it, and answers with its
 result written with the activity value profile. A completion on an undeclared outcome, without a required result, or an
 exception faults the activity. Publishing refuses, with the node named, an installed activity the shell does not
-register, one that waits, one placed in the background, and one with a credential or structure input; the shell's
-toolbox lists such a type as unavailable, with the refusal as its reason. A connection input is not refused (#6396):
+register, one that waits, one placed in the background, and one with a credential input; the shell's
+toolbox lists such a type as unavailable, with the refusal as its reason. A class on this old activity contract that
+takes child activities (a structure input) is refused too, since that contract has no callbacks for its children: the
+refusal says to derive it from `Elsa.Activities.CompositeActivity` and register it with `AddActivity` (below). A connection input is not refused (#6396):
 its value is a connection reference with no secret, and the activity resolves the connection itself from its scope's
 services (`IHttpConnectionApplicator`, which `ActorHttpConnections` composes). The host applies its tenant's
 connections only to a run the foundation admitted under that tenant, as it does for a protected HTTP job: the hosted call
@@ -161,6 +163,29 @@ text is masked: a result, a warning or a log line the activity writes with a rev
 for any activity. A slot already published is restored
 without that check, since a shell restores its publications before its startup tasks register its types. Anything else
 is refused as unknown.
+
+**Installed composites** (spec 1265, ADR 0101 slice 4, #6396). A node whose registration in the activity registry is
+a composite on the public contract (a class derived from `Elsa.Activities.CompositeActivity`, registered with
+`services.AddActivity<T>()`) maps to the engine's one internal installed-composite node, `Native.HostedComposite`. Its
+children keep their slots, in the order publication placed them, and its compiled structure payload rides on the node
+(and in its recovery material). The engine calls `NativeExecutionOptions.HostedComposites` for each callback, inside
+the turn; the in-process host's `InstalledComposites` resolves the pinned registration, creates the class in a service
+scope of its own (a fresh object per callback), sets its `[ActivityInput]` properties from their bindings as they
+evaluate now, and calls `Execute`, `OnChildCompleted`, `OnChildFaulted` or `IterationOf` with the public
+`CompositeContext`: its children by slot, its compiled structure, one input on demand, committed state (stored as
+`{ "version", "state" }` and migrated through `MigrateState` when the class's `StateVersion` differs), scheduling a
+child with a tag and variables, its running activations, cancelling one, completing and faulting. A callback that
+throws while the composite runs, schedules a node that is not its own child, cancels an activation it does not run, completes on an outcome the
+registration does not declare, calls `Record` (not kept for installed composites yet), or leaves the composite with no
+child running or scheduled faults the composite (`exception`, `hosted.composite-child-unknown`,
+`hosted.composite-activation-unknown`, `hosted.outcome-undeclared`, `hosted.composite-record-unsupported`,
+`hosted.composite-stalled`); a composite that faults takes its running and scheduled children with it. A child fault
+reaches `OnChildFaulted` under Fault (the run still ends on the first incident, as for any composite) and
+`OnChildCompleted` with outcome `Faulted` under ContinueWithIncidents. Mapping refuses a child in a slot the
+registration does not declare, a compiled structure of another kind or schema version, a credential or connection
+input and background placement. A trigger under an installed composite is no place a run begins (`StartChildren` is
+the rest of slice 4), and a live instance is not moved to another version across one. A leaf or a waiting activity on
+the public contract is still refused ("does not run the implementation registered"); slices 3 and 6 run them.
 
 **Structures.** Each structure payload maps onto the Native shape:
 - Sequence's child order;
