@@ -16,10 +16,10 @@ The Elsa 4 documentation has three layers, one for each question a reader has:
 
 | Layer | Question | Reader |
 |---|---|---|
-| Reference | What exists: activities, inputs, outcomes, settings and limits | Everyone |
+| [Reference](../reference/README.md) | What exists: activities, inputs, outcomes, settings and limits | Everyone |
 | Building and running (this section) | How to build building blocks, and how to set up and test a solution | The platform team |
 | [Best practices](../best-practices/README.md) | How to model a business problem as a workflow | The workflow engineer |
 
 The best-practices guide names, on every page, the building blocks a practice needs. This section says how to build them. [Extending the toolbox](../best-practices/extending-the-toolbox.md) describes the same building blocks from the workflow engineer's side.
 
-Reference: coming. Until then, the words are explained in the [glossary](../glossary.md).
+The words are explained in the [glossary](../glossary.md).

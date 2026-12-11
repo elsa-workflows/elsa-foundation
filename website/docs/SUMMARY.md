@@ -17,7 +17,8 @@
 
 ## Reference
 
-<!-- The Reference layer (what exists: activities, inputs, outcomes, settings, limits) goes here. -->
+* [Reference](reference/README.md)
+  * [Activities](reference/activities/README.md)
 
 ## Building and running
 

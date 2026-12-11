@@ -86,9 +86,9 @@ flowchart LR
 
 - **Decisions** and **Evaluate Decision**: a table with typed inputs and outputs, published versions that do not change, saved test cases, and the outcomes Done, NoMatch and Refused.
 - **Input options**: a pick list on an input, fixed or supplied by the host.
-- **Switch**: one path per case of a field.
-- **Dispatch Workflow with a target picked from the list**: the target is checked and pinned when the caller is published.
-- **Dispatch Workflow with a computed target**: an expression gives the id of the workflow to start. The inputs are checked against the chosen workflow when the step runs.
+- **[Switch](../reference/activities/control-flow/switch.md)**: one path per case of a field.
+- **[Dispatch Workflow with a target picked from the list](../reference/activities/runtime/dispatch-workflow.md)**: the target is checked and pinned when the caller is published.
+- **[Dispatch Workflow with a computed target](../reference/activities/runtime/dispatch-workflow.md)**: an expression gives the id of the workflow to start. The inputs are checked against the chosen workflow when the step runs.
 - **Reusable activities**: the steps that every variant shares.
 
 ## Checks

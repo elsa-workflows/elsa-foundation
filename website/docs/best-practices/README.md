@@ -15,7 +15,7 @@ Every problem page has the same parts:
 - **Rules**: the rules that follow from it.
 - **In the workflow**: the steps in the designer.
 - **Building blocks**: what must be in the toolbox or around the process, and the sign that it is missing.
-- **Elsa 4 capabilities used**: the activities and features the page relies on. A capability marked *Not yet run by the default host* is described as designed; the default host refuses it today.
+- **Elsa 4 capabilities used**: the activities and features the page relies on. An activity links to its page in the [reference](../reference/README.md). A capability marked *Not yet run by the default host* is described as designed; the default host refuses it today.
 - **Checks**: what a reviewer ticks before a workflow is published. The same checks find the faults in workflows that already exist.
 
 The guide is for any business process. Its examples come from an insurance company, such as a policy, a claim or an application, because one domain lets the examples connect across pages. The practices do not depend on it.

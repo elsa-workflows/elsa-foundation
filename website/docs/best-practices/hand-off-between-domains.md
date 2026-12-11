@@ -86,12 +86,12 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **Dispatch Workflow**: typed inputs checked against the target, wait for completion, the outcomes Dispatched, Completed, Faulted, Cancelled and DispatchFailed, and the child's outputs. A child that the caller waits for is cancelled with its parent.
-- **Dispatch Workflow correlation**: the dispatched run takes the caller's correlation id when none is given; an expression reads the run's correlation id.
-- **Event**: waits for a named event; its result holds the payload.
-- **Event correlation id**: narrows which waiting runs a named event resumes. *Not yet run by the default host.*
-- **Publish Event**: publishes a named event with a payload. The event is saved with the step and delivered after it, at least once.
-- **Publish Event correlation id**: gives the published event the correlation id of the run that waits for it. *Not yet run by the default host.*
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: typed inputs checked against the target, wait for completion, the outcomes Dispatched, Completed, Faulted, Cancelled and DispatchFailed, and the child's outputs. A child that the caller waits for is cancelled with its parent.
+- **[Dispatch Workflow correlation](../reference/activities/runtime/dispatch-workflow.md)**: the dispatched run takes the caller's correlation id when none is given; an expression reads the run's correlation id.
+- **[Event](../reference/activities/primitives/event.md)**: waits for a named event; its result holds the payload.
+- **[Event correlation id](../reference/activities/primitives/event.md)**: narrows which waiting runs a named event resumes.
+- **[Publish Event](../reference/activities/primitives/publish-event.md)**: publishes a named event with a payload. The event is saved with the step and delivered after it, at least once.
+- **[Publish Event correlation id](../reference/activities/primitives/publish-event.md)**: gives the published event the correlation id of the run that waits for it.
 - **Runs view**: runs can be filtered by correlation id.
 
 ## Checks

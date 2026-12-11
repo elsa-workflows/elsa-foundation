@@ -85,9 +85,9 @@ When you ask for a write activity, ask for its undo at the same time. Say what t
 
 ## Elsa 4 capabilities used
 
-- **Compensation Scope**: ordered steps, each with an optional compensation; undo newest first; the outcomes Done and Compensated; automatic retries of a failing compensation, with an optional wait between attempts. *Not yet run by the default host.*
-- **Compensate**: rolls back the scope on a business decision. *Not yet run by the default host.*
-- **Confirm**: keeps the completed steps from being undone by later failures. *Not yet run by the default host.*
+- **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: ordered steps, each with an optional compensation; undo newest first; the outcomes Done and Compensated; automatic retries of a failing compensation, with an optional wait between attempts. *Not yet run by the default host.*
+- **[Compensate](../reference/activities/compensation/compensate.md)**: rolls back the scope on a business decision. *Not yet run by the default host.*
+- **[Confirm](../reference/activities/compensation/confirm.md)**: keeps the completed steps from being undone by later failures. *Not yet run by the default host.*
 - **Operation keys**: on activities, stable across repeats of the same step.
 - **Compensation incidents and operator actions**: when a compensation keeps failing, the scope waits and an operator can retry it, resolve it or abandon the recovery. *Not yet run by the default host.*
 

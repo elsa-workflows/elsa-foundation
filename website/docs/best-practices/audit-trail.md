@@ -96,9 +96,9 @@ When you ask for a recording activity, give the list of business events, the fie
 - **Incidents**: the failures of a run, their state and the actions taken.
 - **Variable write history**: every applied write per variable, with the step that wrote it.
 - **User task history**: person, operation, action and time.
-- **Evaluate Decision**: the result and the rules that produced it. The decision table version is pinned when the workflow is published.
-- **Log**: message, level, category, arguments and attributes. Written to the host's logging with the workflow instance id. A Log step never fails its workflow.
-- **Compensation Scope**: runs the steps inside it and undoes the completed ones when a later step fails. *Not yet run by the default host.*
+- **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: the result and the rules that produced it. The decision table version is pinned when the workflow is published.
+- **[Log](../reference/activities/primitives/log.md)**: message, level, category, arguments and attributes. Written to the host's logging with the workflow instance id. A Log step never fails its workflow.
+- **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: runs the steps inside it and undoes the completed ones when a later step fails. *Not yet run by the default host.*
 
 ## Checks
 

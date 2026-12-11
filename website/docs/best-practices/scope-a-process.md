@@ -94,9 +94,9 @@ See [Extending the toolbox](extending-the-toolbox.md).
 
 - **Triggers**: HTTP Endpoint, Event, Timer and Cron, in the diagram or as standalone triggers that fill the declared inputs of a workflow.
 - **Outcomes with Complete, and Finish**: the named ends of a reusable activity and of a workflow.
-- **Create User Task**: a title, an assignee or a group, actions that become outcomes, a form and a prefill.
-- **Evaluate Decision**: a decision table as the automatic form of a decision.
-- **Dispatch Workflow**: starts the process of another owner, and waits for it when asked to.
+- **[Create User Task](../reference/activities/primitives/create-user-task.md)**: a title, an assignee or a group, actions that become outcomes, a form and a prefill.
+- **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: a decision table as the automatic form of a decision.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: starts the process of another owner, and waits for it when asked to.
 - **Folders, tags and controlled tags**: a home for the workflow and an owner that can be filtered on.
 
 ## Checks

@@ -87,12 +87,12 @@ When you ask for a call-back activity, give the recipient as an identifier, the 
 
 ## Elsa 4 capabilities used
 
-- **Dispatch Workflow** with wait for completion: a failure of the inner run comes back as the outcome Faulted.
-- **Compensation Scope**: a failed group of writes comes back as the outcome Compensated. *Not yet run by the default host.*
-- **Publish Event**: a named event with a payload. It is saved with the step and delivered after it, at least once, to waiting runs and to workflows that start on the event.
-- **Publish Event correlation id**: the event carries the correlation id of the run, so that the waiting run receives it. *Not yet run by the default host.*
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)** with wait for completion: a failure of the inner run comes back as the outcome Faulted.
+- **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: a failed group of writes comes back as the outcome Compensated. *Not yet run by the default host.*
+- **[Publish Event](../reference/activities/primitives/publish-event.md)**: a named event with a payload. It is saved with the step and delivered after it, at least once, to waiting runs and to workflows that start on the event.
+- **[Publish Event correlation id](../reference/activities/primitives/publish-event.md)**: the event carries the correlation id of the run, so that the waiting run receives it.
 - **Standalone event triggers**: start a workflow on an event without changing its diagram, with delivery details per trigger.
-- **Connector activities with a connection input**: the base for the call-back activity. *Not yet run by the default host.*
+- **Connector activities with a connection input**: the base for the call-back activity.
 - **Run history and incidents**: what the report step did, and where a stopped run is found by its correlation id.
 
 ## Checks

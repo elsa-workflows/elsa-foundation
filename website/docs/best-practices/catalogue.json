@@ -162,9 +162,7 @@
         "dispatch-workflow"
       ],
       "notYetOnDefaultHost": [
-        "HTTP Endpoint authorization",
-        "HTTP Endpoint request timeout and request size limit",
-        "HTTP Endpoint upload checks"
+        "HTTP Endpoint authorization"
       ],
       "buildingBlocks": [
         {
@@ -247,9 +245,7 @@
         "write-http-response",
         "input-options"
       ],
-      "notYetOnDefaultHost": [
-        "HTTP Endpoint upload checks"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "A validation activity, such as \"Validate application\" or one general \"Validate against schema\", with the outcomes Valid and Invalid and a typed list of findings",
@@ -314,9 +310,7 @@
         "run-history"
       ],
       "notYetOnDefaultHost": [
-        "Compensation Scope",
-        "Publish Event correlation id",
-        "Connector activities with a connection input"
+        "Compensation Scope"
       ],
       "buildingBlocks": [
         {
@@ -536,9 +530,7 @@
         "send-http-request",
         "connector-activity"
       ],
-      "notYetOnDefaultHost": [
-        "Connector activity with a connection input"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "\"Get policy\" and one activity per business operation on a system",
@@ -670,10 +662,7 @@
         "correlation",
         "connector-activity"
       ],
-      "notYetOnDefaultHost": [
-        "Event correlation id",
-        "Publish Event correlation id"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "A connector activity per operation of a domain that runs elsewhere, named after the request: \"Register party\"",
@@ -1066,8 +1055,7 @@
         "http-endpoint-limits"
       ],
       "notYetOnDefaultHost": [
-        "Credential inputs",
-        "HTTP Endpoint upload checks"
+        "Credential inputs"
       ],
       "buildingBlocks": [
         {
@@ -2055,12 +2043,7 @@
         "standalone-triggers",
         "delay"
       ],
-      "notYetOnDefaultHost": [
-        "Event correlation id",
-        "Event match deadline",
-        "Publish Event correlation id",
-        "Local event on Publish Event"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "A published list of events: the name, which business key is the correlation id, and the fields of the payload",

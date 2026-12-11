@@ -54,7 +54,7 @@ Every problem page in `website/docs/best-practices/` has these sections, in this
 
 The table may be followed by one short paragraph that says what to specify when asking for the most important block, and by a link to the page that shows how it is built. Never name a job title: the platform team provides building blocks (see Extending the toolbox).
 
-**Elsa 4 capabilities used.** A bulleted list: `- **Name**: what it does, in one sentence.` A capability that the default host does not run yet ends its item with exactly ` *Not yet run by the default host.*` The generator collects these into `catalogue.json`. The gap is also recorded in `findings.md`. Do not explain the gap on the page.
+**Elsa 4 capabilities used.** A bulleted list: `- **Name**: what it does, in one sentence.` When the capability is an activity, or a setting of one, link the name to its page in the generated reference: `- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: …`. The reference holds the inputs, defaults, outcomes and limits; the page says only what the practice relies on. A capability that the default host does not run yet ends its item with exactly ` *Not yet run by the default host.*` The generator collects these into `catalogue.json`. The gap is also recorded in `findings.md`. Do not explain the gap on the page.
 
 **Checks.** `- [ ] ` items. One condition per check, true when the practice is followed. Each must be verifiable by a reviewer looking at the workflow, its settings or its runs, or by a script over the definitions. Write it so that it also finds the fault in a workflow that already exists. No "agreed", "written down" or "matches compliance" unless the check says where it is written.
 

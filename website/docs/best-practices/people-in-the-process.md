@@ -90,11 +90,11 @@ When you ask for the four-eyes rule, say which tasks are related, which persons 
 
 ## Elsa 4 capabilities used
 
-- **Create User Task**: a title, a description, one assignee or one group, a fixed list of actions that become outcomes, an optional published form version, a prefill, and the results TaskId, Action and Data. A task holds up to 20 actions, and the prefill and the response hold up to 64 KiB each. One run can have up to 64 open tasks.
+- **[Create User Task](../reference/activities/primitives/create-user-task.md)**: a title, a description, one assignee or one group, a fixed list of actions that become outcomes, an optional published form version, a prefill, and the results TaskId, Action and Data. A task holds up to 20 actions, and the prefill and the response hold up to 64 KiB each. One run can have up to 64 open tasks.
 - **User task inbox**: "My tasks" and "Group queue"; claim and release of group work; reassignment by a manager; a history per task with the person, the operation and the time.
 - **Task forms**: drafts and published versions that do not change; text, number, yes/no, date and choice fields with required, read-only and range rules; actions for which the form may stay empty.
-- **Delay**: the deadline next to the task.
-- **Evaluate Decision** and **Switch**: the decisions before the task, with a path for the case no rule covers.
+- **[Delay](../reference/activities/scheduling/delay.md)**: the deadline next to the task.
+- **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)** and **Switch**: the decisions before the task, with a path for the case no rule covers.
 
 ## Checks
 

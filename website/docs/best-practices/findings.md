@@ -17,16 +17,13 @@ These capabilities exist in Elsa 4. The default host refuses them when a workflo
 | Capability | Pages that rest on it |
 |---|---|
 | Compensation Scope, Compensate, Confirm | `undo-partial-work.md`, `protect-an-entity.md`, `fail-and-reject.md`, `notify-the-caller.md`, `operate-and-recover.md`, `audit-trail.md` |
-| An installed activity with a connection or credential input | `call-a-system.md`, `notify-the-caller.md`, `payloads.md`, `extending-the-toolbox.md` |
+| An installed activity with a credential input | `payloads.md` |
 | An installed activity that runs in the background | `parallel-work.md` |
 | An installed activity that waits or takes child activities | `protect-an-entity.md`, `fail-and-reject.md` |
-| Correlation id on Event and Publish Event (it runs on Dispatch Workflow) | `wait-for-an-event.md`, `hand-off-between-domains.md`, `notify-the-caller.md` |
-| Match deadline on Event; Local event on Publish Event | `wait-for-an-event.md` |
-| Authorize, Policy, request timeout, size limit and background response on HTTP Endpoint | `control-access.md`, `expose-http-api.md` |
+| Authorize and Policy on HTTP Endpoint | `control-access.md`, `expose-http-api.md` |
 | Bulk Dispatch Workflows | `process-many-items.md`, `parallel-work.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 | A Run JavaScript body that reads or writes workflow variables | `transform-data.md` |
-| Upload checks on HTTP Endpoint: file size limit, allowed and blocked extensions, MIME types | `expose-http-api.md`, `validate-input.md`, `payloads.md` |
 
 ## 2. Access
 

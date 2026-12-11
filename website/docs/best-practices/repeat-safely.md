@@ -80,7 +80,7 @@ When you ask for a write activity, say which system it writes to and that a repe
 
 - **Start idempotency key**: a repeat with the same key and the same request returns the first run; a repeat with other content is refused as a conflict; the key is kept for a limited time; a start that keeps no record refuses a key.
 - **Standalone HTTP trigger**: the `Idempotency-Key` header, with the same rule for a repeat and for changed content.
-- **Set Correlation Id**: gives the run its business key.
+- **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**: gives the run its business key.
 - **Operation keys**: a fixed key per step that stays the same when the step runs again.
 - **Outcomes**: named answers such as "Already registered" and "Imported before".
 

@@ -131,7 +131,7 @@ def build():
                 raise PageError(f"{page_id}.md: Checks has no '- [ ] ' items")
             if not blocks or any(len(row) != 3 for row in blocks):
                 raise PageError(f"{page_id}.md: Building blocks needs a table with the columns Building block, Kind, You need it when")
-            not_yet = [re.match(r"- \*\*(.+?)\*\*", line).group(1)
+            not_yet = [re.sub(r"^\[(.+)\]\(.*\)$", r"\1", re.match(r"- \*\*(.+?)\*\*", line).group(1))
                        for line in section(text, "Elsa 4 capabilities used").splitlines()
                        if line.startswith("- **") and line.rstrip().endswith(NOT_YET)]
             has_migration = os.path.exists(os.path.join(ROOT, MIGRATION, page_id + ".md"))
@@ -173,7 +173,7 @@ def build():
         "- **Rules**: the rules that follow from it.\n"
         "- **In the workflow**: the steps in the designer.\n"
         "- **Building blocks**: what must be in the toolbox or around the process, and the sign that it is missing.\n"
-        "- **Elsa 4 capabilities used**: the activities and features the page relies on. "
+        "- **Elsa 4 capabilities used**: the activities and features the page relies on. An activity links to its page in the [reference](../reference/README.md). "
         "A capability marked *Not yet run by the default host* is described as designed; the default host refuses it today.\n"
         "- **Checks**: what a reviewer ticks before a workflow is published. "
         "The same checks find the faults in workflows that already exist.\n\n"

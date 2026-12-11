@@ -92,7 +92,7 @@ When you ask for a settings function, give the name of each setting, its type, w
 - **Workflow inputs**: typed, with defaults, stored with the run.
 - **Input options**: fixed options, labelled options and options from data on activity inputs, shown as dropdown or check list.
 - **Connections**: a system is selected by name.
-- **Dispatch Workflow**: the workflow is selected from a list and fixed at publication.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: the workflow is selected from a list and fixed at publication.
 - **Standalone triggers**: schedule settings and fixed input values live on the trigger.
 - **Decisions**: a flag as a decision table with versions.
 

@@ -89,7 +89,7 @@ Nothing is needed to keep a run alive. These keep it healthy:
 - **Durable runs**: a run is saved at every wait and continues after a restart or on another host.
 - **Persistence modes**: Durable, Balanced and Ephemeral, as a host default and per workflow.
 - **Pinned versions**: a run keeps the published version it started with; a published workflow keeps the versions of its reusable activities.
-- **Delay**, **Event**, **HTTP Endpoint** and user tasks as waits.
+- **[Delay](../reference/activities/scheduling/delay.md)**, **Event**, **HTTP Endpoint** and user tasks as waits.
 - **Timeline and Issues on a run**: the saved steps of a run, its incidents, the suggested next step and the recovery actions the host offers. See [Operate and recover runs](operate-and-recover.md).
 - **Park and recovery**: when the host cannot safely complete a delivery to a run, it keeps the run and the delivery, reports the run as parked, and an operator restores or retries it.
 

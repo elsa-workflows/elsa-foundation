@@ -87,7 +87,7 @@ When you ask for Reserve and Release, give the entity, the longest reasonable du
 
 ## Elsa 4 capabilities used
 
-- **Compensation Scope**: releases on every way out of the work. *Not yet run by the default host.*
+- **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: releases on every way out of the work. *Not yet run by the default host.*
 - **Outcomes**: on the reserve and write activities.
 - **Start idempotency key**: keeps a repeated request from competing with itself.
 - **Installed activities with child activities**: a scope activity built in code that runs the steps placed inside it. *Not yet run by the default host.*

@@ -88,15 +88,15 @@ When you ask for the answer shape, give the fields of a business answer, the sha
 
 ## Elsa 4 capabilities used
 
-- **HTTP Endpoint**: path, method, and the request as outputs.
-- **HTTP Endpoint authorization**: Authorize and Policy decide who may call the endpoint before the workflow starts. *Not yet run by the default host.*
-- **HTTP Endpoint request timeout and request size limit**: limits for one endpoint that differ from the host's. *Not yet run by the default host.*
-- **HTTP Endpoint upload checks**: file limits that are checked before the workflow starts. *Not yet run by the default host.*
-- **Write HTTP Response**: status code, body as any JSON value, content type inferred from the body, headers. It does not end the workflow.
+- **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)**: path, method, and the request as outputs.
+- **[HTTP Endpoint authorization](../reference/activities/http/http-endpoint.md)**: Authorize and Policy decide who may call the endpoint before the workflow starts. *Not yet run by the default host.*
+- **[HTTP Endpoint request timeout and request size limit](../reference/activities/http/http-endpoint.md)**: limits for one endpoint that differ from the host's.
+- **[HTTP Endpoint upload checks](../reference/activities/http/http-endpoint.md)**: file limits that are checked before the workflow starts.
+- **[Write HTTP Response](../reference/activities/http/write-http-response.md)**: status code, body as any JSON value, content type inferred from the body, headers. It does not end the workflow.
 - **Fixed answers for failures**: 500 for a fault, 408 for the deadline, 204 for no response, 404 for no route, 400 and 413 for a body that cannot be accepted.
 - **Standalone triggers**: HTTP, Event, Timer and Cron triggers managed apart from the diagram, with input mapping, source access, enable and pause, and delivery history.
 - **Reusable activities**: the process drawn once, with declared inputs and outcomes, used as one step.
-- **Dispatch Workflow**: starts the process as its own run, with or without waiting.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: starts the process as its own run, with or without waiting.
 - **Test HTTP request**: calls the published endpoint from the designer.
 
 ## Checks

@@ -101,12 +101,12 @@ When you ask for a new permission, give the resource and the verb in business wo
 
 ## Elsa 4 capabilities used
 
-- **HTTP Endpoint authorization**: with Authorize off the endpoint is open. With Authorize on and no policy any authenticated caller is admitted. With a policy the caller must satisfy it. A caller that fails gets 401. A policy the host cannot resolve makes the endpoint answer 500, with the policy name in the log. *Not yet run by the default host.*
+- **[HTTP Endpoint authorization](../reference/activities/http/http-endpoint.md)**: with Authorize off the endpoint is open. With Authorize on and no policy any authenticated caller is admitted. With a policy the caller must satisfy it. A caller that fails gets 401. A policy the host cannot resolve makes the endpoint answer 500, with the policy name in the log. *Not yet run by the default host.*
 - **Permission policies**: a policy name that starts with `Elsa.Permission:` is checked against the caller's permissions, with no policy written in host code.
 - **Roles and permissions**: a permission names a resource and a verb. Roles hold permissions; a wildcard covers an area.
 - **Claim mapping and provisioning**: what an external identity provider says about a caller becomes Elsa roles.
 - **Standalone HTTP trigger**: an entry point managed apart from the workflow, with source access Authenticated or Anonymous and an invocation grant per workflow.
-- **Create User Task**: one assignee or one group.
+- **[Create User Task](../reference/activities/primitives/create-user-task.md)**: one assignee or one group.
 - **Run inspection in tiers**: reading runs, inspecting activities and inspecting values are separate permissions.
 - **Design and publishing as separate permissions**: for workflows and for decision tables.
 

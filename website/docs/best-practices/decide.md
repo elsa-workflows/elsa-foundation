@@ -94,9 +94,9 @@ When you ask for a decision activity, give the question, the answers as outcome 
 
 ## Elsa 4 capabilities used
 
-- **If** and **Switch**: branches, with the modes "match first" and "match any".
+- **[If](../reference/activities/control-flow/if.md)** and **Switch**: branches, with the modes "match first" and "match any".
 - **Decisions**: named decision tables with typed inputs and outputs, ordered rules, hit policies, published versions that do not change, saved test cases, and DMN import and export for the supported table profile.
-- **Evaluate Decision**: returns the result, the rules that produced it and a content hash, with the outcomes Done, NoMatch and Refused. The decision table version is pinned when the workflow is published.
+- **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: returns the result, the rules that produced it and a content hash, with the outcomes Done, NoMatch and Refused. The decision table version is pinned when the workflow is published.
 - **Outcomes**: declared on activities and reusable activities, and **Complete** with a computed outcome.
 
 ## Checks

@@ -104,8 +104,8 @@ When you ask for an activity to replace a technical reusable activity, give its 
 ## Elsa 4 capabilities used
 
 - **Activity definitions**: reusable activities drawn as a graph, with declared inputs, outputs and outcomes, and published versions that do not change.
-- **Complete** and **Set Output**: end a body with an outcome and set its outputs; a body is a closed scope for values.
-- **Dispatch Workflow**: starts a workflow as its own run, with or without waiting. Its outcomes are Dispatched, Completed, Faulted, Cancelled and DispatchFailed. Dispatches may nest 32 deep unless the host sets another limit.
+- **[Complete](../reference/activities/runtime/complete.md)** and **Set Output**: end a body with an outcome and set its outputs; a body is a closed scope for values.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: starts a workflow as its own run, with or without waiting. Its outcomes are Dispatched, Completed, Faulted, Cancelled and DispatchFailed. Dispatches may nest 32 deep unless the host sets another limit.
 - **Version pinning and upgrade plans**: callers stay on the version they were published with until a reviewed plan moves them.
 - **Run history**: a reusable activity is one step in the run that can be opened to see the steps inside it.
 

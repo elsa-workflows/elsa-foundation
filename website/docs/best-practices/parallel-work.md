@@ -92,15 +92,15 @@ Nothing is needed for the pattern itself. These decide whether it works well:
 
 ## Elsa 4 capabilities used
 
-- **Flowchart paths**: several connections from one step start several paths.
+- **[Flowchart paths](../reference/activities/flowchart/flowchart.md)**: several connections from one step start several paths.
 - **Implicit join**: a step with several incoming connections waits for the paths that can still arrive. There is no separate join step.
-- **Parallel**: named branches that start together; Done when all have completed; a faulted branch faults the Parallel.
-- **Switch** in the MatchAny mode: every matching case runs; the Switch waits for all of them.
+- **[Parallel](../reference/activities/control-flow/parallel.md)**: named branches that start together; Done when all have completed; a faulted branch faults the Parallel.
+- **[Switch](../reference/activities/control-flow/switch.md)** in the MatchAny mode: every matching case runs; the Switch waits for all of them.
 - **Variable write order**: one run never applies two writes at the same moment; among writes without a defined order the last committed one wins; draft validation reports them.
 - **Variable write history**: per run, the writes to each variable in commit order, the winning write, and the writes that overwrote a concurrent branch.
-- **Send HTTP Request** runs its call outside the run's own turn, so calls in parallel branches overlap.
+- **[Send HTTP Request](../reference/activities/http/send-http-request.md)** runs its call outside the run's own turn, so calls in parallel branches overlap.
 - **Installed activities that run in the background**: an activity built in code that runs its work outside the run's own turn, so calls in parallel branches overlap. *Not yet run by the default host.*
-- **Bulk Dispatch Workflows**: one run per item of a list, with a fixed number in progress at the same time. *Not yet run by the default host.*
+- **[Bulk Dispatch Workflows](../reference/activities/runtime/bulk-dispatch-workflows.md)**: one run per item of a list, with a fixed number in progress at the same time. *Not yet run by the default host.*
 
 ## Checks
 

@@ -96,8 +96,8 @@ When you ask for the business dataset, give the questions of the owner, the fiel
 - **Workflow run health**: a Studio widget with counts and failure share per period.
 - **Dashboards and Questions**: saved, shared queries over the retained workflow runs, and over any dataset a module adds.
 - **User task history**: who claimed, reassigned and completed a task, and when.
-- **Set Correlation Id**: gives the run its business key.
-- **Log**: a message with a level, a category and named arguments, written to the logging of the host with the id of the run.
+- **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**: gives the run its business key.
+- **[Log](../reference/activities/primitives/log.md)**: a message with a level, a category and named arguments, written to the logging of the host with the id of the run.
 - **Telemetry collection**: the host receives traces, metrics and logs over OTLP, keeps them, and shows them in Studio under OpenTelemetry and Structured Logs.
 
 ## Checks

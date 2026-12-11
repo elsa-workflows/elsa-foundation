@@ -85,8 +85,8 @@ When you ask for a library function, give its name, its arguments and its result
 
 - **Typed inputs, outputs and variables**: on workflows and on reusable activities; bindings are checked at publication, and a declared output is the only thing a reusable activity returns.
 - **Expressions**: JavaScript on any input. An expression reads workflow data through fixed roots, such as the variables by name, and cannot change a variable.
-- **Run JavaScript**: workflow-specific logic, with values in through Arguments and one Result out.
-- **Run JavaScript with workflow variables**: a Run JavaScript body reads and writes workflow variables by name. *Not yet run by the default host.*
+- **[Run JavaScript](../reference/activities/scripting/run-javascript.md)**: workflow-specific logic, with values in through Arguments and one Result out.
+- **[Run JavaScript with workflow variables](../reference/activities/scripting/run-javascript.md)**: a Run JavaScript body reads and writes workflow variables by name. *Not yet run by the default host.*
 - **Built-in functions**: new identifiers, Base64 for text and bytes, reading the bytes of a file, and a deep copy.
 - **JavaScript libraries**: operator-supplied functions under a namespace, with completion in the editor.
 - **Host functions**: functions under a namespace, JSON in and out.

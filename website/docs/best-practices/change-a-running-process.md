@@ -106,7 +106,7 @@ Which parts are fixed at publication, and which a change reaches while a run goe
 - **Reusable activity versions**: a published workflow stays on the activity version it was published with. A comparison classifies a change and states the smallest version increase it needs.
 - **Activity versions**: a published workflow uses the newest installed version of an activity built in code with the same major number; a step faults when none is installed.
 - **Change exact version** and **Activity definition upgrades**: review and apply a move to a newer activity version, per step or as a plan over many workflows.
-- **Dispatch Workflow**: a target picked from the list is fixed at publication of the caller and its inputs are checked then; a computed target is resolved when the step runs.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: a target picked from the list is fixed at publication of the caller and its inputs are checked then; a computed target is resolved when the step runs.
 - **Decision tables**: drafts and immutable numbered published versions. Evaluate Decision binds an exact version or the latest at publication of the workflow, and the workflow carries that content.
 - **Persistence mode and incident strategy** are part of the published version.
 - **Reconciliation from files or Git**: definitions are read at start-up and can be published in the same step. A file that changes content under an existing version number is not applied, so every change gets a new number.

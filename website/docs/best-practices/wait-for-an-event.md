@@ -95,16 +95,16 @@ When you ask for an adapter, name the signal, the event name or call-back addres
 
 ## Elsa 4 capabilities used
 
-- **Event**: waits in the middle of a workflow for an event with a given name, or starts a workflow on the name; the outputs are the event name and the payload.
-- **Event correlation id**: narrows the wait to the event for one business key. *Not yet run by the default host.*
-- **Event match deadline**: limits until when an event may still resume the wait. *Not yet run by the default host.*
-- **Publish Event**: publishes an event by name with a payload, and continues with Done. The event is saved with the step and delivered after it, at least once: to the waiting runs with that name, and to the workflows that start on the name.
-- **Publish Event correlation id**: delivers the event only to the runs that wait with the same correlation id. *Not yet run by the default host.*
-- **Local event on Publish Event**: an event that stays inside the publishing run. *Not yet run by the default host.*
-- **Set Correlation Id**: sets the run's correlation id; a workflow started with Dispatch Workflow takes it over unless it is given another.
-- **HTTP Endpoint as a wait**: a path with parameters and Route values, so that one request resumes one run. It runs when the host serves wait routes; the default host does.
+- **[Event](../reference/activities/primitives/event.md)**: waits in the middle of a workflow for an event with a given name, or starts a workflow on the name; the outputs are the event name and the payload.
+- **[Event correlation id](../reference/activities/primitives/event.md)**: narrows the wait to the event for one business key.
+- **[Event match deadline](../reference/activities/primitives/event.md)**: limits until when an event may still resume the wait.
+- **[Publish Event](../reference/activities/primitives/publish-event.md)**: publishes an event by name with a payload, and continues with Done. The event is saved with the step and delivered after it, at least once: to the waiting runs with that name, and to the workflows that start on the name.
+- **[Publish Event correlation id](../reference/activities/primitives/publish-event.md)**: delivers the event only to the runs that wait with the same correlation id. It starts no new runs.
+- **[Local event on Publish Event](../reference/activities/primitives/publish-event.md)**: an event that stays inside the publishing run.
+- **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**: sets the run's correlation id; a workflow started with Dispatch Workflow takes it over unless it is given another.
+- **[HTTP Endpoint as a wait](../reference/activities/http/http-endpoint.md)**: a path with parameters and Route values, so that one request resumes one run. It runs when the host serves wait routes; the default host does.
 - **Standalone triggers**: HTTP, Event, Timer and Cron entry points that are managed apart from the diagram, created paused, with their own grants and delivery history.
-- **Delay**, for the deadline next to the wait.
+- **[Delay](../reference/activities/scheduling/delay.md)**, for the deadline next to the wait.
 
 ## Checks
 

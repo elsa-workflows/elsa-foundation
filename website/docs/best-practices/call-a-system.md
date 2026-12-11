@@ -81,8 +81,8 @@ When you ask for a connector activity, give its business name, inputs, result, o
 - **Connections**: named connections with their credentials, resolved by the host when the call runs.
 - **Secrets**: credentials stay in a secret store and are masked in logs, outputs and errors.
 - **OAuth 2**: client credentials with refresh, handled by the connection.
-- **Send HTTP Request**: connection, expected status codes, timeout, and the outcomes Done, Failed, Timeout, Unmatched status code and ResponseTooLarge.
-- **Connector activity with a connection input**: an activity per business operation on a system, with the connection picked on the step. *Not yet run by the default host.*
+- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: connection, expected status codes, timeout, and the outcomes Done, Failed, Timeout, Unmatched status code and ResponseTooLarge.
+- **Connector activity with a connection input**: an activity per business operation on a system, with the connection picked on the step.
 
 ## Checks
 

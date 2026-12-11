@@ -107,10 +107,10 @@ When you ask for a connector activity, say which failures of the system can pass
 - **Operator actions**: Retry on an incident that waits for an operator; Retry, Resolve and Abandon recovery on a waiting compensation; each recorded with who, when and why.
 - **Cancel run**: an operator cancels a running or suspended run from the run's header, from the Runs list or through the API.
 - **Park and recovery**: a parked run keeps its state and its deliveries; Recover continues it. Parked runs are not removed by the retention rule.
-- **Send HTTP Request**: a Timeout input and the outcomes Done, Failed, Timeout, "Unmatched status code" and ResponseTooLarge. It does not try a failed call again.
-- **Dispatch Workflow**: a child run that the parent waits for is cancelled with its parent.
-- **Compensation Scope**: retries a failed compensation by itself, with a set number of attempts and back-off, before it asks an operator. *Not yet run by the default host.*
-- **HTTP Endpoint reply deadline**: a host setting, 30 seconds unless changed; a run that does not answer in time is answered with 408.
+- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: a Timeout input and the outcomes Done, Failed, Timeout, "Unmatched status code" and ResponseTooLarge. It does not try a failed call again.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: a child run that the parent waits for is cancelled with its parent.
+- **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: retries a failed compensation by itself, with a set number of attempts and back-off, before it asks an operator. *Not yet run by the default host.*
+- **[HTTP Endpoint reply deadline](../reference/activities/http/http-endpoint.md)**: a host setting, 30 seconds unless changed; a run that does not answer in time is answered with 408.
 - **Run retention**: host settings per end state.
 
 ## Checks

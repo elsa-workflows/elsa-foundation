@@ -78,10 +78,10 @@ When you ask for the validation activity, give what is validated, the shape of a
 - **Outcomes**: Valid and Invalid are declared on the activity and checked when the workflow is published.
 - **Typed inputs**: workflow and activity inputs have a type, a Required mark and a default. A start with a missing or wrongly typed input is refused before the first step.
 - **Pick lists on inputs**: the schema name is chosen from a list the host supplies.
-- **HTTP Endpoint**: refuses unreadable and oversized requests before the workflow starts.
-- **HTTP Endpoint upload checks**: an upload outside the endpoint's file limits is refused with 413 or 415 before the workflow starts. *Not yet run by the default host.*
-- **Write HTTP Response**: sends the findings as JSON.
-- **Fault**: for a validation that cannot run.
+- **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)**: refuses unreadable and oversized requests before the workflow starts.
+- **[HTTP Endpoint upload checks](../reference/activities/http/http-endpoint.md)**: an upload outside the endpoint's file limits is refused with 413 or 415 before the workflow starts.
+- **[Write HTTP Response](../reference/activities/http/write-http-response.md)**: sends the findings as JSON.
+- **[Fault](../reference/activities/primitives/fault.md)**: for a validation that cannot run.
 
 ## Checks
 

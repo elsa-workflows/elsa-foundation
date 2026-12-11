@@ -97,13 +97,13 @@ When you ask for an activity, list its business answers and its failures separat
 ## Elsa 4 capabilities used
 
 - **Outcomes**: declared on an activity or a reusable activity, checked when the workflow is published.
-- **Complete**: ends a reusable activity with one of its declared outcomes, with several, or with a computed one.
-- **Fault**: raises a fault with a code, a message, a category and a fault type.
+- **[Complete](../reference/activities/runtime/complete.md)**: ends a reusable activity with one of its declared outcomes, with several, or with a computed one.
+- **[Fault](../reference/activities/primitives/fault.md)**: raises a fault with a code, a message, a category and a fault type.
 - **Incident strategies Fault and Continue with incidents**: selected per workflow.
 - **Other incident strategies**: a host can add its own. *Not yet run by the default host.*
 - **Incidents and run history**: where a failure is seen and acted on.
-- **Compensation Scope**: undoes completed steps, newest first, when a later step fails. *Not yet run by the default host.*
-- **HTTP Endpoint fault answers**: fixed status codes for failures.
+- **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: undoes completed steps, newest first, when a later step fails. *Not yet run by the default host.*
+- **[HTTP Endpoint fault answers](../reference/activities/http/http-endpoint.md)**: fixed status codes for failures.
 - **Installed activities with child activities**: a scope activity built in code that runs the steps placed inside it. *Not yet run by the default host.*
 
 ## Checks

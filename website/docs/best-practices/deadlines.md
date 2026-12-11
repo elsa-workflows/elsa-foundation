@@ -95,11 +95,11 @@ When you ask for a named period, give its name, its value, who in the business o
 
 ## Elsa 4 capabilities used
 
-- **Delay**: suspends the path for a duration and completes with Done. The timer is stored with the run and survives a restart.
-- **Flowchart paths**: several connections that leave one step run side by side; workflow variables are shared between them.
-- **Finish**: ends the workflow at that point, with whatever still runs or waits in it.
-- **Send HTTP Request**: the Timeout input and the Timeout outcome.
-- **Event**, **HTTP Endpoint** and **Create User Task**, as the waits that a deadline guards. See [Wait for something outside the workflow](wait-for-an-event.md).
+- **[Delay](../reference/activities/scheduling/delay.md)**: suspends the path for a duration and completes with Done. The timer is stored with the run and survives a restart.
+- **[Flowchart paths](../reference/activities/flowchart/flowchart.md)**: several connections that leave one step run side by side; workflow variables are shared between them.
+- **[Finish](../reference/activities/primitives/finish.md)**: ends the workflow at that point, with whatever still runs or waits in it.
+- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: the Timeout input and the Timeout outcome.
+- **[Event](../reference/activities/primitives/event.md)**, **HTTP Endpoint** and **Create User Task**, as the waits that a deadline guards. See [Wait for something outside the workflow](wait-for-an-event.md).
 - **User task inbox**: a manager reassigns an open task to another person or group.
 - **Named settings**: read through a host function when the step runs.
 

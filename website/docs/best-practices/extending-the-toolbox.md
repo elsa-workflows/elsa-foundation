@@ -82,8 +82,6 @@ flowchart LR
     B -->|Not found| D[Reject: unknown policy]
 ```
 
-A connector activity with a connection input is *not yet run by the default host*. The example shows the design; the default host refuses to publish such a workflow today.
-
 **Later.** When policy administration adds a field, the platform team releases "Get policy" 1.1.0. Every published workflow uses it the next time the step runs, because 1.1.0 is compatible with 1.0.0. When an input must change its meaning, they release 2.0.0 next to 1.x, and each workflow moves when it is changed and published again. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
 
 ## Signs in existing workflows

@@ -96,10 +96,10 @@ When you ask for a selecting activity, give the source, the selection rule, the 
 ## Elsa 4 capabilities used
 
 - **Standalone triggers**: Cron (with a time zone) and Timer (an interval), managed apart from the workflow; created paused; enable and pause; several workflows per trigger; fixed or source values mapped to the workflow's inputs; a history of deliveries.
-- **Cron** and **Timer** as start triggers in a diagram, for a workflow with exactly one fixed schedule. The expression is a fixed value and is read in UTC.
-- **Bulk Dispatch Workflows**: one child run per item, 16 in progress at a time, at most 1,000 items, the slots Dispatch, Child completed and Child faulted, and the outcome Done. *Not yet run by the default host.*
-- **Dispatch Workflow**: inputs and a correlation id per item, and waiting for completion. A target picked from the list is checked and pinned at publication.
-- **For Each**: a loop over a small set inside one run.
+- **[Cron](../reference/activities/scheduling/cron.md)** and **Timer** as start triggers in a diagram, for a workflow with exactly one fixed schedule. The expression is a fixed value and is read in UTC.
+- **[Bulk Dispatch Workflows](../reference/activities/runtime/bulk-dispatch-workflows.md)**: one child run per item, 16 in progress at a time, at most 1,000 items, the slots Dispatch, Child completed and Child faulted, and the outcome Done. *Not yet run by the default host.*
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: inputs and a correlation id per item, and waiting for completion. A target picked from the list is checked and pinned at publication.
+- **[For Each](../reference/activities/control-flow/for-each.md)**: a loop over a small set inside one run.
 - **Incident strategies**: per workflow, what a fault does to the run.
 - **Start idempotency key**: a repeated start with the same key returns the first run.
 
