@@ -71,7 +71,8 @@ public static class ActivityTimeouts
         TimeSpan span;
         if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var milliseconds))
         {
-            if (!double.IsFinite(milliseconds) || milliseconds > max.TotalMilliseconds) return false;
+            // Refused before the conversion, which overflows on a large negative number.
+            if (!double.IsFinite(milliseconds) || milliseconds <= 0 || milliseconds > max.TotalMilliseconds) return false;
             span = TimeSpan.FromMilliseconds(milliseconds);
         }
         else if (!(text.Contains(':') && TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out span)) && !TryIso(text, out span)) return false;
@@ -82,7 +83,8 @@ public static class ActivityTimeouts
         static bool TryIso(string text, out TimeSpan span)
         {
             try { span = System.Xml.XmlConvert.ToTimeSpan(text); return true; }
-            catch (FormatException) { span = default; return false; }
+            // A duration too long for a TimeSpan is refused as a malformed one is.
+            catch (Exception refused) when (refused is FormatException or OverflowException) { span = default; return false; }
         }
     }
 }
@@ -246,6 +248,17 @@ public class ActivityContext
     /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
 
+    /// <summary>
+    /// The workflow state this step's script may read and write (#6792, spec 1264): the variables visible where it runs,
+    /// the workflow's outputs, its correlation id and its instance name. Its writes apply in the step's own commit. Null
+    /// for a node whose script uses no workflow state, and for any other activity.
+    /// </summary>
+    /// <remarks>
+    /// Interim piece of ADR 0101 slice 3 (#6779): the contract there names no variable surface for a leaf, and removes
+    /// <see cref="Scripts"/> from the context. Slice 3 decides where this goes when Run JavaScript becomes its module class.
+    /// </remarks>
+    public INativeStepState? StepState { get; internal init; }
+
     /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
@@ -310,7 +323,24 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     /// tenant's connections only to a run of that tenant.
     /// </summary>
     public string? Tenant { get; init; }
+
+    /// <summary>
+    /// The secret references bound to the activity's credential inputs, by input key (spec 1263). Never a value: the host
+    /// resolves each one when it runs the activity, and none is in <see cref="Inputs"/>.
+    /// </summary>
+    internal IReadOnlyDictionary<string, NativeSecretReference> Secrets { get; init; } = new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal);
 }
+
+/// <summary>A stored secret, by its name and optional type and scope; never its value (spec 1263). The tenant is the run's.</summary>
+/// <remarks>Internal: a stop-gap on the installed-activity bridge, which ADR 0101 slice 3 replaces.</remarks>
+internal sealed record NativeSecretReference(string Name, string? TypeName = null, string? Scope = null);
+
+/// <summary>
+/// An installed activity's background placement (spec 1263): it runs as a background job, as an activity with
+/// <see cref="BackgroundAttribute"/> does, with the same timeout rule. All null and 0 for a node an author placed in the
+/// background whose activity declares no placement: no deadline. Internal, as <see cref="NativeSecretReference"/> is.
+/// </summary>
+internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
 
 /// <summary>
 /// A warning a step raised (#6795), recorded on its execution: a stable code, a message that carries no value, whether it
@@ -338,10 +368,23 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ProtectedInputs { get; init; }
 
+    /// <summary>The secret references bound to credential inputs, by input key (spec 1263); null when none is.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, NativeSecretReference>? Secrets { get; init; }
+
+    /// <summary>The background placement the node runs with (spec 1263); null when it runs inside the turn.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public NativeBackgroundPlacement? Background { get; init; }
+
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
         PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
         RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal) &&
-        (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal);
+        (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
+        Background == other.Background && SameSecrets(Secrets, other.Secrets);
+
+    private static bool SameSecrets(IReadOnlyDictionary<string, NativeSecretReference>? left, IReadOnlyDictionary<string, NativeSecretReference>? right) =>
+        (left?.Count ?? 0) == (right?.Count ?? 0) &&
+        (left ?? new Dictionary<string, NativeSecretReference>()).All(pair => right!.TryGetValue(pair.Key, out var other) && pair.Value == other);
 
     public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count);
 }
@@ -371,7 +414,9 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
                 DefaultOnNull = context.DefaultOnNull,
                 ProtectedInputs = Ref.ProtectedInputs ?? [],
                 Warn = context.Warn,
-                Tenant = context.Tenant
+                // A background job's context carries the job's tenant, a turn's the instance's (spec 1263).
+                Tenant = context.Tenant ?? context.JobTenant,
+                Secrets = Ref.Secrets ?? new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal)
             }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
@@ -408,8 +453,9 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
 /// The host's script engine for <see cref="RunJavaScript"/>: it runs a program that sees its arguments as <c>args</c>, a
 /// writable local copy (spec 1228), and returns the program's result and its outcome selection on separate channels
 /// (spec 1208 FR-007): only a returned <c>complete(result, outcomes)</c> selects, and any other returned value is the
-/// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does, and it reads no
-/// workflow state, so a run inside the turn is safe to repeat. While the token is cancelled, any exception it throws
+/// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does. It reads workflow
+/// state only through the step state it is given, whose writes the engine applies with the step's commit, so a run
+/// inside the turn is safe to repeat. While the token is cancelled, any exception it throws
 /// abandons the turn (an engine's own cancellation exception included). An invalid completion value throws
 /// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity. With <c>undefinedAsNull</c>,
 /// the workflow's policy (<see cref="Workflow.UndefinedAsNull"/>), an <c>undefined</c> member of the result is null;
@@ -418,6 +464,60 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
 public interface INativeScripts
 {
     ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs a program that may also read and write the step's workflow state through <paramref name="state"/> (#6792,
+    /// spec 1264). An engine that serves no workflow state runs the program without it.
+    /// </summary>
+    /// <remarks>Interim piece of ADR 0101 slice 3 (#6779); see <see cref="ActivityContext.StepState"/>.</remarks>
+    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, INativeStepState? state, CancellationToken cancellationToken) =>
+        EvaluateAsync(script, arguments, undefinedAsNull, cancellationToken);
+}
+
+/// <summary>
+/// The workflow state one script step sees (#6792, spec 1264; ADR 0090 kept by ADR 0099). Reads give the committed value
+/// of the variable visible where the step runs, nearest scope first, or what this step already wrote. Writes are kept by
+/// the engine and applied in the step's own commit, before its captures, with the variable's null contract and the node's
+/// lost-update mode; a step that faults or is cancelled applies none. Names are the author's.
+/// </summary>
+/// <remarks>Interim piece of ADR 0101 slice 3 (#6779): slice 3 owns the final shape of this surface.</remarks>
+public interface INativeStepState
+{
+    /// <summary>The fault of a script that writes a variable it may not, or reads one this host refuses.</summary>
+    const string RefusedCode = "javascript.variable.refused";
+
+    /// <summary>The variables the script may read, nearest scope first, each name once.</summary>
+    IReadOnlyList<string> VariableNames { get; }
+
+    /// <summary>Reads one variable. A refused read is kept by the engine, which faults the step even if the script catches it.</summary>
+    NativeVariableRead ReadVariable(string name);
+
+    /// <summary>Whether the variable is read-only to the script: a loop's item or index.</summary>
+    bool IsReadOnly(string name);
+
+    /// <summary>Writes a variable's whole value; throws <see cref="NativeScriptCompletionException"/> for a name the script may not write.</summary>
+    void WriteVariable(string name, JsonNode? value);
+
+    /// <summary>A workflow output: one this step set, else the committed one.</summary>
+    bool TryGetOutput(string name, out JsonNode? value);
+
+    /// <summary>Sets a workflow output (in a reusable activity's body, the activity's output), as Set Output does.</summary>
+    void SetOutput(string name, JsonNode? value);
+
+    /// <summary>The instance's correlation id, as Set Correlation Id sets it; a blank value clears it.</summary>
+    string? CorrelationId { get; set; }
+
+    /// <summary>The instance's name, as Set Instance Name sets it; a blank value clears it.</summary>
+    string? InstanceName { get; set; }
+}
+
+/// <summary>What one read of <see cref="INativeStepState.ReadVariable"/> gave: a value, no such variable, or a refusal.</summary>
+/// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
+public readonly record struct NativeVariableRead(bool Found, JsonNode? Value, string? Refusal = null)
+{
+    public static NativeVariableRead Missing => default;
+    public static NativeVariableRead Present(JsonNode? value) => new(true, value);
+    public static NativeVariableRead Refused(string refusal) => new(false, null, refusal);
 }
 
 /// <summary>How a script selected its outcomes (spec 1208 FR-001, FR-007).</summary>
