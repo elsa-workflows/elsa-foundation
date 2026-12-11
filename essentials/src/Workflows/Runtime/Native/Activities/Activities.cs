@@ -358,17 +358,25 @@ public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNo
     [Input] public bool CanStartWorkflow { get; set; } = true;
     /// <summary>When set, the wait resumes only on a publish with this correlation id, or on one with none. Blank is none.</summary>
     [Input] public string? CorrelationId { get; set; }
-    /// <summary>An event that arrives at or after this time does not resume the wait. Expiry does not wake or end it.</summary>
-    [Input] public DateTimeOffset? ExpiresAt { get; set; }
+    /// <summary>
+    /// A date and time: an event that arrives at or after it does not resume the wait. Expiry does not wake or end it.
+    /// Read here, so that a value that is not a date and time faults the activity.
+    /// </summary>
+    [Input] public JsonNode? ExpiresAt { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
-        new(CanStartWorkflow && context.TryGetTrigger(out var payload)
-            ? Complete(new EventResult(EventName, payload))
-            : Suspend(new EventWaitState(EventName), new EventTrigger(EventName)
-            {
-                CorrelationId = EventCorrelation.Normalize(CorrelationId),
-                ExpiresAt = ExpiresAt?.ToUnixTimeMilliseconds()
-            }));
+    public const string InvalidDeadlineFaultCode = "event.deadline-invalid";
+
+    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context)
+    {
+        if (CanStartWorkflow && context.TryGetTrigger(out var payload)) return new(Complete(new EventResult(EventName, payload)));
+        if (!EventCorrelation.TryReadDeadline(ExpiresAt, out var deadline))
+            return new(Fault(InvalidDeadlineFaultCode, $"The match deadline '{ExpiresAt?.ToJsonString()}' is not a date and time."));
+        return new(Suspend(new EventWaitState(EventName), new EventTrigger(EventName)
+        {
+            CorrelationId = EventCorrelation.Normalize(CorrelationId),
+            ExpiresAt = deadline
+        }));
+    }
 
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<EventWaitState, JsonNode?> context) =>
         new(Complete(new EventResult(context.State.EventName, context.Trigger)));
@@ -392,18 +400,36 @@ public sealed class PublishEvent : Activity
 }
 
 /// <summary>How an event's correlation id becomes a kernel key (spec 1259).</summary>
-public static class EventCorrelation
+internal static class EventCorrelation
 {
     /// <summary>The key every Event wait, Event start and uncorrelated publish of <paramref name="name"/> uses.</summary>
     public static string Key(string name) => "event:" + name;
 
     /// <summary>
-    /// The key of a correlated publish and of the waits that hold its correlation id. The id is hashed, so the key stays
-    /// bounded; the hash has a fixed length and comes first, so no two names or ids share a key. It does not start with
-    /// <c>event:</c>, so Event starts and the standalone event relay never hear it.
+    /// The key of a correlated publish and of the waits that hold its correlation id. Name and id are hashed together,
+    /// the name prefixed by its length so no two pairs read alike, so the key has one fixed length whatever the name. It
+    /// does not start with <c>event:</c>, so Event starts and the standalone event relay never hear it.
     /// </summary>
     public static string Key(string name, string correlationId) =>
-        "event-correlation:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(correlationId))) + ":" + name;
+        "event-correlation:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{name.Length}:{name}{correlationId}"))));
+
+    /// <summary>
+    /// A deadline in Unix ms, rounded up: the turn clock counts whole ms, so an event at a time before the exact deadline
+    /// still matches, as on the old core.
+    /// </summary>
+    /// <returns>False for a value that is not a date and time; true, with null, for no value.</returns>
+    public static bool TryReadDeadline(JsonNode? value, out long? deadline)
+    {
+        deadline = null;
+        if (value is null) return true;
+        DateTimeOffset expiresAt;
+        try { expiresAt = Values.To<DateTimeOffset>(value); }
+        catch (System.Text.Json.JsonException) { return false; }
+        var milliseconds = expiresAt.ToUnixTimeMilliseconds();
+        deadline = expiresAt.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? milliseconds : milliseconds + 1;
+        return true;
+    }
 
     /// <summary>A trimmed correlation id; null for a null or blank one.</summary>
     public static string? Normalize(string? correlationId) => string.IsNullOrWhiteSpace(correlationId) ? null : correlationId.Trim();

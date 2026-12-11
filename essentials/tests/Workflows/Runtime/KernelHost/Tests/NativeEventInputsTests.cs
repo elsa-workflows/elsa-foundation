@@ -154,11 +154,65 @@ public sealed class NativeEventInputsTests
         Assert.Equal("late", resumed.Native.Frames[Assert.Single(resumed.Native.Waits).Value.Frame].Node);
     }
 
+    [Fact]
+    public async Task A_cancelled_correlated_wait_removes_both_subscriptions()
+    {
+        // The first branch to finish ends the Parallel and cancels the other: here the wait for "other" wins.
+        var workflow = Wf.Workflow("workflow", Wf.Parallel("root", 1, Wait("paid", correlationId: "order-1"), Wait("other", name: "other")));
+        var model = Model(workflow);
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        var paid = waiting.Native.Waits.Single(wait => waiting.Native.Frames[wait.Value.Frame].Node == "paid").Key;
+        var other = waiting.Native.Waits.Single(wait => wait.Key != paid).Key;
+
+        var finished = await waiting.DeliverAsync(model, Delivery("event:other", other, "null"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Contains(("event:paid", paid), finished.Unsubscribed);
+        Assert.Contains((EventCorrelation.Key("paid", "order-1"), paid), finished.Unsubscribed);
+    }
+
+    [Fact]
+    public async Task A_local_publish_without_a_correlation_id_resumes_a_correlated_wait()
+    {
+        var workflow = Wf.Workflow("workflow", Wf.Parallel("root", null, Wait(correlationId: "order-1"), Publish(local: true)));
+        var model = Model(workflow);
+
+        var resumed = await (await NativeTurn.StartAsync(model, workflow)).ResumeAsync(model);
+
+        Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
+    }
+
+    [Fact]
+    public async Task A_match_deadline_is_rounded_up_to_the_whole_millisecond_of_the_turn_clock()
+    {
+        var deadline = DateTimeOffset.FromUnixTimeMilliseconds(NativeTurn.DefaultNow).AddTicks(5_000);
+        var (model, waiting) = await WaitAsync(Wait(expiresAt: deadline));
+        var wait = Assert.Single(waiting.Native.Waits).Key;
+
+        // At the turn clock's NativeTurn.DefaultNow the exact deadline, half a millisecond later, has not passed.
+        var resumed = await waiting.DeliverAsync(model, Delivery("event:paid", wait, "null"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
+    }
+
+    [Fact]
+    public async Task A_match_deadline_that_is_not_a_date_and_time_faults_the_wait()
+    {
+        var wait = Wait();
+        wait.Inputs["ExpiresAt"] = "not a date";
+        var workflow = Wf.Workflow("waiter", Wf.Sequence("root", wait));
+
+        var turn = await NativeTurn.StartAsync(Model(workflow), workflow);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal(Event.InvalidDeadlineFaultCode, turn.SubStatus);
+    }
+
     private static readonly DateTimeOffset Deadline = DateTimeOffset.FromUnixTimeMilliseconds(NativeTurn.DefaultNow + 3_600_000);
 
-    private static Node Wait(string id = "wait", string? correlationId = null, DateTimeOffset? expiresAt = null)
+    private static Node Wait(string id = "wait", string? correlationId = null, DateTimeOffset? expiresAt = null, string name = "paid")
     {
-        var node = Wf.Node<Event>(id, ("EventName", "paid"), ("CanStartWorkflow", false));
+        var node = Wf.Node<Event>(id, ("EventName", name), ("CanStartWorkflow", false));
         if (correlationId is not null) node.Inputs["CorrelationId"] = correlationId;
         if (expiresAt is { } deadline) node.Inputs["ExpiresAt"] = Binding.Literal(deadline);
         return node;

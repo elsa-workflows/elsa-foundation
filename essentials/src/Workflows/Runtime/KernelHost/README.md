@@ -95,7 +95,8 @@ Each is refused with the node and input named, and the refusal says what to chan
 
 Not refused, but different from the old core: a Publish Event with a correlation id resumes only the Event waits that
 hold that correlation id, as on the old core, and starts no run. Event starts listen on the event name alone
-([spec 1259](../../../../../specs/1259-kernel-event-inputs/spec.md)).
+([spec 1259](../../../../../specs/1259-kernel-event-inputs/spec.md)). An event from outside a workflow (the event
+ingress or the operator resume) carries no correlation id, so it reaches every Event wait of its name.
 
 ## Serving
 

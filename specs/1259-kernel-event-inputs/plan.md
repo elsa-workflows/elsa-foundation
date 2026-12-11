@@ -26,11 +26,11 @@ state. The kernel host drops the four refusals, so the inputs pass to Native by 
 | Key | Who listens | Who publishes |
 |---|---|---|
 | `event:<name>` (today's) | Event start registrations, every Event wait, external `Target.Event` ingress | a publish with no correlation id |
-| `event-correlation:<sha256(correlation)>:<name>` (new) | Event waits with that correlation id | a publish with that correlation id |
+| `event-correlation:<sha256(length(name) ":" name correlation)>` (new) | Event waits with that correlation id | a publish with that correlation id |
 
-The correlation is hashed: the key stays bounded in length and holds no separator problem. The hash comes first and
-has a fixed length, so the key cannot be confused across names. The new key does not start with `event:`, so the
-standalone event relay and the event start store do not see it.
+Name and correlation id are hashed together, the name prefixed by its length so no two pairs read alike. The key has
+one fixed length, so a long event name cannot push it past the kernel's 1024-byte key limit. The new key does not start
+with `event:`, so the standalone event relay and the event start store do not see it.
 
 - A wait without a correlation id subscribes `event:<name>` only (unchanged).
 - A wait with correlation `c` subscribes `event:<name>` and the correlation key. An uncorrelated publish reaches it on
@@ -39,7 +39,9 @@ standalone event relay and the event start store do not see it.
 
 ### Native activities
 
-- `Event`: `[Input] string? CorrelationId`, `[Input] DateTimeOffset? ExpiresAt`. The trigger becomes
+- `Event`: `[Input] string? CorrelationId`, `[Input] JsonNode? ExpiresAt`, read by the activity so that a value that is
+  not a date and time faults it (`event.deadline-invalid`) and does not break the turn. The deadline is rounded up to
+  the whole millisecond. The trigger becomes
   `EventTrigger(Name) { CorrelationId, ExpiresAt }`, with a blank correlation id normalized to null and the value
   trimmed.
 - `PublishEvent`: `[Input] string? CorrelationId`, `[Input] bool IsLocalEvent`. The effect becomes
@@ -51,7 +53,7 @@ standalone event relay and the event start store do not see it.
 - `Register(EventTrigger)`: store both; subscribe the correlation key too when set.
 - `Unregister` for `event`: unsubscribe the correlation key too.
 - `RestoreWaits`: restore the correlation key subscription too (spec FR-007).
-- Delivery (`Contract.Kinds.Event`, `NativeKinds.Resume`, local event): a wait whose `Expires` is at or before
+- Delivery (`Contract.Kinds.Event`, `NativeKinds.Resume`, local event, test-run delivery): a wait whose `Expires` is at or before
   `turn.Now` is not resumed (spec FR-005). The kernel delivery names the wait; a delivery on either of its keys
   matches, since the key already carries the correlation rule.
 - `Do(PublishEffect)`: a local publish sends the instance a `native.local-event` message with the name, correlation id

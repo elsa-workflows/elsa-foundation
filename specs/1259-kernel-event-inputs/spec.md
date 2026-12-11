@@ -46,13 +46,13 @@ From `Elsa.Activities.Primitives` (`Event`, `PublishEvent`) and the old core's r
 
 ### Session 2026-12-11
 
-- Q: Does a published event with a correlation id start new runs on the kernel host? → A: pending (asked of the
-  coordinating session). The kernel matches events by exact key, and Event start registrations listen on the same key
+- Q: Does a published event with a correlation id start new runs on the kernel host? → A: No (option A, chosen by the
+  owner on 2026-12-11). The kernel matches events by exact key, and Event start registrations listen on the same key
   as uncorrelated waits (`event:<name>`), which external ingress (`Target.Event`) also uses. A publish on that key
-  cannot reach the starts without also waking the uncorrelated waits. This spec takes option A until told otherwise: a
-  correlated publish resumes waits with the same correlation id and starts no run on this host, and the limit is
-  stated in the activity shapes. Option B (a second start key per Event start node) needs store and relay changes
-  that ADR 0101 slice 6 (#6782) will replace.
+  cannot reach the starts without also waking the uncorrelated waits. So a correlated publish resumes waits with the
+  same correlation id and starts no run on this host, and the limit is stated in the activity shapes and the
+  KernelHost README. Option B (a second start key per Event start node) needs store and relay changes that ADR 0101
+  slice 6 (#6782) will replace.
 
 ## User Scenarios & Testing
 
@@ -95,7 +95,9 @@ resumes only on the publish with its correlation id.
 
 - A blank or whitespace correlation id is treated as none, on both activities.
 - A correlated wait holds two kernel subscriptions; resume or cancel removes both.
-- A deadline that cannot be read as a date and time faults the activity when it runs, as other input type errors do.
+- A deadline that cannot be read as a date and time faults the activity when it runs (`event.deadline-invalid`).
+- The deadline is rounded up to the whole millisecond of the kernel's clock, so an event before the exact deadline
+  still matches.
 - Several same-name waits in one instance all resume on one local publish.
 
 ## Requirements
@@ -109,8 +111,8 @@ resumes only on the publish with its correlation id.
 - **FR-004**: A publish with a correlation id starts no run on this host (clarification, option A). A publish without a
   correlation id behaves as today.
 - **FR-005**: An event delivered to a wait at or after its match deadline does not resume it; the wait stays. This holds
-  for kernel deliveries, local publishes and the operator resume stimulus. A test-run delivery names the wait directly
-  and is not checked.
+  for kernel deliveries, local publishes, the operator resume stimulus and test-run deliveries, so a test run answers as
+  production does.
 - **FR-006**: A local publish resumes the matching waits of the publishing instance only, after the publishing turn
   commits, and makes no kernel publish.
 - **FR-007**: Correlation and deadline of a wait are part of the instance's saved state and survive a restart,
@@ -128,4 +130,4 @@ resumes only on the publish with its correlation id.
 - Starts from a correlated publish (option B).
 - Correlation on external ingress (`Target.Event`) and on the operator resume stimulus: they carry no correlation id
   and act as an uncorrelated publish.
-- Test-run deliveries, which name the wait directly.
+- Event name trimming. The designer's Publish Event trims the name; the Native one does not, before or after this spec.

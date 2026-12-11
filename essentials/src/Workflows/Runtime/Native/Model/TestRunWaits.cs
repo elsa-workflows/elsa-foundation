@@ -47,8 +47,8 @@ internal sealed partial class Burst
             _s.TestRunEvents?.ContainsKey(request.DeliveryId) == true || _s.TestRunEvents?.Count >= NativeTestRunWaitControl.ReceiptLimit)
             return;
         if (NativeTestRunWaitControl.ReadActive(_s).SingleOrDefault(wait => wait.WaitId == request.WaitId) is not { } selected ||
-            _wf.Nodes.GetValueOrDefault(selected.NodeId)?.Type != typeof(Event))
-            return;
+            _wf.Nodes.GetValueOrDefault(selected.NodeId)?.Type != typeof(Event) || Expired(request.WaitId))
+            return;     // a wait past its match deadline does not match a test-run event either (spec 1259)
         var receipt = new NativeTestRunEventReceipt(request.WaitId, request.ConfigurationDigest, request.StimulusDigest);
         (_s.TestRunEvents ??= []).Add(request.DeliveryId, receipt);
         Resume(request.WaitId, request.Payload is { } payload ? JsonNode.Parse(payload.GetRawText()) : null);

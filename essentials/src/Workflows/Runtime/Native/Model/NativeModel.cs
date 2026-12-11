@@ -23,7 +23,7 @@ public static class NativeKinds
 }
 
 /// <summary>A local Publish Event, delivered to the publishing instance after its turn commits (spec 1259).</summary>
-public sealed record LocalEventPublished(string Event, string? CorrelationId, JsonNode? Payload);
+internal sealed record LocalEventPublished(string Event, string? CorrelationId, JsonNode? Payload);
 
 /// <summary>Deliberate defects of the model, one per check of the simulation (NATIVE.md, section 5).</summary>
 [Flags]
