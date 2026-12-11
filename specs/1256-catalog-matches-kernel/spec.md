@@ -89,9 +89,19 @@ An author turns Expose index off. On the kernel, the loop's body no longer sees 
 
 - A workflow published before this change has no Start new workflows, Supported methods or Timeout binding. The kernel
   host still fills in off, GET and 60 seconds for it.
-- Expose index bound to an expression: the kernel reads its value when the loop runs, as the old core does.
+- Expose index not set: on, as before.
+- Expose index bound to an expression: the kernel reads its value when the loop starts and keeps it for every pass.
+  The host checks reads only against a literal, so it treats such a loop as declaring `currentIndex`: a read of it is
+  accepted and, when the expression gives false, finds no value at run time, as in the old core.
 - Expose index written as text ("false"): read as the publication reads it.
-- A reusable activity's own variable named `currentIndex`, inside a For Each with Expose index off: it is no longer hidden by the loop, so it is not refused.
+- A reusable activity's own variable named `currentIndex`, inside a For Each whose Expose index is the literal off: it is
+  no longer hidden by the loop, so it is not refused.
+- A retried pass must have the shape the loop chose when it started: with the index in its scope, or without it.
+- A Send HTTP Request published from now on without a Timeout carries the declared 60 seconds, so the old core's
+  configured default timeout applies only to nodes published before.
+- The old core never ends Send HTTP Request on ResponseTooLarge; the catalog lists it because the kernel does.
+- A collection default written in the Object syntax (Create User Task's actions) stays JSON text in the catalog, as
+  the designer parses that syntax itself.
 
 ## Requirements *(mandatory)*
 
@@ -117,7 +127,11 @@ An author turns Expose index off. On the kernel, the loop's body no longer sees 
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: The reference generator reports no finding for Send HTTP Request's outcomes or Timeout, HTTP Endpoint's two defaults, or For Each's Expose index. Where the catalog and the kernel give one default in two spellings (`00:01:00` and 60 seconds; `["GET"]` and `GET`), the values agree; the generator compares their text.
+- **SC-001**: The reference generator reports no finding for Send HTTP Request's outcomes, HTTP Endpoint's Start new
+  workflows, or For Each's Expose index. Where the catalog and the kernel give one default in two spellings
+  (`00:01:00` and 60 seconds; `["GET"]` and `GET`), unit tests show the values agree; the generator compares their
+  text, and its Switch finding does not read the catalog yet. Those three are the generator's to settle. Checked on
+  2026-12-11 with this branch merged onto the generator's branch: 50 findings went to 47.
 - **SC-002**: The Switch's outcomes are described in the catalog, so a studio can show its case outcomes without knowing the Switch by name.
 - **SC-003**: Unit tests cover every requirement above.
 

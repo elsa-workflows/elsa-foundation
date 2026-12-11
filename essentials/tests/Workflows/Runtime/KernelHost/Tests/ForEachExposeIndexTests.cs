@@ -35,6 +35,26 @@ public sealed class ForEachExposeIndexTests
         Assert.Equal(expected, turn.Output!["seen"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData(null, "2")]        // not set: exposed, as before
+    [InlineData("false", "undefined")]   // text reads as the publication reads it
+    [InlineData("true", "2")]
+    public async Task Expose_index_unset_or_as_text_reads_as_the_publication_reads_it(string? exposeIndex, string expected)
+    {
+        var all = new VariableReadFallback([]);
+        var inputs = exposeIndex is null
+            ? new[] { Literal("Collection", new[] { "a", "b", "c" }) }
+            : [Literal("Collection", new[] { "a", "b", "c" }), Literal("ExposeIndex", exposeIndex, "String")];
+        var root = Node("each", Types.ForEach, inputs, Structure("elsa.foreach.structure", new { body = "pass" }),
+            [Slot("ForEach.Body", SetOutput("pass", "seen", Expression("value", "JavaScript", "String(variables.currentIndex)", "String", fallback: all)))]);
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+
+        var turn = await RunAsync(workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(expected, turn.Output!["seen"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task Every_pass_of_a_loop_that_hides_its_index_hides_it()
     {
