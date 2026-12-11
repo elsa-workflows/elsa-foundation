@@ -18,7 +18,7 @@ internal static class CandidatePlanCommand
         NewLine = "\n"
     };
 
-    public static string Run(GitRepository repository, string inputsPath, string sourceRef, string ledgerRef)
+    public static string Run(GitRepository repository, string inputsPath, string sourceRef, string ledgerRef, string? packInputsDirectory = null)
     {
         var inputs = ReadInputs(inputsPath);
         var source = repository.ResolveBranchTip(sourceRef);
@@ -33,14 +33,22 @@ internal static class CandidatePlanCommand
         var json = JsonSerializer.Serialize(new Result(SchemaVersion, "ga-candidate", plan.Pin, plan.ApprovedPackageIds, packages,
             buildProjects, packProperties, plan.FirstPartyPackageIds), JsonOptions) + "\n";
 
-        var finalSource = repository.ResolveBranchTip(sourceRef);
-        var finalLedger = repository.ResolveBranchTip(ledgerRef);
-        if (finalSource != plan.Pin.SourceCommit)
-            throw new VersionGateException("The candidate source ref moved during calculation.");
-        if (finalLedger != plan.Pin.PublishStateRevision)
-            throw new VersionGateException("The candidate publish-state ref moved during calculation.");
+        if (packInputsDirectory is null)
+            RecheckRefs();
+        else
+            CandidatePackInputs.Write(repository, plan.Pin.SourceCommit, buildProjects, packProperties, json, packInputsDirectory, RecheckRefs);
 
         return json;
+
+        void RecheckRefs()
+        {
+            var finalSource = repository.ResolveBranchTip(sourceRef);
+            var finalLedger = repository.ResolveBranchTip(ledgerRef);
+            if (finalSource != plan.Pin.SourceCommit)
+                throw new VersionGateException("The candidate source ref moved during calculation.");
+            if (finalLedger != plan.Pin.PublishStateRevision)
+                throw new VersionGateException("The candidate publish-state ref moved during calculation.");
+        }
     }
 
     private static Inputs ReadInputs(string path)

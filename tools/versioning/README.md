@@ -127,6 +127,15 @@ The command needs all referenced Git objects locally and never fetches. A releas
 operator still needs to freeze the authoritative refs and recheck them at candidate admission. Qualification
 and promotion require separate authorization.
 
+With `--pack-inputs <new-dir>`, the same command writes `candidate-plan.json`, `candidate-pack.props`, and
+`candidate-build.slnf` together to a new directory outside the source checkout. The checkout must be at
+the pinned source, with clean tracked files, no non-ignored untracked files, and an `Elsa.Server.slnx`
+that matches the pinned solution's bytes. Ignored SDK outputs may be present while materializing. Keep
+the props for all selected versions, including reused dependency floors, and use `build_projects` in the
+plan as the exact list for future pack calls. An empty list means no pack. A later executor must recheck
+the checkout and all pins and use fresh, verified build inputs, including ignored inputs. The option
+does not execute SDK build steps and still prints the plan to stdout.
+
 ## What counts as changed
 
 A package is changed when its package-affecting inputs differ from those at the commit its record entry names —

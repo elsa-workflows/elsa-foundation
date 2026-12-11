@@ -10,14 +10,13 @@ public sealed record TreeEntry(string Path, string Mode, string ObjectId);
 /// Read-only access to a local git repository: the only way the calculator sees history.
 /// </summary>
 /// <remarks>
-/// Every read goes to git's object database, never to the working tree, so a result depends only on the commits
-/// and objects named and not on what is checked out, modified or untracked (spec 150 FR-009). The commands are
-/// limited to plumbing that reads local objects, so a computation can never fetch, write, or contact a remote,
-/// let alone a package feed (FR-006, FR-013, SC-008).
+/// A version computation reads only git objects, so it does not depend on what is checked out, modified or
+/// untracked (spec 150 FR-009). The opt-in candidate pack-input writer separately checks the local worktree it
+/// refers to. These operations do not fetch, write git state, or contact a package feed (FR-006, FR-013, SC-008).
 /// </remarks>
 public sealed partial class GitRepository
 {
-    /// <summary>The only git commands the calculator runs. None of them touches the network or writes.</summary>
+    /// <summary>The only git object commands the calculator runs. None of them touches the network or writes.</summary>
     internal static readonly IReadOnlySet<string> ReadOnlyCommands = new HashSet<string>(StringComparer.Ordinal)
     {
         "cat-file", "ls-tree", "merge-base", "rev-parse"
@@ -76,6 +75,23 @@ public sealed partial class GitRepository
             throw new ArgumentException($"'{reference}' must point directly to a commit in {Directory}.");
 
         return target.Text;
+    }
+
+    /// <summary>Observes the checkout the optional candidate files will point to, without refreshing the index on disk.</summary>
+    internal string RequireCandidateCheckout(string source)
+    {
+        var root = Run("rev-parse", "--show-toplevel");
+        if (root.ExitCode != 0 || !Path.IsPathFullyQualified(root.Text) || ResolveCommit("HEAD") != source)
+            throw new VersionGateException("Candidate pack inputs require a checkout at the pinned source commit.");
+
+        var status = GitProcess.Run(root.Text, ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z",
+            "--untracked-files=all", "--ignore-submodules=none"], environment: ExactLocalEnvironment);
+        if (status.ExitCode != 0)
+            throw new InvalidOperationException("Could not check the candidate checkout status.");
+        if (status.Output.Length != 0)
+            throw new VersionGateException("Candidate pack inputs require a clean checkout without tracked changes or non-ignored untracked files.");
+
+        return root.Text;
     }
 
     /// <summary>True when the commit's object is present locally. A shallow clone lacks older ones.</summary>

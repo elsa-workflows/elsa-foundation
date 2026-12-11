@@ -12,7 +12,7 @@ public sealed record GitResult(int ExitCode, byte[] Output, string Error)
 
 /// <summary>
 /// Runs one git command in a directory. It decides nothing about which commands may run: <see cref="GitRepository"/>
-/// admits only read-only plumbing, and the publisher's record branch runs the commands that write it.
+/// reads objects and checks the optional candidate checkout, and the publisher's record branch runs the commands that write it.
 /// </summary>
 public static class GitProcess
 {

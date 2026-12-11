@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Xml.Linq;
 using Elsa.Versioning.Calculator.Tests.Support;
 
 namespace Elsa.Versioning.Calculator.Tests;
@@ -36,6 +37,7 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
 
         Repo.PrereleaseLabel = string.Empty;
         Repo.AddProject("essentials/src/New/Elsa.New.csproj");
+        WriteSolution();
         var source = Repo.Commit("Synthetic stable candidate source");
         pin = PinAt(source, ledger);
         WriteInputs(pin, ApprovedIds, SelectedIds);
@@ -97,6 +99,7 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         var app = Repo.Project(NewPackage);
         var dependency = Repo.AddProject("essentials/src/Stable/Elsa.Stable.csproj");
         app.References.Add(dependency.Path);
+        WriteSolution();
         var settledSource = Repo.Commit("Record the synthetic stable dependency");
         var settled = new PublishedPackage(dependencyId, new PackageVersionNumber(4, 0, 40, null), settledSource);
         var record = new PublishedVersions(settledSource, [.. previewRecord.Packages, settled]);
@@ -105,13 +108,19 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         var source = Repo.Commit("Change only the dependent project");
         var candidatePin = PinAt(source, ledger);
         WriteInputs(candidatePin, [NewPackage, dependencyId], [dependencyId, NewPackage]);
+        Repo.Write(".git/info/exclude", "bin/\nobj/\n");
+        Repo.Write(app.Directory + "bin/SDK-output.test", "ignored build output");
+        Repo.Write(app.Directory + "obj/SDK-output.test", "ignored restore output");
 
         var before = Repo.Git("status", "--porcelain");
-        var result = await Run();
+        Assert.Empty(before);
+        using var scratch = new PackScratch();
+        var result = await Run(extraArguments: ["--pack-inputs", scratch.Output]);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Empty(result.Error);
         Assert.Equal(before, Repo.Git("status", "--porcelain"));
+        Assert.Equal(result, await Run());
         using var json = JsonDocument.Parse(result.Output);
         var plan = json.RootElement;
         Assert.Equal(app.Path, Assert.Single(plan.GetProperty("build_projects").EnumerateArray()).GetString());
@@ -123,8 +132,16 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
                 Assert.Equal("4.0.40", reused.GetProperty("version").GetString());
                 Assert.False(reused.GetProperty("requires_build").GetBoolean());
             });
-        var props = Path.Join(Repo.Root, ".git", "candidate-build.props");
-        File.WriteAllText(props, plan.GetProperty("pack_properties").GetString());
+        Assert.Equal(result.Output, File.ReadAllText(Path.Join(scratch.Output, "candidate-plan.json")));
+        Assert.Equal(["candidate-build.slnf", "candidate-pack.props", "candidate-plan.json"],
+            Directory.EnumerateFiles(scratch.Output).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        using var filter = JsonDocument.Parse(File.ReadAllText(Path.Join(scratch.Output, "candidate-build.slnf")));
+        var solution = filter.RootElement.GetProperty("solution");
+        Assert.Equal(app.Path, Assert.Single(solution.GetProperty("projects").EnumerateArray()).GetString());
+        Assert.Equal(Path.Join(Repo.Root, "Elsa.Server.slnx"),
+            Path.GetFullPath(Path.Join(scratch.Output, solution.GetProperty("path").GetString())));
+        var props = Path.Join(scratch.Output, "candidate-pack.props");
+        Assert.Equal(plan.GetProperty("pack_properties").GetString(), File.ReadAllText(props));
         var assets = Path.Join(Repo.Root, ".git", "candidate-project.assets.json");
         var library = new Dictionary<string, object>
         {
@@ -154,6 +171,151 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         var excludedProperties = evaluatedExcluded.RootElement.GetProperty("Properties");
         Assert.Equal("4.0.0-dev", excludedProperties.GetProperty("PackageVersion").GetString());
         Assert.Equal(string.Empty, excludedProperties.GetProperty("ElsaInputFingerprint").GetString());
+    }
+
+    [Fact]
+    public async Task Pack_inputs_with_only_reused_selection_have_no_pack_roots()
+    {
+        var reused = new PublishedPackage(NewPackage, new PackageVersionNumber(4, 0, 40, null), pin.SourceCommit);
+        var ledger = Repo.WriteBack(new PublishedVersions(pin.SourceCommit, [.. previewRecord.Packages, reused]));
+        WriteInputs(PinAt(pin.SourceCommit, ledger), [NewPackage], [NewPackage]);
+        using var scratch = new PackScratch();
+
+        var result = await Run(extraArguments: ["--pack-inputs", scratch.Output]);
+
+        Assert.Equal(0, result.ExitCode);
+        using var bundled = JsonDocument.Parse(File.ReadAllText(Path.Join(scratch.Output, "candidate-plan.json")));
+        Assert.Empty(bundled.RootElement.GetProperty("build_projects").EnumerateArray());
+        Assert.Contains("<ElsaComputedPackageVersion>4.0.40</ElsaComputedPackageVersion>",
+            File.ReadAllText(Path.Join(scratch.Output, "candidate-pack.props")), StringComparison.Ordinal);
+        using var filter = JsonDocument.Parse(File.ReadAllText(Path.Join(scratch.Output, "candidate-build.slnf")));
+        Assert.Empty(filter.RootElement.GetProperty("solution").GetProperty("projects").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Pack_inputs_cannot_overwrite_an_existing_destination(bool directory)
+    {
+        using var scratch = new PackScratch();
+        var sentinel = directory ? Path.Join(Directory.CreateDirectory(scratch.Output).FullName, "keep.txt") : scratch.Output;
+        File.WriteAllText(sentinel, "keep these bytes");
+
+        var result = await Run(extraArguments: ["--pack-inputs", scratch.Output]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains("already exists", result.Error, StringComparison.Ordinal);
+        Assert.Equal("keep these bytes", File.ReadAllText(sentinel));
+        Assert.Equal(scratch.Output, Assert.Single(Directory.EnumerateFileSystemEntries(scratch.Root)));
+    }
+
+    [Fact]
+    public async Task Pack_inputs_cannot_write_to_a_directory_inside_the_checkout()
+    {
+        var output = Path.Join(Repo.Root, "candidate-pack-inputs");
+
+        var result = await Run(extraArguments: ["--pack-inputs", output]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains("outside the source checkout", result.Error, StringComparison.Ordinal);
+        Assert.False(Path.Exists(output));
+        Assert.Empty(Repo.Git("status", "--porcelain"));
+    }
+
+    [Theory]
+    [InlineData("wrong revision", "checkout at the pinned source")]
+    [InlineData("tracked change", "clean checkout")]
+    [InlineData("untracked file", "clean checkout")]
+    [InlineData("hidden solution change", "must match the solution at the pinned source")]
+    public async Task Pack_inputs_require_the_exact_clean_solution_checkout(string condition, string reason)
+    {
+        switch (condition)
+        {
+            case "wrong revision": Repo.Git("checkout", "--detach", previewSource); break;
+            case "tracked change": Edit("README.md"); break;
+            case "untracked file": Repo.Write("candidate-local.test", "untracked"); break;
+            case "hidden solution change":
+                Repo.Git("update-index", "--assume-unchanged", "Elsa.Server.slnx");
+                Repo.Write("Elsa.Server.slnx", Repo.Read("Elsa.Server.slnx") + "\n");
+                break;
+        }
+        using var scratch = new PackScratch();
+
+        var result = await Run(extraArguments: ["--pack-inputs", scratch.Output]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains(reason, result.Error, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
+    }
+
+    [Fact]
+    public async Task Pack_roots_must_exist_in_the_solution_at_the_pinned_commit()
+    {
+        var missing = Repo.Project(NewPackage).Path;
+        WriteSolution(missing);
+        var source = Repo.Commit("Omit a selected project from the pinned solution");
+        WriteInputs(PinAt(source, pin.PublishStateRevision), ApprovedIds, SelectedIds);
+        using var scratch = new PackScratch();
+
+        var result = await Run(extraArguments: ["--pack-inputs", scratch.Output]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains("Build roots missing from the pinned Elsa.Server.slnx", result.Error, StringComparison.Ordinal);
+        Assert.Contains(missing, result.Error, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
+    }
+
+    [PosixTheory]
+    [InlineData(true, "source")]
+    [InlineData(false, "publish-state")]
+    public async Task Pack_inputs_discard_the_staged_files_if_a_ref_moves(bool moveSource, string reason)
+    {
+        if (OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException();
+
+        var reference = moveSource ? SourceRef : LedgerRef;
+        var original = moveSource ? pin.SourceCommit : pin.PublishStateRevision;
+        var advanced = moveSource ? Repo.Commit("Advance main past candidate") : Repo.WriteBack(previewRecord);
+        Repo.Git("update-ref", reference, original, advanced);
+        Repo.Git("checkout", "--detach", pin.SourceCommit);
+        using var scratch = new PackScratch();
+        var shim = Path.Join(Repo.Root, ".git", "candidate-pack-git-test");
+        Directory.CreateDirectory(shim);
+        var script = Path.Join(shim, "git");
+        File.WriteAllText(script, """
+            #!/bin/sh
+            PATH="$ELSA_CANDIDATE_TEST_PATH"
+            export PATH
+            if [ "$3" = --no-optional-locks ]; then
+              for stage in "$ELSA_CANDIDATE_TEST_SCRATCH"/.elsa-candidate-pack-*; do
+                if [ -f "$stage/candidate-plan.json" ] && [ -f "$stage/candidate-pack.props" ] && [ -f "$stage/candidate-build.slnf" ]; then
+                  git -C "$2" update-ref "$ELSA_CANDIDATE_TEST_REF" "$ELSA_CANDIDATE_TEST_TIP" || exit 1
+                fi
+              done
+            fi
+            exec git "$@"
+            """);
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var gitPath = Environment.GetEnvironmentVariable("PATH");
+
+        var result = await Run(extraArguments: ["--pack-inputs", scratch.Output], environment: new Dictionary<string, string?>
+        {
+            ["PATH"] = shim + Path.PathSeparator + gitPath,
+            ["ELSA_CANDIDATE_TEST_PATH"] = gitPath,
+            ["ELSA_CANDIDATE_TEST_SCRATCH"] = scratch.Root,
+            ["ELSA_CANDIDATE_TEST_REF"] = reference,
+            ["ELSA_CANDIDATE_TEST_TIP"] = advanced
+        });
+
+        Assert.Equal(advanced, Repo.Git("rev-parse", reference));
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains($"{reason} ref moved", result.Error, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
     }
 
     [Theory]
@@ -359,6 +521,10 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
     private void WriteInputs(CandidatePlanPin pins, string[] approvedPackageIds, string[] selectedPackageIds) =>
         File.WriteAllText(inputsFile, JsonSerializer.Serialize(new { SchemaVersion = 1, Pins = pins, ApprovedPackageIds = approvedPackageIds, SelectedPackageIds = selectedPackageIds }, JsonOptions));
 
+    private void WriteSolution(string? excluded = null) => Repo.Write("Elsa.Server.slnx", new XElement("Solution",
+        new XElement("Folder", new XAttribute("Name", "/essentials/"), Repo.Projects.Where(project => project.Path != excluded)
+            .Select(project => new XElement("Project", new XAttribute("Path", project.Path))))).ToString());
+
     private CandidatePlanPin PinAt(string source, string ledger)
     {
         using var objects = new ObjectCache(Repo.Calculator);
@@ -424,5 +590,15 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
             if (OperatingSystem.IsWindows())
                 Skip = "The process fixture wraps Git with a POSIX executable script.";
         }
+    }
+
+    private sealed class PackScratch : IDisposable
+    {
+        private readonly DirectoryInfo scratch = Directory.CreateTempSubdirectory("elsa-pack-input-test-");
+
+        public string Root => scratch.FullName;
+        public string Output => Path.Join(Root, "pack-inputs");
+
+        public void Dispose() => scratch.Delete(recursive: true);
     }
 }
