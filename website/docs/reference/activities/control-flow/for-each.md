@@ -8,13 +8,14 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.ControlFlow` |
 | Can start a workflow | No |
+| Runs | Runs its child activities |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Collection | `Collection` | Any | No |  |  |
-| Expose Index | `ExposeIndex` | Boolean | No | `true` |  |
+| Expose Index | `ExposeIndex` | Boolean | No |  | The kernel ignores this input. |
 
 ## Outputs
 

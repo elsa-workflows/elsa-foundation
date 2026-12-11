@@ -10,10 +10,11 @@ Assigns a value to a declared workflow variable, resolved to its nearest visible
 | Version | 1 |
 | Package | Built in |
 | Can start a workflow | No |
+| Runs | Applied by the engine within the workflow's turn |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Variable | `variable` | String | Yes |  | The declared variable to assign. |
 | Value | `value` | Any | Yes |  | The value to assign to the variable. |

@@ -125,6 +125,17 @@ internal static partial class PageWriter
         text.AppendLine($"| Version | {Cell(activity.Version)} |");
         text.AppendLine($"| Package | {(activity.Package.StartsWith("Elsa.", StringComparison.Ordinal) ? $"`{activity.Package}`" : activity.Package)} |");
         text.AppendLine($"| Can start a workflow | {activity.StartsWorkflow} |");
+        text.AppendLine($"| Runs | {Cell(activity.Runs)} |");
+        if (activity.Background is { } background)
+        {
+            var timeoutInput = activity.Inputs.FirstOrDefault(input => input.Key == background.TimeoutInputKey);
+            var timeout = background.DefaultTimeoutMilliseconds > 0 ? KernelRules.Duration(background.DefaultTimeoutMilliseconds) : "none";
+            var limit = timeoutInput is null
+                ? $"{timeout}"
+                : $"**{Cell(timeoutInput.DisplayName)}**, {timeout} when not set, at most {KernelRules.Duration((long)background.MaxTimeout.TotalMilliseconds)}";
+            var after = background.TimeoutOutcome is { } outcome ? $"; when it passes, the activity ends on **{outcome}**" : "; when it passes, the activity faults";
+            text.AppendLine($"| Timeout | {limit}{after} |");
+        }
 
         text.AppendLine();
         text.AppendLine("## Inputs");
@@ -133,11 +144,24 @@ internal static partial class PageWriter
             text.AppendLine("None.");
         else
         {
-            text.AppendLine("| Input | Key | Type | Required | Default | Description |");
+            text.AppendLine("| Input | Key | Type | Required | Default when not set | Description |");
             text.AppendLine("|---|---|---|---|---|---|");
             foreach (var input in activity.Inputs)
                 text.AppendLine($"| {Cell(input.DisplayName)} | `{input.Key}` | {Cell(input.Type)} | {(input.Required ? "Yes" : "No")} | " +
-                                $"{(input.Default is null ? "" : Code(input.Default))} | {InputDescription(input)} |");
+                                $"{input.Default ?? ""} | {InputDescription(input)} |");
+        }
+
+        if (activity.HostInputs.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine("### Set by the host");
+            text.AppendLine();
+            text.AppendLine("The kernel's activity also reads these inputs. No input of the activity sets them.");
+            text.AppendLine();
+            text.AppendLine("| Kernel input | Value |");
+            text.AppendLine("|---|---|");
+            foreach (var input in activity.HostInputs)
+                text.AppendLine($"| `{input.Name}` | {input.Value ?? "No value"} |");
         }
 
         text.AppendLine();
@@ -145,7 +169,7 @@ internal static partial class PageWriter
         text.AppendLine();
         if (activity.ResultType is not null)
         {
-            text.AppendLine($"Result type: {Cell(activity.ResultType)}.");
+            text.AppendLine($"Result type: {Cell(activity.ResultType)}." + (activity.ResultReadable ? "" : $" Reading the whole result: {NotRunMarker}"));
             text.AppendLine();
         }
 
@@ -156,7 +180,7 @@ internal static partial class PageWriter
             text.AppendLine("| Output | Key | Type | Description |");
             text.AppendLine("|---|---|---|---|");
             foreach (var output in activity.Outputs)
-                text.AppendLine($"| {Cell(output.DisplayName)} | `{output.Key}` | {Cell(output.Type)} | {Cell(output.Description)} |");
+                text.AppendLine($"| {Cell(output.DisplayName)} | `{output.Key}` | {Cell(output.Type)} | {OutputDescription(output)} |");
         }
 
         text.AppendLine();
@@ -183,6 +207,36 @@ internal static partial class PageWriter
         return text.ToString();
     }
 
+    private static string OutputDescription(OutputEntry output)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(output.Description))
+            parts.Add(Cell(output.Description));
+        if (output.Members is { } members)
+            parts.Add("The default host reads only " + string.Join(", ", members.Select(member => $"`{member}`")) + " of it.");
+        if (output.Refused)
+            parts.Add(NotRunMarker);
+        return string.Join(" ", parts);
+    }
+
+    /// <summary>The findings block of tools/docs/reference/README.md: where Studio's catalog and the kernel disagree.</summary>
+    public static string Findings(IReadOnlyList<ActivityEntry> activities)
+    {
+        var text = new StringBuilder();
+        var withFindings = activities.Where(activity => activity.Findings.Count > 0).ToArray();
+        text.AppendLine($"{withFindings.Sum(activity => activity.Findings.Count)} findings on {withFindings.Length} activities. The pages state the kernel's behaviour.");
+        foreach (var activity in withFindings)
+        {
+            text.AppendLine();
+            text.AppendLine($"**{activity.DisplayName}** (`{activity.TypeKey}`)");
+            text.AppendLine();
+            foreach (var finding in activity.Findings)
+                text.AppendLine($"- {finding}");
+        }
+
+        return text.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+    }
+
     private static string InputDescription(InputEntry input)
     {
         var parts = new List<string>();
@@ -194,6 +248,8 @@ internal static partial class PageWriter
             parts.Add("Takes a secret only.");
         else if (input.IsSensitive)
             parts.Add("Sensitive: kept out of logs and inspection.");
+        if (input.IgnoredByKernel)
+            parts.Add("The kernel ignores this input.");
         if (input.RefusedByDefaultHost)
             parts.Add(NotRunMarker);
         return string.Join(" ", parts);

@@ -10,10 +10,11 @@ Completes the workflow with a named outcome.
 | Version | 1 |
 | Package | Built in |
 | Can start a workflow | No |
+| Runs | Applied by the engine within the workflow's turn |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Outcome | `outcome` | String | Yes |  | The outcome the workflow completes with. |
 

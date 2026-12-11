@@ -8,10 +8,11 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Scheduling` |
 | Can start a workflow | No |
+| Runs | Waits on a timer of the workflow |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Duration | `Duration` | TimeSpan | No | `00:00:00` |  |
 

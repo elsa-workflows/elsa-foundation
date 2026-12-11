@@ -10,10 +10,11 @@
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
 | Can start a workflow | No |
+| Runs | Not run by the default host |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Email | `Email` | String | No |  | Requires users:read and users:read.email. |
 | Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |

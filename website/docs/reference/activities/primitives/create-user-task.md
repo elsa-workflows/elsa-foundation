@@ -8,20 +8,21 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Primitives` |
 | Can start a workflow | No |
+| Runs | Waits until what it waits for arrives |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Title | `Title` | String | No | `User task` |  |
 | Description | `Description` | String | No |  |  |
 | Assignee ID | `AssigneeId` | String | No |  |  |
 | Group ID | `GroupId` | String | No |  |  |
-| Actions | `Actions` | List of String | No | `["Approve","Reject"] (Object)` |  |
-| Optional Form Actions | `OptionalFormActions` | List of String | No | `[] (Object)` |  |
+| Actions | `Actions` | List of String | No | `["Approve","Reject"]` |  |
+| Optional Form Actions | `OptionalFormActions` | List of String | No |  |  |
 | Form ID | `FormId` | String | No |  |  |
 | Form Version | `FormVersion` | String | No |  |  |
-| Prefill | `Prefill` | System.Text.Json.JsonElement | No | `{} (Object)` |  |
+| Prefill | `Prefill` | System.Text.Json.JsonElement | No |  |  |
 
 ## Outputs
 

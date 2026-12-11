@@ -8,10 +8,19 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.ControlFlow` |
 | Can start a workflow | No |
+| Runs | Runs its child activities |
 
 ## Inputs
 
 None.
+
+### Set by the host
+
+The kernel's activity also reads these inputs. No input of the activity sets them.
+
+| Kernel input | Value |
+|---|---|
+| `Threshold` | No value |
 
 ## Outputs
 

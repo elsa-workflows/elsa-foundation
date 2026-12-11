@@ -8,18 +8,19 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Scripting` |
 | Can start a workflow | No |
+| Runs | Within the workflow's turn |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Script | `script` | String | Yes |  |  |
-| Arguments | `arguments` | System.Text.Json.JsonElement | No | `{}` |  |
+| Arguments | `arguments` | System.Text.Json.JsonElement | No |  |  |
 | Possible Outcomes | `possibleOutcomes` | List of String | No |  |  |
 
 ## Outputs
 
-Result type: Elsa.Activities.Scripting.Activities.RunJavaScriptResult.
+Result type: Elsa.Activities.Scripting.Activities.RunJavaScriptResult. Reading the whole result: *Not yet run by the default host.*
 
 | Output | Key | Type | Description |
 |---|---|---|---|

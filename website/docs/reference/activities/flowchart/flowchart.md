@@ -8,6 +8,7 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Flowchart` |
 | Can start a workflow | No |
+| Runs | Runs its child activities |
 
 ## Inputs
 

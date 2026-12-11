@@ -10,10 +10,11 @@
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
 | Can start a workflow | No |
+| Runs | Not run by the default host |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Channel | `Channel` | String | No |  |  |
 | Message ts | `Ts` | String | No |  |  |

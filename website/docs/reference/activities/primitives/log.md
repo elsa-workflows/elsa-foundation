@@ -8,10 +8,11 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Primitives` |
 | Can start a workflow | No |
+| Runs | Within the workflow's turn, as an installed .NET activity |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Message | `message` | String | No |  | The message to write. With arguments, placeholders such as {OrderId} take their values. |
 | Level | `level` | Microsoft.Extensions.Logging.LogLevel | No | `Information` | The level of the entry. Options: `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`. |

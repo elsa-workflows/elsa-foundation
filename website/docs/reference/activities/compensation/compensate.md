@@ -10,10 +10,11 @@ Compensate requires an enclosing Compensation Scope.
 | Version | The version of its package |
 | Package | `Elsa.Activities.Compensation` |
 | Can start a workflow | No |
+| Runs | Within the workflow's turn, as an installed .NET activity |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Scope | `scope` | String | No |  |  |
 | Reason | `reason` | String | No |  |  |

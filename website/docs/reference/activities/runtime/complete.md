@@ -10,14 +10,23 @@ Complete ends an enclosing reusable activity and belongs inside its graph body.
 | Version | The version of its package |
 | Package | `Elsa.Activities.Graph.Runtime` |
 | Can start a workflow | No |
+| Runs | Within the workflow's turn |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Outcome | `outcome` | String | No |  |  |
 | Outcomes | `outcomes` | List of String | No |  |  |
 | Computed outcome | `computedOutcome` | Any | No |  | An expression returning the outcome to complete with: an outcome name, a list of them, or null for Done. Leave Outcome and Outcomes empty. |
+
+### Set by the host
+
+The kernel's activity also reads these inputs. No input of the activity sets them.
+
+| Kernel input | Value |
+|---|---|
+| `Computed` | `false` |
 
 ## Outputs
 

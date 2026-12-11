@@ -8,16 +8,17 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Scheduling` |
 | Can start a workflow | Yes |
+| Runs | Waits until what it waits for arrives |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Interval | `Interval` | String | Yes |  |  |
 
 ## Outputs
 
-Result type: Elsa.Activities.Scheduling.Activities.TimerResult.
+Result type: Elsa.Activities.Scheduling.Activities.TimerResult. Reading the whole result: *Not yet run by the default host.*
 
 | Output | Key | Type | Description |
 |---|---|---|---|

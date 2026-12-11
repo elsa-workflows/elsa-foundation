@@ -10,10 +10,11 @@ Assigns the display name of the running workflow instance.
 | Version | 1 |
 | Package | Built in |
 | Can start a workflow | No |
+| Runs | Applied by the engine within the workflow's turn |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Value | `value` | String | Yes |  | The name to assign to this instance. |
 

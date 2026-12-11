@@ -10,10 +10,11 @@
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
 | Can start a workflow | No |
+| Runs | Not run by the default host |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Types | `Types` | String | No |  | Comma-separated Slack conversation types. Default public_channel. Extra types need groups:read, im:read, or mpim:read. |
 | Exclude Archived | `ExcludeArchived` | Boolean | No |  |  |

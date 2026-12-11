@@ -10,10 +10,11 @@
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
 | Can start a workflow | No |
+| Runs | Not run by the default host |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Drive id | `DriveId` | String | No |  | OneDrive or SharePoint drive id. Default the signed-in user's drive. |
 | Item path | `ItemPath` | String | No |  | Path under the drive root, for example /Reports/note.txt. |

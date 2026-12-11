@@ -8,12 +8,13 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.ControlFlow` |
 | Can start a workflow | No |
+| Runs | Runs its child activities |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Condition | `Condition` | Boolean | No |  |  |
+| Condition | `Condition` | Boolean | No | `false` |  |
 
 ## Outputs
 

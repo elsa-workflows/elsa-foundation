@@ -10,10 +10,11 @@ BPMN Decision is intended for a gateway in a BPMN Process.
 | Version | The version of its package |
 | Package | `Elsa.Activities.Bpmn.Composite` |
 | Can start a workflow | No |
+| Runs | Within the workflow's turn, as an installed .NET activity |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Outcome | `Outcome` | String | No |  |  |
 

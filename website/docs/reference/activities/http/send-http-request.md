@@ -10,23 +10,33 @@ Sends an outbound HTTP request and captures the response.
 | Version | The version of its package |
 | Package | `Elsa.Activities.Http` |
 | Can start a workflow | No |
+| Runs | As a background job, so the workflow still takes a cancel or a timer meanwhile |
+| Timeout | **Timeout**, 60 seconds when not set, at most 1 day; when it passes, the activity ends on **Timeout** |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | URL | `Url` | System.Uri | Yes |  |  |
 | Method | `Method` | String | No | `GET` | Options: `GET`, `POST`, `PUT`, `DELETE`, `HEAD`. |
 | Content | `Content` | String | No |  |  |
-| Content Type | `ContentType` | String | No | `text/plain` | Options: `text/plain`, `application/json`. |
+| Content Type | `ContentType` | String | No | `text/plain` when `Content` is set | Options: `text/plain`, `application/json`. |
 | Request Headers | `RequestHeaders` | Dictionary of Array of String | No |  |  |
 | Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
 | Expected Status Codes | `ExpectedStatusCodes` | List of Int32 | No |  |  |
-| Timeout | `Timeout` | TimeSpan? | No |  |  |
+| Timeout | `Timeout` | TimeSpan? | No | `60 seconds` |  |
+
+### Set by the host
+
+The kernel's activity also reads these inputs. No input of the activity sets them.
+
+| Kernel input | Value |
+|---|---|
+| `DesignerResult` | `true` |
 
 ## Outputs
 
-Result type: Elsa.Activities.Http.Activities.SendHttpRequestResult.
+Result type: Elsa.Activities.Http.Activities.SendHttpRequestResult. Reading the whole result: *Not yet run by the default host.*
 
 | Output | Key | Type | Description |
 |---|---|---|---|
@@ -39,6 +49,7 @@ Result type: Elsa.Activities.Http.Activities.SendHttpRequestResult.
 - Done
 - Failed
 - Timeout
+- ResponseTooLarge
 - One outcome per value of **Expected Status Codes**, named after the value. **Unmatched status code** for any other value. When **Expected Status Codes** has values, **Done** is not used.
 
 [All activities](../README.md)

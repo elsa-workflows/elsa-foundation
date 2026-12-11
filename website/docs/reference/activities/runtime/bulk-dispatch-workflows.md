@@ -10,10 +10,11 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.DispatchWorkflow.Runtime` |
 | Can start a workflow | No |
+| Runs | Not run by the default host |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Items | `Items` | Any | No |  |  |
 

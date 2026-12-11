@@ -8,10 +8,11 @@
 | Version | 1.2.0 |
 | Package | `Elsa.Activities.Http` |
 | Can start a workflow | No |
+| Runs | Within the workflow's turn |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Status Code | `StatusCode` | Int32 | No | `200` |  |
 | Body | `Body` | System.Text.Json.JsonElement? | No |  |  |
@@ -20,14 +21,14 @@
 
 ## Outputs
 
-Result type: Elsa.Activities.Http.Models.HttpResponseInstruction.
+Result type: Elsa.Activities.Http.Models.HttpResponseInstruction. Reading the whole result: *Not yet run by the default host.*
 
 | Output | Key | Type | Description |
 |---|---|---|---|
-| Status Code | `StatusCode` | Int32 |  |
-| Headers | `Headers` | Dictionary of Array of String |  |
-| Body | `Body` | System.Text.Json.JsonElement? |  |
-| Content Type | `ContentType` | String |  |
+| Status Code | `StatusCode` | Int32 | *Not yet run by the default host.* |
+| Headers | `Headers` | Dictionary of Array of String | *Not yet run by the default host.* |
+| Body | `Body` | System.Text.Json.JsonElement? | *Not yet run by the default host.* |
+| Content Type | `ContentType` | String | *Not yet run by the default host.* |
 
 ## Outcomes
 

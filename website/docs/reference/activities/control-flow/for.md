@@ -8,15 +8,16 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.ControlFlow` |
 | Can start a workflow | No |
+| Runs | Runs its child activities |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Start | `Start` | Int32 | No |  |  |
-| End | `End` | Int32 | No |  |  |
+| Start | `Start` | Int32 | No | `0` |  |
+| End | `End` | Int32 | No | `0` |  |
 | Step | `Step` | Int32 | No | `1` |  |
-| End Inclusive | `EndInclusive` | Boolean | No |  |  |
+| End Inclusive | `EndInclusive` | Boolean | No | `false` |  |
 
 ## Outputs
 

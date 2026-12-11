@@ -10,10 +10,11 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Compensation` |
 | Can start a workflow | No |
+| Runs | Not run by the default host |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Fault After Compensation | `faultAfterCompensation` | Boolean | No | `false` |  |
 | Handler Max Attempts | `handlerMaxAttempts` | Int32 | No | `3` |  |

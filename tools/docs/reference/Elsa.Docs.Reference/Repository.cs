@@ -94,9 +94,54 @@ internal static partial class Coverage
     private static string Relative(Repository repo, string path) => Path.GetRelativePath(repo.Root, path).Replace('\\', '/');
 }
 
+/// <summary>A generated block inside a hand-written file, between two marker comments.</summary>
+internal sealed record ManagedBlock(string RelativePath, string Name, string Content)
+{
+    private string Start => $"<!-- generated:{Name}:start -->";
+    private string End => $"<!-- generated:{Name}:end -->";
+
+    /// <summary>The file with the block replaced, or null when the file has no markers.</summary>
+    public string? Apply(string file)
+    {
+        var start = file.IndexOf(Start, StringComparison.Ordinal);
+        var end = file.IndexOf(End, StringComparison.Ordinal);
+        if (start < 0 || end < start)
+            return null;
+        return file[..(start + Start.Length)] + "\n" + Content + End + file[(end + End.Length)..];
+    }
+}
+
 /// <summary>Writes the generated pages, or checks that the committed ones are current.</summary>
 internal static class Pages
 {
+    public static int WriteBlocks(Repository repo, IEnumerable<ManagedBlock> blocks)
+    {
+        foreach (var block in blocks)
+        {
+            var path = Path.Combine(repo.Root, block.RelativePath);
+            var current = Normalize(File.ReadAllText(path));
+            var updated = block.Apply(current) ?? throw new GeneratorException($"{block.RelativePath} has no generated:{block.Name} markers.");
+            if (updated != current)
+                File.WriteAllText(path, updated);
+        }
+
+        return 0;
+    }
+
+    public static IEnumerable<string> CheckBlocks(Repository repo, IEnumerable<ManagedBlock> blocks)
+    {
+        foreach (var block in blocks)
+        {
+            var path = Path.Combine(repo.Root, block.RelativePath);
+            var current = File.Exists(path) ? Normalize(File.ReadAllText(path)) : "";
+            var updated = block.Apply(current);
+            if (updated is null)
+                yield return $"no generated:{block.Name} markers: {block.RelativePath}";
+            else if (updated != current)
+                yield return $"out of date: {block.RelativePath} (generated:{block.Name})";
+        }
+    }
+
     public static int Write(Repository repo, IReadOnlyDictionary<string, string> pages)
     {
         var root = repo.ReferencePath;
@@ -126,10 +171,10 @@ internal static class Pages
         return 0;
     }
 
-    public static int Check(Repository repo, IReadOnlyDictionary<string, string> pages)
+    public static int Check(Repository repo, IReadOnlyDictionary<string, string> pages, IEnumerable<ManagedBlock> blocks)
     {
         var root = repo.ReferencePath;
-        var problems = new List<string>();
+        var problems = CheckBlocks(repo, blocks).ToList();
         foreach (var (path, content) in pages)
         {
             var full = Path.Combine(root, path);
@@ -155,7 +200,7 @@ internal static class Pages
     }
 
     // Git may check the pages out with CRLF on Windows; the generator writes LF.
-    private static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+    internal static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
     private static IEnumerable<string> Existing(string root) => Directory.Exists(root)
         ? Directory.EnumerateFiles(root, "*.md", SearchOption.AllDirectories)

@@ -8,10 +8,11 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Primitives` |
 | Can start a workflow | No |
+| Runs | Within the workflow's turn |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Event Name | `EventName` | String | Yes |  |  |
 | Correlation ID | `CorrelationId` | String | No |  | *Not yet run by the default host.* |

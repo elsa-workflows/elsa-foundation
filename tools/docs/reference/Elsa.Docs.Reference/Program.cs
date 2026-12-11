@@ -22,7 +22,11 @@ try
 
     var activities = ActivityReader.ReadAll();
     var pages = PageWriter.Render(activities);
-    return check ? Pages.Check(repo, pages) : Pages.Write(repo, pages);
+    ManagedBlock[] blocks = [new("tools/docs/reference/README.md", "findings", PageWriter.Findings(activities))];
+    if (check)
+        return Pages.Check(repo, pages, blocks);
+    Pages.WriteBlocks(repo, blocks);
+    return Pages.Write(repo, pages);
 }
 catch (GeneratorException error)
 {

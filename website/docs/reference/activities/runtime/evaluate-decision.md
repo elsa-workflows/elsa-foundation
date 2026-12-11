@@ -8,13 +8,14 @@
 | Version | The version of its package |
 | Package | `Elsa.Decisions.Workflows.Actor` |
 | Can start a workflow | No |
+| Runs | Within the workflow's turn |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Decision | `Decision` | String | Yes |  |  |
-| Inputs | `Inputs` | Dictionary of Elsa.Decisions.Core.DecisionValue | No | `{} (Object)` |  |
+| Inputs | `Inputs` | Dictionary of Elsa.Decisions.Core.DecisionValue | No |  |  |
 | Operation Budget | `OperationBudget` | Int32 | No | `1000000` |  |
 
 ## Outputs

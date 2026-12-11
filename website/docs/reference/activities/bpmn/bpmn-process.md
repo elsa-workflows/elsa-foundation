@@ -10,10 +10,11 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Bpmn.Composite` |
 | Can start a workflow | Yes, when **Start new workflows** is on |
+| Runs | Not run by the default host |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Start new workflows | `CanStartWorkflow` | Boolean | No | `true` | Allow event-defined start events to start new workflow instances. When off, this process can still run inside an existing workflow. |
 

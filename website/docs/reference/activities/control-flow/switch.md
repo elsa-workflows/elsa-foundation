@@ -8,12 +8,21 @@
 | Version | 4.1.0 |
 | Package | `Elsa.Activities.ControlFlow` |
 | Can start a workflow | No |
+| Runs | Runs its child activities |
 
 ## Inputs
 
-| Input | Key | Type | Required | Default | Description |
+| Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Value | `Value` | String | No |  | Used by retained literal-match cases. Configure new cases with their own conditions. |
+
+### Set by the host
+
+The kernel's activity also reads these inputs. No input of the activity sets them.
+
+| Kernel input | Value |
+|---|---|
+| `Mode` | The Switch's mode: `MatchAny`, or no value for `MatchFirst` |
 
 ## Outputs
 
@@ -23,6 +32,7 @@ None.
 
 - Default
 - Break
+- One outcome per case, named after the case's label. With the mode `MatchAny`, every matching case's label.
 
 ## Child activities
 
