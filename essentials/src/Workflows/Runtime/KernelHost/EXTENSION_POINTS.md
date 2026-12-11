@@ -2,7 +2,8 @@
 
 The per-project catalog of `Elsa.Workflows.Runtime.KernelHost`, which serves a shell's publications on the clean-slate
 kernel. The [README](README.md) describes the serving rules and limits; this catalog lists what the project implements,
-what it adds, and what it consumes.
+what it adds, and what it consumes. It also records what `Elsa.Workflows.Runtime.KernelInProcessHosting` registers for
+the runner (the secret mask and the connection admission), since that project has no catalog of its own.
 
 ## Composition
 
@@ -47,6 +48,13 @@ module's availability reason for the pinned activity version.
   the activity registered under its invocation, and releases the values (#6396); and `HttpConnectionApplicator`, which
   registers a connection's revealed credentials with it.
 - **Override:** register your own mask before the feature, or `services.Replace(...)` it after.
+
+### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered here)*
+- **Kind:** scoped value, one per run scope, open by default. `WorkflowsRuntimeKernelInProcessHosting` registers it with
+  `TryAdd`; `InstalledActivities` closes it before it creates the activity when the run's tenant is not the shell's.
+- **Depends on it:** every `IHttpConnectionApplicator` that resolves connections (today `HttpConnectionApplicator`), which
+  refuses every connection when it is closed (#6396). A Test Run's scope has the shell's partition, so this is what keeps
+  the host tenant's connections out of it.
 
 ## Owned contracts
 

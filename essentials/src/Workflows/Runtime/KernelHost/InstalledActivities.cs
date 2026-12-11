@@ -85,8 +85,8 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     /// activation ends. <paramref name="appliesConnections"/> says whether the host applies its tenant's connections to
     /// this run; when it does not, the scope's <see cref="Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission"/> is
     /// closed, so a connection applicator refuses any connection, and an activity whose connection input is bound faults
-    /// before any input is set or it runs. It can never resolve another tenant's connection, as a protected HTTP job
-    /// declines one.
+    /// before any input is set or it runs. Through <c>IHttpConnectionApplicator</c> it can never resolve another tenant's
+    /// connection, as a protected HTTP job declines one.
     /// </remarks>
     public async ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken,
         bool appliesConnections = true)

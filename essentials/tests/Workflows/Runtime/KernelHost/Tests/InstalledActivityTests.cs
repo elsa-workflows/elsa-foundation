@@ -139,10 +139,21 @@ public sealed class InstalledActivityTests
 
         var transition = await runner.RunAsync(scope.ServiceProvider, Call([]), CancellationToken.None, appliesConnections: false);
 
-        // The activity built its reference without a connection input; the closed admission is what an applicator refuses on.
+        // The activity built its reference without a connection input; the closed admission is what an applicator refuses on,
+        // and it was already closed when the activity ran.
         Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Null(scope.ServiceProvider.GetRequiredService<ConnectionLog>().Seen);
         Assert.False(scope.ServiceProvider.GetRequiredService<WorkflowConnectionAdmission>().Applies);
     }
+
+    [Theory]
+    [InlineData("default", true)]
+    [InlineData("elsa-private-workflow-test-run-1", false)]
+    [InlineData("Default", false)]
+    [InlineData("other", false)]
+    [InlineData(null, false)]
+    public void A_shell_applies_its_connections_only_to_a_run_admitted_under_its_own_tenant(string? admitted, bool applies) =>
+        Assert.Equal(applies, Elsa.Workflows.Runtime.KernelHosting.KernelShellRuntime.AppliesConnections(admitted, "default"));
 
     [Fact]
     public async Task A_run_of_the_hosts_tenant_leaves_its_scopes_admission_open()

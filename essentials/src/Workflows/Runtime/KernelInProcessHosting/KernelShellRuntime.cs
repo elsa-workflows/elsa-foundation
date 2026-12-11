@@ -609,9 +609,13 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
             return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunAsync(scope.ServiceProvider, call, cancellationToken,
-                appliesConnections: call.Tenant is { } admitted && StringComparer.Ordinal.Equals(admitted, tenant));
+                appliesConnections: AppliesConnections(call.Tenant, tenant));
         }
     }
+
+    /// <summary>Whether a run admitted under <paramref name="admitted"/> gets the connections of the shell's <paramref name="tenant"/>.</summary>
+    internal static bool AppliesConnections(string? admitted, string tenant) =>
+        admitted is not null && StringComparer.Ordinal.Equals(admitted, tenant);
 
     private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {
