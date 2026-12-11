@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Implemented — draft PR, 2026-12-11
 
 **Input**: Part of initiative #3052. On 2026-12-11 the owner decided that the workflow kernel is the source of truth:
 what Studio offers must work on the default host. The generated activity reference (#6804,

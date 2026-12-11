@@ -77,7 +77,10 @@ internal sealed class NativeTurn : Models.ITurn
     public object State { get; set; }
     public object? Ambient => null;
 
-    public void Emit(string channel, object? item) { }
+    public void Emit(string channel, object? item) => Emitted.Add((channel, item as JsonNode));
+
+    /// <summary>What the turn emitted on its live channels, such as an HTTP response.</summary>
+    public List<(string Channel, JsonNode? Item)> Emitted { get; } = [];
     public void Reply(Contract.Message message, string channel, object? item) { }
     public string Send(Contract.ActorRef target, string kind, object? payload = null, long? dueAt = null)
     {

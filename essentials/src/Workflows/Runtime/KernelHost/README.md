@@ -84,10 +84,12 @@ Each is refused with the node and input named, and the refusal says what to chan
   of an outer loop's item from inside an inner ForEach is refused.
 - A Flowchart's start node is placed first among its children, which is where Native starts. A start node that a
   connection leads to, while another child has none, is refused, since Native would start at that other child.
-- Result reads whose shapes differ on this host are refused until they match: an HttpEndpoint request's path, headers,
-  query and body, its RouteData, SendHttpRequest's ResponseHeaders and ResponseBody, and DispatchWorkflow's Result.
-  An HttpEndpoint's ParsedContent reads alike for a JSON or text body; for a body with no content type the old core
-  reads null and Native the body.
+- A result read the mapper has no path for is refused. Write HTTP Response, Send HTTP Request, Cron, Timer, Run
+  JavaScript and HTTP Endpoint read in the designer's shape (spec 1257): the mapper sets their `DesignerResult` input,
+  and the Native activity completes with what the designer's result type serializes to. HTTP Endpoint keeps the Native
+  request's members and adds the designer's request as `Request`; its whole result is not mapped. An HttpEndpoint's
+  ParsedContent reads alike for a JSON or text body; for a body with no content type the old core reads null and Native
+  the body.
 - Container-scoped variables, other than a loop's item and index, and a Parallel with a threshold and an empty branch.
 - A Dispatch Workflow names a definition; the Native model asks the host's `NativeExecutionOptions.ServedWorkflow` for
   the artifact that serves it when the child starts. It is read inside the turn, so a turn that runs again after a lost

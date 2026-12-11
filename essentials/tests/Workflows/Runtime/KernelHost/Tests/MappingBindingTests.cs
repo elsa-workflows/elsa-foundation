@@ -69,9 +69,9 @@ public sealed class MappingBindingTests
         Assert.Equal(new Native.ResultBinding("wait", "Payload"), Read(workflow, 0));
         Assert.Equal(new Native.ResultBinding("wait", "Payload.amount"), Read(workflow, 1));
         Assert.Equal(new Native.ResultBinding("wait", "EventName"), Read(workflow, 2));
-        Assert.Equal(new Native.ResultBinding("http", "Method"), Read(workflow, 3));
+        Assert.Equal(new Native.ResultBinding("http", "Request.method"), Read(workflow, 3));
         Assert.Equal(new Native.ResultBinding("http", "Body"), Read(workflow, 4));
-        Assert.Equal(new Native.ResultBinding("script", "Value"), Read(workflow, 5));
+        Assert.Equal(new Native.ResultBinding("script", "value"), Read(workflow, 5));
     }
 
     [Fact]

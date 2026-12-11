@@ -956,6 +956,20 @@ public sealed record HttpRequest(string Method, string Path, JsonNode? Body = nu
     /// <summary>The values of the route template's parameters by lower-case name, as the HTTP edge matched and decoded them.</summary>
     public IReadOnlyDictionary<string, string> RouteValues { get => _routeValues; init => _routeValues = HttpFields.RouteValues(value); }
     private readonly IReadOnlyDictionary<string, string> _routeValues = HttpFields.None;
+
+    /// <summary>
+    /// The path below the HTTP edge's base path, without leading or trailing slashes: the designer's request path
+    /// (spec 1257). Null for a request the edge did not stamp; <see cref="Path"/> is then read without its slashes.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EndpointPath { get; init; }
+
+    /// <summary>
+    /// For a body the edge parsed as JSON, its text as the client sent it: the designer's request body (spec 1257). A text
+    /// body is its <see cref="Body"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BodyText { get; init; }
 }
 
 /// <summary>An HTTP response as a workflow writes it. Its headers follow the <see cref="HttpFields"/> rules.</summary>
@@ -989,10 +1003,15 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
     [Input] public bool RespondBeforeCommit { get; set; }
     /// <summary>Whether a request on its route starts a run where one begins; false, it only waits (<see cref="NativeStartTriggers"/>).</summary>
     [Input] public bool CanStartWorkflow { get; set; } = true;
+    /// <summary>
+    /// Whether the result also holds the request in the designer's shape, as <c>Request</c> (spec 1257). The request's own
+    /// members stay, so its other reads keep their paths. The mapper sets it for every published node.
+    /// </summary>
+    [Input] public bool DesignerResult { get; set; }
 
     protected override ValueTask<Transition> ExecuteAsync(StartContext<HttpRequest> context)
     {
-        if (CanStartWorkflow && context.TryGetTrigger(out var request)) return new(Complete(request));
+        if (CanStartWorkflow && context.TryGetTrigger(out var request)) return new(Completed(request));
         // Without route values bound the path is a literal route, as before templates: an expression may compute it,
         // braces and all (HttpRoutes refuses a literal template with parameters and no RouteValues bound). Bound values that
         // came out null on a template fault here rather than wait on a key no request reaches.
@@ -1017,7 +1036,15 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
         return new(Suspend(new HttpWaitState(Method, path), trigger));
     }
 
-    protected override ValueTask<Transition> ResumeAsync(ResumeContext<HttpWaitState, HttpRequest> context) => new(Complete(context.Trigger));
+    protected override ValueTask<Transition> ResumeAsync(ResumeContext<HttpWaitState, HttpRequest> context) => new(Completed(context.Trigger));
+
+    private Transition Completed(HttpRequest request)
+    {
+        if (!DesignerResult) return Complete(request);
+        var result = (JsonObject)Values.From(request)!;
+        result["Request"] = DesignerHttpResults.Request(request);
+        return DesignerResults.Complete(result);
+    }
 
     private static bool IsTemplate(string path)
     {
@@ -1035,6 +1062,11 @@ public sealed class WriteHttpResponse : Activity<HttpResponse>
     [Input] public JsonNode? Body { get; set; }
     /// <summary>Response headers besides the content type. Each value is a scalar or a single string in an array.</summary>
     [Input] public JsonObject? Headers { get; set; }
+    /// <summary>
+    /// Whether the result has the designer's shape, <c>{ statusCode, headers, body, contentType }</c>, and a status below 1
+    /// sends 200, as on the designer runtime (spec 1257). The mapper sets it for every published node.
+    /// </summary>
+    [Input] public bool DesignerResult { get; set; }
 
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
@@ -1045,7 +1077,9 @@ public sealed class WriteHttpResponse : Activity<HttpResponse>
         if (string.IsNullOrWhiteSpace(mediaType))
             mediaType = Body?.GetValueKind() == JsonValueKind.String ? "text/plain" : "application/json";
 
-        var response = new HttpResponse(StatusCode, mediaType, Body) { Headers = headers };
-        return new(Complete(response).With(new EmitEffect("response", Values.From(response))));
+        var status = DesignerResult && StatusCode < 1 ? 200 : StatusCode;
+        var response = new HttpResponse(status, mediaType, Body) { Headers = headers };
+        var result = DesignerResult ? DesignerHttpResults.Response(status, Headers, headers, Body, ContentType) : Values.From(response);
+        return new(DesignerResults.Complete(result).With(new EmitEffect("response", Values.From(response))));
     }
 }

@@ -264,7 +264,14 @@ section lists what is applied.
   the designer's activity returns (spec 1250): `ResponseBody` is the body as text, empty for an empty body and never
   parsed, and `ResponseHeaders` holds each header's values as an array under the name the server sent. A response that
   names a charset the host does not know faults the activity with `http.response.invalid`. Headers that carry
-  credentials back (`Set-Cookie` and the like) are still left out, as for any Native request.
+  credentials back (`Set-Cookie` and the like) are still left out, as for any Native request. Its whole result is the
+  designer's `{ statusCode, responseBody, responseHeaders }`, each member null without a response (spec 1257).
+- **Designer results.** Write HTTP Response, Cron, Timer, Run JavaScript and HTTP Endpoint take `DesignerResult` too
+  (spec 1257): each completes with the designer's result shape, so their outputs and whole result read as Studio
+  describes them. HTTP Endpoint adds the designer's request as `Request` beside the Native request's members. The HTTP
+  edge stamps the request with the path below its base path and the text of a JSON body, which the designer's request
+  holds; header names stay lower case, credentials stay out and repeated fields stay joined, each as one value in an
+  array.
 - **Captures and input.** Output captures become `Node.Captures`, and the input contract becomes the run's input.
 - **Dispatch.** A Dispatch Workflow names a definition, and the Native child start takes a workflow id. The mapper keeps
   the definition id as given. When the child starts, the Native model asks the host's

@@ -340,20 +340,6 @@ public sealed class MappingRefusalTests
         Assert.Contains("Two workflow variables are named 'index', and this host names variables. Rename one of them.", refused.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("Request", "headers")]
-    [InlineData("Request", "query")]
-    [InlineData("Request", "body")]
-    [InlineData("Request", "path")]
-    [InlineData("Request", null)]
-    public void An_http_endpoint_result_whose_shape_differs_is_refused(string projection, string? member)
-    {
-        var read = member is null ? Result("text", "http", projection) : ResultMember("text", "http", projection, member);
-        var refused = Refused(Sequence("root", Node("http", Types.HttpEndpoint, [Literal("Path", "orders", "String")]), WriteLine("reader", read)));
-
-        AssertBinding(refused, "reader", "text");
-    }
-
     [Fact]
     public void A_capture_with_a_conversion_the_host_does_not_apply_is_refused()
     {
