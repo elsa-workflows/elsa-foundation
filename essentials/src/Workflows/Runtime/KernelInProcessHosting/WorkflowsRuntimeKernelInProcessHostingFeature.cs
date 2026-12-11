@@ -191,6 +191,10 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         // A singleton, as the shell's KernelServing that holds it in its capabilities is: it keeps no state of a run, and each
         // run takes its services from a scope of its own (KernelShellRuntime.ScopedInstalledActivities).
         services.AddSingleton(sp => new InstalledActivities(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
+        // #6396: an installed activity with a connection input resolves the connection through a service that registers the
+        // revealed credentials with the mask, under the activity's invocation; InstalledActivities masks fault text with it.
+        // Scoped, so it holds only the values of the run whose scope it belongs to.
+        services.TryAddScoped<IRuntimeSecretMask, Elsa.Workflows.Runtime.Services.Values.DefaultRuntimeSecretMask>();
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         var httpSelection = new KernelHttpEndpointSelection(AllowsHttp, RequiresHttp);

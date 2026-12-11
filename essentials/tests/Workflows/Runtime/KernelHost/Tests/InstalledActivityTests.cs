@@ -6,7 +6,9 @@ using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -71,12 +73,11 @@ public sealed class InstalledActivityTests
     [Theory]
     [InlineData("background")]
     [InlineData("credential")]
-    [InlineData("connection")]
     [InlineData("structure")]
     public void What_an_installed_activity_cannot_do_on_this_host_yet_is_refused(string kind)
     {
         var input = new ActivityInputContract("secret", "Secret", new ValueTypeDescriptor("String"), false, true, false, null,
-            ActivityValuePolicy.Default, isCredential: kind == "credential", connectionType: kind == "connection" ? "http" : null)
+            ActivityValuePolicy.Default, isCredential: kind == "credential")
         {
             IsStructureInput = kind == "structure"
         };
@@ -88,6 +89,61 @@ public sealed class InstalledActivityTests
         Assert.Equal("producer", refused.Node);
         Assert.Equal(kind == "background" ? NativeMappingRefusedException.ActivityUnsupported : NativeMappingRefusedException.BindingUnsupported, refused.Code);
         Assert.Equal(kind == "background" ? null : "secret", refused.Input);
+    }
+
+    [Fact]
+    public void An_installed_activity_with_a_connection_input_maps_to_a_hosted_node()
+    {
+        var connection = new ActivityInputContract("connection", "Connection", new ValueTypeDescriptor("Object"), false, true, false, null,
+            ActivityValuePolicy.Default, connectionType: "http");
+
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("caller", extraInputs: [connection])));
+
+        Assert.Equal(typeof(Native.HostedActivity), workflow.Nodes["caller"].Type);
+    }
+
+    [Fact]
+    public async Task An_installed_activity_reads_its_connection_reference_and_resolves_it_itself()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(ConnectionInput))));
+        var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
+            CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal(new ConnectionReference("crm", "http"), services.GetRequiredService<ConnectionLog>().Seen);
+    }
+
+    [Theory]
+    [InlineData("throw", "exception")]
+    [InlineData("fault", "connection.refused")]
+    public async Task What_an_installed_activity_revealed_from_a_secret_is_masked_in_its_fault_and_then_released(string mode, string code)
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(RevealsSecret))));
+        await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+
+        var transition = await runner.RunAsync(scope.ServiceProvider, Call(new JsonObject { ["mode"] = mode }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal(code, transition.Fault!.Code);
+        Assert.DoesNotContain(RevealsSecret.Token, transition.Fault.Message, StringComparison.Ordinal);
+        Assert.Contains("[secret:crm]", transition.Fault.Message, StringComparison.Ordinal);
+        Assert.False(scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>().HasRegistrations("producer"));
+    }
+
+    [Fact]
+    public async Task A_completed_installed_activity_releases_what_it_revealed()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(RevealsSecret))));
+        await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+
+        var transition = await runner.RunAsync(scope.ServiceProvider, Call(new JsonObject { ["mode"] = "complete" }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.False(scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>().HasRegistrations("producer"));
     }
 
     [Fact]
@@ -475,7 +531,7 @@ public sealed class InstalledActivityTests
             ("Tests.Installed.Connection", typeof(ConnectionInput)), ("Tests.Installed.Structure", typeof(StructureActivity))));
 
         Assert.Null(installed.Refusal(Alias));
-        Assert.Contains("has a connection input", installed.Refusal("Tests.Installed.Connection"), StringComparison.Ordinal);
+        Assert.Null(installed.Refusal("Tests.Installed.Connection"));
         Assert.Contains("takes child activities", installed.Refusal("Tests.Installed.Structure"), StringComparison.Ordinal);
         Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Trigger"), StringComparison.Ordinal);
         Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Waiting"), StringComparison.Ordinal);
@@ -652,13 +708,42 @@ public sealed class InstalledActivityTests
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
-    public sealed class ConnectionInput : Activity
+    public sealed class ConnectionLog
+    {
+        public ConnectionReference? Seen { get; set; }
+    }
+
+    public sealed class ConnectionInput(ConnectionLog log) : Activity
     {
         [ActivityInput(Key = "connection")]
         [ActivityConnection(ConnectionType = "http")]
         public ConnectionReference? Connection { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        {
+            log.Seen = Connection;
+            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+        }
+    }
+
+    /// <summary>Registers a credential it revealed with the mask, as a connection applicator does, then answers as its mode says.</summary>
+    public sealed class RevealsSecret(IRuntimeSecretMask mask) : Activity
+    {
+        public const string Token = "tok-8f3a91";
+
+        [ActivityInput(Key = "mode")]
+        public string Mode { get; set; } = "complete";
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        {
+            mask.Register(context.InvocationId, "crm", Token);
+            return Mode switch
+            {
+                "throw" => throw new HttpRequestException($"The server refused bearer {Token}."),
+                "fault" => ValueTask.FromResult(ActivityTransition.Fault<ActivityUnit>(new ActivityFault("connection.refused", $"Refused {Token}."))),
+                _ => ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value)),
+            };
+        }
     }
 
     [ActivityStructure("tests.structure", "1.0.0")]

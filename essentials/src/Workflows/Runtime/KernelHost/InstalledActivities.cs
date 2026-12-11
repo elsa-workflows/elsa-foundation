@@ -8,6 +8,7 @@ using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
@@ -51,14 +52,14 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     {
         InstalledActivityGap.Waits => "waits before it finishes",
         InstalledActivityGap.StructureInput => "takes child activities (a structure input)",
-        InstalledActivityGap.CredentialInput => "has a credential input",
-        _ => "has a connection input",
+        _ => "has a credential input",
     };
 
     private static bool IsInstalled(Type type) => typeof(IActivity).IsAssignableFrom(type) && type is { IsAbstract: false, IsInterface: false };
 
-    // A trigger waits for its stimulus; a stateful activity suspends. Structure, credential and connection inputs are read from
-    // the same attributes the CLR scanner reads to build the activity's contract. A type whose members cannot be reflected
+    // A trigger waits for its stimulus; a stateful activity suspends. Structure and credential inputs are read from the same
+    // attributes the CLR scanner reads to build the activity's contract. A connection input runs (#6396): its value is a
+    // reference with no secret, and the activity resolves the connection itself through the services of its run's scope. A type whose members cannot be reflected
     // (a property type in an assembly that is not deployed) is left out of the toolbox scan, and refused at publish and at run.
     private static (InstalledActivityGap? Gap, Exception? Unloadable) Inspect(Type type)
     {
@@ -74,8 +75,6 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         : type.IsDefined(typeof(ActivityStructureAttribute), inherit: false) || type.IsDefined(typeof(ActivityChildSlotAttribute), inherit: false)
             ? InstalledActivityGap.StructureInput
         : InputProperties.GetOrAdd(type, Discover).Values.Any(property => FindAttribute(property)?.IsCredential == true) ? InstalledActivityGap.CredentialInput
-        : InputProperties.GetOrAdd(type, Discover).Values.Any(property => property.IsDefined(typeof(ActivityConnectionAttribute), inherit: true))
-            ? InstalledActivityGap.ConnectionInput
         : null;
 
     /// <summary>Runs one activation of an installed activity with services from <paramref name="services"/>.</summary>
@@ -99,12 +98,15 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
             activity = (IActivity)ActivatorUtilities.CreateInstance(services, installedType);
         }
         var type = activity.GetType();
+        // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
+        // attempt ids are named after it, as before the kernel.
+        var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
+        // #6396: what the activity revealed from a secret while it ran (a connection's credentials) is registered with the
+        // scope's mask under its invocation; the fault text this host records is masked with it, and the values are released.
+        var mask = services.GetService<IRuntimeSecretMask>();
         try
         {
             if (Hydrate(activity, type, call) is { } invalid) return invalid;
-            // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
-            // attempt ids are named after it, as before the kernel.
-            var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
             var context = new ActivityExecutionContext(call.Instance, invocation,
                 $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
                 cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null)
@@ -112,7 +114,21 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 // Spec 1232: an activity that evaluates a script itself passes the workflow's policy on.
                 UndefinedAsNull = call.UndefinedAsNull,
             };
-            return await activity.ExecuteAsync(context) switch
+            ActivityTransition ended;
+            try
+            {
+                ended = await activity.ExecuteAsync(context);
+            }
+            catch (Exception) when (cancellationToken.IsCancellationRequested) { throw; }
+            // An exception is recorded as the hosted activity's boundary records it, masked; without registrations it
+            // goes on to that boundary unchanged.
+            catch (Exception error) when (mask?.HasRegistrations(invocation) == true)
+            {
+                var cause = error is TargetInvocationException { InnerException: { } inner } ? inner : error;
+                var message = mask.Mask(invocation, cause.GetType().FullName + ": " + cause.Message);
+                return Fault("exception", message[..Math.Min(message.Length, 2048)]);
+            }
+            return Masked(ended switch
             {
                 // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no
                 // kernel form yet, so it faults here instead of quietly taking one branch.
@@ -125,17 +141,30 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                     Fault: new Native.ActivityFault("cancelled", reason)),
                 var other => Fault("hosted.suspend-unsupported",
                     $"{type.Name} ended in {other.Kind}, which installed activities cannot do on this host yet. Let it finish when it runs."),
-            };
+            }, mask, invocation);
         }
         finally
         {
-            switch (activity)
+            try
             {
-                case IAsyncDisposable disposable: await disposable.DisposeAsync(); break;
-                case IDisposable disposable: disposable.Dispose(); break;
+                switch (activity)
+                {
+                    case IAsyncDisposable disposable: await disposable.DisposeAsync(); break;
+                    case IDisposable disposable: disposable.Dispose(); break;
+                }
+            }
+            finally
+            {
+                mask?.Release(invocation);
             }
         }
     }
+
+    // A returned fault's message, and a cancellation's reason, are masked; codes are not (as IRuntimeSecretMask documents).
+    private static Native.Transition Masked(Native.Transition transition, IRuntimeSecretMask? mask, string invocation) =>
+        transition.Fault is { } fault && mask?.HasRegistrations(invocation) == true
+            ? transition with { Fault = fault with { Message = mask.Mask(invocation, fault.Message) } }
+            : transition;
 
     // A unit result serializes as {}, as it did before the kernel, so a contract that requires a result reads one.
     private static JsonNode? Result(IActivityCompletionTransition done) =>
@@ -225,5 +254,4 @@ internal enum InstalledActivityGap
     Waits,
     StructureInput,
     CredentialInput,
-    ConnectionInput,
 }

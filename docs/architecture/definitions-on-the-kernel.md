@@ -141,8 +141,11 @@ The host (`InstalledActivities`) runs it through `NativeExecutionOptions.HostedA
 type from a scope of the shell's services, sets its `[ActivityInput]` properties by key, runs it, and answers with its
 result written with the activity value profile. A completion on an undeclared outcome, without a required result, or an
 exception faults the activity. Publishing refuses, with the node named, an installed activity the shell does not
-register, one that waits, one placed in the background, and one with a credential, connection or structure input; the
-shell's toolbox hides such types in a set per reason (`kernel-installed-*`). A slot already published is restored
+register, one that waits, one placed in the background, and one with a credential or structure input; the shell's
+toolbox hides such types in a set per reason (`kernel-installed-*`). A connection input runs (#6396): its value is a
+connection reference with no secret, and the activity resolves the connection itself from its scope's services. What
+it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its invocation, the
+host masks the fault message it records with it, and releases the values when the activity ends. A slot already published is restored
 without that check, since a shell restores its publications before its startup tasks register its types. Anything else
 is refused as unknown.
 
@@ -352,7 +355,8 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 ## Outside this path
 
-- Secrets and Connections in bindings (refused, as above), and the conversions listed as refused under "Conversions".
+- Secrets in bindings (refused, as above), and the conversions listed as refused under "Conversions". A connection
+  reference binds as a literal (#6396).
 - Container-scoped variables, beyond what the mapper slice settles.
 - The null contract of an enum-typed or other registered value-type workflow variable, of a reusable activity's own
   variables and of a Set Output's value (spec 1232, #6794): the mapper reads no type registry, so these accept `null`.
