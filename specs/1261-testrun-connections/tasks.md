@@ -21,7 +21,7 @@
 - [x] T008 Catalogs: `essentials/src/Workflows/Runtime/KernelHost/EXTENSION_POINTS.md`,
   `extensions/Connections/src/Workflows/EXTENSION_POINTS.md`
 - [x] T009 Build the touched projects; run the changed test class once (filtered)
-- [ ] T010 Spec status Implemented in the finishing PR
+- [x] T010 Spec status Implemented in the finishing PR
 
 ## Dependencies
 

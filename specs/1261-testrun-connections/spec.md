@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Implemented — 2026-12-11, [#6868](https://github.com/elsa-workflows/elsa-foundation/pull/6868).
 
 **Input**: Follow-up to #6396 (PR #6861). The owner decided on 2026-12-11 that a direct Test Run on the default (kernel)
 host uses the same connections as a published run of that host.
