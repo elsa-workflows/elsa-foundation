@@ -33,3 +33,19 @@ Defined in `Elsa3ActivityDiagnosticCodes` (`Extensions/Elsa3/src/Models/Elsa3Act
 
 Metadata: `ActivityNodeId`, `ActivityType`, at the node's JSON path. A node already refused for its own reason (for
 example an End outside the root flowchart) is not reported twice.
+
+## Activity category (#6068)
+
+Added 2026-12-08. Defined in `ReusableActivityImportDiagnosticCodes`.
+
+An imported reusable activity takes its category from the Elsa 3 `options.activityCategory` of the definition's oldest
+reusable version in the export, the same version its display name, description and creation time come from. A missing
+or blank category becomes `Elsa 3 reusable workflows`. The category is part of the activity definition's identity, so
+a later export whose newer version names another category imports onto the same activity definition.
+
+| Code | Severity | Raised by | Message (shape) | Guidance |
+|---|---|---|---|---|
+| `ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION` | info, does not block apply | materializer, per imported reusable version whose own category (blank counts as `Elsa 3 reusable workflows`) differs from the one taken | "This version names another activity category than the definition's oldest version, and Elsa 4 keeps one category per activity." | "Elsa 4 lists the imported activity under the category of the definition's oldest version, the one its name comes from, so a later export imports onto the same activity. Elsa 3 listed it under the published version's category." |
+
+Metadata: `SourceDefinitionId` and `SourceVersionId`, at `$.options.activityCategory`. The migration report files it with
+remedy PatchDefinition.

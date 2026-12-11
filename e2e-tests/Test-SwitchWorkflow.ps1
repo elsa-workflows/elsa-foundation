@@ -20,8 +20,8 @@ param(
 
 Write-Host "== Switch workflow (value = '$Value') ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
-$swVer     = Invoke-Step "resolve Switch"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Switch.Activities.Switch' }
+$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
+$swVer     = Invoke-Step "resolve Switch"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Switch' }
 
 function CaseNode($m) { New-ActivityNode -NodeId "case-$m" -VersionId $writeLine -Inputs @( (New-LiteralInput -ReferenceKey "text" -Value "Switch: matched case '$m'") ) }
 $cases = @(

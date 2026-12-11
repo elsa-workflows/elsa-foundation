@@ -43,8 +43,8 @@ dotnet test Extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests
 Expect:
 - After apply, every reusable version has an active publication under the plan's id, with a template and
   `elsa.outcomes`.
-- An Elsa 4 caller receives the reusable's output, a flowchart caller follows the non-`done` outcome, and the wrapper
-  runs.
+- An Elsa 4 caller receives the reusable's output, a flowchart caller follows the non-`done` outcome. (No wrapper
+  since 2026-11-29: a reusable imports as its activity only; running an activity directly is #6325.)
 - If one version is refused, independent versions are still published, its dependants are reported as
   `NotPublishedDependency`, and a reapply after the fix publishes only the rest.
 - A reapply of a fully published plan publishes nothing and returns the same warnings.

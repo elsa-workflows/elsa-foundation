@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="../../src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../Connections/src/Elsa.Connections/Elsa.Connections.csproj" />
+    <ProjectReference Include="../../src/Anthropic/Elsa.Agent.Anthropic.csproj" />
+    <ProjectReference Include="../../src/AzureOpenAI/Elsa.Agent.AzureOpenAI.csproj" />
+    <ProjectReference Include="../../src/OpenAI/Elsa.Agent.OpenAI.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <ProjectReference Include="../../src/JsonSchema/Elsa.Agent.JsonSchema.csproj" />
+    <ProjectReference Include="../../src/Design/Elsa.Agent.Design.csproj" />
+    <ProjectReference Include="../../src/Elsa.Agent/Elsa.Agent.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Activities/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="../../../Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Activities/Design/Api/Elsa.Activities.Design.Api.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Workflows/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Activities/Design/Persistence/EntityFrameworkCore/Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Workflows/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Locking/FileSystem/Elsa.Locking.FileSystem.csproj" />
+    <ProjectReference Include="../../src/Api/Elsa.Agent.Api.csproj" />
+    <ProjectReference Include="../../src/Inspection/Api/Elsa.Agent.Inspection.Api.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Workflows/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Events/Elsa.Events/Elsa.Events.csproj" />
+    <ProjectReference Include="../../../Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Cluster/Readability/Elsa.Cluster.Readability.csproj" />
+  </ItemGroup>
+</Project>

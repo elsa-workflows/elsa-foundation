@@ -1,5 +1,9 @@
 # 133 — BPMN call activity (invoke a published workflow via DispatchWorkflow; engine-owned fault-outcome translation) (BPMN Phase 3)
 
+> **Amended 2026-12-10 (spec 1245 FR-028).** Dispatch Workflow no longer has a `CancelChildOnParentCancellation`
+> input. A waited child is always cancelled with its parent; a fire-and-forget child never is. Read what this document
+> says about that input as history.
+
 **Status**: Implemented
 **Merged**: PR #999
 

@@ -61,9 +61,9 @@ Write-Host ("[authored]   persistenceMode={0}" -f $authoredModeText)
 Write-Host ("[expected]   persistenceMode={0}" -f $ExpectedPersistenceMode)
 
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$sequence = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
-$httpEndpoint = Invoke-Step "resolve HttpEndpoint" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.HttpEndpoint' }
-$writeResponse = Invoke-Step "resolve WriteHttpResponse" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.WriteHttpResponse' }
+$sequence = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
+$httpEndpoint = Invoke-Step "resolve HttpEndpoint" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.HttpEndpoint' }
+$writeResponse = Invoke-Step "resolve WriteHttpResponse" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteHttpResponse' }
 
 $httpNode = New-ActivityNode -NodeId "http-in" -VersionId $httpEndpoint -Inputs @(
     (New-LiteralInput -ReferenceKey "Path" -Value $path),

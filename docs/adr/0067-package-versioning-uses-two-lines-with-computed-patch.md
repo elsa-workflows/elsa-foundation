@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-08-07
-amended: 2026-09-29
+amended: 2026-12-08
 decision_context: FR-1 discussion on issue #1144, agreed by Joey Barten, Sipke Schoorstra and Frans van Ek
 amendment_context: 2026-09-22, patch derivation changed from commit height to last-published state after the rename hazard was measured; agreed on PR #1948 by Frans van Ek, Joey Barten and Sipke Schoorstra, the same three who agreed the original. 2026-09-24, Line A membership is defined by a rule rather than a heuristic, which settles the six undecided packages; proposed by Sipke Schoorstra and, on 2026-09-25, recorded by him as agreed on behalf of Frans van Ek and Joey Barten. 2026-09-24, the last-published record moves out of the generated dependency map into its own committed file that only publishing, or its audited repair workflow, writes, and on 2026-09-25 onto a dedicated publish-state branch so that writing it needs no bypass of main's protection; proposed by Sipke Schoorstra and, on 2026-09-25, recorded by him as agreed on behalf of Frans van Ek and Joey Barten. 2026-09-28, Line A sharing corrected: both hosts now share all ten (#2130, #2126); approved by Sipke Schoorstra. 2026-09-29, host-composed shares: every host also shares Elsa.Cluster.Core and Elsa.Persistence.Schema, kept on Line B by the rule; the sharing decided by Sipke Schoorstra on #2093 (2026-09-28), delivered by #2143. 2026-09-29, every Elsa assembly's AssemblyVersion is its line's major, so a host's shared-assembly entries can match; decided by Sipke Schoorstra on #2092 (2026-09-29), delivered by #2150 on Nuplane 0.0.11-preview.94. 2026-09-29, Elsa.Foundation.Host additionally shares Elsa.Persistence.EntityFramework and EF Core, which it now carries for its EF cluster membership provider (ADR 0076, amended 2026-09-29); decided by Sipke Schoorstra on #2093, delivered by #2151.
 superseded_in_part_by: ADR 0080 D4 (2026-10-10), Line A retired until GA; one version line, computed patch kept
@@ -47,9 +47,10 @@ types that do not match the host's. And the set is closed: a Line A package depe
 packages, because a Line B dependency's floor moves with every release and would drag the baseline with
 it. A domain's `.Core` is shared only within its own domain, and stays on Line B.
 
-Membership is `Elsa.Primitives`, `Elsa.Events.Core`, `Elsa.Tasks.Core`, `Elsa.Serialization.Core`,
-`Elsa.Mediator.Core`, `Elsa.Attention.Core`, `Elsa.Expressions.Core`, `Elsa.Pipelines.Core`,
-`Elsa.Locking.Core` and `Elsa.Caching.Core`.
+Membership, as decided on 2026-09-29, is `Elsa.Primitives`, `Elsa.Events.Core`, `Elsa.Tasks.Core`,
+`Elsa.Serialization.Core`, `Elsa.Mediator.Core`, `Elsa.Attention.Core`, `Elsa.Expressions.Core`,
+`Elsa.Pipelines.Core`, `Elsa.Locking.Core` and `Elsa.Caching.Core`. This is a dated record, not the
+approved GA closure; see the 2026-12-08 amendment below for the current state of the implementation.
 
 *Amended 2026-09-24.* Membership was first chosen on cross-domain reach and low churn. That heuristic left
 six packages undecided and could not say which way the next borderline package should go, so it is
@@ -148,6 +149,88 @@ did not take part in. This is what keeps derived floors honest without stitching
 label; release promotes the artifact already built and tested rather than rebuilding from a tag.
 While the 4.0 line is unreleased, packages carry a plain `-preview` label with no counter so nothing
 on the feed reads as generally available.
+
+
+*Amended 2026-12-08 (owner decision, [#2085](https://github.com/elsa-workflows/elsa-foundation/issues/2085)).*
+**The product release and its packages have separate identities.** Elsa's first GA product release is
+`4.0.0`; the packages that constitute it retain the computed versions of their respective lines.
+There is no uniform package reset and no same-numeric-patch suffix-stripping exception. Removing
+`ElsaPrereleaseLabel` changes package-affecting inputs; normal patch advancement applies (for
+example, `4.0.31-preview` becomes `4.0.32`, subject to the final computation). Line A remains
+coordinated and Line B independent. Existing last-published records are never lowered or removed.
+An unrecorded package starts at patch zero under the ordinary rule.
+
+ADR 0080 D4 suspends Line A until GA and plans to retire its machinery ([#2576](https://github.com/elsa-workflows/elsa-foundation/issues/2576),
+open). That retirement has not landed. As of 2026-12-11, `VersionLines.props` still lists the ten
+members above in `ElsaVersionLineAMembers`; `Directory.Build.props` still derives each project's
+`ElsaVersionLine` from that list; `PackageVersioning.props` and `PackageRanges.targets` still apply the
+two lines; and the calculator in `tools/versioning` still moves Line A as one. The current
+implementation therefore preserves today's production behavior, and the list is still what it enforces.
+The constitution (`.specify/memory/constitution.md` §E5, v6.5.1) already states one version line until
+GA, with post-GA versioning revisited once #2576 retires Line A. This amendment changes none of that and
+does not end the pre-GA suspension early.
+
+Before the final candidate is produced, close the gap between the two explicitly:
+
+- Review the actual contract membership and its dependency closure against the rule above, and record the
+  result as the explicit GA package inventory in the candidate plan under #6732, then in the release
+  manifest (spec 150 GA-001, GA-004). Do not assume the historical ten-member list is the current approved
+  closure.
+- Record the host pin closure with the candidate's qualification evidence (spec 150 GA-002).
+- Restore the applicable §E5 gate through the constitution's normal ratification path, recorded on
+  [#2085](https://github.com/elsa-workflows/elsa-foundation/issues/2085), the GA acceptance index.
+- Verify that the coordinated Line A version is above every member's previous record.
+
+If the implementation or the constitution still differs after that, resolve it before producing the
+final candidate.
+
+**Build with final identities, qualify, and promote.** A GA candidate is a lifecycle state, not a
+prerelease suffix. Produce the final stable package identities and corresponding images and Studio
+distributions in a non-publishing mode, pinned to an exact main revision, dependency map, approved
+package inventory and publish-state revision. Qualify the actual immutable artifacts before public
+promotion. An existing preview package cannot be renamed or repacked as stable without changing
+the qualified artifact; the new build happens before qualification, never at release publication.
+The release tag and GitHub Release identify the approved manifest, not a rebuild trigger. Container
+tags may refer to already qualified digests. Distribution-service signing transformations must be
+verified against the original producer identity.
+
+The approved stable inventory is a dependency-closed subset of the current package graph, not
+the historical record. Retired and deferred packages keep their history and are not implicitly
+made stable. Stable packages must have stable first-party dependencies; external prerelease
+dependencies require explicit review. Verify actual dependency floors, host-provided versions and
+deployment locks as part of candidate qualification.
+
+A generated, immutable manifest maps the product release to exact package versions and their
+original producer revisions and runs, artifact digests, image indexes and platform digests,
+Studio distributions, signed inventory/SBOM/provenance, profile locks and qualification and approval
+receipts. Reused unchanged packages retain their original producer identity. The manifest is the
+source of the qualified composition and reproducible installation defaults.
+
+Before any stable-label change can enable ordinary publication, implement explicit candidate and
+promotion gates across all producer workflows. Candidate production writes neither public feeds nor
+publish-state. The guards that exist today and must keep holding are: the `Packages` workflow refuses every
+GitHub Release except the metadata-only contributor checkpoint; `docker.yml` admits only successful
+`Packages` runs from `push` or `workflow_dispatch`; and `studio-docker.yml` has its own admission, which
+for package-backed images requires a `Studio Packages` run whose publish target is `feedz-preview` or
+`public-release` with the repository publishing gate enabled. Two further paths need explicit change
+first: `Studio Packages` has a manual `public-release` target that takes a stable `v4.x.y` tag, derives
+the version from it and rebuilds before publishing when `ELSA_STUDIO_CONSOLIDATED_PUBLISHING` is enabled,
+so it must refuse until promotion replaces it; and candidate results of every producer must be ineligible
+for the `Docker` and `Studio Docker` admissions until artifact promotion is separately authorized. Prevent concurrent allocations from invalidating the frozen plan. Promotion requires
+separate release authorization and validates the manifest, artifact identity, expected state and
+destination versions; partial writes resume from the same approved artifacts with durable
+per-destination outcomes. A matching input fingerprint alone is not sufficient evidence of exact
+artifact identity. Never replace a conflicting published artifact or advertise an incomplete release.
+Resume normal stable selective publishing only after reconciliation. Establish the initial released
+API baseline at GA and apply the API magnitude gate to subsequent releases. The migration baseline is
+the one-time squash to a single initial migration per context and provider at the announced release
+candidate freeze ([#2580](https://github.com/elsa-workflows/elsa-foundation/issues/2580), ADR 0080 D4);
+[#1976](https://github.com/elsa-workflows/elsa-foundation/issues/1976) is closed as a duplicate of it
+and remains the decision lineage. The exact final candidate needs #2580's freeze and provider evidence.
+
+This amendment is approved by Sipke Schoorstra in chat on 2026-12-08; the documentation PR is subject
+to the normal independent review and CI gates. Implementation: #6732, #6733, #6734, #6735 under
+#2085. Approval of the architecture is not approval to publish or dispatch hosted qualification.
 
 **Dependency ranges carry an upper bound**, `[x.y.z, next-major)`, so the SemVer band is expressed
 rather than assumed.

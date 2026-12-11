@@ -35,12 +35,12 @@ $receipt = @{ schemaVersion = 1; phase = 'LegacyNativeParentTerminals'; sourceRe
 try {
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
     $versions = @{
-        Bpmn = Get-ActivityVersionId $ctx 'Elsa.Activities.Bpmn.Activities.BpmnProcess'
-        Event = Get-ActivityVersionId $ctx 'Elsa.Activities.Primitives.Activities.Event'
-        Write = Get-ActivityVersionId $ctx 'Elsa.Activities.Primitives.Activities.WriteLine'
-        Sequence = Get-ActivityVersionId $ctx 'Elsa.Activities.Sequence.Activities.Sequence'
-        Flowchart = Get-ActivityVersionId $ctx 'Elsa.Activities.Flowchart.Activities.Flowchart'
-        CompensationScope = Get-ActivityVersionId $ctx 'Elsa.Activities.Compensation.Activities.CompensationScope'
+        Bpmn = Get-ActivityVersionId $ctx 'Elsa.BpmnProcess'
+        Event = Get-ActivityVersionId $ctx 'Elsa.Event'
+        Write = Get-ActivityVersionId $ctx 'Elsa.WriteLine'
+        Sequence = Get-ActivityVersionId $ctx 'Elsa.Sequence'
+        Flowchart = Get-ActivityVersionId $ctx 'Elsa.Flowchart'
+        CompensationScope = Get-ActivityVersionId $ctx 'Elsa.CompensationScope'
     }
     $receipt.catalogVersions = $versions
     foreach ($mode in @('Balanced', 'Durable')) {

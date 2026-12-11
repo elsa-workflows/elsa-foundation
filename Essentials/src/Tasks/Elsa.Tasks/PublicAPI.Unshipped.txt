@@ -1,4 +1,0 @@
-#nullable enable
-Elsa.Tasks.TasksFeature
-Elsa.Tasks.TasksFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Tasks.TasksFeature.TasksFeature() -> void

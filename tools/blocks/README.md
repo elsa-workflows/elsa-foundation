@@ -1,13 +1,13 @@
 # Native block prototype qualification
 
-Supporting proof for [spec 1204](../../specs/1204-named-embedded-blocks/plan.md), S001. These tools use the actual normal Studio/Workbench composition, public authoring/publication/runtime APIs, fresh local stores and owned child processes. They do not implement the production extraction or promotion commands.
+The original proof for [spec 1204](../../specs/1204-named-embedded-blocks/plan.md), S001, uses the classic Studio/Workbench composition, public authoring and runtime APIs, disposable stores, and owned child processes. Run the following commands from the [classic-default Workbench checkout](../../docs/contributing/workbench-compatibility-tests.md#classic-bpmn-delivery-inspection-and-recovery-probes) with its matching metadata observer.
 
 Build the actual products from a clean committed source, including the existing metadata observer:
 
 ```sh
-dotnet build Essentials/apps/Elsa.Workbench/Elsa.Workbench.csproj -p:RestoreLockedMode=true
-(cd Studio && pnpm install --frozen-lockfile && pnpm build)
-dotnet build Studio/src/apps/Elsa.Studio.Web/Elsa.Studio.Web.csproj
+dotnet build server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj -p:RestoreLockedMode=true
+(cd studio && pnpm install --frozen-lockfile && pnpm build)
+dotnet build studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj
 dotnet build tools/bpmn/DeliveryRecoveryRead/DeliveryRecoveryRead.csproj
 python3 tools/blocks/run_owned_prototype.py --output /tmp/elsa-blocks-owned-proof
 ```
@@ -35,3 +35,9 @@ python3 -c 'import json,pathlib; pathlib.Path("/tmp/elsa-blocks-owned-proof/comm
 ```
 
 `closed.json` must confirm that every owned child stopped. Private stores/logs remain in that explicitly selected output directory for diagnosis. Never target another session's directory or stop processes by port/name.
+
+## Production native planner qualification
+
+`node tools/blocks/plan_native_cases.mjs INPUT.json OUTPUT.json` loads the production Studio planner through the installed Vite toolchain. Run it from a clean committed checkout with an input containing that `source` commit, the actual owned host `catalog`, and named `cases` containing a normalized `document`, optional `scope`, and extraction `request`. Use `operation: "create"` for empty creation or `refusal: "diagnostic-code"` for a negative case. Each accepted case includes the actual extraction and Ungroup documents for normal authored API publication/execution; the runner does not simulate runtime behavior. It refuses stale/dirty source and output overwrites and records input and planner hashes. Retain the input, output, source/product identities and paired normal API execution results with the task evidence.
+
+`node tools/blocks/generate_result_transfer_fixtures.mjs --check` compares the current planner's bounded sibling-result documents with the committed golden fixtures. Omit `--check` to regenerate and review them. These are pure-planner documents with catalog-version placeholders, not runtime evidence. Workflows unit tests compare the exact documents; `NativeBlockResultTransferTests` resolves the actual owned host's catalog versions and exercises baseline/grouped/Ungroup publication, rejected naive scope crossings, outputs and cold restart. No package or result is published by the generator.

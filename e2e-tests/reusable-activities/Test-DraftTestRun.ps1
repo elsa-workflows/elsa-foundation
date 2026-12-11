@@ -20,7 +20,7 @@ param(
 
 Write-Host "== Execute a DRAFT workflow (draft test-run, no publish) ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$wl  = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
+$wl  = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
 $t = Get-Random -Max 999999
 
 # A definition (+ unpublished draft). We do NOT publish it.

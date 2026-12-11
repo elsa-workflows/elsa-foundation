@@ -1,0 +1,541 @@
+name: Core pair producer
+
+# Artifact-only producer for the matched Core Server and Studio pair (#6619). Docker Images calls it on a manual
+# dispatch from main with produce_core_pair. Every job builds the same main commit from one package run:
+#
+#   source        checks the commit is on main and takes the computed versions from its successful Packages run
+#   foundations   builds the Server and Studio Foundation images natively on AMD64 and ARM64 as OCI archives
+#   package-run   joins each Foundation pair into one OCI index, which pins it by digest, and writes the package-run
+#                 manifest: the versions, the complete offline Server feed that the real profile assembler resolves
+#                 in the digest-pinned builder, and the Studio Core packages packed from the same commit
+#   core          builds Core Server and Core Studio natively from that manifest with plan_core_pair.py. Package
+#                 restores and the Core image stages run with networking off, and both Foundations come from the
+#                 local OCI layouts. Only the profile builder stage installs python3 from the network. It then
+#                 loads both archives into the runner's Docker and smokes them with networking off
+#   pair          joins each product's two children into one OCI index and records the pair in core-pair.json
+#
+# The outputs are Actions artifacts only. No job logs in to a registry or pushes an image. The only credential is
+# the read-only GITHUB_TOKEN.
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: Full SHA of a main commit with a successful Packages run.
+        required: true
+        type: string
+      exclusive:
+        description: False when the same dispatch also selected another Docker Images mode.
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # The docker-container builder provides the OCI exporter and oci-layout build contexts.
+  BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+  # Images carry no attestation manifests. Buildx writes max provenance into each metadata file instead.
+  BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
+  BUILDX_METADATA_PROVENANCE: max
+  SERVER_FOUNDATION_REPOSITORY: elsaworkflows/elsa-foundation-host
+  STUDIO_FOUNDATION_REPOSITORY: elsaworkflows/elsa-studio-foundation
+
+jobs:
+  source:
+    name: Select the main commit and its package versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.select.outputs.commit }}
+      packages_run_id: ${{ steps.select.outputs.packages_run_id }}
+      package_versions: ${{ steps.versions.outputs.package_versions }}
+      run_key: ${{ steps.select.outputs.run_key }}
+      sdk_image: ${{ steps.dotnet.outputs.sdk }}
+      aspnet_image: ${{ steps.dotnet.outputs.aspnet }}
+      studio_version: ${{ steps.select.outputs.studio_version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Require a main commit with a successful Packages run
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_COMMIT: ${{ inputs.commit }}
+          EXCLUSIVE: ${{ inputs.exclusive }}
+        run: |
+          set -euo pipefail
+          if [[ "$EXCLUSIVE" != true ]]; then
+            echo "::error::Dispatch produce_core_pair without the other Docker Images modes."
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/main ||
+                "$GITHUB_REPOSITORY" != elsa-workflows/elsa-foundation ]]; then
+            echo "::error::The Core pair producer runs only from a manual Docker Images dispatch on main."
+            exit 1
+          fi
+          if [[ ! "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::commit must be a full lowercase SHA."
+            exit 1
+          fi
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$REQUESTED_COMMIT...$GITHUB_SHA" --jq .status)
+          if [[ "$status" != identical && "$status" != ahead ]]; then
+            echo "::error::$REQUESTED_COMMIT is not part of main at $GITHUB_SHA (compare status: $status)."
+            exit 1
+          fi
+          # This workflow comes from the main tip and the tools from the requested commit. They must be the same files.
+          for path in .github/workflows/core-pair-producer.yml tools/docker-profiles/oci_layout.py \
+              tools/docker-profiles/core_package_run.py tools/docker-profiles/core_pair.py \
+              tools/docker-profiles/plan_core_pair.py tools/docker-profiles/smoke.py \
+              tools/docker-profiles/profile_acceptance.py studio/docker/profiles/essentials/smoke.py; do
+            if [[ "$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$REQUESTED_COMMIT" --jq .sha || true)" != \
+                  "$(git rev-parse "HEAD:$path")" ]]; then
+              echo "::error::$path at $REQUESTED_COMMIT differs from main at $GITHUB_SHA. Dispatch a newer main commit."
+              exit 1
+            fi
+          done
+          push_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=push&head_sha=$REQUESTED_COMMIT&per_page=100" \
+            --jq '.workflow_runs')
+          manual_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=workflow_dispatch&head_sha=$REQUESTED_COMMIT&per_page=100" \
+            --jq '.workflow_runs')
+          runs=$(jq -cn --argjson push "$push_runs" --argjson manual "$manual_runs" '$push + $manual')
+          if ! run_id=$(python3 tools/contributor-checkpoints/workflow_guards.py resolve-packages-run <<< "$runs"); then
+            echo "::error::No successful Packages run on main for $REQUESTED_COMMIT."
+            exit 1
+          fi
+          {
+            echo "commit=$REQUESTED_COMMIT"
+            echo "packages_run_id=$run_id"
+            # Names this attempt's package run and artifacts. A re-run of failed jobs keeps it; a full re-run gets a new one.
+            echo "run_key=$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+            # The Studio packages are packed in this run and published nowhere.
+            echo "studio_version=4.0.0-core.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Pin the .NET base images once for every native build
+        id: dotnet
+        run: |
+          set -euo pipefail
+          for image in sdk aspnet; do
+            digest=$(docker buildx imagetools inspect "mcr.microsoft.com/dotnet/$image:10.0" --format '{{json .Manifest}}' |
+              jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))')
+            echo "$image=mcr.microsoft.com/dotnet/$image@$digest" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Download the Packages run's computation
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: elsa-foundation-nuget-packages
+          path: ${{ runner.temp }}/versions
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.select.outputs.packages_run_id }}
+
+      - name: Encode the computed package versions
+        id: versions
+        run: |
+          set -euo pipefail
+          encoded=$(gzip -9n < "$RUNNER_TEMP/versions/package-versions.props" | base64 -w0)
+          echo "package_versions=$encoded" >> "$GITHUB_OUTPUT"
+
+  foundations:
+    name: Build the Foundations natively (${{ matrix.arch }})
+    needs: source
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      COMMIT: ${{ needs.source.outputs.commit }}
+      PACKAGE_VERSIONS: ${{ needs.source.outputs.package_versions }}
+      STUDIO_VERSION: ${{ needs.source.outputs.studio_version }}
+      SDK_IMAGE: ${{ needs.source.outputs.sdk_image }}
+      ASPNET_IMAGE: ${{ needs.source.outputs.aspnet_image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+
+      - name: Require the native runner
+        run: |
+          test "$(uname -m)" = "$MACHINE"
+          test "$(docker info --format '{{.Architecture}}')" = "$MACHINE"
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: studio/package.json
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: studio/pnpm-lock.yaml
+
+      - name: Generate the Studio browser assets
+        working-directory: studio
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Verify the generated browser assets
+        run: python3 tools/ci/verify-studio-assets.py
+
+      - name: Build both Foundation images as OCI archives
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/foundations"
+          mkdir -p "$out"
+          # Both architectures build on the same .NET patch: the source job pinned these tags once.
+          for dockerfile in server/apps/Elsa.Foundation.Host/Dockerfile studio/src/apps/Elsa.Studio.Foundation.Host/Dockerfile; do
+            if grep -E '^FROM ' "$dockerfile" | grep -vE '^FROM mcr\.microsoft\.com/dotnet/(sdk|aspnet):10\.0 AS [a-z]+$'; then
+              echo "::error::$dockerfile uses a base image the Core pair producer does not pin."
+              exit 1
+            fi
+          done
+          docker buildx create --name core-pair --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
+          common=(--builder core-pair --platform "linux/$ARCH" --provenance=false --sbom=false --progress plain
+            --build-context "mcr.microsoft.com/dotnet/sdk:10.0=docker-image://$SDK_IMAGE"
+            --build-context "mcr.microsoft.com/dotnet/aspnet:10.0=docker-image://$ASPNET_IMAGE"
+            --label "org.opencontainers.image.revision=$COMMIT")
+          docker buildx build "${common[@]}" --build-arg "ELSA_PACKAGE_VERSIONS=$PACKAGE_VERSIONS" \
+            --metadata-file "$out/server-metadata.json" --output "type=oci,dest=$out/server.oci.tar" \
+            -f server/apps/Elsa.Foundation.Host/Dockerfile .
+          docker buildx build "${common[@]}" --build-arg "STUDIO_VERSION=$STUDIO_VERSION" \
+            --label "org.opencontainers.image.version=$STUDIO_VERSION" \
+            --metadata-file "$out/studio-metadata.json" --output "type=oci,dest=$out/studio.oci.tar" \
+            -f studio/src/apps/Elsa.Studio.Foundation.Host/Dockerfile .
+          for product in server studio; do
+            python3 tools/docker-profiles/oci_layout.py describe "$out/$product.oci.tar" > "$out/$product.json"
+            jq -e --arg platform "linux/$ARCH" '.platform == $platform' "$out/$product.json" > /dev/null
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-foundations-${{ matrix.arch }}-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/foundations/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: false
+          retention-days: 7
+
+  package-run:
+    name: Write the single package-run manifest
+    needs: [source, foundations]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      manifest_sha256: ${{ steps.manifest.outputs.sha256 }}
+    env:
+      COMMIT: ${{ needs.source.outputs.commit }}
+      PACKAGES_RUN_ID: ${{ needs.source.outputs.packages_run_id }}
+      PACKAGE_VERSIONS: ${{ needs.source.outputs.package_versions }}
+      RUN_KEY: ${{ needs.source.outputs.run_key }}
+      STUDIO_VERSION: ${{ needs.source.outputs.studio_version }}
+      SDK_IMAGE: ${{ needs.source.outputs.sdk_image }}
+      ASPNET_IMAGE: ${{ needs.source.outputs.aspnet_image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: core-foundations-amd64-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/foundations/amd64
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: core-foundations-arm64-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/foundations/arm64
+
+      - name: Join each Foundation pair into one pinned OCI index
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          layouts="$RUNNER_TEMP/layouts"
+          mkdir -p "$layouts/provenance"
+          for product in server studio; do
+            python3 tools/docker-profiles/oci_layout.py merge --output "$layouts/$product" \
+              --ref-name "core-foundation-$product-$STUDIO_VERSION" \
+              "$RUNNER_TEMP/foundations/amd64/$product.oci.tar" "$RUNNER_TEMP/foundations/arm64/$product.oci.tar" \
+              > "$layouts/$product.json"
+            for arch in amd64 arm64; do
+              cp "$RUNNER_TEMP/foundations/$arch/$product-metadata.json" "$layouts/provenance/$product-$arch-metadata.json"
+            done
+          done
+          {
+            echo "SERVER_FOUNDATION=$SERVER_FOUNDATION_REPOSITORY@$(jq -er .index "$layouts/server.json")"
+            echo "STUDIO_FOUNDATION=$STUDIO_FOUNDATION_REPOSITORY@$(jq -er .index "$layouts/studio.json")"
+          } >> "$GITHUB_ENV"
+
+      - name: Resolve the complete offline Server feed in the pinned profile builder
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/versions" "$RUNNER_TEMP/resolved"
+          printf '%s' "$PACKAGE_VERSIONS" | base64 -d | gunzip > "$RUNNER_TEMP/versions/package-versions.props"
+          context="$RUNNER_TEMP/resolver"
+          dockerfile=$(python3 tools/docker-profiles/core_package_run.py resolver-context --commit "$COMMIT" \
+            --sdk-image "$SDK_IMAGE" --output "$context")
+          docker buildx create --name core-pair --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
+          docker buildx build --builder core-pair --platform linux/amd64 --load -t core-pair-resolver:local \
+            --build-arg "FOUNDATION_IMAGE=$SERVER_FOUNDATION" \
+            --build-context "$SERVER_FOUNDATION=oci-layout://$RUNNER_TEMP/layouts/server@${SERVER_FOUNDATION#*@}" \
+            --build-context "versions=$RUNNER_TEMP/versions" -f "$dockerfile" "$context"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/src,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/resolved,target=/out" \
+            --entrypoint python3 core-pair-resolver:local \
+            /src/tools/docker-profiles/core_package_run.py resolve-feed --profile /src/docker/profiles/core --output /out/server
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: studio/package.json
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: studio/pnpm-lock.yaml
+
+      - name: Generate the Studio browser assets
+        working-directory: studio
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Verify the generated browser assets
+        run: python3 tools/ci/verify-studio-assets.py
+
+      - name: Pack the Studio Core packages
+        run: python3 tools/docker-profiles/core_package_run.py pack-studio --version "$STUDIO_VERSION" --output "$RUNNER_TEMP/studio-packages"
+
+      - name: Write the manifest and plan both platforms without building
+        id: manifest
+        run: |
+          set -euo pipefail
+          run="$RUNNER_TEMP/package-run"
+          sha256=$(python3 tools/docker-profiles/core_package_run.py manifest \
+            --source-sha "$COMMIT" --package-run-id "$RUN_KEY" \
+            --studio-version "$STUDIO_VERSION" --server-foundation "$SERVER_FOUNDATION" \
+            --studio-foundation "$STUDIO_FOUNDATION" --server-builder-sdk "$SDK_IMAGE" \
+            --foundation-runtime-base "$ASPNET_IMAGE" \
+            --server-versions-run-id "$PACKAGES_RUN_ID" --versions "$RUNNER_TEMP/versions/package-versions.props" \
+            --resolved "$RUNNER_TEMP/resolved/server" --studio-packages "$RUNNER_TEMP/studio-packages" --output "$run")
+          mv "$RUNNER_TEMP/layouts" "$run/foundations"
+          for arch in amd64 arm64; do
+            python3 tools/docker-profiles/plan_core_pair.py --manifest "$run/manifest.json" --manifest-sha256 "$sha256" \
+              --platform "linux/$arch" --foundation-layouts "$run/foundations" --output "$RUNNER_TEMP/plan-check-$arch"
+          done
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          {
+            echo "Core package run $RUN_KEY at $COMMIT, manifest SHA-256 \`$sha256\`."
+            echo
+            echo "- Server Foundation: \`$SERVER_FOUNDATION\`"
+            echo "- Studio Foundation: \`$STUDIO_FOUNDATION\`"
+            echo "- .NET SDK (Foundation builds and Server builder): \`$SDK_IMAGE\`"
+            echo "- ASP.NET runtime (both Foundations): \`$ASPNET_IMAGE\`"
+            echo "- Packages run for the versions: $PACKAGES_RUN_ID"
+            echo "- Offline Server feed: $(jq '.packages | length' "$run/feed.json") packages"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-package-run-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/package-run/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: false
+          # The pair's Foundation references resolve only to the layouts in this artifact. #6620 needs both.
+          retention-days: 90
+
+  core:
+    name: Build Core Server and Studio natively (${{ matrix.arch }})
+    needs: [source, package-run]
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      COMMIT: ${{ needs.source.outputs.commit }}
+      MANIFEST_SHA256: ${{ needs.package-run.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+
+      - name: Require the native runner
+        run: |
+          test "$(uname -m)" = "$MACHINE"
+          test "$(docker info --format '{{.Architecture}}')" = "$MACHINE"
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: core-package-run-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/package-run
+
+      - name: Plan and build both Core images offline
+        run: |
+          set -euo pipefail
+          run="$RUNNER_TEMP/package-run"
+          plan="$RUNNER_TEMP/plan"
+          python3 tools/docker-profiles/plan_core_pair.py --manifest "$run/manifest.json" \
+            --manifest-sha256 "$MANIFEST_SHA256" --platform "linux/$ARCH" \
+            --foundation-layouts "$run/foundations" --output "$plan"
+          docker buildx create --name core-pair --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
+          cd "$plan"
+          # Bake reads files outside the plan directory only with an explicit grant.
+          docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f bake.json \
+            --metadata-file bake-metadata.json --progress plain \
+            2>&1 | tee "$RUNNER_TEMP/core-build.log"
+          cd "$GITHUB_WORKSPACE"
+          python3 tools/docker-profiles/core_pair.py inventory --plan "$plan" --package-run "$run" \
+            --platform "linux/$ARCH" --output "$RUNNER_TEMP/core-build"
+
+      # Both smokes run the loaded images with networking off. The pair job checks each result names the
+      # inventoried image and records it in the core-pair artifact under provenance/<arch>/.
+      - name: Smoke both Core images offline
+        run: |
+          set -euo pipefail
+          build="$RUNNER_TEMP/core-build"
+          logs="$RUNNER_TEMP/core-smoke"
+          mkdir -p "$build/smoke" "$logs" "$RUNNER_TEMP/core-load"
+          declare -A images
+          for product in server studio; do
+            # The classic image store loads only a tar with a Docker manifest.json. The inventoried archive stays as built.
+            python3 tools/docker-profiles/oci_layout.py loadable --tag "core-$product:smoke" \
+              "$build/$product.oci.tar" "$RUNNER_TEMP/core-load/$product.tar" > /dev/null
+            docker load -i "$RUNNER_TEMP/core-load/$product.tar"
+            rm "$RUNNER_TEMP/core-load/$product.tar"
+            # Docker IDs a loaded image by its manifest or its config digest, depending on the image store.
+            for digest in $(jq -er --arg product "$product" '.images[$product] | .manifest, .config' "$build/inventory.json"); do
+              if docker image inspect "$digest" > /dev/null 2>&1; then
+                images[$product]=$digest
+                break
+              fi
+            done
+            test -n "${images[$product]:-}"
+          done
+          python3 tools/docker-profiles/smoke.py "${images[server]}" --variant core --timeout 300 \
+            --log "$logs/server.log" > "$build/smoke/server.json"
+          python3 studio/docker/profiles/essentials/smoke.py "${images[studio]}" --profile core \
+            --context "$RUNNER_TEMP/plan/studio" --output "$logs/studio"
+          cp "$logs/studio/smoke.json" "$build/smoke/studio.json"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-build-${{ matrix.arch }}-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/core-build/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: false
+          retention-days: 7
+
+      - name: Retain the build and smoke logs after a failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-build-diagnostics-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/core-build.log
+            ${{ runner.temp }}/core-smoke/
+            ${{ runner.temp }}/core-build/smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  pair:
+    name: Join and record the Core pair
+    needs: [source, package-run, core]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      COMMIT: ${{ needs.source.outputs.commit }}
+      MANIFEST_SHA256: ${{ needs.package-run.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: core-package-run-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/package-run
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: core-build-amd64-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/builds/amd64
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: core-build-arm64-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/builds/arm64
+
+      - name: Join each product's children and record the pair
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          out="$RUNNER_TEMP/core-pair"
+          # pair also checks each build's smoke results and copies them to provenance/<arch>/.
+          python3 tools/docker-profiles/core_pair.py pair --package-run "$RUNNER_TEMP/package-run" \
+            --manifest-sha256 "$MANIFEST_SHA256" --output "$out" \
+            "$RUNNER_TEMP/builds/amd64" "$RUNNER_TEMP/builds/arm64" > /dev/null
+          cp "$RUNNER_TEMP/package-run/manifest.json" "$out/package-run-manifest.json"
+          for arch in amd64 arm64; do
+            cp "$RUNNER_TEMP/builds/$arch/"{inventory.json,provenance.json,bake-metadata.json} "$out/provenance/$arch/"
+          done
+          (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          {
+            echo "Core pair from $COMMIT, package run $(jq -r .package_run_id "$out/core-pair.json")."
+            echo
+            echo '| Product | Index | linux/amd64 | linux/arm64 |'
+            echo '| --- | --- | --- | --- |'
+            jq -r '.products | to_entries[] | "| \(.key) | `\(.value.index)` | `\(.value.children["linux/amd64"].manifest)` | `\(.value.children["linux/arm64"].manifest)` |"' "$out/core-pair.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: upload
+        with:
+          name: core-pair-${{ needs.source.outputs.run_key }}
+          path: ${{ runner.temp }}/core-pair/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: false
+          retention-days: 90
+
+      - name: Record the artifact
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          printf '\nArtifact: %s\nArtifact SHA-256: %s\n' "$ARTIFACT_URL" "$ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,87 @@
+name: Studio UX focused evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full commit SHA in this repository to test
+        type: string
+        required: true
+      journeys:
+        description: One exact composed journey title or a JSON array of up to three titles
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  focused-ux:
+    name: Composed Studio UX (selected journeys)
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
+      MSBUILDDISABLENODEREUSE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout workflow tools
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate inputs and stage the workflow helper
+        id: scope
+        env:
+          UX_PR_HEAD_SHA: ${{ inputs.source_sha }}
+          UX_FOCUSED_JOURNEYS: ${{ inputs.journeys }}
+        run: |
+          python3 tools/ux-acceptance/focused.py validate
+          cp tools/ux-acceptance/focused.py "$RUNNER_TEMP/studio-ux-focused.py"
+      - name: Checkout exact tested source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.scope.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/setup-studio
+      - name: Install Chromium
+        uses: ./.github/actions/install-chromium
+        with:
+          working-directory: studio
+      - name: Exercise selected journeys on fresh composed hosts
+        id: composed
+        env:
+          UX_PR_HEAD_SHA: ${{ steps.scope.outputs.source_sha }}
+          UX_FOCUSED_JOURNEYS: ${{ inputs.journeys }}
+        run: |
+          export TMPDIR="$RUNNER_TEMP"
+          timeout --signal=TERM --kill-after=90s 80m python3 "$RUNNER_TEMP/studio-ux-focused.py" run \
+            "$RUNNER_TEMP/studio-ux" > "$RUNNER_TEMP/studio-ux-run.log" 2>&1
+      - name: Index captured evidence
+        id: evidence
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.composed.outcome) }}
+        env:
+          UX_PR_HEAD_SHA: ${{ steps.scope.outputs.source_sha }}
+          UX_FOCUSED_JOURNEYS: ${{ inputs.journeys }}
+          UX_FOCUSED_OUTCOME: ${{ steps.composed.outcome }}
+        run: |
+          python3 "$RUNNER_TEMP/studio-ux-focused.py" index "$RUNNER_TEMP/studio-ux" \
+            "$RUNNER_TEMP/studio-ux-artifacts" "$RUNNER_TEMP/studio-ux-run.log"
+      - name: Retain compact review evidence
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.evidence.outcome) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ux-focused-${{ steps.scope.outputs.source_sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/studio-ux-artifacts/review/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain selected traces and diagnostic logs
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.composed.outcome) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ux-focused-diagnostics-${{ steps.scope.outputs.source_sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/studio-ux-artifacts/diagnostics/
+          if-no-files-found: error
+          retention-days: 14

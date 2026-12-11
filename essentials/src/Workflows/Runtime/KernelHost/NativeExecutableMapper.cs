@@ -1,0 +1,1452 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Expressions.Core.Models;
+using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Services;
+using Native = Kernel.Native;
+using Registration = Elsa.Activities.ActivityRegistration;
+
+namespace Elsa.Workflows.Runtime.KernelHost;
+
+/// <summary>
+/// Maps a compiled <see cref="WorkflowExecutable"/>, as publishing stores it, to the Native workflow a kernel host runs. The
+/// workflow's id is the executable's artifact id and its definition is the executable's definition id, so instance reads
+/// and schedules key on the definition and an instance runs the artifact it started on. Anything this host does not run
+/// is refused with a <see cref="NativeMappingRefusedException"/> that names the node, before anything is minted or served.
+/// The rules are those of <c>docs/architecture/definitions-on-the-kernel.md</c>, "Mapping rules".
+/// </summary>
+public static class NativeExecutableMapper
+{
+    /// <summary>
+    /// The Native workflow of a stored artifact, by its id (the workflow id), or null when <paramref name="executables"/> holds
+    /// none: what a kernel host's <see cref="Native.NativeExecutionOptions.ResolveWorkflow"/> loads, so an instance started on
+    /// a version no slot serves after a restart still runs it.
+    /// </summary>
+    /// <exception cref="NativeMappingRefusedException">The artifact holds an activity or a binding this host does not run.</exception>
+    public static async ValueTask<Native.Workflow?> MapStoredAsync(IWorkflowExecutableStore executables, string artifactId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(executables);
+        return await executables.FindAsync(artifactId, cancellationToken) is { } executable ? Map(executable) : null;
+    }
+
+    /// <summary>The Native workflow for <paramref name="executable"/>, or a refusal naming the node (and input) it cannot map.</summary>
+    /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
+    public static Native.Workflow Map(WorkflowExecutable executable) => Map(executable, KernelHostCapabilities.All);
+
+    /// <summary>
+    /// The Native workflow for <paramref name="executable"/> on a host whose foundation runs <paramref name="capabilities"/>:
+    /// a node that needs what the host lacks is refused as one this host does not run, named as every refusal is.
+    /// </summary>
+    /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
+    public static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities) =>
+        Map(executable, capabilities, definition: null);
+
+    internal static WorkflowExecutableIdentity? ReadMaterialSelection(string? token, string artifactId)
+    {
+        if (string.IsNullOrEmpty(token)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<WorkflowExecutableIdentity>(token) is { } identity && identity.ArtifactId == artifactId &&
+                !string.IsNullOrWhiteSpace(identity.DefinitionId) && !string.IsNullOrWhiteSpace(identity.DefinitionVersionId) &&
+                !string.IsNullOrWhiteSpace(identity.ArtifactHash) && !string.IsNullOrWhiteSpace(identity.ArtifactVersion) &&
+                token == JsonSerializer.Serialize(identity) ? identity : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>Maps canonical material under the logical definition of its selected publication.</summary>
+    internal static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
+        bool scopedHttpTransport = false, bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null)
+    {
+        ArgumentNullException.ThrowIfNull(executable);
+        ArgumentNullException.ThrowIfNull(capabilities);
+        try
+        {
+            var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry);
+            var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren, registrations);
+            var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
+            var variables = mapping.WorkflowVariables();
+            Native.Workflow workflow;
+            try
+            {
+                workflow = new Native.Workflow(executable.Identity.ArtifactId, root, variables, definition ?? executable.Identity.DefinitionId)
+                {
+                    ExecutableSelection = JsonSerializer.Serialize(executable.Identity),
+                    UndefinedAsNull = executable.ValuePolicies.UndefinedAsNull,
+                    VariableLabels = mapping.VariableLabels(),
+                    DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
+                    IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
+                    ReturnGraphRootResult = root.Type == typeof(Native.GraphActivity) &&
+                        executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope
+                };
+            }
+            catch (Native.NativeDefinitionException invalid)
+            {
+                // The Native definition's own rules (unique Switch labels, a GraphActivity's single body and declarations, a
+                // Complete inside a boundary, a Set Output it declares), which name the node that breaks one.
+                var message = invalid.Message.Replace($" in '{executable.Identity.ArtifactId}'", "", StringComparison.Ordinal);
+                throw NativeMappingRefusedException.Activity(invalid.Node, $"{message} Change the node so that it follows this rule.");
+            }
+            if (capabilities.Refusal(workflow) is { } refused)
+                throw NativeMappingRefusedException.Activity(refused.Node, refused.Reason);
+            return workflow;
+        }
+        catch (NativeMappingRefusedException refused) when (refused.DisplayName is null &&
+            executable.NodesById.GetValueOrDefault(refused.Node)?.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } name)
+        {
+            throw refused.Named(name);
+        }
+    }
+
+    private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable, Elsa.Activities.IActivityRegistry activityRegistry)
+    {
+        var registry = new Elsa.Activities.ActivityRegistry(activityRegistry.All);
+        var selections = new Dictionary<string, Registration>(StringComparer.Ordinal);
+        foreach (var node in executable.Nodes.OrderBy(node => node.ExecutableNodeId, StringComparer.Ordinal))
+        {
+            if (node.IntrinsicKind is not null || node.DescriptorType == WellKnownRuntimeActivityConsumers.GraphActivity)
+                continue;
+
+            var registration = registry.Find(node.ActivityType, node.ActivityTypeVersion);
+            if (registration is null)
+                throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
+                    $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}, or republish the workflow from source.");
+            if (registration.Unavailable is { } reason)
+                throw NativeMappingRefusedException.Registration(node.ExecutableNodeId, reason);
+            if (Elsa.Primitives.Versioning.SemVer.TryParse(node.ActivityTypeVersion, out var pinned) &&
+                Elsa.Primitives.Versioning.SemVer.TryParse(registration.Descriptor.Version, out var installed) && installed > pinned)
+                RequireCompatibleDescriptor(node, registration.Descriptor);
+            selections.Add(node.ExecutableNodeId, registration);
+        }
+        return selections;
+    }
+
+    private static void RequireCompatibleDescriptor(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor)
+    {
+        var inputs = descriptor.Inputs.ToDictionary(input => input.Key, StringComparer.Ordinal);
+        if (node.InputBindings.Keys.FirstOrDefault(key => !inputs.ContainsKey(key) &&
+                node.ActivityContract?.Inputs.GetValueOrDefault(key)?.IsStructureInput != true) is { } unknownInput)
+            throw Refused($"input '{unknownInput}'");
+        if (node.ActivityContract is { } contract)
+        {
+            if (contract.SideEffectProfile == SideEffectProfile.ReplaySafe && descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
+                throw Refused("replay-safe guarantee");
+
+            foreach (var input in contract.Inputs.Values.Where(input => !input.IsStructureInput))
+                if (!inputs.TryGetValue(input.Key, out var current) || !SameType(input.Type, current.Type, current.CollectionKind) ||
+                    input.IsNullable && !current.IsNullable || !input.IsRequired && current.Required ||
+                    input.IsCredential != current.IsCredential || input.ConnectionType != current.ConnectionType)
+                    throw Refused($"input '{input.Key}'");
+
+            if (inputs.Values.FirstOrDefault(input => input.Required &&
+                    !contract.Inputs.ContainsKey(input.Key)) is { } newRequired)
+                throw Refused($"input contract, because it adds required input '{newRequired.Key}'");
+            if (descriptor.Result is { } result
+                    ? !SameType(contract.Result.Type, result.Type, result.CollectionKind)
+                    : contract.Result.IsRequired)
+                throw Refused("result type");
+            var outputs = descriptor.Outputs.ToDictionary(output => output.Key, StringComparer.Ordinal);
+            foreach (var output in contract.Result.Projections.Values)
+                if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind) ||
+                    (current.Path is { } path && path != output.Path) || output.IsRequired && !current.IsRequired)
+                    throw Refused($"output '{output.Key}'");
+            HashSet<string> outcomes;
+            try { outcomes = ResolveOutcomes(node, descriptor); }
+            catch (ArgumentException error)
+            {
+                throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
+                    $"{descriptor.Type} {descriptor.Version} cannot use this pinned outcome binding. {error.Message}");
+            }
+            if (contract.Outcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
+                throw Refused($"outcome '{missingOutcome}'");
+        }
+        if (node.Structure is { } structure && (descriptor.Structure?.Kind != structure.Kind ||
+                descriptor.Structure.SchemaVersion != structure.SchemaVersion))
+            throw Refused($"structure '{structure.Kind}' at schema {structure.SchemaVersion}");
+        if (node.ChildSlots.FirstOrDefault(slot => !descriptor.Slots.Any(current => current.Key == slot.Name ||
+                    current.SlotNameTemplate is not null && slot.Name.StartsWith(current.Key, StringComparison.Ordinal))) is { } missingSlot)
+            throw Refused($"child slot '{missingSlot.Name}'");
+
+        NativeMappingRefusedException Refused(string member) => NativeMappingRefusedException.Registration(node.ExecutableNodeId,
+            $"{descriptor.Type} {descriptor.Version} does not preserve pinned {member}. Install a compatible version or republish the workflow from source.");
+
+        static bool SameType(ValueTypeDescriptor old, string alias, string? shape) =>
+            old.Alias == TypeAliasConvention.ReadAlias(alias) && (shape is null
+            ? old.CollectionKind == CollectionKind.Single
+            : string.Equals(old.CollectionKind.ToString(), shape, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static HashSet<string> ResolveOutcomes(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor)
+    {
+        var outcomes = descriptor.Outcomes.ToHashSet(StringComparer.Ordinal);
+        outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(node.Structure));
+        if (descriptor.ValueOutcomes is { } values)
+            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, values.UnmatchedOutcome ?? "Unmatched");
+        if (outcomes.Count == 0)
+            outcomes.Add("Done");
+        return outcomes;
+    }
+
+    /// <summary>
+    /// The incident strategy the publication pinned (#6727): the two built-ins run; any other is refused at publication,
+    /// located on the root, since this host has no way to run it.
+    /// </summary>
+    private static Native.IncidentStrategy IncidentStrategyOf(WorkflowExecutable executable, string root) => executable.IncidentStrategy switch
+    {
+        var strategy when strategy.Equals(IncidentStrategyBuiltIns.FaultReference) => Native.IncidentStrategy.Fault,
+        var strategy when strategy.Equals(IncidentStrategyBuiltIns.ContinueWithIncidentsReference) => Native.IncidentStrategy.ContinueWithIncidents,
+        var strategy => throw NativeMappingRefusedException.Activity(root,
+            $"Incident strategy '{strategy.Alias}' version {strategy.Version} does not run on this host, which runs Fault and ContinueWithIncidents (version 1). Choose one of them."),
+    };
+
+    /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
+    private const string DisplayNameMetadataKey = "displayName";
+
+    /// <summary>
+    /// Where a node is mapped: in the workflow, or inside a GraphActivity's body, which sees only its boundary; and inside
+    /// which loops, innermost first, whose iteration variables it sees.
+    /// </summary>
+    private sealed record Scope(GraphScope? Graph, IReadOnlyList<(string Node, Type Type)> Loops)
+    {
+        public static readonly Scope Workflow = new(null, []);
+
+        public Scope InLoop(string node, Type type) => this with { Loops = [(node, type), .. Loops] };
+    }
+
+    /// <summary>
+    /// A GraphActivity's body sees only its boundary's inputs and variables. Inside it, a request read names a boundary
+    /// input by its reference key (the Native input's name), and a workflow-scope variable read names a boundary variable.
+    /// </summary>
+    private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables);
+
+    private sealed class Mapping(WorkflowExecutable executable, bool scopedHttpTransport, bool requireTestRunChildren,
+        IReadOnlyDictionary<string, Registration>? registrations)
+    {
+        private const string WorkflowScopeId = VariableReference.WorkflowScopeId;
+        private const string LegacyGraphScopeId = "activity-graph";
+        private const string WorkflowVariableValueIdPrefix = RuntimeOutputCapture.WorkflowVariableValueIdPrefix;
+        private const string GraphVariableValueIdPrefix = "graph-variable:";
+        private const string WholeResult = "$result";
+        private const string InputVariable = "input";
+        private const string OutputVariable = "output";
+        private const string PinnedChildMetadata = "Elsa.DispatchWorkflow.PinnedTarget";
+
+        // The loops' iteration variables, as both cores name them: a body reads them as variables its loop declares.
+        private static readonly Dictionary<Type, string[]> IterationVariables = new()
+        {
+            [typeof(Native.ForEach)] = ["currentItem", "currentIndex"],
+            [typeof(Native.For)] = [Native.For.IndexVariable],
+        };
+
+        // Names Native uses itself: the run's input, the workflow's outputs (Set Output), and the loops' iteration
+        // variables, which a loop body's scope declares.
+        private static readonly string[] ReservedNames = [InputVariable, OutputVariable, "currentItem", "currentIndex", Native.For.IndexVariable];
+
+        // What a workflow variable of such a name is kept under (#6797).
+        private const string OwnNamePrefix = "@";
+
+        /// <summary>
+        /// The Native name of a workflow variable. Native reads a variable by its name, innermost scope first, and keeps
+        /// the run's input, the workflow's outputs and its loops' iteration values under names of its own. A workflow
+        /// variable an author gave one of those names is kept under that name with a prefix, so each read, Set, capture
+        /// and script read reaches the variable publication bound it to, by key and declaring scope. A name that starts
+        /// with the prefix gets it too, so no two variables ever share a Native name.
+        /// </summary>
+        private static string NativeName(string name) =>
+            ReservedNames.Contains(name, StringComparer.Ordinal) || name.StartsWith(OwnNamePrefix, StringComparison.Ordinal) ? OwnNamePrefix + name : name;
+
+        private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);
+
+        private readonly Dictionary<string, RuntimeVariableDeclaration> _variables =
+            executable.WorkflowVariables.ToDictionary(variable => variable.VariableKey, StringComparer.Ordinal);
+
+        // Every node's Native type, resolved up front so a result read can find its producer's shape wherever it sits, and
+        // so the first node in document order that the kernel does not run is the one refused.
+        private readonly Dictionary<string, Type> _types = executable.Nodes.ToDictionary(node => node.ExecutableNodeId, node => TypeOf(node, registrations), StringComparer.Ordinal);
+        private readonly ILookup<string, WorkflowExecutableDependency> _testRunChildren = executable.Dependencies
+            .SelectMany(dependency => dependency.DispatchNodeIds.Select(id => (Id: id, Dependency: dependency)))
+            .ToLookup(edge => edge.Id, edge => edge.Dependency, StringComparer.Ordinal);
+
+        // The names of container-declared variables, by their container and key, for refusals that name them.
+        private readonly Dictionary<(string Scope, string Key), string> _containerVariables = ContainerVariables(executable);
+
+        /// <summary>The declared name of each workflow variable that is kept under another (<see cref="NativeName"/>), for the texts that name it.</summary>
+        public IReadOnlyDictionary<string, string> VariableLabels() => executable.WorkflowVariables
+            .Where(declaration => NativeName(declaration.Name) != declaration.Name)
+            .GroupBy(declaration => NativeName(declaration.Name), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Name, StringComparer.Ordinal);
+
+        public IReadOnlyDictionary<string, JsonNode?> WorkflowVariables()
+        {
+            var root = executable.RootActivity.ExecutableNodeId;
+            var variables = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+            foreach (var declaration in executable.WorkflowVariables)
+            {
+                var name = NativeName(declaration.Name);
+                if (!variables.TryAdd(name, null))
+                    throw NativeMappingRefusedException.Binding(root, declaration.Name, $"Two workflow variables are named '{declaration.Name}', and this host names variables. Rename one of them.");
+                // A typed variable with no value reads its type's default (spec 1232 FR-001c, #6794).
+                if (declaration.InitialBinding is not { } initial)
+                {
+                    if (RefusesNull(declaration.Type, out var typeDefault)) variables[name] = typeDefault;
+                    continue;
+                }
+                variables[name] = MapBinding(initial, root, declaration.Name, Scope.Workflow) switch
+                {
+                    null => null,
+                    Native.LiteralBinding literal => literal.Value,
+                    _ => throw NativeMappingRefusedException.Binding(root, declaration.Name, $"The initial value of variable '{declaration.Name}' is not a literal. Give it a literal default value."),
+                };
+            }
+            return variables;
+        }
+
+        /// <summary>
+        /// Whether a variable's declared type refuses null (spec 1232): a Boolean or a number, whose default is
+        /// <paramref name="typeDefault"/>, or a date, time, duration or Guid, which has none. Any other type accepts null on
+        /// this host, which reads no type registry here (#6794).
+        /// </summary>
+        private static bool RefusesNull(ValueTypeDescriptor type, out JsonNode? typeDefault)
+        {
+            typeDefault = null;
+            if (type.CollectionKind != CollectionKind.Single) return false;
+            if (NullPolicyDefaults.TryGetTypeDefault(type.Alias, out var value))
+            {
+                typeDefault = JsonSerializer.SerializeToNode(value, value!.GetType());
+                return true;
+            }
+            return type.Alias is "DateTime" or "System.DateTime" or "DateTimeOffset" or "System.DateTimeOffset" or "DateOnly" or "System.DateOnly" or
+                "TimeOnly" or "System.TimeOnly" or "TimeSpan" or "System.TimeSpan" or "Guid" or "System.Guid";
+        }
+
+        /// <summary>
+        /// The null contract a write to a workflow variable keeps (spec 1232, #6794): a null faults with <c>VF-ACT-004</c>, or,
+        /// under DefaultOnNull, writes the type's default where it has one.
+        /// </summary>
+        private void AddNullContract(Native.Node node, string nativeName, RuntimeVariableDeclaration declaration)
+        {
+            if (!RefusesNull(declaration.Type, out var typeDefault)) return;
+            node.NullContracts[nativeName] = new Native.NullContract($"Variable '{declaration.Name}'",
+                executable.ValuePolicies.DefaultOnNull ? typeDefault : null);
+        }
+
+        // ---- activity types --------------------------------------------------------------------------------------
+
+        /// <summary>An intrinsic kind by its name in the designer's palette.</summary>
+        private static string PaletteName(WorkflowIntrinsicKind kind) => kind switch
+        {
+            WorkflowIntrinsicKind.Set => "Set Variable",
+            WorkflowIntrinsicKind.SetOutput => "Set Output",
+            WorkflowIntrinsicKind.SetCorrelationId => "Set Correlation Id",
+            WorkflowIntrinsicKind.SetInstanceName => "Set Instance Name",
+            _ => kind.ToString(),
+        };
+
+        private static Type TypeOf(ExecutableNode node, IReadOnlyDictionary<string, Registration>? registrations)
+        {
+            var id = node.ExecutableNodeId;
+            if (node.IntrinsicKind is { } kind)
+                return kind switch
+                {
+                    WorkflowIntrinsicKind.Set => typeof(Native.SetVariable),
+                    WorkflowIntrinsicKind.SetOutput => typeof(Native.SetOutput),
+                    WorkflowIntrinsicKind.SetCorrelationId => typeof(Native.SetCorrelationId),
+                    WorkflowIntrinsicKind.SetInstanceName => typeof(Native.SetInstanceName),
+                    WorkflowIntrinsicKind.Finish => typeof(Native.Finish),
+                    _ => throw NativeMappingRefusedException.Activity(id, $"{PaletteName(kind)} does not run on this host in release 1. Remove the node."),
+                };
+            if (StringComparer.Ordinal.Equals(node.DescriptorType, WellKnownRuntimeActivityConsumers.GraphActivity))
+                return typeof(Native.GraphActivity);
+            if (registrations is not null)
+            {
+                var registration = registrations[id];
+                if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
+                {
+                    if (bridge.NativeTwin is { } twin)
+                        return twin;
+                    if (ClrAlias(node) is not null)
+                        return typeof(Native.HostedActivity);
+                }
+                throw NativeMappingRefusedException.Registration(id,
+                    $"This host does not run the implementation registered for {node.ActivityType} {registration.Descriptor.Version} yet.");
+            }
+            try
+            {
+                return Native.NativeActivityCatalog.Resolve(node.ActivityType, id);
+            }
+            catch (Native.NativeActivityUnsupportedException)
+            {
+                if (HostedRef(node) is not null)
+                    return typeof(Native.HostedActivity);
+
+                throw NativeMappingRefusedException.Activity(id,
+                    $"{node.ActivityType} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
+            }
+        }
+
+        // A .NET activity a host or module installs: a CLR node whose pinned contract names its type by an alias that is no
+        // built-in's. The host runs it (Native.HostedActivity); which aliases it runs is the host's to say where it maps
+        // (KernelHostCapabilities.HostedActivities).
+        private static Native.HostedActivityRef? HostedRef(ExecutableNode node) =>
+            ClrAlias(node) is { } alias
+                ? new(alias, External: node.ActivityContract!.SideEffectProfile != SideEffectProfile.ReplaySafe)
+                {
+                    Outcomes = [.. node.ActivityContract.Outcomes],
+                    ResultRequired = node.ActivityContract.Result.IsRequired,
+                    RequiredPaths = [.. node.ActivityContract.Result.Projections.Values.Where(projection => projection.IsRequired)
+                        .OrderBy(projection => projection.Key, StringComparer.Ordinal).Select(projection => projection.Path == "$" ? "" : projection.Path)],
+                    ProtectedInputs = node.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
+                        .Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } protectedInputs ? protectedInputs : null
+                }
+                : null;
+
+        // The type alias of a CLR node whose descriptor, pinned contract and activation agree on it; null for any other node.
+        private static string? ClrAlias(ExecutableNode node)
+        {
+            var kind = typeof(ClrActivityDescriptor).FullName;
+            if (node.DescriptorType != WellKnownRuntimeActivityConsumers.ClrActivity ||
+                node.DescriptorSchemaVersion != RuntimeActivityDescriptor.InitialSchemaVersion ||
+                node.ActivityContract is not { } contract || contract.ActivityTypeKey != node.ActivityType ||
+                contract.ContractVersion != node.ActivityTypeVersion ||
+                contract.DescriptorKind != kind || contract.Activation.DescriptorKind != kind ||
+                node.DescriptorPayload.ValueKind != JsonValueKind.Object ||
+                node.DescriptorPayload.EnumerateObject().Count() != 1 ||
+                !node.DescriptorPayload.TryGetProperty("typeAlias", out var value) ||
+                value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 } alias ||
+                alias != node.ActivityType || contract.Activation.Capability != alias || !JsonElement.DeepEquals(contract.DescriptorPayload, node.DescriptorPayload))
+                return null;
+
+            return alias;
+        }
+
+        // ---- nodes -----------------------------------------------------------------------------------------------
+
+        public Native.Node MapNode(ExecutableNode source, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            var type = _types[id];
+            if (type == typeof(Native.EvaluateDecision)) RequireDecisionBindings(source, scope);
+            if (type == typeof(Native.CreateUserTask)) RequireUserTaskBindings(source);
+            var child = type == typeof(Native.DispatchWorkflow) ? ReadTestRunChild(source) : null;
+            if (type == typeof(Native.DispatchWorkflow) && requireTestRunChildren &&
+                (child is null || source.InputBindings.GetValueOrDefault("WaitForCompletion") is not
+                    { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.True }))
+                throw NativeMappingRefusedException.Activity(id,
+                    "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
+            if (type == typeof(Native.HostedActivity)) RequireHostedShape(source);
+            var node = new Native.Node(id, type)
+            {
+                TestRunChild = child,
+                Hosted = type == typeof(Native.HostedActivity) && HostedRef(source) is { } hosted
+                    ? hosted with { PinnedVersion = registrations is null ? null : source.ActivityTypeVersion }
+                    : null,
+                FaultsOnLostUpdate = source.Metadata.GetValueOrDefault(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateMode) == Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateModeFault
+            };
+            if (source.IntrinsicKind is not null)
+            {
+                if (source.ChildSlots.Any(slot => slot.Activities.Count != 0))
+                    throw NativeMappingRefusedException.Activity(id, "An intrinsic node with children does not run on this host. Remove its children.");
+                MapIntrinsic(source, node, scope);
+            }
+            else
+            {
+                var children = new Children(source);
+                var consumed = MapStructure(source, node, children, scope);
+                children.RequireAllPlaced();
+                if (type != typeof(Native.GraphActivity)) MapInputs(source, node, consumed, scope);
+            }
+            MapCaptures(source, node, scope);
+            return node;
+        }
+
+        // This host runs installed activities that run once and finish, inline. What else the pinned contract or the node asks
+        // for is refused here, naming the node, until the host runs it; the host refuses a type that waits where it maps.
+        private static void RequireHostedShape(ExecutableNode source)
+        {
+            var id = source.ExecutableNodeId;
+            if (source.ExecutionPlacement != ActivityExecutionPlacement.Inline)
+                throw NativeMappingRefusedException.Activity(id,
+                    "This node runs in the background, which this host does not run for installed activities yet. Turn off running it in the background.");
+            foreach (var input in source.ActivityContract!.Inputs.Values.OrderBy(input => input.Key, StringComparer.Ordinal))
+            {
+                var gap = input.IsStructureInput ? InstalledActivityGap.StructureInput
+                    : input.IsCredential ? InstalledActivityGap.CredentialInput
+                    : input.ConnectionType is not null ? InstalledActivityGap.ConnectionInput
+                    : (InstalledActivityGap?)null;
+                if (gap is { } needed)
+                    throw NativeMappingRefusedException.Binding(id, input.Key,
+                        $"This activity {InstalledActivities.Describe(needed)} ('{input.Key}'), which this host does not run for installed activities yet. " +
+                        "Remove the node, or replace it with an activity this host runs.");
+            }
+        }
+
+        private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            if (source.ActivityType != Native.EvaluateDecision.ActivityType ||
+                ExecutableDecisionPinMetadata.Read(source.Metadata) is null ||
+                source.InputBindings.GetValueOrDefault(nameof(Native.EvaluateDecision.Decision)) is not
+                    { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.String })
+                throw NativeMappingRefusedException.Activity(id, "Evaluate Decision needs an exact published decision selection.");
+
+            foreach (var binding in source.InputBindings.Values)
+            {
+                var safeSource = binding.Source == RuntimeInputBindingSource.Literal ||
+                    scope.Graph is null && IsWorkflowRequest(binding);
+                if (!safeSource)
+                    throw NativeMappingRefusedException.Binding(id, binding.InputKey,
+                        "Use a plain literal or an unprotected workflow input for Evaluate Decision.");
+            }
+        }
+
+        private static void RequireUserTaskBindings(ExecutableNode source)
+        {
+            var id = source.ExecutableNodeId;
+            const string actions = nameof(Native.CreateUserTask.Actions);
+            if (source.InputBindings.GetValueOrDefault(actions) is not
+                { Source: RuntimeInputBindingSource.Literal, LiteralValue: { ValueKind: JsonValueKind.Array } values } ||
+                values.GetArrayLength() == 0 || values.EnumerateArray().Any(value =>
+                    value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString())))
+                throw NativeMappingRefusedException.Binding(id, actions, "Set the user task actions to a fixed list of action names.");
+
+            foreach (var binding in source.InputBindings.Values)
+            {
+                if (binding.Source != RuntimeInputBindingSource.Literal || UnsupportedOutputPolicy(binding.EffectivePolicy) ||
+                    binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
+                    throw NativeMappingRefusedException.Binding(id, binding.InputKey,
+                        "Use a plain literal for a user task field.");
+            }
+        }
+
+        private Native.TestRunChildSelection? ReadTestRunChild(ExecutableNode source)
+        {
+            if (_testRunChildren[source.ExecutableNodeId].Take(2).ToArray() is not [var dependency] ||
+                !source.Metadata.TryGetValue(PinnedChildMetadata, out var metadata) ||
+                source.InputBindings.GetValueOrDefault("WorkflowDefinitionId") is not
+                    { Source: RuntimeInputBindingSource.Literal, LiteralValue: { ValueKind: JsonValueKind.String } definition })
+                return null;
+            try
+            {
+                using var document = JsonDocument.Parse(metadata);
+                if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("executable", out var pin) ||
+                    pin.Deserialize<WorkflowExecutableIdentity>(PayloadOptions) is not { } identity ||
+                    !document.RootElement.TryGetProperty("source", out var sourcePin) ||
+                    sourcePin.Deserialize<WorkflowExecutableSourceProvenance>(PayloadOptions) is not { } provenance ||
+                    provenance.DefinitionId != definition.GetString()?.Trim() ||
+                    identity.ArtifactId != dependency.ArtifactId || identity.ArtifactHash != dependency.ArtifactHash)
+                    return null;
+                var selection = JsonSerializer.Serialize(identity);
+                return ReadMaterialSelection(selection, dependency.ArtifactId) is null ? null :
+                    new(dependency.ArtifactId, provenance.DefinitionId, selection);
+            }
+            catch (JsonException) { return null; }
+        }
+
+        /// <summary>The structure of a composite onto the Native shape; returns the inputs it consumed (a Switch's case conditions).</summary>
+        private IReadOnlySet<string> MapStructure(ExecutableNode source, Native.Node node, Children children, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            var consumed = new HashSet<string>(StringComparer.Ordinal);
+            var type = node.Type;
+            if (type == typeof(Native.Sequence))
+            {
+                var structure = source.Structure is null ? null : Read<SequenceStructure>(source, "Sequence", "elsa.sequence.structure", "1.0.0");
+                RefuseContainerVariables(id, structure?.Variables);
+                var order = structure?.Activities ?? children.InSlot("Sequence.Activities");
+                foreach (var child in order) node.Children.Add(MapNode(children.Take(child), scope));
+            }
+            else if (type == typeof(Native.If))
+            {
+                var structure = Read<IfStructure>(source, "If", "elsa.if.structure", "1.0.0");
+                if (structure.Then is { } then) node.Children.Add(Slotted(MapNode(children.Take(then), scope), "Then"));
+                if (structure.Else is { } @else) node.Children.Add(Slotted(MapNode(children.Take(@else), scope), "Else"));
+            }
+            else if (type == typeof(Native.Switch))
+            {
+                var version = source.Structure?.SchemaVersion is "1.0.0" ? "1.0.0" : "2.0.0";
+                var structure = Read<SwitchStructure>(source, "Switch", "elsa.switch.structure", version);
+                // MatchAny selects every matching case (spec 1208 FR-031, spec 1233); a mode an Elsa 3 expression chose is
+                // a MatchAny Switch whose conditions read the mode (spec 1246), so it needs nothing more here.
+                switch (structure.Mode)
+                {
+                    case null or Native.Switch.MatchFirst: break;
+                    case Native.Switch.MatchAny: node.Inputs[Native.Switch.ModeInput] = Native.Binding.Literal(Native.Switch.MatchAny); break;
+                    case var mode:
+                        throw NativeMappingRefusedException.Activity(id, $"Switch mode '{mode}' does not run on this host, which runs {Native.Switch.MatchFirst} and {Native.Switch.MatchAny}. Choose one of them.");
+                }
+                foreach (var @case in structure.Cases ?? [])
+                {
+                    Native.Binding? condition = null;
+                    if (@case.ConditionInputKey is { } key)
+                    {
+                        if (!source.InputBindings.TryGetValue(key, out var binding))
+                            throw NativeMappingRefusedException.Activity(id, $"Case '{@case.Match}' names condition input '{key}', which the node does not bind. Give the case a condition, or publish again.");
+                        // An unbound condition is false, as on the old core.
+                        condition = MapBinding(binding, id, key, scope) ?? Native.Binding.Literal(false);
+                        consumed.Add(key);
+                    }
+                    node.Cases.Add(new Native.SwitchCase(@case.Match, condition));
+                    if (@case.Activity is { } branch) node.Children.Add(Slotted(MapNode(children.Take(branch), scope), Native.Switch.CaseSlot(@case.Match)));
+                }
+                if (structure.Default is { } @default) node.Children.Add(Slotted(MapNode(children.Take(@default), scope), Native.Switch.DefaultSlot));
+            }
+            else if (type == typeof(Native.For) || type == typeof(Native.ForEach) || type == typeof(Native.While) || type == typeof(Native.Do))
+            {
+                var name = type.Name;
+                var structure = Read<LoopStructure>(source, name, $"elsa.{name.ToLowerInvariant()}.structure", "1.0.0");
+                if (structure.Body is { } body) node.Children.Add(MapNode(children.Take(body), scope.InLoop(id, type)));
+            }
+            else if (type == typeof(Native.Parallel))
+            {
+                var structure = Read<ParallelStructure>(source, "Parallel", "elsa.parallel.structure", "1.0.0");
+                var branches = structure.Branches ?? [];
+                // Native counts its children; an empty branch, which the old core counts as finished at once, has none.
+                if (structure.Threshold is { } threshold && threshold >= 1 && threshold <= branches.Count)
+                {
+                    if (branches.Any(branch => branch.Activity is null))
+                        throw NativeMappingRefusedException.Activity(id, "A Parallel with a threshold and an empty branch does not run on this host in release 1. Remove the empty branch or the threshold.");
+                    node.Inputs["Threshold"] = Native.Binding.Literal(threshold);
+                }
+                foreach (var branch in branches)
+                    if (branch.Activity is { } activity) node.Children.Add(MapNode(children.Take(activity), scope));
+            }
+            else if (type == typeof(Native.Flowchart))
+                MapFlowchart(source, node, children, scope);
+            else if (type == typeof(Native.GraphActivity))
+                MapGraph(source, node, children, scope);
+            // Leaves: Children.RequireAllPlaced refuses any child they carry.
+            return consumed;
+        }
+
+        private void MapFlowchart(ExecutableNode source, Native.Node node, Children children, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            var structure = Read<FlowchartStructure>(source, "Flowchart", "elsa.flowchart.structure", "1.0.0");
+            RefuseContainerVariables(id, structure.Variables);
+            var connections = (structure.Connections ?? [])
+                .Select(c => new Native.Connection(c.Source.NodeId, c.Target.NodeId, string.IsNullOrWhiteSpace(c.Source.Port) ? "Done" : c.Source.Port.Trim()))
+                .ToList();
+            var order = children.InSlot("Flowchart.Activities").ToList();
+            // Native begins where the graph engine does without a start node: at the first child no connection leads to, else
+            // the first child. So the start node goes first, which keeps that choice when nothing leads to it.
+            if (structure.StartNodeId is { Length: > 0 } start)
+            {
+                if (!order.Remove(start))
+                    throw NativeMappingRefusedException.Activity(id, $"The start node '{start}' is not a child of the Flowchart. Choose one of its activities as the start.");
+                var targets = connections.Select(c => c.Target).ToHashSet(StringComparer.Ordinal);
+                if (targets.Contains(start) && order.Any(child => !targets.Contains(child)))
+                    throw NativeMappingRefusedException.Activity(id, $"The start node '{start}' has an inbound connection while another activity has none, and this host would start at that one. Start at an activity no connection leads to.");
+                order.Insert(0, start);
+            }
+            foreach (var child in order) node.Children.Add(MapNode(children.Take(child), scope));
+            node.Connections.AddRange(connections);
+            foreach (var (child, metadata) in structure.NodeMetadata ?? new Dictionary<string, FlowchartNodeStructure>())
+            {
+                if (metadata.PolicyKind is not { Length: > 0 } kind) continue;
+                node.Gateways[child] = kind.Trim() switch
+                {
+                    "decision" => Native.Gateway.Decision,
+                    "parallelFork" => Native.Gateway.ParallelFork,
+                    "parallelJoin" => Native.Gateway.ParallelJoin,
+                    "inclusiveFork" => Native.Gateway.InclusiveFork,
+                    "inclusiveJoin" => Native.Gateway.InclusiveJoin,
+                    "firstWins" => Native.Gateway.FirstWins,
+                    "merge" => Native.Gateway.Merge,
+                    var other => throw NativeMappingRefusedException.Activity(child, $"The Flowchart policy '{other}' does not run on this host. Choose a gateway this host runs, or none."),
+                };
+            }
+        }
+
+        /// <summary>
+        /// A GraphActivity's pinned descriptor as a <see cref="Native.GraphBoundary"/>. Its inputs are named by their reference
+        /// keys, which is how the node binds them and how its body reads them; its variables by their names; its outputs by their
+        /// reference keys, which is how its result names them.
+        /// </summary>
+        private void MapGraph(ExecutableNode source, Native.Node node, Children children, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            GraphDescriptor descriptor;
+            try
+            {
+                descriptor = source.DescriptorPayload.Deserialize<GraphDescriptor>(PayloadOptions)
+                             ?? throw NativeMappingRefusedException.Activity(id, "The GraphActivity descriptor is empty. Publish the workflow again.");
+            }
+            catch (JsonException invalid)
+            {
+                throw NativeMappingRefusedException.Activity(id, $"The GraphActivity descriptor does not read ({invalid.Message}). Publish the workflow again.");
+            }
+            var entry = !string.IsNullOrWhiteSpace(descriptor.EntryNodeId) ? descriptor.EntryNodeId : descriptor.EntryOccurrenceId;
+            if (string.IsNullOrWhiteSpace(entry))
+                throw NativeMappingRefusedException.Activity(id, "The GraphActivity descriptor names no entry node. Publish the activity and the workflow again.");
+
+            var inputs = descriptor.Inputs ?? [];
+            var variables = descriptor.Variables ?? [];
+            var required = (descriptor.RequiredInputReferenceKeys ?? []).ToHashSet(StringComparer.Ordinal);
+            var requiredOutputs = (descriptor.RequiredOutputReferenceKeys ?? []).ToHashSet(StringComparer.Ordinal);
+            var inputKeys = inputs.Select(input => input.ReferenceKey).ToHashSet(StringComparer.Ordinal);
+            var variableNames = variables.ToDictionary(variable => variable.ReferenceKey, variable => variable.Name, StringComparer.Ordinal);
+            var mappings = (descriptor.OutputMappings ?? []).ToDictionary(mapping => mapping.OutputReferenceKey, mapping => mapping.Source, StringComparer.Ordinal);
+
+            node.Graph = new Native.GraphBoundary
+            {
+                Inputs = [.. inputs.Select(input => new Native.GraphInput(input.ReferenceKey, required.Contains(input.ReferenceKey),
+                    input.Default is { } fallback ? GraphExpression(id, input.ReferenceKey, fallback, variableNames, outputs: false) : null))],
+                Variables = [.. variables.Select(variable => new Native.GraphVariable(variable.Name,
+                    variable.InitialValue is { } initial ? GraphExpression(id, variable.Name, initial, variableNames, outputs: false) : null))],
+                Outputs = [.. (descriptor.Outputs ?? []).Select(output => new Native.GraphOutput(output.ReferenceKey,
+                    mappings.TryGetValue(output.ReferenceKey, out var mapping) ? GraphExpression(id, output.ReferenceKey, mapping, variableNames, outputs: true) : null,
+                    requiredOutputs.Contains(output.ReferenceKey)))],
+                OutcomeMappings = (descriptor.OutcomeMappings ?? []).ToDictionary(m => m.SourceOutcomeName, m => m.BoundaryOutcomeName, StringComparer.Ordinal),
+                CompleteOutcomes = (descriptor.CompleteOutcomes ?? []).ToDictionary(m => m.ReferenceKey, m => m.BoundaryOutcomeName, StringComparer.Ordinal),
+            };
+
+            // The node's input bindings are read where the GraphActivity is placed, so in the enclosing scope.
+            foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                if (!inputKeys.Contains(key))
+                    throw NativeMappingRefusedException.Binding(id, key, "The GraphActivity does not declare this input. Clear the input.");
+                if (MapBinding(binding, id, key, scope) is { } mapped) node.Inputs[key] = mapped;
+            }
+
+            // The body sees nothing outside its boundary, the loops around the GraphActivity included.
+            var body = new Scope(new GraphScope(id, inputKeys, variableNames), []);
+            node.Children.Add(MapNode(children.Take(entry), body));
+        }
+
+        // A boundary's defaults, initial values and output mappings are authored expressions: the descriptor pins their syntax and value.
+        private static Native.Binding GraphExpression(string node, string member, GraphExpressionPayload expression,
+            IReadOnlyDictionary<string, string> variables, bool outputs)
+        {
+            var syntax = expression.Syntax;
+            if (string.Equals(syntax, "Literal", StringComparison.OrdinalIgnoreCase) || string.Equals(syntax, "Object", StringComparison.OrdinalIgnoreCase))
+                return new Native.LiteralBinding(ToNode(expression.Value));
+            if (string.Equals(syntax, "Input", StringComparison.OrdinalIgnoreCase) && expression.Value.ValueKind == JsonValueKind.Object &&
+                expression.Value.TryGetProperty("referenceKey", out var key) && key.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(key.GetString()))
+                return new Native.VariableBinding(key.GetString()!);
+            if (outputs && string.Equals(syntax, "Variable", StringComparison.OrdinalIgnoreCase) &&
+                VariableReference.TryParse(expression.Value, out var reference) && reference is not null &&
+                (reference.IsWorkflowScope || reference.DeclaringScopeId == LegacyGraphScopeId) && variables.TryGetValue(reference.ReferenceKey, out var name))
+                return new Native.VariableBinding(name);
+            throw NativeMappingRefusedException.Binding(node, member, $"A {syntax} expression in a reusable activity's defaults or output mappings does not run on this host yet. Use a literal, an input or a variable.");
+        }
+
+        // ---- intrinsics ------------------------------------------------------------------------------------------
+
+        private void MapIntrinsic(ExecutableNode source, Native.Node node, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            var kind = source.IntrinsicKind!.Value;
+            var expected = kind switch
+            {
+                WorkflowIntrinsicKind.Set or WorkflowIntrinsicKind.SetCorrelationId or WorkflowIntrinsicKind.SetInstanceName => new[] { WorkflowIntrinsicInputKeys.Value },
+                WorkflowIntrinsicKind.SetOutput => [WorkflowIntrinsicInputKeys.Name, WorkflowIntrinsicInputKeys.Value],
+                _ => [WorkflowIntrinsicInputKeys.Outcome],
+            };
+            if (source.InputBindings.Keys.FirstOrDefault(key => !expected.Contains(key, StringComparer.Ordinal)) is { } unknown)
+                throw NativeMappingRefusedException.Binding(id, unknown, $"{PaletteName(kind)} has no such input. Clear the input.");
+
+            Native.Binding Input(string key) =>
+                source.InputBindings.TryGetValue(key, out var binding) ? MapBinding(binding, id, key, scope) ?? Native.Binding.Literal(null) : Native.Binding.Literal(null);
+
+            Native.Binding LiteralText(string key) =>
+                Input(key) is Native.LiteralBinding { Value: JsonValue value } literal && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text)
+                    ? literal
+                    : throw NativeMappingRefusedException.Binding(id, key, $"{PaletteName(kind)} needs a literal, non-blank '{key}'. Type the value in.");
+
+            switch (kind)
+            {
+                case WorkflowIntrinsicKind.Set:
+                    var target = source.IntrinsicVariable!;
+                    var targetName = VariableName(target.VariableKey, target.DeclaringScopeId, id, WorkflowIntrinsicInputKeys.Value, scope);
+                    node.Inputs["Name"] = Native.Binding.Literal(targetName);
+                    if (target.DeclaringScopeId == WorkflowScopeId && scope.Graph is null && _variables.TryGetValue(target.VariableKey, out var targetDeclaration))
+                        AddNullContract(node, targetName, targetDeclaration);
+                    node.Inputs["Value"] = Input(WorkflowIntrinsicInputKeys.Value);
+                    break;
+                case WorkflowIntrinsicKind.SetOutput:
+                    var outputName = LiteralText(WorkflowIntrinsicInputKeys.Name);
+                    node.Inputs[nameof(Native.SetOutput.Name)] = source.Descriptor.SchemaVersion == WorkflowIntrinsicDescriptorSchemas.ActivityOutput
+                        ? MapScopedOutput(source, node, scope)
+                        : outputName;
+                    node.Inputs[nameof(Native.SetOutput.Value)] = Input(WorkflowIntrinsicInputKeys.Value);
+                    break;
+                case WorkflowIntrinsicKind.SetCorrelationId or WorkflowIntrinsicKind.SetInstanceName:
+                    node.Inputs["Value"] = Input(WorkflowIntrinsicInputKeys.Value);
+                    break;
+                case WorkflowIntrinsicKind.Finish:
+                    // A literal outcome is checked here; a computed one (spec 1248 FR-006) is read, and checked, where it runs.
+                    var outcome = Input(WorkflowIntrinsicInputKeys.Outcome);
+                    node.Inputs["Outcome"] = outcome is not Native.LiteralBinding { Value: var named } || named is JsonValue name && name.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text)
+                        ? outcome
+                        : throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Outcome, "Finish needs an outcome. Type a non-blank name, or bind an expression that gives one.");
+                    break;
+            }
+        }
+
+        private static Native.Binding MapScopedOutput(ExecutableNode source, Native.Node node, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            if (scope.Graph is null)
+                throw NativeMappingRefusedException.Activity(id, "This Set Output requires an enclosing reusable activity.");
+
+            // Published Graph outputs are addressed by the pinned reference key. The authored name is display text.
+            var descriptor = source.DescriptorPayload;
+            if (descriptor.ValueKind != JsonValueKind.Object ||
+                !descriptor.TryGetProperty("referenceKey", out var key) ||
+                key.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(key.GetString()))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Name,
+                    "This Set Output has no pinned output reference. Publish the reusable activity and workflow again.");
+            if (!descriptor.TryGetProperty("storageDriverKey", out var driver) ||
+                driver.ValueKind != JsonValueKind.String || !driver.ValueEquals(WellKnownRuntimeDurableValueStorageDrivers.Json))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
+                    $"This Set Output requires the '{WellKnownRuntimeDurableValueStorageDrivers.Json}' storage driver. Change the reusable output's storage driver.");
+            if (!descriptor.TryGetProperty("isNullable", out var nullable) || nullable.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
+                    "This Set Output has no pinned output nullability. Publish the reusable activity and workflow again.");
+
+            var value = source.InputBindings[WorkflowIntrinsicInputKeys.Value];
+            if (UnsupportedOutputPolicy(value.EffectivePolicy) || value.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
+                    "This Set Output cannot preserve its value's protection policy. Bind a value that can be stored inline.");
+
+            TypeReference? type;
+            try
+            {
+                type = descriptor.TryGetProperty("type", out var typePayload) ? typePayload.Deserialize<TypeReference>(PayloadOptions) : null;
+            }
+            catch (JsonException)
+            {
+                type = null;
+            }
+            if (type is null || string.IsNullOrWhiteSpace(type.Alias) || !Enum.IsDefined(type.CollectionKind))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
+                    "This Set Output has no supported pinned output type. Publish the reusable activity and workflow again.");
+
+            node.OutputAssignment = new(type.Alias, type.CollectionKind.ToString(), nullable.GetBoolean());
+            return Native.Binding.Literal(key.GetString());
+        }
+
+        private static bool UnsupportedOutputPolicy(ValueProtectionPolicy policy) =>
+            policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
+            policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
+
+        private static bool RequiresProtectedValue(RuntimeInputBinding binding) =>
+            UnsupportedOutputPolicy(binding.EffectivePolicy) ||
+            binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy);
+
+        private static bool IsWorkflowRequest(RuntimeInputBinding binding) =>
+            binding.Source is RuntimeInputBindingSource.WorkflowRequest or RuntimeInputBindingSource.WorkflowRequestMember;
+
+        // ---- inputs, captures ------------------------------------------------------------------------------------
+
+        private void MapInputs(ExecutableNode source, Native.Node node, IReadOnlySet<string> consumed, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            if (node.Hosted is not null)
+            {
+                // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
+                foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                {
+                    if (consumed.Contains(key) || MapBinding(binding, id, key, scope) is not { } mapped) continue;
+                    if (!node.Inputs.TryAdd(key, mapped))
+                        throw NativeMappingRefusedException.Binding(id, key,
+                            $"Two inputs of this activity are named '{key}' apart from case, which this host does not tell apart. Rename one of them.");
+                }
+                return;
+            }
+            var shape = NativeActivityShape.For(node.Type);
+            var decision = node.Type == typeof(Native.EvaluateDecision);
+            var verifiedDecisionInputs = decision && source.InputBindings.Values.Any(IsWorkflowRequest) &&
+                !source.InputBindings.Values.Any(RequiresProtectedValue) &&
+                source.InputBindings.GetValueOrDefault(nameof(Native.EvaluateDecision.Decision))?.LiteralValue is
+                    { ValueKind: JsonValueKind.String } selector &&
+                ExecutableDecisionPinMetadata.HasVerifiedWorkflowInputs(source.Metadata, selector.GetString()!);
+            foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                if (consumed.Contains(key)) continue;
+                // An old publication can still be restored and republished. Its Decision runner refuses the
+                // invocation, and the Native model never hydrates these unchecked values or snapshots them.
+                if (decision && (RequiresProtectedValue(binding) || !verifiedDecisionInputs && IsWorkflowRequest(binding)))
+                    continue;
+                var mapped = MapBinding(binding, id, key, scope);
+                switch (shape.RuleFor(key))
+                {
+                    case InputRule.Pass pass:
+                        if (mapped is null) break;
+                        node.Inputs[pass.Native] = mapped;
+                        // As the old core reads it, an explicit null literal binds nothing.
+                        if (shape.BoundMarkers.TryGetValue(key, out var marker) && mapped is not Native.LiteralBinding { Value: null })
+                            node.Inputs[marker] = new Native.LiteralBinding(JsonValue.Create(true));
+                        break;
+                    case InputRule.Literal literal:
+                        if (mapped is null) break;
+                        if (mapped is not Native.LiteralBinding value || literal.Convert(value.Value) is not { } converted)
+                            throw NativeMappingRefusedException.Binding(id, key, $"On this host this input takes {literal.Expected}. {literal.Action}");
+                        node.Inputs[literal.Native] = new Native.LiteralBinding(converted);
+                        break;
+                    case InputRule.Unmodelled unmodelled:
+                        if (mapped is null) break;
+                        // The scoped HTTP edge checks its target's literal settings before admitting its exact test root.
+                        // These settings do not participate in the activity's model state or effects.
+                        if (scopedHttpTransport && node.Type == typeof(Native.HttpEndpoint) && mapped is Native.LiteralBinding &&
+                            key is "Authorize" or "Policy" or "RequestTimeout" or "RequestSizeLimit" or "ResponseMode") break;
+                        // Spec 1245 FR-028: the removed cancel policy set to false changes nothing on a dispatch that does
+                        // not wait, because such a child is never cancelled with its parent. The converter used to write it.
+                        // Not waiting is: no binding, an input the document left unset (an absent literal), null or false. A literal kept
+                        // elsewhere (external or withheld) carries no value here, so it is not taken as not waiting.
+                        if (node.Type == typeof(Native.DispatchWorkflow) && key == "CancelChildOnParentCancellation" &&
+                            binding is { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.False } &&
+                            source.InputBindings.GetValueOrDefault("WaitForCompletion") is null or
+                                { Source: RuntimeInputBindingSource.Literal, Literal.Presence: ValuePresence.Absent or ValuePresence.ExplicitNull } or
+                                { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.False or JsonValueKind.Null }) break;
+                        if (mapped is not Native.LiteralBinding fixedValue || !unmodelled.Accepts(fixedValue.Value))
+                            throw NativeMappingRefusedException.Binding(id, key, $"This value does not run on this host: {unmodelled.Reason}. {unmodelled.Action}");
+                        break;
+                    default:
+                        // An input the design activity declares and the document leaves unset reaches here as an absent
+                        // binding. It carries no value, so there is nothing for this host to refuse.
+                        if (mapped is null) break;
+                        throw NativeMappingRefusedException.Binding(id, key, $"{node.Type.Name} has no such input on this host. Clear the input.");
+                }
+            }
+            foreach (var fallback in shape.AbsentDefaults)
+                if (fallback.Applies(key => source.InputBindings.ContainsKey(key)) && !node.Inputs.ContainsKey(fallback.Native))
+                    node.Inputs[fallback.Native] = new Native.LiteralBinding(fallback.Value.DeepClone());
+        }
+
+        private void MapCaptures(ExecutableNode source, Native.Node node, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            foreach (var capture in source.OutputCaptures.Values.OrderBy(capture => capture.OutputName, StringComparer.Ordinal))
+            {
+                var conversion = ConversionOf(capture.ConversionPlan, id, capture.OutputName);
+                string variable;
+                if (capture.ValueId.StartsWith(GraphVariableValueIdPrefix, StringComparison.Ordinal) && scope.Graph is { } graph &&
+                    graph.Variables.TryGetValue(capture.ValueId[GraphVariableValueIdPrefix.Length..], out var graphVariable))
+                {
+                    // A capture writes by name too, so inside a loop that declares the name it would write the loop's own.
+                    if (HidingLoop(graphVariable, scope) is { } hiding)
+                        throw NativeMappingRefusedException.Binding(id, capture.OutputName, HiddenBodyVariable(graphVariable, graph.Node, hiding));
+                    variable = graphVariable;
+                }
+                else if (capture.ValueId.StartsWith(WorkflowVariableValueIdPrefix, StringComparison.Ordinal) && scope.Graph is null &&
+                         executable.WorkflowVariables.Any(declaration => declaration.Name == capture.ValueId[WorkflowVariableValueIdPrefix.Length..]))
+                    variable = NativeName(capture.ValueId[WorkflowVariableValueIdPrefix.Length..]);
+                else
+                {
+                    var target = capture.ValueId.StartsWith(GraphVariableValueIdPrefix, StringComparison.Ordinal) ? capture.ValueId[GraphVariableValueIdPrefix.Length..]
+                        : capture.ValueId.StartsWith(WorkflowVariableValueIdPrefix, StringComparison.Ordinal) ? capture.ValueId[WorkflowVariableValueIdPrefix.Length..]
+                        : capture.ValueId;
+                    throw NativeMappingRefusedException.Binding(id, capture.OutputName,
+                        $"The output is captured into variable '{target}', which is neither a workflow variable nor a variable of the reusable activity this node is in. Capture it into a workflow variable.");
+                }
+                node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName);
+                node.NullContracts.Remove(variable);
+                if (scope.Graph is null && executable.WorkflowVariables.FirstOrDefault(declaration => NativeName(declaration.Name) == variable) is { } captured)
+                    AddNullContract(node, variable, captured);
+                // The last capture into a variable is the one that writes it, and its plan the one that applies.
+                if (conversion is not null) node.CaptureConversions[variable] = conversion;
+                else node.CaptureConversions.Remove(variable);
+            }
+        }
+
+        // ---- bindings --------------------------------------------------------------------------------------------
+
+        /// <summary>The Native binding for a compiled one, or null for an absent literal, which leaves the Native input unbound.</summary>
+        private Native.Binding? MapBinding(RuntimeInputBinding binding, string node, string input, Scope scope) =>
+            Converted(MapSource(binding, node, input, scope), ConversionOf(binding.ConversionPlan, node, input), node, input) switch
+            {
+                // The designer's run time reads an expression's result as the plan's source type before it widens it, so
+                // a script that gives 2^40 under an Int32 to Int64 plan fails there. This host's evaluator checks no
+                // result against its type, so the widening checks the number against the source type itself.
+                Native.ConvertedBinding { Source: Native.HostExpressionBinding, Conversion: { Kind: Native.ConversionKind.Number } widening } converted
+                    when ValueConversionCompatibility.NormalizeAlias(binding.ConversionPlan!.SourceType.Alias).TrimEnd('?') is var scalar && Native.Conversions.Scalars.Contains(scalar) =>
+                    converted with { Conversion = widening with { Scalar = scalar } },
+                var mapped => mapped,
+            };
+
+        /// <summary>
+        /// A binding with its pinned conversion. A literal is converted here, so that what the mapper reads as a literal
+        /// stays one, and a literal that does not convert is refused. Any other source converts where the node reads it.
+        /// </summary>
+        private static Native.Binding? Converted(Native.Binding? source, Native.Conversion? conversion, string node, string input, string? part = null)
+        {
+            if (source is null || conversion is null) return source;
+            if (source is not Native.LiteralBinding literal) return new Native.ConvertedBinding(source, conversion) { Part = part };
+            try { return new Native.LiteralBinding(Native.Conversions.Apply(conversion, literal.Value)); }
+            catch (Native.NativeConversionException refused)
+            {
+                throw NativeMappingRefusedException.Binding(node, input, $"The literal{(part is null ? "" : $" of {part}")} does not convert: {refused.Message}. Type a value of the input's type.");
+            }
+        }
+
+        private Native.Binding? MapSource(RuntimeInputBinding binding, string node, string input, Scope scope)
+        {
+            if (binding.ConversionPlan is null && binding.ConversionRequest is { Mode: not (ValueConversionMode.Auto or ValueConversionMode.None) } request)
+                throw NativeMappingRefusedException.Binding(node, input, $"This host applies no {request.Mode} conversion. Remove the conversion.");
+            var segments = Segments(binding.Selection, node, input);
+            switch (binding.Source)
+            {
+                case RuntimeInputBindingSource.Literal:
+                    return binding.Literal switch
+                    {
+                        null or { Presence: ValuePresence.Absent } => null,
+                        { Presence: ValuePresence.ExplicitNull } => Native.Binding.Literal(null),
+                        { Presence: ValuePresence.Present, InlineValue: { } value } => new Native.LiteralBinding(ToNode(value)),
+                        _ => throw NativeMappingRefusedException.Binding(node, input, "This host reads literals stored inline only. Type the value in."),
+                    };
+                case RuntimeInputBindingSource.VariableRead or RuntimeInputBindingSource.VariableMember:
+                    var variable = binding.Variable!;
+                    // A transient value lives in one activation only, and this host keeps every variable in the instance's state.
+                    if (binding.EffectivePolicy.Lifecycle == DurableValueLifecycle.None)
+                        throw NativeMappingRefusedException.Binding(node, input,
+                            $"Variable '{VariableLabel(variable.VariableKey, variable.DeclaringScopeId)}' is transient, which this host does not keep. Make the variable persistent.");
+                    return new Native.VariableBinding(VariableName(variable.VariableKey, variable.DeclaringScopeId, node, input, scope), Join(null, segments));
+                case RuntimeInputBindingSource.WorkflowRequest or RuntimeInputBindingSource.WorkflowRequestMember:
+                    return RequestRead(binding.WorkflowRequest!.MemberKey, binding.WorkflowRequest.Path, segments, node, input, scope);
+                case RuntimeInputBindingSource.ActivityResult or RuntimeInputBindingSource.ActivityResultMember:
+                    // Native keeps one result per node, so a read of a result an iteration scoped reads the latest.
+                    var result = binding.ActivityResult!;
+                    return new Native.ResultBinding(result.ProducerExecutableNodeId, ResultPath(result.ProducerExecutableNodeId, result.ProjectionKey, segments, node, input));
+                case RuntimeInputBindingSource.Expression:
+                    return HostExpression(binding, node, input, scope);
+                case RuntimeInputBindingSource.SecretRead:
+                    throw NativeMappingRefusedException.Binding(node, input, "Secrets are outside release 1 on this host. Type the value in, or use a variable.");
+                default:
+                    throw NativeMappingRefusedException.Binding(node, input, $"A {binding.Source} binding does not run on this host. Bind the input another way.");
+            }
+        }
+
+        private Native.HostExpressionBinding HostExpression(RuntimeInputBinding binding, string node, string input, Scope scope)
+        {
+            var expression = binding.Expression!;
+            if (!string.Equals(expression.Language, "JavaScript", StringComparison.OrdinalIgnoreCase) && !string.Equals(expression.Language, "Liquid", StringComparison.OrdinalIgnoreCase))
+                throw NativeMappingRefusedException.Binding(node, input, $"{expression.Language} expressions do not run on this host. Use JavaScript or Liquid.");
+            if (!StringComparer.Ordinal.Equals(expression.CapabilityProfile, ExpressionCapabilityProfiles.BindingReadonlyV1))
+                throw NativeMappingRefusedException.Binding(node, input, $"This host evaluates expressions under {ExpressionCapabilityProfiles.BindingReadonlyV1} only, not {expression.CapabilityProfile}. Use a binding expression.");
+            var parameters = new List<Native.HostParameter>();
+            foreach (var (name, parameter) in expression.Parameters)
+            {
+                Native.Binding value = parameter switch
+                {
+                    LiteralExpressionParameterBinding literal => new Native.LiteralBinding(ToNode(literal.Value)),
+                    WorkflowRequestExpressionParameterBinding request => RequestRead(request.MemberKey, request.Path, null, node, input, scope),
+                    VariableExpressionParameterBinding variable => new Native.VariableBinding(VariableName(variable.VariableKey, variable.DeclaringScopeNodeId, node, input, scope)),
+                    ActivityResultExpressionParameterBinding result => new Native.ResultBinding(result.ProducerNodeId, ResultPath(result.ProducerNodeId, result.ProjectionKey, null, node, input)),
+                    WorkflowInstanceExpressionParameterBinding { Member: WorkflowInstanceExpressionParameterBinding.Members.InstanceId } => new Native.InstanceBinding(Native.InstanceField.Id),
+                    WorkflowInstanceExpressionParameterBinding => new Native.InstanceBinding(Native.InstanceField.CorrelationId),
+                    _ => throw NativeMappingRefusedException.Binding(node, input, $"Parameter '{name}' reads its value in a way this host does not support. Remove the parameter."),
+                };
+                // A parameter's own conversion is applied to the value the expression is given.
+                parameters.Add(new Native.HostParameter(name,
+                    Converted(value, ConversionOf(expression.ParameterConversionPlans.GetValueOrDefault(name), node, input, $"parameter '{name}'"), node, input, $"parameter '{name}'")!));
+            }
+            var options = ToNode(expression.Options) as JsonObject;
+            // The result type is required: the host's evaluator normalizes the result by the type the reading input expects.
+            // An expression with a pinned plan is evaluated as the plan's source type, as the designer's run time does,
+            // whether or not the plan changes the value.
+            var resultType = binding.ConversionPlan is { } pinned ? pinned.SourceType.Alias : binding.TargetType.Alias;
+            return new Native.HostExpressionBinding(expression.Language, expression.Expression, parameters, resultType, options is { Count: > 0 } ? options : null)
+            {
+                VariableReads = VariableReads(expression.VariableReadFallback, scope),
+            };
+        }
+
+        /// <summary>
+        /// A read of the run's request: in the workflow, a member of the run's input; inside a GraphActivity's body, the boundary
+        /// input whose reference key the member key is.
+        /// </summary>
+        private static Native.VariableBinding RequestRead(string member, string? legacyPath, IReadOnlyList<string>? segments, string node, string input, Scope scope)
+        {
+            if (legacyPath is not null)
+                throw NativeMappingRefusedException.Binding(node, input, "A request read by a legacy path does not run on this host. Select the member instead.");
+            if (scope.Graph is { } graph)
+            {
+                if (!graph.Inputs.Contains(member))
+                    throw NativeMappingRefusedException.Binding(node, input, $"The reusable activity '{graph.Node}' declares no input '{member}'. Read one of its inputs.");
+                return new Native.VariableBinding(member, Join(null, segments));
+            }
+            RequireSegment(member, node, input);
+            return new Native.VariableBinding(InputVariable, Join(member, segments));
+        }
+
+        /// <summary>A variable's Native name. Only workflow variables, and inside a GraphActivity's body its own, are mapped.</summary>
+        private string VariableName(string key, string declaringScope, string node, string input, Scope scope) =>
+            ResolveVariable(key, declaringScope, scope, out var refusal) ?? throw NativeMappingRefusedException.Binding(node, input, refusal!);
+
+        /// <summary>A variable's Native name where a node in <paramref name="scope"/> reads it, or null and why this host does not map the read.</summary>
+        private string? ResolveVariable(string key, string declaringScope, Scope scope, out string? refusal)
+        {
+            refusal = null;
+            // A loop body reads its loop's item or index as a variable the loop declares, and Native's loops declare them under
+            // the same names. Native resolves a name innermost first, so the read maps only when its loop is the nearest
+            // enclosing one that declares the name.
+            if (_types.TryGetValue(declaringScope, out var loop) && IterationVariables.TryGetValue(loop, out var iteration) &&
+                iteration.Contains(key, StringComparer.Ordinal))
+            {
+                // While and Do declare no iteration variables, so a read looks through them.
+                var nearest = scope.Loops.FirstOrDefault(enclosing =>
+                    IterationVariables.TryGetValue(enclosing.Type, out var names) && names.Contains(key, StringComparer.Ordinal));
+                if (nearest.Node == declaringScope) return key;
+                refusal = !scope.Loops.Any(enclosing => enclosing.Node == declaringScope)
+                    ? $"Variable '{key}' of loop '{declaringScope}' is read outside that loop's body. Read it inside the loop."
+                    : $"Variable '{key}' of loop '{declaringScope}' is read inside loop '{nearest.Node}', which declares '{key}' too, and this host reads the inner one. Copy the outer {key} into a variable before the inner loop, and read that variable.";
+                return null;
+            }
+            if (scope.Graph is { } graph)
+            {
+                // Placement rewrites the scope of a body's own variable to the placed boundary's id (PlacedReferenceRemapper).
+                if ((declaringScope == WorkflowScopeId || declaringScope == LegacyGraphScopeId || declaringScope == graph.Node) &&
+                    graph.Variables.TryGetValue(key, out var local))
+                {
+                    // Native reads a name innermost first, and its loops always declare their iteration variables. A body
+                    // variable of such a name is not reserved, as a workflow's is, so a read or Set of it inside that loop is refused.
+                    if (HidingLoop(local, scope) is not { } hiding) return local;
+                    refusal = HiddenBodyVariable(local, graph.Node, hiding);
+                    return null;
+                }
+                refusal = $"Variable '{VariableLabel(key, declaringScope)}' is not a variable of the reusable activity '{graph.Node}', whose body sees only its own. Read one of its inputs or variables.";
+                return null;
+            }
+            // Container-scoped variables (a Sequence's or a Flowchart's own) are refused until their Native form is settled
+            // (definitions-on-the-kernel.md, "Outside this path").
+            if (declaringScope != WorkflowScopeId)
+                refusal = $"Variable '{VariableLabel(key, declaringScope)}' is declared on container '{declaringScope}', and this host maps workflow variables only. Declare the variable on the workflow.";
+            else if (!_variables.TryGetValue(key, out var declaration))
+                refusal = $"Variable '{key}' is not a workflow variable. Declare it on the workflow, or read another variable.";
+            else if (declaration.Policy.Lifecycle == DurableValueLifecycle.None)
+                refusal = $"Variable '{declaration.Name}' is transient, which this host does not keep. Make the variable persistent.";
+            else
+                return NativeName(declaration.Name);
+            return null;
+        }
+
+        /// <summary>The nearest loop around a node that declares <paramref name="name"/> as an iteration variable on this host, if any.</summary>
+        private static string? HidingLoop(string name, Scope scope) => scope.Loops.FirstOrDefault(enclosing =>
+            IterationVariables.TryGetValue(enclosing.Type, out var names) && names.Contains(name, StringComparer.Ordinal)).Node;
+
+        private static string HiddenBodyVariable(string name, string graph, string loop) =>
+            $"Variable '{name}' of the reusable activity '{graph}' is used inside loop '{loop}', which declares '{name}' on this host, and this host would use the loop's. Rename the variable.";
+
+        /// <summary>
+        /// What an expression may read by a computed name (spec 1222 FR-008): each candidate publication reported, with the
+        /// Native variable that serves it. A candidate this host does not map (a transient variable, FR-017, or a
+        /// container's own) keeps its refusal instead, and faults the node only if the script reads it: a workflow whose
+        /// script never reads it runs. Null for an expression without the marker, which pays nothing for the lookup (FR-013).
+        /// <para>
+        /// A marker without candidates is what placement gives a script in a reusable activity's body, whose reads
+        /// publication does not resolve (ActivityTemplatePlacer.MarkScriptReads): every read it makes, named or computed,
+        /// is served from the variables visible to the node. So such a marker maps to all of them: the iteration
+        /// variables of the loops around the node, then the body's own variables, or the workflow's outside a body.
+        /// A ForEach whose ExposeIndex is the literal false declares no currentIndex at publication, but Native's ForEach
+        /// always has one. So that loop's index is not listed, and a variable of the same name further out is refused,
+        /// because Native would read the loop's index in its place.
+        /// </para>
+        /// </summary>
+        private IReadOnlyList<Native.HostVariableRead>? VariableReads(VariableReadFallback? fallback, Scope scope)
+        {
+            if (fallback is null) return null;
+            var reads = new List<Native.HostVariableRead>();
+            // The nearest scope comes first, so the first of a name is the one a script reads.
+            void Add(string name, string? variable, string? refusal)
+            {
+                if (!reads.Any(read => StringComparer.Ordinal.Equals(read.Name, name))) reads.Add(new(name, variable, refusal));
+            }
+
+            foreach (var candidate in fallback.Candidates)
+                Add(candidate.Name, ResolveVariable(candidate.VariableKey, candidate.DeclaringScopeNodeId, scope, out var refusal), refusal);
+            if (fallback.Candidates.Count > 0) return reads;
+
+            // The loop whose undeclared index hides a variable of the same name further out.
+            string? hiding = null;
+            void Visible(string name, string? variable, string? refusal)
+            {
+                if (hiding is not null && name == ForEachIndex)
+                    Add(name, null, $"Variable '{name}' is read inside loop '{hiding}', whose index this host always declares under that name, and this host would read that index. Rename the variable.");
+                else
+                    Add(name, variable, refusal);
+            }
+
+            foreach (var (loop, type) in scope.Loops)
+            {
+                if (!IterationVariables.TryGetValue(type, out var iteration)) continue;
+                foreach (var name in iteration)
+                {
+                    // A loop that hides its index contributes none, whether or not a loop further in hides one too.
+                    if (name == ForEachIndex && HidesIndex(loop)) hiding ??= loop;
+                    else Visible(name, name, null);
+                }
+            }
+            if (scope.Graph is { } graph)
+                foreach (var name in graph.Variables.Values.Order(StringComparer.Ordinal)) Visible(name, name, null);
+            else
+                // A workflow variable never shares a Native name with a loop's index (NativeName), so none is hidden.
+                foreach (var (key, declaration) in _variables.OrderBy(variable => variable.Value.Name, StringComparer.Ordinal))
+                    Add(declaration.Name, ResolveVariable(key, WorkflowScopeId, scope, out var refusal), refusal);
+            return reads;
+        }
+
+        private const string ForEachIndex = "currentIndex";
+
+        /// <summary>
+        /// Whether a ForEach's ExposeIndex is the literal false, which is when publication declares no currentIndex for it
+        /// (LoopStructureHandler.IsLiteralFalse: the JSON false, or text that reads as false). A false written in Object
+        /// syntax compiles to the same literal, though publication declares the index for it; it counts as hidden here too,
+        /// which is how the loop runs.
+        /// </summary>
+        private bool HidesIndex(string loop) =>
+            executable.NodesById.GetValueOrDefault(loop)?.InputBindings.GetValueOrDefault("ExposeIndex") is
+                { Source: RuntimeInputBindingSource.Literal, Literal: { Presence: ValuePresence.Present, InlineValue: { } value } } &&
+            (value.ValueKind == JsonValueKind.False ||
+             value.ValueKind == JsonValueKind.String && bool.TryParse(value.GetString()?.Trim(), out var exposed) && !exposed);
+
+        /// <summary>A variable's name from its declaration, where the mapper knows it, else its reference key.</summary>
+        private string VariableLabel(string key, string declaringScope) =>
+            declaringScope == WorkflowScopeId && _variables.TryGetValue(key, out var declaration) ? declaration.Name
+            : _containerVariables.TryGetValue((declaringScope, key), out var name) ? name
+            : key;
+
+        private static Dictionary<(string Scope, string Key), string> ContainerVariables(WorkflowExecutable executable)
+        {
+            var names = new Dictionary<(string, string), string>();
+            foreach (var node in executable.Nodes)
+            {
+                if (node.Structure?.Payload is not { ValueKind: JsonValueKind.Object } payload ||
+                    !payload.TryGetProperty("variables", out var declared) || declared.ValueKind != JsonValueKind.Array) continue;
+                foreach (var variable in declared.EnumerateArray())
+                    if (variable.ValueKind == JsonValueKind.Object && Text(variable, "variableKey") is { } key && Text(variable, "name") is { } name)
+                        names[(node.ExecutableNodeId, key)] = name;
+            }
+            return names;
+
+            static string? Text(JsonElement element, string property) =>
+                element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        }
+
+        /// <summary>The Native path of a producer's result projection, with the member segments a member read selects.</summary>
+        private string ResultPath(string producer, string projection, IReadOnlyList<string>? segments, string node, string input)
+        {
+            if (!_types.TryGetValue(producer, out var type))
+                throw NativeMappingRefusedException.Binding(node, input, $"The result of '{producer}', which is not a node of this workflow, is read. Read the result of one of its activities.");
+            if (type == typeof(Native.HostedActivity))
+            {
+                // The host answers an installed activity's result as its contract serializes it, so a projection reads at the
+                // contract's path, and the whole result at the root.
+                var projections = executable.NodesById[producer].ActivityContract!.Result.Projections;
+                // "$" is the result itself, as the contract's projector and the CLR shape read it.
+                var path = projection == WholeResult ? ""
+                    : projections.TryGetValue(projection, out var declared) ? declared.Path == "$" ? "" : declared.Path
+                    : throw NativeMappingRefusedException.Binding(node, input,
+                        $"The activity '{producer}' has no result '{projection}'. Read one of its results: {string.Join(", ", projections.Keys.Order(StringComparer.Ordinal))}.");
+                foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
+                return Join(path, segments) ?? "";
+            }
+            var shape = NativeActivityShape.For(type);
+            if (shape.Results.TryGetValue(projection, out var mapped))
+            {
+                if (mapped.Refused is { } refused)
+                    throw NativeMappingRefusedException.Binding(node, input, $"This reads {projection} of '{producer}'. {refused}");
+                if (segments is not { Count: > 0 })
+                {
+                    if (mapped.Path is null)
+                        throw NativeMappingRefusedException.Binding(node, input,
+                            $"On this host the whole {projection} of {type.Name} '{producer}' reads differently. {(mapped.Members is { Count: > 0 } allowed ? $"Read a member of it: {string.Join(", ", allowed.Keys)}." : "Remove this read until the shapes match.")}");
+                    return mapped.Path;
+                }
+                if (mapped.Members is { } members)
+                {
+                    if (!members.TryGetValue(segments[0], out var first))
+                        throw NativeMappingRefusedException.Binding(node, input,
+                            $"On this host the member '{segments[0]}' of {type.Name} '{producer}''s {projection} reads differently. {(members.Count > 0 ? $"Read one of: {string.Join(", ", members.Keys)}." : "Remove this read until the shapes match.")}");
+                    segments = [first, .. segments.Skip(1)];
+                }
+                if (mapped.LowercaseFirstMember)
+                    segments = [segments[0].ToLowerInvariant(), .. segments.Skip(1)];
+                return Join(mapped.Path, segments) ?? "";
+            }
+            // A GraphActivity's result is its outputs, by reference key.
+            if (type == typeof(Native.GraphActivity) && projection != WholeResult)
+            {
+                RequireSegment(projection, node, input);
+                return Join(projection, segments)!;
+            }
+            throw NativeMappingRefusedException.Binding(node, input, $"{type.Name} '{producer}' has no result '{projection}' on this host. Read another of its results, or remove this read.");
+        }
+
+        /// <summary>
+        /// The Native conversion of a plan publication pinned (spec 1228), with the plan's limits; null for a plan that
+        /// changes no value (identity, a nullable target of the same type). The Native model applies it where the input
+        /// is read or the capture is written. A plan this host cannot
+        /// apply as the designer's run time does is refused, naming the operation: a profile other than
+        /// <c>elsa.json</c> and <c>elsa.json-string</c> (so <c>elsa.xml</c>), <c>elsa.json</c> into a type other than
+        /// Any, JsonObject, Boolean, String or a number, which needs the host's type registry, and a plan whose source
+        /// and target are not the ones its operation converts.
+        /// </summary>
+        private static Native.Conversion? ConversionOf(ValueConversionPlan? plan, string node, string input, string? part = null)
+        {
+            if (plan is null) return null;
+            var (source, target, representation) = (plan.SourceType, plan.TargetType, plan.SourceRepresentation);
+            var name = plan.Profile is { } profile ? $"{profile.Id}@{profile.Version}" : plan.Operation.ToString();
+            NativeMappingRefusedException Refuse(string why) => NativeMappingRefusedException.Binding(node, input,
+                $"This host applies no {name} conversion{(part is null ? "" : $" for {part}")} from {Describe(source)} to {Describe(target)}: {why}. Remove the conversion, or read a value of the input's type.");
+            Native.Conversion Limited(Native.Conversion conversion) =>
+                conversion with { MaxDepth = plan.Limits.MaxDepth, MaxItems = plan.Limits.MaxCollectionItems, MaxBytes = plan.Limits.MaxPayloadBytes };
+
+            if (plan.Limits.MaxDepth > Native.Conversions.MaxPinnedDepth && plan.Operation is not (ValueConversionOperation.Identity or ValueConversionOperation.NullableCompatibility or ValueConversionOperation.NumericWidening))
+                throw Refuse($"it pins a depth of {plan.Limits.MaxDepth}, and this host converts values up to {Native.Conversions.MaxPinnedDepth} levels deep");
+            if (representation is ValueRepresentation.TransientResource or ValueRepresentation.DurableReference &&
+                plan.Operation is not (ValueConversionOperation.Identity or ValueConversionOperation.NullableCompatibility))
+                throw Refuse($"a {representation} value is not converted");
+            if (representation == ValueRepresentation.FormattedContent &&
+                plan.Operation is not (ValueConversionOperation.Identity or ValueConversionOperation.NullableCompatibility or ValueConversionOperation.Profile))
+                throw Refuse("formatted content is converted by a profile only");
+            switch (plan.Operation)
+            {
+                case ValueConversionOperation.Identity:
+                    return null;
+                case ValueConversionOperation.NullableCompatibility:
+                    return ValueConversionCompatibility.IsNullableCompatibility(source, target) ? null : throw Refuse("the target is not the nullable form of the source");
+                case ValueConversionOperation.NumericWidening:
+                    return ValueConversionCompatibility.IsSafeNumericWidening(source, target)
+                        ? Limited(new(Native.ConversionKind.Number))
+                        : throw Refuse("the target does not hold every value of the source");
+                case ValueConversionOperation.NumericToString:
+                    return ValueConversionCompatibility.CanFormatNumericAsString(source, representation, target)
+                        ? Limited(new(Native.ConversionKind.NumberToText))
+                        : throw Refuse("only a Double is written as text, into a String");
+                case ValueConversionOperation.RecursiveCollection:
+                    return ValueConversionCompatibility.CanRecursivelyWidenCollection(source, target)
+                        ? Limited(new(Native.ConversionKind.Collection) { NumericElements = ValueConversionCompatibility.CanSafelyWidenElement(source, target) })
+                        : throw Refuse("the target's elements do not hold every element of the source");
+                case ValueConversionOperation.CanonicalAny:
+                    return ValueConversionCompatibility.IsCanonicalAnyTarget(target) ? Limited(new(Native.ConversionKind.Canonical)) : throw Refuse("the target is not Any");
+                case ValueConversionOperation.Profile when plan.Profile is { Id: "elsa.json-string", Version: "1" }:
+                    return representation is ValueRepresentation.TypedValue or ValueRepresentation.StructuredValue && ValueConversionCompatibility.IsPlainString(target)
+                        ? Limited(new(Native.ConversionKind.JsonText))
+                        : throw Refuse("JSON text is written from a typed or structured value, into a String");
+                case ValueConversionOperation.Profile when plan.Profile is { Id: "elsa.json", Version: "1" }:
+                    if (representation is not (ValueRepresentation.FormattedContent or ValueRepresentation.StructuredValue))
+                        throw Refuse("JSON is read from formatted content or a structured value");
+                    var json = new Native.Conversion(Native.ConversionKind.Json) { Formatted = representation == ValueRepresentation.FormattedContent };
+                    if (ValueConversionCompatibility.IsCanonicalAnyTarget(target)) return Limited(json);
+                    if (ValueConversionCompatibility.IsJsonObjectTarget(target)) return Limited(json with { Shape = Native.JsonShape.Object });
+                    var scalar = ValueConversionCompatibility.NormalizeAlias(target.Alias);
+                    if (target.CollectionKind == CollectionKind.Single && target.Schema is null && Native.Conversions.Scalars.Contains(scalar))
+                        return Limited(json with { Shape = Native.JsonShape.Scalar, Scalar = scalar, Nullable = scalar == "String" || ValueConversionCompatibility.IsNullable(target.Alias) });
+                    throw Refuse("this host reads JSON into Any, JsonObject, Boolean, String or a number only");
+                default:
+                    throw Refuse("this host does not know the conversion");
+            }
+
+            static string Describe(ValueTypeDescriptor type) => type.CollectionKind == CollectionKind.Single ? type.Alias : $"{type.CollectionKind} of {type.Alias}";
+        }
+
+        private static IReadOnlyList<string>? Segments(RuntimeReadSelection? selection, string node, string input)
+        {
+            if (selection is null) return null;
+            foreach (var segment in selection.Segments) RequireSegment(segment, node, input);
+            return selection.Segments;
+        }
+
+        // A Native path splits on '.', so a member whose name holds a dot, or is empty, cannot be named in one.
+        private static void RequireSegment(string segment, string node, string input)
+        {
+            if (segment.Length == 0 || segment.Contains('.', StringComparison.Ordinal))
+                throw NativeMappingRefusedException.Binding(node, input, $"The member '{segment}' cannot be named on this host, whose paths split on '.'. Read the whole value and select the member in an expression.");
+        }
+
+        private static string? Join(string? head, IReadOnlyList<string>? segments)
+        {
+            var parts = (string.IsNullOrEmpty(head) ? [] : new[] { head }).Concat(segments ?? []).ToArray();
+            return parts.Length == 0 ? null : string.Join('.', parts);
+        }
+
+        private static void RefuseContainerVariables(string node, IReadOnlyList<JsonElement>? variables)
+        {
+            if (variables is { Count: > 0 })
+                throw NativeMappingRefusedException.Activity(node, "The container declares its own variables, which this host does not map yet. Declare them on the workflow.");
+        }
+
+        private static Native.Node Slotted(Native.Node node, string slot)
+        {
+            node.Slot = slot;
+            return node;
+        }
+
+        private static T Read<T>(ExecutableNode node, string label, string kind, string version) =>
+            ExecutableStructureReader.ReadStructure<T>(node, label, kind, version, (message, _) => NativeMappingRefusedException.Activity(node.ExecutableNodeId, message));
+
+        private static JsonNode? ToNode(JsonElement value) => value.ValueKind is JsonValueKind.Undefined ? null : JsonNode.Parse(value.GetRawText());
+    }
+
+    /// <summary>A node's children across its slots, each to be placed by its structure exactly once.</summary>
+    private sealed class Children
+    {
+        private readonly ExecutableNode _parent;
+        private readonly Dictionary<string, ExecutableNode> _byId = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _placed = new(StringComparer.Ordinal);
+
+        public Children(ExecutableNode parent)
+        {
+            _parent = parent;
+            foreach (var child in parent.ChildSlots.SelectMany(slot => slot.Activities))
+                if (!_byId.TryAdd(child.ExecutableNodeId, child))
+                    throw NativeMappingRefusedException.Activity(parent.ExecutableNodeId, $"Child '{child.ExecutableNodeId}' is in two slots. Publish the workflow again.");
+        }
+
+        public IEnumerable<string> InSlot(string slot) =>
+            _parent.ChildSlots.Where(s => s.Name == slot).SelectMany(s => s.Activities).Select(child => child.ExecutableNodeId);
+
+        public ExecutableNode Take(string id)
+        {
+            if (!_byId.TryGetValue(id, out var child))
+                throw NativeMappingRefusedException.Activity(_parent.ExecutableNodeId, $"The structure names child '{id}', which no slot carries. Publish the workflow again.");
+            if (!_placed.Add(id))
+                throw NativeMappingRefusedException.Activity(_parent.ExecutableNodeId, $"The structure places child '{id}' twice. Publish the workflow again.");
+            return child;
+        }
+
+        public void RequireAllPlaced()
+        {
+            if (_byId.Keys.FirstOrDefault(id => !_placed.Contains(id)) is { } stray)
+                throw NativeMappingRefusedException.Activity(_parent.ExecutableNodeId, $"Child '{stray}' has no place in a {_parent.ActivityType} on this host. Remove the child.");
+        }
+    }
+
+    // ---- the compiled structure payloads, as the activity modules write them --------------------------------------
+
+    private sealed record SequenceStructure(IReadOnlyList<string>? Activities, IReadOnlyList<JsonElement>? Variables);
+    private sealed record IfStructure(string? Then, string? Else);
+    private sealed record SwitchStructure(IReadOnlyList<SwitchCaseStructure>? Cases, string? Default, string? Mode = null);
+    private sealed record SwitchCaseStructure(string Match, string? Activity, string? ConditionInputKey);
+    private sealed record LoopStructure(string? Body);
+    private sealed record ParallelStructure(IReadOnlyList<ParallelBranchStructure>? Branches, int? Threshold);
+    private sealed record ParallelBranchStructure(string Name, string? Activity);
+    private sealed record FlowchartStructure(IReadOnlyList<FlowchartConnectionStructure>? Connections, string? StartNodeId,
+        IReadOnlyDictionary<string, FlowchartNodeStructure>? NodeMetadata, IReadOnlyList<JsonElement>? Variables);
+    private sealed record FlowchartConnectionStructure(FlowchartEndpointStructure Source, FlowchartEndpointStructure Target);
+    private sealed record FlowchartEndpointStructure(string NodeId, string? Port);
+    private sealed record FlowchartNodeStructure(string? PolicyKind);
+
+    private sealed record GraphDescriptor(
+        string? EntryNodeId,
+        string? EntryOccurrenceId,
+        IReadOnlyList<GraphInputPayload>? Inputs,
+        IReadOnlyList<GraphVariablePayload>? Variables,
+        IReadOnlyList<GraphOutputPayload>? Outputs,
+        IReadOnlyList<GraphOutputMappingPayload>? OutputMappings,
+        IReadOnlyList<string>? RequiredInputReferenceKeys,
+        IReadOnlyList<string>? RequiredOutputReferenceKeys,
+        IReadOnlyList<GraphOutcomeMappingPayload>? OutcomeMappings,
+        IReadOnlyList<GraphCompleteOutcomePayload>? CompleteOutcomes);
+    private sealed record GraphInputPayload(string ReferenceKey, GraphExpressionPayload? Default);
+    private sealed record GraphVariablePayload(string ReferenceKey, string Name, GraphExpressionPayload? InitialValue);
+    private sealed record GraphOutputPayload(string ReferenceKey);
+    private sealed record GraphOutputMappingPayload(string OutputReferenceKey, GraphExpressionPayload Source);
+    private sealed record GraphOutcomeMappingPayload(string SourceOutcomeName, string BoundaryOutcomeName);
+    private sealed record GraphCompleteOutcomePayload(string ReferenceKey, string BoundaryOutcomeName);
+    private sealed record GraphExpressionPayload(string Syntax, JsonElement Value);
+}

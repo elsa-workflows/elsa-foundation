@@ -4,7 +4,7 @@
 
 **Created**: 2026-07-24
 
-**Status**: Approved
+**Status**: Approved; amended 2026-12-10 for a kernel host (#6727, see "On a kernel host")
 
 **Input**: User description: "Fix GitHub issue #1015 end to end with Elsa 3 parity for automatic incident handling, while replacing finite resolution actions with extensible decision objects."
 
@@ -148,6 +148,30 @@ As an operator, I can distinguish the execution fault from the durable incident 
 - **SC-007**: Runtime project-reference checks prove that no Runtime project gains a dependency on a Design project.
 - **SC-008**: Discovery endpoint tests prove read permission enforcement, capability advertisement, deterministic output, exact default reference, and zero strategy construction.
 - **SC-009**: Existing structural child-fault absorption, cancellation suppression, ordinary fault handling, persistence querying, and supported full-solution test suites remain green.
+
+## On a kernel host
+
+*Amendment of 2026-12-10 (#6727, #6823).* A kernel host runs the two built-in strategies the publication pinned
+(FR-003). Under `Fault/1` it propagates as the designer's runtime did: the faulted activity raises an incident and stays
+faulted, and its parent is told and may fault with its own incident. Under `ContinueWithIncidents/1` it follows ADR 0101
+decision 3. The designer's runtime faulted the parent here instead and left the run Running.
+
+Example: acme.import-orders, converted from Elsa 3, is a Flowchart that forks to order line 1 and to a wait for the
+warehouse, after which order line 2 is imported. Line 1 faults under `ContinueWithIncidents/1`: it gets an open incident,
+nothing connected after it runs, the warehouse wait resumes, line 2 is imported, and the run ends Finished with one
+incident.
+
+| Requirement | On a kernel host |
+|---|---|
+| FR-009 | The strategy read is the executable's pinned reference only. |
+| FR-010 `Fault/1` | The incident is blocking; the run ends faulted with the first incident's fault once no scheduled work is left to run, or when its root completes. A branch waiting on an event, a timer or a background job does not hold the run open: it is cancelled when the run ends. The designer's runtime faulted the workflow in the incident's own checkpoint, so a waiting branch never resumed there either. |
+| FR-011 `ContinueWithIncidents/1` | The incident is open. The faulted activity ends with no outcome, so no connection from it is followed, and its composite is told through `OnChildCompleted` with outcome `Faulted` (ADR 0101 decision 3). Sibling branches carry on. A Sequence goes on with its next step, and an If completes on its branch: the ADR does not say otherwise, and neither follows its child's outcome. A Switch completes on its case. A loop (While, Do, For, ForEach) with a fault anywhere in its body lets the current pass run to its end and starts no further one: it ends with no outcome, and its own parent hears `Faulted` in turn, so the incident stays on the faulted step. A While or Do still reads its condition as that pass ends, so a condition that turned `null` then raises its own `VF-ACT-004` incident. A Parallel counts the branch as faulted, not toward its threshold, and completes once no branch runs. A reusable workflow whose body faults selects no outcome; a required output its body did not produce then raises the boundary's own incident. The run ends Finished with its incidents; a faulted root ends it at once. |
+| FR-005, FR-012 | A strategy other than the two built-ins, version 1, is refused at publication, on the root node: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault and ContinueWithIncidents (version 1). Choose one of them." |
+| FR-013 to FR-027, FR-045 | Not run: there is no strategy call, action, resolution batch or outcome. The built-ins are applied by the model as each incident is raised. |
+| FR-029 | A run read shows each incident on its activity, with the fault's code and message and its status; no resolution outcome. |
+| FR-034 `WaitForIntervention` | Not run, since no built-in strategy selects it. |
+
+Tests: `IncidentStrategyKernelTests` (kernel host) and `IncidentStrategyRunTests` (Elsa 3 import, real run).
 
 ## Assumptions
 

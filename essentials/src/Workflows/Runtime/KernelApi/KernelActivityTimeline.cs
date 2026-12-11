@@ -1,0 +1,255 @@
+using Elsa.Expressions.Core.Models;
+using System.Collections.Frozen;
+using System.Globalization;
+using System.Text.Json;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.Services.ActivityExecutions;
+using Kernel.Foundation.Contracts;
+using Kernel.Native;
+using Kernel.WorkflowActor;
+
+namespace Elsa.Workflows.Runtime.KernelApi;
+
+internal sealed class KernelActivityTimeline(KernelRuns runs)
+{
+    internal sealed record Snapshot(InMemoryActivityExecutionInspectionStore Activities, long? Revision);
+
+    internal static bool Supports(WorkflowRunHeader? run) =>
+        run is { Model: NativeExecutionModel.ModelKey, History: Kernel.Foundation.Contracts.History.Full };
+
+    internal async Task<Snapshot?> OpenAsync(KernelRunReader.Run run, long? upperRevision, string? activity, CancellationToken cancellationToken)
+    {
+        var actor = new ActorRef(run.State.WorkflowExecutionId);
+        var result = new InMemoryActivityExecutionInspectionStore(browseByExecutionSequence: true);
+        var header = run.Header;
+        if (!Supports(header))
+            return upperRevision is null ? new Snapshot(result, null) : null;
+
+        var source = run.IsolatedReads ?? runs;
+        var frames = new Dictionary<string, JournalFrame>(StringComparer.Ordinal);
+        var scheduled = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        var started = new HashSet<string>(StringComparer.Ordinal);
+        // Warnings a step raised before its frame started (while its inputs were evaluated), by frame (#6795).
+        var early = new Dictionary<string, List<ExecutionWarning>>(StringComparer.Ordinal);
+        long sequence = 0;
+        long? revision = null;
+        DateTimeOffset? turnTime = null;
+        var typedRevision = false;
+        DateTimeOffset? cancelledAt = null;
+        PageToken? from = null;
+        var finished = false;
+        var ended = false;
+        while (!finished)
+        {
+            var page = await source.TailAsync(actor, from, cancellationToken);
+            if (from is null)
+            {
+                if (page.JournalHeadRevision is { } head)
+                {
+                    upperRevision ??= head;
+                    if (upperRevision > head) return null;
+                    // A retained termination can bypass the model and therefore has no per-frame cancel entries.
+                    if (page.JournalCancellation is { } cancellation && cancellation.Revision <= upperRevision)
+                        cancelledAt = ReadTime(cancellation.At);
+                }
+                else if (page.Items.Count > 0)
+                    throw new NotSupportedException("The kernel journal reader does not expose its committed revision.");
+            }
+            if (page.Items.Count == 0) break;
+            foreach (var entry in page.Items)
+            {
+                if (entry.Revision > upperRevision)
+                {
+                    finished = true;
+                    break;
+                }
+                if (entry.Revision != revision)
+                {
+                    // A faulted activity read alone is read to the end of the turn that faulted it: its incident follows
+                    // its end (#6727).
+                    if (ended)
+                    {
+                        finished = true;
+                        break;
+                    }
+                    revision = entry.Revision;
+                    turnTime = null;
+                    typedRevision = false;
+                }
+                if (Apply(entry.Entry))
+                {
+                    ended = true;
+                    if (activity is not null && frames.GetValueOrDefault(activity)?.Status != ActivityExecutionStatus.Faulted)
+                    {
+                        finished = true;
+                        break;
+                    }
+                }
+            }
+            if (page.Next is null) break;
+            if (page.Next == from) throw new InvalidOperationException("The kernel journal returned the same continuation.");
+            from = page.Next;
+        }
+
+        // A retired run may lose its journal while pages are being read.
+        if ((await source.GetAsync(actor, cancellationToken)).Run is not { } current ||
+            current.Run.Workflow != header.Workflow || current.Run.TestStart != header.TestStart)
+            return null;
+
+        foreach (var recorded in frames.Values)
+        {
+            var frame = recorded.CompletedAt is null && cancelledAt is { } terminal
+                ? recorded with { Status = ActivityExecutionStatus.Cancelled, CompletedAt = terminal }
+                : recorded;
+            var node = run.Executable?.NodesById.GetValueOrDefault(frame.Node);
+            var provenance = ActivitySchedulingProvenance.Empty with { ParentActivityExecutionId = frame.Parent };
+            await result.SaveAsync(new ActivityExecutionInspectionProjection(
+                frame.Id, actor.Id, frame.Node, node?.AuthoredActivityId ?? frame.Node, node?.ActivityType ?? "", node?.ActivityTypeVersion ?? "",
+                frame.Status, null, frame.Sequence, frame.ScheduledAt, frame.StartedAt, frame.CompletedAt, null, null,
+                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, provenance, [], [], frame.Incidents ?? [], [], FrozenDictionary<string, string>.Empty)
+            {
+                Warnings = frame.Warnings is { Count: > 0 } warnings ? warnings : null
+            }, cancellationToken);
+        }
+        return new Snapshot(result, upperRevision);
+
+        bool Apply(string entry)
+        {
+            using var json = JsonDocument.Parse(entry);
+            if (NativeStructuralJournal.Read(json.RootElement, out var record))
+            {
+                typedRevision = true;
+                if (record is { Kind: NativeJournalKind.Warning, Frame: { } warned })
+                {
+                    AddWarning(warned, new ExecutionWarning(record.Code!, record.Message!,
+                        record.Severity == "Information" ? ExecutionWarningSeverity.Information : ExecutionWarningSeverity.Warning, record.Details));
+                    return false;
+                }
+                if (record is { Kind: NativeJournalKind.Incident, Frame: { } faulted })
+                {
+                    AddIncident(faulted, record.Node, record.Parent, record.Code, record.Message, record.Open, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
+                    return false;
+                }
+                return record is { Frame: { } frame } &&
+                    ApplyFrame(record.Kind, frame, record.Node, record.Parent, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
+            }
+            if (typedRevision || json.RootElement.ValueKind != JsonValueKind.String ||
+                json.RootElement.GetString() is not { Length: > 2 } text || text[1] != ':')
+                return false;
+            if (text[0] == 't')
+            {
+                turnTime = ReadTime(text.AsSpan(2));
+                return false;
+            }
+            if (turnTime is not { } time) return false;
+            var split = text.IndexOf(':', 2);
+            if (split <= 2 || split == text.Length - 1) return false;
+            var id = text[2..split];
+            var value = text[(split + 1)..];
+            if (text[0] == 'a') return ApplyFrame(NativeJournalKind.Scheduled, id, null, null, time);
+            if (text[0] == 'b')
+            {
+                var parentAt = value.LastIndexOf(':');
+                if (parentAt <= 0) return false;
+                var parent = parentAt == value.Length - 1 ? null : value[(parentAt + 1)..];
+                return ApplyFrame(NativeJournalKind.Started, id, value[..parentAt], parent, time);
+            }
+            if (text[0] == 'i')
+            {
+                AddIncident(id, value, null, null, null, false, time);
+                return false;
+            }
+            var kind = text[0] switch
+            {
+                'c' => NativeJournalKind.Completed,
+                'f' => NativeJournalKind.Faulted,
+                'x' => NativeJournalKind.Cancelled,
+                _ => NativeJournalKind.Turn
+            };
+            return ApplyFrame(kind, id, value, null, time);
+        }
+
+        // An incident the frame's fault raised under the workflow's incident strategy (#6727), as spec 140 FR-010/FR-011 leave
+        // it: blocking under Fault, open under ContinueWithIncidents. This host resolves none.
+        void AddIncident(string id, string? node, string? parent, string? code, string? message, bool open, DateTimeOffset time)
+        {
+            if (!frames.TryGetValue(id, out var frame))
+                if (node is null || NeverStarted(id, node, parent, time) is not { } refused) return;
+                else frame = refused;
+            var incident = new ActivityExecutionIncidentSummary($"{id}:incident:{(frame.Incidents?.Count ?? 0) + 1}", IncidentSeverity.Error,
+                open ? IncidentStatus.Open : IncidentStatus.Blocking, null, code ?? "", message ?? "", time, null, !open, FrozenDictionary<string, string>.Empty);
+            frames[id] = frame with { Incidents = [.. frame.Incidents ?? [], incident] };
+        }
+
+        // A warning on a step's execution (#6795). One raised while the step's inputs were evaluated precedes its start, so it
+        // waits for the frame.
+        void AddWarning(string id, ExecutionWarning warning)
+        {
+            if (activity is not null && activity != id) return;
+            if (frames.TryGetValue(id, out var frame)) frames[id] = frame with { Warnings = [.. frame.Warnings ?? [], warning] };
+            else if (!started.Contains(id)) (early.TryGetValue(id, out var list) ? list : early[id] = []).Add(warning);
+        }
+
+        // A frame whose fault (or incident) the journal records with no start: its inputs were refused before it started. It
+        // takes its place in the sequence here, once, whichever activity the read is for.
+        JournalFrame? NeverStarted(string id, string node, string? parent, DateTimeOffset time)
+        {
+            if (!started.Add(id)) return null;
+            sequence++;
+            if (activity is not null && activity != id) return null;
+            var frame = new JournalFrame(id, node, parent, sequence, scheduled.Remove(id, out var at) ? at : time, null,
+                Warnings: early.Remove(id, out var raised) ? raised : null);
+            frames[id] = frame;
+            return frame;
+        }
+
+        bool ApplyFrame(NativeJournalKind kind, string id, string? node, string? parent, DateTimeOffset time)
+        {
+            if (kind == NativeJournalKind.Scheduled)
+            {
+                if (activity is null || activity == id) scheduled.TryAdd(id, time);
+                return false;
+            }
+            if (kind == NativeJournalKind.Started && node is not null)
+            {
+                started.Add(id);
+                sequence++;
+                if (activity is null || activity == id)
+                {
+                    var start = scheduled.Remove(id, out var earlier) ? earlier : time;
+                    frames.TryAdd(id, new JournalFrame(id, node, parent, sequence, start, time, Warnings: early.Remove(id, out var raised) ? raised : null));
+                }
+                return false;
+            }
+            var status = kind switch
+            {
+                NativeJournalKind.Completed => ActivityExecutionStatus.Completed,
+                NativeJournalKind.Faulted => ActivityExecutionStatus.Faulted,
+                NativeJournalKind.Cancelled => ActivityExecutionStatus.Cancelled,
+                _ => ActivityExecutionStatus.Running
+            };
+            if (status == ActivityExecutionStatus.Running) return false;
+            // A step whose inputs were refused faults before it starts (spec 1232 FR-003, #6794).
+            if (!frames.TryGetValue(id, out var frame))
+                if (status != ActivityExecutionStatus.Faulted || node is null || NeverStarted(id, node, parent, time) is not { } refused) return false;
+                else frame = refused;
+            if (frame.Node != node || frame.CompletedAt is not null)
+                return false;
+            frames[id] = frame with { Status = status, CompletedAt = time };
+            return activity is not null;
+        }
+    }
+
+    private static DateTimeOffset? ReadTime(ReadOnlySpan<char> value) =>
+        long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds) ? ReadTime(milliseconds) : null;
+
+    private static DateTimeOffset? ReadTime(long milliseconds) =>
+        milliseconds >= DateTimeOffset.MinValue.ToUnixTimeMilliseconds() && milliseconds <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
+            ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds)
+            : null;
+
+    private sealed record JournalFrame(string Id, string Node, string? Parent, long Sequence, DateTimeOffset ScheduledAt, DateTimeOffset? StartedAt,
+        ActivityExecutionStatus Status = ActivityExecutionStatus.Running, DateTimeOffset? CompletedAt = null,
+        IReadOnlyList<ActivityExecutionIncidentSummary>? Incidents = null, IReadOnlyList<ExecutionWarning>? Warnings = null);
+}

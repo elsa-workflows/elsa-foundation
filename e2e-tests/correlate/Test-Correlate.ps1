@@ -23,7 +23,7 @@ param(
 
 Write-Host "== Correlate (SetCorrelationId) ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$seq = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
+$seq = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
 
 $setCorr = @{
     nodeId = "set-corr"; activityVersionId = "elsa.intrinsic.set-correlation-id@1"; outputs = @()

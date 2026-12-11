@@ -1,0 +1,57 @@
+{
+  "compatibilityMetadata": [],
+  "createdAt": "2026-06-24T12:00:00\u002B00:00",
+  "dependencies": [],
+  "identity": {
+    "artifactHash": "sha256:dfc036b2882180ed1066b5781311e81ebb942a03d98a8f5d34d5f52fe7f3a0bf",
+    "artifactId": "artifact-dfc036b28821",
+    "artifactVersion": "1.0.0",
+    "definitionId": "definition-1",
+    "definitionVersionId": "version-1"
+  },
+  "inputContract": {
+    "inputs": [],
+    "version": 1
+  },
+  "resumeTargets": [],
+  "rootActivity": {
+    "activityType": "Test.WriteLine",
+    "activityTypeVersion": "1.0.0",
+    "authoredActivityId": "write-one",
+    "childSlots": [],
+    "descriptor": {
+      "consumerKey": "elsa.clr-activity",
+      "payload": {
+        "typeAlias": "Elsa.Workflows.Publishing.Api.Tests.TestWriteLineActivity"
+      },
+      "schemaVersion": "1"
+    },
+    "executableNodeId": "write-one",
+    "inputBindings": [
+      {
+        "expression": null,
+        "inputName": "Text",
+        "key": "Text",
+        "literalValue": "Hello World!",
+        "metadata": [
+          {
+            "Key": "referenceKey",
+            "Value": "Text"
+          }
+        ],
+        "source": "Literal"
+      }
+    ],
+    "metadata": [
+      {
+        "Key": "authoredNodeId",
+        "Value": "write-one"
+      },
+      {
+        "Key": "executionType",
+        "Value": "Action"
+      }
+    ],
+    "structure": null
+  }
+}

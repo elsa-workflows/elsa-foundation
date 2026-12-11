@@ -1,0 +1,2 @@
+Elsa.Studio.ExpressionEditors.JavaScript
+Elsa.Studio.Workflows

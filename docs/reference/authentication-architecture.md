@@ -40,7 +40,7 @@ registers their default implementations:
 | `ITokenService` | protocol | Issue / refresh / validate / revoke access tokens, and revoke all of a subject's tokens at sign-out. The seam behind which "how tokens are minted" is swappable. |
 | `IAuthSessionService` | protocol | Project the current `ClaimsPrincipal` into an `AuthSession` (status, subject, roles, permissions, freshness). |
 | `IAuthenticationProviderModule` / `IAuthenticationProviderResolver` | protocol | Each auth provider (local, OIDC, …) describes itself (id, kind, challenge metadata) so the API can enumerate providers. |
-| `IPrincipalFactory` | seam | Turn an external principal into a provisioned, normalized Elsa principal. |
+| `IPrincipalFactory` | seam | Project an admitted canonical Elsa user from saved IAM authority without provisioning or importing upstream claims. |
 | `IClaimsNormalizer` / `IClaimMappingRule` | IAM | Map raw provider claims (roles, group memberships) into Elsa `elsa.identity.role` / `elsa.identity.permission` claims. |
 | `IPermissionCatalog` / `IPermissionEvaluator` / `IPermissionAuthorizationService` | IAM | The permission model: catalog, `{resource}:{verb}` matching, and canonical policy or request-internal evaluation. |
 | `IUserStore` / `IRoleStore` / `IExternalIdentityStore` / `ITenantMembershipStore` | IAM | User/role/link/tenant persistence. |
@@ -210,7 +210,7 @@ Enable these feature sets per shell. All scenarios also require `FoundationIdent
 Local users and roles, the backend login page, a seeded dev admin (`admin` / `Password123!`, sourced from the
 `SeedAdmin*` settings in `shells.json` under `IsDevelopmentOrDemo` only — no credential constants in code),
 cookie sign-in, and first-party JWT issuance. This is exactly what the
-checked-in `Essentials/apps/Elsa.Workbench/shells.json` enables. **`FoundationIdentityOidc` is also enabled in
+checked-in `server/apps/Elsa.Workbench.Host/shells.json` enables. **`FoundationIdentityOidc` is also enabled in
 the default shell but is inert until you configure an `Authority`/`ClientId`** — with no provider
 configured, its interactive OpenID Connect handler is not even registered, and bearer validation
 stays the default so unauthenticated API calls return `401`.
@@ -237,7 +237,7 @@ The OIDC module registers a `JwtBearer` scheme (for API bearer validation agains
 a `ClientId` is present — an interactive `OpenIdConnect` scheme (for the browser redirect flow).
 See §8 for per-IdP recipes.
 
-External claims still need mapping into Elsa permissions. For a fixed-host API bearer layout, opt in through `NormalizeBearerClaims`, independent `Audience`, `ProviderId` and `TenantId`. The host supplies a matching ordinary persistence scope and explicit IAM mapping backend; the adapter validates the token, filters internal claims and loads current rules before normalization. It does not provision a local user. Without opt-in, the legacy external path remains unchanged. Interactive login/provisioning still requires its own bridge. See the [owning OIDC README](../../Essentials/src/Foundation/Identity/Oidc/README.md) and [canonical contract](../../specs/190-worker-oidc-normalization/contracts/bearer-normalization.md); implementation proof is tracked separately under #2308.
+External claims still need mapping into Elsa permissions. For a fixed-host API bearer layout, opt in through `NormalizeBearerClaims`, independent `Audience`, `ProviderId` and `TenantId`. The host supplies a matching ordinary persistence scope and explicit IAM mapping backend; the adapter validates the token, filters internal claims and loads current rules before normalization. It does not provision a local user. Without opt-in, the legacy external path remains unchanged. Interactive login/provisioning still requires its own bridge. See the [owning OIDC README](../../essentials/src/Foundation/Identity/Oidc/README.md) and [canonical contract](../../specs/190-worker-oidc-normalization/contracts/bearer-normalization.md); implementation proof is tracked separately under #2308.
 
 ### (c) Custom token issuer
 
@@ -317,10 +317,11 @@ from their own credential check (an endpoint filter or the handler) instead.
 **There is no auth off-switch for API routes.** The `ApiSecurity.AllowAnonymous` kill-switch was removed with the
 FastEndpoints surface ([#1405](https://github.com/elsa-workflows/elsa-foundation/pull/1405)), and no setting
 replaces it. An `ApiSecurity` entry left in a shell's feature list names a feature that no longer exists; CShells
-logs a warning and activates the shell without it. Workflow-defined HTTP endpoints are separate: they are anonymous
-unless their `HttpEndpoint` activity sets `Authorize` (optionally with a `Policy`). For those that do, the
-`WorkflowsRuntimeHttp` feature's `AuthorizationHandlerType` setting chooses how the check runs, and pointing it at
-`AllowAnonymousHttpEndpointAuthorizationHandler` lets every such request through.
+logs a warning and activates the shell without it. The Actor authored HTTP endpoint checks its supported shape at publication and refuses enabled
+`Authorize` and configured `Policy`. Its supported published workflow routes are anonymous. Standalone HTTP
+resources have a separate `sourceAccess` setting and require a saved invocation grant. The
+`WorkflowsRuntimeStandaloneHttp` feature supplies the standalone and TestRun authorization handler.
+See [standalone HTTP management and authorization](../standalone-triggers.md).
 
 **Antiforgery on the login form.** The backend login page embeds an antiforgery token (form field
 `__csrf`) and the paired cookie; the `POST /_elsa/identity/login` HTML-form flow validates it before
@@ -440,7 +441,7 @@ yet options on the module** — do not expect them to work from configuration al
    you would configure the handler yourself via `AddFoundationIdentityOidc(configure)` or a
    `PostConfigure<OpenIdConnectOptions>`/`PostConfigure<JwtBearerOptions>`. Use the separate `Audience` setting for an API audience.
 
-2. **Interactive normalization/provisioning remains host-owned.** The opt-in bearer bridge uses current owned mappings without a local account. It does not normalize interactive OIDC login or call `IPrincipalFactory`; an interactive integration still supplies that provisioning/linking bridge. Default-false bearer behavior stays compatible. Dynamic tenancy, multiple normalized external schemes and deployed IdP interoperability remain separate proof boundaries.
+2. **Interactive admission is separate.** The opt-in bearer bridge uses current owned mappings without a local account. It does not normalize interactive OIDC login or call `IPrincipalFactory`; an interactive integration supplies that bridge or explicitly composes the optional managed modules below. Default-false bearer behavior stays compatible. Dynamic tenancy, multiple normalized external schemes and deployed IdP interoperability remain separate proof boundaries.
 
 ---
 
@@ -449,5 +450,32 @@ yet options on the module** — do not expect them to work from configuration al
 - [`identity-configuration.md`](identity-configuration.md) — operator settings, keys, cookie/CSRF hardening, dev defaults, and the production go-live checklist.
 - [`../plans/studio-bearer-token-issuance.md`](../plans/studio-bearer-token-issuance.md) — the design rationale for the bearer-issuance stack (now implemented).
 - [`../glossary/elsa.md`](../glossary/elsa.md) — canonical short definitions.
-</content>
-</invoke>
+
+## Optional managed external admission
+
+Elsa users, role definitions and permissions remain in Elsa's IAM authority. Providers supply validated
+identity evidence. Links identify tenant, logical connection, exact issuer and opaque subject; legacy
+issuer-less links never provide a fallback into that qualified namespace.
+
+Unknown identities are rejected by default. Named integrator implementations of `IExternalProvisioningPolicy`
+can provision users with existing saved Elsa roles or match eligible users under explicit evidence and
+delegation rules. Preview assesses policy without admitting a user or issuing a normal session. Returning
+linked users retain saved manual assignments. External group mappings and session role grants are excluded.
+`PrincipalFactoryContext` accepts `(TenantId, UserId, Provider?)` after admission; the factory checks current
+user/membership eligibility and projects saved authority. The earlier automatic-provisioning factory shape
+is retired as a pre-GA source change. Direct bearer normalization retains its separate opt-in bridge.
+
+Token subject isolation preserves current-main canonical-user key bytes and persisted token/subject proof.
+Canonical users use tenant/user scope; non-user subjects additionally require validated provider and issuer.
+The runtime checks current user and selected-session eligibility before refresh redemption. Protected durable
+sessions bind the exact admitted link revision; historical content lacking that authority fails closed.
+These are prepared source behaviors, not current-source execution results.
+
+The [managed runtime](../../extensions/Identity/src/Elsa.Foundation.Identity.ExternalAuthentication/README.md)
+and [HTTP API](../../extensions/Identity/src/Api/README.md) own composition,
+full deployment overrides, callbacks, preview and guarded link/session administration. The optional API connects
+admission to the canonical cookie/token pipeline; upstream role names grant no Elsa permissions automatically.
+The [owned qualification sources](../../tools/identity/ExternalAuthentication.Probe/README.md) cover controlled
+providers, Keycloak, composed studio/Workbench and separate-process stores. Their new split remains unrun.
+[Historical evidence](../../specs/1212-external-authentication/evidence.md) is attributed to its original source;
+it does not establish acceptance of these candidates or universal cross-site/deployment compatibility.

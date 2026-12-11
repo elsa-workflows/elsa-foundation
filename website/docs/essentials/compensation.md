@@ -87,8 +87,10 @@ Elsa does not provide exactly-once delivery or a reconciliation framework; these
 A compensation usually needs something the step produced: the reservation id to release. Bind the compensation's input to the step's result, a reference to one of the step's outputs. The compensation then reads the result of the exact run of the step it undoes: in a loop each iteration's compensation gets its own iteration's result, and an outer scope that undoes a nested scope's step after a hand-over still gets that step's result. For example, bind a **Release** compensation's `reservation` input to the result of the **Reserve** step it undoes:
 
 ```json
-{ "referenceKey": "reservation", "value": { "expressionType": "ActivityResult", "value": { "producerNodeId": "reserve-inventory", "projectionKey": "reservation", "producerScopeId": "order" } } }
+{ "referenceKey": "reservation", "value": { "expressionType": "ActivityResult", "value": { "producerNodeId": "reserve-inventory", "projectionKey": "reservation" } } }
 ```
+
+The binding names only the step and its output. Older documents may also carry a `producerScopeId`; it still works but is no longer needed.
 
 A workflow variable also works for a step that runs once: capture the step's output into the variable and bind the compensation's input to it. In a loop, a later iteration overwrites the variable before an earlier iteration's compensation reads it, so use the step's result there.
 
@@ -242,5 +244,5 @@ These behaviours are planned and not yet available:
 Keep these in mind:
 
 - **A retry delay is a minimum.** A due retry runs at the next outbox sweep, every 10 seconds by default.
-- **Studio test runs end after 30 minutes.** A test run whose scope still waits after that keeps waiting: you can still retry, resolve or abandon it from its run page, but its Test Run panel no longer follows it. A test run started from a trigger is cancelled when its window ends instead, and cancellation never compensates. For anything that may wait longer, use a published run.
+- **Studio test runs end after 30 minutes.** **Runs** never lists a test run. After 30 minutes the host ends a test run that is still running or waiting and removes one that has finished; its run page then reports that the run was not found. Ending a test run never compensates. For anything that may wait for an operator, use a published run.
 - **Deleting a run that has not finished cancels it first.** Deleting a run that waits for an operator, or whose retry is scheduled, stops it and then removes its history. Cancellation never compensates, so the steps it had not undone stay done in the systems they touched.

@@ -1,0 +1,72 @@
+name: Essentials AMD64 Tasks and Forms and store upgrade evidence
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - name: Qualify SQLite upgrade, continuity and rollback
+        id: sqlite
+        continue-on-error: true
+        timeout-minutes: 14
+        run: python3 tools/docker-profiles/essentials_composed_evidence.py sqlite "$RUNNER_TEMP/essentials-composed-evidence/sqlite"
+      - uses: actions/setup-node@v4
+        timeout-minutes: 2
+        with:
+          node-version: 22
+      - name: Install the locked Playwright harness
+        timeout-minutes: 3
+        working-directory: tools/contributor-pair-proof
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/install-chromium
+        timeout-minutes: 8
+        with:
+          working-directory: tools/contributor-pair-proof
+      - name: Qualify Tasks and Forms in Studio
+        id: tasks
+        timeout-minutes: 12
+        run: python3 tools/docker-profiles/essentials_composed_evidence.py tasks-forms "$RUNNER_TEMP/essentials-composed-evidence/tasks-forms"
+      - name: Record any leg that ended before writing its report
+        if: always()
+        env:
+          SQLITE_RESULT: ${{ steps.sqlite.outcome }}
+          TASKS_RESULT: ${{ steps.tasks.outcome }}
+        run: |
+          root="$RUNNER_TEMP/essentials-composed-evidence"
+          missing_report() {
+            local leg="$1" outcome="$2" report="$root/$1/report.json"
+            if [ ! -f "$report" ]; then
+              mkdir -p "$(dirname "$report")"
+              jq -n --arg leg "$leg" --arg outcome "$outcome" --arg source "$GITHUB_SHA" \
+                '{leg: $leg, stepOutcome: $outcome, qualificationSource: $source, conclusion: "report-missing"}' > "$report"
+              return 1
+            fi
+          }
+          missing=0
+          missing_report sqlite "$SQLITE_RESULT" || missing=1
+          missing_report tasks-forms "$TASKS_RESULT" || missing=1
+          exit "$missing"
+      - name: Retain both qualification reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: essentials-composed-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/essentials-composed-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Require SQLite qualification success
+        if: ${{ !cancelled() }}
+        env:
+          SQLITE_RESULT: ${{ steps.sqlite.outcome }}
+        run: test "$SQLITE_RESULT" = success

@@ -1,0 +1,103 @@
+using System.Text.Json;
+
+namespace Elsa.Activities;
+
+public sealed record PublishOptions(string EventId, TimeSpan? KeepFor = null);
+
+public sealed record RequestOptions(
+    string EventId, DateTimeOffset Deadline, bool ReplyBeforeCommit = false, string? ServedStart = null);
+
+public enum EventReplyStatus
+{
+    Replied,
+    Ended,
+    NoReceiver,
+    TimedOut,
+    HostLost,
+    Refused
+}
+
+public enum EventRunStatus
+{
+    Finished,
+    Faulted,
+    Cancelled
+}
+
+public enum EventRefusal
+{
+    RateLimited,
+    Busy,
+    InboxFull
+}
+
+public sealed record EventReply(
+    EventReplyStatus Status, JsonElement? Item = null, string? RunId = null, EventRunStatus? RunStatus = null,
+    EventRefusal? Refusal = null, TimeSpan? RetryAfter = null);
+
+public interface IWorkflowEvents
+{
+    ValueTask PublishAsync(string key, JsonElement? payload, PublishOptions options, CancellationToken cancellationToken = default);
+    ValueTask<EventReply> RequestAsync(string key, JsonElement? payload, RequestOptions options, CancellationToken cancellationToken = default);
+}
+
+public enum WaitState
+{
+    Live,
+    Resumed,
+    Gone
+}
+
+public sealed record WaitStatus(WaitState State, string? EventId = null);
+
+public interface IWorkflowWaits
+{
+    ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default);
+    ValueTask AcknowledgeAsync(string runId, string waitId, string eventId, CancellationToken cancellationToken = default);
+}
+
+public abstract record Recurrence
+{
+    private Recurrence() { }
+
+    public sealed record Interval(TimeSpan Duration) : Recurrence;
+    public sealed record Cron(string Expression) : Recurrence;
+}
+
+/// <summary>Schedules recurring publications for keys outside workflow publication.</summary>
+public interface IRecurringEvents
+{
+    ValueTask SetAsync(string key, Recurrence recurrence, long revision, CancellationToken cancellationToken = default);
+    ValueTask RemoveAsync(string key, long revision, CancellationToken cancellationToken = default);
+}
+
+public enum TriggerReach
+{
+    Request,
+    Recurrence,
+    Publish
+}
+
+public sealed record TriggerStart(string Key, TriggerReach Reach, Recurrence? Recurrence = null);
+
+public sealed record ServedTrigger(
+    string Definition,
+    string Workflow,
+    string ActivityId,
+    string Type,
+    IReadOnlyDictionary<string, JsonElement> LiteralInputs,
+    IReadOnlySet<string> BoundInputs,
+    bool StartsRun,
+    TriggerStart? Start = null,
+    string? ServedStart = null);
+
+public sealed record TriggerCheck(IReadOnlyDictionary<string, TriggerStart> Starts, IReadOnlyList<ActivityFault> Refusals);
+
+/// <summary>Checks and projects a module's triggers from an ordered snapshot of served publications.</summary>
+public interface ITriggerIndex
+{
+    string KeyPrefix { get; }
+    IReadOnlySet<string> ActivityTypes { get; }
+    TriggerCheck Check(IReadOnlyList<ServedTrigger> candidates, IReadOnlyList<ServedTrigger> served);
+    ValueTask ApplyAsync(IReadOnlyList<ServedTrigger> triggers, long generation, CancellationToken cancellationToken = default);
+}

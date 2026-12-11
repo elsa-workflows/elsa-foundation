@@ -29,8 +29,8 @@ function Get-EventStimulusHash([string] $name) {
 
 Write-Host "== Event trigger + stimulus ==  -> $BaseUrl  (event '$EventName')" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$seq   = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
-$event = Invoke-Step "resolve Event"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Event' }
+$seq   = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
+$event = Invoke-Step "resolve Event"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Event' }
 
 $eventNode = New-ActivityNode -NodeId "wait-event" -VersionId $event -Inputs @(
     (New-LiteralInput -ReferenceKey "EventName" -Value $EventName),

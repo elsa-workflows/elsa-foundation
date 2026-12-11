@@ -1,0 +1,239 @@
+{
+  "$schema": "https://elsaworkflows.io/schemas/workflow-definition/v3.0.0/schema.json",
+  "id": "http-form-files-v1",
+  "definitionId": "http-form-files",
+  "name": "http-form-files",
+  "createdAt": "2026-01-13T08:41:09.241188+00:00",
+  "version": 1,
+  "toolVersion": "3.5.0.0",
+  "inputs": [],
+  "outputs": [],
+  "outcomes": [],
+  "customProperties": {
+    "VariableTestValues": {}
+  },
+  "isReadonly": false,
+  "isSystem": false,
+  "isLatest": true,
+  "isPublished": true,
+  "options": {
+    "autoUpdateConsumingWorkflows": false
+  },
+  "variables": [
+    {
+      "id": "2ed3d6758c5eb3da",
+      "name": "FormFiles",
+      "typeName": "FormFile[]",
+      "isArray": false,
+      "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
+    },
+    {
+      "id": "7527d5cb4222ee80",
+      "name": "ParsedFormFiles",
+      "typeName": "Object",
+      "isArray": false,
+      "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
+    }
+  ],
+  "root": {
+    "id": "b009b5929ae2f492",
+    "nodeId": "Workflow1:b009b5929ae2f492",
+    "name": "Flowchart1",
+    "type": "Elsa.Flowchart",
+    "version": 1,
+    "customProperties": {
+      "notFoundConnections": [],
+      "canStartWorkflow": false,
+      "runAsynchronously": false
+    },
+    "metadata": {},
+    "variables": [],
+    "activities": [
+      {
+        "path": {
+          "typeName": "String",
+          "expression": {
+            "type": "Literal",
+            "value": "qa/http-endpoints/form-files"
+          }
+        },
+        "supportedMethods": {
+          "typeName": "List<String>",
+          "expression": {
+            "type": "Object",
+            "value": "[\"POST\"]"
+          }
+        },
+        "authorize": {
+          "typeName": "Boolean",
+          "expression": {
+            "type": "Literal",
+            "value": false
+          }
+        },
+        "policy": {
+          "typeName": "String",
+          "expression": {
+            "type": "Literal"
+          }
+        },
+        "requestTimeout": null,
+        "requestSizeLimit": null,
+        "fileSizeLimit": null,
+        "allowedFileExtensions": null,
+        "blockedFileExtensions": null,
+        "allowedMimeTypes": null,
+        "exposeRequestTooLargeOutcome": false,
+        "exposeFileTooLargeOutcome": false,
+        "exposeInvalidFileExtensionOutcome": false,
+        "exposeInvalidFileMimeTypeOutcome": false,
+        "parsedContent": null,
+        "files": {
+          "typeName": "FormFile[]",
+          "memoryReference": {
+            "id": "2ed3d6758c5eb3da"
+          }
+        },
+        "file": null,
+        "routeData": null,
+        "queryStringData": null,
+        "headers": null,
+        "result": null,
+        "id": "584f5d7dec284365",
+        "nodeId": "Workflow1:b009b5929ae2f492:584f5d7dec284365",
+        "name": "HttpEndpoint8",
+        "type": "Elsa.HttpEndpoint",
+        "version": 1,
+        "customProperties": {
+          "canStartWorkflow": true,
+          "runAsynchronously": false
+        },
+        "metadata": {
+          "designer": {
+            "position": {
+              "x": -608.859375,
+              "y": 214.46875
+            },
+            "size": {
+              "width": 199.015625,
+              "height": 67.96875
+            }
+          },
+          "displayText": "With Form Files"
+        }
+      },
+      {
+        "variable": {
+          "id": "7527d5cb4222ee80",
+          "name": "ParsedFormFilesContent",
+          "typeName": "String",
+          "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
+        },
+        "value": {
+          "typeName": "Object",
+          "expression": {
+            "type": "JavaScript",
+            "value": "const formFiles = getFormFiles();\r\n\r\nvar result = [];\r\nfor(var i=0;i<formFiles.length;i++)\r\n{\r\n    const formFile = formFiles[i];\r\n    const bytes = streamToBytes(formFile.openReadStream());\r\n    const content = bytesToString(bytes);\r\n    result[i] = {\r\n        name: formFile.name,\r\n        content: content\r\n    }\r\n}\r\n\r\nreturn result;"
+          }
+        },
+        "id": "663cb5d5e47a8f6c",
+        "nodeId": "Workflow1:b009b5929ae2f492:663cb5d5e47a8f6c",
+        "name": "SetVariable4",
+        "type": "Elsa.SetVariable",
+        "version": 1,
+        "customProperties": {
+          "canStartWorkflow": false,
+          "runAsynchronously": false
+        },
+        "metadata": {
+          "designer": {
+            "position": {
+              "x": -308.2091979980469,
+              "y": 214.46875
+            },
+            "size": {
+              "width": 300.046875,
+              "height": 67.96875
+            }
+          },
+          "displayText": "Set Parsed FormFiles Content"
+        }
+      },
+      {
+        "statusCode": {
+          "typeName": "System.Net.HttpStatusCode, System.Net.Primitives",
+          "expression": {
+            "type": "Literal",
+            "value": "Accepted"
+          }
+        },
+        "content": {
+          "typeName": "Object",
+          "expression": {
+            "type": "JavaScript",
+            "value": "return {\r\n    \"parsedFormFiles\": getParsedFormFiles(),\r\n    \"count\": getParsedFormFiles().length \r\n}"
+          }
+        },
+        "contentType": {
+          "typeName": "String",
+          "expression": {
+            "type": "JavaScript",
+            "value": ""
+          }
+        },
+        "responseHeaders": {
+          "typeName": "HttpHeaders",
+          "expression": {
+            "type": "Literal",
+            "value": "{}"
+          }
+        },
+        "id": "79a7dc4052288fd7",
+        "nodeId": "Workflow1:b009b5929ae2f492:79a7dc4052288fd7",
+        "name": "WriteHttpResponse7",
+        "type": "Elsa.WriteHttpResponse",
+        "version": 1,
+        "customProperties": {
+          "canStartWorkflow": false,
+          "runAsynchronously": false
+        },
+        "metadata": {
+          "designer": {
+            "position": {
+              "x": 41.546875,
+              "y": 214.46875
+            },
+            "size": {
+              "width": 201.546875,
+              "height": 67.96875
+            }
+          }
+        }
+      }
+    ],
+    "connections": [
+      {
+        "source": {
+          "activity": "584f5d7dec284365",
+          "port": "Done"
+        },
+        "target": {
+          "activity": "663cb5d5e47a8f6c",
+          "port": "In"
+        },
+        "vertices": []
+      },
+      {
+        "source": {
+          "activity": "663cb5d5e47a8f6c",
+          "port": "Done"
+        },
+        "target": {
+          "activity": "79a7dc4052288fd7",
+          "port": "In"
+        },
+        "vertices": []
+      }
+    ]
+  }
+}
