@@ -94,7 +94,7 @@ A credential input accepts a secret reference or nothing. A secret is resolved e
 - **Masking**: a value resolved from a secret is masked in faults, incidents and logs that the runtime writes.
 - **Refused secret bindings**: publication refuses a secret on inputs that store, return or show their value.
 - **Sensitive inputs**: declared by the activity; the value is masked in views and logs.
-- **Credential inputs**: declared by an activity built in code; only a secret reference is accepted. *Not yet run by the default host.*
+- **Credential inputs**: declared by an activity built in code; only a secret reference is accepted.
 - **Request size limit of the host**: a request body above the limit is refused with 413 before the workflow starts.
 - **[HTTP Endpoint upload checks](../reference/activities/http/http-endpoint.md)**: file size and allowed types checked before the workflow starts.
 - **[Send HTTP Request answer limit](../reference/activities/http/send-http-request.md)**: an answer above the limit ends on ResponseTooLarge.

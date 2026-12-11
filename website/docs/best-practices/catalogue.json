@@ -1054,9 +1054,7 @@
         "run-history",
         "http-endpoint-limits"
       ],
-      "notYetOnDefaultHost": [
-        "Credential inputs"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "Store activities: \"Store document\" returns a reference, \"Get document\" and \"Delete document\" take one",
@@ -2184,7 +2182,6 @@
         "bulk-dispatch"
       ],
       "notYetOnDefaultHost": [
-        "Installed activities that run in the background",
         "Bulk Dispatch Workflows"
       ],
       "buildingBlocks": [

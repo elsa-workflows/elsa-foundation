@@ -99,7 +99,7 @@ Nothing is needed for the pattern itself. These decide whether it works well:
 - **Variable write order**: one run never applies two writes at the same moment; among writes without a defined order the last committed one wins; draft validation reports them.
 - **Variable write history**: per run, the writes to each variable in commit order, the winning write, and the writes that overwrote a concurrent branch.
 - **[Send HTTP Request](../reference/activities/http/send-http-request.md)** runs its call outside the run's own turn, so calls in parallel branches overlap.
-- **Installed activities that run in the background**: an activity built in code that runs its work outside the run's own turn, so calls in parallel branches overlap. *Not yet run by the default host.*
+- **Installed activities that run in the background**: an activity built in code that runs its work outside the run's own turn, so calls in parallel branches overlap.
 - **[Bulk Dispatch Workflows](../reference/activities/runtime/bulk-dispatch-workflows.md)**: one run per item of a list, with a fixed number in progress at the same time. *Not yet run by the default host.*
 
 ## Checks
