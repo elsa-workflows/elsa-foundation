@@ -313,7 +313,7 @@ def vitest_counters(report: str) -> tuple[dict[str, int], list[str]]:
     if any(type(count) is not int or count < 0 for count in counters):
         return empty, []
     total, passed, failed_count, pending, todo = counters
-    if max(passed, failed_count, pending, todo) > total:
+    if max(passed, failed_count, pending + todo) > total:
         return empty, []
     suites = data.get("testResults")
     if not isinstance(suites, list):
@@ -1326,6 +1326,7 @@ def self_test() -> int:
             for key in ("numPassedTests", "numFailedTests", "numPendingTests", "numTodoTests")
         ]
         invalid_reports += [
+            ("combined pending and todo counts exceed the total", {**valid_report, "numPendingTests": 1, "numTodoTests": 1}),
             ("fractional total with no suite records", {**valid_report, "numTotalTests": 0.5, "testResults": []}),
             ("a claimed pass without assertion records",
              {**valid_report, "testResults": [{**valid_suite, "assertionResults": []}]}),
