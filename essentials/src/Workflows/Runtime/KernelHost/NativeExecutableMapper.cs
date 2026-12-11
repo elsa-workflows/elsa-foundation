@@ -474,7 +474,6 @@ public static class NativeExecutableMapper
             {
                 var gap = input.IsStructureInput ? InstalledActivityGap.StructureInput
                     : input.IsCredential ? InstalledActivityGap.CredentialInput
-                    : input.ConnectionType is not null ? InstalledActivityGap.ConnectionInput
                     : (InstalledActivityGap?)null;
                 if (gap is { } needed)
                     throw NativeMappingRefusedException.Binding(id, input.Key,

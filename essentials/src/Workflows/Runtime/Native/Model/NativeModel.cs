@@ -714,7 +714,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,
             ConsoleOutput = options.ConsoleOutput,
-            Hosted = options.HostedActivities
+            Hosted = options.HostedActivities,
+            Tenant = turn.Tenant
         };
     }
 

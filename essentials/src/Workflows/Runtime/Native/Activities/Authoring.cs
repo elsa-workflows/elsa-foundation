@@ -204,6 +204,8 @@ public class ActivityContext
             (instance, frame, node, attempt, cancellationToken, operationKey ?? frame, recoverySource, iterationPath, effectKey);
 
     internal string? JobTenant { get; init; }
+    /// <summary>The tenant the foundation admitted the instance under, in a turn; null where the turn has none (#6396).</summary>
+    internal string? Tenant { get; init; }
     internal string OperationKey { get; }
     internal string? RecoverySource { get; }
     internal TextWriter? ConsoleOutput { get; init; }
@@ -292,6 +294,12 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 
     /// <summary>Records a warning on this step's execution (#6795).</summary>
     public Action<NativeWarning>? Warn { get; init; }
+
+    /// <summary>
+    /// The tenant the foundation admitted the instance under, or null where the turn has none (#6396). A host applies a
+    /// tenant's connections only to a run of that tenant.
+    /// </summary>
+    public string? Tenant { get; init; }
 }
 
 /// <summary>
@@ -352,7 +360,8 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
                 ProtectedInputs = Ref.ProtectedInputs ?? [],
-                Warn = context.Warn
+                Warn = context.Warn,
+                Tenant = context.Tenant
             }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.

@@ -140,7 +140,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             Scripts = new ScopedScripts(scopes),
             Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
-            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope),
+            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope, tenant.Tenant),
             UserTaskJobs = userTasks,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
@@ -600,15 +600,24 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }
     }
 
-    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does.
-    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeHostedActivities
+    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does. Its
+    // connections are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant (#6396),
+    // as ApplyHttpConnectionAsync applies them only to a protected job of that tenant: a Test Run's isolated tenant gets none.
+    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope, string tenant) : INativeHostedActivities
     {
         public async ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken)
         {
+            // The runner disposes the scope while what the activity revealed is still registered, so a disposal failure is
+            // masked too; disposing it again here is a no-op unless the runner never got the scope.
             await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunAsync(scope.ServiceProvider, call, cancellationToken);
+            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunInScopeAsync(scope, call, cancellationToken,
+                appliesConnections: AppliesConnections(call.Tenant, tenant));
         }
     }
+
+    /// <summary>Whether a run admitted under <paramref name="admitted"/> gets the connections of the shell's <paramref name="tenant"/>.</summary>
+    internal static bool AppliesConnections(string? admitted, string tenant) =>
+        admitted is not null && StringComparer.Ordinal.Equals(admitted, tenant);
 
     private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {

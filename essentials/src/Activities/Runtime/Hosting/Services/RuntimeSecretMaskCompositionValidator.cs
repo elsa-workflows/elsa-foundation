@@ -10,13 +10,13 @@ public sealed record RuntimeSecretMaskComposition(IServiceCollection Services);
 
 /// <summary>
 /// Fails shell activation when the host composes more than one <see cref="IRuntimeSecretMask"/>, naming every
-/// registration, whatever order they were registered in. The runtime registers a default with <c>TryAdd</c>, so a host
-/// that replaces it with <c>services.Replace(...)</c>, or registers its own before the runtime does, composes one.
+/// registration, whatever order they were registered in. A host composes its mask itself; on the kernel host, the
+/// in-process hosting feature registers the default with <c>TryAdd</c> and runs the same count when it composes the shell.
 /// </summary>
 /// <remarks>
 /// A replacement-contract conflict must be prevented at registration time or
-/// detected at startup. The activator registers resolved values with the mask and the work handlers mask with it, each
-/// resolving the one registration; a second registration would make one of them win by registration order. This check
+/// detected at startup. Whatever registers revealed values with the mask and whatever masks with it each resolve the one
+/// registration; a second registration would make one of them win by registration order. This check
 /// reads the composed service collection once every feature has registered, and counts registrations rather than
 /// resolving them, as <see cref="RuntimeSecretResolverCompositionValidator"/> does for the secret resolver.
 /// </remarks>
