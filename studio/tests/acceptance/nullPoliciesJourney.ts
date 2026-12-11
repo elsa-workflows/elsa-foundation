@@ -459,7 +459,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const diagPublication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${diagVersion.id}/publish`, "POST", {});
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${diagPublication.artifactId}/execute`, "POST", { sourceReferenceId: diagPublication.sourceReferenceId });
     const runtimePath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(runtimePath)).instance.status, { timeout: 30_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(statusPath => page.request.fetch(`${backend}${statusPath}`), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
     const detail = await api<{ activities: { authoredActivityId: string; activityExecutionId: string }[] }>(runtimePath);
     async function warnings(node: string) {
       const execution = detail.activities.find(item => item.authoredActivityId === node)!;
