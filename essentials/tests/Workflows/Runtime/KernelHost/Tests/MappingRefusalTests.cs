@@ -258,13 +258,13 @@ public sealed class MappingRefusalTests
     [Fact]
     public void An_input_the_kernel_does_not_model_is_refused_unless_native_behaves_as_it_says()
     {
-        AssertBinding(Refused(Sequence("root", Node("wait", Types.Event, [Literal("EventName", "paid", "String"), Literal("CorrelationId", "order-1", "String")]))),
-            "wait", "CorrelationId");
+        AssertBinding(Refused(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", "admins", "String")]))),
+            "in", "Policy");
         AssertBinding(Refused(Sequence("root", WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String")))), "w", "color");
         AssertBinding(Refused(Sequence("root", Node("delay", Types.Delay, [VariableRead("Duration", "v-d")])), Variable("v-d", "d")), "delay", "Duration");
 
-        // A null correlation id is what Native does.
-        NativeExecutableMapper.Map(Executable(Sequence("root", Node("wait", Types.Event, [Literal("EventName", "paid", "String"), Literal("CorrelationId", null, "String")]))));
+        // A null policy is what Native does.
+        NativeExecutableMapper.Map(Executable(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", null, "String")]))));
     }
 
     [Fact]
