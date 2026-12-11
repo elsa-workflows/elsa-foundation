@@ -136,8 +136,10 @@ internal static partial class WorkbenchPostgresPreview
                 var terminalActivity = terminal.GetProperty("activityExecutionId").GetString()!;
                 var historyRoute = $"/runtime/workflows/instances/{Uri.EscapeDataString(run)}/history?limit=100";
                 var history = await ReadAsync(historyRoute, session: session);
-                Require(history.GetProperty("scannedThroughSequence").GetInt64() == history.GetProperty("upperSequence").GetInt64(),
-                    $"The history page covers all retained events for {run}.");
+                Require(history.GetProperty("scopeComplete").GetBoolean() &&
+                    history.GetProperty("coverage").GetProperty("purgedThroughSequence").GetInt64() == 0 &&
+                    history.GetProperty("scannedThroughSequence").GetInt64() == history.GetProperty("upperSequence").GetInt64(),
+                    $"The history page covers all committed activity events for {run}.");
 
                 // The activity timeline collapses repeat completions for the same execution ID.
                 var completions = history.GetProperty("items").EnumerateArray()
