@@ -43,8 +43,15 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         var (gap, unloadable) = Inspect(type);
         if (unloadable is not null)
             return $"{type.Name} cannot be loaded on this host ({unloadable.Message.TrimEnd('.')}). Deploy what it needs, or remove the node.";
-        return gap is { } need ? $"{type.Name} {Describe(need)}, which this host does not run for installed activities yet. " +
-            "Remove the node, or replace it with an activity this host runs." : null;
+        return gap switch
+        {
+            null => null,
+            // A class on the old runtime core has no callbacks for its children; the public contract has (spec 1265).
+            InstalledActivityGap.StructureInput => $"{type.Name} {Describe(InstalledActivityGap.StructureInput)} on the old activity contract, " +
+                "which has no callbacks for its children. Derive it from Elsa.Activities.CompositeActivity and register it with AddActivity to run it on this host.",
+            { } need => $"{type.Name} {Describe(need)}, which this host does not run for installed activities yet. " +
+                "Remove the node, or replace it with an activity this host runs."
+        };
     }
 
     /// <summary>What an installed activity needs that this host does not run yet, in words that fit "{Activity} …".</summary>

@@ -370,6 +370,9 @@ public static class NativeExecutableMapper
                     if (ClrAlias(node) is not null)
                         return typeof(Native.HostedActivity);
                 }
+                // A composite on the public contract runs through the engine's installed-composite node (spec 1265).
+                else if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Composite)
+                    return typeof(Native.HostedComposite);
                 throw NativeMappingRefusedException.Registration(id,
                     $"This host does not run the implementation registered for {node.ActivityType} {registration.Descriptor.Version} yet.");
             }
@@ -437,12 +440,16 @@ public static class NativeExecutableMapper
                 throw NativeMappingRefusedException.Activity(id,
                     "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
             if (type == typeof(Native.HostedActivity)) RequireHostedShape(source);
+            var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
+            if (composite is not null) RequireCompositeShape(source, composite);
             var node = new Native.Node(id, type)
             {
                 TestRunChild = child,
                 Hosted = type == typeof(Native.HostedActivity) && HostedRef(source) is { } hosted
                     ? hosted with { PinnedVersion = registrations is null ? null : source.ActivityTypeVersion }
+                    : composite is not null ? CompositeRef(source, composite)
                     : null,
+                Structure = composite is not null && source.Structure is { } structure ? ToNode(structure.Payload) : null,
                 FaultsOnLostUpdate = source.Metadata.GetValueOrDefault(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateMode) == Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateModeFault
             };
             if (source.IntrinsicKind is not null)
@@ -475,11 +482,52 @@ public static class NativeExecutableMapper
                 var gap = input.IsStructureInput ? InstalledActivityGap.StructureInput
                     : input.IsCredential ? InstalledActivityGap.CredentialInput
                     : (InstalledActivityGap?)null;
+                if (gap == InstalledActivityGap.StructureInput)
+                    throw NativeMappingRefusedException.Binding(id, input.Key,
+                        $"This activity {InstalledActivities.Describe(InstalledActivityGap.StructureInput)} ('{input.Key}') on the old activity contract, which has " +
+                        "no callbacks for its children. Derive it from Elsa.Activities.CompositeActivity and register it with AddActivity to run it on this host.");
                 if (gap is { } needed)
                     throw NativeMappingRefusedException.Binding(id, input.Key,
                         $"This activity {InstalledActivities.Describe(needed)} ('{input.Key}'), which this host does not run for installed activities yet. " +
                         "Remove the node, or replace it with an activity this host runs.");
             }
+        }
+
+        /// <summary>
+        /// What an installed composite's node may hold on this host (spec 1265): children only in the slots its registration
+        /// declares, a compiled structure of the kind and schema it declares, no credential or connection input and no
+        /// background placement, since a composite decides over its children and calls nothing outside.
+        /// </summary>
+        private static void RequireCompositeShape(ExecutableNode source, Elsa.Activities.ActivityDescriptor descriptor)
+        {
+            var id = source.ExecutableNodeId;
+            if (source.ExecutionPlacement != ActivityExecutionPlacement.Inline)
+                throw NativeMappingRefusedException.Activity(id,
+                    $"{descriptor.Type} has child activities and runs inside the run's turn, so it cannot be placed in the background. Turn off running it in the background.");
+            if (descriptor.Inputs.Where(input => input.IsCredential || input.ConnectionType is not null)
+                    .OrderBy(input => input.Key, StringComparer.Ordinal).FirstOrDefault() is { } outside)
+                throw NativeMappingRefusedException.Binding(id, outside.Key,
+                    $"{descriptor.Type} has child activities and a {(outside.IsCredential ? "credential" : "connection")} input ('{outside.Key}'). " +
+                    "A composite decides over its children and calls nothing outside, so this host does not run it. Move the call into a child activity.");
+            if (source.ChildSlots.FirstOrDefault(slot => !descriptor.Slots.Any(declared => declared.Key == slot.Name ||
+                    declared.SlotNameTemplate is not null && slot.Name.StartsWith(declared.Key, StringComparison.Ordinal))) is { } unknown)
+                throw NativeMappingRefusedException.Activity(id,
+                    $"Child slot '{unknown.Name}' is not one {descriptor.Type} {descriptor.Version} declares. Move its children into a declared slot, or republish the workflow from source.");
+            if (source.Structure is { } structure && (descriptor.Structure?.Kind != structure.Kind || descriptor.Structure.SchemaVersion != structure.SchemaVersion))
+                throw NativeMappingRefusedException.Activity(id,
+                    $"The compiled structure '{structure.Kind}' at schema {structure.SchemaVersion} is not the one {descriptor.Type} {descriptor.Version} reads. Republish the workflow from source.");
+        }
+
+        // An installed composite as its node pins it: its type key and version, and the outcomes it may complete on.
+        private static Native.HostedActivityRef CompositeRef(ExecutableNode source, Elsa.Activities.ActivityDescriptor descriptor)
+        {
+            var outcomes = ResolveOutcomes(source, descriptor);
+            if (source.ActivityContract is { } contract) outcomes.UnionWith(contract.Outcomes);
+            return new(descriptor.Type, External: false)
+            {
+                PinnedVersion = source.ActivityTypeVersion,
+                Outcomes = [.. outcomes.Order(StringComparer.Ordinal)]
+            };
         }
 
         private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
@@ -616,6 +664,11 @@ public static class NativeExecutableMapper
                 MapFlowchart(source, node, children, scope);
             else if (type == typeof(Native.GraphActivity))
                 MapGraph(source, node, children, scope);
+            // An installed composite reads its children by slot (spec 1265): each keeps its slot, in the order publication placed it.
+            else if (type == typeof(Native.HostedComposite))
+                foreach (var slot in source.ChildSlots)
+                    foreach (var child in slot.Activities)
+                        node.Children.Add(Slotted(MapNode(children.Take(child.ExecutableNodeId), scope), slot.Name));
             // Leaves: Children.RequireAllPlaced refuses any child they carry.
             return consumed;
         }
@@ -1236,6 +1289,17 @@ public static class NativeExecutableMapper
                     : projections.TryGetValue(projection, out var declared) ? declared.Path == "$" ? "" : declared.Path
                     : throw NativeMappingRefusedException.Binding(node, input,
                         $"The activity '{producer}' has no result '{projection}'. Read one of its results: {string.Join(", ", projections.Keys.Order(StringComparer.Ordinal))}.");
+                foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
+                return Join(path, segments) ?? "";
+            }
+            if (type == typeof(Native.HostedComposite))
+            {
+                // An installed composite's result is what it completes with, read at its registration's output paths.
+                var outputs = registrations![producer].Descriptor.Outputs;
+                var path = projection == WholeResult ? ""
+                    : outputs.FirstOrDefault(output => output.Key == projection) is { } declared ? declared.Path is null or "$" ? "" : declared.Path
+                    : throw NativeMappingRefusedException.Binding(node, input,
+                        $"The activity '{producer}' has no result '{projection}'. Read one of its results: {string.Join(", ", outputs.Select(output => output.Key).Order(StringComparer.Ordinal))}.");
                 foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
                 return Join(path, segments) ?? "";
             }

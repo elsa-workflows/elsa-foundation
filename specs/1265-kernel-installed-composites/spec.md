@@ -72,11 +72,14 @@ slot; the children run in the order the composite schedules them; the composite 
 
 1. **Given** a child faults, **When** the composite does not override `OnChildFaulted`, **Then** the composite faults with
    the child's fault and the run faults (under the Fault incident strategy).
-2. **Given** a child faults and the composite overrides `OnChildFaulted`, **When** it completes instead, **Then** the run
-   goes on.
+2. **Given** a child faults and the composite overrides `OnChildFaulted`, **When** it schedules another child instead,
+   **Then** that child runs; under the Fault incident strategy the run still ends on the child's incident once the work
+   left is done, as for any composite; under ContinueWithIncidents the composite hears the child through
+   `OnChildCompleted` with outcome `Faulted` and the run goes on.
 3. **Given** a callback throws, **When** the engine runs it, **Then** the composite faults with the exception's type and
    message and the run faults; nothing of the callback's half-done scheduling survives.
-4. **Given** the composite calls `Fault`, **Then** its running children are cancelled and it faults.
+4. **Given** the composite calls `Fault`, **Then** its running and scheduled children are cancelled and it faults, under
+   either incident strategy.
 5. **Given** the run is cancelled while a child of the composite waits, **When** the cancellation is applied, **Then** the
    child and the composite are cancelled and the run ends cancelled.
 6. **Given** the composite calls `Cancel` on a running child and completes, **Then** the child is cancelled and the run

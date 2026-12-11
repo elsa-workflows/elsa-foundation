@@ -141,6 +141,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             Scripts = new ScopedScripts(scopes),
             Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
             HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope, ConnectionTenantFor),
+            HostedComposites = new InstalledComposites(scopes),
             UserTaskJobs = userTasks,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
