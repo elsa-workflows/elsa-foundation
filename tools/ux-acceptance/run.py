@@ -1144,6 +1144,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
                     backend_shells = json.loads((item['backend'] / 'shells.json').read_text(encoding='utf-8-sig'))
                     if step_state:
                         features = backend_shells['CShells']['Shells']['default']['Features']
+                        features['StepStateAcceptanceProbe'] = {}
                         for name in ['ActivitiesDesignEntityFrameworkCore', 'WorkflowsDesignEntityFrameworkCore', 'Elsa3ImportActivitiesEntityFrameworkCore']:
                             features[name] = {'ConnectionString': 'Data Source=step-state-design.db'}
                         for name in ['Elsa3Mapping', 'Elsa3ImportJsonActivities', 'Elsa3ImportActivitiesPublishing']:
