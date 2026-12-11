@@ -514,28 +514,57 @@ public sealed record ForEachState
 {
     public JsonArray Items { get; set; } = [];
     public int Index { get; set; }
+
+    /// <summary>Whether the passes hide currentIndex, pinned on entry with the items (spec 1256); not written when false.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HidesIndex { get; set; }
 }
 
-/// <summary>Each pass runs the body in an iteration scope that declares currentItem and currentIndex.</summary>
+/// <summary>
+/// Each pass runs the body in an iteration scope that declares currentItem and, unless <see cref="ExposeIndex"/> is off,
+/// currentIndex (spec 1256). A pass whose index is hidden carries it in its tag, so it stays its own iteration.
+/// </summary>
 [InterventionParent(2)]
 public sealed class ForEach : CompositeActivity, IInterventionParent
 {
     private const int MaxItems = 1_000;
+    private const string ItemVariable = "currentItem";
+    private const string IndexVariable = "currentIndex";
 
     JsonNode? IInterventionParent.PrepareRetry(Node definition, JsonNode? state, RetryChild child)
     {
         var progress = Values.To<ForEachState>(state) ?? throw new InvalidOperationException("Missing iteration retry obligation.");
-        if (progress.Items is null || progress.Index < 0 || progress.Index >= progress.Items.Count || child.Tag is not null || definition.Children.Count != 1 || definition.Children[0].Id != child.Node ||
-            child.Scope is not { Count: 2 } || !child.Scope.TryGetValue("currentIndex", out var index) || index is not JsonValue value || !value.TryGetValue<int>(out var current) || current != progress.Index ||
-            !child.Scope.TryGetValue("currentItem", out var item) || !JsonNode.DeepEquals(item, progress.Items[progress.Index]))
+        if (progress.Items is null || progress.Index < 0 || progress.Index >= progress.Items.Count || definition.Children.Count != 1 || definition.Children[0].Id != child.Node ||
+            child.Scope is not { } scope || (child.Tag is null) == progress.HidesIndex || scope.Count != (progress.HidesIndex ? 1 : 2) || PassOf(child.Tag, scope) != progress.Index ||
+            !scope.TryGetValue(ItemVariable, out var item) || !JsonNode.DeepEquals(item, progress.Items[progress.Index]))
             throw new InvalidOperationException("Invalid iteration retry obligation.");
         return state?.DeepClone(); // only ordinary successful completion advances Index
     }
     [Input] public JsonArray? Items { get; set; }
 
-    /// <summary>The body's iteration is its committed scope's currentIndex (round 5 C).</summary>
+    /// <summary>
+    /// Whether the body sees the pass's index as currentIndex: on unless the JSON false, or text that reads as false, as
+    /// publication reads it (LoopStructureHandler); on when not set. Read on entry and pinned with the items, as the
+    /// callbacks do not read the inputs again.
+    /// </summary>
+    [Input] public JsonNode? ExposeIndex { get; set; } = true;
+
+    /// <summary>The body's iteration is its pass's index: its committed scope's currentIndex, or its tag when the index is hidden (round 5 C).</summary>
     protected internal override string? IterationOf(JsonNode? state, string? childTag, IReadOnlyDictionary<string, JsonNode?>? childScope, string? childLexicalScope) =>
-        childScope is not null && childScope.TryGetValue("currentIndex", out var index) && index is JsonValue v && v.TryGetValue<int>(out var i) ? i.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        PassOf(childTag, childScope)?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    // A pass with its index exposed has no tag; one with the index hidden has the index as its tag and none in its scope.
+    private static int? PassOf(string? tag, IReadOnlyDictionary<string, JsonNode?>? scope)
+    {
+        if (tag is null)
+            return scope is not null && scope.TryGetValue(IndexVariable, out var index) && index is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
+        return scope is not null && !scope.ContainsKey(IndexVariable) &&
+               int.TryParse(tag, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var pass) ? pass : null;
+    }
+
+    private bool HidesIndex() => ExposeIndex is JsonValue value &&
+        (value.GetValueKind() == JsonValueKind.False ||
+         value.GetValueKind() == JsonValueKind.String && bool.TryParse(value.GetValue<string>().Trim(), out var exposed) && !exposed);
 
     protected internal override void Execute(CompositeContext context)
     {
@@ -545,8 +574,9 @@ public sealed class ForEach : CompositeActivity, IInterventionParent
             context.Fault(new ActivityFault("foreach.items.limit", $"ForEach accepts at most {MaxItems} items. It received {items.Count}."));
             return;
         }
-        context.SetState(new ForEachState { Items = items });
-        Next(context, items, 0);
+        var hidesIndex = HidesIndex();
+        context.SetState(new ForEachState { Items = items, HidesIndex = hidesIndex });
+        Next(context, items, 0, hidesIndex);
     }
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
@@ -564,21 +594,24 @@ public sealed class ForEach : CompositeActivity, IInterventionParent
             throw new InvalidOperationException("Invalid ForEach state.");
         var index = current + 1;
         state[nameof(ForEachState.Index)] = index;
-        Next(context, items, index);
+        Next(context, items, index, state[nameof(ForEachState.HidesIndex)] is JsonValue hides && hides.GetValueKind() == JsonValueKind.True);
     }
 
-    private static void Next(CompositeContext context, JsonArray items, int index)
+    private static void Next(CompositeContext context, JsonArray items, int index, bool hidesIndex)
     {
         if (index >= items.Count || context.Children.Count == 0)
         {
             context.Complete();
             return;
         }
-        context.Schedule(context.Children[0], scope: new Dictionary<string, JsonNode?>
+        var scope = new Dictionary<string, JsonNode?> { [ItemVariable] = items[index]?.DeepClone() };
+        if (hidesIndex)
         {
-            ["currentItem"] = items[index]?.DeepClone(),
-            ["currentIndex"] = index,
-        });
+            context.Schedule(context.Children[0], tag: index.ToString(System.Globalization.CultureInfo.InvariantCulture), scope: scope);
+            return;
+        }
+        scope[IndexVariable] = index;
+        context.Schedule(context.Children[0], scope: scope);
     }
 }
 
@@ -968,6 +1001,20 @@ public sealed record HttpRequest(string Method, string Path, JsonNode? Body = nu
     /// <summary>The first uploaded file, set by a completed <see cref="HttpEndpoint"/> only; null when there is none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public HttpFile? File { get; init; }
+
+    /// <summary>
+    /// The path below the HTTP edge's base path, without leading or trailing slashes: the designer's request path
+    /// (spec 1257). Null for a request the edge did not stamp; <see cref="Path"/> is then read without its slashes.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EndpointPath { get; init; }
+
+    /// <summary>
+    /// For a body the edge parsed as JSON, its text as the client sent it: the designer's request body (spec 1257). A text
+    /// body is its <see cref="Body"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BodyText { get; init; }
 }
 
 /// <summary>
@@ -1012,6 +1059,11 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
     [Input] public bool RespondBeforeCommit { get; set; }
     /// <summary>Whether a request on its route starts a run where one begins; false, it only waits (<see cref="NativeStartTriggers"/>).</summary>
     [Input] public bool CanStartWorkflow { get; set; } = true;
+    /// <summary>
+    /// Whether the result also holds the request in the designer's shape, as <c>Request</c> (spec 1257). The request's own
+    /// members stay, so its other reads keep their paths. The mapper sets it for every published node.
+    /// </summary>
+    [Input] public bool DesignerResult { get; set; }
 
     // The route's request settings (HttpRouteOptions): the HTTP edge applies them to a request on its route, so they do
     // not change what the activity does.
@@ -1032,7 +1084,7 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
 
     protected override ValueTask<Transition> ExecuteAsync(StartContext<HttpRequest> context)
     {
-        if (CanStartWorkflow && context.TryGetTrigger(out var request)) return new(Complete(WithFiles(request)));
+        if (CanStartWorkflow && context.TryGetTrigger(out var request)) return new(Completed(request));
         // Without route values bound the path is a literal route, as before templates: an expression may compute it,
         // braces and all (HttpRoutes refuses a literal template with parameters and no RouteValues bound). Bound values that
         // came out null on a template fault here rather than wait on a key no request reaches.
@@ -1057,7 +1109,17 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
         return new(Suspend(new HttpWaitState(Method, path), trigger));
     }
 
-    protected override ValueTask<Transition> ResumeAsync(ResumeContext<HttpWaitState, HttpRequest> context) => new(Complete(WithFiles(context.Trigger)));
+    protected override ValueTask<Transition> ResumeAsync(ResumeContext<HttpWaitState, HttpRequest> context) => new(Completed(context.Trigger));
+
+    private Transition Completed(HttpRequest request)
+    {
+        // The stamped path and body text serve the designer's request only: the Native result reads as before.
+        var native = WithFiles(request) with { EndpointPath = null, BodyText = null };
+        if (!DesignerResult) return Complete(native);
+        var result = (JsonObject)Values.From(native)!;
+        result["Request"] = DesignerHttpResults.Request(request);
+        return DesignerResults.Complete(result);
+    }
 
     // The result reads as the designer's: Files, empty without uploads, and File, the first upload or null (spec 1247 D5).
     private static HttpRequest WithFiles(HttpRequest request) => request with
@@ -1082,6 +1144,11 @@ public sealed class WriteHttpResponse : Activity<HttpResponse>
     [Input] public JsonNode? Body { get; set; }
     /// <summary>Response headers besides the content type. Each value is a scalar or a single string in an array.</summary>
     [Input] public JsonObject? Headers { get; set; }
+    /// <summary>
+    /// Whether the result has the designer's shape, <c>{ statusCode, headers, body, contentType }</c>, and a status below 1
+    /// sends 200, as on the designer runtime (spec 1257). The mapper sets it for every published node.
+    /// </summary>
+    [Input] public bool DesignerResult { get; set; }
 
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
@@ -1092,7 +1159,9 @@ public sealed class WriteHttpResponse : Activity<HttpResponse>
         if (string.IsNullOrWhiteSpace(mediaType))
             mediaType = Body?.GetValueKind() == JsonValueKind.String ? "text/plain" : "application/json";
 
-        var response = new HttpResponse(StatusCode, mediaType, Body) { Headers = headers };
-        return new(Complete(response).With(new EmitEffect("response", Values.From(response))));
+        var status = DesignerResult && StatusCode < 1 ? 200 : StatusCode;
+        var response = new HttpResponse(status, mediaType, Body) { Headers = headers };
+        var result = DesignerResult ? DesignerHttpResults.Response(status, Headers, headers, Body, ContentType) : Values.From(response);
+        return new(DesignerResults.Complete(result).With(new EmitEffect("response", Values.From(response))));
     }
 }

@@ -27,7 +27,8 @@ catalog ([#2726](https://github.com/elsa-workflows/elsa-foundation/issues/2726) 
    `NeedsAuthorization` and faults with `ConnectionUnavailableException`. Transient token-endpoint
    failures (5xx or network errors) leave status unchanged.
 7. Access and refresh tokens resolve through `ISecretValueResolver` and are registered with
-   `IRuntimeSecretMask` for logs, outputs and errors.
+   `IRuntimeSecretMask`, which the host masks the activity's recorded fault text with; results, warnings and log lines
+   the activity writes are not masked.
 8. Harness tests against a mock OAuth server; live lab test pending.
 9. Signing/scan stub until valence-works/elsa-control#802.
 

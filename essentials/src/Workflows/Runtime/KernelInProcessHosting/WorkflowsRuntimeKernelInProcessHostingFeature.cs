@@ -158,8 +158,20 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         ConfigureStartDispatcher(services);
     }
 
-    public void PostConfigureServices(IServiceCollection services) =>
+    public void PostConfigureServices(IServiceCollection services)
+    {
         services.TryAddSingleton<IWorkflowExecutableStartPolicy, AllowWorkflowExecutableStartPolicy>();
+        // IRuntimeSecretMask is a replacement contract: this host registers its default with TryAdd, so a host that composes
+        // its own first keeps it, and a second registration fails startup here, naming each, instead of the last one winning.
+        var masks = services
+            .Where(descriptor => descriptor.ServiceType == typeof(IRuntimeSecretMask) && !descriptor.IsKeyedService)
+            .Select(descriptor => descriptor.ImplementationType?.FullName is { } implementation ? $"'{implementation}'"
+                : descriptor.ImplementationInstance?.GetType().FullName is { } instance ? $"an instance of '{instance}'"
+                : "a factory registration")
+            .ToArray();
+        if (masks.Length > 1)
+            throw new Elsa.Workflows.Runtime.Core.Exceptions.MultipleRuntimeSecretMasksException(masks);
+    }
 
     internal void ConfigureServices(IServiceCollection services, KernelShellStorage storage, bool protectChildExecutables = false)
     {
@@ -191,6 +203,12 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         // A singleton, as the shell's KernelServing that holds it in its capabilities is: it keeps no state of a run, and each
         // run takes its services from a scope of its own (KernelShellRuntime.ScopedInstalledActivities).
         services.AddSingleton(sp => new InstalledActivities(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
+        // #6396: an installed activity with a connection input resolves the connection through a service that registers the
+        // revealed credentials with the mask, under the activity's invocation; InstalledActivities masks fault text with it.
+        // Scoped, so it holds only the values of the run whose scope it belongs to.
+        services.TryAddScoped<IRuntimeSecretMask, Elsa.Workflows.Runtime.Services.Values.DefaultRuntimeSecretMask>();
+        // #6396: the installed-activity runner closes it for a run of another tenant (a Test Run); connection applicators read it.
+        services.TryAddScoped<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>();
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         var httpSelection = new KernelHttpEndpointSelection(AllowsHttp, RequiresHttp);

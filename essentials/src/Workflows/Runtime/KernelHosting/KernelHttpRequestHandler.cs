@@ -36,12 +36,15 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
             await WriteAsync(context, KernelHttpEdge.NotFound, clientAborted);
             return;
         }
+        // The designer's request path (spec 1257): below the base path, as ASP.NET Core decodes it, without slashes.
+        var decoded = (request.PathBase + request.Path).Value ?? "";
+        var endpointPath = (decoded.StartsWith(basePath, StringComparison.OrdinalIgnoreCase) ? decoded[basePath.Length..] : sent[basePath.Length..]).Trim('/');
 
         // The route's own request timeout, when shorter, is its deadline (spec 1258 D2).
         var routeTimeout = match.Route.Route?.Options.Timeout is { } authored && authored < timeout ? authored : timeout;
         if (!enforceRequestTimeout)
         {
-            await WriteAsync(context, await AnswerAsync(context, match.Route, match.Slot, null, routeTimeout, clientAborted), clientAborted);
+            await WriteAsync(context, await AnswerAsync(context, match.Route, match.Slot, endpointPath, null, routeTimeout, clientAborted), clientAborted);
             return;
         }
 
@@ -52,7 +55,7 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
         context.RequestAborted = deadline.Token;
         try
         {
-            var answer = await AnswerAsync(context, match.Route, match.Slot, matchedAt, routeTimeout, deadline.Token);
+            var answer = await AnswerAsync(context, match.Route, match.Slot, endpointPath, matchedAt, routeTimeout, deadline.Token);
             await WriteAsync(context, answer, deadline.Token);
         }
         catch (OperationCanceledException) when (clientAborted.IsCancellationRequested)
@@ -109,7 +112,7 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
     }
 
     private async Task<KernelHttpAnswer> AnswerAsync(HttpContext context, NativeHttpRouteMatch route, KernelServedSlot? slot,
-        long? matchedAt, TimeSpan routeTimeout, CancellationToken token)
+        string endpointPath, long? matchedAt, TimeSpan routeTimeout, CancellationToken token)
     {
         var request = context.Request;
         var options = route.Route?.Options ?? HttpRouteOptions.None;
@@ -123,6 +126,7 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
 
         JsonNode? body = null;
         IReadOnlyList<HttpFile>? files = null;
+        string? bodyText = null;
         if (context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
         {
             if (request.ContentLength > bound) return TooLarge(bound);
@@ -154,12 +158,17 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
                 {
                     try { body = JsonNode.Parse(read); }
                     catch (JsonException) { return Plain(400, "the request body is not JSON"); }
+                    // The designer's request body is the text as sent, as its request reader decodes it (spec 1257).
+                    bodyText = Encoding.UTF8.GetString(read);
                 }
                 else return Plain(415, $"this endpoint reads JSON, text and multipart form bodies, not {type.MediaType}");
             }
         }
 
-        var message = new NativeHttpRequest(request.Method, request.Path, body) { Query = query, Headers = headers, Files = files };
+        var message = new NativeHttpRequest(request.Method, request.Path, body)
+        {
+            Query = query, Headers = headers, EndpointPath = endpointPath, BodyText = bodyText, Files = files
+        };
         Contract.Target target;
         string kind;
         string? payload;

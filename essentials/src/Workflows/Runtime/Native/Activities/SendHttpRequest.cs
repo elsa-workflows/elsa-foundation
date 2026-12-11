@@ -7,7 +7,10 @@ using System.Text.Json.Nodes;
 
 namespace Kernel.Native;
 
-/// <summary>What <see cref="SendHttpRequest"/> received: the status, the headers by lower-case name, and the body.</summary>
+/// <summary>
+/// What <see cref="SendHttpRequest"/> received: the status, the headers by lower-case name, and the body. With
+/// <see cref="SendHttpRequest.DesignerResult"/> the activity completes with the designer's shape of it instead.
+/// </summary>
 /// <param name="Headers">
 /// Each header's values joined into one text under its lower-case name; with <see cref="SendHttpRequest.DesignerResult"/>,
 /// each header's values as an array under the name the server sent.
@@ -79,9 +82,10 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
     [Input] public string? Connection { get; set; }
 
     /// <summary>
-    /// Whether the result has the shape the designer's activity returns (spec 1250): the body as text, never parsed, and
-    /// each header's values as an array under the name the server sent. A charset the host does not know then faults the
-    /// activity. The mapper sets it for every published node.
+    /// Whether the result has the shape the designer's activity returns (spec 1250, spec 1257):
+    /// <c>{ statusCode, responseBody, responseHeaders }</c>, the body as text, never parsed, and each header's values as an
+    /// array under the name the server sent; without a response, each member is null. A charset the host does not know
+    /// then faults the activity. The mapper sets it for every published node.
     /// </summary>
     [Input] public bool DesignerResult { get; set; }
 
@@ -124,8 +128,8 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
             if (unknownCharset is not null)
                 return Fault("http.response.invalid", $"The response names the charset '{unknownCharset}', which this host cannot read.");
             return tooLarge
-                ? Complete(new HttpResponseResult(status, headers, null), TooLargeOutcome)
-                : Complete(new HttpResponseResult(status, headers, mask is null ? body : MaskBody(body, mask)), OutcomeOf(status, expected));
+                ? Completed(new HttpResponseResult(status, headers, null), TooLargeOutcome)
+                : Completed(new HttpResponseResult(status, headers, mask is null ? body : MaskBody(body, mask)), OutcomeOf(status, expected));
         }
         catch (BoundConnectionUnavailableException)
         {
@@ -133,11 +137,11 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
         }
         catch (OperationCanceledException) when (!context.CancellationToken.IsCancellationRequested)
         {
-            return Complete(null, TimeoutOutcome);
+            return Completed(null, TimeoutOutcome);
         }
         catch (Exception transport) when (transport is HttpRequestException or IOException or InvalidDataException && !context.CancellationToken.IsCancellationRequested)
         {
-            return Complete(null, FailedOutcome);     // a refused connection, a reset mid-body, a broken encoding
+            return Completed(null, FailedOutcome);     // a refused connection, a reset mid-body, a broken encoding
         }
         catch (Exception) when (usesScopedConnection)
         {
@@ -145,6 +149,11 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
             return Fault("http.connection.response.invalid", "The job could not read a safe bound HTTP response.");
         }
     }
+
+    // With DesignerResult, the designer's SendHttpRequestResult (spec 1257): no response is null members, as its NoResponse.
+    private Transition Completed(HttpResponseResult? result, string outcome) => DesignerResult
+        ? DesignerResults.Complete(DesignerResults.Response(result?.StatusCode, result?.Body, result?.Headers), outcome)
+        : Complete(result, outcome);
 
     private async ValueTask<INativeHttpConnectionMask?> ApplyConnectionAsync(HttpRequestMessage request, ActivityContext context,
         CancellationToken cancellationToken)
