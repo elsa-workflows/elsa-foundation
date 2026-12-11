@@ -18,9 +18,17 @@
 | Arguments | `arguments` | System.Text.Json.JsonElement | No |  |  |
 | Possible Outcomes | `possibleOutcomes` | List of String | No |  |  |
 
+### Set by the host
+
+The kernel's activity also reads these inputs. No input of the activity sets them.
+
+| Kernel input | Value |
+|---|---|
+| `DesignerResult` | `true` |
+
 ## Outputs
 
-Result type: Elsa.Activities.Scripting.Activities.RunJavaScriptResult. Reading the whole result: *Not yet run by the default host.*
+Result type: Elsa.Activities.Scripting.Activities.RunJavaScriptResult.
 
 | Output | Key | Type | Description |
 |---|---|---|---|

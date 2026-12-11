@@ -15,9 +15,9 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Event Name | `EventName` | String | Yes |  |  |
-| Correlation ID | `CorrelationId` | String | No |  | *Not yet run by the default host.* |
+| Correlation ID | `CorrelationId` | String | No |  |  |
 | Start new workflows | `CanStartWorkflow` | Boolean | No | `true` | Allow matching events to start new workflow instances. When off, this activity can still wait for events in an existing workflow. |
-| Match deadline | `ExpiresAt` | DateTimeOffset? | No |  | Optional deadline for matching this wait. Expiry does not wake, time out or cancel the activity. *Not yet run by the default host.* |
+| Match deadline | `ExpiresAt` | DateTimeOffset? | No |  | Optional deadline for matching this wait. Expiry does not wake, time out or cancel the activity. |
 
 ## Outputs
 

@@ -81,7 +81,7 @@ Each finding is a question for the code, not for the pages: keep the difference,
 catalog offers. The activity pages always state the kernel's behaviour. The generator writes this list; do not edit it.
 
 <!-- generated:findings:start -->
-50 findings on 29 activities. The pages state the kernel's behaviour.
+5 findings on 4 activities. The pages state the kernel's behaviour.
 
 **BPMN Process** (`Elsa.BpmnProcess`)
 
@@ -91,132 +91,12 @@ catalog offers. The activity pages always state the kernel's behaviour. The gene
 
 - Studio offers it, but the default host does not run it.
 
-**For Each** (`Elsa.ForEach`)
-
-- Input **Expose Index** (`ExposeIndex`): Studio offers it, but the kernel ignores it.
-
-**Switch** (`Elsa.Switch`)
-
-- Outcomes: one outcome per case, named after the case's label. With the mode `MatchAny`, every matching case's label. Studio's catalog does not describe this.
-
 **Http Endpoint** (`Elsa.HttpEndpoint`)
 
-- Input **Start new workflows** (`CanStartWorkflow`): Studio fills in no value; the kernel uses `false` when it is not set.
-- Input **Supported Methods** (`SupportedMethods`): Studio fills in no value; the kernel uses `GET` when it is not set.
-- Input **Response mode** (`ResponseMode`): Studio offers it, but the default host refuses a value on it.
 - Input **Authorize** (`Authorize`): Studio offers it, but the default host refuses a value on it.
 - Input **Policy** (`Policy`): Studio offers it, but the default host refuses a value on it.
-- Input **Request Timeout** (`RequestTimeout`): Studio offers it, but the default host refuses a value on it.
-- Input **Request Size Limit** (`RequestSizeLimit`): Studio offers it, but the default host refuses a value on it.
-- Input **File size limit** (`FileSizeLimit`): Studio offers it, but the default host refuses a value on it.
-- Input **Allowed file extensions** (`AllowedFileExtensions`): Studio offers it, but the default host refuses a value on it.
-- Input **Blocked file extensions** (`BlockedFileExtensions`): Studio offers it, but the default host refuses a value on it.
-- Input **Allowed MIME types** (`AllowedMimeTypes`): Studio offers it, but the default host refuses a value on it.
-- Output **Request** (`Request`): the default host lets a workflow read only `method` of it.
-- Output **Files** (`Files`): Studio offers it, but the default host refuses a read of it.
-- Output **File** (`File`): Studio offers it, but the default host refuses a read of it.
-
-**Send Http Request** (`Elsa.SendHttpRequest`)
-
-- Input **Timeout** (`Timeout`): Studio fills in no value; the kernel uses `60 seconds` when it is not set.
-- The whole result: the default host refuses a read of it; read its outputs instead.
-- Outcome **ResponseTooLarge**: the kernel can end on it, but Studio does not list it.
-
-**Write Http Response** (`Elsa.WriteHttpResponse`)
-
-- Output **Status Code** (`StatusCode`): Studio offers it, but the default host refuses a read of it.
-- Output **Headers** (`Headers`): Studio offers it, but the default host refuses a read of it.
-- Output **Body** (`Body`): Studio offers it, but the default host refuses a read of it.
-- Output **Content Type** (`ContentType`): Studio offers it, but the default host refuses a read of it.
-- The whole result: the default host refuses a read of it; read its outputs instead.
-
-**Create Event** (`Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent`)
-
-- Studio offers it, but the default host does not run it.
-
-**Download File** (`Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile`)
-
-- Studio offers it, but the default host does not run it.
-
-**Get User** (`Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser`)
-
-- Studio offers it, but the default host does not run it.
-
-**List Events** (`Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents`)
-
-- Studio offers it, but the default host does not run it.
-
-**List Messages** (`Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages`)
-
-- Studio offers it, but the default host does not run it.
-
-**Post Teams Channel Message** (`Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage`)
-
-- Studio offers it, but the default host does not run it.
-
-**Send Mail** (`Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail`)
-
-- Studio offers it, but the default host does not run it.
-
-**Upload File** (`Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile`)
-
-- Studio offers it, but the default host does not run it.
-
-**Event** (`Elsa.Event`)
-
-- Input **Correlation ID** (`CorrelationId`): Studio offers it, but the default host refuses a value on it.
-- Input **Match deadline** (`ExpiresAt`): Studio offers it, but the default host refuses a value on it.
-
-**Publish Event** (`Elsa.PublishEvent`)
-
-- Input **Correlation ID** (`CorrelationId`): Studio offers it, but the default host refuses a value on it.
-- Input **Is Local Event** (`IsLocalEvent`): Studio offers it, but the default host refuses a value on it.
 
 **Bulk Dispatch Workflows** (`Elsa.BulkDispatchWorkflows`)
-
-- Studio offers it, but the default host does not run it.
-
-**Cron** (`Elsa.Cron`)
-
-- The whole result: the default host refuses a read of it; read its outputs instead.
-
-**Timer** (`Elsa.Timer`)
-
-- The whole result: the default host refuses a read of it; read its outputs instead.
-
-**Run JavaScript** (`Elsa.RunJavaScript`)
-
-- The whole result: the default host refuses a read of it; read its outputs instead.
-
-**Add Reaction** (`Elsa.Integrations.Connectors.Slack.Activities.AddReaction`)
-
-- Studio offers it, but the default host does not run it.
-
-**List Channels** (`Elsa.Integrations.Connectors.Slack.Activities.ListChannels`)
-
-- Studio offers it, but the default host does not run it.
-
-**Lookup Channel** (`Elsa.Integrations.Connectors.Slack.Activities.LookupChannel`)
-
-- Studio offers it, but the default host does not run it.
-
-**Lookup User By Email** (`Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail`)
-
-- Studio offers it, but the default host does not run it.
-
-**Reply In Thread** (`Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread`)
-
-- Studio offers it, but the default host does not run it.
-
-**Send Message** (`Elsa.Integrations.Connectors.Slack.Activities.SendMessage`)
-
-- Studio offers it, but the default host does not run it.
-
-**Update Message** (`Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage`)
-
-- Studio offers it, but the default host does not run it.
-
-**Upload File** (`Elsa.Integrations.Connectors.Slack.Activities.UploadFile`)
 
 - Studio offers it, but the default host does not run it.
 <!-- generated:findings:end -->

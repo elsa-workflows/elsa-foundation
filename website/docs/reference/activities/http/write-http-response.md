@@ -19,16 +19,24 @@
 | Content Type | `ContentType` | String | No |  |  |
 | Headers | `Headers` | Dictionary of Array of String | No |  |  |
 
+### Set by the host
+
+The kernel's activity also reads these inputs. No input of the activity sets them.
+
+| Kernel input | Value |
+|---|---|
+| `DesignerResult` | `true` |
+
 ## Outputs
 
-Result type: Elsa.Activities.Http.Models.HttpResponseInstruction. Reading the whole result: *Not yet run by the default host.*
+Result type: Elsa.Activities.Http.Models.HttpResponseInstruction.
 
 | Output | Key | Type | Description |
 |---|---|---|---|
-| Status Code | `StatusCode` | Int32 | *Not yet run by the default host.* |
-| Headers | `Headers` | Dictionary of Array of String | *Not yet run by the default host.* |
-| Body | `Body` | System.Text.Json.JsonElement? | *Not yet run by the default host.* |
-| Content Type | `ContentType` | String | *Not yet run by the default host.* |
+| Status Code | `StatusCode` | Int32 |  |
+| Headers | `Headers` | Dictionary of Array of String |  |
+| Body | `Body` | System.Text.Json.JsonElement? |  |
+| Content Type | `ContentType` | String |  |
 
 ## Outcomes
 

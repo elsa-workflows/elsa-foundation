@@ -24,7 +24,7 @@ Sends an outbound HTTP request and captures the response.
 | Request Headers | `RequestHeaders` | Dictionary of Array of String | No |  |  |
 | Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
 | Expected Status Codes | `ExpectedStatusCodes` | List of Int32 | No |  |  |
-| Timeout | `Timeout` | TimeSpan? | No | `60 seconds` |  |
+| Timeout | `Timeout` | TimeSpan? | No | `00:01:00` |  |
 
 ### Set by the host
 
@@ -36,7 +36,7 @@ The kernel's activity also reads these inputs. No input of the activity sets the
 
 ## Outputs
 
-Result type: Elsa.Activities.Http.Activities.SendHttpRequestResult. Reading the whole result: *Not yet run by the default host.*
+Result type: Elsa.Activities.Http.Activities.SendHttpRequestResult.
 
 | Output | Key | Type | Description |
 |---|---|---|---|

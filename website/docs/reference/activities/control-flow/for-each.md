@@ -15,7 +15,7 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Collection | `Collection` | Any | No |  |  |
-| Expose Index | `ExposeIndex` | Boolean | No |  | The kernel ignores this input. |
+| Expose Index | `ExposeIndex` | Boolean | No | `true` |  |
 
 ## Outputs
 

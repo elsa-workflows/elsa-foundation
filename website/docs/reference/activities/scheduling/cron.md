@@ -16,9 +16,17 @@
 |---|---|---|---|---|---|
 | Expression | `Expression` | String | Yes |  |  |
 
+### Set by the host
+
+The kernel's activity also reads these inputs. No input of the activity sets them.
+
+| Kernel input | Value |
+|---|---|
+| `DesignerResult` | `true` |
+
 ## Outputs
 
-Result type: Elsa.Activities.Scheduling.Activities.CronResult. Reading the whole result: *Not yet run by the default host.*
+Result type: Elsa.Activities.Scheduling.Activities.CronResult.
 
 | Output | Key | Type | Description |
 |---|---|---|---|

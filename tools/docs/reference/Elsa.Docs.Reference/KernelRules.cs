@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Collections;
 using System.Reflection;
 using System.Text.Json;
@@ -145,10 +146,16 @@ internal sealed class KernelRules
             if (target is not null)
             {
                 var property = nativeInputs.GetValueOrDefault(target);
+                // A default the catalog fills in that reaches the kernel as the value the host would bind means the same:
+                // the page shows it as authored.
                 if (AbsentDefault(absent, target, authoredKeys) is { } fromHost)
-                    verdict = verdict with { Default = fromHost.Value, Condition = fromHost.Condition, Notable = true };
+                    verdict = fromHost.Condition is null && SameAsDeclared(input, rule!, ruleKind, fromHost.Raw)
+                        ? verdict with { Default = input.DeclaredDefaultText, Notable = false }
+                        : verdict with { Default = fromHost.Value, Condition = fromHost.Condition, Notable = true };
                 else if (BackgroundDefault(background, target) is { } timeout)
-                    verdict = verdict with { Default = timeout, Notable = true };
+                    verdict = DeclaredMilliseconds(input) == background!.DefaultTimeoutMilliseconds
+                        ? verdict with { Default = input.DeclaredDefaultText, Notable = false }
+                        : verdict with { Default = timeout, Notable = true };
                 else if (ruleKind == "Literal")
                 {
                     // A literal-only input reaches the kernel converted to another unit or shape. When the catalog's default
@@ -271,21 +278,37 @@ internal sealed class KernelRules
             .ToArray();
 
     // A default the host binds when the node leaves the input out: always, or when another authored input is set.
-    private static (string Value, string? Condition)? AbsentDefault(IReadOnlyList<Absent> absent, string target, IReadOnlyList<string> authored)
+    private static (string Value, string? Condition, JsonNode Raw)? AbsentDefault(IReadOnlyList<Absent> absent, string target, IReadOnlyList<string> authored)
     {
         foreach (var entry in absent.Where(entry => string.Equals(entry.Native, target, StringComparison.OrdinalIgnoreCase)))
         {
             if (entry.Applies(_ => false))
-                return (Text(entry.Value), null);
+                return (Text(entry.Value), null, entry.Value);
             foreach (var other in authored)
             {
                 if (entry.Applies(bound => string.Equals(bound, other, StringComparison.OrdinalIgnoreCase)))
-                    return (Text(entry.Value), other);
+                    return (Text(entry.Value), other, entry.Value);
             }
         }
 
         return null;
     }
+
+    // The catalog's default as the kernel receives it: converted by a literal-only rule, else as it is.
+    private static bool SameAsDeclared(AuthoredInput input, object rule, string? ruleKind, JsonNode hostValue)
+    {
+        if (input.DeclaredDefault is not { } declared)
+            return false;
+        var received = ruleKind == "Literal" ? ((Func<JsonNode?, JsonNode?>)Read(rule, "Convert")!)(declared.DeepClone()) : declared;
+        return received is not null && JsonNode.DeepEquals(received, hostValue);
+    }
+
+    // A catalog default written as a time span ([-][d.]hh:mm:ss[.fffffff]), in milliseconds.
+    private static long? DeclaredMilliseconds(AuthoredInput input) =>
+        input.DeclaredDefault is JsonValue value && value.TryGetValue<string>(out var text) &&
+        TimeSpan.TryParseExact(text, "c", System.Globalization.CultureInfo.InvariantCulture, out var span)
+            ? (long)span.TotalMilliseconds
+            : null;
 
     private static bool IsTypeDefault(object instance, PropertyInfo property)
     {
@@ -331,7 +354,17 @@ internal sealed class KernelRules
         try
         {
             var constructor = type.GetConstructors().OrderBy(candidate => candidate.GetParameters().Length).First();
-            instance = constructor.Invoke(constructor.GetParameters().Select(parameter => parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null).ToArray());
+            var arguments = constructor.GetParameters().Select(parameter => parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null).ToArray();
+            // A constructor runs the property initializers before its own body. A body that refuses a missing service
+            // (here: null) has by then set every start value, so the instance is kept when only the body throws.
+            instance = RuntimeHelpers.GetUninitializedObject(type);
+            try
+            {
+                constructor.Invoke(instance, arguments);
+            }
+            catch (TargetInvocationException error) when (error.InnerException is ArgumentException)
+            {
+            }
         }
         catch (Exception error) when (error is TargetInvocationException or MemberAccessException or InvalidOperationException)
         {

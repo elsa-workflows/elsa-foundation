@@ -16,17 +16,17 @@
 |---|---|---|---|---|---|
 | Start new workflows | `CanStartWorkflow` | Boolean | No | `false` | Allow incoming requests to start new workflow instances. When off, this activity can still wait for requests in an existing workflow. |
 | Path | `Path` | String | Yes |  |  |
-| Supported Methods | `SupportedMethods` | List of String | No | `GET` | Options: `GET`, `POST`, `PUT`, `HEAD`, `DELETE`. |
-| Response mode | `ResponseMode` | Elsa.Http.Core.ResponseMode | No |  | Choose whether to wait for the workflow response or accept the request and run the workflow in the background. Options: `Sync` (Wait for workflow response), `Async` (Accept and run in background). *Not yet run by the default host.* |
+| Supported Methods | `SupportedMethods` | List of String | No | `["GET"]` | Options: `GET`, `POST`, `PUT`, `HEAD`, `DELETE`. |
+| Response mode | `ResponseMode` | Elsa.Http.Core.ResponseMode | No | `Sync` | Choose whether to wait for the workflow response or accept the request and run the workflow in the background. Options: `Sync` (Wait for workflow response), `Async` (Accept and run in background). |
 | Route values | `RouteValues` | Dictionary of String | No |  | Set the parameters of a mid-flow route from workflow data. Requires the Actor Foundation workflow runtime. |
 | Authorize | `Authorize` | Boolean | No |  | *Not yet run by the default host.* |
 | Policy | `Policy` | String | No |  | *Not yet run by the default host.* |
-| Request Timeout | `RequestTimeout` | TimeSpan? | No |  | *Not yet run by the default host.* |
-| Request Size Limit | `RequestSizeLimit` | Int64? | No |  | *Not yet run by the default host.* |
-| File size limit | `FileSizeLimit` | Int64? | No |  | The maximum size in bytes of each uploaded file. Larger uploads are refused with 413. *Not yet run by the default host.* |
-| Allowed file extensions | `AllowedFileExtensions` | List of String | No |  | Only files with these extensions (for example .pdf) are accepted. Leave empty to allow all. Others are refused with 415. *Not yet run by the default host.* |
-| Blocked file extensions | `BlockedFileExtensions` | List of String | No |  | Files with these extensions (for example .exe) are refused with 415. Leave empty to block none. *Not yet run by the default host.* |
-| Allowed MIME types | `AllowedMimeTypes` | List of String | No |  | Only files with these content types (for example application/pdf) are accepted. Leave empty to allow all. Others are refused with 415. *Not yet run by the default host.* |
+| Request Timeout | `RequestTimeout` | TimeSpan? | No |  |  |
+| Request Size Limit | `RequestSizeLimit` | Int64? | No |  |  |
+| File size limit | `FileSizeLimit` | Int64? | No |  | The maximum size in bytes of each uploaded file. Larger uploads are refused with 413. |
+| Allowed file extensions | `AllowedFileExtensions` | List of String | No |  | Only files with these extensions (for example .pdf) are accepted. Leave empty to allow all. Others are refused with 415. |
+| Blocked file extensions | `BlockedFileExtensions` | List of String | No |  | Files with these extensions (for example .exe) are refused with 415. Leave empty to block none. |
+| Allowed MIME types | `AllowedMimeTypes` | List of String | No |  | Only files with these content types (for example application/pdf) are accepted. Leave empty to allow all. Others are refused with 415. |
 
 ### Set by the host
 
@@ -35,16 +35,17 @@ The kernel's activity also reads these inputs. No input of the activity sets the
 | Kernel input | Value |
 |---|---|
 | `RespondBeforeCommit` | `false` |
+| `DesignerResult` | `true` |
 
 ## Outputs
 
 | Output | Key | Type | Description |
 |---|---|---|---|
-| Request | `Request` | Elsa.Activities.Http.Models.HttpRequestModel | The default host reads only `method` of it. |
+| Request | `Request` | Elsa.Activities.Http.Models.HttpRequestModel |  |
 | Route Data | `RouteData` | Dictionary of String |  |
 | Parsed Content | `ParsedContent` | System.Text.Json.JsonElement? |  |
-| Files | `Files` | List of File | The uploaded files, in request order; empty when there are none. *Not yet run by the default host.* |
-| File | `File` | File | The first uploaded file, or null. *Not yet run by the default host.* |
+| Files | `Files` | List of File | The uploaded files, in request order; empty when there are none. |
+| File | `File` | File | The first uploaded file, or null. |
 
 ## Outcomes
 

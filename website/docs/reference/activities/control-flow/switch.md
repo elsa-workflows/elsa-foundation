@@ -32,7 +32,7 @@ None.
 
 - Default
 - Break
-- One outcome per case, named after the case's label. With the mode `MatchAny`, every matching case's label.
+- One outcome per entry of **Cases**, named after the case's label. With the mode `MatchAny`, every matching case's label.
 
 ## Child activities
 

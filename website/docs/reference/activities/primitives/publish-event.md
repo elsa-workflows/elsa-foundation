@@ -15,9 +15,9 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Event Name | `EventName` | String | Yes |  |  |
-| Correlation ID | `CorrelationId` | String | No |  | *Not yet run by the default host.* |
+| Correlation ID | `CorrelationId` | String | No |  |  |
 | Payload | `Payload` | System.Text.Json.JsonElement? | No |  |  |
-| Is Local Event | `IsLocalEvent` | Boolean | No |  | *Not yet run by the default host.* |
+| Is Local Event | `IsLocalEvent` | Boolean | No | `false` |  |
 
 ## Outputs
 

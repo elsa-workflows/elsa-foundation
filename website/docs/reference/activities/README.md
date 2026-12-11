@@ -48,14 +48,14 @@ Every activity you can place in a workflow, by category, as Studio groups them. 
 
 | Activity | Type key | Description |
 |---|---|---|
-| [Create Event](microsoft365/create-event.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent` | *Not yet run by the default host.* |
-| [Download File](microsoft365/download-file.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile` | *Not yet run by the default host.* |
-| [Get User](microsoft365/get-user.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser` | *Not yet run by the default host.* |
-| [List Events](microsoft365/list-events.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents` | *Not yet run by the default host.* |
-| [List Messages](microsoft365/list-messages.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages` | *Not yet run by the default host.* |
-| [Post Teams Channel Message](microsoft365/post-teams-channel-message.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage` | *Not yet run by the default host.* |
-| [Send Mail](microsoft365/send-mail.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail` | *Not yet run by the default host.* |
-| [Upload File](microsoft365/upload-file.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile` | *Not yet run by the default host.* |
+| [Create Event](microsoft365/create-event.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent` |  |
+| [Download File](microsoft365/download-file.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile` |  |
+| [Get User](microsoft365/get-user.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser` |  |
+| [List Events](microsoft365/list-events.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents` |  |
+| [List Messages](microsoft365/list-messages.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages` |  |
+| [Post Teams Channel Message](microsoft365/post-teams-channel-message.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage` |  |
+| [Send Mail](microsoft365/send-mail.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail` |  |
+| [Upload File](microsoft365/upload-file.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile` |  |
 
 ## Primitives
 
@@ -110,11 +110,11 @@ Every activity you can place in a workflow, by category, as Studio groups them. 
 
 | Activity | Type key | Description |
 |---|---|---|
-| [Add Reaction](slack/add-reaction.md) | `Elsa.Integrations.Connectors.Slack.Activities.AddReaction` | *Not yet run by the default host.* |
-| [List Channels](slack/list-channels.md) | `Elsa.Integrations.Connectors.Slack.Activities.ListChannels` | *Not yet run by the default host.* |
-| [Lookup Channel](slack/lookup-channel.md) | `Elsa.Integrations.Connectors.Slack.Activities.LookupChannel` | *Not yet run by the default host.* |
-| [Lookup User By Email](slack/lookup-user-by-email.md) | `Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail` | *Not yet run by the default host.* |
-| [Reply In Thread](slack/reply-in-thread.md) | `Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread` | *Not yet run by the default host.* |
-| [Send Message](slack/send-message.md) | `Elsa.Integrations.Connectors.Slack.Activities.SendMessage` | *Not yet run by the default host.* |
-| [Update Message](slack/update-message.md) | `Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage` | *Not yet run by the default host.* |
-| [Upload File](slack/upload-file.md) | `Elsa.Integrations.Connectors.Slack.Activities.UploadFile` | *Not yet run by the default host.* |
+| [Add Reaction](slack/add-reaction.md) | `Elsa.Integrations.Connectors.Slack.Activities.AddReaction` |  |
+| [List Channels](slack/list-channels.md) | `Elsa.Integrations.Connectors.Slack.Activities.ListChannels` |  |
+| [Lookup Channel](slack/lookup-channel.md) | `Elsa.Integrations.Connectors.Slack.Activities.LookupChannel` |  |
+| [Lookup User By Email](slack/lookup-user-by-email.md) | `Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail` |  |
+| [Reply In Thread](slack/reply-in-thread.md) | `Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread` |  |
+| [Send Message](slack/send-message.md) | `Elsa.Integrations.Connectors.Slack.Activities.SendMessage` |  |
+| [Update Message](slack/update-message.md) | `Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage` |  |
+| [Upload File](slack/upload-file.md) | `Elsa.Integrations.Connectors.Slack.Activities.UploadFile` |  |

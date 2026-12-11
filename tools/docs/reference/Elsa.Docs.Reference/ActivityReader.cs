@@ -171,7 +171,7 @@ internal static class ActivityReader
             findings.Add("The whole result: the default host refuses a read of it; read its outputs instead.");
 
         var outcomesFacet = Facet(facets, "elsa.outcomes");
-        var (ports, notes) = Outcomes(outcomesFacet, inputEntries);
+        var (ports, notes) = Outcomes(outcomesFacet, inputEntries, slot => SlotDisplayName(facets, slot));
         var outcomes = ports.ToList();
         var listed = ports.Concat(DynamicOutcomeNames(outcomesFacet)).ToHashSet(StringComparer.Ordinal);
         foreach (var outcome in host.Outcomes.Where(outcome => !listed.Contains(outcome)))
@@ -180,8 +180,16 @@ internal static class ActivityReader
             findings.Add($"Outcome **{outcome}**: the kernel can end on it, but Studio does not list it.");
         }
 
+        // The catalog describes per-case outcomes itself (`labelPerCase`); the kernel's note is a finding only when it does not,
+        // or when its every-match mode differs from the kernel's.
+        var caseOutcomes = CaseOutcomes(outcomesFacet);
         foreach (var note in host.OutcomeNotes)
-            findings.Add($"Outcomes: {note[..1].ToLowerInvariant()}{note[1..].TrimEnd('.')}. Studio's catalog does not describe this.");
+        {
+            if (caseOutcomes is null)
+                findings.Add($"Outcomes: {note[..1].ToLowerInvariant()}{note[1..].TrimEnd('.')}. Studio's catalog does not describe this.");
+            else if (caseOutcomes.Value.EveryMatchMode is { } mode && !note.Contains($"`{mode}`", StringComparison.Ordinal))
+                findings.Add($"Outcomes: Studio's catalog selects every matching case in the mode `{mode}`; the kernel: {note[..1].ToLowerInvariant()}{note[1..].TrimEnd('.')}.");
+        }
 
         return new ActivityEntry(
             displayName,
@@ -200,7 +208,7 @@ internal static class ActivityReader
             resultType,
             host.WholeResultReadable != false,
             outcomes,
-            [.. notes, .. host.OutcomeNotes],
+            caseOutcomes is null ? [.. notes, .. host.OutcomeNotes] : notes,
             Slots(facets),
             findings);
     }
@@ -218,6 +226,12 @@ internal static class ActivityReader
             return false;
         return studioValue is not null || kernel.Notable;
     }
+
+    private static (string Slot, string? EveryMatchMode)? CaseOutcomes(JsonElement? facet) =>
+        facet is { ValueKind: JsonValueKind.Object } payload && TryGet(payload, "dynamicOutcomes", out var dynamic) &&
+        ReadString(dynamic, "kind") == "labelPerCase" && ReadString(dynamic, "slot") is { } slot
+            ? (slot, ReadString(dynamic, "everyMatchMode"))
+            : null;
 
     private static IEnumerable<string> DynamicOutcomeNames(JsonElement? facet) =>
         facet is { ValueKind: JsonValueKind.Object } payload && TryGet(payload, "dynamicOutcomes", out var dynamic) && ReadString(dynamic, "unmatched") is { } unmatched
@@ -263,7 +277,7 @@ internal static class ActivityReader
     }
 
     // Studio applies "Done" to an activity that declares no outcomes.
-    private static (IReadOnlyList<string> Ports, IReadOnlyList<string> Notes) Outcomes(JsonElement? facet, IReadOnlyList<InputEntry> inputs)
+    private static (IReadOnlyList<string> Ports, IReadOnlyList<string> Notes) Outcomes(JsonElement? facet, IReadOnlyList<InputEntry> inputs, Func<string, string> slotName)
     {
         if (facet is not { ValueKind: JsonValueKind.Object } payload)
             return (["Done"], []);
@@ -279,7 +293,15 @@ internal static class ActivityReader
         }
 
         var notes = new List<string>();
-        if (payload.TryGetProperty("dynamicOutcomes", out var dynamic) && dynamic.ValueKind == JsonValueKind.Object)
+        if (payload.TryGetProperty("dynamicOutcomes", out var dynamic) && dynamic.ValueKind == JsonValueKind.Object &&
+            ReadString(dynamic, "kind") == "labelPerCase")
+        {
+            var note = $"One outcome per entry of **{slotName(ReadString(dynamic, "slot") ?? "")}**, named after the case's label.";
+            if (ReadString(dynamic, "everyMatchMode") is { } mode)
+                note += $" With the mode `{mode}`, every matching case's label.";
+            notes.Add(note);
+        }
+        else if (payload.TryGetProperty("dynamicOutcomes", out dynamic) && dynamic.ValueKind == JsonValueKind.Object)
         {
             var source = InputName(inputs, ReadString(dynamic, "source"));
             var unmatched = ReadString(dynamic, "unmatched");
@@ -301,6 +323,20 @@ internal static class ActivityReader
         inputs.FirstOrDefault(input => string.Equals(input.Key, key, StringComparison.Ordinal)) is { } input
             ? $"**{input.DisplayName}**"
             : $"`{key}`";
+
+    private static string SlotDisplayName(IEnumerable<ActivityDesignFacet> facets, string name)
+    {
+        foreach (var facet in facets)
+        {
+            if (facet.Payload.ValueKind != JsonValueKind.Object || !TryGet(facet.Payload, "slots", out var slots) || slots.ValueKind != JsonValueKind.Array)
+                continue;
+            foreach (var slot in slots.EnumerateArray())
+                if (ReadString(slot, "name") == name)
+                    return ReadString(slot, "displayName") ?? name;
+        }
+
+        return name;
+    }
 
     private static IReadOnlyList<SlotEntry> Slots(IEnumerable<ActivityDesignFacet> facets)
     {
