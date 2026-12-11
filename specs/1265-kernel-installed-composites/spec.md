@@ -76,8 +76,9 @@ slot; the children run in the order the composite schedules them; the composite 
    **Then** that child runs; under the Fault incident strategy the run still ends on the child's incident once the work
    left is done, as for any composite; under ContinueWithIncidents the composite hears the child through
    `OnChildCompleted` with outcome `Faulted` and the run goes on.
-3. **Given** a callback throws, **When** the engine runs it, **Then** the composite faults with the exception's type and
-   message and the run faults; nothing of the callback's half-done scheduling survives.
+3. **Given** a callback throws while the composite still runs, **When** the engine runs it, **Then** the composite faults
+   with the exception's type and message and the run faults; nothing of the callback's half-done scheduling survives. A
+   throw after the callback completed or faulted the composite changes nothing: it has already ended.
 4. **Given** the composite calls `Fault`, **Then** its running and scheduled children are cancelled and it faults, under
    either incident strategy.
 5. **Given** the run is cancelled while a child of the composite waits, **When** the cancellation is applied, **Then** the
@@ -130,7 +131,8 @@ slot; the children run in the order the composite schedules them; the composite 
 - **FR-003**: State MUST be committed with the turn as JSON with the class's state version, and migrated through
   `MigrateState` when the version differs.
 - **FR-004**: A child's fault MUST reach `OnChildFaulted`; an exception from a callback, an undeclared outcome, an
-  unknown child and a stalled callback MUST fault the composite with a stable code and a message with no input value.
+  unknown child and a stalled callback MUST fault the composite with a stable code; the host's own messages carry no
+  input value (an exception's message is the class's own).
 - **FR-005**: The mapper MUST keep refusing a child slot the registration does not declare and a compiled structure of
   another kind or schema version, and MUST refuse credential and connection inputs and background placement on a
   composite.

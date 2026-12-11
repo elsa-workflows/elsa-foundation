@@ -175,7 +175,7 @@ evaluate now, and calls `Execute`, `OnChildCompleted`, `OnChildFaulted` or `Iter
 `CompositeContext`: its children by slot, its compiled structure, one input on demand, committed state (stored as
 `{ "version", "state" }` and migrated through `MigrateState` when the class's `StateVersion` differs), scheduling a
 child with a tag and variables, its running activations, cancelling one, completing and faulting. A callback that
-throws, schedules a node that is not its own child, cancels an activation it does not run, completes on an outcome the
+throws while the composite runs, schedules a node that is not its own child, cancels an activation it does not run, completes on an outcome the
 registration does not declare, calls `Record` (not kept for installed composites yet), or leaves the composite with no
 child running or scheduled faults the composite (`exception`, `hosted.composite-child-unknown`,
 `hosted.composite-activation-unknown`, `hosted.outcome-undeclared`, `hosted.composite-record-unsupported`,

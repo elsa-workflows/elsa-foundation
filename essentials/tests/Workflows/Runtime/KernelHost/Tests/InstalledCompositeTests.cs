@@ -34,6 +34,7 @@ public sealed class InstalledCompositeTests
     private const string Recorder = "Tests.Recorder";
     private const string Faulter = "Tests.Faulter";
     private const string Connected = "Tests.Connected";
+    private const string Reader = "Tests.Reader";
 
     // ---- runs ------------------------------------------------------------------------------------------------------
 
@@ -249,6 +250,57 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
+    public async Task An_input_the_class_reads_on_demand_evaluates_in_the_callback()
+    {
+        var root = Sequence("root",
+            Composite("reader", Reader, [Literal("Late", "read late", "String")], [Slot("Steps", WriteLine("child", Literal("text", "child")))]),
+            WriteLine("after", ResultMember("text", "reader", "$result", "text")));
+
+        var (turn, output) = await RunAsync(root);
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.Equal(["child", "read late"], Lines(output));
+    }
+
+    [Fact]
+    public async Task A_binding_that_does_not_evaluate_faults_the_node_and_nothing_it_scheduled_runs()
+    {
+        // No expression evaluator is composed, so reading the input fails after the child was scheduled.
+        var root = Composite("reader", Reader, [Expression("Late", "javascript", "'late'", "String")],
+            [Slot("Steps", WriteLine("child", Literal("text", "child")))]);
+
+        var (turn, output) = await RunAsync(root);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Contains("'Late'", turn.Output!["Message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(Lines(output));
+    }
+
+    [Fact]
+    public async Task An_input_value_the_property_cannot_take_faults_the_composite()
+    {
+        var root = Composite("repeat", Repeat, [Literal("Times", "many", "String")], [Slot("Body", WriteLine("child", Literal("text", "child")))]);
+
+        var (turn, output) = await RunAsync(root);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal(InstalledComposites.InputInvalidCode, turn.SubStatus);
+        Assert.Empty(Lines(output));
+    }
+
+    [Fact]
+    public async Task A_composite_whose_registration_is_gone_faults_with_its_code()
+    {
+        var (model, workflow, _) = Model(Executable(Composite("runner", InOrder, slots: [Slot("Steps", WriteLine("first", Literal("text", "first")))])),
+            runner: new KernelActivityRegistry([], []));
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal(InstalledComposites.UnregisteredCode, turn.SubStatus);
+    }
+
+    [Fact]
     public async Task A_host_that_runs_no_installed_composites_faults_the_node()
     {
         var workflow = Map(Executable(Composite("runner", InOrder, slots: [Slot("Steps", WriteLine("first", Literal("text", "first")))])));
@@ -385,6 +437,7 @@ public sealed class InstalledCompositeTests
         Activities.ActivityServiceCollectionExtensions.AddActivity<RecorderActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<FaulterActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<ConnectedActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<ReaderActivity>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         return [.. scope.ServiceProvider.GetServices<Activities.ActivityRegistration>()];
@@ -403,10 +456,10 @@ public sealed class InstalledCompositeTests
         NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: Registry());
 
     private static (Native.NativeExecutionModel Model, Native.Workflow Workflow, StringWriter Output) Model(WorkflowExecutable executable,
-        Native.INativeHostedActivities? hosted = null)
+        Native.INativeHostedActivities? hosted = null, Activities.IActivityRegistry? runner = null)
     {
         var workflow = Map(executable);
-        var services = new ServiceCollection().AddSingleton(Registry()).BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton(runner ?? Registry()).BuildServiceProvider();
         var output = new StringWriter();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
         {
@@ -651,6 +704,25 @@ public sealed class InstalledCompositeTests
 
         public override void Execute(Activities.CompositeContext context) => context.Complete();
         public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) { }
+    }
+
+    private sealed record Read(string? Text);
+
+    [Activities.Activity(Reader), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class ReaderActivity : Activities.CompositeActivity
+    {
+        // Declared, but read on demand through the context rather than set before the callback.
+        [Activities.ActivityInput] public string? Late => null;
+
+        public override void Execute(Activities.CompositeContext context)
+        {
+            context.Schedule(context.Children("Steps")[0]);
+            context.SetState(new Read(context.Input("Late")?.GetString()));
+        }
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
+            context.Complete("Done", JsonSerializer.SerializeToElement(new { text = context.GetState<Read>()!.Text }));
     }
 
     [Activities.Activity(Leaf), Activities.Version("1.0.0")]

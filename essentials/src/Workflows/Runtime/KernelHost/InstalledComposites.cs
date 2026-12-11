@@ -91,9 +91,12 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
             callback(activity, new Context(context, composite, activity.StateVersion));
         }
         // A binding that does not evaluate is the engine's to fault, naming the node and the input; the children go first.
+        // A host that cannot evaluate for now (its shell reloads) abandons the turn, which is run again: nothing is committed.
+        catch (Native.NativeExpressionsUnavailableException) { throw; }
         catch (Native.NativeExpressionException)
         {
-            if (context.Live) foreach (var activation in context.Activations) context.Cancel(activation.Frame);
+            if (!context.Live) return;
+            foreach (var activation in context.Activations) context.Cancel(activation.Frame);
             throw;
         }
         catch (Exception error)
@@ -241,6 +244,8 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
             if (composite.Outcomes.Count > 0 && !composite.Outcomes.Contains(outcome, StringComparer.Ordinal))
                 throw new Refusal(new("hosted.outcome-undeclared",
                     $"'{composite.Activity}' completed on outcome '{outcome}', which it does not declare. It declares: {string.Join(", ", composite.Outcomes)}."));
+            // Completing can still fault the composite (a capture that does not convert), so its children go first either way.
+            foreach (var activation in native.Activations) native.Cancel(activation.Frame);
             native.Complete(outcome, result is { } value ? JsonNode.Parse(value.GetRawText()) : null);
         }
 

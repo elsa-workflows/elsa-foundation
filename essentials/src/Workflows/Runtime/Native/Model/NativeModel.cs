@@ -1413,7 +1413,13 @@ public sealed partial class CompositeContext
     /// <summary>The committed state as it is stored, or null before the first write.</summary>
     internal JsonNode? RawState { get => _frame.State; set => _frame.State = value; }
     /// <summary>This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.</summary>
-    internal JsonNode? Input(string key) => Node.Inputs.TryGetValue(key, out var binding) ? Evaluate(binding) : null;
+    internal JsonNode? Input(string key)
+    {
+        if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
+        // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
+        try { return Evaluate(binding); }
+        catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
+    }
     /// <summary>The children of this frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
     internal IReadOnlyList<NativeChildActivation> Activations => _burst.Activations(_frame.Id);
     /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>
