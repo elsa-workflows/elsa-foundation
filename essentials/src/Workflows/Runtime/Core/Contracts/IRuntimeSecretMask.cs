@@ -18,10 +18,11 @@ public sealed class RuntimeSecretMaskReplacementContractAttribute : Attribute;
 /// <remarks>
 /// <para>
 /// This is a <b>replacement contract</b>, declared by
-/// <see cref="RuntimeSecretMaskReplacementContractAttribute"/>: at most one implementation per container. The runtime
-/// registers a scoped default with <c>TryAdd</c>, so a host replaces it with <c>services.Replace(...)</c> or by
-/// registering its own first. A host that composes more than one does not start: the activities runtime's startup
-/// check fails shell activation with <see cref="Exceptions.MultipleRuntimeSecretMasksException"/>, naming every
+/// <see cref="RuntimeSecretMaskReplacementContractAttribute"/>: at most one implementation per container. The kernel's
+/// in-process hosting feature registers a scoped default with <c>TryAdd</c>, so a host replaces it with
+/// <c>services.Replace(...)</c> or by registering its own first. A host that composes more than one
+/// does not start: the activities runtime's startup check fails shell activation, and the kernel's in-process hosting
+/// feature fails composition, with <see cref="Exceptions.MultipleRuntimeSecretMasksException"/>, naming every
 /// registration.
 /// </para>
 /// <para>

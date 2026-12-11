@@ -9,7 +9,7 @@ internal sealed partial class PostgresRootAdmission
     internal static async Task VerifyScheduleOccurrenceStoreAsync(KernelDb db, CancellationToken token)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
-        await RootAdmissionStatements.For(db).PinScheduleSourceAsync(db, writing: false, token, loadIssuer: true);
+        await PinScheduleSourceAsync(db, writing: false, token, loadIssuer: true);
     }
 
     internal async Task<bool> IsScheduledOccurrenceRetiredAsync(string tenant, RootScheduleOccurrence occurrence, StartSpec pinnedWorkflow,
@@ -24,7 +24,7 @@ internal sealed partial class PostgresRootAdmission
         // cohort in one snapshot, so it does not use a snapshot opened before a concurrent DDL transaction finished.
         await using var transaction = await db.Database.BeginTransactionAsync(db.UsesRootScheduleLineage
             ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.RepeatableRead, token);
-        var pin = await RootAdmissionStatements.For(db).PinScheduleSourceAsync(db, writing: false, token, loadIssuer: true);
+        var pin = await PinScheduleSourceAsync(db, writing: false, token, loadIssuer: true);
         if (requireLineage && await RootScheduleInventory.FindAsync(db, tenant, occurrence.Schedule,
                 RootScheduleInventory.RequireActorType(scheduleActorType), token, query => RootAdmissionStatements.For(db).BindOccurrenceRootSource(query, pin, lineage: true))
             != occurrence.ScheduleReference)
@@ -47,7 +47,7 @@ internal sealed partial class PostgresRootAdmission
         if (!db.UsesRootScheduleSettlement) throw new NotSupportedException("The profile does not admit scheduled workflow occurrences.");
         RequirePressureProfile(db);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
-        var pin = await RootAdmissionStatements.For(db).PinScheduleSourceAsync(db, writing: true, token);
+        var pin = await PinScheduleSourceAsync(db, writing: true, token);
         await RequireScheduleOwnerAsync(db, pin, actorType, token);
         if (await RootScheduleInventory.FindAsync(db, tenant, occurrence.Schedule, actorType, token, Bind) != occurrence.ScheduleReference)
             return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);

@@ -97,16 +97,9 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
 
     internal override async Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token)
     {
-        try
-        {
-            await db.Database.ExecuteSqlRawAsync("""
-                LOCK TABLE "FoundationWorkflowHistory", "FoundationWorkflowTerminalOutputs" IN ACCESS SHARE MODE
-                """, token);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.WrongObjectType)
-        {
-            throw new StoreFormatException("The workflow terminal output history is missing from the installed root schema.", error);
-        }
+        await db.Database.ExecuteSqlRawAsync("""
+            LOCK TABLE "FoundationWorkflowHistory", "FoundationWorkflowTerminalOutputs" IN ACCESS SHARE MODE
+            """, token);
         if (!await db.Database.SqlQueryRaw<bool>("""
             SELECT (SELECT count(*) = 2 FROM pg_catalog.pg_class source
                 WHERE source.oid IN (to_regclass('"FoundationWorkflowHistory"'), to_regclass('"FoundationWorkflowTerminalOutputs"'))
@@ -120,6 +113,9 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
             """).SingleAsync(token))
             throw new StoreFormatException("The workflow terminal output history is incomplete in the installed root schema.");
     }
+
+    internal override bool IsMissingRelation(Exception error) =>
+        error is PostgresException { SqlState: PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.WrongObjectType };
 
     internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) =>
         EfStore.RequirePostgresRetainedRootResponsesAsync(db, token);
@@ -180,6 +176,8 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
     private SqliteRootCheckpointStatements() { }
 
     internal override Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
+
+    internal override bool IsMissingRelation(Exception error) => false;
 
     internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
 

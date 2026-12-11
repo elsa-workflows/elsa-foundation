@@ -2,7 +2,8 @@
 
 The per-project catalog of `Elsa.Workflows.Runtime.KernelHost`, which serves a shell's publications on the clean-slate
 kernel. The [README](README.md) describes the serving rules and limits; this catalog lists what the project implements,
-what it adds, and what it consumes.
+what it adds, and what it consumes. It also records what `Elsa.Workflows.Runtime.KernelInProcessHosting` registers for
+the runner (the secret mask and the connection admission), since that project has no catalog of its own.
 
 ## Composition
 
@@ -36,6 +37,36 @@ module's availability reason for the pinned activity version.
   old-core triggers, since the kernel serves routes and schedules itself, so the publication preflight checks only the slot.
 - **Replaces:** `WorkflowTriggerBindingExtractor`, through the feature only.
 
+## Registered replacement contracts
+
+### `IRuntimeSecretMask` *(Core contract — `Elsa.Workflows.Runtime.Core`; default in `Elsa.Workflows.Runtime.Publications`)*
+- **Kind:** Replacement, declared by `RuntimeSecretMaskReplacementContractAttribute` (one mask per container).
+- **Signature:** `Register(activityExecutionId, referenceName, value)`, `HasRegistrations(activityExecutionId)`,
+  `Mask(activityExecutionId, text)`, `Release(activityExecutionId)`; the kernel runner passes the invocation as the id.
+- **Implementation:** `WorkflowsRuntimeKernelInProcessHosting` registers the scoped `DefaultRuntimeSecretMask` with
+  `TryAdd`, so a host's own mask registered first is kept. Its `PostConfigureServices` fails composition with
+  `MultipleRuntimeSecretMasksException`, naming each, when more than one is registered (constitution 2.6.2).
+- **Depends on it:** `InstalledActivities`, which resolves it from each run's scope, masks the fault it records with what
+  the activity registered under its invocation, and releases the values (#6396); and `HttpConnectionApplicator`, which
+  registers a connection's revealed credentials with it.
+- **Override:** register your own mask before the feature, or `services.Replace(...)` it after. A protected HTTP job on
+  the kernel does not resolve it: `KernelShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.
+
+## Registered scoped state
+
+### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
+- **Kind:** scoped value, one per run scope, open by default. `WorkflowsRuntimeKernelInProcessHosting` registers it with
+  `TryAdd`; `InstalledActivities` closes it before it creates the activity when the run was admitted under neither the
+  shell's tenant nor the shell's own Test Run namespace (spec 1261): a direct Test Run belongs to the shell's tenant.
+- **Depends on it:** every `IHttpConnectionApplicator` that resolves connections (today `HttpConnectionApplicator`), which
+  refuses every connection when it is closed (#6396). Every run scope has the shell's partition, so this is what keeps
+  the host tenant's connections out of a run of another tenant.
+- **Refusal (spec 1260):** every refusal for a closed admission carries `WorkflowConnectionAdmission.NotAdmittedCode`
+  (`ConnectionNotAdmitted`) and `NotAdmittedMessage(subject)`. An applicator throws an exception that reports the code
+  through `IRuntimeFaultClassification.FailureCode` (`ConnectionUnavailableException` with
+  `ConnectionFaultCodes.NotAdmitted`); `InstalledActivities` records such an exception, in a run whose admission it
+  closed, as a fault with that code and the exception's masked message. Any other exception is recorded as before.
+
 ## Owned contracts
 
 ### `IScheduleActors` *(Feature contract — `Elsa.Workflows.Runtime.KernelHost`)*
@@ -64,5 +95,15 @@ module's availability reason for the pinned activity version.
   as `definition_unsupported`.
 - Installed .NET activities are the shell's registered `IActivity` types, run through the host's
   `INativeHostedActivities` runner, which the host passes as `NativeExecutionOptions.HostedActivities` ([mapping rules](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).
+- `IRuntimeSecretMask` *(replacement contract, `Elsa.Workflows.Runtime.Core`)*: `InstalledActivities` resolves it from the
+  scope of each run. An activity registers what it reveals from a secret (a connection's credentials, #6396) under its
+  invocation; `InstalledActivities` masks the fault message it records with it (a returned fault, or an exception thrown
+  while the activity runs, while it is disposed, or while the in-process host disposes its run scope) and releases the
+  values when the activation ends. Only that fault text is masked: a warning the activity raises, its console output,
+  its results and its logs are not. The in-process host passes `appliesConnections` only for a run whose
+  `NativeHostedCall.Tenant` is the shell's tenant or the shell's own Test Run namespace (spec 1261); otherwise the runner closes the scope's `WorkflowConnectionAdmission`
+  (registered scoped by the in-process hosting feature), which a connection applicator refuses on, and an activity whose
+  connection input is bound faults with `ConnectionNotAdmitted` (spec 1260) before it runs. Its registration is described
+  under [Registered replacement contracts](#registered-replacement-contracts).
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
   what a definition serves changes.

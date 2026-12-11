@@ -41,7 +41,8 @@ namespace Elsa.Activities.Http.Activities;
 /// every case).
 /// </para>
 /// <para>
-/// <b>Timeout.</b> The optional <see cref="Timeout"/> input (else <c>HttpActivityOptions.DefaultTimeout</c>)
+/// <b>Timeout.</b> The optional <see cref="Timeout"/> input, 60 seconds by its declared default as on the kernel (else
+/// <c>HttpActivityOptions.DefaultTimeout</c> for a node published without it),
 /// is enforced with a linked <see cref="CancellationTokenSource"/> around the send so it composes with the
 /// workflow's own cancellation: a timeout cancels only this request, whereas a workflow cancellation
 /// propagates as a normal cancellation.
@@ -55,11 +56,13 @@ namespace Elsa.Activities.Http.Activities;
 // Static base outcomes. When ExpectedStatusCodes is authored, the compiler adds one outcome per code plus
 // "Unmatched status code" (derived from the input via ActivityValueOutcomes) and drops Done: every response then selects
 // a code or the unmatched status code (the Done rule, spec 1208 FR-012a). Done is the no-codes success branch.
+// ResponseTooLarge is the kernel's: it ends there when the body is larger than the host allows (spec 1256).
 [Activity("Elsa.SendHttpRequest", Icon = "Send")]
 [ActivityPalette(Description = "Sends an outbound HTTP request and captures the response.")]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(HttpActivityOutcomes.Failed)]
 [ActivityOutcome(HttpActivityOutcomes.Timeout)]
+[ActivityOutcome(HttpActivityOutcomes.ResponseTooLarge)]
 [ActivityValueOutcomes(nameof(ExpectedStatusCodes), UnmatchedOutcome = HttpActivityOutcomes.UnmatchedStatusCode)]
 public sealed class SendHttpRequest(
     IHttpClientFactory httpClientFactory,
@@ -103,8 +106,8 @@ public sealed class SendHttpRequest(
     [ActivityInput(Key = nameof(ExpectedStatusCodes), Tier = InputTier.Optional)]
     public ICollection<int>? ExpectedStatusCodes { get; set; }
 
-    /// <summary>Optional per-request timeout overriding <c>HttpActivityOptions.DefaultTimeout</c>.</summary>
-    [ActivityInput(Key = nameof(Timeout), Tier = InputTier.Optional)]
+    /// <summary>The per-request timeout: 60 seconds, the kernel's default, unless set.</summary>
+    [ActivityInput(Key = nameof(Timeout), DefaultValue = "00:01:00", DefaultSyntax = "Literal", Tier = InputTier.Optional)]
     public TimeSpan? Timeout { get; set; }
 
     protected override async ValueTask<ActivityTransition<SendHttpRequestResult>> ExecuteAsync(ActivityExecutionContext context)
