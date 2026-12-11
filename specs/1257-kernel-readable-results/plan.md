@@ -36,7 +36,7 @@ A shared helper `DesignerResults` (Native.Activities) builds each shape:
 | `Timer` / `Cron` | `{ "interval": s }` / `{ "expression": s }` |
 | `SendHttpRequest` | `{ "statusCode", "responseBody", "responseHeaders" }`; all null without a response |
 | `WriteHttpResponse` | `{ "statusCode", "headers", "body", "contentType" }` |
-| `HttpEndpoint` | Native request members plus `"Request"`: `{ path, method, headers, query, body, routeData[, form] }` |
+| `HttpEndpoint` | Native request members plus `"Request"`: `{ path, method, headers, query, body, routeData }` |
 
 `WriteHttpResponse` and `HttpEndpoint` live in the Model project, so their part of the helper (`DesignerHttpResults`)
 lives there; the Model project references the Activities project.

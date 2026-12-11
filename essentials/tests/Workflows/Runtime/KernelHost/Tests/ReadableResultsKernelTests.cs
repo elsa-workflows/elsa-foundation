@@ -136,6 +136,23 @@ public sealed class ReadableResultsKernelTests
     }
 
     [Fact]
+    public async Task Send_http_request_that_times_out_reads_the_designers_no_response()
+    {
+        var root = Sequence("root", [Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example/items/7", "Uri")]),
+            .. Reads("send", "$result")]);
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
+        {
+            Http = new Native.NativeHttpOptions { Client = new HttpClient(new TimesOut()) }
+        });
+
+        var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        AssertJson(Designer(SendHttpRequestResult.NoResponse), turn.Output!["$result"]);
+    }
+
+    [Fact]
     public async Task Send_http_request_with_a_body_over_the_bound_reads_a_null_response_body()
     {
         var root = Sequence("root", [Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example/items/7", "Uri")]),
@@ -347,5 +364,11 @@ public sealed class ReadableResultsKernelTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer
             ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") })
             : throw new HttpRequestException("refused");
+    }
+
+    private sealed class TimesOut : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new TaskCanceledException("The client's deadline passed.");
     }
 }
