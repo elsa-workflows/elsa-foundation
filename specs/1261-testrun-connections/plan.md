@@ -33,10 +33,10 @@ namespace is the shell tenant's); no Studio change.
 1. `ConnectionTenant(string? admitted, string tenant, string? testTenant)` replaces `AppliesConnections`: the shell's `tenant` when `admitted` equals it, or
    equals `testTenant` when that is not null; otherwise null. Ordinal comparison; a null `admitted` gets none. Both paths
    below use it, so the HTTP job resolves under the tenant it returns.
-2. `ScopedInstalledActivities` takes `testTenant?.Tenant` and passes it on.
-3. `ApplyHttpConnectionAsync` returns null (no connection) unless `AppliesConnections(jobTenant, tenant.Tenant,
-   testTenant?.Tenant)`. The connection is resolved under the shell's tenant (`tenant.Tenant`), not the job's actor
-   scope, because the Test Run namespace holds no connections.
+2. `ScopedInstalledActivities` takes the runtime's `ConnectionTenantFor` (step 3) instead of the bare tenant.
+3. `ConnectionTenantFor(admitted)` on the runtime applies `ConnectionTenant` with the shell's tenant and Test Run
+   namespace. `ScopedInstalledActivities` and `ApplyHttpConnectionAsync` both ask it; the HTTP job resolves the
+   connection under the tenant it returns (the shell's), because the Test Run namespace holds no connections.
 4. Refusal texts in `InstalledActivities` and `HttpConnectionApplicator` stop naming Test Runs ("runs of another tenant").
    A parallel change may rewrite these messages; on conflict keep its wording, minus any claim that a Test Run gets no
    connection.

@@ -96,7 +96,7 @@ module's availability reason for the pinned activity version.
   while the activity runs, while it is disposed, or while the in-process host disposes its run scope) and releases the
   values when the activation ends. Only that fault text is masked: a warning the activity raises, its console output,
   its results and its logs are not. The in-process host passes `appliesConnections` only for a run whose
-  `NativeHostedCall.Tenant` is the shell's tenant; otherwise the runner closes the scope's `WorkflowConnectionAdmission`
+  `NativeHostedCall.Tenant` is the shell's tenant or the shell's own Test Run namespace (spec 1261); otherwise the runner closes the scope's `WorkflowConnectionAdmission`
   (registered scoped by the in-process hosting feature), which a connection applicator refuses on, and an activity whose
   connection input is bound faults with `hosted.connection-unavailable` before it runs. Its registration is described
   under [Registered replacement contracts](#registered-replacement-contracts).

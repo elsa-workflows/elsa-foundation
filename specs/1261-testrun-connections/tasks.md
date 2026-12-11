@@ -7,7 +7,7 @@
 - [x] T001 [US1][US2] `AppliesConnections` (now `ConnectionTenant`) takes the shell's Test Run namespace and accepts it besides the shell's tenant
   in `essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelShellRuntime.cs`
 - [x] T002 [US1] `ScopedInstalledActivities` passes the Test Run namespace on (same file)
-- [x] T003 [US1][US2] `ApplyHttpConnectionAsync` uses `AppliesConnections` and resolves under the shell's tenant (same file)
+- [x] T003 [US1][US2] `ApplyHttpConnectionAsync` and `ScopedInstalledActivities` ask `ConnectionTenantFor`, and the HTTP job resolves under the shell's tenant (same file)
 - [x] T004 [US1][US2] Unit tests in `essentials/tests/Workflows/Runtime/KernelHost/Tests/InstalledActivityTests.cs`: the
   shell's tenant and its Test Run namespace apply; another tenant, another shell's namespace, a case variant, null, and
   any namespace when the shell takes no Test Runs do not

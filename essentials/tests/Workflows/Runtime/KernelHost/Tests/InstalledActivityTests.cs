@@ -146,7 +146,24 @@ public sealed class InstalledActivityTests
         Assert.False(scope.ServiceProvider.GetRequiredService<WorkflowConnectionAdmission>().Applies);
     }
 
-    // Spec 1260: a direct Test Run's actors live in the shell's private Test Run namespace, which belongs to the shell's
+    // Spec 1261: the shell's own Test Run namespace, as the hosting feature derives it, gets the shell tenant's connections
+    // through the one method both connection paths ask; a shell that takes no Test Runs gives that namespace none.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_shell_gives_its_own_Test_Runs_its_tenants_connections(bool takesTestRuns)
+    {
+        var tenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
+        var testTenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Isolate(tenant, "workflow-test-run");
+        var shell = new Elsa.Workflows.Runtime.KernelHosting.KernelShellRuntime(null!, null!, null!, null!,
+            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant: takesTestRuns ? testTenant : null);
+
+        Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(tenant.Tenant));
+        Assert.Equal(takesTestRuns ? tenant.Tenant : null, shell.ConnectionTenantFor(testTenant.Tenant));
+        Assert.Null(shell.ConnectionTenantFor(Elsa.ActorFoundation.Hosting.EmbeddedTenant.Isolate(tenant, "another-purpose").Tenant));
+    }
+
+    // Spec 1261: a direct Test Run's actors live in the shell's private Test Run namespace, which belongs to the shell's
     // tenant, so it gets the shell tenant's connections; any other scope gets none.
     [Theory]
     [InlineData("default", "elsa-private-test", "default")]

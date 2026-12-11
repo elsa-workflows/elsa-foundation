@@ -53,7 +53,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private async ValueTask<INativeHttpConnectionMask?> ApplyHttpConnectionAsync(HttpRequestMessage request,
         string name, string? jobTenant, string executionId, CancellationToken cancellationToken)
     {
-        if (ConnectionTenant(jobTenant, tenant.Tenant, testTenant?.Tenant) is not { } owner)
+        if (ConnectionTenantFor(jobTenant) is not { } owner)
             return null;
 
         var mask = new HttpConnectionMask(executionId);
@@ -140,7 +140,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             Scripts = new ScopedScripts(scopes),
             Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
-            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope, tenant.Tenant, testTenant?.Tenant),
+            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope, ConnectionTenantFor),
             UserTaskJobs = userTasks,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
@@ -603,8 +603,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does. Its
     // connections are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
     // under the shell's own Test Run namespace (#6396, spec 1261), as ApplyHttpConnectionAsync applies them to a protected job.
-    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope, string tenant,
-        string? testTenant) : INativeHostedActivities
+    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope,
+        Func<string?, string?> connectionTenant) : INativeHostedActivities
     {
         public async ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken)
         {
@@ -612,7 +612,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             // masked too; disposing it again here is a no-op unless the runner never got the scope.
             await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
             return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunInScopeAsync(scope, call, cancellationToken,
-                appliesConnections: ConnectionTenant(call.Tenant, tenant, testTenant) is not null);
+                appliesConnections: connectionTenant(call.Tenant) is not null);
         }
     }
 
@@ -625,6 +625,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     internal static string? ConnectionTenant(string? admitted, string tenant, string? testTenant) =>
         admitted is not null && (StringComparer.Ordinal.Equals(admitted, tenant) ||
             testTenant is not null && StringComparer.Ordinal.Equals(admitted, testTenant)) ? tenant : null;
+
+    /// <summary>The tenant whose connections a run admitted under <paramref name="admitted"/> gets on this shell, or null.</summary>
+    /// <remarks>Both connection paths, installed activities and the Send HTTP Request job, ask this one method (spec 1261).</remarks>
+    internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant?.Tenant);
 
     private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {
