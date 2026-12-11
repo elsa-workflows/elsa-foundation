@@ -208,7 +208,8 @@ public sealed class Workflow
             if (node.Hosted is { } hosted && string.IsNullOrWhiteSpace(hosted.Activity))
                 throw new InvalidOperationException($"Hosted activity '{node.Id}' in '{id}' names no installed activity.");
             node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true };
-            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute));
+            // An installed activity runs in the background by its own placement (spec 1263); any other by its class.
+            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Hosted?.Background is not null;
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
             if (node.Type == typeof(Switch)) Switch.Validate(node, id);

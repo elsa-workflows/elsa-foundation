@@ -105,5 +105,9 @@ module's availability reason for the pinned activity version.
   (registered scoped by the in-process hosting feature), which a connection applicator refuses on, and an activity whose
   connection input is bound faults with `ConnectionNotAdmitted` (spec 1260) before it runs. Its registration is described
   under [Registered replacement contracts](#registered-replacement-contracts).
+- `IRuntimeSecretResolver` *(replacement contract, `Elsa.Workflows.Runtime.Core`; implemented by the Secrets bridge)*:
+  `InstalledActivities` resolves it from the scope of each run to read a credential input's secret each time the activity
+  runs (spec 1263), under the tenant the in-process host passes as `secretTenant` (the one whose connections the run
+  gets). A shell without one, or without a mask, faults such a step with `hosted.secret-unavailable`.
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
   what a definition serves changes.

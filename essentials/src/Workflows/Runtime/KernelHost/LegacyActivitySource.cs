@@ -87,7 +87,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             trigger, type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe
                 ? Contracts.SideEffectProfile.ReplaySafe
                 : Contracts.SideEffectProfile.External,
-            false, false, null, new(type.Name, Icon: activity.Icon)
+            false, false, ReadBackground(type), new(type.Name, Icon: activity.Icon)
             {
                 IsDiscoverable = activity.IsDiscoverable,
                 Palette = palette is null ? null : new(palette.ContainerModes ?? [], palette.SlotIds ?? [],
@@ -105,6 +105,12 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             (twin is null ? InstalledActivities.Refusal(type) : null));
         return Register(registration, type, twin);
     }
+
+    // Spec 1263: ADR 0101's background trait, which an installed activity declares on its class; null when it does not.
+    private static Contracts.BackgroundPlacement? ReadBackground(Type type) =>
+        type.GetCustomAttribute<Contracts.BackgroundAttribute>() is { } background
+            ? new(background.TimeoutInput, background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
+            : null;
 
     private static Contracts.ActivityInputDescriptor? ReadInput(PropertyInfo property,
         IReadOnlyDictionary<string, Contracts.SecretBindingRefusalReason> secretRefusals)

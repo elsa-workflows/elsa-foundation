@@ -141,8 +141,8 @@ The host (`InstalledActivities`) runs it through `NativeExecutionOptions.HostedA
 type from a scope of the shell's services, sets its `[ActivityInput]` properties by key, runs it, and answers with its
 result written with the activity value profile. A completion on an undeclared outcome, without a required result, or an
 exception faults the activity. Publishing refuses, with the node named, an installed activity the shell does not
-register, one that waits, one placed in the background, and one with a credential or structure input; the shell's
-toolbox lists such a type as unavailable, with the refusal as its reason. A connection input is not refused (#6396):
+register, one that waits, and one with a structure input; the shell's toolbox lists such a type as unavailable, with the
+refusal as its reason. A connection input is not refused (#6396):
 its value is a connection reference with no secret, and the activity resolves the connection itself from its scope's
 services (`IHttpConnectionApplicator`, which `ActorHttpConnections` composes). The host applies its tenant's
 connections only to a run the foundation admitted under that tenant, as it does for a protected HTTP job: the hosted call
@@ -155,6 +155,21 @@ reference, and an activity whose connection input is bound faults before it runs
 that the host applies its connections only to runs of its own tenant, and what the author can do. It is never
 `ConnectionUnavailable`, which means a missing or broken connection. A connector throws its applicator's refusal; the host records that code and message on
 the step, not a generic `exception` fault.
+A credential input runs (spec 1263). It accepts only a secret reference (the credential-literal rule at publication),
+and the mapper keeps that reference on the hosted node (`HostedActivityRef.Secrets`), never in its inputs, so no value
+is in the published workflow, the run's state, its retry material or a background job's arguments. Each time the
+activity runs, the host resolves the reference through the shell's `IRuntimeSecretResolver`, under the tenant whose
+connections the run gets (the shell's tenant, for a run of that tenant or its Test Run namespace), registers the value
+with the scope's `IRuntimeSecretMask` and sets it on the input. A rotated secret is read by the next activation. A step
+faults before the activity runs with `hosted.secret-unavailable` (the shell composes no secret store or mask),
+`hosted.secret-not-admitted` (a run of another tenant) or `hosted.secret-unresolved` (the store's failure code, never its
+text). A secret bound to any other input stays refused.
+An installed activity runs in the background (spec 1263) when its class declares ADR 0101's `[Background]` trait,
+read into its registration, or the author placed the node in the background, which publication checks against the
+activity. It runs as the background job a built-in background activity runs as: the job runs the same hosted node
+through the host's runner, with the job's tenant, so connections, secrets and masking work as inline. A declared
+timeout input or default sets the job's deadline, and a passed deadline completes the step on the declared timeout
+outcome, or faults it without one. A node placed in the background whose class declares nothing has no deadline.
 What it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its invocation;
 the host masks the fault message it records with it, and releases the values when the activity ends. Only that fault
 text is masked: a result, a warning or a log line the activity writes with a revealed value is its own to keep clean, as
@@ -231,7 +246,7 @@ section lists what is applied.
 | WorkflowRequest, WorkflowRequestMember | a read of the run's `input`, with the member key and path |
 | ActivityResult, ActivityResultMember | `ResultBinding`, with the Native path of the projection (below) |
 | Expression (JavaScript, Liquid) | the host expression binding (decision 2) |
-| SecretRead | refused: secrets are outside release 1 |
+| SecretRead | refused: secrets are outside release 1, except on a credential input of an installed activity (spec 1263), where the host resolves it when the activity runs |
 
 - **Paths.** `VariableBinding` gains a path, as `ResultBinding` has. A Native path splits on `.`, so a member segment
   that holds a dot, or is empty, is refused. The host advertises this as the runtime capability link
@@ -377,7 +392,7 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 ## Outside this path
 
-- Secrets in bindings (refused, as above), and the conversions listed as refused under "Conversions". A connection
+- Secrets in bindings (refused, as above, except on an installed activity's credential input), and the conversions listed as refused under "Conversions". A connection
   reference binds as a literal (#6396).
 - Container-scoped variables, beyond what the mapper slice settles.
 - The null contract of an enum-typed or other registered value-type workflow variable, of a reusable activity's own

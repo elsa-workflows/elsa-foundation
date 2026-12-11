@@ -441,7 +441,12 @@ public static class NativeExecutableMapper
             {
                 TestRunChild = child,
                 Hosted = type == typeof(Native.HostedActivity) && HostedRef(source) is { } hosted
-                    ? hosted with { PinnedVersion = registrations is null ? null : source.ActivityTypeVersion }
+                    ? hosted with
+                    {
+                        PinnedVersion = registrations is null ? null : source.ActivityTypeVersion,
+                        Secrets = CredentialSecrets(source),
+                        Background = BackgroundPlacement(source, registrations?[id])
+                    }
                     : null,
                 FaultsOnLostUpdate = source.Metadata.GetValueOrDefault(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateMode) == Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateModeFault
             };
@@ -462,25 +467,37 @@ public static class NativeExecutableMapper
             return node;
         }
 
-        // This host runs installed activities that run once and finish, inline. What else the pinned contract or the node asks
-        // for is refused here, naming the node, until the host runs it; the host refuses a type that waits where it maps.
+        // This host runs installed activities that run once and finish, inline or in the background, with credential inputs
+        // (spec 1263). A structure input is refused here, naming the node, until the host runs it; the host refuses a type
+        // that waits where it maps.
         private static void RequireHostedShape(ExecutableNode source)
         {
             var id = source.ExecutableNodeId;
-            if (source.ExecutionPlacement != ActivityExecutionPlacement.Inline)
-                throw NativeMappingRefusedException.Activity(id,
-                    "This node runs in the background, which this host does not run for installed activities yet. Turn off running it in the background.");
-            foreach (var input in source.ActivityContract!.Inputs.Values.OrderBy(input => input.Key, StringComparer.Ordinal))
-            {
-                var gap = input.IsStructureInput ? InstalledActivityGap.StructureInput
-                    : input.IsCredential ? InstalledActivityGap.CredentialInput
-                    : (InstalledActivityGap?)null;
-                if (gap is { } needed)
-                    throw NativeMappingRefusedException.Binding(id, input.Key,
-                        $"This activity {InstalledActivities.Describe(needed)} ('{input.Key}'), which this host does not run for installed activities yet. " +
-                        "Remove the node, or replace it with an activity this host runs.");
-            }
+            if (source.ActivityContract!.Inputs.Values.Where(input => input.IsStructureInput).MinBy(input => input.Key, StringComparer.Ordinal) is { } structure)
+                throw NativeMappingRefusedException.Binding(id, structure.Key,
+                    $"This activity {InstalledActivities.Describe(InstalledActivityGap.StructureInput)} ('{structure.Key}'), which this host does not run for installed activities yet. " +
+                    "Remove the node, or replace it with an activity this host runs.");
         }
+
+        // Spec 1263: a secret bound to a credential input of an installed activity stays a reference on the node, and the host
+        // resolves it each time the activity runs. Null when no credential input is bound to a secret. A secret bound to any
+        // other input reaches MapSource, which refuses it.
+        private static IReadOnlyDictionary<string, Native.NativeSecretReference>? CredentialSecrets(ExecutableNode source)
+        {
+            var secrets = source.InputBindings
+                .Where(pair => pair.Value is { Source: RuntimeInputBindingSource.SecretRead, Secret: not null } &&
+                    source.ActivityContract!.Inputs.TryGetValue(pair.Key, out var input) && input.IsCredential)
+                .ToDictionary(pair => pair.Key, pair => new Native.NativeSecretReference(pair.Value.Secret!.Name, pair.Value.Secret.TypeName, pair.Value.Secret.Scope),
+                    StringComparer.Ordinal);
+            return secrets.Count == 0 ? null : secrets;
+        }
+
+        // Spec 1263: an installed activity runs in the background when its registration declares it (ADR 0101's Background
+        // trait, with its timeout rule) or the author placed the node there, which publication checked against the activity.
+        private static Native.NativeBackgroundPlacement? BackgroundPlacement(ExecutableNode source, Registration? registration) =>
+            registration?.Descriptor.Background is { } declared
+                ? new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome)
+                : source.ExecutionPlacement == ActivityExecutionPlacement.Background ? new() : null;
 
         private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
         {
@@ -849,6 +866,8 @@ public static class NativeExecutableMapper
                 // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
                 foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
                 {
+                    // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
+                    if (node.Hosted.Secrets?.ContainsKey(key) == true) continue;
                     if (consumed.Contains(key) || MapBinding(binding, id, key, scope) is not { } mapped) continue;
                     if (!node.Inputs.TryAdd(key, mapped))
                         throw NativeMappingRefusedException.Binding(id, key,
