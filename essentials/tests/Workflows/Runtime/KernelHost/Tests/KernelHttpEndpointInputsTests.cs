@@ -412,6 +412,20 @@ public sealed class KernelHttpEndpointInputsTests
     }
 
     [Fact]
+    public async Task An_upload_too_large_for_a_workflow_message_is_answered_413()
+    {
+        // 12 MiB is within the host's body limit, but Base64 makes the start input larger than a workflow message holds.
+        var edge = await EdgeAsync(maxRequestBodyBytes: 32L * 1024 * 1024);
+        using var form = new MultipartFormDataContent("upload-boundary") { { new ByteArrayContent(new byte[12 * 1024 * 1024]), "document", "big.bin" } };
+
+        var context = await edge.SendAsync(await form.ReadAsByteArrayAsync(), form.Headers.ContentType!.ToString());
+
+        Assert.Equal(413, context.Response.StatusCode);
+        Assert.Contains("workflow message", Text(context), StringComparison.Ordinal);
+        Assert.Empty(edge.Ingress.Requests);
+    }
+
+    [Fact]
     public async Task A_malformed_multipart_body_is_answered_400()
     {
         var edge = await EdgeAsync();
@@ -456,7 +470,8 @@ public sealed class KernelHttpEndpointInputsTests
         return new StreamReader(context.Response.Body).ReadToEnd();
     }
 
-    private static async Task<Edge> EdgeAsync(Action<Node>? configure = null, Workflow? workflow = null, bool enforce = false, bool hang = false)
+    private static async Task<Edge> EdgeAsync(Action<Node>? configure = null, Workflow? workflow = null, bool enforce = false, bool hang = false,
+        long maxRequestBodyBytes = 64 * 1024)
     {
         if (workflow is null)
         {
@@ -468,7 +483,7 @@ public sealed class KernelHttpEndpointInputsTests
         await serving.ServeHostWorkflowAsync(workflow);
         var ingress = new RecordingIngress { Hang = hang };
         var handler = new KernelHttpRequestHandler(serving, _ => ValueTask.FromResult<Contract.IIngress>(ingress), _ => ValueTask.FromResult(Now),
-            ContractScopes.Bind("kernel-http-inputs"), BasePath, TimeSpan.FromSeconds(30), 64 * 1024, enforceRequestTimeout: enforce);
+            ContractScopes.Bind("kernel-http-inputs"), BasePath, TimeSpan.FromSeconds(30), maxRequestBodyBytes, enforceRequestTimeout: enforce);
         return new(handler, ingress);
     }
 

@@ -9,9 +9,9 @@ The test dialog reads the workflow HTTP mount from the active server's API capab
 With **Wait for workflow response** (`Sync`, the default), a reachable Write HTTP Response
 supplies the response to the original exchange. A workflow that finishes without a response returns `204`.
 A route with no published owner or waiter returns `404`.
-A workflow that waits (for example at a mid-flow HTTP Endpoint) before it writes a response does not answer the
-original request: the host holds that request until the [request deadline](#synchronous-request-deadline) and then
-returns `408`. The workflow itself keeps waiting and resumes as usual. For a start that should return at once, choose
+A workflow that waits (for example at a mid-flow HTTP Endpoint) before it writes a response keeps the original request
+open: the request gets the first response the workflow writes before the [request deadline](#synchronous-request-deadline),
+and `408` when there is none by then. The workflow itself keeps waiting and resumes as usual. For a start that should return at once, choose
 **Accept and run in background**. An imported Elsa 3 endpoint is `Sync`, and Elsa 3 answered such a request when the
 workflow suspended; set the response mode to `Async` after import if callers rely on that.
 
@@ -27,7 +27,8 @@ activity.
 
 **Request timeout** shortens the route's deadline below the synchronous request timeout; it cannot lengthen it.
 **Request size limit** lowers the largest body the route reads below `HttpEndpointOptions.MaxRequestBodyBytes`;
-a larger body returns `413`. The upload limits (**File size limit**, **Allowed file extensions**, **Blocked file
+a larger body returns `413`. A request is also refused `413` when, as the workflow receives it, it is over 15 MiB;
+uploaded files count a third larger, as they are held in Base64. The upload limits (**File size limit**, **Allowed file extensions**, **Blocked file
 extensions** and **Allowed MIME types**) are checked before the workflow starts or resumes, and a failed check
 returns `413` or `415` with a JSON `message`. Each of these settings is a literal; publication refuses an expression.
 Publication refuses enabled `Authorize` and a configured `Policy`.

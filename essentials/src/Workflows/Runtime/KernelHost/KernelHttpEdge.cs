@@ -90,6 +90,12 @@ public static class KernelHttpEdge
         return new(HttpRoutes.WaitKey(route.Method, route.Template, message.RouteValues), JsonSerializer.Serialize(message), route.RespondBeforeCommit);
     }
 
+    /// <summary>
+    /// The largest request, as the start input or wait payload the edge sends, that the HTTP edge hands to a workflow. It
+    /// stays below the Actor Foundation's start and event content budgets (about 15.9 MiB), which refuse a larger one.
+    /// </summary>
+    public const int MaxMessageBytes = 15 * 1_024 * 1_024;
+
     /// <summary>The HTTP answer to a held request's reply.</summary>
     public static KernelHttpAnswer Answer(Contract.Reply reply)
     {

@@ -194,6 +194,12 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
         }
         catch (HttpFieldsException refused) { return Plain(refused.OverBound ? 414 : 400, refused.Message); }
 
+        // A request within the body limit can still be too large for one workflow message: uploaded files are Base64, a
+        // third larger. Refuse it here rather than let the foundation refuse it as a missing route.
+        if ((target is Contract.Target.Start started ? started.Spec.Input : payload) is { } content &&
+            Encoding.UTF8.GetByteCount(content) > KernelHttpEdge.MaxMessageBytes)
+            return Plain(413, $"the request is over the {KernelHttpEdge.MaxMessageBytes:N0} bytes a workflow message can hold");
+
         var ingress = await openIngress(token);
         if (accept)
             return KernelHttpEdge.Accepted(await ingress.SendAsync(tenant, target, Guid.NewGuid().ToString("N"), kind, payload, null, token));
