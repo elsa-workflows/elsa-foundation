@@ -313,16 +313,20 @@ def vitest_counters(report: str) -> tuple[dict[str, int], list[str]]:
     if any(type(count) is not int or count < 0 for count in counters):
         return empty, []
     total, passed, failed_count, pending, todo = counters
+    if max(passed, failed_count, pending, todo) > total:
+        return empty, []
     suites = data.get("testResults")
     if not isinstance(suites, list):
         return empty, []
     failed = []
+    assertion_count = 0
     for suite in suites:
         if not isinstance(suite, dict) or suite.get("status") not in ("passed", "failed"):
             return empty, []
         assertions = suite.get("assertionResults")
         if not isinstance(assertions, list):
             return empty, []
+        assertion_count += len(assertions)
         for test in assertions:
             if not isinstance(test, dict) or test.get("status") not in ("passed", "failed", "pending", "skipped", "todo"):
                 return empty, []
@@ -336,11 +340,14 @@ def vitest_counters(report: str) -> tuple[dict[str, int], list[str]]:
                 failed.append(name)
         # A file that fails to load has no assertion, only a failed suite.
         if suite["status"] == "failed" and not assertions:
-            name, message = suite.get("name", "?"), suite.get("message", "")
-            if not isinstance(name, str) or not isinstance(message, str):
+            name = suite.get("name", "?")
+            if not isinstance(name, str):
                 return empty, []
+            message = str(suite.get("message", ""))
             detail = message.splitlines()[0][:120] if message else "failed to run"
             failed.append(f"{os.path.basename(name)}: {detail}")
+    if assertion_count != total:
+        return empty, []
     return {"files": 1, "total": total, "executed": total - pending - todo, "passed": passed,
             "failed": max(failed_count, len(failed))}, failed
 
@@ -1278,7 +1285,9 @@ def self_test() -> int:
         with open(report, "w", encoding="utf-8") as handle:
             json.dump({"numTotalTests": 5, "numPassedTests": 3, "numFailedTests": 1, "numPendingTests": 1, "numTodoTests": 0, "testResults": [
                 {"name": "/w/a.test.ts", "status": "failed", "assertionResults": [
-                    {"fullName": "a works", "status": "passed"}, {"fullName": "a breaks", "status": "failed"}]},
+                    {"fullName": "a works", "status": "passed"}, {"fullName": "a breaks", "status": "failed"},
+                    {"fullName": "a waits", "status": "skipped"}, {"fullName": "a repeats", "status": "passed"},
+                    {"fullName": "a finishes", "status": "passed"}]},
                 {"name": "/w/b.test.ts", "status": "failed", "message": "SyntaxError: bad import\n at x", "assertionResults": []}]}, handle)
         counters, broken = vitest_counters(report)
         check("vitest counters and failures are read, a file that fails to load included",
@@ -1313,7 +1322,13 @@ def self_test() -> int:
             for key in report_fields for value in (True, "1", 0.5, -1)
         ]
         invalid_reports += [
+            (f"{key} exceeds the total", {**valid_report, key: 2})
+            for key in ("numPassedTests", "numFailedTests", "numPendingTests", "numTodoTests")
+        ]
+        invalid_reports += [
             ("fractional total with no suite records", {**valid_report, "numTotalTests": 0.5, "testResults": []}),
+            ("a claimed pass without assertion records",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": []}]}),
             ("a suite container that is not a list", {**valid_report, "testResults": {}}),
             ("a missing suite record", {**valid_report, "testResults": [{}]}),
             ("a suite entry that is not an object", {**valid_report, "testResults": [None]}),
@@ -1329,14 +1344,18 @@ def self_test() -> int:
              {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{"status": "failed", "title": ["broken"]}]}]}),
             ("a failed suite with a nonstring name",
              {**valid_report, "testResults": [{"status": "failed", "name": ["broken"], "assertionResults": []}]}),
-            ("a failed suite with a nonstring message",
-             {**valid_report, "testResults": [{**valid_suite, "status": "failed", "message": [], "assertionResults": []}]}),
         ]
         for label, payload in invalid_reports:
             with open(report, "w", encoding="utf-8") as handle:
                 json.dump(payload, handle)
             malformed, failures_read = vitest_counters(report)
             check(f"Vitest rejects {label}", malformed["files"] == 0 and not failures_read)
+        with open(report, "w", encoding="utf-8") as handle:
+            json.dump({**report_fields, "numTotalTests": 0, "numPassedTests": 0, "testResults": [
+                {**valid_suite, "status": "failed", "assertionResults": [], "message": 123}]}, handle)
+        numeric_setup_error, details = vitest_counters(report)
+        check("a numeric Vitest setup error is retained as a failed suite with no assertions",
+              numeric_setup_error["files"] == 1 and numeric_setup_error["failed"] == 1 and details == ["a.test.ts: 123"])
     check("a Studio run is named by its package", _name(studio_entry) == "@x/ui")
     check("a Studio run with a failed test fails", not judge(studio_entry, counters, None, broken, [], set(), False, 15, 3).passed)
     clean = {"files": 1, "total": 4, "executed": 4, "passed": 4, "failed": 0}
