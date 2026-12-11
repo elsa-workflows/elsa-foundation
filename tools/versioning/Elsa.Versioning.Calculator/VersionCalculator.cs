@@ -47,14 +47,21 @@ public static class VersionCalculator
     /// An input could not be read, or does not describe the repository, or <paramref name="forced"/> names a package
     /// the commit does not have.
     /// </exception>
-    public static VersionComputation Compute(GitRepository git, string revision, PublishedVersions record, ForcedAdvance? forced = null, DatasetSource source = DatasetSource.Auto)
+    public static VersionComputation Compute(GitRepository git, string revision, PublishedVersions record, ForcedAdvance? forced = null, DatasetSource source = DatasetSource.Auto) =>
+        Compute(git, revision, record, forced, source, source);
+
+    internal static VersionComputation Compute(GitRepository git, string revision, PublishedVersions record, ForcedAdvance? forced,
+        DatasetSource builtSource, DatasetSource historicalSource)
     {
         var commit = git.ResolveCommit(revision);
         RequireForwardOnly(git, commit, record);
 
         using var objects = new ObjectCache(git);
-        var built = new CommitSnapshot(objects, commit, source);
-        var snapshots = new Dictionary<string, CommitSnapshot>(StringComparer.Ordinal) { [commit] = built };
+        var built = new CommitSnapshot(objects, commit, builtSource);
+        var snapshots = new Dictionary<string, CommitSnapshot>(StringComparer.Ordinal);
+        if (builtSource == historicalSource)
+            snapshots.Add(commit, built);
+
         CommitSnapshot Snapshot(string at)
         {
             if (snapshots.TryGetValue(at, out var snapshot))
@@ -65,7 +72,7 @@ public static class VersionCalculator
                     $"The record names {at} as a last-published commit, but it is not in this repository. Fetch full history (a shallow " +
                     "clone lacks it); if main was rewritten, the entry has to be settled with the repair workflow (spec 150 FR-019).");
 
-            return snapshots[at] = new CommitSnapshot(objects, at, source);
+            return snapshots[at] = new CommitSnapshot(objects, at, historicalSource);
         }
 
         var lines = VersionLineSettings.Parse(built.ReadFile(VersionLineSettings.RelativePath), $"{VersionLineSettings.RelativePath} at {commit}");

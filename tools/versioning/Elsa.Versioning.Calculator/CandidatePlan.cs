@@ -6,6 +6,9 @@ internal sealed record CandidatePlanPin(string SourceCommit, string PublishState
 /// <summary>A selected backend package and its project identity in the pinned dependency map.</summary>
 internal sealed record CandidatePackage(string PackageId, string ProjectPath, string VersionLine);
 
+/// <summary>A selected package's stable identity, including whether the numeric computation advances it.</summary>
+internal sealed record CandidatePackageVersion(CandidatePackage Package, PackageVersionNumber Version, bool RequiresBuild);
+
 /// <summary>
 /// Validates the pinned inputs and backend package selection for a non-publishing candidate. The caller supplies the
 /// observed source and ledger revisions. All reads use local Git objects, and a valid plan carries no publish authority.
@@ -56,6 +59,26 @@ internal sealed class CandidatePlan
         RequireDependencyClosure(snapshot, record, selected, "candidate selection");
 
         return new CandidatePlan(pin, approved, selected);
+    }
+
+    /// <summary>Computes stable identities only for this plan's selection, without allocating against live state.</summary>
+    public IReadOnlyList<CandidatePackageVersion> ComputeStableVersions(GitRepository repository)
+    {
+        var record = PublishedVersions.Load(repository, Pin.PublishStateRevision);
+        // Keep the historical dataset policy when reproducing the last published inputs.
+        var computation = VersionCalculator.Compute(repository, Pin.SourceCommit, record, forced: null,
+            builtSource: DatasetSource.Derived, historicalSource: DatasetSource.Auto);
+        var selectedVersions = new List<CandidatePackageVersion>(Packages.Count);
+        foreach (var package in Packages)
+        {
+            var result = computation[package.PackageId];
+            if (!result.Affected && result.LastPublished?.Version.Label is not null)
+                throw new VersionGateException($"Candidate package '{package.PackageId}' has no numeric advancement from {result.LastPublished.Version}; stripping only the prerelease label is not allowed.");
+
+            selectedVersions.Add(new CandidatePackageVersion(package, result.Version, result.Affected));
+        }
+
+        return selectedVersions.AsReadOnly();
     }
 
     private static void RequireDependencyClosure(CommitSnapshot snapshot, PublishedVersions record, MapNode[] packages, string scope)

@@ -159,6 +159,118 @@ public sealed class CandidatePlanTests : SyntheticHistory
         Assert.Contains("Elsa.Primitives", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void The_stable_plan_advances_the_selected_preview_and_preserves_excluded_and_retired_records()
+    {
+        var previews = RecordSyntheticPreviews();
+        var retired = new PublishedPackage("Elsa.Retired", PackageVersionNumber.Parse("4.0.99-preview", "fixture"), previews.LastPublishCommit!);
+        var record = new PublishedVersions(previews.LastPublishCommit, [.. previews.Packages, retired]);
+        Repo.PrereleaseLabel = string.Empty;
+        var source = Repo.Commit("Clear the prerelease label in the synthetic source");
+        var plan = PlanAt(source, record, ApprovedIds, ["Elsa.Http"]);
+
+        var selected = Assert.Single(plan.ComputeStableVersions(Repo.Calculator));
+
+        Assert.Equal("Elsa.Http", selected.Package.PackageId);
+        Assert.Equal(new PackageVersionNumber(4, 0, 5, null), selected.Version);
+        Assert.True(selected.RequiresBuild);
+        Assert.Equal(plan.Pin.PublishStateRevision, Repo.Git("rev-parse", "refs/heads/publish-state"));
+        Assert.Equal(record.Serialize(), PublishedVersions.Load(Repo.Calculator, plan.Pin.PublishStateRevision).Serialize());
+    }
+
+    [Fact]
+    public void An_unpublished_independent_package_starts_at_patch_zero()
+    {
+        Repo.AddProject("essentials/src/New/Elsa.New.csproj");
+        var source = Repo.Commit("Add a new package to the synthetic source");
+        var plan = PlanAt(source, Record, ["Elsa.New"], ["Elsa.New"]);
+
+        var first = Assert.Single(plan.ComputeStableVersions(Repo.Calculator));
+
+        Assert.Equal("Elsa.New", first.Package.PackageId);
+        Assert.Equal(new PackageVersionNumber(4, 0, 0, null), first.Version);
+        Assert.True(first.RequiresBuild);
+    }
+
+    [Fact]
+    public void The_synthetic_group_advances_past_each_members_previous_record()
+    {
+        var group = new[] { "Elsa.Events.Core", "Elsa.Primitives" };
+        var previews = RecordSyntheticPreviews();
+        var record = new PublishedVersions(previews.LastPublishCommit, previews.Packages.Select(package => package.PackageId == "Elsa.Events.Core"
+            ? package with { Version = PackageVersionNumber.Parse("4.0.9-preview", "fixture") }
+            : package));
+        Repo.PrereleaseLabel = string.Empty;
+        var source = Repo.Commit("Clear the prerelease label for the synthetic group");
+        var plan = PlanAt(source, record, group, group);
+
+        var versions = plan.ComputeStableVersions(Repo.Calculator);
+
+        Assert.Equal(group, versions.Select(package => package.Package.PackageId));
+        Assert.All(versions, package =>
+        {
+            Assert.Equal(new PackageVersionNumber(4, 0, 10, null), package.Version);
+            Assert.True(package.Version.CompareNumeric(record.Find(package.Package.PackageId)!.Version) > 0);
+            Assert.True(package.RequiresBuild);
+        });
+    }
+
+    [Fact]
+    public void A_partial_stable_group_reuses_the_recorded_member_and_completes_the_other_at_its_version()
+    {
+        var group = new[] { "Elsa.Events.Core", "Elsa.Primitives" };
+        var previews = RecordSyntheticPreviews();
+        Repo.PrereleaseLabel = string.Empty;
+        var source = Repo.Commit("Clear the prerelease label in the synthetic source");
+        var stable = new PackageVersionNumber(4, 0, 4, null);
+        var partial = new PublishedVersions(source, previews.Packages.Select(package => package.PackageId == "Elsa.Primitives"
+            ? package with { Version = stable, Commit = source }
+            : package));
+        var plan = PlanAt(source, partial, group, group);
+
+        var versions = plan.ComputeStableVersions(Repo.Calculator);
+
+        Assert.Collection(versions,
+            missing =>
+            {
+                Assert.Equal("Elsa.Events.Core", missing.Package.PackageId);
+                Assert.Equal(stable, missing.Version);
+                Assert.True(missing.RequiresBuild);
+            },
+            settled =>
+            {
+                Assert.Equal("Elsa.Primitives", settled.Package.PackageId);
+                Assert.Equal(stable, settled.Version);
+                Assert.False(settled.RequiresBuild);
+            });
+    }
+
+    [Fact]
+    public void A_preview_without_numeric_advancement_cannot_become_a_stable_result()
+    {
+        var previews = RecordSyntheticPreviews();
+        var plan = PlanAt(previews.LastPublishCommit!, previews, ["Elsa.Http"], ["Elsa.Http"]);
+
+        var error = Assert.Throws<VersionGateException>(() => plan.ComputeStableVersions(Repo.Calculator));
+
+        Assert.Contains("Elsa.Http", error.Message, StringComparison.Ordinal);
+        Assert.Contains("no numeric advancement from 4.0.4-preview", error.Message, StringComparison.Ordinal);
+    }
+
+    private PublishedVersions RecordSyntheticPreviews()
+    {
+        Repo.PrereleaseLabel = "preview";
+        var source = Repo.Commit("Record the synthetic preview source");
+        return new PublishedVersions(source, Record.Packages.Select(package => package with { Commit = source }));
+    }
+
+    private CandidatePlan PlanAt(string source, PublishedVersions record, string[] approved, string[] selected)
+    {
+        var revision = Repo.WriteBack(record);
+        var sourcePin = new CandidatePlanPin(source, revision, MapSha256(DerivedMap(source)));
+        return CandidatePlan.Validate(Repo.Calculator, sourcePin, source, revision, approved, selected);
+    }
+
     private string DerivedMap(string source)
     {
         using var objects = new ObjectCache(Repo.Calculator);
