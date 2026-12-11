@@ -67,6 +67,7 @@ internal abstract class KernelShellStorage
     internal abstract bool TakesRetainedHttpResponse { get; }
     internal abstract bool TakesAuthoredStandaloneEvents { get; }
     internal virtual bool TakesUserTaskWaits => false;
+    internal virtual bool TakesAssignmentCapture => false;
     internal virtual ValueTask<CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(BoundScope scope, ActorRef actor, CancellationToken token) =>
         throw new InvalidOperationException("This store does not support Actor user task waits.");
     internal abstract IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope);
@@ -272,6 +273,7 @@ internal abstract class KernelShellStorage
             profile == Profile.PreparedHttpWaits;
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
         internal override bool TakesUserTaskWaits => actorUserTaskWaits;
+        internal override bool TakesAssignmentCapture => profile == Profile.Shipped;
         internal override ValueTask<CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(BoundScope scope, ActorRef actor, CancellationToken token) =>
             Foundation.ReadUserTaskCheckpointAsync(scope, actor, token);
 
@@ -408,6 +410,7 @@ internal abstract class KernelShellStorage
             _profile == Profile.PreparedHttpWaits;
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
         internal override bool TakesUserTaskWaits => _actorUserTaskWaits;
+        internal override bool TakesAssignmentCapture => _profile == Profile.Shipped;
         internal override ValueTask<CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(BoundScope scope, ActorRef actor, CancellationToken token) =>
             PostgresPreviewHosting.ReadUserTaskCheckpointAsync(OpenDatabase, scope, actor, token);
 

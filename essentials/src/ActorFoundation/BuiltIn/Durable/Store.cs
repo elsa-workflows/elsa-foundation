@@ -216,6 +216,7 @@ public sealed record TurnCommit(
     internal IReadOnlyList<Message>? FoundationRootChildSends { get; init; }
     internal IReadOnlyList<Message>? FoundationRootPublications { get; init; }
     internal TerminalOutput? FoundationTerminalOutput { get; init; }
+    internal IReadOnlyList<Foundation.Contracts.ActorAssignmentCapture>? FoundationAssignmentCaptures { get; init; }
     internal RetainedRootResponse? FoundationRetainedResponse { get; init; }
 }
 

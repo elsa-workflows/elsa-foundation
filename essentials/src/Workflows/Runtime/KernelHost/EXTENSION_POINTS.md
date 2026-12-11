@@ -96,6 +96,11 @@ module's availability reason for the pinned activity version.
   as `definition_unsupported`.
 - Installed .NET activities are the shell's registered `IActivity` types, run through the host's
   `INativeHostedActivities` runner, which the host passes as `NativeExecutionOptions.HostedActivities` ([mapping rules](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).
+- Installed composites (spec 1265) are the activity registry's registrations of public-contract
+  `Elsa.Activities.CompositeActivity` classes. `KernelActivityRegistry` keeps them available, the mapper maps them to
+  `Native.HostedComposite`, and `InstalledComposites`, which the in-process host passes as
+  `NativeExecutionOptions.HostedComposites` (`INativeHostedComposites`), creates and calls the class for each callback.
+  It is no extension point of its own: a module contributes a composite with `AddActivity<T>()`.
 - `IRuntimeSecretMask` *(replacement contract, `Elsa.Workflows.Runtime.Core`)*: `InstalledActivities` resolves it from the
   scope of each run. An activity registers what it reveals from a secret (a connection's credentials, #6396) under its
   invocation; `InstalledActivities` masks the fault message it records with it (a returned fault, or an exception thrown
@@ -112,3 +117,10 @@ module's availability reason for the pinned activity version.
   gets). A shell without one, or without a mask, faults such a step with `hosted.secret-unavailable`.
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
   what a definition serves changes.
+
+## Committed assignment history
+
+The optional `IActorAssignmentCapture` provider contract supplies ordered metadata, permission-gated
+payload read-back with a durable audit receipt, and independent erasure and expiry. The shipped
+SQLite and PostgreSQL profiles implement it. Kernel run inspection binds it to the shell's ordinary
+tenant. The retained API applies the existing resource permissions before calling it.

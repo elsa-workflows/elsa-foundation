@@ -136,6 +136,11 @@ internal sealed partial class Burst
         if (!unchanged) (_s.VariableVersions ??= new(StringComparer.Ordinal))[location] = resulting;
         if (frame.VariableReads?.ContainsKey(location) == true) frame.VariableReads[location] = resulting.Version;
         if (frame.VariableReadValues?.ContainsKey(location) == true) frame.VariableReadValues[location] = value?.DeepClone();
+
+        // ADR 0100 records admitted assignments independently of whether the variable version advances.
+        if (ReferenceEquals(scope, _s.Variables) && options.AssignmentCapture is { } policy && turn.CapturesPublishedAssignments &&
+            _wf.CapturedVariable is { } selected && selected.Name == name)
+            CaptureAssignment(policy, selected, frame.Id, value);
     }
 
     /// <summary>
