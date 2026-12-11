@@ -26,7 +26,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
     bool protectChildExecutables = false, BoundScope? testTenant = null, KernelEventPublicationRelay? events = null,
-    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null)
+    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null, NativeAssignmentCapturePolicy? assignmentCapture = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan MaintenanceStopBudget = TimeSpan.FromSeconds(1);
@@ -141,7 +141,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             Scripts = new ScopedScripts(scopes),
             Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
             HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope, ConnectionTenantFor),
+            HostedComposites = new InstalledComposites(scopes),
             UserTaskJobs = userTasks,
+            AssignmentCapture = assignmentCapture,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
             Expressions = expressions,
@@ -201,6 +203,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             retention.Unavailable, logs.CreateLogger<KernelRetentionWorker>());
         var maintenanceToken = _maintenanceStop.Token;
         List<Task> maintenance = [Task.Run(() => worker.RunAsync(maintenanceToken))];
+        if (storage.TakesAssignmentCapture && Foundation.Reads is IActorAssignmentCapture assignments)
+            maintenance.Add(Task.Run(() => ExpireAssignmentsAsync(assignments, maintenanceToken)));
         if (storage.CanSharePublicationState && schedules is not null)
             maintenance.Add(Task.Run(() => RefreshPeerPublicationsAsync(maintenanceToken)));
         if (schedules is { } managed) maintenance.Add(Task.Run(() => managed.Worker.RunAsync(maintenanceToken)));
@@ -429,6 +433,28 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 
     public ValueTask<IActorReads> ReadAsync(CancellationToken token) => ValueTask.FromResult(Foundation.Reads);
+
+    private async Task ExpireAssignmentsAsync(IActorAssignmentCapture store, CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15), clock);
+        var logger = logs.CreateLogger<KernelShellRuntime>();
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                try
+                {
+                    while (await store.ExpireAssignmentsAsync(tenant, token) > 0)
+                        await Task.Delay(TimeSpan.FromMilliseconds(50), clock, token);
+                }
+                catch (Exception error) when (!token.IsCancellationRequested)
+                {
+                    logger.LogWarning("Assignment payload expiry could not finish ({ErrorType}).", error.GetType().Name);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
 
     public ValueTask<KernelRetentionStatus> ReadRetentionStatusAsync(CancellationToken token) =>
         retention.ReadStatusAsync(Foundation.RetentionPolicies, token);

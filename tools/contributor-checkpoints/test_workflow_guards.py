@@ -84,22 +84,38 @@ class WorkflowGuardTests(unittest.TestCase):
             self.assertIn("Packages from a GitHub Release are not published", ordinary.stdout)
             self.assertIn("#2085", ordinary.stdout)
 
-    def test_docker_admission_cli_matrix_preserves_direct_paths(self) -> None:
-        cases = [("workflow_run", event, result, event in {"push", "workflow_dispatch"} and result == "success")
-                 for event in ("push", "workflow_dispatch", "release")
-                 for result in ("success", "failure", "skipped")]
-        cases += [("pull_request", "", "", False), ("workflow_dispatch", "", "", True), ("push", "", "success", False)]
-        for name, source, conclusion, expected in cases:
-            with self.subTest(name=name, source=source, conclusion=conclusion), tempfile.TemporaryDirectory() as temporary:
+    def test_docker_admission_cli_requires_a_canonical_manual_publish(self) -> None:
+        canonical = "elsa-workflows/elsa-foundation"
+        main = "refs/heads/main"
+        manual = "workflow_dispatch"
+        cases = (
+            (manual, canonical, main, "true", "false", True),
+            (manual, canonical, main, "false", "true", True),
+            (manual, canonical, main, "false", "false", False),
+            (manual, canonical, main, "", "", False),
+            (manual, canonical, main, "yes", "1", False),
+            (manual, "fork/elsa-foundation", main, "true", "true", False),
+            (manual, canonical, "refs/heads/feature", "true", "true", False),
+            (manual, canonical, "refs/tags/main", "true", "true", False),
+            ("push", canonical, main, "true", "true", False),
+            ("workflow_run", canonical, main, "true", "true", False),
+            ("pull_request", canonical, main, "true", "true", False),
+            ("release", canonical, main, "true", "true", False),
+        )
+        for event, repository, ref, publish, profiles, expected in cases:
+            with self.subTest(event=event, repository=repository, ref=ref, publish=publish, profiles=profiles), \
+                    tempfile.TemporaryDirectory() as temporary:
                 output = Path(temporary) / "github-output"
                 result = run_helper("docker-admission", {
-                    "GITHUB_EVENT_NAME": name,
-                    "WORKFLOW_RUN_EVENT": source,
-                    "WORKFLOW_RUN_CONCLUSION": conclusion,
+                    "GITHUB_EVENT_NAME": event,
+                    "GITHUB_REPOSITORY": repository,
+                    "GITHUB_REF": ref,
+                    "PUBLISH_IMAGES": publish,
+                    "PUBLISH_PROFILES": profiles,
                     "GITHUB_OUTPUT": str(output),
                 })
                 self.assertEqual(0, result.returncode, result.stderr)
-                self.assertEqual(expected, output.read_text().strip() == "allowed=true")
+                self.assertEqual(f"allowed={str(expected).lower()}", output.read_text().strip())
 
     def test_manual_resolver_selects_newest_exact_sha_eligible_run(self) -> None:
         runs = [
@@ -119,24 +135,33 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertEqual(1, none.returncode)
         self.assertEqual(1, invalid_sha.returncode)
 
-    def test_studio_workflow_gate_supports_bare_and_ref_qualified_ci_paths(self) -> None:
-        workflow = (SCRIPT.parents[2] / ".github/workflows/studio-docker.yml").read_text()
-        self.assertIn("workflows: [CI]", workflow)
-        self.assertIn("github.event.workflow_run.path == '.github/workflows/ci.yml'", workflow)
-        self.assertIn("startsWith(github.event.workflow_run.path, '.github/workflows/ci.yml@')", workflow)
-        self.assertNotIn("pull_request:", workflow.split("permissions:", 1)[0])
+    def test_image_writers_have_only_manual_entry_points(self) -> None:
+        for filename in ("docker.yml", "studio-docker.yml"):
+            with self.subTest(workflow=filename):
+                workflow = (SCRIPT.parents[2] / ".github/workflows" / filename).read_text()
+                triggers = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+                self.assertEqual(["workflow_dispatch"], re.findall(r"(?m)^  ([\w_]+):", triggers))
+                self.assertRegex(triggers, r"(?m)^      publish:\n(?:        .+\n)*?        type: boolean\n        default: false$")
         packages = (SCRIPT.parents[2] / ".github/workflows/studio-packages.yml").read_text()
         self.assertNotIn("\n  push:", packages.split("env:", 1)[0])
 
     def test_studio_registry_writes_require_immutable_publish_authority(self) -> None:
         workflow = (SCRIPT.parents[2] / ".github/workflows/studio-docker.yml").read_text()
-        authority = "github.event_name == 'workflow_run' || inputs.publish == true"
+        authority = "inputs.publish == true"
         self.assertNotIn("steps.image.outputs.publish", workflow)
         self.assertNotIn("MANUAL_PUBLISH:", workflow)
-        self.assertIn("push: ${{ " + authority + " }}", workflow)
-        for name in ("Log in to Docker Hub", "Promote the verified main digest to latest"):
+        build = workflow.split("\n  build:\n", 1)[1]
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&", build)
+        self.assertIn("(inputs.publish != true || github.repository == 'elsa-workflows/elsa-foundation') &&", build)
+        self.assertIn("inputs.qualify_essentials_profile != true && inputs.publish_essentials_profile_candidate != true", build)
+        self.assertEqual(["${{ inputs.publish == true }}"] * 2, re.findall(r"(?m)^          push: (.+)$", build))
+        self.assertIn("load: ${{ inputs.publish != true }}", build)
+        self.assertIn("Verify the selected Studio Packages run", build)
+        self.assertIn("Verify Studio artifact provenance and derive image tags", build)
+        for name in ("Log in to Docker Hub", "Apply ordinary Essentials tags to the qualified staging index",
+                     "Promote the verified main digest to latest"):
             step = workflow.split("- name: " + name, 1)[1].split("\n      - name:", 1)[0]
-            self.assertIn(authority, step)
+            self.assertRegex(step, r"(?m)^        if: .*" + re.escape(authority))
         self.assertIn('sys.path.insert(0, os.environ["STUDIO_IMAGE_VALIDATORS"])', workflow)
         self.assertIn('require_preview_above_floor(os.environ["PREVIEW_IMAGE_TAG"], read_repository_preview_floor(image))', workflow)
         # Each flavor publishes from its own writer queue and the repository preflight stays behind publish authority.
@@ -146,6 +171,58 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertIn(authority, preflight)
         self.assertLess(workflow.index("Preserve trusted image validators"), workflow.index("Checkout the verified source commit"))
 
+    def test_packages_push_validates_but_writers_require_manual_inputs(self) -> None:
+        workflow = (SCRIPT.parents[2] / ".github/workflows/packages.yml").read_text()
+        self.assertIn("\n  push:\n    branches:\n      - 'main'", workflow)
+        self.assertRegex(workflow, r"(?m)^      publish:\n(?:        .+\n)*?        type: boolean\n        default: false$")
+        pack = workflow.split("\n  pack:\n", 1)[1].split("\n  attest:\n", 1)[0]
+        ci_gate = pack.split("if: ${{ github.event_name == 'push' }}", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn('await_ci_result.py --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"', ci_gate)
+        self.assertIn("actions/upload-artifact@", pack)
+        self.assertIn("name: elsa-foundation-nuget-packages", pack)
+
+        guard = (
+            "${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main' "
+            "&& github.event_name == 'workflow_dispatch' "
+            "&& ((inputs.publish == true && needs.pack.outputs.mode == 'publish') "
+            "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')) "
+            "&& needs.pack.outputs.affected != '0' }}"
+        )
+        for job in ("attest", "publish"):
+            with self.subTest(job=job):
+                body = workflow.split(f"\n  {job}:\n", 1)[1]
+                condition = body.split("\n    if: >-\n", 1)[1].split("\n    runs-on:", 1)[0]
+                self.assertEqual(guard, " ".join(condition.split()))
+
+        queue = workflow.split("\nconcurrency:\n  group: >-\n", 1)[1].split("\n  cancel-in-progress:", 1)[0]
+        self.assertEqual(
+            "${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main' "
+            "&& github.event_name == 'workflow_dispatch' && (inputs.publish == true || inputs.bootstrap == true) "
+            "&& 'publish-state' || format('packages-{0}', github.run_id) }}",
+            " ".join(queue.split()),
+        )
+
+    def test_docker_profile_digest_writes_and_core_exports_are_exclusive(self) -> None:
+        workflow = (SCRIPT.parents[2] / ".github/workflows/docker.yml").read_text()
+        job_guards = {
+            "build-and-push": "inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles)",
+            "build-and-push-foundation-host": "inputs.publish == true || inputs.publish_profiles == true",
+            "stage-profile-images": "inputs.publish_profiles == true || (inputs.publish == true && !inputs.build_profiles)",
+            "build-and-push-essentials-host": "inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles)",
+            "publish-profile-release": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_profiles",
+        }
+        for job, guard in job_guards.items():
+            with self.subTest(job=job):
+                body = re.split(r"\n  [\w-]+:\n", workflow.split(f"\n  {job}:\n", 1)[1], maxsplit=1)[0]
+                self.assertIn(f"\n    if: {guard}\n", body)
+
+        admission = workflow.split("\n  admission:\n", 1)[1].split("\n  image-builder-core:\n", 1)[0]
+        self.assertIn("github.ref == 'refs/heads/main' && !(inputs.image_builder_core || inputs.produce_core_pair)", admission)
+        self.assertIn("PUBLISH_IMAGES: ${{ inputs.publish }}", admission)
+        self.assertIn("PUBLISH_PROFILES: ${{ inputs.publish_profiles }}", admission)
+        self.assertIn("OTHER_MODES: ${{ inputs.publish || inputs.build_profiles || inputs.publish_profiles }}", workflow)
+        self.assertIn("exclusive: ${{ !(inputs.publish || inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_core) }}", workflow)
+
     def test_workflow_wiring_and_removal_mutant(self) -> None:
         repo = SCRIPT.parents[2]
         packages = (repo / ".github/workflows/packages.yml").read_text()
@@ -154,12 +231,11 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertIn("run: python3 tools/contributor-checkpoints/workflow_guards.py release", packages)
         self.assertIn("RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}", packages)
         self.assertIn("if: ${{ github.event_name != 'release' }}", packages)
-        self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", packages)
         self.assertIn("run: python3 tools/contributor-checkpoints/workflow_guards.py docker-admission", docker)
         self.assertFalse("pull_request:" in docker, "docker.yml must not build images on pull requests (#2751)")
         self.assertIn("event=push&head_sha=$commit", docker)
         self.assertIn("event=workflow_dispatch&head_sha=$commit", docker)
-        self.assertIn("format('ineligible-{0}', github.run_id)", docker)
+        self.assertIn("format('manual-{0}', github.run_id)", docker)
         self.assertIn("python3 tools/contributor-checkpoints/test_workflow_guards.py", ci)
 
         contract = lambda text: (

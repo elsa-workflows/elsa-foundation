@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isActivityHeadingReadable } from "../visibleContent";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Run = { instance: { status: string }; activities: Array<{ executableNodeId: string; activityExecutionId: string; startedAt: string }> };
@@ -65,7 +66,7 @@ export async function executionNavigationJourney(page: Page, info: TestInfo, cap
   await api(`/design/workflows/drafts/${created.draft.id}`, "PUT", { state, activityPresentation });
   const version = await api<{ id: string }>(`/design/workflows/drafts/${created.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
   const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, "POST", {});
-  const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+  const started = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d, timeout: 15_000 }), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
   runs.push(started.workflowExecutionId);
   async function occurrences(runId: string): Promise<Occurrence[]> {
     const observed = await completed(runId);

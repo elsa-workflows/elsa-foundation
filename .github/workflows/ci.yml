@@ -1596,6 +1596,8 @@ jobs:
           dotnet build "$runner" -c Debug --no-restore
           dotnet "$runner/bin/Debug/net10.0/Kernel.Native.Run.dll" workbench-http-waits sqlite \
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host" stock
+          dotnet "$runner/bin/Debug/net10.0/Kernel.Native.Run.dll" workbench-assignment-capture sqlite \
+            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
       - name: Run stock Workbench execution and HTTP waits on PostgreSQL
         if: runner.os == 'Linux'
@@ -1617,6 +1619,12 @@ jobs:
           KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_http_waits_runtime" \
             dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-http-waits postgres \
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host" stock
+          docker exec "$postgres" createdb -U postgres kernel_assignment_capture
+          docker exec "$postgres" createdb -U postgres kernel_assignment_capture_runtime
+          KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_assignment_capture" \
+          KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_assignment_capture_runtime" \
+            dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-assignment-capture postgres \
+            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
       - name: Run the focused WriteLine bound-input test
         shell: bash
