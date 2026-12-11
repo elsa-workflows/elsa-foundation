@@ -107,6 +107,14 @@ public sealed class InstalledCredentialAndBackgroundTests
     }
 
     [Fact]
+    public void A_timeout_input_named_by_its_property_is_read_as_that_inputs_key()
+    {
+        var source = new LegacyActivitySource([new RuntimeActivityRegistration(typeof(TimeoutByProperty))], new ServiceCollection().BuildServiceProvider());
+
+        Assert.Equal("timeout", Assert.Single(source.Activities()).Descriptor.Background!.TimeoutInput);
+    }
+
+    [Fact]
     public void An_installed_activity_with_a_credential_input_is_no_longer_refused()
     {
         var installed = new InstalledActivities(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
@@ -413,6 +421,19 @@ public sealed class InstalledCredentialAndBackgroundTests
         Assert.Equal(1, Assert.Single(seen).Attempt);
     }
 
+    // A duration too long for a TimeSpan takes the declared default, as a malformed one does.
+    [Fact]
+    public async Task A_timeout_too_long_for_a_time_span_takes_the_declared_default()
+    {
+        Assert.False(Native.ActivityTimeouts.TryParse(System.Text.Json.Nodes.JsonValue.Create("P1000000000D"), Native.ActivityTimeouts.MaxTimeout, out _));
+        var node = HostedBackground(timeout: null);
+        node.Inputs["timeout"] = Native.Binding.Literal("P1000000000D");
+
+        var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new Native.NativeExecutionOptions());
+
+        Assert.Equal(NativeTurn.DefaultNow + 5_000, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
+    }
+
     [Theory]
     [InlineData("-1e300")]
     [InlineData("-5")]
@@ -506,6 +527,18 @@ public sealed class InstalledCredentialAndBackgroundTests
                 ? RuntimeSecretResolution.Success(value)
                 : RuntimeSecretResolution.Failure("NotFound", isRetryable: false));
         }
+    }
+
+    [Activity("Tests.Installed.TimeoutByProperty")]
+    [Version("1.0.0")]
+    [Declared.Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = 1_000)]
+    public sealed class TimeoutByProperty : Activity
+    {
+        [ActivityInput(Key = "timeout")]
+        public string? Timeout { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
     }
 
     public sealed class NumericKey : Activity

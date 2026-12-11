@@ -83,7 +83,8 @@ public static class ActivityTimeouts
         static bool TryIso(string text, out TimeSpan span)
         {
             try { span = System.Xml.XmlConvert.ToTimeSpan(text); return true; }
-            catch (FormatException) { span = default; return false; }
+            // A duration too long for a TimeSpan is refused as a malformed one is.
+            catch (Exception refused) when (refused is FormatException or OverflowException) { span = default; return false; }
         }
     }
 }
