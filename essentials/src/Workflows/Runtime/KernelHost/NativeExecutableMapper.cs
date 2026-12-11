@@ -482,7 +482,58 @@ public static class NativeExecutableMapper
                 if (type != typeof(Native.GraphActivity)) MapInputs(source, node, consumed, scope);
             }
             MapCaptures(source, node, scope);
+            node.Script = ScriptAccess(source, node, scope);
             return node;
+        }
+
+        private static readonly VariableReadFallback EveryVisibleVariable = new([]);
+
+        /// <summary>
+        /// The workflow state a script node may use (#6792, spec 1264), from what publication pinned on the node: its body
+        /// read plan, its may-write set or mark, and its workflow-state access. Null for a node that is no script node (its
+        /// script result input is not pinned) or that uses none of these. The variables are
+        /// the names its body reads literally, each resolved where it was pinned, then its computed-read candidates, then
+        /// every variable visible where it runs; a loop's item and index are read-only to it. A write to a workflow variable
+        /// meets that variable's null contract, as a Set or a capture of it does. A script in a reusable activity's body has no
+        /// <c>workflowState</c>: placement refuses a direct use there (VF-STATE-002) and leaves an indirect one to a capability
+        /// that refuses every call, which this is. Names no activity type.
+        /// </summary>
+        /// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
+        private Native.ScriptAccess? ScriptAccess(ExecutableNode source, Native.Node node, Scope scope)
+        {
+            var metadata = source.Metadata;
+            if (!metadata.ContainsKey(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ScriptResultInputKey)) return null;
+            var plan = ScriptBodyReadPlan.Of(source);
+            var writes = metadata.ContainsKey(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.MayWriteVariables) ||
+                metadata.ContainsKey(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.MayWriteEveryVisibleVariable);
+            var accessesState = metadata.GetValueOrDefault("accessesWorkflowState") == "true";
+            if (plan is null && !writes && !accessesState) return null;
+            var workflowState = accessesState && scope.Graph is null;
+            var variables = new List<Native.HostVariableRead>();
+            void Add(Native.HostVariableRead read)
+            {
+                if (!variables.Any(known => StringComparer.Ordinal.Equals(known.Name, read.Name))) variables.Add(read);
+            }
+
+            const string pinned = "variables.";
+            foreach (var (key, binding) in plan?.Parameters ?? new Dictionary<string, VariableExpressionParameterBinding>())
+                if (key.StartsWith(pinned, StringComparison.Ordinal))
+                    Add(new(key[pinned.Length..], ResolveVariable(binding.VariableKey, binding.DeclaringScopeNodeId, scope, out var refusal), refusal));
+            if (plan?.VariableReadFallback is { Candidates.Count: > 0 } fallback)
+                foreach (var read in VariableReads(fallback, scope)!) Add(read);
+            foreach (var read in VariableReads(EveryVisibleVariable, scope)!) Add(read);
+
+            var readOnly = new List<string>();
+            foreach (var (loop, type) in scope.Loops)
+                if (IterationVariables.TryGetValue(type, out var iteration))
+                    foreach (var name in iteration.Where(name => Declares(loop, type, name) && !readOnly.Contains(name, StringComparer.Ordinal)))
+                        readOnly.Add(name);
+
+            if (scope.Graph is null)
+                foreach (var declaration in _variables.Values)
+                    if (variables.Any(read => read.Variable == NativeName(declaration.Name) && !readOnly.Contains(read.Name, StringComparer.Ordinal)))
+                        AddNullContract(node, NativeName(declaration.Name), declaration);
+            return new Native.ScriptAccess(variables, readOnly, workflowState);
         }
 
         // This host runs installed activities that run once and finish, inline or in the background, with credential inputs

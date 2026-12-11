@@ -248,6 +248,17 @@ public class ActivityContext
     /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
 
+    /// <summary>
+    /// The workflow state this step's script may read and write (#6792, spec 1264): the variables visible where it runs,
+    /// the workflow's outputs, its correlation id and its instance name. Its writes apply in the step's own commit. Null
+    /// for a node whose script uses no workflow state, and for any other activity.
+    /// </summary>
+    /// <remarks>
+    /// Interim piece of ADR 0101 slice 3 (#6779): the contract there names no variable surface for a leaf, and removes
+    /// <see cref="Scripts"/> from the context. Slice 3 decides where this goes when Run JavaScript becomes its module class.
+    /// </remarks>
+    public INativeStepState? StepState { get; internal init; }
+
     /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
@@ -442,8 +453,9 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
 /// The host's script engine for <see cref="RunJavaScript"/>: it runs a program that sees its arguments as <c>args</c>, a
 /// writable local copy (spec 1228), and returns the program's result and its outcome selection on separate channels
 /// (spec 1208 FR-007): only a returned <c>complete(result, outcomes)</c> selects, and any other returned value is the
-/// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does, and it reads no
-/// workflow state, so a run inside the turn is safe to repeat. While the token is cancelled, any exception it throws
+/// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does. It reads workflow
+/// state only through the step state it is given, whose writes the engine applies with the step's commit, so a run
+/// inside the turn is safe to repeat. While the token is cancelled, any exception it throws
 /// abandons the turn (an engine's own cancellation exception included). An invalid completion value throws
 /// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity. With <c>undefinedAsNull</c>,
 /// the workflow's policy (<see cref="Workflow.UndefinedAsNull"/>), an <c>undefined</c> member of the result is null;
@@ -452,6 +464,60 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
 public interface INativeScripts
 {
     ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs a program that may also read and write the step's workflow state through <paramref name="state"/> (#6792,
+    /// spec 1264). An engine that serves no workflow state runs the program without it.
+    /// </summary>
+    /// <remarks>Interim piece of ADR 0101 slice 3 (#6779); see <see cref="ActivityContext.StepState"/>.</remarks>
+    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, INativeStepState? state, CancellationToken cancellationToken) =>
+        EvaluateAsync(script, arguments, undefinedAsNull, cancellationToken);
+}
+
+/// <summary>
+/// The workflow state one script step sees (#6792, spec 1264; ADR 0090 kept by ADR 0099). Reads give the committed value
+/// of the variable visible where the step runs, nearest scope first, or what this step already wrote. Writes are kept by
+/// the engine and applied in the step's own commit, before its captures, with the variable's null contract and the node's
+/// lost-update mode; a step that faults or is cancelled applies none. Names are the author's.
+/// </summary>
+/// <remarks>Interim piece of ADR 0101 slice 3 (#6779): slice 3 owns the final shape of this surface.</remarks>
+public interface INativeStepState
+{
+    /// <summary>The fault of a script that writes a variable it may not, or reads one this host refuses.</summary>
+    const string RefusedCode = "javascript.variable.refused";
+
+    /// <summary>The variables the script may read, nearest scope first, each name once.</summary>
+    IReadOnlyList<string> VariableNames { get; }
+
+    /// <summary>Reads one variable. A refused read is kept by the engine, which faults the step even if the script catches it.</summary>
+    NativeVariableRead ReadVariable(string name);
+
+    /// <summary>Whether the variable is read-only to the script: a loop's item or index.</summary>
+    bool IsReadOnly(string name);
+
+    /// <summary>Writes a variable's whole value; throws <see cref="NativeScriptCompletionException"/> for a name the script may not write.</summary>
+    void WriteVariable(string name, JsonNode? value);
+
+    /// <summary>A workflow output: one this step set, else the committed one.</summary>
+    bool TryGetOutput(string name, out JsonNode? value);
+
+    /// <summary>Sets a workflow output (in a reusable activity's body, the activity's output), as Set Output does.</summary>
+    void SetOutput(string name, JsonNode? value);
+
+    /// <summary>The instance's correlation id, as Set Correlation Id sets it; a blank value clears it.</summary>
+    string? CorrelationId { get; set; }
+
+    /// <summary>The instance's name, as Set Instance Name sets it; a blank value clears it.</summary>
+    string? InstanceName { get; set; }
+}
+
+/// <summary>What one read of <see cref="INativeStepState.ReadVariable"/> gave: a value, no such variable, or a refusal.</summary>
+/// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
+public readonly record struct NativeVariableRead(bool Found, JsonNode? Value, string? Refusal = null)
+{
+    public static NativeVariableRead Missing => default;
+    public static NativeVariableRead Present(JsonNode? value) => new(true, value);
+    public static NativeVariableRead Refused(string refusal) => new(false, null, refusal);
 }
 
 /// <summary>How a script selected its outcomes (spec 1208 FR-001, FR-007).</summary>
