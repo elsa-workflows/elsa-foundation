@@ -1,0 +1,220 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Elsa.Versioning.Calculator.Tests.Support;
+
+namespace Elsa.Versioning.Calculator.Tests;
+
+public sealed class CandidatePlanCliTests : SyntheticHistory
+{
+    private const string SourceRef = "refs/heads/main";
+    private const string LedgerRef = "refs/heads/publish-state";
+    private const string HttpPackage = "Elsa.Http";
+    private const string NewPackage = "Elsa.New";
+    private static readonly string[] ApprovedIds = [HttpPackage, NewPackage, "Elsa.Primitives"];
+    private static readonly string[] SelectedIds = [HttpPackage, NewPackage];
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+
+    private readonly string inputsFile;
+    private readonly string previewSource;
+    private readonly PublishedVersions previewRecord;
+    private readonly CandidatePlanPin pin;
+
+    public CandidatePlanCliTests()
+    {
+        inputsFile = Path.Join(Repo.Root, ".git", "candidate-inputs.json");
+        Repo.MoveDirectory("src", "essentials/src");
+        Repo.MoveDirectory("tests", "essentials/tests");
+        Repo.WriteLockFiles = true;
+        Repo.RegenerateMap = false;
+        Repo.Delete(DependencyMapDataset.RelativePath);
+        Repo.PrereleaseLabel = "preview";
+        previewSource = Repo.Commit("Record synthetic previews from the consolidated tree");
+        previewRecord = new PublishedVersions(previewSource, Record.Packages.Select(package => package with { Commit = previewSource }));
+        var ledger = Repo.WriteBack(previewRecord);
+
+        Repo.PrereleaseLabel = string.Empty;
+        Repo.AddProject("essentials/src/New/Elsa.New.csproj");
+        var source = Repo.Commit("Synthetic stable candidate source");
+        using var objects = new ObjectCache(Repo.Calculator);
+        var mapSha = new CommitSnapshot(objects, source, DatasetSource.Derived).ComputeMapSha256();
+        pin = new CandidatePlanPin(source, ledger, mapSha);
+        WriteInputs(pin, ApprovedIds, SelectedIds);
+    }
+
+    [Fact]
+    public async Task Named_refs_plan_deterministically_from_a_detached_checkout()
+    {
+        Repo.Git("checkout", "--detach", previewSource);
+        var before = Repo.Git("status", "--porcelain");
+
+        var first = await Run();
+        WriteInputs(pin, [.. ApprovedIds.Reverse()], ["elsa.new", "elsa.http"]);
+        var second = await Run();
+
+        Assert.Equal(0, first.ExitCode);
+        Assert.Empty(first.Error);
+        Assert.Equal(first, second);
+        using var json = JsonDocument.Parse(first.Output);
+        var plan = json.RootElement;
+        Assert.Equal(1, plan.GetProperty("schema_version").GetInt32());
+        Assert.Equal("ga-candidate", plan.GetProperty("kind").GetString());
+        Assert.Equal(pin, plan.GetProperty("pins").Deserialize<CandidatePlanPin>(JsonOptions));
+        var packages = plan.GetProperty("packages").EnumerateArray().ToArray();
+        Assert.Equal(SelectedIds, packages.Select(package => package.GetProperty("package_id").GetString()));
+        Assert.Equal("essentials/src/Http/Elsa.Http.csproj", packages[0].GetProperty("project_path").GetString());
+        Assert.Equal("B", packages[0].GetProperty("version_line").GetString());
+        Assert.Equal("4.0.5", packages[0].GetProperty("version").GetString());
+        Assert.Equal("4.0.0", packages[1].GetProperty("version").GetString());
+        Assert.All(packages, package => Assert.True(package.GetProperty("requires_build").GetBoolean()));
+        Assert.Equal(previewSource, Repo.Head);
+        Assert.Equal(pin.SourceCommit, Repo.Git("rev-parse", SourceRef));
+        Assert.Equal(pin.PublishStateRevision, Repo.Git("rev-parse", LedgerRef));
+        Assert.Equal(before, Repo.Git("status", "--porcelain"));
+    }
+
+    [Fact]
+    public async Task A_moved_source_ref_is_refused_even_when_its_map_is_unchanged()
+    {
+        Repo.Commit("Move main without changing its map");
+
+        await AssertFailure(1, "source commit");
+    }
+
+    [Fact]
+    public async Task A_moved_ledger_ref_is_refused_even_when_its_record_is_unchanged()
+    {
+        Repo.WriteBack(previewRecord);
+
+        await AssertFailure(1, "publish-state revision");
+    }
+
+    [Fact]
+    public async Task A_mismatched_map_digest_is_refused()
+    {
+        WriteInputs(pin with { DependencyMapSha256 = new string('a', 64) }, ApprovedIds, SelectedIds);
+
+        await AssertFailure(1, "dependency map");
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{\"schema_version\":1}")]
+    [InlineData("null")]
+    public async Task Malformed_input_does_not_emit_a_plan(string contents)
+    {
+        File.WriteAllText(inputsFile, contents);
+
+        await AssertFailure(2, "candidate input");
+    }
+
+    [Fact]
+    public async Task Duplicate_document_members_are_refused_even_when_the_values_match()
+    {
+        var contents = File.ReadAllText(inputsFile);
+        File.WriteAllText(inputsFile, contents.Replace("\"schema_version\":1", "\"schema_version\":1,\"schema_version\":1", StringComparison.Ordinal));
+
+        await AssertFailure(2, "candidate input");
+    }
+
+    [Theory]
+    [InlineData("elsa.http", "more than once")]
+    [InlineData("Elsa.Events.Core", "excluded from the approved inventory")]
+    public async Task Invalid_selection_does_not_emit_a_plan(string package, string reason)
+    {
+        WriteInputs(pin, ApprovedIds, [.. SelectedIds, package]);
+
+        await AssertFailure(1, reason);
+    }
+
+    [Theory]
+    [InlineData("HEAD")]
+    [InlineData("refs/heads/main~1")]
+    [InlineData("refs/heads/missing")]
+    public async Task Source_observation_requires_an_exact_named_branch(string reference) =>
+        await AssertFailure(2, "ref", reference);
+
+    [Fact]
+    public async Task Ordinary_calculator_options_cannot_override_the_observed_refs()
+    {
+        var result = await Run(SourceRef, "--commit", pin.SourceCommit);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains("Unexpected argument '--commit'", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Local_object_replacements_cannot_change_the_candidate()
+    {
+        var original = await Run();
+        var replacementFile = Path.Join(Repo.Root, ".git", "replacement");
+        File.WriteAllText(replacementFile, "Invalid replacement for either a project or the ledger.");
+        var replacement = Repo.Git("hash-object", "-w", replacementFile);
+        var project = Repo.Git("rev-parse", $"{pin.SourceCommit}:essentials/src/Http/Elsa.Http.csproj");
+        var ledger = Repo.Git("rev-parse", $"{pin.PublishStateRevision}:{PublishedVersions.DefaultPath}");
+        Repo.Git("replace", project, replacement);
+        Repo.Git("replace", ledger, replacement);
+
+        var candidate = await Run();
+
+        Assert.Equal(0, original.ExitCode);
+        Assert.Equal(original, candidate);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Missing_objects_fail_without_fetching_from_a_promisor(bool missingLedger)
+    {
+        var objectName = missingLedger ? $"{pin.PublishStateRevision}:{PublishedVersions.DefaultPath}"
+            : $"{pin.SourceCommit}:essentials/src/Http/Elsa.Http.csproj";
+        var missing = Repo.Git("rev-parse", objectName);
+        var cache = Path.Join(Repo.Root, ".git", "promisor.git");
+        Repo.Git("clone", "--bare", "--local", "--no-hardlinks", Repo.Root, cache);
+        Repo.Git("config", "remote.origin.url", cache);
+        Repo.Git("config", "remote.origin.promisor", "true");
+        Assert.Equal("blob", Repo.Git("-C", cache, "cat-file", "-t", missing));
+        var looseObject = Path.Join(Repo.Root, ".git", "objects", missing[..2], missing[2..]);
+        Assert.True(File.Exists(looseObject));
+        File.Delete(looseObject);
+
+        await AssertFailure(2, "names no file");
+
+        var localCheck = GitProcess.Run(Repo.Root, ["cat-file", "-e", missing], environment: new Dictionary<string, string>
+        {
+            ["GIT_NO_LAZY_FETCH"] = "1",
+            ["GIT_ALLOW_PROTOCOL"] = string.Empty
+        });
+        Assert.NotEqual(0, localCheck.ExitCode);
+    }
+
+    private void WriteInputs(CandidatePlanPin pins, string[] approvedPackageIds, string[] selectedPackageIds) =>
+        File.WriteAllText(inputsFile, JsonSerializer.Serialize(new { SchemaVersion = 1, Pins = pins, ApprovedPackageIds = approvedPackageIds, SelectedPackageIds = selectedPackageIds }, JsonOptions));
+
+    private async Task AssertFailure(int exitCode, string reason, string sourceRef = SourceRef)
+    {
+        var result = await Run(sourceRef);
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains(reason, result.Error, StringComparison.Ordinal);
+    }
+
+    private async Task<(int ExitCode, string Output, string Error)> Run(string sourceRef = SourceRef, params string[] extraArguments)
+    {
+        var startInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            WorkingDirectory = Repo.Root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        foreach (var argument in (string[])[typeof(VersionCalculator).Assembly.Location, "candidate-plan", "--inputs", inputsFile,
+                     "--source-ref", sourceRef, "--ledger-ref", LedgerRef, .. extraArguments])
+            startInfo.ArgumentList.Add(argument);
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start the version calculator.");
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, await output, await error);
+    }
+}

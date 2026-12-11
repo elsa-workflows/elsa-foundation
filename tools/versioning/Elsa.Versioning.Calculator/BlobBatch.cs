@@ -13,7 +13,7 @@ internal sealed class BlobBatch : IDisposable
     private readonly Stream input;
     private readonly Stream output;
 
-    public BlobBatch(string directory)
+    public BlobBatch(string directory, IReadOnlyDictionary<string, string>? environment)
     {
         var startInfo = new ProcessStartInfo("git")
         {
@@ -24,6 +24,9 @@ internal sealed class BlobBatch : IDisposable
         };
         foreach (var argument in (string[])["-C", directory, "cat-file", "--batch"])
             startInfo.ArgumentList.Add(argument);
+        if (environment is not null)
+            foreach (var (name, value) in environment)
+                startInfo.Environment[name] = value;
 
         process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start git cat-file --batch.");
         // Drained so a warning on standard error can never block the process.

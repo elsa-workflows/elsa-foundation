@@ -23,7 +23,22 @@ public sealed partial class GitRepository
         "cat-file", "ls-tree", "merge-base", "rev-parse"
     };
 
-    public GitRepository(string directory) => Directory = Path.GetFullPath(directory);
+    private static readonly IReadOnlyDictionary<string, string> ExactLocalEnvironment = new Dictionary<string, string>
+    {
+        ["GIT_NO_LAZY_FETCH"] = "1",
+        ["GIT_NO_REPLACE_OBJECTS"] = "1",
+        ["GIT_ALLOW_PROTOCOL"] = string.Empty
+    };
+
+    private readonly IReadOnlyDictionary<string, string>? environment;
+
+    public GitRepository(string directory) : this(directory, exactLocalObjects: false) { }
+
+    internal GitRepository(string directory, bool exactLocalObjects)
+    {
+        Directory = Path.GetFullPath(directory);
+        environment = exactLocalObjects ? ExactLocalEnvironment : null;
+    }
 
     /// <summary>The directory git is run in; any directory inside the repository will do.</summary>
     public string Directory { get; }
@@ -40,6 +55,19 @@ public sealed partial class GitRepository
             throw new InvalidOperationException($"'{revision}' does not name a commit in {Directory}.");
 
         return commit;
+    }
+
+    /// <summary>Observes the commit at an explicitly named local or remote-tracking branch ref.</summary>
+    internal string ResolveBranchTip(string reference)
+    {
+        if (!reference.StartsWith("refs/heads/", StringComparison.Ordinal) && !reference.StartsWith("refs/remotes/", StringComparison.Ordinal))
+            throw new ArgumentException($"'{reference}' must be a full local branch or remote-tracking ref name.");
+
+        var name = Run("rev-parse", "--symbolic-full-name", "--verify", "--quiet", "--end-of-options", reference);
+        if (name.ExitCode != 0 || !string.Equals(name.Text, reference, StringComparison.Ordinal))
+            throw new ArgumentException($"'{reference}' does not name an exact branch ref in {Directory}.");
+
+        return ResolveCommit(reference);
     }
 
     /// <summary>True when the commit's object is present locally. A shallow clone lacks older ones.</summary>
@@ -92,14 +120,14 @@ public sealed partial class GitRepository
     /// once a computation derives a dependency map from hundreds of project and lock files (spec 259).
     /// </summary>
     internal BlobBatch OpenBlobBatch() =>
-        ReadOnlyCommands.Contains("cat-file") ? new BlobBatch(Directory) : throw new InvalidOperationException("git cat-file is not a read-only command the calculator may run.");
+        ReadOnlyCommands.Contains("cat-file") ? new BlobBatch(Directory, environment) : throw new InvalidOperationException("git cat-file is not a read-only command the calculator may run.");
 
     private static byte[] Require(GitResult result, string what) =>
         result.ExitCode == 0 ? result.Output : throw new InvalidOperationException($"git {what} failed: {result.Error}");
 
     private GitResult Run(params string[] arguments) =>
         ReadOnlyCommands.Contains(arguments[0])
-            ? GitProcess.Run(Directory, arguments)
+            ? GitProcess.Run(Directory, arguments, environment: environment)
             : throw new InvalidOperationException($"git {arguments[0]} is not a read-only command the calculator may run.");
 
     [GeneratedRegex("^(?:[0-9a-f]{40}|[0-9a-f]{64})$", RegexOptions.CultureInvariant)]

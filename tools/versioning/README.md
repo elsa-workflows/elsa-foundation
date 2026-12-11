@@ -99,6 +99,28 @@ prerelease label (FR-008). An unaffected package keeps its recorded version and 
 inputs that differ from the package's last publish, or the rule that moved it. `fingerprint` is the input
 fingerprint to stamp into the package (FR-018): a SHA-256 over exactly the inputs change detection compares.
 
+## Offline candidate planning
+
+Run the command from an existing Calculator build.
+
+```bash
+dotnet run --no-build --no-restore --project tools/versioning/Elsa.Versioning.Calculator -- candidate-plan \
+  --inputs candidate-inputs.json --source-ref refs/remotes/origin/main \
+  --ledger-ref refs/remotes/origin/publish-state
+```
+
+The JSON input uses `schema_version` 1. Its `pins` object contains `source_commit`,
+`publish_state_revision` (the ledger commit, distinct from its `last_publish_commit`), and
+`dependency_map_sha256` (the lowercase SHA-256 of the canonical map derived from the exact source
+tree). The document also contains the `approved_package_ids` and `selected_package_ids` arrays.
+Supply the approving inventory and pins separately from the branch refs used to observe local state.
+Use `--repo` to point at a different local checkout.
+
+The command resolves both named refs locally and prints one deterministic JSON result with the validated
+pins, approved IDs, and selected stable package identities. Missing objects, moved refs, and invalid plans
+fail without a result. The command needs all referenced Git objects locally and never fetches. Its result
+establishes local consistency. Actual candidate admission, qualification and promotion require separate authorization.
+
 ## What counts as changed
 
 A package is changed when its package-affecting inputs differ from those at the commit its record entry names —

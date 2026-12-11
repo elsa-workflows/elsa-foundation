@@ -7,6 +7,8 @@ using Elsa.Versioning.Calculator;
 //          (--record <file> | --record-ref <revision> [--record-path <path>]) [--commit <revision>] [--repo <dir>] [--output <file>] \
 //          [--pack-properties <file> --branch <name>] [--force-advance <package-id>[,<package-id>...] --force-reason <text>] \
 //          [--dataset auto|committed|derived]
+//        dotnet run --project tools/versioning/Elsa.Versioning.Calculator -- \
+//          candidate-plan --inputs <file> --source-ref <ref> --ledger-ref <ref> [--repo <dir>]
 //
 // Exit codes: 0 computed; 1 a publish gate refused (FR-012 monotonicity, FR-021 forward-only); 2 invalid input or usage.
 
@@ -14,18 +16,35 @@ const string Usage =
     "Usage: (--record <file> | --record-ref <revision> [--record-path <path>]) [--commit <revision>] [--repo <dir>] [--output <file>] " +
     "[--pack-properties <file> --branch <name>] [--force-advance <package-id>[,<package-id>...] --force-reason <text>] " +
     "[--dataset auto|committed|derived]";
+const string CandidateUsage = "Usage: candidate-plan --inputs <file> --source-ref <ref> --ledger-ref <ref> [--repo <dir>]";
 
 try
 {
+    var candidate = args.FirstOrDefault() == "candidate-plan";
+    var arguments = candidate ? args[1..] : args;
+    var usage = candidate ? CandidateUsage : Usage;
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
-    for (var index = 0; index < args.Length; index += 2)
+    for (var index = 0; index < arguments.Length; index += 2)
     {
-        if (args[index] is not ("--record" or "--record-ref" or "--record-path" or "--commit" or "--repo" or "--output" or "--pack-properties" or "--branch"
-                or "--force-advance" or "--force-reason" or "--dataset") ||
-            index + 1 >= args.Length)
-            throw new ArgumentException($"Unexpected argument '{args[index]}'. {Usage}");
-        if (!options.TryAdd(args[index], args[index + 1]))
-            throw new ArgumentException($"{args[index]} was given twice. {Usage}");
+        var option = arguments[index];
+        var known = candidate
+            ? option is "--inputs" or "--source-ref" or "--ledger-ref" or "--repo"
+            : option is "--record" or "--record-ref" or "--record-path" or "--commit" or "--repo" or "--output" or "--pack-properties" or "--branch"
+                or "--force-advance" or "--force-reason" or "--dataset";
+        if (!known || index + 1 >= arguments.Length)
+            throw new ArgumentException($"Unexpected argument '{option}'. {usage}");
+        if (!options.TryAdd(option, arguments[index + 1]))
+            throw new ArgumentException($"{option} was given twice. {usage}");
+    }
+
+    var repository = options.GetValueOrDefault("--repo") ?? Directory.GetCurrentDirectory();
+    if (candidate)
+    {
+        string Required(string name) => options.GetValueOrDefault(name) is { Length: > 0 } value ? value
+            : throw new ArgumentException($"Candidate planning needs {name}. {CandidateUsage}");
+        var offlineGit = new GitRepository(repository, exactLocalObjects: true);
+        Console.Out.Write(CandidatePlanCommand.Run(offlineGit, Required("--inputs"), Required("--source-ref"), Required("--ledger-ref")));
+        return 0;
     }
 
     if (options.ContainsKey("--pack-properties") != options.ContainsKey("--branch"))
@@ -34,7 +53,7 @@ try
     if (options.ContainsKey("--force-advance") != options.ContainsKey("--force-reason"))
         throw new ArgumentException($"--force-advance and --force-reason go together: the output records why each named package advances. {Usage}");
 
-    var git = new GitRepository(options.GetValueOrDefault("--repo") ?? Directory.GetCurrentDirectory());
+    var git = new GitRepository(repository);
     var record = (options.GetValueOrDefault("--record"), options.GetValueOrDefault("--record-ref")) switch
     {
         ({ } file, null) when !options.ContainsKey("--record-path") => PublishedVersions.Load(file),
