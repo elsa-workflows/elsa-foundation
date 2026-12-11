@@ -21,6 +21,8 @@ What is *not* done for you: none of these figures is a business result. The fail
 
 **Choose the measures when you design the process, mark the milestones in the diagram so that the run records them, and count business results, not runs.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     S([Claim received]) --> A[Register claim]
@@ -45,7 +47,7 @@ flowchart LR
 
 ## Why
 
-- **A completed run is a technical fact.** A rejected claim completes its run. Counting runs counts the engine, not the business.
+- **A completed run is a technical fact.** A rejected claim, for example, completes its run. Counting runs counts the engine, not the business.
 - **What is not a step cannot be timed.** A phase spread over twelve unnamed steps, or a wait hidden inside an activity, has no start and no end in the timeline.
 - **Run history ends.** Runs are removed after the period operations sets. Business figures for last year must come from records that outlive the runs.
 - **A measure is not the audit trail.** A measure is a count or a time over many cases. The audit trail explains one case. Both are fed by the same recording steps. See [Leave a business audit trail](audit-trail.md).
@@ -55,7 +57,7 @@ flowchart LR
 1. **A measure belongs to a question of the owner.** Write the question next to the measure. A figure nobody asks for is not collected.
 2. **A milestone is a named step in the diagram.** What is not a step cannot be timed.
 3. **Every wait is a step of its own.** Its start and completion give the waiting time.
-4. **The unit of counting is the business result**: a claim paid, a claim rejected. A completed run is a technical fact.
+4. **The unit of counting is the business result**, for example a claim paid or a claim rejected. A completed run is a technical fact.
 5. **The last recording on every path carries the result and its reason.** Evidence is recorded after each business event; see [Leave a business audit trail](audit-trail.md). The recording of the last business event on a path also carries the business result, and the reason for a rejection.
 6. **A case without a result is open.** A run that never reaches an end, because it waits, faults or is cancelled, is measured as open. It is not counted as a success or as a rejection.
 7. **Count business measures from business records.** Run figures are for operations.

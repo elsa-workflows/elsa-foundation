@@ -19,6 +19,8 @@ What is not done for you: a caller that does not wait is told nothing. The engin
 
 **Reporting the result is a step of the process. Every ending reaches it, a rejection and a failure included, and it has outcomes of its own.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Accept application] --> B[Handle application]

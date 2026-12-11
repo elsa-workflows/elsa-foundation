@@ -22,6 +22,8 @@ Not done for you: a setting read through a function is not fixed for the run. A 
 
 **Every setting has a name and one place where it is read. A workflow asks for it by name or receives it as an input.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Policy reaches renewal date] --> B{Is automatic renewal on for this product?}

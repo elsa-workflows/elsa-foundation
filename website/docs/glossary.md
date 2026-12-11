@@ -4,7 +4,7 @@ The words this documentation uses for building and running workflows, in plain t
 
 ## Activity
 
-A step in the toolbox that is built in code, such as **Send HTTP Request** or "Get policy". It has typed inputs, a typed result and declared outcomes. The workflow engineer uses it; the platform team builds it. An activity has a version. A published workflow keeps using the newest installed version with the same major number.
+A step in the toolbox that is built in code, such as **Send HTTP Request**, or "Get policy" at an insurer. It has typed inputs, a typed result and declared outcomes. The workflow engineer uses it; the platform team builds it. An activity has a version. A published workflow keeps using the newest installed version with the same major number.
 
 ## Building block
 
@@ -16,7 +16,7 @@ The address and credentials of another system, kept by the host under a name. A 
 
 ## Correlation id
 
-A business key on a run, such as a policy number or a claim number. It is set with **Set Correlation Id**, or passed to a run that another workflow starts. It finds the runs that belong to a case, and a waiting step can use it to match a message to the right run.
+A business key on a run, such as an order number, a case number or a policy number. It is set with **Set Correlation Id**, or passed to a run that another workflow starts. It finds the runs that belong to a case, and a waiting step can use it to match a message to the right run.
 
 ## Decision table
 
@@ -72,7 +72,7 @@ A way into a workflow that is configured apart from the diagram, such as an HTTP
 
 ## System of record
 
-The system that owns a business fact, such as the policy administration for a policy. A workflow asks it and writes to it. The workflow is not the system of record itself.
+The system that owns a business fact, such as the order system for an order, or the policy administration for an insurance policy. A workflow asks it and writes to it. The workflow is not the system of record itself.
 
 ## Workflow engineer
 

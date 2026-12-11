@@ -21,6 +21,8 @@ Not done for you: the warning does not stop publication, and the engine does not
 
 **Run steps side by side only when none of them needs another's result, let each branch keep its own result, and combine the results after the branches have joined.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Receive application] --> B[Check credit]

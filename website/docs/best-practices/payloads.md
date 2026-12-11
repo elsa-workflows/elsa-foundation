@@ -21,6 +21,8 @@ Everything else that a workflow holds is stored with the run: every variable, ev
 
 **Keep the document in a store and pass its reference. Bind a secret to the activity that uses it, and to nothing else. Hold personal data only as far as the process needs it.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Receive claim with documents] --> B[Store documents]

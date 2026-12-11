@@ -18,6 +18,8 @@ Elsa does not scope a process for you. What comes closest:
 
 **Before you draw, write down the event that starts the process, the business result it delivers, the other ways it can end, and the one person who owns it.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     S([Starts: claim received]) --> M[Main path:<br/>register, assess, pay]
@@ -36,13 +38,13 @@ flowchart LR
 
 - **Without a start and a result, the diagram has no edges.** It grows into the work of other departments.
 - **Without one owner, nobody decides.** A change that needs the agreement of three departments, none of which decides, does not happen.
-- **A result that can be counted makes the process measurable.** "Claims settled, and the time from received to settled" can be shown. "Claims handled" cannot.
+- **A result that can be counted makes the process measurable.** For example, "Claims settled, and the time from received to settled" can be shown. "Claims handled" cannot.
 - **A first version that covers every exception is never finished.** The main path first gives a working process that can grow.
 - **A process that is automatic on paper and repaired by hand afterwards is not automatic.** Moving to automatic one group of cases at a time keeps the share that passes without a person real.
 
 ## Rules
 
-1. **A process starts at one business event and ends at a named business result.** "Claim received" to "Claim settled". The other ends are named too.
+1. **A process starts at one business event and ends at a named business result**, for example "Claim received" to "Claim settled". The other ends are named too.
 2. **One process has one business result and one owner.** When a part has another owner or another result, it is another process.
 3. **Draw the main path first, then the exceptions.** The main path is what happens most often when nothing is wrong.
 4. **Decide per step how much is automated**: automatic, assisted, or by a person. Raise the share of cases that pass without a person one step at a time.

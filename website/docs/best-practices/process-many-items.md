@@ -20,6 +20,8 @@ What is *not* done for you: nothing stops a second run of the same job while the
 
 **A job is three parts: a trigger that says when, a job workflow that selects the items, and a per-item workflow that is an ordinary process.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart TB
     T([Trigger: every night at 01:00]) --> O[Open job run]
@@ -41,8 +43,8 @@ flowchart TB
 
 ## Why
 
-- **The per-item workflow is the process.** "Renew policy" knows nothing about the job, so it can also be started for one policy by a person or by another process, and it can be tested on its own.
-- **One run per item keeps failures small.** One bad policy has its own incident. The other policies are renewed tonight, not tomorrow.
+- **The per-item workflow is the process.** It knows nothing about the job, so it can also be started for one item by a person or by another process, and it can be tested on its own.
+- **One run per item keeps failures small.** One bad item has its own incident. The other items are processed tonight, not tomorrow.
 - **Parameters beat copies.** Copies of a job workflow drift apart. An input for what differs keeps one diagram.
 - **The schedule is an operations setting.** A trigger can be paused and enabled without a change to a workflow. A schedule read by a script, or a date far in the future that means "off", hides that from operations.
 - **Items end at the same time.** Counts kept in a shared variable lose updates. A summary from recorded results does not.

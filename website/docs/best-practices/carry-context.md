@@ -21,6 +21,8 @@ Business state is not kept for you. Each fact the process needs later must be a 
 
 **Let the engine carry the identity of the run. Keep business state in typed variables. Give each sub-process only the values it needs and take back only what it produces.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A["Receive change request<br/>keep: policy number, requested change"] --> B["Check change is allowed<br/>in: policy number, change<br/>out: reason"]
@@ -44,7 +46,7 @@ flowchart LR
 ## Rules
 
 1. **Do not pass the identity of the run as data.** The engine holds the correlation id and gives it to the workflows the run dispatches.
-2. **One variable per business fact, with a type.** "Premium" is a variable of a money type. It is not a field in an object called "data".
+2. **One variable per business fact, with a type.** For example, "Premium" is a variable of a money type. It is not a field in an object called "data".
 3. **A sub-process has inputs and outputs, not access to the caller's state.** What it needs is an input. What it produces is an output. See [Build a process from sub-processes](compose.md).
 4. **Do not keep a status object by hand.** What ran and how it ended is in the run history. What the business must be able to read later is written by a step made for that.
 5. **Keep large and sensitive values out of variables.** See [Handle large or sensitive values](payloads.md).
@@ -71,7 +73,7 @@ flowchart LR
 
 | Building block | Kind | You need it when |
 |---|---|---|
-| Named types for the business facts: policy number, money, period | Activity | Variables are typed "object" because the right type is not offered |
+| Named types for the business facts, such as a policy number, money and a period | Activity | Variables are typed "object" because the right type is not offered |
 | Activities that take business values as inputs and never a "context" | Activity | An activity has one input called "context", "data" or "request" |
 | A start request through the API that carries the caller's reference as the correlation id | Agreement | A script at the start of every workflow builds the correlation id |
 

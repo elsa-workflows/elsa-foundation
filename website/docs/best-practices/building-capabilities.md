@@ -18,7 +18,7 @@ This page is for the platform team: the people who build the building blocks tha
 
 ## Rules for every activity you build
 
-1. **Name it after what the business gets.** "Get policy", not "Run query".
+1. **Name it after what the business gets.** For example, "Get policy", not "Run query".
 2. **Take business values as inputs.** No address, no credential, no name of a system. Put the common inputs in the `Essential` tier and the rest in `Optional` or `Setting`.
 3. **Declare the answers the business acts on as outcomes.** Translate codes into names inside the activity.
 4. **Report a failure as a fault** with a stable code, a category and a clear message. Do not return a success flag.
@@ -194,7 +194,7 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 | Building block | Kind | You need it when |
 |---|---|---|
-| Named types for the business facts: policy number, money, period | Activity | Variables are typed "object" because the right type is not offered |
+| Named types for the business facts, such as a policy number, money and a period | Activity | Variables are typed "object" because the right type is not offered |
 | Activities that take business values as inputs and never a "context" | Activity | An activity has one input called "context", "data" or "request" |
 | A start request through the API that carries the caller's reference as the correlation id | Agreement | A script at the start of every workflow builds the correlation id |
 

@@ -21,6 +21,8 @@ What is *not* done for you: nothing acts when a task stays open too long. Withou
 
 **A person's decision is a step in the process. The step is a user task, its possible answers are outcomes, and the same run continues with the answer.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Assess application] -->|Accepted| B[Issue policy]

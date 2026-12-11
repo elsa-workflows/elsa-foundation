@@ -9,13 +9,15 @@ The usual answer is to reserve the policy while a request works on it. That brin
 ## What you get without doing anything
 
 - A start that carries an idempotency key is started once, so a repeated request does not compete with the original for the same entity.
-- Two runs of the same workflow are separate. Nothing in the engine stops two runs from changing the same policy in another system.
+- Two runs of the same workflow are separate. Nothing in the engine stops two runs from changing the same entity, such as a policy, in another system.
 
 The engine holds no business reservation. Its own locks protect its internal work for milliseconds. They are not visible to other systems and do not last as long as the business work.
 
 ## Practice
 
 **First ask whether a reservation is needed. If it is, the system that owns the entity holds it, it always expires, and the workflow releases it through a compensation scope.**
+
+For example, in an insurance company:
 
 ```mermaid
 flowchart TB

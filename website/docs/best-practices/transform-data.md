@@ -23,6 +23,8 @@ Not done for you: a mapping of one whole message into another. That needs a mapp
 
 **Give data a type where it enters, take fields where they are needed, and give a whole-message mapping to one named mapping activity.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Receive application] --> B[Map application to policy request]
@@ -39,7 +41,7 @@ flowchart LR
 
 ## Why
 
-- **Types make most mapping unnecessary.** A step that asks for a policy number gets a text, not "the whole request". Publication finds a wrong binding before a run does.
+- **Types make most mapping unnecessary.** A step that asks for a key, such as a policy number, gets a text, not "the whole request". Publication finds a wrong binding before a run does.
 - **A projection on the input keeps the diagram short.** One field or one sum does not need a box of its own.
 - **A named mapping has a version and an owner.** It changes without a change to the diagram, and a run shows which mapping it used.
 - **A shared function exists once.** A pasted function drifts: a fix reaches one copy and not the others.

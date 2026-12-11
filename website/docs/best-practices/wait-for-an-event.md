@@ -19,6 +19,8 @@ Not done for you: an event that is published before the wait exists is not kept 
 
 **Draw the wait as one step that names the event, and let the engine find the run by its business key.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Send payment request] --> B[Wait: first premium paid]

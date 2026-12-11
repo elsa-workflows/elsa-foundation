@@ -19,6 +19,8 @@ What is *not* done for you: a start key is kept for a limited time, one hour by 
 
 **Assume that every request arrives twice. A repeated start returns the first run, a repeated business request gets a business answer, and a repeated write happens once.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A([Application arrives<br/>with a request key]) --> B[Register application]

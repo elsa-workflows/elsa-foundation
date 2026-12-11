@@ -18,11 +18,13 @@ What is not done for you: the engine does not tell the workflow who the caller i
 
 **A token carries two kinds of claim, and they go to two places. Claims about what the caller may do are used by the endpoint's policy and never reach the workflow. Claims about who the caller is reach the workflow as named business facts, never as a token or raw claims. A rule that depends on those facts is a business decision, visible in the diagram.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
-    I[Intake establishes caller facts:<br/>party, channel] --> C{May this caller<br/>change this policy?}
+    I[Intake establishes caller facts:<br/>party, channel] --> C{May this caller<br/>change this insurance policy?}
     C -->|Yes| A[Apply change]
-    C -->|No| R[Reject: not your policy]
+    C -->|No| R[Reject: not your insurance policy]
 ```
 
 | Kind of claim | Examples | Used by | Reaches the workflow? |
@@ -43,7 +45,7 @@ A role is not a fact. Roles decide access, and access is decided before the work
 
 - **Claim names belong to the identity provider.** A workflow that reads them breaks when the provider changes.
 - **A token in a run is a credential in storage.** It is kept with the run and can be read by whoever may inspect values.
-- **Access and business rules are different questions.** "May this caller submit changes" is answered before the run. "May this caller change this policy" needs the policy, so the process answers it.
+- **Access and business rules are different questions.** "May this caller submit changes" is answered before the run. "May this caller change this insurance policy" needs the insurance policy, so the process answers it.
 - **A rule in a script cannot be reviewed.** As a decision in the diagram, the business can read it.
 - **A fact the caller writes in the request proves nothing.** The caller can write anything.
 

@@ -24,6 +24,8 @@ This is the technical history. It is not kept for ever. Operations sets how long
 
 **The engine keeps the technical history. The evidence is written by a separate step to the system of record. It is written when the business event happens, on every path. It contains the outcome and the configuration that produced it.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Evaluate acceptance rules] --> B[Record decision:<br/>outcome, rule set and version, reasons]
@@ -57,7 +59,7 @@ So every step that must serve as evidence has its own recording step. It records
 2. **Record the evidence where it happens, for every outcome.** A recording is a write to the system of record. Draw it as a step directly after the business event: a decision, an approval, an issue, a rejection, a cancellation. If the event has more than one outcome, record each outcome.
 3. **Record the outcome and what it is based on.** The result, the reasons, and every configurable part that produced it, with its name and version. For decisions, see [Make a business decision](decide.md).
 4. **Record only a few items, but record them completely.** Record only what the organisation must be able to show. Each recording contains all of these items, not some of them.
-5. **Record facts and references, not copies.** The record names the policy and the document. It does not contain the full message. Record personal data only when the record needs it. Never record a secret. See [Handle large or sensitive values](payloads.md).
+5. **Record facts and references, not copies.** The record names the entity and the document, such as the policy and the signed application. It does not contain the full message. Record personal data only when the record needs it. Never record a secret. See [Handle large or sensitive values](payloads.md).
 6. **Keep the evidence as long as compliance requires.** That is the retention of the system of record. It is not the retention of the run history or of the host's logging.
 7. **Log is not the business record.** A Log entry goes to the logging of the host. It can be written twice when a step is repeated after a crash. Operations decides how long it is kept.
 

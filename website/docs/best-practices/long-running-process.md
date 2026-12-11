@@ -20,6 +20,8 @@ Not done for you: a wait without a deadline stays open for ever, values read bef
 
 **Let the run do nothing but wait between its steps, keep in it only what it needs to continue, and hold nothing across a wait.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Receive application] --> B[Ask applicant for medical details]
@@ -43,13 +45,13 @@ The persistence mode decides how often the run's state is saved, or committed, w
 
 - **Each wait is a point where the run is saved and nothing runs.** A restart or a deployment between two steps does not touch it.
 - **Everything a run holds is saved with it, at every save.** A run that holds documents grows with every step and keeps data longer than needed.
-- **The world moves while the run waits.** The address, the premium and the status of the policy can be different six weeks later.
+- **The world moves while the run waits.** An address, a price or a status can be different six weeks later.
 - **A reservation held across a wait blocks others for as long as the wait lasts.** That can be weeks.
 - **In six weeks a system will be down at least once.** A second run for the same case repeats work that the first already did.
 
 ## Rules
 
-1. **The run holds references, not content.** The application number, not the application. See [Handle large or sensitive values](payloads.md).
+1. **The run holds references, not content.** For example, the application number, not the application. See [Handle large or sensitive values](payloads.md).
 2. **Every wait has a deadline.** See [Act when something takes too long](deadlines.md).
 3. **Nothing is held across a wait**: no reservation, no token, no open result of another system that can change. See [Protect an entity from concurrent change](protect-an-entity.md).
 4. **Read again after every wait what may have changed.** Read it from the owning system with the reference you kept.

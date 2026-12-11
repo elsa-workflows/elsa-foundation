@@ -18,6 +18,8 @@ Nothing is undone for you. Writes that completed before the failure stay in plac
 
 **Put writes that belong together in a compensation scope, and give every write the activity that undoes it.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart TB
     subgraph S[Compensation scope: register new policy]
@@ -44,7 +46,7 @@ The scope runs its steps in order. If a step fails, the scope runs the undo of e
 
 - **A hand-drawn undo exists only on the paths someone thought of.** It is missing on the others.
 - **A scope undoes exactly what completed.** Nobody has to work out from a fault message what was written.
-- **Newest first keeps the systems consistent.** A policy is cancelled before its policyholder is removed.
+- **Newest first keeps the systems consistent.** For example, a policy is cancelled before its policyholder is removed.
 - **A repair by hand is slow and error-prone.** It also needs someone who knows every system the process touched.
 
 ## Rules

@@ -941,7 +941,7 @@
       "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
-          "name": "Named types for the business facts: policy number, money, period",
+          "name": "Named types for the business facts, such as a policy number, money and a period",
           "kind": "Activity",
           "neededWhen": "Variables are typed \"object\" because the right type is not offered"
         },

@@ -30,6 +30,8 @@ These parts are read while the workflow runs, and are not fixed:
 
 **Every part a workflow uses has a contract: its name, inputs, outputs and outcomes. Use the contract and nothing behind it. Change a contract only with a new major version, and treat a change to a part that is read while workflows run as a release.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     W[Workflow] -->|name, inputs| A[Get policy 1.x]

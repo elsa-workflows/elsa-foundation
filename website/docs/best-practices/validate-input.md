@@ -21,6 +21,8 @@ These are a guard on shape. They report in the engine's words, not in the words 
 
 **Validate once, where the data enters. One activity gives one of two outcomes, Valid or Invalid, and Invalid carries a list of findings.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Receive application] --> B[Validate application]
@@ -47,7 +49,7 @@ flowchart LR
 2. **Invalid is a business answer, not a failure.** It is an [outcome](../glossary.md#outcome), and the workflow answers it, over HTTP with 400 and the findings. A validation that cannot do its work, for example because its schema is not found, is a failure and [faults](../glossary.md#fault). See [Tell failure from rejection](fail-and-reject.md).
 3. **Findings are a list with one shape.** Each finding says where, which rule, and a text for the sender. All findings come back at once.
 4. **A schema is referenced by name.** It lives where it can be versioned and shared. It is never pasted into an activity or a variable. A change to a schema is a change to a contract; see [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
-5. **Shape and business rules are two things.** "Birth date is a date" is validation. "The applicant is too old for this product" is a decision with an outcome of its own. See [Make a business decision](decide.md).
+5. **Shape and business rules are two things.** For example, "Birth date is a date" is validation. "The applicant is too old for this product" is a decision with an outcome of its own. See [Make a business decision](decide.md).
 
 ## In the workflow
 

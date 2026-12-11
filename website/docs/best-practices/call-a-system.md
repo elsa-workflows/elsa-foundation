@@ -22,6 +22,8 @@ Not done for you: **Send HTTP Request** does not retry a call that failed or tim
 
 **One activity per business operation on a system. The workflow gives it business inputs and nothing else.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Receive change request] --> B[Get policy]
@@ -37,14 +39,14 @@ flowchart LR
 
 ## Why
 
-- **The diagram stays the business procedure.** "Get policy" is a step the business would name. Finding an address and fetching a token are not.
+- **The diagram stays the business procedure.** A step such as "Get policy" is a step the business would name. Finding an address and fetching a token are not.
 - **Credentials stay out of the run.** A token in a variable is stored with every run. A connection is resolved by the host when the call runs, so the workflow never holds it.
 - **One call is written once.** When the system changes, one activity changes, not every workflow that calls it.
 - **The caller acts on answers, not on content.** Outcomes named after business answers tell the caller what happened. A caller that reads a status field to find out whether the call worked repeats that check everywhere.
 
 ## Rules
 
-1. **Name the activity after what the business gets**, not after the protocol. "Get policy", not "Send GraphQL query".
+1. **Name the activity after what the business gets**, not after the protocol. For example, "Get policy", not "Send GraphQL query".
 2. **The address and the credentials come from a named connection.** They are never inputs that the workflow engineer fills in, and never values in variables, headers or addresses.
 3. **The outcomes are the answers the business can act on.** "Found" and "Not found" are outcomes. "The system did not answer" is a technical failure, not an outcome; it is a [fault](../glossary.md#fault). See [Tell failure from rejection](fail-and-reject.md).
 4. **Use Send HTTP Request for a call you need once.** The second time you need the same call, ask for an activity.

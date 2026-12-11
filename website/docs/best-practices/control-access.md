@@ -22,11 +22,13 @@ What is not done for you: an **HTTP Endpoint** with **Authorize** off is open to
 
 **An endpoint is closed unless it is listed as public. Its policy is a business permission, named after what the caller may do to what. The business agrees the list of permissions; roles hold them; the workflow contains no access checks.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     T[Caller's token:<br/>roles, scopes] --> M[Mapped to roles]
-    M --> P[Roles hold permissions:<br/>policies:read, policies:submit]
-    P --> E{Endpoint policy:<br/>policies:submit}
+    M --> P[Roles hold permissions:<br/>applications:read, applications:submit]
+    P --> E{Endpoint policy:<br/>applications:submit}
     E -->|Has it| W[Workflow starts]
     E -->|Has it not| D[Refused before<br/>any workflow runs]
 ```
@@ -47,11 +49,11 @@ flowchart LR
 
 ## Rules
 
-1. **Name a permission `resource:verb`, in business words.** `policies:read`, `policies:submit`, `claims:submit`, `documents:download`, `batch-jobs:start`. Not the name of the operation, the customer, the channel or the team.
+1. **Name a permission `resource:verb`, in business words**, for example `applications:read`, `applications:submit`, `claims:submit`, `documents:download`, `batch-jobs:start`. Not the name of the operation, the customer, the channel or the team.
 2. **Keep the list short and agreed.** Endpoints that read the same kind of thing share one permission. A new endpoint picks from the list. A new permission is a decision of the process owner, not a by-product of building an endpoint.
 3. **Every endpoint has Authorize on and a policy.** The only exception is a public endpoint.
 4. **Public endpoints are few and listed**, each with the reason it is public.
-5. **The policy says what the caller may do. It does not say to which item.** "May this intermediary see this policy" depends on data the endpoint does not have. That is a business decision inside the process, on named business facts about the caller. See [Use the caller's identity in the process](caller-identity.md).
+5. **The policy says what the caller may do. It does not say to which item.** For example, "May this intermediary see this insurance policy" depends on data the endpoint does not have. That is a business decision inside the process, on named business facts about the caller. See [Use the caller's identity in the process](caller-identity.md).
 6. **Roles stay outside the workflow.** No condition or script tests a role, a group or a permission.
 7. **Give each caller the least it needs.** A machine caller that only reads gets a role with `read` permissions only.
 

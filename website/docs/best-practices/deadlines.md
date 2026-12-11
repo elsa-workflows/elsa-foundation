@@ -19,6 +19,8 @@ Not done for you: no wait in Elsa 4 ends on its event or on a deadline, whicheve
 
 **Give every wait a deadline path next to it. The deadline path is a business path: it reminds, escalates, or ends with its own result.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Send payment request] --> B[Wait: first premium paid]

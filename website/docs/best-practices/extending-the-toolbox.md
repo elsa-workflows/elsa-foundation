@@ -36,7 +36,7 @@ Each page of this guide lists its building blocks in a table with these kinds, a
 
 Ask in the words of the process, not of the code. Give:
 
-1. **The business name**: what the step does for the business. "Get policy", not "Call policy API".
+1. **The business name**: what the step does for the business. For example, "Get policy", not "Call policy API".
 2. **The inputs**: the business values the step receives, with their types. No addresses, no credentials.
 3. **The result**: the fields the process uses afterwards.
 4. **The outcomes**: the answers the process acts on, each with a name. "Found" and "Not found". Not "200" and "404".
@@ -48,7 +48,7 @@ A prototype drawn with built-in activities is a good start. It shows the call, t
 
 ## A worked example: Get policy
 
-**The need.** A change request process must read the policy before it checks the change. The workflow engineer has no "Get policy" activity.
+**The need.** In an insurance company, a change request process must read the policy before it checks the change. The workflow engineer has no "Get policy" activity.
 
 **First, a prototype.** The workflow engineer draws the call with **Send HTTP Request**:
 

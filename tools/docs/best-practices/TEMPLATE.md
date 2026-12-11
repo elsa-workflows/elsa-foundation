@@ -71,6 +71,15 @@ The table may be followed by one short paragraph that says what to specify when 
 
 Write simple technical English: one claim per sentence, short sentences, no filler. Plain words before engine words. When an engine word is needed (operation key, incident, correlation id), link it to the [glossary](../../../website/docs/glossary.md) the first time on the page.
 
+## Examples
+
+The guide is for any business. Its examples come from one domain, an insurance company, so that they connect across pages. An example must read as an example, never as the subject of the guide.
+
+- **Problem** tells one concrete case. It may use the example domain freely.
+- **Practice**, **Why**, **Rules**, **Building blocks**, **Elsa 4 capabilities used** and **Checks** state the practice for any business. Where a concrete case helps, mark it: "for example", "such as", or a diagram introduced with "For example, in an insurance company:".
+- **In the workflow** may use the example of the page, introduced as such.
+- Pages that are not problem pages (principles, glossary, building capabilities, extending the toolbox) follow the same rule. Where you give instances, prefer instances from more than one domain: "an order number, a claim number or a case number".
+
 ## Not on a page
 
 - Elsa 3 shapes, figures from the analysed Elsa 3 setup, converter behaviour: those go on the page's mirror in `migrating-from-elsa-3/`.

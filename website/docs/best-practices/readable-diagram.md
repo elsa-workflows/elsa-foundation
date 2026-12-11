@@ -19,6 +19,8 @@ What is *not* done for you: the engine does not check names, size or depth. A di
 
 **Every box is a business step with a name the business uses, the main path runs straight in one direction, and one diagram is small enough to take in at once.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     S([Claim received]) --> A[Register claim]
@@ -48,9 +50,9 @@ flowchart LR
 
 ## Rules
 
-1. **Name a step as a verb and an object**: "Register claim", "Determine payment". Not "Claim", not "Script", not the name of a system.
+1. **Name a step as a verb and an object**, for example "Register claim" or "Determine payment". Not "Claim", not "Script", not the name of a system.
 2. **Name a decision as a question and its branches as the answers.** See [Make a business decision](decide.md).
-3. **One clear start, and every end named after its business result**: "Claim paid", "Claim rejected". Not "End" and not "Done".
+3. **One clear start, and every end named after its business result**, for example "Claim paid" or "Claim rejected". Not "End" and not "Done".
 4. **The main path is a straight line in the reading direction.** Exceptions and rejections leave it to the side.
 5. **A diagram has at most about 50 boxes, and far fewer is better.** Beyond that, split it into sub-processes that each mean something to the business. See [Build a process from sub-processes](compose.md).
 6. **One thing has one name.** If the business says "claim", no step says "case", "file" or "request" for the same thing. The same step has the same name in every diagram.

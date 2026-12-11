@@ -21,6 +21,8 @@ Not done for you: Elsa does not compare workflows. Copies that drift apart are n
 
 **One process for all products. What differs per product is data in one place, read by the steps that need it.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Receive application] --> B[Look up product rules]

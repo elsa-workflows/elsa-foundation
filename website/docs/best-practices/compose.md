@@ -21,6 +21,8 @@ The engine does not decide where a process is cut. A part cut by technique runs 
 
 **A sub-process is a reusable activity with a business name, typed inputs, typed outputs and declared outcomes. It takes what it needs and returns what it produces. A separate workflow is used only for one of four reasons.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Receive policy change] --> B[Check change is allowed]

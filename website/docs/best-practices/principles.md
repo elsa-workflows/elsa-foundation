@@ -8,7 +8,7 @@ The guide in one sentence: **a workflow diagram reads as the business procedure,
 
 `diagram-is-the-procedure`
 
-A person who knows the business and not the engine can read the diagram and say: yes, that is how we handle a claim. Each box is a step the business would name. Each arrow is something the business would say: "then", "if accepted", "otherwise".
+A person who knows the business and not the engine can read the diagram and say: yes, that is how we handle this case. Each box is a step the business would name. Each arrow is something the business would say: "then", "if accepted", "otherwise".
 
 Looking up an address, fetching a token, copying a value, checking that a call worked: none of these is a step the business would name. Each belongs inside an activity, a connection or the engine.
 

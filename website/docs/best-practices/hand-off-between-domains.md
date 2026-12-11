@@ -20,6 +20,8 @@ Not done for you: a caller that does not wait does not learn the result. The wai
 
 **Every hand-off has a contract: what is asked, what comes back, and which answers are possible. The caller always learns the answer.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Assess claim] --> B[Register claimant as party]
@@ -37,7 +39,7 @@ flowchart LR
 
 ## Why
 
-- **A caller that does not learn the answer reports a result it does not have.** The claim is reported as handled while the registration failed.
+- **A caller that does not learn the answer reports a result it does not have.** In the example, the claim is reported as handled while the registration failed.
 - **The receiving domain owns its process.** When the caller builds the receiver's internal messages, every change inside the receiver breaks the caller.
 - **The engine links the runs.** A dispatch carries the correlation id and shows the caller and the child together. A call over HTTP to the own host leaves the engine: the two runs are not linked, the correlation id is not carried, and the caller sees a status code where it could see an outcome.
 - **A hand-off is a contract.** The request, the result and the event names are what the other domain promised. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).

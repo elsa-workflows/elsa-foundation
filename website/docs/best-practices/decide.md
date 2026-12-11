@@ -21,6 +21,8 @@ Not done for you: the result carries no version number. To explain a decision la
 
 **The diagram shows the question and the answers. The criteria live in one place that a domain expert can open from the diagram.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Determine approval requirement] -->|None| B[Issue policy]

@@ -22,6 +22,8 @@ What is *not* done for you: a Test Run is a real execution. Its activities call 
 
 **Test the workflow as it is, with one repeatable scenario per path. What differs in a test is the environment around it: the connection points to a test system or a stand-in, and nothing in the diagram knows.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     subgraph W[Workflow: the same in every environment]

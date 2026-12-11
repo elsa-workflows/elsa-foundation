@@ -21,6 +21,8 @@ What is not done for you: one shape for every answer, the split between the endp
 
 **The endpoint workflow is thin: it receives, checks, hands over to the process and answers. The process is apart from it: a reusable activity when the caller waits for the answer, a workflow of its own when the work continues after the answer.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Receive change request] --> B{Is the request valid?}

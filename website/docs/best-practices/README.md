@@ -16,6 +16,8 @@ Every problem page has the same parts:
 - **Elsa 4 capabilities used**: the activities and features the page relies on. A capability marked *Not yet run by the default host* is described as designed; the default host refuses it today.
 - **Checks**: what a reviewer ticks before a workflow is published. The same checks find the faults in workflows that already exist.
 
+The guide is for any business process. Its examples come from an insurance company, such as a policy, a claim or an application, because one domain lets the examples connect across pages. The practices do not depend on it.
+
 Start with the [principles](principles.md). Then read the pages for the problems your process has.
 
 The guide is also written to be read by AI assistants. Take the pages your organisation needs and let your own assistant derive its skills from them, for example to draw workflows, to ask for building blocks or to review. `catalogue.json` gives every page in a form a tool can read. The guide follows what Elsa 4 offers: when a capability changes, the pages that name it change with it.

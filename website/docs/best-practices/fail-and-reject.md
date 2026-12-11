@@ -23,6 +23,8 @@ What is not done for you is the business answer to a failure. When the caller mu
 
 **A rejection is an outcome with a business name. A failure is a fault and is not drawn after each step. A failure is drawn in one place only: at the boundary of the process, where the business must act on it.**
 
+For example, in an insurance company:
+
 ```mermaid
 flowchart LR
     A[Assess application] -->|Accepted| B[Issue policy]
