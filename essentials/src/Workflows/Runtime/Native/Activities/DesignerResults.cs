@@ -10,8 +10,12 @@ namespace Kernel.Native;
 /// </summary>
 internal static class DesignerResults
 {
-    /// <summary>Run JavaScript's <c>RunJavaScriptResult</c>: <c>{ value }</c>, and <c>{}</c> for a null value, which the designer leaves out.</summary>
-    public static JsonObject Script(JsonNode? value) => value is null ? [] : new JsonObject { ["value"] = value.DeepClone() };
+    /// <summary>
+    /// Run JavaScript's <c>RunJavaScriptResult</c>: <c>{ value }</c>, with a returned <c>null</c> written as
+    /// <c>{ "value": null }</c>, and <c>{}</c> when the script returned nothing, which the designer leaves out.
+    /// </summary>
+    public static JsonObject Script(NativeScriptResult evaluation) =>
+        evaluation.Value is null && !evaluation.Returned ? [] : new JsonObject { ["value"] = evaluation.Value?.DeepClone() };
 
     /// <summary>Timer's <c>TimerResult</c>.</summary>
     public static JsonObject Timer(string interval) => new() { ["interval"] = interval };

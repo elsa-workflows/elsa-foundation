@@ -199,7 +199,7 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
                 return Fault("javascript.failed", message[..Math.Min(message.Length, 2048)]);
             }
         }
-        var result = DesignerResult ? DesignerResults.Script(evaluation.Value) : Values.From(new RunJavaScriptResult(evaluation.Value));
+        var result = DesignerResult ? DesignerResults.Script(evaluation) : Values.From(new RunJavaScriptResult(evaluation.Value));
         switch (evaluation.Selection)
         {
             case NativeScriptSelection.Unspecified:

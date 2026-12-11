@@ -32,7 +32,7 @@ A shared helper `DesignerResults` (Native.Activities) builds each shape:
 
 | Activity | Designer shape |
 |---|---|
-| `RunJavaScript` | `{ "value": v }`, `{}` when null |
+| `RunJavaScript` | `{ "value": v }`; `{}` when the script returns nothing (`NativeScriptResult.Returned` tells a returned `null` apart) |
 | `Timer` / `Cron` | `{ "interval": s }` / `{ "expression": s }` |
 | `SendHttpRequest` | `{ "statusCode", "responseBody", "responseHeaders" }`; all null without a response |
 | `WriteHttpResponse` | `{ "statusCode", "headers", "body", "contentType" }` |

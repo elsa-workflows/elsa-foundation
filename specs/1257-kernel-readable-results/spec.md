@@ -52,7 +52,7 @@ designer's shape:
 - **Send HTTP Request**: `{ statusCode, responseBody, responseHeaders }`. Without a response (timeout or failure) each
   member is null, as the designer's `NoResponse`. A body over the host's bound gives a null `responseBody`.
 - **Cron**: `{ expression }`. **Timer**: `{ interval }`.
-- **Run JavaScript**: `{ value }`, or `{}` when the script returns null.
+- **Run JavaScript**: `{ value }`. A returned `null` is `{ "value": null }`; a script that returns nothing (`undefined`) gives `{}`, since the designer leaves the member out.
 - **HTTP Endpoint**: the Native result keeps its members, so `RouteData`, `ParsedContent`, `Files` and `File` keep their
   paths, and gains `Request`, in the shape of the designer's `HttpRequestModel` without files:
   `{ path, method, headers, query, body, routeData }`. The kernel edge reads JSON and text bodies only, so there is no
@@ -122,7 +122,7 @@ output with the designer's serialized `HttpResponseInstruction`.
 
 ### Edge Cases
 
-- Run JavaScript returning null: the whole result is `{}` and `result` reads null.
+- Run JavaScript returning `null`: the whole result is `{ "value": null }`; returning nothing gives `{}`. In both, `result` reads null.
 - Write HTTP Response with status 0: the response and the result say 200.
 - A request stored before this change has no `EndpointPath` or `BodyText`: `path` is its full path without slashes, and
   a JSON body reads as its compact JSON text.

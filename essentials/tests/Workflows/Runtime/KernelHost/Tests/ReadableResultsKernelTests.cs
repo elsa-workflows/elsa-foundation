@@ -186,13 +186,14 @@ public sealed class ReadableResultsKernelTests
 
     [Theory]
     [InlineData("{\"total\":7}")]
-    [InlineData(null)]
+    [InlineData("null")]     // a returned null: the designer writes { "value": null }
+    [InlineData(null)]       // nothing returned: the designer writes {}
     public async Task Run_javascript_reads_its_whole_result_as_the_designers(string? value)
     {
         var root = Sequence("root", [Node("script", Types.RunJavaScript, Inputs(Types.RunJavaScript)), .. Reads("script", "$result", "result")]);
         var result = value is null ? null : JsonNode.Parse(value);
 
-        var output = await RunAsync(root, new Native.NativeExecutionOptions { Scripts = new Returns(result) });
+        var output = await RunAsync(root, new Native.NativeExecutionOptions { Scripts = new Returns(result, returned: value is not null) });
 
         var designer = Designer(new Elsa.Activities.Scripting.Activities.RunJavaScriptResult(value is null ? null : JsonDocument.Parse(value).RootElement));
         AssertJson(designer, output["$result"]);
@@ -312,10 +313,10 @@ public sealed class ReadableResultsKernelTests
     private static void AssertJson(JsonNode? expected, JsonNode? actual) =>
         Assert.True(JsonNode.DeepEquals(expected, actual), $"expected {expected?.ToJsonString() ?? "null"}, read {actual?.ToJsonString() ?? "null"}");
 
-    private sealed class Returns(JsonNode? value) : Native.INativeScripts
+    private sealed class Returns(JsonNode? value, bool returned) : Native.INativeScripts
     {
         public ValueTask<Native.NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(new Native.NativeScriptResult(value?.DeepClone()));
+            ValueTask.FromResult(new Native.NativeScriptResult(value?.DeepClone()) { Returned = returned });
     }
 
     private static JsonNode? Find(JsonNode? node, Func<JsonNode, bool> match) => node switch

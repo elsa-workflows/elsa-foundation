@@ -419,6 +419,12 @@ public sealed record NativeScriptResult(JsonNode? Value, NativeScriptSelection S
 {
     /// <summary>The selected names, distinct and in the order selected.</summary>
     public IReadOnlyList<string> Outcomes { get; init; } = Outcomes ?? [];
+
+    /// <summary>
+    /// Whether the script returned a value, JSON <c>null</c> included: a <c>null</c> <see cref="Value"/> is then a returned
+    /// <c>null</c>, not <c>undefined</c>. The designer's result writes the one and leaves out the other.
+    /// </summary>
+    public bool Returned { get; init; }
 }
 
 /// <summary>A script returned an invalid completion value (spec 1208 FR-007a, FR-007b); the activity faults with <see cref="Code"/>.</summary>
