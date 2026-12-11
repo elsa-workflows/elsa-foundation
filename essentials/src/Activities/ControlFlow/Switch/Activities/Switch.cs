@@ -28,6 +28,8 @@ namespace Elsa.Activities.Switch.Activities;
 [ActivityOutcome(ActivityOutcomes.Default)]
 [ActivityOutcome(ActivityOutcomes.Break)]
 [SelectsOutcomeOnEveryCompletion]
+// Spec 1256: one outcome per case, named after its label; in MatchAny mode every matching label.
+[ActivityCaseOutcomes("Switch.Case", ModeProperty = SwitchModes.ModeKey, EveryMatchMode = SwitchModes.MatchAny)]
 [ActivityChildSlot(
     "Switch.Case",
     "cases",

@@ -983,8 +983,8 @@
           "isRequired": false,
           "isNullable": false,
           "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
+          "defaultValue": false,
+          "defaultSyntax": "Literal",
           "uiSpecifications": null
         },
         {
@@ -1090,8 +1090,10 @@
           "isRequired": false,
           "isNullable": true,
           "uiHint": "checklist",
-          "defaultValue": null,
-          "defaultSyntax": null,
+          "defaultValue": [
+            "GET"
+          ],
+          "defaultSyntax": "Literal",
           "uiSpecifications": {
             "options": [
               {
@@ -1676,8 +1678,8 @@
           "isRequired": false,
           "isNullable": true,
           "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
+          "defaultValue": "00:01:00",
+          "defaultSyntax": "Literal",
           "uiSpecifications": null
         },
         {
@@ -1727,6 +1729,7 @@
         "ports": [
           "Done",
           "Failed",
+          "ResponseTooLarge",
           "Timeout"
         ],
         "dynamic": {
@@ -1800,7 +1803,12 @@
           "Break",
           "Default"
         ],
-        "dynamic": null
+        "dynamic": {
+          "everyMatchMode": "MatchAny",
+          "kind": "labelPerCase",
+          "modeProperty": "mode",
+          "slot": "Switch.Case"
+        }
       },
       "structure": {
         "kind": "elsa.switch.structure",

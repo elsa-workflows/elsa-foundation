@@ -313,11 +313,13 @@ section lists what is applied.
     `false` contributes no `currentIndex`.
   - An expression without the marker gets no lookup, so it cannot read a variable it does not name.
 - **A body's variable named as a loop's own.** A bound read or a Set of a reusable activity's body variable named
-  `currentItem` or `currentIndex` inside a ForEach in that body, or `index` inside a For, is refused: Native resolves
-  a name innermost first and would use the loop's value. A workflow variable of such a name is kept apart (see
-  "Variables"), so it is never refused for its name. Under a
+  `currentItem` inside a ForEach in that body, `currentIndex` inside one that exposes its index, or `index` inside a
+  For, is refused: Native resolves a name innermost first and would use the loop's value. A ForEach whose `ExposeIndex`
+  is the literal `false` declares no `currentIndex` in Native either (spec 1256), so it hides nothing of that name. A
+  workflow variable of such a name is kept apart (see "Variables"), so it is never refused for its name. Under a
   marker without candidates the loop's own is listed and the body's is not, which is how publication resolves the name;
-  only `currentIndex` under a ForEach that hides its index is refused there.
+  under a ForEach whose `ExposeIndex` is the literal `false` no `currentIndex` of the loop is listed, so the body's
+  `currentIndex` is.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings
   are evaluated synchronously inside a turn. The Workbench adapter calls the default shell's
   `IPortableExpressionEvaluator`, which applies the purity rules of the binding-pure profile and normalizes the result
