@@ -17736,6 +17736,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Scripting",
+          "path": "essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.ActorFoundation.Hosting",
           "path": "essentials/src/ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj"
         },

@@ -5,10 +5,10 @@
   "counts": {
     "source_projects": 246,
     "test_projects": 197,
-    "direct_project_references": 2264,
+    "direct_project_references": 2265,
     "direct_package_references": 1838,
     "feature_classes": 156,
-    "specs": 392
+    "specs": 393
   },
   "generated_files": [
     "docs/maps/project-reference-map.md",
