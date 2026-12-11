@@ -104,7 +104,7 @@ When you ask for an activity, list its business answers and its failures separat
 - **Incidents and run history**: where a failure is seen and acted on.
 - **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: undoes completed steps, newest first, when a later step fails. *Not yet run by the default host.*
 - **[HTTP Endpoint fault answers](../reference/activities/http/http-endpoint.md)**: fixed status codes for failures.
-- **Installed activities with child activities**: a scope activity built in code that runs the steps placed inside it. *Not yet run by the default host.*
+- **Installed activities with child activities**: a scope activity built in code, derived from Composite Activity, that runs the steps placed inside it.
 
 ## Checks
 

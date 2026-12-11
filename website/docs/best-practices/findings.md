@@ -19,7 +19,6 @@ These capabilities exist in Elsa 4. The default host refuses them when a workflo
 | Compensation Scope, Compensate, Confirm | `undo-partial-work.md`, `protect-an-entity.md`, `fail-and-reject.md`, `notify-the-caller.md`, `operate-and-recover.md`, `audit-trail.md` |
 | An installed activity with a credential input | `payloads.md` |
 | An installed activity that runs in the background | `parallel-work.md` |
-| An installed activity that waits or takes child activities | `protect-an-entity.md`, `fail-and-reject.md` |
 | Authorize and Policy on HTTP Endpoint | `control-access.md`, `expose-http-api.md` |
 | Bulk Dispatch Workflows | `process-many-items.md`, `parallel-work.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |

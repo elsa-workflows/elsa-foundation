@@ -1140,8 +1140,7 @@
       ],
       "notYetOnDefaultHost": [
         "Other incident strategies",
-        "Compensation Scope",
-        "Installed activities with child activities"
+        "Compensation Scope"
       ],
       "buildingBlocks": [
         {
@@ -1276,8 +1275,7 @@
         "start-idempotency-key"
       ],
       "notYetOnDefaultHost": [
-        "Compensation Scope",
-        "Installed activities with child activities"
+        "Compensation Scope"
       ],
       "buildingBlocks": [
         {
