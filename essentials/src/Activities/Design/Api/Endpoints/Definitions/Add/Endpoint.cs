@@ -28,18 +28,7 @@ public sealed class Endpoint(IReusableActivityAuthoringService service) : ApiEnd
 
     public override async Task<ReusableActivityDefinitionMutationView> HandleAsync(CreateReusableActivityDefinitionRequest request, CancellationToken cancellationToken)
     {
-        ReusableActivityDefinitionMutationView response;
-        try
-        {
-            response = await service.CreateDefinitionAsync(request.ToCommand(), cancellationToken);
-        }
-        catch (ActivityAuthoringException exception) when (exception.ErrorCode == "activity.definition.key-conflict" &&
-            exception.InnerException is InvalidOperationException cause &&
-            HttpContext.Items.TryGetValue("Elsa.Qualification.6814.Persistence", out var observer) && observer is Action<Exception> observe)
-        {
-            observe(cause);
-            throw;
-        }
+        var response = await service.CreateDefinitionAsync(request.ToCommand(), cancellationToken);
         HttpContext.Response.Headers.Location = $"/{RouteConstants.GetRoute($"definitions/{response.Definition.DefinitionId}")}";
         return response;
     }
