@@ -102,8 +102,11 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
             throw new HttpRequestException("HTTPS to HTTP redirects are not followed.");
         }
 
-        if (applied is not null && !crossOrigin && applied.QueryName is { Length: > 0 } && previous is not null)
-            next = CopyQueryCredential(previous, next, applied.QueryName);
+        if (applied is not null && !crossOrigin && previous is not null)
+        {
+            foreach (var queryName in applied.QueryNames)
+                next = CopyQueryCredential(previous, next, queryName);
+        }
 
         request.RequestUri = next;
 
@@ -177,7 +180,7 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
         foreach (var header in applied.HeaderNames)
             request.Headers.Remove(header);
 
-        if (applied.QueryName is { Length: > 0 } && request.RequestUri is not null)
+        if (applied.QueryNames.Count > 0 && request.RequestUri is not null)
         {
             var builder = new UriBuilder(request.RequestUri);
             var query = builder.Query.TrimStart('?');
@@ -188,7 +191,7 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
                     {
                         var separator = part.IndexOf('=');
                         var name = separator < 0 ? part : part[..separator];
-                        return !string.Equals(Uri.UnescapeDataString(name), applied.QueryName, StringComparison.OrdinalIgnoreCase);
+                        return !applied.QueryNames.Contains(Uri.UnescapeDataString(name));
                     });
                 builder.Query = string.Join('&', kept);
                 request.RequestUri = builder.Uri;
@@ -204,7 +207,7 @@ internal sealed class HttpConnectionRedirectHandler : DelegatingHandler
                 return true;
         }
 
-        return applied.QueryName is { Length: > 0 } && QueryHasName(request.RequestUri, applied.QueryName);
+        return applied.QueryNames.Any(queryName => QueryHasName(request.RequestUri, queryName));
     }
 
     private static bool QueryHasName(Uri? uri, string queryName)

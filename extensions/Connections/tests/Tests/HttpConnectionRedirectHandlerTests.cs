@@ -307,7 +307,7 @@ public sealed class HttpConnectionRedirectHandlerTests
             ConnectionName = "acme",
             Hosts = AllowedHostsPolicy.Fixed("origin.example"),
             AllowInsecureHttp = false,
-            QueryName = "key"
+            QueryNames = { "key" }
         });
 
         using var response = await client.SendAsync(request);

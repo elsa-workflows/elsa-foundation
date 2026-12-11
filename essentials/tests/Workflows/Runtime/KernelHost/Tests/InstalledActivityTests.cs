@@ -250,6 +250,24 @@ public sealed class InstalledActivityTests
         Assert.False(mask.HasRegistrations("producer"));
     }
 
+    // A replacement mask may forget its values when its scope disposes it; the runner masks the outcome before then.
+    [Theory]
+    [InlineData("fault")]
+    [InlineData("throw")]
+    public async Task A_replacement_mask_that_forgets_on_disposal_still_masks_the_outcome(string mode)
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(RevealsSecret))));
+        await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, ForgetsOnDisposalMask>().BuildServiceProvider();
+        var scope = services.CreateAsyncScope();
+
+        var transition = await runner.RunInScopeAsync(scope, Call(new JsonObject { ["mode"] = mode }), CancellationToken.None,
+            appliesConnections: true);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.DoesNotContain(RevealsSecret.Token, transition.Fault!.Message, StringComparison.Ordinal);
+        Assert.Contains("[secret:crm]", transition.Fault.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_completed_installed_activity_releases_what_it_revealed()
     {
@@ -902,6 +920,21 @@ public sealed class InstalledActivityTests
                 _ => ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value)),
             };
         }
+    }
+
+    /// <summary>A replacement mask that forgets every value when its scope disposes it, and refuses use after that.</summary>
+    public sealed class ForgetsOnDisposalMask : IRuntimeSecretMask, IDisposable
+    {
+        private readonly DefaultRuntimeSecretMask inner = new();
+        private bool disposed;
+
+        public void Register(string activityExecutionId, string referenceName, string value) => Live().Register(activityExecutionId, referenceName, value);
+        public bool HasRegistrations(string activityExecutionId) => !disposed && inner.HasRegistrations(activityExecutionId);
+        public string Mask(string activityExecutionId, string text) => Live().Mask(activityExecutionId, text);
+        public void Release(string activityExecutionId) => Live().Release(activityExecutionId);
+        public void Dispose() => disposed = true;
+
+        private DefaultRuntimeSecretMask Live() => disposed ? throw new ObjectDisposedException(nameof(ForgetsOnDisposalMask)) : inner;
     }
 
     /// <summary>A scoped client that throws with the credential it was given when its scope disposes it.</summary>
