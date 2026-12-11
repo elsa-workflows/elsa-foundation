@@ -2,7 +2,9 @@
 
 This guide shows how to solve business process problems with Elsa 4 workflows. It is organised by problem: each page takes one thing a process has to do and says how to model it.
 
-The guide is written for the **workflow engineer**: the person who draws the workflow. Some practices need [building blocks](extending-the-toolbox.md) that are not drawn: activities built in code, connections, functions, permissions, settings. Every page names the building blocks it needs and when you need them, so you know what to ask for. The platform team that builds them finds what each page asks of them on [Building capabilities](building-capabilities.md). The words are explained in the [glossary](../glossary.md).
+The guide is written for the **workflow engineer**: the person who draws the workflow. Some practices need [building blocks](extending-the-toolbox.md) that are not drawn: activities built in code, connections, functions, permissions, settings. Every page names the building blocks it needs and when you need them, so you know what to ask for. The platform team that builds them finds what each page asks of them on [Building capabilities](../solution/building-capabilities.md), in [Building and running](../solution/README.md). The words are explained in the [glossary](../glossary.md).
+
+The Elsa 4 documentation has three layers: Reference says what exists, [Building and running](../solution/README.md) says how the platform team builds building blocks and sets up and tests a solution, and this guide says how to model business problems. Build detail lives in Building and running, not here.
 
 Every problem page has the same parts:
 
@@ -90,7 +92,7 @@ The guide is also written to be read by AI assistants. Take the pages your organ
 ## Building blocks
 
 - [Extending the toolbox](extending-the-toolbox.md)
-- [Building capabilities](building-capabilities.md)
+- [Building capabilities](../solution/building-capabilities.md)
 
 ## For reviews
 

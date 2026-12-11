@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Generates the collected pages of the best-practices guide from its problem pages.
 
-Reads the problem pages in website/docs/best-practices/ and writes, in the same folder:
+Reads the problem pages in website/docs/best-practices/ and writes:
 
-  README.md                  the index of the guide
-  review-checklist.md        the Checks of every page
-  building-capabilities.md   the "Building blocks" table of every page
-  catalogue.json             one entry per page, for skills
+  best-practices/README.md            the index of the guide
+  best-practices/review-checklist.md  the Checks of every page
+  best-practices/catalogue.json       one entry per page, for skills
+  solution/building-capabilities.md   the "Building blocks" table of every page, in Building and running
 
 Every problem page follows TEMPLATE.md beside this script. The script refuses a page whose
 sections differ from the template, or whose Checks or Building blocks are empty.
@@ -28,7 +28,11 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "website", "docs", "best-practices"))
+DOCS = os.path.normpath(os.path.join(HERE, "..", "..", "..", "website", "docs"))
+ROOT = os.path.join(DOCS, "best-practices")
+# Building capabilities is for the platform team, so it lives in Building and running.
+BUILDING = "../solution/building-capabilities.md"
+GUIDE_FROM_BUILDING = "../best-practices/"
 MIGRATION = "migrating-from-elsa-3"
 
 GROUPS = [
@@ -94,6 +98,16 @@ def table_rows(text):
     return [[cell.strip() for cell in row.strip("|").split("|")] for row in rows[2:]], "\n".join(rows)
 
 
+def from_building(table):
+    # The tables are written relative to the guide; Building capabilities sits beside it.
+    def rebase(match):
+        target = match.group(1)
+        if re.match(r"[a-z]+:|#|\.\./|/", target):
+            return match.group(0)
+        return "](" + GUIDE_FROM_BUILDING + target + ")"
+    return re.sub(r"\]\(([^)]+)\)", rebase, table)
+
+
 def section(text, name):
     match = re.search(r"^## " + re.escape(name) + r"\n(.*?)(?=^## |\Z)", text, re.S | re.M)
     return match.group(1).strip() if match else ""
@@ -135,7 +149,7 @@ def build():
                 "checks": checks,
             })
             checks_out.append(f"### [{meta['title']}]({page_id}.md)\n\n" + "\n".join("- [ ] " + c for c in checks) + "\n")
-            provided_out.append(f"### [{meta['title']}]({page_id}.md)\n\n" + table + "\n")
+            provided_out.append(f"### [{meta['title']}]({GUIDE_FROM_BUILDING}{page_id}.md)\n\n" + from_building(table) + "\n")
             index.append(f"- [{meta['title']}]({page_id}.md)")
         index.append("")
 
@@ -147,7 +161,10 @@ def build():
         "Some practices need [building blocks](extending-the-toolbox.md) that are not drawn: activities built in code, connections, "
         "functions, permissions, settings. Every page names the building blocks it needs and when you need them, "
         "so you know what to ask for. The platform team that builds them finds what each page asks of them on "
-        "[Building capabilities](building-capabilities.md). The words are explained in the [glossary](../glossary.md).\n\n"
+        "[Building capabilities](../solution/building-capabilities.md), in [Building and running](../solution/README.md). The words are explained in the [glossary](../glossary.md).\n\n"
+        "The Elsa 4 documentation has three layers: Reference says what exists, "
+        "[Building and running](../solution/README.md) says how the platform team builds building blocks and sets up and tests a solution, "
+        "and this guide says how to model business problems. Build detail lives in Building and running, not here.\n\n"
         "Every problem page has the same parts:\n\n"
         "- **Problem**: what the process has to do, and what goes wrong when it is done the quick way.\n"
         "- **What you get without doing anything**: what Elsa 4 already does or keeps, so that nobody draws it again.\n"
@@ -170,7 +187,7 @@ def build():
     index_tail = (
         "## Building blocks\n\n"
         "- [Extending the toolbox](extending-the-toolbox.md)\n"
-        "- [Building capabilities](building-capabilities.md)\n\n"
+        "- [Building capabilities](../solution/building-capabilities.md)\n\n"
         "## For reviews\n\n"
         "- [Review checklist](review-checklist.md)\n\n"
         "## Coming from Elsa 3\n\n"
@@ -198,7 +215,7 @@ def build():
     return {
         "README.md": index_head + "\n".join(index) + "\n" + index_tail,
         "review-checklist.md": head_checks + "\n".join(checks_out),
-        "building-capabilities.md": head_building + "\n".join(provided_out),
+        BUILDING: head_building + "\n".join(provided_out),
         "catalogue.json": json.dumps({"guide": "elsa-4-best-practices", "pages": catalogue}, indent=2, ensure_ascii=False) + "\n",
     }
 

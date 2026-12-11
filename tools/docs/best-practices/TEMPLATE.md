@@ -1,5 +1,7 @@
 # Template of a problem page
 
+The Elsa 4 documentation has three layers: Reference (what exists), Building and running in `website/docs/solution/` (how the platform team builds building blocks and sets up and tests a solution), and Best practices (how the workflow engineer models business problems). A problem page belongs to Best practices; build detail belongs in Building and running.
+
 Every problem page in `website/docs/best-practices/` has these sections, in this order, each as a `##` heading with exactly this text. `generate.py` refuses a page with a missing, extra or misplaced section.
 
 ```markdown
@@ -84,7 +86,7 @@ The guide is for any business. Its examples come from one domain, an insurance c
 
 - Elsa 3 shapes, figures from the analysed Elsa 3 setup, converter behaviour: those go on the page's mirror in `migrating-from-elsa-3/`.
 - Gaps in the product and ideas for engine features: those go in `findings.md`.
-- Class names, attributes, templates and other build detail: those go on `building-capabilities.md`.
+- Class names, attributes, templates and other build detail: those go on `website/docs/solution/building-capabilities.md`, in Building and running.
 
 ## Keeping the guide current
 

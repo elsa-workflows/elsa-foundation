@@ -28,7 +28,7 @@ There is no separate test composition. What differs in a test is only what an en
 - Every project in `features/` has a test project in `tests/`.
 - Every line and every branch of each feature is covered by a test, where possible, measured in the pipeline. Code that cannot be reached from a test is marked as excluded, with the reason next to it.
 - Test what the component promises: its inputs, its result, each declared outcome, each fault with its code, and that a repeat with the same operation key does not write twice.
-- A connector activity is tested without a live system: with in-memory connections and secrets. See [Building capabilities](../best-practices/building-capabilities.md).
+- A connector activity is tested without a live system: with in-memory connections and secrets. See [Building capabilities](building-capabilities.md).
 
 ## Workflow tests
 

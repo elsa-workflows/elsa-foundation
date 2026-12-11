@@ -2,7 +2,7 @@
 
 A workflow is drawn from what is in the toolbox. When the toolbox lacks something, workflow engineers draw around the gap: a script that builds an address, a reusable activity that wraps one call, a token in a variable. The diagram grows and starts to depend on details that change. The better answer is a building block: something that is built once, outside the diagram, and used from it by name.
 
-This page is for the workflow engineer. It says which kinds of building block exist, how to tell that you need one, and what to say when you ask for one. The platform team builds them; [Building capabilities](building-capabilities.md) is their side of the same story. In many organisations the platform team are .NET engineers. An organisation can also let workflow engineers build building blocks themselves, through a reviewed pipeline. The kinds and the rules stay the same.
+This page is for the workflow engineer. It says which kinds of building block exist, how to tell that you need one, and what to say when you ask for one. The platform team builds them; [Building capabilities](../solution/building-capabilities.md) is their side of the same story. In many organisations the platform team are .NET engineers. An organisation can also let workflow engineers build building blocks themselves, through a reviewed pipeline. The kinds and the rules stay the same.
 
 ## The kinds of building block
 
