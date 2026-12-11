@@ -224,6 +224,7 @@ def selection_markdown(base: str, merge_base: str, paths: list[str], selection: 
 STUDIO_WORKSPACE = re.compile(r"studio/pnpm-workspace\.yaml", re.IGNORECASE)  # `Studio/` before the root restructure
 # Files directly in studio/ that every workspace package builds or tests with.
 STUDIO_SHARED_SUFFIXES = (".json", ".yaml", ".yml", ".ts", ".js", ".mjs", ".cjs")
+VITEST_EMPTY_REASON = "Vitest found no test files"
 
 
 def studio_packages(tree: affected_tests.Tree) -> dict[str, dict]:
@@ -298,21 +299,32 @@ def package_manager() -> list[str] | None:
 
 
 def vitest_counters(report: str) -> tuple[dict[str, int], list[str]]:
-    """Counters and failed test names from a vitest JSON report; no file reads as no results."""
+    """Counters and failed test names from a Vitest JSON report. An unreadable or malformed report supplies no results."""
     empty = {"files": 0, "total": 0, "executed": 0, "passed": 0, "failed": 0}
     try:
         with open(report, encoding="utf-8") as handle:
             data = json.load(handle)
-    except (OSError, ValueError):
+        suites = data["testResults"]
+        if not isinstance(suites, list):
+            return empty, []
+        total, passed, failed_count = (int(data[key]) for key in ("numTotalTests", "numPassedTests", "numFailedTests"))
+        pending = int(data.get("numPendingTests", 0)) + int(data.get("numTodoTests", 0))
+        failed = [test.get("fullName") or test.get("title", "?") for suite in suites
+                  for test in suite.get("assertionResults", []) if test.get("status") == "failed"]
+        # A file that fails to load has no assertion, only a failed suite.
+        failed += [f"{os.path.basename(suite.get('name', '?'))}: {str(suite.get('message', '')).splitlines()[0][:120] if suite.get('message') else 'failed to run'}"
+                   for suite in suites if suite.get("status") == "failed" and not suite.get("assertionResults")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
         return empty, []
-    failed = [test.get("fullName") or test.get("title", "?") for suite in data.get("testResults", [])
-              for test in suite.get("assertionResults", []) if test.get("status") == "failed"]
-    # A file that fails to load has no assertion, only a failed suite.
-    failed += [f"{os.path.basename(suite.get('name', '?'))}: {str(suite.get('message', '')).splitlines()[0][:120] if suite.get('message') else 'failed to run'}"
-               for suite in data.get("testResults", []) if suite.get("status") == "failed" and not suite.get("assertionResults")]
-    total, pending = int(data.get("numTotalTests", 0)), int(data.get("numPendingTests", 0)) + int(data.get("numTodoTests", 0))
-    return {"files": 1, "total": total, "executed": total - pending, "passed": int(data.get("numPassedTests", 0)),
-            "failed": max(int(data.get("numFailedTests", 0)), len(failed))}, failed
+    return {"files": 1, "total": total, "executed": total - pending, "passed": passed,
+            "failed": max(failed_count, len(failed))}, failed
+
+
+def vitest_found_no_files(report: str, last_line: str, exit_code: int, timed_out: bool) -> bool:
+    # Vitest 2 prints this when discovery finds no files and --passWithNoTests is set,
+    # then exits without calling the JSON reporter. Require the report to be absent.
+    return (not timed_out and exit_code == 0 and last_line == "No test files found, exiting with code 0"
+            and not os.path.lexists(report))
 
 
 def _name(run: dict) -> str:
@@ -710,11 +722,15 @@ def summary_markdown(base: str, merge_base: str, paths: list[str], selection: Se
             lines.append(f"| `{_name(outcome.run)}` | {outcome.run['tier']} | {'passed' if outcome.passed else '**failed**'} "
                          f"| {outcome.executed} | {listed} | {_duration(outcome.seconds)} | {outcome.note} |")
         lines.append("")
-    if selection.skipped and selection.everything:
-        lines += [f"Skipped: {len(selection.skipped)} test project(s) of the integration tier or without what they need here.", ""]
-    elif selection.skipped:
-        lines.append(f"Skipped ({len(selection.skipped)}):")
-        lines += [f"- `{_name(skip)}`: {skip['why']}" for skip in selection.skipped]
+    skipped = selection.skipped
+    if selection.everything:
+        skipped = [skip for skip in skipped if skip["why"] == VITEST_EMPTY_REASON]
+        other_skips = len(selection.skipped) - len(skipped)
+        if other_skips:
+            lines += [f"Skipped: {other_skips} test project(s) of the integration tier or without what they need here.", ""]
+    if skipped:
+        lines.append(f"Skipped ({len(skipped)}):")
+        lines += [f"- `{_name(skip)}`: {skip['why']}" for skip in skipped]
         lines.append("")
     for project in selection.untiered:
         lines.append(f"Not in `{MANIFEST}`, so not run: `{project}`. Add it to a tier.")
@@ -917,12 +933,16 @@ def run(args: argparse.Namespace) -> int:
                 with Slot("test", test_slots, worktree=root) as test_slot:
                     test_started = time.time()
                     code, output, timed_out = _logged(
-                        [*pnpm, "--filter", entry["package"], "test", "--reporter=default",
+                        [*pnpm, "--filter", entry["package"], "test", "--no-color", "--reporter=default",
                          "--reporter=json", f"--outputFile.json={report}"],
                         os.path.join(results, "test.log"), studio_env, minutes * 60, cwd=studio_root, slot=test_slot)
                     seconds = time.time() - test_started
-                counters, failed = vitest_counters(report)
                 last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
+                if vitest_found_no_files(report, last_line, code, timed_out):
+                    selection.skipped.append({**entry, "why": VITEST_EMPTY_REASON})
+                    print(f"  skipped: {_name(entry)}; {VITEST_EMPTY_REASON}", flush=True)
+                    continue
+                counters, failed = vitest_counters(report)
                 outcome = judge(entry, counters, None, failed, [], set(), timed_out, minutes, seconds, last_line,
                                 exit_code=0 if timed_out else code)
             print(f"  {'passed' if outcome.passed else 'FAILED'}: {_name(entry)}, {outcome.executed} executed, "
@@ -1227,6 +1247,7 @@ def self_test() -> int:
     for path in ("studio/README.md", "studio/src/Hosting/Ui/README.md", "studio/docs/guide.md", "studio/tests/browser/a.spec.ts",
                  "studio/src/Hosting/Elsa.Studio.Hosting.csproj", "essentials/src/A/A.cs"):
         check(f"no vitest suite for {path}", studio_selection([path], members) == ([], ""))
+    studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
     with tempfile.TemporaryDirectory() as directory:
         report = os.path.join(directory, "vitest.json")
         with open(report, "w", encoding="utf-8") as handle:
@@ -1238,8 +1259,25 @@ def self_test() -> int:
         check("vitest counters and failures are read, a file that fails to load included",
               counters == {"files": 1, "total": 5, "executed": 4, "passed": 3, "failed": 2}
               and broken == ["a breaks", "b.test.ts: SyntaxError: bad import"])
-        check("a missing vitest report reads as no results", vitest_counters(os.path.join(directory, "none.json"))[0]["files"] == 0)
-    studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
+        missing_report = os.path.join(directory, "none.json")
+        empty_message = "No test files found, exiting with code 0"
+        check("a missing Vitest report is only skipped after successful zero-file discovery",
+              vitest_found_no_files(missing_report, empty_message, 0, False)
+              and not vitest_found_no_files(missing_report, "Unhandled Rejection", 0, False)
+              and not vitest_found_no_files(missing_report, empty_message, 1, False)
+              and not vitest_found_no_files(missing_report, empty_message, 0, True))
+        missing, _ = vitest_counters(missing_report)
+        check("a Vitest process that exits without results still fails",
+              not judge(studio_entry, missing, None, [], [], set(), False, 15, 3, exit_code=1).passed)
+        check("a present Vitest report takes precedence over the empty-suite message",
+              not vitest_found_no_files(report, empty_message, 0, False))
+        for bad_json in ("{", "{}"):
+            with open(report, "w", encoding="utf-8") as handle:
+                handle.write(bad_json)
+            malformed, _ = vitest_counters(report)
+            check(f"malformed Vitest report {bad_json!r} fails even with the empty-suite message",
+                  not vitest_found_no_files(report, empty_message, 0, False)
+                  and not judge(studio_entry, malformed, None, [], [], set(), False, 15, 3).passed)
     check("a Studio run is named by its package", _name(studio_entry) == "@x/ui")
     check("a Studio run with a failed test fails", not judge(studio_entry, counters, None, broken, [], set(), False, 15, 3).passed)
     clean = {"files": 1, "total": 4, "executed": 4, "passed": 4, "failed": 0}
@@ -1247,6 +1285,12 @@ def self_test() -> int:
     check("a vitest run that exits non-zero with every test passing fails",
           not errored.passed and "exited with code 1" in errored.note
           and judge(studio_entry, clean, None, [], [], set(), False, 15, 3).passed)
+    studio_skip = {**studio_entry, "why": VITEST_EMPTY_REASON}
+    for selected_all in (True, False):
+        studio_selection_with_skip = Selection(selected_all, "affected projects", skipped=[studio_skip])
+        summary = summary_markdown("b", "m", [], studio_selection_with_skip, [], 1, 2)
+        check(f"an empty Studio package is named in the skip summary (everything={selected_all})",
+              "`@x/ui`: Vitest found no test files" in summary and "**failed**" not in summary)
 
     text = selection_markdown("origin/main", "0123456789abcdef", ["global.json"], everything)
     check("an everything selection prints counts, not every project", "all 2 test project(s)" in text and "A.Tests" not in text)
