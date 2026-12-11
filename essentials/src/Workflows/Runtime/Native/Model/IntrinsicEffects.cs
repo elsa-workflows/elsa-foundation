@@ -37,43 +37,51 @@ internal sealed partial class Burst
     // A workflow output is a field of the workflow's output object; inside a GraphActivity's body, an output of the boundary.
     private void Output(Frame frame, string name, JsonNode? value)
     {
+        if (OutputRefusal(frame, name, value) is { } refused)
+        {
+            Fail(frame, refused);
+            return;
+        }
+        ApplyOutput(frame, name, value);
+        Complete(frame, "Done", null);
+    }
+
+    /// <summary>Why <paramref name="frame"/> may not set the output, or null; a script step's check too (spec 1264).</summary>
+    private ActivityFault? OutputRefusal(Frame frame, string name, JsonNode? value)
+    {
+        var step = _wf.Nodes[frame.Node].Script is null ? $"Set Output '{frame.Node}'" : $"Script '{frame.Node}'";
         if (Boundary(frame) is { } boundary)
         {
             var graph = _wf.Nodes[boundary.Node].Graph!;
             if (graph.Outputs.FirstOrDefault(o => o.Name == name) is not { Value: null })
-            {
-                Fail(frame, new ActivityFault("activity.graph.output-unassignable", $"Set Output '{frame.Node}' names '{name}', which GraphActivity '{boundary.Node}' does not declare as an output to assign."));
-                return;
-            }
+                return new ActivityFault("activity.graph.output-unassignable", $"{step} names '{name}', which GraphActivity '{boundary.Node}' does not declare as an output to assign.");
             if (_wf.Nodes[frame.Node].OutputAssignment is { } assignment)
             {
                 if (value is null && !assignment.IsNullable)
-                {
-                    Fail(frame, new ActivityFault("activity.graph.output-null", $"Activity output '{name}' does not accept null."));
-                    return;
-                }
+                    return new ActivityFault("activity.graph.output-null", $"Activity output '{name}' does not accept null.");
                 if (value is not null && options.ValidateGraphOutput?.Invoke(assignment, value) != true)
-                {
-                    Fail(frame, new ActivityFault("activity.graph.output-invalid", $"Activity output '{name}' does not match its declared type '{assignment.TypeAlias}'."));
-                    return;
-                }
+                    return new ActivityFault("activity.graph.output-invalid", $"Activity output '{name}' does not match its declared type '{assignment.TypeAlias}'.");
             }
+            return null;
+        }
+        return _s.Variables.GetValueOrDefault("output") is null or JsonObject
+            ? null
+            : new ActivityFault("workflow.output.conflict", $"{step} names a field of the workflow's output, which holds a value that is not an object.");
+    }
+
+    /// <summary>Sets an output <see cref="OutputRefusal"/> admitted.</summary>
+    private void ApplyOutput(Frame frame, string name, JsonNode? value)
+    {
+        if (Boundary(frame) is { } boundary)
+        {
             var state = Values.To<GraphState>(boundary.State)!;
             var assigned = new Dictionary<string, JsonNode?>(state.Assigned ?? [], StringComparer.Ordinal) { [name] = value?.DeepClone() };
             boundary.State = Values.From(state with { Assigned = assigned });
+            return;
         }
-        else
-        {
-            var output = _s.Variables.GetValueOrDefault("output") ?? new JsonObject();
-            if (output is not JsonObject fields)
-            {
-                Fail(frame, new ActivityFault("workflow.output.conflict", $"Set Output '{frame.Node}' names a field of the workflow's output, which holds a value that is not an object."));
-                return;
-            }
-            fields[name] = value?.DeepClone();
-            _s.Variables["output"] = fields;
-        }
-        Complete(frame, "Done", null);
+        var fields = (JsonObject?)_s.Variables.GetValueOrDefault("output") ?? new JsonObject();
+        fields[name] = value?.DeepClone();
+        _s.Variables["output"] = fields;
     }
 
     private void Label(Frame frame, string label, JsonNode? value)
@@ -84,16 +92,34 @@ internal sealed partial class Burst
             Fail(frame, new ActivityFault("workflow.label.invalid", $"'{frame.Node}' sets {label} to a value that is not a string."));
             return;
         }
-        // A blank value clears the label, as the old core reads a blank correlation id or name as none.
+        if (ApplyLabel(frame, label, text) is { } refused)
+        {
+            Fail(frame, refused);
+            return;
+        }
+        Complete(frame, "Done", null);
+    }
+
+    /// <summary>
+    /// Why a script step may not set the label, checked before anything of the step is written (spec 1264): the actor's
+    /// size limit, which Set Correlation Id and Set Instance Name meet when they set it.
+    /// </summary>
+    private static ActivityFault? LabelRefusal(Frame frame, string label, string? value) =>
+        !string.IsNullOrWhiteSpace(value) && System.Text.Encoding.UTF8.GetByteCount(value) > NativeLabels.MaxValueBytes
+            ? new ActivityFault("workflow.label.refused", $"'{frame.Node}' sets {label} to a value longer than {NativeLabels.MaxValueBytes:N0} UTF-8 bytes.")
+            : null;
+
+    /// <summary>Sets a label; a blank value clears it, as the old core reads a blank correlation id or name as none.</summary>
+    private ActivityFault? ApplyLabel(Frame frame, string label, string? text)
+    {
         var normalized = string.IsNullOrWhiteSpace(text) ? null : text;
         try { turn.SetLabel(label, normalized); }
         catch (Exception refused) when (refused is ArgumentException or NotSupportedException)
         {
-            Fail(frame, new ActivityFault("workflow.label.refused", refused.Message));
-            return;
+            return new ActivityFault("workflow.label.refused", refused.Message);
         }
         if (label == NativeLabels.CorrelationId) _s.CorrelationId = normalized;
-        Complete(frame, "Done", null);
+        return null;
     }
 
     /// <summary>The nearest GraphActivity whose body this frame is in.</summary>

@@ -749,6 +749,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
         {
             Scripts = options.Scripts,
+            StepState = StepStateFor(frame),
             UndefinedAsNull = _wf.UndefinedAsNull,
             DefaultOnNull = _wf.DefaultOnNull,
             OnWarning = warning => Warn(frame, warning),
@@ -825,6 +826,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     private async ValueTask ApplyAsync(Frame frame, Transition t)
     {
+        // A script step's writes apply only with its completion (spec 1264): cancelled, it applies none. A script step never
+        // suspends, so its state is dropped on suspension too; ADR 0090 decision 6 would commit the changes up to a suspension,
+        // which a suspending step that uses a step state would have to do here.
+        if (t.Kind != TransitionKind.Complete) TakeStepState(frame);
         // Each child the transition starts, read off the host once: that answer both checks the start and makes it.
         var children = ChildTargets(frame, t, out var refused);
         if (refused is not null)
@@ -860,6 +865,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (t.Kind == TransitionKind.Complete && t.Effects?.OfType<ExitEffect>().FirstOrDefault() is { } exit)
         {
             foreach (var effect in t.Effects) if (effect is not ExitEffect) Do(frame, effect, children);
+            // An exit ends the workflow without completing the step: no script step exits, so a step state is dropped here.
+            TakeStepState(frame);
             Exit(frame, exit);
             return;
         }
@@ -1093,6 +1100,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             NotifyParent(frame, outcome, null, outcomes, faulted: true);
             return;
         }
+        // A script step's own writes (spec 1264), taken now so that a step that faults below drops them unapplied.
+        var script = TakeStepState(frame);
         // A capture's conversion is applied before anything is written, so a value that does not convert faults the
         // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
         // request that timed out) captures nothing to convert: null stays null.
@@ -1120,13 +1129,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             captured.Add((variable, written));
         }
+        // A script step's writes are checked with its captures, before anything is written (spec 1264, ADR 0090 decision 6).
+        List<(string Variable, JsonNode? Value)>? scripted = null;
+        if (script is not null && (scripted = CheckScriptWrites(frame, script)) is null) return;
         // Under Fault, a lost update refuses the whole step before any of its writes applies (spec 1221 FR-012, #6796).
-        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable))) return;
+        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable).Concat(scripted?.Select(write => write.Variable) ?? []))) return;
+        if (script is not null && !ApplyScriptState(frame, script)) return;
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
         DisposeLexicalScopes(frame.Id);
         if (result is not null) _s.Results[frame.Node] = result;
+        // The script's writes first and the captures last, so a capture of the same variable wins (ADR 0090 decision 6).
+        foreach (var (variable, value) in scripted ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         NotifyParent(frame, outcome, result, outcomes);
@@ -1198,6 +1213,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Fail(Frame frame, ActivityFault fault)
     {
+        TakeStepState(frame);
         if (CaptureIntervention(frame, fault) || RaiseIncident(frame, fault)) return;
         CloseInbox(frame.Id, "faulted");
         _s.Frames.Remove(frame.Id);
