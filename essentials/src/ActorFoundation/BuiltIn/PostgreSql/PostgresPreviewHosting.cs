@@ -50,6 +50,8 @@ public static partial class PostgresPreviewHosting
         var host = new RootPublicEventHost(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant };
         var previous = new EfStore(() => KernelDb.ForPostgresRootShippedBeforeUserTasks(options, host), postgres: true);
         var changed = await previous.UpgradeShippedRootFormatAsync(cancellationToken);
+        var beforeCapture = new EfStore(() => KernelDb.ForPostgresRootShippedBeforeAssignmentCapture(options, host), postgres: true);
+        changed |= await beforeCapture.UpgradeShippedAssignmentCaptureAsync(cancellationToken);
 
         // An established shard count belongs to the store. Verify the current physical source instead of
         // asking initial installation to create its default number of partitions.

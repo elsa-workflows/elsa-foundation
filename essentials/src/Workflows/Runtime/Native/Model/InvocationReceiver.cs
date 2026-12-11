@@ -12,7 +12,7 @@ internal sealed partial class Burst
 {
     private ActivityBase RestoreActivity(Frame frame, Node node)
     {
-        // ForEach pins Items and For its range on entry; their callbacks use the committed state, so the inputs are not read
+        // ForEach pins Items and whether it hides its index, and For its range, on entry; their callbacks use the committed state, so the inputs are not read
         // again. The other composites read their inputs again, and each read applies the input's null rule (spec 1232).
         if (node.Type == typeof(ForEach)) return new ForEach();
         if (node.Type == typeof(For)) return new For();

@@ -2,6 +2,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { blocksMenu, chooseBlockCommand, expectBlockCommandsDisabled } from "./blockCommands";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -58,7 +59,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
   async function runWorkflow(draftId: string) {
     const version = await api<{ id: string }>(`/design/workflows/drafts/${draftId}/promote`, "POST", { operationKey: crypto.randomUUID() });
     const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, "POST", {});
-    const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { sourceReferenceId: publication.sourceReferenceId });
+    const started = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d }), `/runtime/workflows/executables/${publication.artifactId}/execute`, { sourceReferenceId: publication.sourceReferenceId });
     runIds.push(started.workflowExecutionId);
     await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), started.workflowExecutionId)).toBe("Completed");
     const result = await api<{ instance: { status: string }; activities: Record<string, unknown>[]; outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);

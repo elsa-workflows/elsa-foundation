@@ -83,6 +83,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         KernelParkRecovery.Map(endpoints);
         KernelRunCancellation.Map(endpoints);
         KernelParkInspection.Map(endpoints);
+        KernelAssignmentHistory.Map(endpoints);
     }
 
     private static void ConfigureKernelServices(IServiceCollection services)
@@ -91,11 +92,13 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             throw new InvalidOperationException(
                 $"The {FeatureName} feature needs the host's {nameof(KernelRuns)} registration.");
         services.AddScoped<KernelRunReader>();
+        services.AddScoped<KernelRunManagementAccess>();
         services.TryAddScoped<IRuntimePreparedStandaloneRunReader, KernelPreparedStandaloneRunReader>();
         services.AddScoped<KernelActivityTimeline>();
         services.AddScoped<KernelHistoryCursor>();
         services.AddScoped<KernelPlaybackCursor>();
         services.AddApiCapabilitySource<KernelHistoryCapabilitySource>();
+        services.AddApiCapabilitySource<KernelAssignmentHistoryCapabilitySource>();
         services.AddApiCapabilitySource<KernelParkInspectionCapabilitySource>();
         ReplaceService(typeof(IWorkflowInstanceListService), typeof(KernelWorkflowInstanceListService));
         ReplaceService(typeof(IWorkflowInstanceDetailsService), typeof(KernelWorkflowInstanceDetailsService));

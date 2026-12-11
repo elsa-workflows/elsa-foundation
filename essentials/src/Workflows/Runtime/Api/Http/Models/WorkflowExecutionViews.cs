@@ -51,6 +51,10 @@ public sealed record WorkflowInstanceSummaryView(
     public int? ActiveIncidentCount { get; init; }
     public int? BlockingIncidentCount { get; init; }
 
+    /// <summary>A display hint for the caller's run actions. Hosts that do not project it omit the value.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CanManage { get; init; }
+
     public static WorkflowInstanceSummaryView From(
         WorkflowExecutionState state,
         long? activityCount = null,

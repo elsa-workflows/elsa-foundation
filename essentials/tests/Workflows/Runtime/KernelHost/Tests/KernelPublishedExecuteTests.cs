@@ -734,6 +734,36 @@ public sealed partial class KernelPublishedExecuteTests
                 }
             }
 
+            async Task SeedAssignmentReadFixtureAsync(Contract.ActorRef actor)
+            {
+                await using System.Data.Common.DbConnection db = directory is null
+                    ? new Npgsql.NpgsqlConnection(foundation)
+                    : new SqliteConnection(new SqliteConnectionStringBuilder
+                        { DataSource = Path.Combine(directory, "foundation.db"), ForeignKeys = true, Pooling = false }.ToString());
+                await db.OpenAsync(token);
+                await using var tx = await db.BeginTransactionAsync(token);
+                await using var command = db.CreateCommand();
+                command.Transaction = tx;
+                command.CommandText = """
+                    INSERT INTO "FoundationAssignmentOccurrences"
+                        ("Tenant", "Reference", "Revision", "Ordinal", "Declaration", "ActivityExecution", "RecordedAt", "Disposition")
+                    SELECT "Tenant", "Reference", 1, 1, 'fixture-declaration', 'fixture-write', "UpdatedAt", 0
+                    FROM "FoundationWorkflowHistory" WHERE "Tenant" = @tenant AND "Reference" = @reference;
+                    INSERT INTO "FoundationAssignmentPayloads" ("Tenant", "Reference", "Revision", "Ordinal", "ExpiresAt", "Payload")
+                    VALUES (@tenant, @reference, 1, 1, @expires, @payload)
+                    """;
+                foreach (var (name, value) in new (string, object)[]
+                    { ("tenant", bound.Tenant), ("reference", actor.Id),
+                        ("expires", DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeMilliseconds()), ("payload", "110"u8.ToArray()) })
+                {
+                    var parameter = command.CreateParameter();
+                    (parameter.ParameterName, parameter.Value) = (name, value);
+                    command.Parameters.Add(parameter);
+                }
+                Assert.Equal(2, await command.ExecuteNonQueryAsync(token));
+                await tx.CommitAsync(token);
+            }
+
             async Task<string?> BirthExecutableAsync(string reference)
             {
                 await using System.Data.Common.DbConnection db = directory is null
@@ -787,7 +817,11 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.NotEmpty(status.GetProperty("token").GetString()!);
                 var selected = Assert.IsType<string>(park.Selection);
                 if (otherSelection is null)
+                {
+                    if (reads is Contract.IActorAssignmentCapture { SupportsAssignmentCapture: true })
+                        await SeedAssignmentReadFixtureAsync(actor);
                     await VerifyTenantReadIsolationAsync(http, reads, bound, actor, executable.Identity.DefinitionId, token);
+                }
                 using var missingGrant = await InspectParkAsync(inspect: false);
                 Assert.Equal(HttpStatusCode.NotFound, missingGrant.StatusCode);
                 using var foreignEvidence = await InspectParkAsync(tenant: "another-tenant");
@@ -925,6 +959,9 @@ public sealed partial class KernelPublishedExecuteTests
             async Task VerifyCancellationAsync(string ended)
             {
                 var running = await StartWaitingAsync();
+                await VerifyRunActionHintsAsync(running, "accepted", manage: true, expected: true);
+                await VerifyRunActionHintsAsync(running, "reader", manage: false, expected: false);
+                await VerifyRunActionHintsAsync(running, "deny-cancel", manage: true, expected: false);
                 using var forbidden = await CancelAsync(running, manage: false);
                 Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
                 using var foreign = await CancelAsync(running, manage: true, tenant: "another-tenant");
@@ -959,6 +996,31 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal(new[] { running }, await ListRunIdsAsync("Cancelled"));
                 Assert.DoesNotContain(running, await ListRunIdsAsync("Running"));
                 await VerifyDeletedAsync(running);
+            }
+
+            async Task VerifyRunActionHintsAsync(string run, string subject, bool manage, bool expected)
+            {
+                using var details = await ReadAsync($"/runtime/workflows/instances/{run}");
+                using var list = await ReadAsync($"/runtime/workflows/instances/page?workflowExecutionId={run}");
+                Assert.Equal(expected, details.RootElement.GetProperty("permissions").GetProperty("canManage").GetBoolean());
+                Assert.Equal(expected, details.RootElement.GetProperty("instance").GetProperty("canManage").GetBoolean());
+                var row = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray());
+                Assert.Equal(run, row.GetProperty("workflowExecutionId").GetString());
+                Assert.Equal(expected, row.GetProperty("canManage").GetBoolean());
+
+                async Task<JsonDocument> ReadAsync(string path)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, path);
+                    request.Headers.Add("X-Fixture-Subject", subject);
+                    request.Headers.Add("X-Fixture-Tenant", Scope.Value);
+                    request.Headers.Add("X-Fixture-Read", "yes");
+                    request.Headers.Add("X-Fixture-Inspect", "yes");
+                    if (manage) request.Headers.Add("X-Fixture-Manage", "yes");
+                    using var response = await http.SendAsync(request, token);
+                    var json = await response.Content.ReadAsStringAsync(token);
+                    Assert.True(response.IsSuccessStatusCode, $"{path} returned {response.StatusCode}: {json}");
+                    return JsonDocument.Parse(json);
+                }
             }
 
             async Task<string[]> ListRunIdsAsync(string status)
@@ -1954,6 +2016,7 @@ public sealed partial class KernelPublishedExecuteTests
             var claims = new List<Claim>
             {
                 new(IdentityClaimTypes.UserId, Request.Headers["X-Fixture-Subject"].ToString()),
+                new(ClaimTypes.NameIdentifier, Request.Headers["X-Fixture-Subject"].ToString()),
                 new(IdentityClaimTypes.Permission, "workflows/runtime:execute"),
                 new(IdentityClaimTypes.Normalized, "v1")
             };
@@ -1964,8 +2027,10 @@ public sealed partial class KernelPublishedExecuteTests
                 claims.Add(new(IdentityClaimTypes.Permission, WorkflowRuntimePermissions.WorkflowPublishingRead));
             if (Request.Headers.ContainsKey("X-Fixture-Inspect"))
                 claims.Add(new(IdentityClaimTypes.Permission, HttpContextActivityExecutionInspectionAuthorizationContext.StructurePermission));
-            if (Request.Headers.ContainsKey("X-Fixture-Inspect-Values"))
+            if (Request.Headers.ContainsKey("X-Fixture-Inspect-Values") || Request.Headers.ContainsKey("X-Fixture-Resolve-Payload"))
                 claims.Add(new(IdentityClaimTypes.Permission, HttpContextActivityExecutionInspectionAuthorizationContext.SensitiveValuesPermission));
+            if (Request.Headers.ContainsKey("X-Fixture-Resolve-Payload"))
+                claims.Add(new(IdentityClaimTypes.Permission, HttpContextActivityExecutionInspectionAuthorizationContext.ResolveValuePayloadsPermission));
             if (Request.Headers.TryGetValue("X-Fixture-Tenant", out var tenant)) claims.Add(new(IdentityClaimTypes.TenantId, tenant.ToString()));
             if (Request.Headers.TryGetValue("X-Fixture-Tenant-Alias", out var alias)) claims.Add(new("tenant_id", alias.ToString()));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name)), Scheme.Name)));
@@ -2008,6 +2073,8 @@ public sealed partial class KernelPublishedExecuteTests
     {
         public ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default)
         {
+            if (context.Permission != WorkflowRuntimePermissions.WorkflowRuntimeManage)
+                return ValueTask.FromResult<PermissionEvaluationResult?>(null);
             var deny = (context.Resource, context.Principal.FindFirstValue(IdentityClaimTypes.UserId)) is
                 (WorkflowExecutionState { Status: WorkflowExecutionStatus.Cancelled }, "deny-terminal-purge") or
                 (WorkflowExecutionState { Status: WorkflowExecutionStatus.Faulted }, "deny-park-recover") or

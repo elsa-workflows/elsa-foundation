@@ -72,6 +72,8 @@ Parallel sessions on one machine compete for the same CPU. Four concurrent solut
 
 ## Studio delivery acceptance
 
+Design around the user's task and observable outcome, not the domain model, API endpoints, CRUD operations or module boundaries. Before nontrivial UI work, establish the user journey, decision-critical information, primary actions and recovery states; use progressive disclosure and sketch meaningful interaction changes before implementation. Follow the task-first design and evidence requirements below; do not confuse functional correctness with usable interaction.
+
 For visible UI or interaction changes, follow [Studio UX acceptance](docs/contributing/studio-ux-acceptance.md): define the user goal/reference/states before coding, verify the composed host, retain current-commit downloadable visual evidence, and include independent UX acceptance in the existing review loop. A green test summary without inspected experience is incomplete acceptance. Keep failed/not-run states visible and fix/retest before claiming the feature done.
 
 ## Program bookkeeping

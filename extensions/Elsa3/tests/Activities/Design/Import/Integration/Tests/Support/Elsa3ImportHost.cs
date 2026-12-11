@@ -975,7 +975,12 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         }
     }
 
-    private static string Sqlite(string path) => $"Data Source={path};Pooling=False";
+    /// <summary>
+    /// A pooled connection string. Without a pool every command opens the file afresh and SQLite parses the whole schema
+    /// again, a few milliseconds of CPU per statement, which made a host's start and idle loops several times dearer
+    /// (#6831). <see cref="DeleteQuietly"/> clears these pools, so the files are released before the folder is deleted.
+    /// </summary>
+    private static string Sqlite(string path) => $"Data Source={path}";
 
     private sealed class FixedConverterRevision(int revision) : IElsa3ConverterRevision
     {
@@ -989,6 +994,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         try
         {
+            // The pools hold their files open; only this host's databases are cleared, not the other tests' hosts.
+            foreach (var database in directory.Exists ? directory.GetFiles("*.db") : [])
+            {
+                using var pooled = new SqliteConnection(Sqlite(database.FullName));
+                SqliteConnection.ClearPool(pooled);
+            }
+
             directory.Delete(recursive: true);
         }
         catch (IOException)

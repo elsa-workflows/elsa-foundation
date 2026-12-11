@@ -172,6 +172,8 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
     [Input] public JsonNode? Arguments { get; set; }
     /// <summary>A list of outcome names, strings or numbers, or null for the single Done.</summary>
     [Input] public JsonNode? PossibleOutcomes { get; set; }
+    /// <summary>Whether the result has the designer's shape, <c>{ value }</c> (spec 1257). The mapper sets it for every published node.</summary>
+    [Input] public bool DesignerResult { get; set; }
 
     protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
@@ -197,14 +199,14 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
                 return Fault("javascript.failed", message[..Math.Min(message.Length, 2048)]);
             }
         }
-        var result = new RunJavaScriptResult(evaluation.Value);
+        var result = DesignerResult ? DesignerResults.Script(evaluation) : Values.From(new RunJavaScriptResult(evaluation.Value));
         switch (evaluation.Selection)
         {
             case NativeScriptSelection.Unspecified:
-                return Complete(result);
+                return DesignerResults.Complete(result);
             case NativeScriptSelection.Empty:
                 // An explicitly empty selection completes and follows no connection (spec 1208 FR-007).
-                return Transition.Selecting(Values.From(result), []);
+                return Transition.Selecting(result, []);
             default:
                 // The node's outcome set is Done plus its possible outcomes (spec 1208 FR-012); a name outside it faults
                 // (FR-016), and so does Done beside another name, as on the default runtime. Every name selected is
@@ -214,7 +216,7 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
                         return Fault(InvalidSelectionCode, $"The script selected outcome '{selected}', which is not Done or one of this node's possible outcomes.");
                 if (evaluation.Outcomes.Count > 1 && evaluation.Outcomes.Contains("Done"))
                     return Fault(InvalidSelectionCode, $"The script selected Done together with other outcomes ({string.Join(", ", evaluation.Outcomes)}); Done stands alone.");
-                return Transition.Selecting(Values.From(result), evaluation.Outcomes);
+                return Transition.Selecting(result, evaluation.Outcomes);
         }
     }
 
@@ -313,9 +315,13 @@ public sealed record TimerResult(string Interval);
 public sealed class Timer : StatefulActivity<TimerResult, Unit, JsonNode?>
 {
     [Input] public string Interval { get; set; } = "";
+    /// <summary>Whether the result has the designer's shape, <c>{ interval }</c> (spec 1257). The mapper sets it for every published node.</summary>
+    [Input] public bool DesignerResult { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) => new(Complete(new TimerResult(Interval)));
-    protected override ValueTask<Transition> ResumeAsync(ResumeContext<Unit, JsonNode?> context) => new(Complete(new TimerResult(Interval)));
+    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) => new(Completed());
+    protected override ValueTask<Transition> ResumeAsync(ResumeContext<Unit, JsonNode?> context) => new(Completed());
+
+    private Transition Completed() => DesignerResult ? DesignerResults.Complete(DesignerResults.Timer(Interval)) : Complete(new TimerResult(Interval));
 }
 
 public sealed record CronResult(string Expression);
@@ -328,9 +334,13 @@ public sealed record CronResult(string Expression);
 public sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
 {
     [Input] public string Expression { get; set; } = "";
+    /// <summary>Whether the result has the designer's shape, <c>{ expression }</c> (spec 1257). The mapper sets it for every published node.</summary>
+    [Input] public bool DesignerResult { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) => new(Complete(new CronResult(Expression)));
-    protected override ValueTask<Transition> ResumeAsync(ResumeContext<Unit, JsonNode?> context) => new(Complete(new CronResult(Expression)));
+    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) => new(Completed());
+    protected override ValueTask<Transition> ResumeAsync(ResumeContext<Unit, JsonNode?> context) => new(Completed());
+
+    private Transition Completed() => DesignerResult ? DesignerResults.Complete(DesignerResults.Cron(Expression)) : Complete(new CronResult(Expression));
 }
 
 public sealed record DelayState(long Milliseconds);
@@ -356,11 +366,27 @@ public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNo
     [Input] public string EventName { get; set; } = "";
     /// <summary>Whether a published event starts a run where one begins; false, it only waits (NativeStartTriggers).</summary>
     [Input] public bool CanStartWorkflow { get; set; } = true;
+    /// <summary>When set, the wait resumes only on a publish with this correlation id, or on one with none. Blank is none.</summary>
+    [Input] public string? CorrelationId { get; set; }
+    /// <summary>
+    /// A date and time: an event that arrives at or after it does not resume the wait. Expiry does not wake or end it.
+    /// Read here, so that a value that is not a date and time faults the activity.
+    /// </summary>
+    [Input] public JsonNode? ExpiresAt { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
-        new(CanStartWorkflow && context.TryGetTrigger(out var payload)
-            ? Complete(new EventResult(EventName, payload))
-            : Suspend(new EventWaitState(EventName), new EventTrigger(EventName)));
+    public const string InvalidDeadlineFaultCode = "event.deadline-invalid";
+
+    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context)
+    {
+        if (CanStartWorkflow && context.TryGetTrigger(out var payload)) return new(Complete(new EventResult(EventName, payload)));
+        if (!EventCorrelation.TryReadDeadline(ExpiresAt, out var deadline))
+            return new(Fault(InvalidDeadlineFaultCode, $"The match deadline '{ExpiresAt?.ToJsonString()}' is not a date and time."));
+        return new(Suspend(new EventWaitState(EventName), new EventTrigger(EventName)
+        {
+            CorrelationId = EventCorrelation.Normalize(CorrelationId),
+            ExpiresAt = deadline
+        }));
+    }
 
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<EventWaitState, JsonNode?> context) =>
         new(Complete(new EventResult(context.State.EventName, context.Trigger)));
@@ -371,6 +397,50 @@ public sealed class PublishEvent : Activity
 {
     [Input] public string EventName { get; set; } = "";
     [Input] public JsonNode? Payload { get; set; }
+    /// <summary>When set, only waits with this correlation id resume, and no run starts. Blank is none: every wait of the name hears it.</summary>
+    [Input] public string? CorrelationId { get; set; }
+    /// <summary>When true, only the waits of this instance hear the event, and no run starts.</summary>
+    [Input] public bool IsLocalEvent { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete().With(new PublishEffect(EventName, Payload)));
+    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete().With(new PublishEffect(EventName, Payload)
+    {
+        CorrelationId = EventCorrelation.Normalize(CorrelationId),
+        Local = IsLocalEvent
+    }));
+}
+
+/// <summary>How an event's correlation id becomes a kernel key (spec 1259).</summary>
+internal static class EventCorrelation
+{
+    /// <summary>The key every Event wait, Event start and uncorrelated publish of <paramref name="name"/> uses.</summary>
+    public static string Key(string name) => "event:" + name;
+
+    /// <summary>
+    /// The key of a correlated publish and of the waits that hold its correlation id. Name and id are hashed together,
+    /// the name prefixed by its length so no two pairs read alike, so the key has one fixed length whatever the name. It
+    /// does not start with <c>event:</c>, so Event starts and the standalone event relay never hear it.
+    /// </summary>
+    public static string Key(string name, string correlationId) =>
+        "event-correlation:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{name.Length}:{name}{correlationId}"))));
+
+    /// <summary>
+    /// A deadline in Unix ms, rounded up: the turn clock counts whole ms, so an event at a time before the exact deadline
+    /// still matches, as on the old core.
+    /// </summary>
+    /// <returns>False for a value that is not a date and time; true, with null, for no value.</returns>
+    public static bool TryReadDeadline(JsonNode? value, out long? deadline)
+    {
+        deadline = null;
+        if (value is null) return true;
+        DateTimeOffset expiresAt;
+        try { expiresAt = Values.To<DateTimeOffset>(value); }
+        catch (System.Text.Json.JsonException) { return false; }
+        var milliseconds = expiresAt.ToUnixTimeMilliseconds();
+        deadline = expiresAt.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? milliseconds : milliseconds + 1;
+        return true;
+    }
+
+    /// <summary>A trimmed correlation id; null for a null or blank one.</summary>
+    public static string? Normalize(string? correlationId) => string.IsNullOrWhiteSpace(correlationId) ? null : correlationId.Trim();
 }

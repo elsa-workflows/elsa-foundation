@@ -26,7 +26,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
     bool protectChildExecutables = false, BoundScope? testTenant = null, KernelEventPublicationRelay? events = null,
-    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null)
+    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null, NativeAssignmentCapturePolicy? assignmentCapture = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan MaintenanceStopBudget = TimeSpan.FromSeconds(1);
@@ -53,7 +53,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private async ValueTask<INativeHttpConnectionMask?> ApplyHttpConnectionAsync(HttpRequestMessage request,
         string name, string? jobTenant, string executionId, CancellationToken cancellationToken)
     {
-        if (jobTenant is null || !StringComparer.Ordinal.Equals(jobTenant, tenant.Tenant))
+        if (ConnectionTenantFor(jobTenant) is not { } owner)
             return null;
 
         var mask = new HttpConnectionMask(executionId);
@@ -62,7 +62,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
             if (scope.ServiceProvider.GetService<IWorkflowHttpConnectionApplier>() is { } applier)
             {
-                await applier.ApplyAsync(request, name, jobTenant, mask.SecretMask, executionId, cancellationToken);
+                await applier.ApplyAsync(request, name, owner, mask.SecretMask, executionId, cancellationToken);
                 return mask;
             }
         }
@@ -136,8 +136,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             Scripts = new ScopedScripts(scopes),
             Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
-            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope),
+            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope, ConnectionTenantFor),
+            HostedComposites = new InstalledComposites(scopes),
             UserTaskJobs = userTasks,
+            AssignmentCapture = assignmentCapture,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
             Expressions = expressions,
@@ -197,6 +199,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             retention.Unavailable, logs.CreateLogger<KernelRetentionWorker>());
         var maintenanceToken = _maintenanceStop.Token;
         List<Task> maintenance = [Task.Run(() => worker.RunAsync(maintenanceToken))];
+        if (storage.TakesAssignmentCapture && Foundation.Reads is IActorAssignmentCapture assignments)
+            maintenance.Add(Task.Run(() => ExpireAssignmentsAsync(assignments, maintenanceToken)));
         if (storage.CanSharePublicationState && schedules is not null)
             maintenance.Add(Task.Run(() => RefreshPeerPublicationsAsync(maintenanceToken)));
         if (schedules is { } managed) maintenance.Add(Task.Run(() => managed.Worker.RunAsync(maintenanceToken)));
@@ -426,6 +430,28 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     public ValueTask<IActorReads> ReadAsync(CancellationToken token) => ValueTask.FromResult(Foundation.Reads);
 
+    private async Task ExpireAssignmentsAsync(IActorAssignmentCapture store, CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15), clock);
+        var logger = logs.CreateLogger<KernelShellRuntime>();
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                try
+                {
+                    while (await store.ExpireAssignmentsAsync(tenant, token) > 0)
+                        await Task.Delay(TimeSpan.FromMilliseconds(50), clock, token);
+                }
+                catch (Exception error) when (!token.IsCancellationRequested)
+                {
+                    logger.LogWarning("Assignment payload expiry could not finish ({ErrorType}).", error.GetType().Name);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
     public ValueTask<KernelRetentionStatus> ReadRetentionStatusAsync(CancellationToken token) =>
         retention.ReadStatusAsync(Foundation.RetentionPolicies, token);
 
@@ -596,15 +622,35 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }
     }
 
-    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does.
-    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeHostedActivities
+    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does. Its
+    // connections are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
+    // under the shell's own Test Run namespace (#6396, spec 1261), as ApplyHttpConnectionAsync applies them to a protected job.
+    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope,
+        Func<string?, string?> connectionTenant) : INativeHostedActivities
     {
         public async ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken)
         {
+            // The runner disposes the scope while what the activity revealed is still registered, so a disposal failure is
+            // masked too; disposing it again here is a no-op unless the runner never got the scope.
             await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunAsync(scope.ServiceProvider, call, cancellationToken);
+            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunInScopeAsync(scope, call, cancellationToken,
+                appliesConnections: connectionTenant(call.Tenant) is not null);
         }
     }
+
+    /// <summary>
+    /// The tenant whose connections a run admitted under <paramref name="admitted"/> gets, or null for none: the shell's
+    /// <paramref name="tenant"/>, for a run of that tenant and for a direct Test Run, whose actors live in the shell's private
+    /// Test Run namespace <paramref name="testTenant"/> but which belongs to the shell's tenant (spec 1261). The namespace
+    /// holds no connections of its own, so a Test Run's are resolved under the shell's tenant. Any other scope gets none.
+    /// </summary>
+    internal static string? ConnectionTenant(string? admitted, string tenant, string? testTenant) =>
+        admitted is not null && (StringComparer.Ordinal.Equals(admitted, tenant) ||
+            testTenant is not null && StringComparer.Ordinal.Equals(admitted, testTenant)) ? tenant : null;
+
+    /// <summary>The tenant whose connections a run admitted under <paramref name="admitted"/> gets on this shell, or null.</summary>
+    /// <remarks>Both connection paths, installed activities and the Send HTTP Request job, ask this one method (spec 1261).</remarks>
+    internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant?.Tenant);
 
     private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {

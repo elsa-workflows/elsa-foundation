@@ -3,8 +3,7 @@ import { expect, test, type Browser, type Locator, type Page, type Route, type T
 import { isReadOnlyConsoleNegotiation } from "./consoleNegotiation.mjs";
 
 // Supplementary composed journeys for grouped navigation (#3863). Each runs once in its own project
-// (playwright.config.ts) against hosts tools/ux-acceptance/run.py owns; none creates definitions or other
-// store records, so the owned-definition cleanup in journeys.spec.ts has nothing to remove for them.
+// (playwright.config.ts) against hosts and disposable stores tools/ux-acceptance/run.py owns.
 
 interface PointerRecord { pointerType: string; x: number; y: number; target: string }
 declare global {
@@ -94,7 +93,7 @@ async function keyboardTo(page: Page, target: Locator, limit = 150) {
 
 // Settings uses links on desktop and a native section selector on compact layouts.
 // Keyboard journeys reach the real control with Tab; no direct route or scripted focus substitutes for it.
-async function activateSettingsSection(page: Page, label: "Appearance" | "Activity availability" | "Runtime diagnostics", touch?: (target: Locator, label: string, changed?: boolean) => Promise<void>) {
+async function activateSettingsSection(page: Page, label: "Appearance" | "Activity availability", touch?: (target: Locator, label: string, changed?: boolean) => Promise<void>) {
   const select = page.getByRole("combobox", { name: "Settings section", exact: true });
   if ((page.viewportSize()?.width ?? 0) <= 800) {
     await expect(select).toBeVisible();
@@ -103,8 +102,9 @@ async function activateSettingsSection(page: Page, label: "Appearance" | "Activi
       await page.keyboard.press("Escape");
     }
     await keyboardTo(page, select);
-    // Appearance is the first section; the other sections used here are reached by type-ahead on their first word.
-    if (label === "Appearance") await select.press("Home");
+    // The touch journey returns to the first option from Activity availability after tapping the native selector.
+    // Keyboard callers use type-ahead because Home on a closed native select behaves differently across platforms.
+    if (touch && label === "Appearance") await select.press("Home");
     else await select.pressSequentially(label.split(" ")[0]);
     await select.press("Enter");
     await expect(select.locator("option:checked")).toHaveText(label);
@@ -385,12 +385,13 @@ test("restricted principal settings access", async ({ page }, info) => {
   await attachJson(info, "identity-capabilities.json", { url: catalogUrl, method: "GET", status: catalog.status(), body: await catalog.text(),
     expectation: "identity/providers:read is absent from the actual session, so the protected provider catalog denies it" });
   expect(catalog.status(), "The identity-provider catalog denies the authenticated reader").toBe(403);
-  const settingsUrl = relation(discovered.body, "elsa.api.runtime", "runtime-diagnostics", backend);
-  const settingsResponse = await page.request.get(settingsUrl.href, { headers });
-  const runtimeSettings = await settingsResponse.json();
-  await attachJson(info, "runtime-settings.json", { url: settingsUrl.href, status: settingsResponse.status(), body: runtimeSettings });
-  expect(settingsResponse.status()).toBe(200);
-  expect(runtimeSettings.permissions.canManage).toBe(false);
+  // The kernel host serves no runtime diagnostics settings yet; value capture settings belong to #5647. Studio offers a
+  // section only when the host advertises it. When this relation appears, restore the read-only Runtime diagnostics checks
+  // (disabled level controls and Save, "Current user can view settings but cannot change them.").
+  const runtime = discovered.body.capabilities.find(item => item.id === "elsa.api.runtime" && !item.status);
+  expect(runtime, "elsa.api.runtime is available in the actual capability document").toBeTruthy();
+  expect(runtime!.links.filter(link => link.rel === "runtime-diagnostics"),
+    "The kernel host advertises no runtime diagnostics; restore the read-only settings checks once it does (#5647)").toEqual([]);
 
   const sectionSelect = page.getByRole("combobox", { name: "Settings section", exact: true });
   await expect(sectionSelect).toBeVisible();
@@ -409,21 +410,9 @@ test("restricted principal settings access", async ({ page }, info) => {
     await activateSettingsSection(page, "Appearance");
     await expect(pane.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
   }
-  await activateSettingsSection(page, "Runtime diagnostics");
-  await expect(pane.getByRole("heading", { name: "Runtime diagnostics", exact: true })).toBeVisible();
-  // Loaded from the real runtime settings response (not the pre-load disabled state), then read-only for this reader.
-  await expect(pane.getByText(/^Maximum allowed by Host Policy: /)).toBeVisible();
-  await expect(pane.getByText("Current user can view settings but cannot change them.", { exact: true })).toBeVisible();
-  const save = pane.getByRole("button", { name: "Save", exact: true });
-  await expect(save).toBeDisabled();
-  for (const role of ["radio", "combobox"] as const) {
-    const controls = pane.getByRole(role);
-    expect(await controls.count(), `Runtime settings render ${role} level controls`).toBeGreaterThan(0);
-    for (const control of await controls.all()) await expect(control).toBeDisabled();
-  }
-  // Even a forced activation of the disabled Save cannot submit.
-  await save.click({ force: true });
-  await capture(page, info, "restricted-runtime-readonly");
+  // A host without runtime diagnostics gets no section for it.
+  await expect(sectionSelect.locator("option", { hasText: "Runtime diagnostics" })).toHaveCount(0);
+  await capture(page, info, "restricted-no-runtime-diagnostics");
   await activateSettingsSection(page, "Appearance");
   await expect(sectionSelect.locator("option:checked")).toHaveText("Appearance");
   await capture(page, info, "restricted-keyboard-recovery");
@@ -431,6 +420,93 @@ test("restricted principal settings access", async ({ page }, info) => {
   await attachJson(info, "restricted-network.json", { signInPosts, observedRequestsAfterSignIn: observed, transportNegotiations, writes, denials, expectedWritesAfterSignIn: [] });
   expect(observed, "The browsing after sign-in made real requests").toBeGreaterThan(0);
   expect(writes, "No data write after sign-in; empty console transport negotiations are recorded separately").toEqual([]);
+});
+
+test("run actions follow the caller's manage permission", async ({ page, browser }, info) => {
+  const backend = required("ELSA_WORKBENCH_URL");
+  const listPath = "/workflows/instances";
+  const heading = (view: Page) => view.getByRole("heading", { name: "Runs", exact: true, level: 2 });
+  await signIn(page, listPath, admin.username, admin.password, heading(page));
+
+  async function api<T>(path: string, data?: object): Promise<T> {
+    const response = data === undefined ? await page.request.get(backend + path) : await page.request.post(backend + path, { data });
+    expect(response.ok(), `${path}: ${response.status()} ${await response.text()}`).toBe(true);
+    return await response.json() as T;
+  }
+  async function activityVersion(activityTypeKey: string) {
+    const { items } = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
+      "/design/activities/definitions?search=" + encodeURIComponent(activityTypeKey));
+    const item = items.find(row => row.definition.activityTypeKey === activityTypeKey);
+    expect(item, activityTypeKey).toBeDefined();
+    return item!.definition.headVersionId;
+  }
+  const [sequence, event] = await Promise.all([
+    activityVersion("Elsa.Sequence"),
+    activityVersion("Elsa.Event")
+  ]);
+  const literal = (referenceKey: string, value: unknown) => ({ referenceKey, value: { expressionType: "Literal", value } });
+  const { version } = await api<{ version: { id: string } }>("/design/workflows/definitions/submit", {
+    name: "Run action visibility",
+    state: {
+      variables: [], inputs: [], outputs: [],
+      rootActivity: {
+        nodeId: "root", activityVersionId: sequence, inputs: [], outputs: [],
+        structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [{
+          nodeId: "wait", activityVersionId: event, outputs: [],
+          inputs: [literal("EventName", "run-actions-qualification"), literal("CanStartWorkflow", false)]
+        }] } }
+      }
+    }
+  });
+  const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, {});
+  const { workflowExecutionId: run } = await api<{ workflowExecutionId: string }>(
+    `/runtime/workflows/executables/${publication.artifactId}/execute`, { sourceReferenceId: publication.sourceReferenceId });
+  const details = `/runtime/workflows/instances/${run}`;
+  await expect.poll(async () => {
+    const response = await page.request.get(backend + details);
+    return response.ok() ? (await response.json()).instance.status as string : String(response.status());
+  }, { timeout: 30_000 }).toMatch(/^(Running|Suspended)$/);
+
+  const rowAction = (view: Page) => view.getByRole("button", { name: `Actions for workflow run ${run}`, exact: true });
+  const row = (view: Page) => view.getByRole("row", { name: new RegExp(`^Inspect workflow run ${run} ·`) });
+  const detailActions = (view: Page) => view.getByRole("button", { name: "More run actions", exact: true });
+  const cancel = (view: Page) => view.getByRole("menuitem", { name: "Cancel run", exact: true });
+  async function openDetails(view: Page) {
+    await row(view).getByRole("button", { name: /^Inspect workflow run / }).click();
+    await expect(view).toHaveURL(new RegExp(`/workflows/instances/${run}(?:\\?|$)`));
+    await expect(view.locator(".wf-detail-header__identity")).toContainText(/Running|Suspended/);
+  }
+  await page.goto(listPath);
+  await expect(row(page)).toBeVisible();
+  await rowAction(page).click();
+  await expect(cancel(page)).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
+  await capture(page, info, "manager-run-actions");
+  await page.keyboard.press("Escape");
+  await openDetails(page);
+  await detailActions(page).click();
+  await expect(cancel(page)).toBeVisible();
+  await capture(page, info, "manager-run-details");
+
+  const reader = await browser.newPage({ baseURL: required("ELSA_STUDIO_URL"), viewport: page.viewportSize()!, colorScheme: "light" });
+  try {
+    await signIn(reader, listPath, "history-reader", admin.password, heading(reader));
+    const session = await reader.request.get(`${backend}/_elsa/identity/session`);
+    expect(session.status()).toBe(200);
+    expect(await session.json()).toMatchObject({ status: "authenticated", subject: "history-qa-reader",
+      permissions: expect.arrayContaining(["workflows/runtime:read", "workflows/activity-executions:inspect"]) });
+    await expect(row(reader)).toBeVisible();
+    await expect(rowAction(reader)).toHaveCount(0);
+    await expect(reader.getByRole("checkbox", { name: `Select workflow run ${run}`, exact: true })).toHaveCount(0);
+    await capture(reader, info, "reader-run-list");
+
+    await openDetails(reader);
+    if (await detailActions(reader).isVisible()) await detailActions(reader).click();
+    await expect(cancel(reader)).toHaveCount(0);
+    await capture(reader, info, "reader-run-details");
+  } finally {
+    await reader.close();
+  }
 });
 
 test("activity availability load failures and recovery", async ({ page }, info) => {

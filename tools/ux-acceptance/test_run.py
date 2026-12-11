@@ -188,14 +188,14 @@ class VerdictTests(unittest.TestCase):
         standard = {journey for journey, projects in acceptance.JOURNEY_PROJECTS.items() if projects == acceptance.PROJECTS}
         supplements = acceptance.JOURNEYS - standard
         self.assertEqual(set(acceptance.SUPPLEMENT_PROJECTS), supplements)
-        self.assertEqual(9, sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
+        self.assertEqual(10, sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual({f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')},
                          acceptance.JOURNEY_PROJECTS['coarse pointer grouped navigation'])
         # A supplementary project owns exactly one journey and never one of the standard projects.
         owners = [project for journey in supplements for project in acceptance.JOURNEY_PROJECTS[journey]]
         self.assertEqual(len(owners), len(set(owners)))
         self.assertFalse(set(owners) & acceptance.PROJECTS)
-        self.assertEqual(70, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
+        self.assertEqual(74, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual(set(acceptance.EVIDENCE), supplements)
 
     def test_supplementary_journey_in_a_standard_project_is_not_the_inventory(self):

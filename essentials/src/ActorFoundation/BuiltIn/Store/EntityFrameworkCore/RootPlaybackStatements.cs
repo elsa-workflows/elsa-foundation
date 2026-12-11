@@ -33,6 +33,12 @@ internal abstract class RootPlaybackStatements
 
     /// <summary>The join from a scope <c>member</c> to its exact Playback observation <c>p</c>.</summary>
     internal abstract string ScopedObservation { get; }
+
+    /// <summary>
+    /// Whether <paramref name="error"/> says a relation, column or schema a Playback data statement names no longer resolves,
+    /// so the pinned physical source changed.
+    /// </summary>
+    internal abstract bool IsChangedSource(Exception error);
 }
 
 /// <summary>
@@ -100,17 +106,12 @@ internal sealed class PostgresRootPlaybackStatements : RootPlaybackStatements
                 SELECT COALESCE(pg_catalog.json_agg(hit), '[]'::json)::text FROM ({{query.Format}}) hit
             ) END AS "Value" FROM physical
             """, [.. query.GetArguments(), source]);
-        try
-        {
-            var payload = await db.Database.SqlQuery<string?>(guard).SingleAsync(token);
-            return payload is null ? throw new StoreFormatException("The playback read changed its physical source.")
-                : JsonSerializer.Deserialize<T[]>(payload) ?? throw new StoreFormatException("The playback read returned invalid data.");
-        }
-        catch (PostgresException error) when (error.SqlState is "42P01" or "42703" or "3F000")
-        {
-            throw new StoreFormatException("The playback read changed its physical source.", error);
-        }
+        var payload = await db.Database.SqlQuery<string?>(guard).SingleAsync(token);
+        return payload is null ? throw new StoreFormatException("The playback read changed its physical source.")
+            : JsonSerializer.Deserialize<T[]>(payload) ?? throw new StoreFormatException("The playback read returned invalid data.");
     }
+
+    internal override bool IsChangedSource(Exception error) => error is PostgresException { SqlState: "42P01" or "42703" or "3F000" };
 }
 
 /// <summary>The SQLite root Playback reads: one pinned WAL snapshot whose data statements run as they are.</summary>
@@ -129,4 +130,6 @@ internal sealed class SqliteRootPlaybackStatements : RootPlaybackStatements
 
     internal override Task<T[]> ReadRowsAsync<T>(KernelDb db, FormattableString query, string? source, CancellationToken token) =>
         db.Database.SqlQuery<T>(query).ToArrayAsync(token);
+
+    internal override bool IsChangedSource(Exception error) => false;
 }

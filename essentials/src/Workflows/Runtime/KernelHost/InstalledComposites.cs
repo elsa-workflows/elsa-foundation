@@ -1,0 +1,266 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+using Contracts = Elsa.Activities;
+using Native = Kernel.Native;
+
+namespace Elsa.Workflows.Runtime.KernelHost;
+
+/// <summary>
+/// The composites a host or module installs, run on the kernel (spec 1265, ADR 0101 slice 4): each registration whose class
+/// derives from <see cref="Contracts.CompositeActivity"/>. For every callback of an installed composite's node the engine
+/// asks this runner, which resolves the registration the node pins through the activity registry, creates the class in a
+/// service scope of its own (a fresh object per callback), sets its <see cref="Contracts.ActivityInputAttribute"/> properties
+/// from the node's bindings as they evaluate now, and calls it with a <see cref="Contracts.CompositeContext"/> over the
+/// engine's own context. No callback of a second contract is involved: the class decides, the engine schedules.
+/// </summary>
+/// <remarks>
+/// A callback that throws faults the composite with the exception's type and message, and its running and scheduled
+/// children are cancelled with it. So does a request the engine does not take from it: a child that is not its own, an
+/// activation it does not run, an outcome it does not declare, a history line. A callback that leaves the composite
+/// running with no child running or scheduled faults it (<c>hosted.composite-stalled</c>), so a run never waits on it
+/// for nothing. A binding that does not evaluate is left to the engine, which faults the composite naming the input.
+/// State is committed as <c>{ "version": n, "state": … }</c> and migrated through the class's
+/// <see cref="Contracts.CompositeActivity.MigrateState"/> when the class's state version differs.
+/// </remarks>
+internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.INativeHostedComposites
+{
+    internal const string StalledCode = "hosted.composite-stalled";
+    internal const string ChildUnknownCode = "hosted.composite-child-unknown";
+    internal const string ActivationUnknownCode = "hosted.composite-activation-unknown";
+    internal const string RecordUnsupportedCode = "hosted.composite-record-unsupported";
+    internal const string UnregisteredCode = "hosted.composite-unregistered";
+    internal const string InputInvalidCode = "hosted.input-invalid";
+
+    private const string VersionMember = "version", StateMember = "state";
+
+    // The contract's value profile (Elsa.Activities' own ActivityValues): web names, strict numbers.
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { NumberHandling = JsonNumberHandling.Strict };
+
+    private static readonly ConcurrentDictionary<Type, (string Key, PropertyInfo Property)[]> InputProperties = new();
+    private readonly ConcurrentDictionary<(string Type, string? Version), Contracts.ActivityRegistration> _registrations = new();
+
+    public void Execute(Native.NativeHostedComposite composite, Native.CompositeContext context) =>
+        Run(composite, context, (activity, adapted) => activity.Execute(adapted));
+
+    public void OnChildCompleted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildCompleted child) =>
+        Run(composite, context, (activity, adapted) => activity.OnChildCompleted(adapted,
+            new Contracts.ChildCompleted(child.Frame, child.Node, child.Outcome, ToElement(child.Result), child.Tag)));
+
+    public void OnChildFaulted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildFaulted child) =>
+        Run(composite, context, (activity, adapted) => activity.OnChildFaulted(adapted,
+            new Contracts.ChildFaulted(child.Frame, child.Node, new Contracts.ActivityFault(child.Fault.Code, child.Fault.Message), child.Tag)));
+
+    public string? IterationOf(Native.NativeHostedComposite composite, JsonNode? state, Native.NativeChildActivation child)
+    {
+        // Called on an object without bound inputs, which uses no services (ADR 0101 rule 1); an answer it cannot give is
+        // none. The engine asks while it runs a child, so a class that cannot answer (it is gone, its state is of a version
+        // it cannot read, or it throws) never ends the turn: the composite faults at its own next callback instead.
+        try
+        {
+            using var scope = scopes.CreateScope();
+            if (Create(scope.ServiceProvider, composite) is not { } activity) return null;
+            var current = ReadState(activity, state, out _);
+            return activity.IterationOf(current, new Contracts.ChildActivation(child.Frame, child.Node, child.Tag, Variables(child.Scope)));
+        }
+        catch (Exception) { return null; }
+    }
+
+    private void Run(Native.NativeHostedComposite composite, Native.CompositeContext context,
+        Action<Contracts.CompositeActivity, Contracts.CompositeContext> callback)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            if (Create(scope.ServiceProvider, composite) is not { } activity)
+            {
+                FaultWithChildren(context, new Native.ActivityFault(UnregisteredCode,
+                    $"'{composite.Activity}' {composite.PinnedVersion} is not registered as a composite on this host. Install it, or republish the workflow from source."));
+                return;
+            }
+            // State is migrated on the object as IterationOf sees it, before any input is bound (ADR 0101 rule 1).
+            if (MigrateState(activity, context) is { } refused)
+            {
+                FaultWithChildren(context, refused);
+                return;
+            }
+            Bind(activity, context);
+            callback(activity, new Context(context, composite, activity.StateVersion));
+        }
+        // A binding that does not evaluate is the engine's to fault, naming the node and the input; the children go first.
+        // A host that cannot evaluate for now (its shell reloads) abandons the turn, which is run again: nothing is committed.
+        catch (Native.NativeExpressionsUnavailableException) { throw; }
+        catch (Native.NativeExpressionException)
+        {
+            if (!context.Live) return;
+            foreach (var activation in context.Activations) context.Cancel(activation.Frame);
+            throw;
+        }
+        catch (Exception error)
+        {
+            if (!context.Live) return;
+            FaultWithChildren(context, error is Refusal refusal ? refusal.Fault : ExceptionFault(error));
+            return;
+        }
+        if (context.Live && context.Activations.Count == 0)
+            FaultWithChildren(context, new Native.ActivityFault(StalledCode,
+                $"'{composite.Activity}' neither completed nor left a child running or scheduled, so it would wait for nothing. Complete it, fault it, or schedule a child in each callback."));
+    }
+
+    // A composite that faults takes its running and scheduled children with it, under either incident strategy: under
+    // Fault the engine keeps a faulted frame as its incident and would otherwise let its children run on.
+    private static void FaultWithChildren(Native.CompositeContext context, Native.ActivityFault fault)
+    {
+        foreach (var activation in context.Activations) context.Cancel(activation.Frame);
+        context.Fault(fault);
+    }
+
+    private Contracts.CompositeActivity? Create(IServiceProvider services, Native.NativeHostedComposite composite)
+    {
+        // A registration is resolved once per pin; its factory takes the callback's own scope.
+        var key = (composite.Activity, composite.PinnedVersion);
+        if (!_registrations.TryGetValue(key, out var registration) && composite.PinnedVersion is { } version &&
+            services.GetService<Contracts.IActivityRegistry>()?.Find(composite.Activity, version) is { } found)
+            registration = _registrations.GetOrAdd(key, found);
+        return registration?.Create(services) as Contracts.CompositeActivity;
+    }
+
+    // Each input property is set from its binding as it evaluates now (ADR 0101 rule 2); an unbound or null one keeps its default.
+    private static void Bind(Contracts.CompositeActivity activity, Native.CompositeContext context)
+    {
+        foreach (var (key, property) in InputProperties.GetOrAdd(activity.GetType(), Discover))
+        {
+            if (context.Input(key) is not { } value) continue;
+            object? converted;
+            try { converted = value.Deserialize(property.PropertyType, Json); }
+            catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException)
+            {
+                throw new Refusal(new(InputInvalidCode, $"Input '{key}' does not hold a value of type {property.PropertyType.Name}."));
+            }
+            property.SetValue(activity, converted);
+        }
+    }
+
+    private static (string Key, PropertyInfo Property)[] Discover(Type type) =>
+        [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.CanWrite && property.GetCustomAttribute<Contracts.ActivityInputAttribute>() is not null)
+            .Select(property => (property.GetCustomAttribute<Contracts.ActivityInputAttribute>()!.Key ?? property.Name, property))];
+
+    // State written by an earlier state version is migrated before the callback runs, and committed in its new shape.
+    private static Native.ActivityFault? MigrateState(Contracts.CompositeActivity activity, Native.CompositeContext context)
+    {
+        try
+        {
+            var state = ReadState(activity, context.RawState, out var migrated);
+            if (migrated) context.RawState = Envelope(activity.StateVersion, state);
+            return null;
+        }
+        catch (Contracts.ActivityStateVersionException unsupported) { return new(unsupported.Fault.Code, unsupported.Fault.Message); }
+    }
+
+    private static JsonElement? ReadState(Contracts.CompositeActivity activity, JsonNode? stored, out bool migrated)
+    {
+        migrated = false;
+        if (stored is not JsonObject envelope) return null;
+        var version = envelope[VersionMember]?.GetValue<int>() ?? activity.StateVersion;
+        var state = ToElement(envelope[StateMember]);
+        if (version == activity.StateVersion || state is not { } current) return state;
+        migrated = true;
+        return activity.MigrateState(version, current);
+    }
+
+    private static JsonObject Envelope(int version, JsonElement? state) =>
+        new() { [VersionMember] = version, [StateMember] = state is { } value ? JsonNode.Parse(value.GetRawText()) : null };
+
+    private static Native.ActivityFault ExceptionFault(Exception error)
+    {
+        var cause = error is TargetInvocationException { InnerException: { } inner } ? inner : error;
+        var message = cause.GetType().FullName + ": " + cause.Message;
+        return new("exception", message[..Math.Min(message.Length, 2048)]);
+    }
+
+    private static JsonElement? ToElement(JsonNode? node) =>
+        node is null ? null : JsonSerializer.SerializeToElement(node);
+
+    private static IReadOnlyDictionary<string, JsonElement> Variables(IReadOnlyDictionary<string, JsonNode?>? scope) =>
+        scope is null
+            ? new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            : scope.ToDictionary(pair => pair.Key, pair => ToElement(pair.Value) ?? JsonSerializer.SerializeToElement<object?>(null), StringComparer.Ordinal);
+
+    /// <summary>A request of the composite this host does not take: the composite faults with it.</summary>
+    private sealed class Refusal(Native.ActivityFault fault) : Exception(fault.Message)
+    {
+        public Native.ActivityFault Fault { get; } = fault;
+    }
+
+    /// <summary>The public contract's context over the engine's context of one callback.</summary>
+    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion) : Contracts.CompositeContext
+    {
+        public override string ActivityId => native.Node.Id;
+
+        public override IReadOnlyList<Contracts.ChildActivation> Running =>
+            [.. native.Activations.Select(activation => new Contracts.ChildActivation(activation.Frame, activation.Node, activation.Tag, Variables(activation.Scope)))];
+
+        public override string? StartAt => native.PendingTrigger;
+
+        public override IReadOnlyList<string> Children(string slot) =>
+            [.. native.Node.Children.Where(child => StringComparer.Ordinal.Equals(child.Slot, slot)).Select(child => child.Id)];
+
+        public override T? Structure<T>() where T : default => native.Structure is { } structure ? structure.Deserialize<T>(Json) : default;
+
+        public override JsonElement? Input(string key) => ToElement(native.Input(key));
+
+        public override T? GetState<T>() where T : default =>
+            native.RawState is JsonObject envelope && envelope[StateMember] is { } state ? state.Deserialize<T>(Json) : default;
+
+        public override void SetState<T>(T state)
+        {
+            RequireLive();
+            native.RawState = Envelope(stateVersion, JsonSerializer.SerializeToElement(state, Json));
+        }
+
+        public override void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null)
+        {
+            RequireLive();
+            var node = native.Node.Children.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, child)) ??
+                throw new Refusal(new(ChildUnknownCode, $"'{composite.Activity}' scheduled '{child}', which is not one of its children."));
+            native.Schedule(node, tag, variables?.ToDictionary(pair => pair.Key, pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal));
+        }
+
+        public override void Cancel(string activation)
+        {
+            RequireLive();
+            if (!native.Activations.Any(running => StringComparer.Ordinal.Equals(running.Frame, activation)))
+                throw new Refusal(new(ActivationUnknownCode, $"'{composite.Activity}' cancelled '{activation}', which is no running activation of its children."));
+            native.Cancel(activation);
+        }
+
+        public override void Complete(string outcome = "Done", JsonElement? result = null)
+        {
+            RequireLive();
+            if (composite.Outcomes.Count > 0 && !composite.Outcomes.Contains(outcome, StringComparer.Ordinal))
+                throw new Refusal(new("hosted.outcome-undeclared",
+                    $"'{composite.Activity}' completed on outcome '{outcome}', which it does not declare. It declares: {string.Join(", ", composite.Outcomes)}."));
+            // Completing can still fault the composite (a capture that does not convert), so its children go first either way.
+            foreach (var activation in native.Activations) native.Cancel(activation.Frame);
+            native.Complete(outcome, result is { } value ? JsonNode.Parse(value.GetRawText()) : null);
+        }
+
+        public override void Fault(Contracts.ActivityFault fault)
+        {
+            RequireLive();
+            FaultWithChildren(native, new Native.ActivityFault(fault.Code, fault.Message));
+        }
+
+        public override void Record(JsonElement entry) =>
+            throw new Refusal(new(RecordUnsupportedCode, $"'{composite.Activity}' recorded a history line, which this host does not keep for installed composites yet."));
+
+        private void RequireLive()
+        {
+            if (!native.Live) throw new InvalidOperationException($"'{composite.Activity}' has already ended in this callback.");
+        }
+    }
+}

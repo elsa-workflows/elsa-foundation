@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -18,6 +19,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Durable;
 using Kernel.Foundation.Contracts;
+using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -124,6 +126,21 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
     [ManifestSetting(DisplayName = "Retention confirmation", Description = "Receipt from the retention policy preview for this tenant and store.", Category = "Retention")]
     public string? RetentionConfirmation { get; set; }
 
+    [ManifestSetting(DisplayName = "Assignment capture definition", Description = "Published definition ID this host permits to capture assignments.", Category = "Runtime")]
+    public string? AssignmentCaptureDefinition { get; set; }
+
+    [ManifestSetting(DisplayName = "Assignment capture variable", Description = "Root variable declaration key this host permits to capture.", Category = "Runtime")]
+    public string? AssignmentCaptureVariable { get; set; }
+
+    [ManifestSetting(DisplayName = "Assignment capture shape", Description = "Allowed scalar JSON shape: Number, String, or Boolean. Each approved shape also permits JSON null.", Category = "Runtime")]
+    public string? AssignmentCaptureShape { get; set; }
+
+    [ManifestSetting(DisplayName = "Assignment capture bytes", Description = "Historical JSON byte budget per turn. Leave empty to disable capture.", Category = "Runtime")]
+    public int? AssignmentCaptureTurnBytes { get; set; }
+
+    [ManifestSetting(DisplayName = "Assignment capture retention (seconds)", Description = "Lifetime of assignment payloads. Required when capture is enabled.", Category = "Retention")]
+    public int? AssignmentCaptureRetentionSeconds { get; set; }
+
     public virtual void ConfigureServices(IServiceCollection services)
     {
         if (!string.Equals(Foundation?.Trim(), "BuiltIn", StringComparison.OrdinalIgnoreCase))
@@ -158,8 +175,20 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         ConfigureStartDispatcher(services);
     }
 
-    public void PostConfigureServices(IServiceCollection services) =>
+    public void PostConfigureServices(IServiceCollection services)
+    {
         services.TryAddSingleton<IWorkflowExecutableStartPolicy, AllowWorkflowExecutableStartPolicy>();
+        // IRuntimeSecretMask is a replacement contract: this host registers its default with TryAdd, so a host that composes
+        // its own first keeps it, and a second registration fails startup here, naming each, instead of the last one winning.
+        var masks = services
+            .Where(descriptor => descriptor.ServiceType == typeof(IRuntimeSecretMask) && !descriptor.IsKeyedService)
+            .Select(descriptor => descriptor.ImplementationType?.FullName is { } implementation ? $"'{implementation}'"
+                : descriptor.ImplementationInstance?.GetType().FullName is { } instance ? $"an instance of '{instance}'"
+                : "a factory registration")
+            .ToArray();
+        if (masks.Length > 1)
+            throw new Elsa.Workflows.Runtime.Core.Exceptions.MultipleRuntimeSecretMasksException(masks);
+    }
 
     internal void ConfigureServices(IServiceCollection services, KernelShellStorage storage, bool protectChildExecutables = false)
     {
@@ -178,6 +207,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             RetentionWindow(CancelledRetentionSeconds, nameof(CancelledRetentionSeconds)),
             RetentionWindow(FaultedRetentionSeconds, nameof(FaultedRetentionSeconds)));
         var retention = new KernelRetentionActivation(tenant, proposedRetention, RetentionConfirmation);
+        var assignmentCapture = GetAssignmentCapturePolicy(storage);
         services.AddSingleton(storage);
         if (storage.TakesUserTaskWaits)
         {
@@ -191,6 +221,13 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         // A singleton, as the shell's KernelServing that holds it in its capabilities is: it keeps no state of a run, and each
         // run takes its services from a scope of its own (KernelShellRuntime.ScopedInstalledActivities).
         services.AddSingleton(sp => new InstalledActivities(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
+        // #6396: an installed activity with a connection input resolves the connection through a service that registers the
+        // revealed credentials with the mask, under the activity's invocation; InstalledActivities masks fault text with it.
+        // Scoped, so it holds only the values of the run whose scope it belongs to.
+        services.TryAddScoped<IRuntimeSecretMask, Elsa.Workflows.Runtime.Services.Values.DefaultRuntimeSecretMask>();
+        // #6396: the installed-activity runner closes it for a run of another tenant; connection applicators read it. A direct
+        // Test Run of this shell belongs to its tenant and keeps it open (spec 1261).
+        services.TryAddScoped<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>();
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         services.AddSingleton(sp =>
@@ -245,7 +282,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, protectChildExecutables, testTenant,
-            sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, sp.GetService<KernelUserTaskRuntime>()));
+            sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, sp.GetService<KernelUserTaskRuntime>(), assignmentCapture));
         if (storage.TakesAuthoredStandaloneEvents)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, KernelStandaloneEventAvailability>();
         if (PreparedStandaloneStarts)
@@ -321,6 +358,30 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         public string ConsumerKey => WellKnownRuntimeActivityConsumers.Intrinsic;
 
         public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [RuntimeActivityDescriptor.InitialSchemaVersion, WorkflowIntrinsicDescriptorSchemas.ActivityOutput];
+    }
+
+    private NativeAssignmentCapturePolicy? GetAssignmentCapturePolicy(KernelShellStorage storage)
+    {
+        if (AssignmentCaptureTurnBytes is not { } budget) return null;
+        if (!storage.TakesAssignmentCapture || budget is <= 0 or > ActorAssignmentCapture.MaximumTurnBytes ||
+            AssignmentCaptureRetentionSeconds is not { } seconds || seconds <= 0 ||
+            seconds * 1000L > ActorAssignmentCapture.MaximumRetentionMilliseconds ||
+            string.IsNullOrWhiteSpace(AssignmentCaptureDefinition) ||
+            string.IsNullOrWhiteSpace(AssignmentCaptureVariable))
+            throw new InvalidOperationException("Assignment capture requires a shipped store, a definition and variable key, and positive bounded bytes and retention.");
+
+        var shape = AssignmentCaptureShape switch
+        {
+            "Number" => JsonValueKind.Number,
+            "String" => JsonValueKind.String,
+            "Boolean" => JsonValueKind.True,
+            _ => throw new InvalidOperationException("Assignment capture requires a scalar JSON shape of Number, String, or Boolean.")
+        };
+        var definition = AssignmentCaptureDefinition;
+        var variable = AssignmentCaptureVariable;
+        return new(budget, seconds * 1000L, (workflow, selected, kind) =>
+            workflow.Definition == definition && selected.Key == variable && selected.IsScalar &&
+            (kind == JsonValueKind.Null || kind == shape || shape == JsonValueKind.True && kind == JsonValueKind.False));
     }
 
     private static TimeSpan? RetentionWindow(int? seconds, string setting) => seconds switch

@@ -409,9 +409,20 @@ public sealed partial class EfStore
             var fences = Batch.Fenced;
             var checkFence = !Store.FenceInBatch && !Store.Unfenced && !Store.FenceIgnoresCount && !Store.UnorderedFenceLocks &&
                 Batch.DueBacklog is null;
-            var (matches, source, fenceTime) = await RootAdmissionStatements.For(db).PinMarkBindingsAsync(db, Scope.FixedPartition,
-                inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray(),
-                checkFence ? fences : null, token);
+            var statements = RootAdmissionStatements.For(db);
+            IReadOnlyList<WorkerRoot> matches;
+            PostgresRootAdmission.PinnedMarkSource source;
+            long? fenceTime;
+            try
+            {
+                (matches, source, fenceTime) = await statements.PinMarkBindingsAsync(db, Scope.FixedPartition,
+                    inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray(),
+                    checkFence ? fences : null, token);
+            }
+            catch (Exception error) when (statements.IsUnavailableSource(error))
+            {
+                throw new StoreFormatException("The qualified root store schema is unreadable.", error);
+            }
             if (matches.Any(root => !Scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
             var roots = new WorkerRoots(Scope.FixedPartition, matches);
             var checkpoints = Store.WorkerCheckpoints(PrepareWorkerMarks(roots, Batch, fences.ToDictionary(fence => fence.Partition), source), [], []);
@@ -818,6 +829,8 @@ public sealed partial class EfStore
             commands.Add(checkpoint);
             if (turn.FoundationTerminalOutput is { } output)
                 commands.Add(new RootTerminalOutputCheckpoint(root, checkpoint.JournalRevision, output));
+            if (turn.FoundationAssignmentCaptures is { } assignments)
+                commands.Add(new RootAssignmentCheckpoint(root, checkpoint.JournalRevision, assignments));
             if (turn.FoundationRetainedResponse is { } response)
                 commands.Add(checkpoint is RootRetirement retired
                     ? new RetainedRootResponseCheckpoint(root, checked(retired.Current.Revision + 1), response, Retired: true)
@@ -892,6 +905,8 @@ public sealed partial class EfStore
         if (turn.FoundationRetainedResponse is { } response &&
             (turn.Row is not { Parent: null } || turn.OpensPark || turn.FoundationRootOperator is { Kind: Kinds.Delete } ||
                 turn.Delete && (response.Present || turn.FoundationRootOperator?.Operator?.RootThenDelete != true)))
+            throw RootShape();
+        if (turn.FoundationAssignmentCaptures is not null && (turn.Row is null || turn.Delete))
             throw RootShape();
         if (turn.FoundationTerminalOutput is not null &&
             (turn.Row?.Status != InstanceStatus.Finished || turn.Delete || turn.OpensPark || turn.FoundationRootOperator is not null))
@@ -988,6 +1003,7 @@ public sealed partial class EfStore
             FoundationValues = values,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationTerminalOutput = turn.FoundationTerminalOutput,
+            FoundationAssignmentCaptures = turn.FoundationAssignmentCaptures,
             FoundationRetainedResponse = turn.FoundationRetainedResponse
         };
         var supportedRow = new InstanceRow(row.Id, row.Model, row.Definition, row.Status, row.State, row.Revision,

@@ -21,4 +21,7 @@ internal abstract class ParkInboxStatements
     /// </summary>
     internal abstract Task<T> ReadAsync<T>(KernelDb db, string tenant, string reference, FoundationParkMark mark,
         long afterRevision, ParkPageCursor after, int limit, Func<List<ParkInboxProjection>, long, T> build, CancellationToken token);
+
+    /// <summary>Whether <paramref name="error"/> says a relation or column the Park inbox read names does not exist.</summary>
+    internal abstract bool IsUnreadableSchema(Exception error);
 }

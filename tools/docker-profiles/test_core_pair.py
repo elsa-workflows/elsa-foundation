@@ -115,7 +115,9 @@ class CorePairTests(unittest.TestCase):
         SERVER and STUDIO change the recorded fields; a None value drops the field."""
         results = {
             "server": {"imageId": images["server"]["config"], "network": "none",
-                       "core": {"expressionTypes": ["JavaScript"]}, **(server or {})},
+                       "core": {"expressionTypes": ["JavaScript"]},
+                       "identity": {"bootstrapPath": "/_elsa/identity/bootstrap", "provider": "aspnetcore-identity",
+                                    "signedInSession": "authenticated"}, **(server or {})},
             "studio": {"imageId": images["studio"]["manifest"], "platform": platform, "profile": "core",
                        "network": "none", "demo": {"core": {"javaScriptEditor": "x"}}, **(studio or {})},
         }
@@ -208,6 +210,16 @@ class CorePairTests(unittest.TestCase):
             ({"server": {"network": "internal"}}, "server smoke did not run with networking disabled"),
             ({"studio": {"network": "bridge"}}, "studio smoke did not run with networking disabled"),
             ({"server": {"core": None}}, "server smoke did not check the Core profile"),
+            ({"server": {"identity": None}}, "server smoke did not check the sign-in the matching Studio needs"),
+            ({"server": {"identity": {"bootstrapPath": "/_elsa/identity/bootstrap", "provider": "aspnetcore-identity",
+                                      "signedInSession": "anonymous"}}},
+             "server smoke did not check the sign-in the matching Studio needs"),
+            ({"server": {"identity": {"bootstrapPath": "/elsewhere", "provider": "aspnetcore-identity",
+                                      "signedInSession": "authenticated"}}},
+             "server smoke did not check the sign-in the matching Studio needs"),
+            ({"server": {"identity": {"bootstrapPath": "/_elsa/identity/bootstrap", "provider": "",
+                                      "signedInSession": "authenticated"}}},
+             "server smoke did not check the sign-in the matching Studio needs"),
             ({"studio": {"profile": "essentials"}}, "studio smoke did not check the Core profile"),
             ({"studio": {"platform": "linux/arm64"}}, "studio smoke did not check the Core profile"),
             ({"studio": {"demo": {}}}, "studio smoke did not check the Core profile"),

@@ -5,15 +5,8 @@ namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresRootAdmissionStatements
 {
-    internal static async Task LockScheduleControlsAsync(KernelDb db, CancellationToken token)
-    {
-        try { await db.Database.ExecuteSqlRawAsync("""LOCK TABLE "FoundationScheduleControls" IN ROW EXCLUSIVE MODE""", token); }
-        catch (Npgsql.PostgresException error) when (IsUnavailableSelectedSchema(error))
-        {
-            throw new StoreFormatException("The qualified schedule controls are unreadable.", error);
-        }
-        await RootScheduleControls.RequirePostgresDefinitionsAsync(db, token);
-    }
+    internal static Task LockScheduleControlsAsync(KernelDb db, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync("""LOCK TABLE "FoundationScheduleControls" IN ROW EXCLUSIVE MODE""", token);
 
     internal static Task LockScheduleControlIdentityAsync(KernelDb db, string lockIdentity, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""SELECT pg_advisory_xact_lock(hashtextextended({lockIdentity}, 0))""", token);

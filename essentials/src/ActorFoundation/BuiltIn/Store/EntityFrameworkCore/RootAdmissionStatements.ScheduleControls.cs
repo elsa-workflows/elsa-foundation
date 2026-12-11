@@ -2,7 +2,7 @@ namespace Kernel.EntityFramework;
 
 internal abstract partial class RootAdmissionStatements
 {
-    /// <summary>Locks the schedule controls for writing for the rest of the current transaction and checks their definitions.</summary>
+    /// <summary>Locks the schedule controls for writing for the rest of the current transaction.</summary>
     internal abstract Task LockScheduleControlSourcesAsync(KernelDb db, CancellationToken token);
 
     /// <summary>Serializes schedule controls on <paramref name="lockIdentity"/> until the current transaction ends.</summary>

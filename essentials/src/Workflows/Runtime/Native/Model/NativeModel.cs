@@ -19,7 +19,11 @@ public static class NativeKinds
     public const string UserTaskAccepted = "native.user-task.accepted";
     public const string UserTaskAcknowledged = "native.user-task.acknowledged";
     public const string Cancel = "native.cancel";
+    public const string LocalEvent = "native.local-event"; // a local Publish Event: only this instance's waits hear it (spec 1259)
 }
+
+/// <summary>A local Publish Event, delivered to the publishing instance after its turn commits (spec 1259).</summary>
+internal sealed record LocalEventPublished(string Event, string? CorrelationId, JsonNode? Payload);
 
 /// <summary>Deliberate defects of the model, one per check of the simulation (NATIVE.md, section 5).</summary>
 [Flags]
@@ -77,6 +81,9 @@ public class NativeExecutionOptions
     /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
     public bool UseStructuralJournal { get; init; }
 
+    /// <summary>The host's positive approval and bounds for assignment history.</summary>
+    public NativeAssignmentCapturePolicy? AssignmentCapture { get; init; }
+
     /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
     public bool AuthoredEventStarts { get; init; }
 
@@ -120,6 +127,8 @@ public class NativeExecutionOptions
     public INativeExpressions? Expressions { get; init; }
     /// <summary>The host's runner for the .NET activities it installs (<see cref="HostedActivity"/>); null where it runs none.</summary>
     public INativeHostedActivities? HostedActivities { get; init; }
+    /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
+    public INativeHostedComposites? HostedComposites { get; init; }
 
     /// <summary>Validates a present value against an authored reusable activity output's pinned type.</summary>
     public Func<GraphOutputAssignment, JsonNode, bool>? ValidateGraphOutput { get; init; }
@@ -241,6 +250,14 @@ public sealed partial class Work
 
 public sealed record WaitEntry(string Frame, string Kind, string Key, long Creation = 0)
 {
+    /// <summary>An Event wait's second subscription, the key of its correlation id (spec 1259); null without one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CorrelationKey { get; init; }
+
+    /// <summary>An Event wait's match deadline in Unix ms (spec 1259): an event at or after it does not resume the wait.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Expires { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Due { get; init; }
 
@@ -367,8 +384,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             }
             case Contract.Kinds.Event:
-                // Friction F-N3, fixed in the merge: the kernel says which wait a delivery is for.
-                if (turn.EventWait(m) is { } eventWait) Resume(eventWait, Values.Parse(m.Payload));
+                // Friction F-N3, fixed in the merge: the kernel says which wait a delivery is for. Its key already carries
+                // the correlation rule (spec 1259); a wait past its match deadline stays as it is.
+                if (turn.EventWait(m) is { } eventWait && !Expired(eventWait)) Resume(eventWait, Values.Parse(m.Payload));
+                break;
+            case NativeKinds.LocalEvent:
+                ReceiveLocalEvent(Read<LocalEventPublished>(m));
                 break;
             case NativeKinds.UserTaskAccepted:
                 AcceptUserTask(m.Payload);
@@ -382,7 +403,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case NativeKinds.Resume:
             {
                 var stimulus = Read<ResumeStimulus>(m);
-                if (_s.Waits.FirstOrDefault(w => w.Value.Key == "event:" + stimulus.Event).Key is { } wait) Resume(wait, stimulus.Payload);
+                if (_s.Waits.FirstOrDefault(w => w.Value.Key == EventCorrelation.Key(stimulus.Event) && !Expired(w.Value)).Key is { } wait)
+                    Resume(wait, stimulus.Payload);
                 break;
             }
             case Contract.Kinds.ChildFinished:
@@ -404,6 +426,21 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 CancelWorkflow();
                 break;
         }
+    }
+
+    private bool Expired(string wait) => _s.Waits.TryGetValue(wait, out var entry) && Expired(entry);
+
+    private bool Expired(WaitEntry wait) => wait.Expires is { } expires && turn.Now >= expires;
+
+    // A local publish (spec 1259): every Event wait of this instance for the name that the publish correlation rule admits.
+    // No correlation id reaches every one of them; one reaches only those that hold it.
+    private void ReceiveLocalEvent(LocalEventPublished published)
+    {
+        var key = EventCorrelation.Key(published.Event);
+        var correlationKey = published.CorrelationId is { } correlation ? EventCorrelation.Key(published.Event, correlation) : null;
+        foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Kind == "event" && w.Value.Key == key).ToList())
+            if ((correlationKey is null || wait.CorrelationKey == correlationKey) && !Expired(wait))
+                Resume(id, published.Payload?.DeepClone());
     }
 
     // A wait is removed when its resume is processed, so a second delivery for it (two events, a stale timer) does nothing.
@@ -714,7 +751,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,
             ConsoleOutput = options.ConsoleOutput,
-            Hosted = options.HostedActivities
+            Hosted = options.HostedActivities,
+            Tenant = turn.Tenant
         };
     }
 
@@ -739,8 +777,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             if (f.RetrySource is not null) segments.Add($"{f.Node}=retry{RetryGeneration(f)}");
             if (f.Parent is not { } parentId || !_s.Frames.TryGetValue(parentId, out var parent)) continue;
-            var probe = IterationProbes.GetOrAdd(_wf.Nodes[parent.Node].Type, static t => (CompositeActivity)Activator.CreateInstance(t)!);
-            if (probe.IterationOf(parent.State, f.Tag, f.Scope ?? f.LiveScope, f.LexicalScope) is { } iteration) segments.Add($"{parent.Node}={iteration}");
+            var parentNode = _wf.Nodes[parent.Node];
+            // An installed composite answers through the host's runner, which knows the class its node pins (spec 1265).
+            var iteration = parentNode.Type == typeof(HostedComposite)
+                ? options.HostedComposites?.IterationOf(new HostedComposite { Ref = parentNode.Hosted! }.Composite, parent.State,
+                    new NativeChildActivation(f.Id, f.Node, f.Tag, f.Scope ?? f.LiveScope))
+                : IterationProbes.GetOrAdd(parentNode.Type, static t => (CompositeActivity)Activator.CreateInstance(t)!)
+                    .IterationOf(parent.State, f.Tag, f.Scope ?? f.LiveScope, f.LexicalScope);
+            if (iteration is not null) segments.Add($"{parent.Node}={iteration}");
         }
         if (segments.Count == 0) return Kernel.Model.Contracts.EffectKey.RootPath;
         segments.Reverse();
@@ -848,9 +892,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 RegisterUserTask(frame, id, task.Request);
                 break;
             case EventTrigger e:
-                _s.Waits[id] = new WaitEntry(frame.Id, "event", "event:" + e.Name);
-                turn.Subscribe("event:" + e.Name, id);
+            {
+                // A correlated wait also hears an uncorrelated publish, on the name's own key (spec 1259).
+                var correlationKey = e.CorrelationId is { } correlation ? EventCorrelation.Key(e.Name, correlation) : null;
+                _s.Waits[id] = new WaitEntry(frame.Id, "event", EventCorrelation.Key(e.Name)) { CorrelationKey = correlationKey, Expires = e.ExpiresAt };
+                turn.Subscribe(EventCorrelation.Key(e.Name), id);
+                if (correlationKey is not null) turn.Subscribe(correlationKey, id);
                 break;
+            }
             case HttpTrigger h:
                 // A path resolved from a route template keeps its values' case; any other path is a literal route's.
                 var key = h.Resolved ? HttpRoutes.ResolvedKey(h.Method, h.Path) : HttpRoutes.Key(h.Method, h.Path);
@@ -948,7 +997,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         switch (wait.Kind)
         {
-            case "event": turn.Unsubscribe(wait.Key, id); break;
+            case "event":
+                turn.Unsubscribe(wait.Key, id);
+                if (wait.CorrelationKey is { } correlationKey) turn.Unsubscribe(correlationKey, id);
+                break;
             case "job" when cancel: turn.CancelJob(wait.Key); break;
             case NativeUserTaskWaits.Kind when cancel:
                 if (wait.Job is { } journalJob) turn.CancelJob(journalJob.Key);
@@ -966,8 +1018,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         switch (effect)
         {
+            case PublishEffect { Local: true } p:
+                // Only this instance hears it, after this turn commits (spec 1259): no kernel publish, so no start.
+                turn.SendToSelf(NativeKinds.LocalEvent, new LocalEventPublished(p.Event, p.CorrelationId, p.Payload));
+                break;
             case PublishEffect p:
-                turn.Publish("event:" + p.Event, p.Payload?.ToJsonString(), options.EventWindow);
+                // A correlated publish reaches only the waits that hold its correlation id; Event starts listen on the
+                // name's own key, so it starts no run on this host (spec 1259 FR-004).
+                turn.Publish(p.CorrelationId is { } correlation ? EventCorrelation.Key(p.Event, correlation) : EventCorrelation.Key(p.Event),
+                    p.Payload?.ToJsonString(), options.EventWindow);
                 break;
             case DispatchEffect d:
             {
@@ -1168,6 +1227,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal string? PendingTrigger =>
         _s.Trigger is not null || _s.EmptyEventStartPending ? _s.TriggerNode : null;
 
+    /// <summary>The children of a frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
+    internal IReadOnlyList<NativeChildActivation> Activations(string frame) =>
+        [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => new NativeChildActivation(f.Id, f.Node, f.Tag, f.Scope ?? f.LiveScope)),
+         .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => new NativeChildActivation(w.Frame, w.Node!, w.Tag, w.Scope ?? w.LiveScope))];
+
+    /// <summary>Whether a frame still runs: it has not completed, faulted or been cancelled in this turn.</summary>
+    internal bool Live(Frame frame) => _s.Frames.TryGetValue(frame.Id, out var live) && ReferenceEquals(live, frame) && frame.Incident is null;
+
+    internal INativeHostedComposites? HostedComposites => options.HostedComposites;
+
     internal IReadOnlyList<string> Running(string frame) =>
         [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
 
@@ -1335,6 +1404,27 @@ public sealed partial class CompositeContext
     public void SetState<T>(T state) => _frame.State = Values.From(state);
     /// <summary>A binding of this node that is no input, evaluated where the node runs, when the composite needs it (a Switch case's condition).</summary>
     internal JsonNode? Evaluate(Binding binding) => _burst.Evaluate(binding, new FrameScope(_burst, _frame));
+
+    // ---- for an installed composite (spec 1265): what the host's runner reads and does through this context ----
+
+    /// <summary>The host's runner for installed composites, or null where the host runs none.</summary>
+    internal INativeHostedComposites? HostedComposites => _burst.HostedComposites;
+    /// <summary>The structure publication compiled for this node, or null.</summary>
+    internal JsonNode? Structure => Node.Structure;
+    /// <summary>The committed state as it is stored, or null before the first write.</summary>
+    internal JsonNode? RawState { get => _frame.State; set => _frame.State = value; }
+    /// <summary>This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.</summary>
+    internal JsonNode? Input(string key)
+    {
+        if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
+        // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
+        try { return Evaluate(binding); }
+        catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
+    }
+    /// <summary>The children of this frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
+    internal IReadOnlyList<NativeChildActivation> Activations => _burst.Activations(_frame.Id);
+    /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>
+    internal bool Live => _burst.Live(_frame);
 
     public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null) => _burst.Schedule(_frame, child, tag, scope);
     public void Complete(string outcome = "Done", JsonNode? result = null) => _burst.Complete(_frame, outcome, result);
