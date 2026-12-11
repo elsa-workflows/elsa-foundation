@@ -4,6 +4,10 @@ using Elsa.Connections.Core.Models;
 using Elsa.Integrations.Connectors.Microsoft365;
 using Elsa.Integrations.Connectors.Microsoft365.Activities;
 using Elsa.Integrations.Sdk.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities.Http.Connections;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Tests;
 
@@ -303,5 +307,38 @@ public sealed class Microsoft365ErrorTests
         Assert.True(fault.IsRetryable);
         Assert.DoesNotContain(Microsoft365TestSupport.Token, fault.Message, StringComparison.Ordinal);
         Assert.Single(harness.Http.Recorded);
+    }
+
+    // Spec 1260: an applicator refuses a run not admitted to connections with its own code. The connector lets the refusal through
+    // unchanged, so the kernel host records that code and message on the step instead of a generic fault.
+    [Fact]
+    public async Task A_not_admitted_refusal_of_the_connection_keeps_its_code_and_message()
+    {
+        var refusal = new ConnectionUnavailableException(Microsoft365TestSupport.ConnectionName, ConnectionFaultCodes.NotAdmitted,
+            WorkflowConnectionAdmission.NotAdmittedMessage($"The connection '{Microsoft365TestSupport.ConnectionName}'"));
+        await using var harness = ConnectorHarness.Create(configure: services =>
+        {
+            services.AddMicrosoft365Connector();
+            services.AddSingleton<IHttpConnectionApplicator>(new RefusingApplicator(refusal));
+        });
+        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
+        {
+            send.To = "ada@example.com";
+            send.Subject = "Hello";
+            send.Body = "World";
+        });
+
+        var thrown = await Assert.ThrowsAsync<ConnectionUnavailableException>(
+            () => activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()).AsTask());
+
+        Assert.Same(refusal, thrown);
+        Assert.Equal("ConnectionNotAdmitted", thrown.Code);
+        Assert.Empty(harness.Http.Requests);
+    }
+
+    private sealed class RefusingApplicator(Exception refusal) : IHttpConnectionApplicator
+    {
+        public ValueTask ApplyAsync(HttpRequestMessage request, ConnectionReference? connection, ActivityExecutionContext context,
+            CancellationToken cancellationToken = default) => throw refusal;
     }
 }

@@ -7,7 +7,9 @@ namespace Elsa.Connections.Core.Exceptions;
 /// Typed runtime fault when a referenced connection is missing, the wrong type, revoked, or in
 /// <see cref="ConnectionStatuses.NeedsAuthorization"/>. Generic retry strategies must not retry it.
 /// The activity fault recorder reads retryability and the failure code through
-/// <see cref="IRuntimeFaultClassification"/>.
+/// <see cref="IRuntimeFaultClassification"/>. A workflow connection applicator also throws it, with
+/// <see cref="ConnectionFaultCodes.NotAdmitted"/>, for a run whose connection admission is closed (a run of another
+/// tenant): the refusal is about the run, not the connection (spec 1260).
 /// </summary>
 public sealed class ConnectionUnavailableException : Exception, IRuntimeFaultClassification
 {
