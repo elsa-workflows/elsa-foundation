@@ -49,7 +49,8 @@ module's availability reason for the pinned activity version.
 - **Depends on it:** `InstalledActivities`, which resolves it from each run's scope, masks the fault it records with what
   the activity registered under its invocation, and releases the values (#6396); and `HttpConnectionApplicator`, which
   registers a connection's revealed credentials with it.
-- **Override:** register your own mask before the feature, or `services.Replace(...)` it after.
+- **Override:** register your own mask before the feature, or `services.Replace(...)` it after. A protected HTTP job on
+  the kernel does not resolve it: `KernelShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.
 
 ## Registered scoped state
 
