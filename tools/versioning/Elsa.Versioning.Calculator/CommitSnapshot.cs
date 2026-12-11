@@ -88,6 +88,11 @@ internal sealed class CommitSnapshot
     /// <summary>True when <see cref="Map"/> was derived from the tree rather than read from a committed copy.</summary>
     public bool MapDerived { get; }
 
+    /// <summary>Hashes the exact dependency-map bytes for plans that pin the map.</summary>
+    public string ComputeMapSha256() => MsBuildFile.Sha256(MapDerived
+        ? Encoding.UTF8.GetBytes(Derive())
+        : ReadFile(DependencyMapDataset.RelativePath)!);
+
     /// <summary>The dataset the maps generator would write for this commit's tree; fails as the generator would.</summary>
     private string Derive()
     {

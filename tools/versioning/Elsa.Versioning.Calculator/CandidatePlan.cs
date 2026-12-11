@@ -1,0 +1,103 @@
+namespace Elsa.Versioning.Calculator;
+
+/// <summary>The exact source, publication ledger and dependency map approved for candidate planning.</summary>
+internal sealed record CandidatePlanPin(string SourceCommit, string PublishStateRevision, string DependencyMapSha256);
+
+/// <summary>A selected backend package and its project identity in the pinned dependency map.</summary>
+internal sealed record CandidatePackage(string PackageId, string ProjectPath, string VersionLine);
+
+/// <summary>
+/// Validates the pinned inputs and backend package selection for a non-publishing candidate. The caller supplies the
+/// observed source and ledger revisions. All reads use local Git objects, and a valid plan carries no publish authority.
+/// </summary>
+internal sealed class CandidatePlan
+{
+    private CandidatePlan(CandidatePlanPin pin, MapNode[] approved, MapNode[] selected)
+    {
+        Pin = pin;
+        ApprovedPackageIds = Array.AsReadOnly(approved.Select(package => package.PackageId!).ToArray());
+        Packages = Array.AsReadOnly(selected.Select(package => new CandidatePackage(package.PackageId!, package.Path, package.Line!)).ToArray());
+    }
+
+    public CandidatePlanPin Pin { get; }
+
+    public IReadOnlyList<string> ApprovedPackageIds { get; }
+
+    public IReadOnlyList<CandidatePackage> Packages { get; }
+
+    public static CandidatePlan Validate(GitRepository repository, CandidatePlanPin pin, string observedSourceCommit,
+        string observedPublishStateRevision, IReadOnlyList<string> approvedPackageIds, IReadOnlyList<string> selectedPackageIds)
+    {
+        RequirePinnedCommit(repository, pin.SourceCommit, observedSourceCommit, "source commit");
+        RequirePinnedCommit(repository, pin.PublishStateRevision, observedPublishStateRevision, "publish-state revision");
+
+        var record = PublishedVersions.Load(repository, observedPublishStateRevision);
+        VersionCalculator.RequireForwardOnly(repository, observedSourceCommit, record);
+
+        using var objects = new ObjectCache(repository);
+        var snapshot = new CommitSnapshot(objects, observedSourceCommit);
+        if (!string.Equals(pin.DependencyMapSha256, snapshot.ComputeMapSha256(), StringComparison.Ordinal))
+            throw new VersionGateException("The candidate dependency map does not match the pinned SHA-256 for the source commit.");
+
+        var lines = VersionLineSettings.Parse(snapshot.ReadFile(VersionLineSettings.RelativePath), $"{VersionLineSettings.RelativePath} at {observedSourceCommit}");
+        VersionCalculator.RequireMapDescribesTree(snapshot, lines);
+
+        var approved = ResolvePackages(snapshot.Map, approvedPackageIds, "approved inventory");
+        var selected = ResolvePackages(snapshot.Map, selectedPackageIds, "candidate selection");
+        var approvedIds = approved.Select(package => package.PackageId!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var package in selected)
+        {
+            if (!approvedIds.Contains(package.PackageId!))
+                throw new VersionGateException($"Candidate package '{package.PackageId}' is excluded from the approved inventory.");
+        }
+
+        RequireDependencyClosure(snapshot, record, approved, "approved inventory");
+        RequireDependencyClosure(snapshot, record, selected, "candidate selection");
+
+        return new CandidatePlan(pin, approved, selected);
+    }
+
+    private static void RequireDependencyClosure(CommitSnapshot snapshot, PublishedVersions record, MapNode[] packages, string scope)
+    {
+        var ids = packages.Select(package => package.PackageId!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var package in packages)
+        {
+            var closure = snapshot.ReferenceClosure(package);
+            var packageReferences = closure.SelectMany(project => project.Edges)
+                .Where(edge => !edge.Internal && (snapshot.Map.Packable.ContainsKey(edge.Id) || record.Find(edge.Id) is not null))
+                .Select(edge => edge.Id);
+            var missing = closure.Select(project => project.PackageId).OfType<string>().Concat(packageReferences)
+                .Where(id => !ids.Contains(id)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToArray();
+            if (missing.Length > 0)
+                throw new VersionGateException($"Package '{package.PackageId}' requires first-party packages missing from the {scope}: {string.Join(", ", missing)}.");
+        }
+    }
+
+    private static void RequirePinnedCommit(GitRepository repository, string pinned, string observed, string name)
+    {
+        if (!GitRepository.IsFullObjectId(pinned) || !string.Equals(pinned, observed, StringComparison.Ordinal))
+            throw new VersionGateException($"The candidate {name} does not match its exact pinned commit.");
+
+        if (repository.ResolveCommit(observed) != pinned)
+            throw new VersionGateException($"The pinned candidate {name} is not a commit id.");
+    }
+
+    private static MapNode[] ResolvePackages(DependencyMapDataset map, IReadOnlyList<string> ids, string scope)
+    {
+        if (ids.Count == 0)
+            throw new VersionGateException($"The {scope} must name at least one package.");
+
+        var distinct = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var packages = new List<MapNode>();
+        foreach (var id in ids)
+        {
+            if (string.IsNullOrWhiteSpace(id) || !map.Packable.TryGetValue(id, out var package))
+                throw new VersionGateException($"The {scope} names unknown package '{id}'.");
+            if (!distinct.Add(package.PackageId!))
+                throw new VersionGateException($"The {scope} names package '{package.PackageId}' more than once.");
+            packages.Add(package);
+        }
+
+        return packages.OrderBy(package => package.PackageId, StringComparer.Ordinal).ToArray();
+    }
+}

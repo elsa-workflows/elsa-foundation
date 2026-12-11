@@ -109,7 +109,7 @@ public static class VersionCalculator
     /// FR-021: a publish only moves forward along <c>main</c>. Building older content against a newer record would
     /// compare it with inputs it never had and could publish it at a higher version.
     /// </summary>
-    private static void RequireForwardOnly(GitRepository git, string commit, PublishedVersions record)
+    internal static void RequireForwardOnly(GitRepository git, string commit, PublishedVersions record)
     {
         if (record.LastPublishCommit is not { } latest)
             return;
@@ -132,7 +132,7 @@ public static class VersionCalculator
     /// map goes stale when it is not regenerated. A derived one is scanned from the same tree, so a disagreement means
     /// the scan and this inventory disagree about where projects live (<see cref="RepoLayout.IsProjectPath"/>).
     /// </summary>
-    private static void RequireMapDescribesTree(CommitSnapshot built, VersionLineSettings lines)
+    internal static void RequireMapDescribesTree(CommitSnapshot built, VersionLineSettings lines)
     {
         var map = built.MapDerived ? $"The dependency map derived at {built.Commit}" : $"{DependencyMapDataset.RelativePath} at {built.Commit}";
         var remedy = built.MapDerived
