@@ -1087,10 +1087,16 @@ public static class NativeExecutableMapper
                 iteration.Contains(key, StringComparer.Ordinal))
             {
                 // While and Do declare no iteration variables, so a read looks through them.
-                var nearest = scope.Loops.FirstOrDefault(enclosing =>
-                    IterationVariables.TryGetValue(enclosing.Type, out var names) && names.Contains(key, StringComparer.Ordinal));
+                var nearest = scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, key));
                 if (nearest.Node == declaringScope) return key;
-                refusal = !scope.Loops.Any(enclosing => enclosing.Node == declaringScope)
+                var inside = scope.Loops.Any(enclosing => enclosing.Node == declaringScope);
+                if (inside && !Declares(declaringScope, loop, key))
+                {
+                    // A false written in Object syntax: publication declares the index, Native's loop hides it (spec 1256).
+                    refusal = $"Variable '{key}' of loop '{declaringScope}' is read, but that loop hides its index. Turn on its Expose index, or do not read '{key}'.";
+                    return null;
+                }
+                refusal = !inside
                     ? $"Variable '{key}' of loop '{declaringScope}' is read outside that loop's body. Read it inside the loop."
                     : $"Variable '{key}' of loop '{declaringScope}' is read inside loop '{nearest.Node}', which declares '{key}' too, and this host reads the inner one. Copy the outer {key} into a variable before the inner loop, and read that variable.";
                 return null;
@@ -1101,8 +1107,8 @@ public static class NativeExecutableMapper
                 if ((declaringScope == WorkflowScopeId || declaringScope == LegacyGraphScopeId || declaringScope == graph.Node) &&
                     graph.Variables.TryGetValue(key, out var local))
                 {
-                    // Native reads a name innermost first, and its loops always declare their iteration variables. A body
-                    // variable of such a name is not reserved, as a workflow's is, so a read or Set of it inside that loop is refused.
+                    // Native reads a name innermost first, and its loops declare their iteration variables. A body variable of
+                    // such a name is not reserved, as a workflow's is, so a read or Set of it inside that loop is refused.
                     if (HidingLoop(local, scope) is not { } hiding) return local;
                     refusal = HiddenBodyVariable(local, graph.Node, hiding);
                     return null;
@@ -1124,8 +1130,12 @@ public static class NativeExecutableMapper
         }
 
         /// <summary>The nearest loop around a node that declares <paramref name="name"/> as an iteration variable on this host, if any.</summary>
-        private static string? HidingLoop(string name, Scope scope) => scope.Loops.FirstOrDefault(enclosing =>
-            IterationVariables.TryGetValue(enclosing.Type, out var names) && names.Contains(name, StringComparer.Ordinal)).Node;
+        private string? HidingLoop(string name, Scope scope) => scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, name)).Node;
+
+        /// <summary>Whether a loop declares <paramref name="name"/> for its body: a ForEach that hides its index declares no currentIndex (spec 1256).</summary>
+        private bool Declares(string loop, Type type, string name) =>
+            IterationVariables.TryGetValue(type, out var names) && names.Contains(name, StringComparer.Ordinal) &&
+            !(name == ForEachIndex && HidesIndex(loop));
 
         private static string HiddenBodyVariable(string name, string graph, string loop) =>
             $"Variable '{name}' of the reusable activity '{graph}' is used inside loop '{loop}', which declares '{name}' on this host, and this host would use the loop's. Rename the variable.";
@@ -1140,9 +1150,8 @@ public static class NativeExecutableMapper
         /// publication does not resolve (ActivityTemplatePlacer.MarkScriptReads): every read it makes, named or computed,
         /// is served from the variables visible to the node. So such a marker maps to all of them: the iteration
         /// variables of the loops around the node, then the body's own variables, or the workflow's outside a body.
-        /// A ForEach whose ExposeIndex is the literal false declares no currentIndex at publication, but Native's ForEach
-        /// always has one. So that loop's index is not listed, and a variable of the same name further out is refused,
-        /// because Native would read the loop's index in its place.
+        /// A ForEach whose ExposeIndex is the literal false declares no currentIndex, at publication and in Native alike
+        /// (spec 1256). So that loop's index is not listed, and a variable of the same name further out is read instead.
         /// </para>
         /// </summary>
         private IReadOnlyList<Native.HostVariableRead>? VariableReads(VariableReadFallback? fallback, Scope scope)
@@ -1159,28 +1168,15 @@ public static class NativeExecutableMapper
                 Add(candidate.Name, ResolveVariable(candidate.VariableKey, candidate.DeclaringScopeNodeId, scope, out var refusal), refusal);
             if (fallback.Candidates.Count > 0) return reads;
 
-            // The loop whose undeclared index hides a variable of the same name further out.
-            string? hiding = null;
-            void Visible(string name, string? variable, string? refusal)
-            {
-                if (hiding is not null && name == ForEachIndex)
-                    Add(name, null, $"Variable '{name}' is read inside loop '{hiding}', whose index this host always declares under that name, and this host would read that index. Rename the variable.");
-                else
-                    Add(name, variable, refusal);
-            }
-
+            // A loop that hides its index contributes none, so a name further out is read in its place, as Native reads it.
             foreach (var (loop, type) in scope.Loops)
             {
                 if (!IterationVariables.TryGetValue(type, out var iteration)) continue;
-                foreach (var name in iteration)
-                {
-                    // A loop that hides its index contributes none, whether or not a loop further in hides one too.
-                    if (name == ForEachIndex && HidesIndex(loop)) hiding ??= loop;
-                    else Visible(name, name, null);
-                }
+                foreach (var name in iteration.Where(name => Declares(loop, type, name)))
+                    Add(name, name, null);
             }
             if (scope.Graph is { } graph)
-                foreach (var name in graph.Variables.Values.Order(StringComparer.Ordinal)) Visible(name, name, null);
+                foreach (var name in graph.Variables.Values.Order(StringComparer.Ordinal)) Add(name, name, null);
             else
                 // A workflow variable never shares a Native name with a loop's index (NativeName), so none is hidden.
                 foreach (var (key, declaration) in _variables.OrderBy(variable => variable.Value.Name, StringComparer.Ordinal))
@@ -1264,6 +1260,8 @@ public static class NativeExecutableMapper
                 }
                 if (mapped.LowercaseFirstMember)
                     segments = [segments[0].ToLowerInvariant(), .. segments.Skip(1)];
+                if (mapped.LowercaseKeysOf is { } keyed && segments.Count > 1 && segments[0] == keyed)
+                    segments = [segments[0], segments[1].ToLowerInvariant(), .. segments.Skip(2)];
                 return Join(mapped.Path, segments) ?? "";
             }
             // A GraphActivity's result is its outputs, by reference key.

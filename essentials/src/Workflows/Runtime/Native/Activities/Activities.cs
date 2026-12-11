@@ -172,6 +172,8 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
     [Input] public JsonNode? Arguments { get; set; }
     /// <summary>A list of outcome names, strings or numbers, or null for the single Done.</summary>
     [Input] public JsonNode? PossibleOutcomes { get; set; }
+    /// <summary>Whether the result has the designer's shape, <c>{ value }</c> (spec 1257). The mapper sets it for every published node.</summary>
+    [Input] public bool DesignerResult { get; set; }
 
     protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
@@ -197,14 +199,14 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
                 return Fault("javascript.failed", message[..Math.Min(message.Length, 2048)]);
             }
         }
-        var result = new RunJavaScriptResult(evaluation.Value);
+        var result = DesignerResult ? DesignerResults.Script(evaluation) : Values.From(new RunJavaScriptResult(evaluation.Value));
         switch (evaluation.Selection)
         {
             case NativeScriptSelection.Unspecified:
-                return Complete(result);
+                return DesignerResults.Complete(result);
             case NativeScriptSelection.Empty:
                 // An explicitly empty selection completes and follows no connection (spec 1208 FR-007).
-                return Transition.Selecting(Values.From(result), []);
+                return Transition.Selecting(result, []);
             default:
                 // The node's outcome set is Done plus its possible outcomes (spec 1208 FR-012); a name outside it faults
                 // (FR-016), and so does Done beside another name, as on the default runtime. Every name selected is
@@ -214,7 +216,7 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
                         return Fault(InvalidSelectionCode, $"The script selected outcome '{selected}', which is not Done or one of this node's possible outcomes.");
                 if (evaluation.Outcomes.Count > 1 && evaluation.Outcomes.Contains("Done"))
                     return Fault(InvalidSelectionCode, $"The script selected Done together with other outcomes ({string.Join(", ", evaluation.Outcomes)}); Done stands alone.");
-                return Transition.Selecting(Values.From(result), evaluation.Outcomes);
+                return Transition.Selecting(result, evaluation.Outcomes);
         }
     }
 
@@ -313,9 +315,13 @@ public sealed record TimerResult(string Interval);
 public sealed class Timer : StatefulActivity<TimerResult, Unit, JsonNode?>
 {
     [Input] public string Interval { get; set; } = "";
+    /// <summary>Whether the result has the designer's shape, <c>{ interval }</c> (spec 1257). The mapper sets it for every published node.</summary>
+    [Input] public bool DesignerResult { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) => new(Complete(new TimerResult(Interval)));
-    protected override ValueTask<Transition> ResumeAsync(ResumeContext<Unit, JsonNode?> context) => new(Complete(new TimerResult(Interval)));
+    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) => new(Completed());
+    protected override ValueTask<Transition> ResumeAsync(ResumeContext<Unit, JsonNode?> context) => new(Completed());
+
+    private Transition Completed() => DesignerResult ? DesignerResults.Complete(DesignerResults.Timer(Interval)) : Complete(new TimerResult(Interval));
 }
 
 public sealed record CronResult(string Expression);
@@ -328,9 +334,13 @@ public sealed record CronResult(string Expression);
 public sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
 {
     [Input] public string Expression { get; set; } = "";
+    /// <summary>Whether the result has the designer's shape, <c>{ expression }</c> (spec 1257). The mapper sets it for every published node.</summary>
+    [Input] public bool DesignerResult { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) => new(Complete(new CronResult(Expression)));
-    protected override ValueTask<Transition> ResumeAsync(ResumeContext<Unit, JsonNode?> context) => new(Complete(new CronResult(Expression)));
+    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) => new(Completed());
+    protected override ValueTask<Transition> ResumeAsync(ResumeContext<Unit, JsonNode?> context) => new(Completed());
+
+    private Transition Completed() => DesignerResult ? DesignerResults.Complete(DesignerResults.Cron(Expression)) : Complete(new CronResult(Expression));
 }
 
 public sealed record DelayState(long Milliseconds);

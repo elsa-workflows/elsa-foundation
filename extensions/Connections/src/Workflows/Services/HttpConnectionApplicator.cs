@@ -40,9 +40,9 @@ internal sealed class HttpConnectionApplicator(
                 ConnectionFaultCodes.Unavailable,
                 "A bound connection reference has no name.");
         }
-        // #6396: the partition is the shell's tenant for every run on a kernel shell, a Test Run's included. The host closes
-        // the admission for a run of another tenant, so that run gets no connection of the host's tenant. Spec 1260: refused
-        // with its own code before anything is resolved, so it never reads as a missing or broken connection.
+        // #6396: the partition is the shell's tenant for every run on a kernel shell. The host closes the admission for a run
+        // of another tenant, so that run gets no connection of the host's tenant; a Test Run of the shell is not one (spec 1261).
+        // Spec 1260: refused with its own code before anything is resolved, so it never reads as a missing or broken connection.
         if (admission is { Applies: false })
         {
             throw new ConnectionUnavailableException(

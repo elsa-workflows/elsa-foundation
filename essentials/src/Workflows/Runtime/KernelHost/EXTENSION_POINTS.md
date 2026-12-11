@@ -56,10 +56,11 @@ module's availability reason for the pinned activity version.
 
 ### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
 - **Kind:** scoped value, one per run scope, open by default. `WorkflowsRuntimeKernelInProcessHosting` registers it with
-  `TryAdd`; `InstalledActivities` closes it before it creates the activity when the run's tenant is not the shell's.
+  `TryAdd`; `InstalledActivities` closes it before it creates the activity when the run was admitted under neither the
+  shell's tenant nor the shell's own Test Run namespace (spec 1261): a direct Test Run belongs to the shell's tenant.
 - **Depends on it:** every `IHttpConnectionApplicator` that resolves connections (today `HttpConnectionApplicator`), which
-  refuses every connection when it is closed (#6396). A Test Run's scope has the shell's partition, so this is what keeps
-  the host tenant's connections out of it.
+  refuses every connection when it is closed (#6396). Every run scope has the shell's partition, so this is what keeps
+  the host tenant's connections out of a run of another tenant.
 - **Refusal (spec 1260):** every refusal for a closed admission carries `WorkflowConnectionAdmission.NotAdmittedCode`
   (`ConnectionNotAdmitted`) and `NotAdmittedMessage(subject)`. An applicator throws an exception that reports the code
   through `IRuntimeFaultClassification.FailureCode` (`ConnectionUnavailableException` with
@@ -100,7 +101,7 @@ module's availability reason for the pinned activity version.
   while the activity runs, while it is disposed, or while the in-process host disposes its run scope) and releases the
   values when the activation ends. Only that fault text is masked: a warning the activity raises, its console output,
   its results and its logs are not. The in-process host passes `appliesConnections` only for a run whose
-  `NativeHostedCall.Tenant` is the shell's tenant; otherwise the runner closes the scope's `WorkflowConnectionAdmission`
+  `NativeHostedCall.Tenant` is the shell's tenant or the shell's own Test Run namespace (spec 1261); otherwise the runner closes the scope's `WorkflowConnectionAdmission`
   (registered scoped by the in-process hosting feature), which a connection applicator refuses on, and an activity whose
   connection input is bound faults with `ConnectionNotAdmitted` (spec 1260) before it runs. Its registration is described
   under [Registered replacement contracts](#registered-replacement-contracts).
