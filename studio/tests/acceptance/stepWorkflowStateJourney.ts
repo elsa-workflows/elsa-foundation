@@ -23,8 +23,8 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
     expect(found, `Reconciled source activity ${type}`).toBeTruthy();
     return found!.definition.headVersionId;
   }
-  const sequence = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const script = await version("Elsa.Activities.Scripting.Activities.RunJavaScript");
+  const sequence = await version("Elsa.Sequence");
+  const script = await version("Elsa.RunJavaScript");
   const native = await version("Elsa.Workbench.Acceptance.StepStateAcceptanceWriter");
   const protectedNative = await version("Elsa.Workbench.Acceptance.StepStateAcceptanceProtectedWriter");
   const literal = (referenceKey: string, value: unknown) => ({ referenceKey, value: { expressionType: "Literal", value } });
