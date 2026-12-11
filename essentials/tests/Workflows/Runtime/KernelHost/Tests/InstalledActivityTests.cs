@@ -70,25 +70,22 @@ public sealed class InstalledActivityTests
         Assert.Contains("Customer", refused.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("background")]
-    [InlineData("credential")]
-    [InlineData("structure")]
-    public void What_an_installed_activity_cannot_do_on_this_host_yet_is_refused(string kind)
+    // A credential input and background placement run (spec 1263); child activities are still refused.
+    [Fact]
+    public void What_an_installed_activity_cannot_do_on_this_host_yet_is_refused()
     {
-        var input = new ActivityInputContract("secret", "Secret", new ValueTypeDescriptor("String"), false, true, false, null,
-            ActivityValuePolicy.Default, isCredential: kind == "credential")
+        var input = new ActivityInputContract("body", "Body", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default)
         {
-            IsStructureInput = kind == "structure"
+            IsStructureInput = true
         };
-        var node = Installed("producer", placement: kind == "background" ? ActivityExecutionPlacement.Background : ActivityExecutionPlacement.Inline,
-            extraInputs: kind == "background" ? [] : [input]);
+        var node = Installed("producer", extraInputs: [input]);
 
         var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(node)));
 
         Assert.Equal("producer", refused.Node);
-        Assert.Equal(kind == "background" ? NativeMappingRefusedException.ActivityUnsupported : NativeMappingRefusedException.BindingUnsupported, refused.Code);
-        Assert.Equal(kind == "background" ? null : "secret", refused.Input);
+        Assert.Equal(NativeMappingRefusedException.BindingUnsupported, refused.Code);
+        Assert.Equal("body", refused.Input);
+        Assert.Contains("takes child activities", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -577,7 +574,7 @@ public sealed class InstalledActivityTests
             ("Tests.Waiting", typeof(WaitingActivity)), ("Tests.Credential", typeof(CredentialInput))));
 
         Assert.Contains("waits before it finishes", installed.Refusal("Tests.Waiting"), StringComparison.Ordinal);
-        Assert.Contains("has a credential input", installed.Refusal("Tests.Credential"), StringComparison.Ordinal);
+        Assert.Null(installed.Refusal("Tests.Credential"));
         Assert.Null(installed.Refusal(Alias));
     }
 
@@ -775,8 +772,7 @@ public sealed class InstalledActivityTests
         Assert.Contains("takes child activities", installed.Refusal("Tests.Installed.Structure"), StringComparison.Ordinal);
         Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Trigger"), StringComparison.Ordinal);
         Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Waiting"), StringComparison.Ordinal);
-        Assert.Equal("CredentialInput has a credential input, which this host does not run for installed activities yet. " +
-            "Remove the node, or replace it with an activity this host runs.", installed.Refusal("Tests.Installed.Credential"));
+        Assert.Null(installed.Refusal("Tests.Installed.Credential"));
     }
 
     [Fact]

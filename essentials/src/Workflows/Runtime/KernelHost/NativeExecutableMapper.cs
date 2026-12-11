@@ -458,7 +458,12 @@ public static class NativeExecutableMapper
             {
                 TestRunChild = child,
                 Hosted = type == typeof(Native.HostedActivity) && HostedRef(source) is { } hosted
-                    ? hosted with { PinnedVersion = registrations is null ? null : source.ActivityTypeVersion }
+                    ? hosted with
+                    {
+                        PinnedVersion = registrations is null ? null : source.ActivityTypeVersion,
+                        Secrets = CredentialSecrets(source),
+                        Background = BackgroundPlacement(source, registrations?[id])
+                    }
                     : composite is not null ? CompositeRef(source, composite)
                     : null,
                 Structure = composite is not null && source.Structure is { } structure ? ToNode(structure.Payload) : null,
@@ -478,32 +483,91 @@ public static class NativeExecutableMapper
                 if (type != typeof(Native.GraphActivity)) MapInputs(source, node, consumed, scope);
             }
             MapCaptures(source, node, scope);
+            node.Script = ScriptAccess(source, node, scope);
             return node;
         }
 
-        // This host runs installed activities that run once and finish, inline. What else the pinned contract or the node asks
-        // for is refused here, naming the node, until the host runs it; the host refuses a type that waits where it maps.
+        private static readonly VariableReadFallback EveryVisibleVariable = new([]);
+
+        /// <summary>
+        /// The workflow state a script node may use (#6792, spec 1264), from what publication pinned on the node: its body
+        /// read plan, its may-write set or mark, and its workflow-state access. Null for a node that is no script node (its
+        /// script result input is not pinned) or that uses none of these. The variables are
+        /// the names its body reads literally, each resolved where it was pinned, then its computed-read candidates, then
+        /// every variable visible where it runs; a loop's item and index are read-only to it. A write to a workflow variable
+        /// meets that variable's null contract, as a Set or a capture of it does. A script in a reusable activity's body has no
+        /// <c>workflowState</c>: placement refuses a direct use there (VF-STATE-002) and leaves an indirect one to a capability
+        /// that refuses every call, which this is. Names no activity type.
+        /// </summary>
+        /// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
+        private Native.ScriptAccess? ScriptAccess(ExecutableNode source, Native.Node node, Scope scope)
+        {
+            var metadata = source.Metadata;
+            if (!metadata.ContainsKey(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ScriptResultInputKey)) return null;
+            var plan = ScriptBodyReadPlan.Of(source);
+            var writes = metadata.ContainsKey(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.MayWriteVariables) ||
+                metadata.ContainsKey(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.MayWriteEveryVisibleVariable);
+            var accessesState = metadata.GetValueOrDefault("accessesWorkflowState") == "true";
+            if (plan is null && !writes && !accessesState) return null;
+            var workflowState = accessesState && scope.Graph is null;
+            var variables = new List<Native.HostVariableRead>();
+            void Add(Native.HostVariableRead read)
+            {
+                if (!variables.Any(known => StringComparer.Ordinal.Equals(known.Name, read.Name))) variables.Add(read);
+            }
+
+            const string pinned = "variables.";
+            foreach (var (key, binding) in plan?.Parameters ?? new Dictionary<string, VariableExpressionParameterBinding>())
+                if (key.StartsWith(pinned, StringComparison.Ordinal))
+                    Add(new(key[pinned.Length..], ResolveVariable(binding.VariableKey, binding.DeclaringScopeNodeId, scope, out var refusal), refusal));
+            if (plan?.VariableReadFallback is { Candidates.Count: > 0 } fallback)
+                foreach (var read in VariableReads(fallback, scope)!) Add(read);
+            foreach (var read in VariableReads(EveryVisibleVariable, scope)!) Add(read);
+
+            var readOnly = new List<string>();
+            foreach (var (loop, type) in scope.Loops)
+                if (IterationVariables.TryGetValue(type, out var iteration))
+                    foreach (var name in iteration.Where(name => Declares(loop, type, name) && !readOnly.Contains(name, StringComparer.Ordinal)))
+                        readOnly.Add(name);
+
+            if (scope.Graph is null)
+                foreach (var declaration in _variables.Values)
+                    if (variables.Any(read => read.Variable == NativeName(declaration.Name) && !readOnly.Contains(read.Name, StringComparer.Ordinal)))
+                        AddNullContract(node, NativeName(declaration.Name), declaration);
+            return new Native.ScriptAccess(variables, readOnly, workflowState);
+        }
+
+        // This host runs installed activities that run once and finish, inline or in the background, with credential inputs
+        // (spec 1263). A structure input on the old activity contract is refused here, naming the node: an installed
+        // composite runs through Elsa.Activities.CompositeActivity (spec 1265). The host refuses a type that waits where it maps.
         private static void RequireHostedShape(ExecutableNode source)
         {
             var id = source.ExecutableNodeId;
-            if (source.ExecutionPlacement != ActivityExecutionPlacement.Inline)
-                throw NativeMappingRefusedException.Activity(id,
-                    "This node runs in the background, which this host does not run for installed activities yet. Turn off running it in the background.");
-            foreach (var input in source.ActivityContract!.Inputs.Values.OrderBy(input => input.Key, StringComparer.Ordinal))
-            {
-                var gap = input.IsStructureInput ? InstalledActivityGap.StructureInput
-                    : input.IsCredential ? InstalledActivityGap.CredentialInput
-                    : (InstalledActivityGap?)null;
-                if (gap == InstalledActivityGap.StructureInput)
-                    throw NativeMappingRefusedException.Binding(id, input.Key,
-                        $"This activity {InstalledActivities.Describe(InstalledActivityGap.StructureInput)} ('{input.Key}') on the old activity contract, which has " +
-                        "no callbacks for its children. Derive it from Elsa.Activities.CompositeActivity and register it with AddActivity to run it on this host.");
-                if (gap is { } needed)
-                    throw NativeMappingRefusedException.Binding(id, input.Key,
-                        $"This activity {InstalledActivities.Describe(needed)} ('{input.Key}'), which this host does not run for installed activities yet. " +
-                        "Remove the node, or replace it with an activity this host runs.");
-            }
+            if (source.ActivityContract!.Inputs.Values.Where(input => input.IsStructureInput).MinBy(input => input.Key, StringComparer.Ordinal) is { } structure)
+                throw NativeMappingRefusedException.Binding(id, structure.Key,
+                    $"This activity {InstalledActivities.Describe(InstalledActivityGap.StructureInput)} ('{structure.Key}') on the old activity contract, which has " +
+                    "no callbacks for its children. Derive it from Elsa.Activities.CompositeActivity and register it with AddActivity to run it on this host.");
         }
+
+        // Spec 1263: a secret bound to a credential input of an installed activity stays a reference on the node, and the host
+        // resolves it each time the activity runs. Null when no credential input is bound to a secret. A secret bound to any
+        // other input reaches MapSource, which refuses it.
+        private static IReadOnlyDictionary<string, Native.NativeSecretReference>? CredentialSecrets(ExecutableNode source)
+        {
+            var secrets = source.InputBindings
+                .Where(pair => pair.Value is { Source: RuntimeInputBindingSource.SecretRead, Secret: not null } &&
+                    source.ActivityContract!.Inputs.TryGetValue(pair.Key, out var input) && input.IsCredential)
+                .ToDictionary(pair => pair.Key, pair => new Native.NativeSecretReference(pair.Value.Secret!.Name, pair.Value.Secret.TypeName, pair.Value.Secret.Scope),
+                    StringComparer.Ordinal);
+            return secrets.Count == 0 ? null : secrets;
+        }
+
+        // Spec 1263: an installed activity runs in the background when its registration declares it (ADR 0101's Background
+        // trait, with its timeout rule) or the author placed the node there, which publication checked against the activity.
+        private static Native.NativeBackgroundPlacement? BackgroundPlacement(ExecutableNode source, Registration? registration) =>
+            registration?.Descriptor.Background is { } declared
+                ? new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome)
+                : source.ExecutionPlacement == ActivityExecutionPlacement.Background ? new() : null;
 
         /// <summary>
         /// What an installed composite's node may hold on this host (spec 1265): children only in the slots its registration
@@ -962,6 +1026,8 @@ public static class NativeExecutableMapper
                 // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
                 foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
                 {
+                    // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
+                    if (node.Hosted.Secrets?.ContainsKey(key) == true) continue;
                     if (consumed.Contains(key) || MapBinding(binding, id, key, scope) is not { } mapped) continue;
                     if (!node.Inputs.TryAdd(key, mapped))
                         throw NativeMappingRefusedException.Binding(id, key,
