@@ -52,7 +52,8 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     {
         InstalledActivityGap.Waits => "waits before it finishes",
         InstalledActivityGap.StructureInput => "takes child activities (a structure input)",
-        _ => "has a credential input",
+        InstalledActivityGap.CredentialInput => "has a credential input",
+        _ => throw new ArgumentOutOfRangeException(nameof(gap), gap, "No description for this installed-activity gap."),
     };
 
     private static bool IsInstalled(Type type) => typeof(IActivity).IsAssignableFrom(type) && type is { IsAbstract: false, IsInterface: false };

@@ -2,6 +2,7 @@ using Elsa.Activities.Http;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
 using Elsa.Connections.Http;
+using Elsa.Connections.Workflows.Extensions;
 using Elsa.Connections.Workflows.Features;
 using Elsa.Connections.Workflows.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -56,6 +57,20 @@ public sealed class ActorHttpConnectionsFeatureTests
 
         Assert.Contains(chain, handler => handler is HttpConnectionRedirectHandler);
         Assert.False(Assert.Single(chain.OfType<HttpClientHandler>()).AllowAutoRedirect);
+    }
+
+    [Fact]
+    public void A_shell_that_also_composes_AddConnectionsWorkflows_gets_one_redirect_handler()
+    {
+        var services = new ServiceCollection().AddLogging();
+        AddKernelPrimaryHandler(services);
+        services.AddConnectionsWorkflows();
+        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+
+        var chain = Chain(provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(HttpActivityConstants.HttpClientName));
+
+        Assert.Single(chain, handler => handler is HttpConnectionRedirectHandler);
     }
 
     [Fact]

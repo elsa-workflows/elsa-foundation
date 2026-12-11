@@ -41,6 +41,9 @@ public sealed class ActorHttpConnectionsFeature : IShellFeature
             {
                 var http = builder.Services.GetService<IOptions<HttpActivityOptions>>()?.Value ?? new HttpActivityOptions();
                 StopFollowingRedirects(builder.PrimaryHandler);
+                // A shell that also composes AddConnectionsWorkflows() already has one on this client.
+                if (builder.AdditionalHandlers.Any(handler => handler is HttpConnectionRedirectHandler))
+                    return;
                 builder.AdditionalHandlers.Add(new HttpConnectionRedirectHandler(http.AllowAutoRedirect, http.MaxAutomaticRedirections));
             }));
     }
