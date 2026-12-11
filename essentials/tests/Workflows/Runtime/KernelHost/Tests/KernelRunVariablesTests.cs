@@ -57,7 +57,8 @@ public sealed class KernelRunVariablesTests
 
         var reads = new Reads(
             (Run("suspended", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true), JsonSerializer.Serialize(waiting.Native)),
-            (Run("ended", ActorStatus.Finished, executable.Identity.ArtifactId, endedAt: 2_000), JsonSerializer.Serialize(ended.Native)));
+            (Run("ended", ActorStatus.Finished, executable.Identity.ArtifactId, endedAt: 2_000), JsonSerializer.Serialize(ended.Native)),
+            (Run("faulted", ActorStatus.Faulted, executable.Identity.ArtifactId, endedAt: 2_000), JsonSerializer.Serialize(waiting.Native)));
         using var shell = await ShellAsync(reads, executable, values: true);
 
         var suspended = await DetailsAsync(shell, "suspended");
@@ -67,7 +68,11 @@ public sealed class KernelRunVariablesTests
         var finished = await DetailsAsync(shell, "ended");
         Assert.Equal("Completed", finished.Instance.Status);
         Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The variable is sensitive.", "Total=20"], Describe(finished));
-        Assert.Equal([(Scope, new ActorRef("suspended")), (Scope, new ActorRef("ended"))], reads.StateReads);
+
+        var faulted = await DetailsAsync(shell, "faulted");
+        Assert.Equal("Faulted", faulted.Instance.Status);
+        Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The variable is sensitive.", "Total=15"], Describe(faulted));
+        Assert.Equal([(Scope, new ActorRef("suspended")), (Scope, new ActorRef("ended")), (Scope, new ActorRef("faulted"))], reads.StateReads);
     }
 
     [Fact]
@@ -122,6 +127,42 @@ public sealed class KernelRunVariablesTests
         Assert.Empty(reads.StateReads);
     }
 
+    [Fact]
+    public async Task A_state_read_that_times_out_leaves_the_details_without_variables()
+    {
+        var executable = Orders();
+        var reads = new Reads((Run("busy", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true), "{}")) { Failure = new TimeoutException() };
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        var view = await DetailsAsync(shell, "busy");
+
+        Assert.Equal("Suspended", view.Instance.Status);
+        Assert.Null(view.Variables);
+    }
+
+    [Fact]
+    public async Task An_isolated_Test_Run_reads_its_variables_from_the_isolated_reads()
+    {
+        var executable = Orders();
+        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+        var view = Run("test", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true);
+        var ordinary = new Reads();
+        var isolated = new Reads((view, JsonSerializer.Serialize(waiting.Native)));
+        var isolatedScope = EmbeddedTenant.Isolate(Scope, "test-runs");
+        var header = new Kernel.WorkflowActor.WorkflowRunHeader(executable.Identity.ArtifactId, DefinitionId, true, null, null)
+            { Model = NativeExecutionModel.ModelKey };
+        var run = new KernelRunReader.Run(KernelRunStates.From(view, header, executable.Identity, Tenant), header, executable, view,
+            new KernelRuns(isolatedScope, _ => ValueTask.FromResult<IActorReads>(isolated)));
+
+        var frame = await new KernelRunVariables(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)))
+            .ReadAsync(run, CancellationToken.None);
+
+        Assert.NotNull(frame);
+        Assert.Equal(15, frame.Values["v-total"].InlineValue!.Value.GetInt32());
+        Assert.Empty(ordinary.StateReads);
+        Assert.Equal([(isolatedScope, new ActorRef("test"))], isolated.StateReads);
+    }
+
     private static string[] Describe(WorkflowInstanceDetailsView view) => view.Variables!.Select(variable =>
         variable.IsRedacted ? $"{variable.Name}=redacted:{variable.RedactionReason}"
         : variable.Presence == WorkflowVariableView.Present ? $"{variable.Name}={variable.Value!.Value.GetRawText()}"
@@ -167,9 +208,12 @@ public sealed class KernelRunVariablesTests
     {
         public List<(BoundScope Scope, ActorRef Actor)> StateReads { get; } = [];
 
+        public Exception? Failure { get; init; }
+
         public ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
         {
             StateReads.Add((scope, actor));
+            if (Failure is not null) throw Failure;
             return ValueTask.FromResult(runs.Where(run => run.View.Header.Ref == actor)
                 .Select(run => (CommittedActorCheckpoint?)new CommittedActorCheckpoint(run.State, run.View.Header.Status, false)).FirstOrDefault());
         }

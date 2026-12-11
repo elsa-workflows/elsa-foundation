@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Expressions.Core.Models;
@@ -15,12 +16,21 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 /// </summary>
 internal sealed class KernelRunVariables(KernelRuns runs)
 {
-    /// <summary>The run's root variable frame, or null when its state or its executable cannot be read.</summary>
+    /// <summary>The run's root variable frame, or null when its state or its executable cannot be read, or the store's read
+    /// timed out or failed transiently.</summary>
     internal async ValueTask<VariableFrameState?> ReadAsync(KernelRunReader.Run run, CancellationToken cancellationToken)
     {
         // Only the Native model keeps its variables in this shape.
         if (run.Executable is not { } executable || run.Header.Model != Kernel.Native.NativeExecutionModel.ModelKey) return null;
-        var checkpoint = await (run.IsolatedReads ?? runs).ReadCommittedStateAsync(new ActorRef(run.State.WorkflowExecutionId), cancellationToken);
+        CommittedActorCheckpoint? checkpoint;
+        // A read the store could not answer now (a held lock, a transient fault) leaves the details without variables
+        // rather than failing them: the rest of the run's details were already read.
+        try { checkpoint = await (run.IsolatedReads ?? runs).ReadCommittedStateAsync(new ActorRef(run.State.WorkflowExecutionId), cancellationToken); }
+        catch (Exception error) when (error is TimeoutException or DbException { IsTransient: true })
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return null;
+        }
         return checkpoint?.State is { } state ? Project(state, executable, run.State.WorkflowExecutionId) : null;
     }
 

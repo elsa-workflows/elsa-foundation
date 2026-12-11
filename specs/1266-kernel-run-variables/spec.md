@@ -95,10 +95,12 @@ value, or says why the value is not shown.
 
 ### Edge Cases
 
-- The run's executable is no longer held by the store: no variable is listed, and the reason is shown as not available.
+- The run's executable is no longer held by the store: the declarations are unknown, so the view carries no variables
+  field (FR-005), as for a run whose state cannot be read.
 - An isolated Test Run (Studio's designer test run) reads its variables through the same rule.
-- A run whose committed state cannot be read (provider without the read, retired run): the view carries no variables
-  field; Studio shows no Variables tab for it unless the host advertises write history.
+- A run whose committed state cannot be read (provider without the read, retired run, or a read that timed out or
+  failed transiently): the view carries no variables field; Studio shows no Variables tab for it unless the host
+  advertises write history.
 - A loop's iteration variables and a reusable activity's own variables are not workflow variables and are not listed.
 
 ## Requirements *(mandatory)*
@@ -106,18 +108,20 @@ value, or says why the value is not shown.
 ### Functional Requirements
 
 - **FR-001**: The instance details of a kernel run MUST list every declared workflow variable with its current
-  committed value, while the run is running, suspended or ended.
+  committed value, while the run is running, suspended or ended, ordered by name (case-insensitive, then ordinal).
 - **FR-002**: Each listed variable MUST carry its declared key and name, and whether it holds a value, holds `null`, or
   holds none.
 - **FR-003**: A reader without the sensitive-inspect permission MUST see each variable marked redacted, with no value
   (the outputs rule).
-- **FR-004**: A variable whose declared protection policy hides its value MUST be marked redacted for every reader (D2).
+- **FR-004**: A variable whose declared protection policy hides its value, or whose value is withheld, MUST be marked
+  redacted for every reader (D2).
 - **FR-005**: When the run's committed state or executable cannot be read, the details MUST carry no variables list,
   rather than an empty one.
 - **FR-006**: The actor foundation MUST offer an optional read of an actor's committed state under the host's bound
   scope, for ordinary and isolated runs, on the shipped SQLite and PostgreSQL providers (D3).
-- **FR-007**: The run state the runtime's reads use MUST carry the root variable frame for a kernel run when the reader
-  asks for it, keyed by variable key.
+- **FR-007**: The kernel MUST read a run's current values as a root variable frame keyed by variable key, which the
+  instance details project. The run state the runtime's other reads return is unchanged; a consumer that needs the frame
+  (the Elsa 3 import tests' harness) builds it from the details.
 - **FR-008**: Studio MUST show the Variables tab when the run details carry variables or the host advertises write
   history, and list current values as in User Story 3.
 - **FR-009**: The three Elsa 3 import run tests skipped with `#6664:` for `RootVariableFrame` (loop pass read, loop
@@ -138,6 +142,26 @@ value, or says why the value is not shown.
 - **SC-003**: The three Elsa 3 run tests named in FR-009 pass unskipped.
 - **SC-004**: Studio's Variables tab is visible on a kernel host and shows the values without another request per
   variable.
+
+## Studio acceptance record
+
+Per `docs/contributing/studio-ux-acceptance.md`.
+
+- **User goal:** an operator inspecting a kernel run wants to know what its workflow variables hold now, to understand
+  why it waits or how it ended, without reading the journal.
+- **Task journey:** open the run, pick the Variables tab, read each variable's value. The values are on the tab when it
+  opens; no further action or request per variable.
+- **Reference:** the run's workflow outputs list on the Details tab (same value rendering, `RuntimeCapturedValue`, and
+  the same "Hidden: reason" redaction text).
+- **Observable states:** populated; a variable holding `null`; a variable holding no value ("No value"); a redacted
+  variable (no permission, or sensitive); a workflow with no variables ("This workflow declares no variables."); a run
+  whose state cannot be read (no tab, unless write history is advertised); loading (the write history's loading message
+  shows only when there are no current values). Narrow layouts reuse the outputs list's styles and are not changed.
+- **Coverage:** two Studio component tests: the tab lists the four value states apart, and no tab appears without
+  current values or write history. The ordering with write history (US3 AS3) is the unchanged order of the tab's
+  sections and has no test of its own.
+- **Composed proof:** not run for this change. No composed journey covers a kernel run's Variables tab yet, and local
+  whole-host runs are not used here; the PR states this as open evidence for Code Review.
 
 ## Assumptions
 
