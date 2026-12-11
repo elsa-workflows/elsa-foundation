@@ -25,4 +25,4 @@
 ## Phase 4: Docs and status
 
 - [x] T012 Update `docs/architecture/definitions-on-the-kernel.md` and `KernelHost/EXTENSION_POINTS.md`
-- [ ] T013 Spec status Implemented in the finishing PR
+- [x] T013 Spec status Implemented in the finishing PR

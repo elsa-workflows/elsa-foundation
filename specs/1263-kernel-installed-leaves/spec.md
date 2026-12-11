@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Implemented — 2026-12-11, [#6870](https://github.com/elsa-workflows/elsa-foundation/pull/6870)
 
 **Input**: #6396 (installed .NET activities on the kernel host), the parts left after #6861 (connection inputs). These are
 the acceptance lines of ADR 0101 slice 3 (#6779) for activities a host or module installs: "a third-party leaf with a
