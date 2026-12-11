@@ -50,12 +50,13 @@ class StagedCandidateTests(unittest.TestCase):
     def write_plan(self):
         self.plan.write_text(json.dumps(self.document), encoding="utf-8")
 
-    def write_package(self, filename, row, *, dependencies="", source=SOURCE, fingerprint=None):
+    def write_package(self, filename, row, *, dependencies="", source=SOURCE, fingerprint=None,
+                      manifest="Package.nuspec"):
         path = self.staging / filename
         if fingerprint is None:
             fingerprint = json.dumps({"schema_version": 1, "fingerprint": row["fingerprint"]})
         with zipfile.ZipFile(path, "w") as archive:
-            archive.writestr("Package.nuspec", f'<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">'
+            archive.writestr(manifest, f'<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">'
                              f'<metadata><id>{row["package_id"]}</id><version>{row["version"]}</version>'
                              f'<repository commit="{source}"/><dependencies>{dependencies}</dependencies></metadata></package>')
             archive.writestr(FINGERPRINT_ENTRY, fingerprint)
@@ -100,6 +101,48 @@ class StagedCandidateTests(unittest.TestCase):
         self.app.unlink()
         self.new.unlink()
         self.assertEqual([], self.verify()["packages"])
+
+    def test_build_project_roots_must_match_only_the_new_build_rows(self):
+        build_paths = list(self.document["build_projects"])
+        for invalid in (None, {}, [7, build_paths[1]], [], [build_paths[0]],
+                        [*build_paths, build_paths[0]], [*build_paths, self.rows[2]["project_path"]],
+                        [build_paths[0], "src/Unknown.csproj"]):
+            with self.subTest(build_projects=invalid):
+                self.document["build_projects"] = invalid
+                self.write_plan()
+                with self.assertRaisesRegex(ValueError, "build_projects"):
+                    self.verify()
+
+        del self.document["build_projects"]
+        self.write_plan()
+        with self.assertRaisesRegex(ValueError, "build_projects"):
+            self.verify()
+
+        self.document["build_projects"] = list(reversed(build_paths))
+        self.write_plan()
+        self.assertEqual(2, len(self.verify()["packages"]))
+
+    def test_project_paths_must_be_repo_relative_even_when_both_fields_agree(self):
+        original = self.rows[0]["project_path"]
+        for path in ("", "/App.csproj", "C:/App.csproj", "C:App.csproj", "src\\App.csproj",
+                     "src/../App.csproj", "./src/App.csproj", "src//App.csproj", "src/App.txt", "src/\0App.csproj"):
+            with self.subTest(path=path):
+                self.document["build_projects"][0] = path
+                self.write_plan()
+                with self.assertRaisesRegex(ValueError, "build_projects"):
+                    self.verify()
+
+                self.rows[0]["project_path"] = path
+                self.write_plan()
+                with self.assertRaisesRegex(ValueError, "project_path"):
+                    self.verify()
+                self.rows[0]["project_path"] = original
+
+        del self.rows[0]["project_path"]
+        self.document["build_projects"][0] = original
+        self.write_plan()
+        with self.assertRaisesRegex(ValueError, "project_path"):
+            self.verify()
 
     def test_ordinary_or_ambiguous_plan_throws_before_staging_reads(self):
         self.document["kind"] = "publish"
@@ -167,10 +210,10 @@ class StagedCandidateTests(unittest.TestCase):
     def test_digest_describes_the_captured_bytes_even_if_the_path_is_replaced(self):
         original_digest = sha256(self.app.read_bytes())
 
-        def replace_path_after_capture(archive, name):
+        def replace_path_after_capture(archive, name, *, case_insensitive):
             if name == self.app.name:
                 self.app.write_bytes(b"not the captured package")
-            return read_nuspec(archive, name)
+            return read_nuspec(archive, name, case_insensitive=case_insensitive)
 
         with patch("validate_candidate.read_nuspec", side_effect=replace_path_after_capture):
             receipt = self.verify()
@@ -183,6 +226,30 @@ class StagedCandidateTests(unittest.TestCase):
             archive.writestr(FINGERPRINT_ENTRY, "duplicate")
         with self.assertRaisesRegex(ValueError, "Duplicate ZIP entries"):
             self.verify()
+
+    def test_candidate_rejects_mixed_case_duplicate_root_nuspec_without_changing_collector(self):
+        with zipfile.ZipFile(self.app, "a") as archive:
+            archive.writestr("Other.NUSPEC", archive.read("Package.nuspec"))
+
+        self.assertEqual("Elsa.App", read_package(self.app)["id"])
+        with self.assertRaisesRegex(ValueError, "exactly one root nuspec"):
+            self.verify()
+
+    def test_candidate_reads_single_root_nuspec_case_insensitively(self):
+        self.write_package(self.app.name, self.rows[0], manifest="Package.NuSpEc")
+        with zipfile.ZipFile(self.app, "a") as archive:
+            archive.writestr("content/fixture.nuspec", "not the package manifest")
+
+        self.assertEqual("Elsa.App", self.verify()["packages"][0]["package_id"])
+
+    def test_cli_writes_no_success_output_for_contradictory_build_roots(self):
+        self.document["build_projects"].append(self.rows[2]["project_path"])
+        self.write_plan()
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name("validate_candidate.py")),
+                                 str(self.plan), str(self.staging)], capture_output=True, text=True, check=False)
+        self.assertEqual(1, result.returncode)
+        self.assertEqual("", result.stdout)
+        self.assertIn("build_projects", result.stderr)
 
     def test_cli_writes_no_success_output_when_a_late_package_fails(self):
         self.app.write_bytes(b"not a ZIP archive")

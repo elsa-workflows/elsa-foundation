@@ -67,6 +67,9 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Assert.Equal("4.0.0", packages[1].GetProperty("version").GetString());
         Assert.All(packages, package => Assert.Matches("^sha256:[a-f0-9]{64}$", package.GetProperty("fingerprint").GetString()!));
         Assert.All(packages, package => Assert.True(package.GetProperty("requires_build").GetBoolean()));
+        var buildProjects = plan.GetProperty("build_projects").EnumerateArray().Select(project => project.GetString()).ToArray();
+        Assert.Equal(new[] { "essentials/src/Http/Elsa.Http.csproj", "essentials/src/New/Elsa.New.csproj" }, buildProjects);
+        Assert.Equal(packages.Select(package => package.GetProperty("project_path").GetString()), buildProjects);
         var firstParty = plan.GetProperty("first_party_package_ids").EnumerateArray().Select(id => id.GetString()).ToArray();
         Assert.Contains("Elsa.Events.Core", firstParty);
         Assert.Contains("Elsa.Retired", firstParty);

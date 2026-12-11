@@ -21,11 +21,15 @@ def framework(group):
     return group.get("targetFramework", "").lower().lstrip(".")
 
 
-def read_nuspec(archive, name):
+def read_nuspec(archive, name, *, case_insensitive=False):
     names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
     if len(names) != len(set(names)):
         raise ValueError(f"Duplicate ZIP entries in {name}")
-    nuspec, = [entry for entry in names if "/" not in entry and entry.endswith(".nuspec")]
+    manifests = [entry for entry in names
+                 if "/" not in entry and (entry.lower() if case_insensitive else entry).endswith(".nuspec")]
+    if case_insensitive and len(manifests) != 1:
+        raise ValueError(f"{name} requires exactly one root nuspec; found {len(manifests)}")
+    nuspec, = manifests
     return names, ET.fromstring(archive.read(nuspec))
 
 

@@ -2,7 +2,7 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 from tempfile import TemporaryFile
 import xml.etree.ElementTree as ET
@@ -42,6 +42,12 @@ def package_ids(values, field):
     return ids
 
 
+def is_project_path(value):
+    return (isinstance(value, str) and value.endswith(".csproj") and
+            "\\" not in value and "\0" not in value and not PureWindowsPath(value).drive and
+            all(part not in ("", ".", "..") for part in value.split("/")))
+
+
 def read_plan(contents):
     plan = json.loads(contents, object_pairs_hook=unique_members)
     if (not isinstance(plan, dict) or type(plan.get("schema_version")) is not int or
@@ -65,10 +71,21 @@ def read_plan(contents):
                 not matches(STABLE_VERSION, row.get("version")) or not matches(FINGERPRINT, row.get("fingerprint")) or
                 type(row.get("requires_build")) is not bool):
             raise ValueError("Candidate package rows require an ID, stable version, fingerprint and build decision")
+        if not is_project_path(row.get("project_path")):
+            raise ValueError("Candidate package rows require a repo-relative project_path")
         package_id = row["package_id"].lower()
         if package_id not in approved or package_id in selected:
             raise ValueError(f"Candidate package {row['package_id']} is unapproved or duplicated")
         selected[package_id] = row
+
+    build_projects = plan.get("build_projects")
+    if not isinstance(build_projects, list) or not all(is_project_path(project) for project in build_projects):
+        raise ValueError("build_projects must be an array of repo-relative project paths")
+    build_roots = set(build_projects)
+    if len(build_roots) != len(build_projects):
+        raise ValueError("build_projects contains duplicate project paths")
+    if build_roots != {row["project_path"] for row in selected.values() if row["requires_build"]}:
+        raise ValueError("build_projects must match the project paths of exactly the rows requiring a build")
     return pins, selected, first_party
 
 
@@ -142,7 +159,7 @@ def validate_staged(plan_path, staging):
                     contents.write(block)
             contents.seek(0)
             with zipfile.ZipFile(contents) as archive:
-                _, nuspec = read_nuspec(archive, name)
+                _, nuspec = read_nuspec(archive, name, case_insensitive=True)
                 metadata = require_element(nuspec, "metadata", name)
                 package_id = require_element(metadata, "id", name).text
                 if not matches(PACKAGE_ID, package_id):
