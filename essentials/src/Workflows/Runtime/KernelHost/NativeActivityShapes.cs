@@ -120,8 +120,7 @@ internal sealed class NativeActivityShape
 
         var forEach = Add(typeof(Native.ForEach));
         forEach.Rules["Collection"] = new InputRule.Pass("Items");
-        // Native always declares currentIndex beside currentItem; a body that does not read it is unaffected.
-        forEach.Rules["ExposeIndex"] = new InputRule.Unmodelled(_ => true, "", "");
+        // ExposeIndex passes by name: Native's ForEach hides currentIndex when it is off (spec 1256).
 
         Add(typeof(Native.Inline)).Results["$result"] = new("");
         Add(typeof(Native.RunJavaScript)).Results["result"] = new("Value");
@@ -168,8 +167,8 @@ internal sealed class NativeActivityShape
         dispatch.Results["ChildWorkflowExecutionId"] = new(nameof(Native.DispatchResult.ChildWorkflowExecutionId));
 
         var endpoint = Add(typeof(Native.HttpEndpoint));
-        // The old HttpEndpoint declares no default for Start new workflows, so unbound it is false: it only waits. Native's
-        // default is true, so the old one is bound when the node leaves it out.
+        // The HttpEndpoint's default for Start new workflows is false: it only waits. Native's default is true, so false is
+        // bound when the node leaves it out, as a node published before the designer declared that default does.
         endpoint.Rules[Native.NativeStartTriggers.Input] = StartsWorkflows(false);
         endpoint.AbsentDefaults.Add(new(Native.NativeStartTriggers.Input, bound => !bound(Native.NativeStartTriggers.Input), JsonValue.Create(false)));
         endpoint.Rules["SupportedMethods"] = new InputRule.Literal("Method", OneMethod, "one HTTP method", "Select a single method.");

@@ -106,6 +106,13 @@ Elsa.Activities.Runtime.Core.Attributes.ActivityPaletteAttribute.ResourceKinds.g
 Elsa.Activities.Runtime.Core.Attributes.ActivityPaletteAttribute.ResourceKinds.init -> void
 Elsa.Activities.Runtime.Core.Attributes.ActivityPaletteAttribute.SlotIds.get -> string![]!
 Elsa.Activities.Runtime.Core.Attributes.ActivityPaletteAttribute.SlotIds.init -> void
+Elsa.Activities.Runtime.Core.Attributes.ActivityCaseOutcomesAttribute
+Elsa.Activities.Runtime.Core.Attributes.ActivityCaseOutcomesAttribute.ActivityCaseOutcomesAttribute(string! slotName) -> void
+Elsa.Activities.Runtime.Core.Attributes.ActivityCaseOutcomesAttribute.EveryMatchMode.get -> string?
+Elsa.Activities.Runtime.Core.Attributes.ActivityCaseOutcomesAttribute.EveryMatchMode.init -> void
+Elsa.Activities.Runtime.Core.Attributes.ActivityCaseOutcomesAttribute.ModeProperty.get -> string?
+Elsa.Activities.Runtime.Core.Attributes.ActivityCaseOutcomesAttribute.ModeProperty.init -> void
+Elsa.Activities.Runtime.Core.Attributes.ActivityCaseOutcomesAttribute.SlotName.get -> string!
 Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute
 Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute.ActivityScriptOutcomesAttribute(string! scriptInputKey) -> void
 Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute.ScriptInputKey.get -> string!
