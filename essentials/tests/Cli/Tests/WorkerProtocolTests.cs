@@ -31,11 +31,43 @@ public sealed class WorkerProtocolTests
     [InlineData("{\"version\":2,\"command\":\"list\",\"command\":\"plan\"}")]
     [InlineData("{\"version\":2,\"command\":\"list\",\"selection\":{\"kind\":\"all\",\"kind\":\"modules\"}}")]
     [InlineData("{\"command\":\"list\"}")]
+    [InlineData("{\"Version\":2,\"command\":\"list\"}")]
+    [InlineData("{\"version\":\"2\",\"command\":\"list\"}")]
     public async Task Private_request_refuses_unknown_and_duplicate_fields(string json)
     {
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
 
         await Assert.ThrowsAsync<JsonException>(() => WorkerContract.ReadRequestAsync(input, CancellationToken.None));
+    }
+
+    [Fact]
+    public void Worker_response_keeps_carried_json_and_relaxed_escaping()
+    {
+        const string payload = """{ "value": 1.00, "text": "\u003C", "explicit": null }""";
+        using var document = JsonDocument.Parse(payload);
+        var response = new WorkerResponse { Tooling = document.RootElement };
+        Assert.Equal($$"""{"version":2,"exitCode":0,"tooling":{{payload}}}""",
+            JsonSerializer.Serialize(response, WorkerContract.Json));
+
+        var refusal = new WorkerResponse { ExitCode = 3, Error = new WorkerError { Code = "refused", Message = "<résumé>&" } };
+        Assert.Equal("""{"version":2,"exitCode":3,"error":{"code":"refused","message":"<résumé>&","details":[]}}""",
+            JsonSerializer.Serialize(refusal, WorkerContract.Json));
+    }
+
+    [Fact]
+    public void Carried_json_counts_against_the_depth_of_the_worker_envelope()
+    {
+        var deepest = new string('[', 63) + "0" + new string(']', 63);
+        using var accepted = JsonDocument.Parse(deepest);
+        using var tooDeep = JsonDocument.Parse("[" + deepest + "]");
+        Assert.Equal($$"""{"version":2,"exitCode":0,"tooling":{{deepest}}}""",
+            JsonSerializer.Serialize(new WorkerResponse { Tooling = accepted.RootElement }, WorkerContract.Json));
+
+        var refusal = Assert.ThrowsAny<JsonException>(() =>
+            JsonSerializer.Serialize(new WorkerResponse { Tooling = tooDeep.RootElement }, WorkerContract.Json));
+        Assert.Equal("JsonConversionException", refusal.GetType().Name);
+        Assert.Equal("$", refusal.Path);
+        Assert.Equal("json-depth-exceeded: The JSON value exceeds the maximum depth of 64 when written at depth 1.", refusal.Message);
     }
 
     [Fact]
