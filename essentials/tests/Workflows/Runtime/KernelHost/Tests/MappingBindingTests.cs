@@ -191,9 +191,8 @@ public sealed class MappingBindingTests
     [Fact]
     public void A_marker_without_candidates_lists_no_index_of_a_ForEach_that_does_not_expose_it()
     {
-        // Publication declares no currentIndex for a ForEach whose ExposeIndex is the literal false, so a script reads
-        // undefined there. Native's ForEach always has the index, so an outer loop's index of that name is refused:
-        // Native would read the inner one.
+        // A ForEach whose ExposeIndex is the literal false declares no currentIndex, at publication and in Native alike
+        // (spec 1256): a script reads undefined there, or the index of a loop further out that exposes one.
         var all = new VariableReadFallback([]);
         ExecutableNode Each(string id, string child, bool exposeIndex, ExecutableNode body) => Node(id, Types.ForEach,
             [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", exposeIndex, "Boolean")], Structure("elsa.foreach.structure", new { body = child }),
@@ -207,7 +206,7 @@ public sealed class MappingBindingTests
             Each("hidden-outer", "exposing-inner", false, Each("exposing-inner", "served", true, Line("served"))),
             Each("both-outer", "both-inner", false, Each("both-inner", "neither", false, Line("neither"))),
             Each("a1", "a2", true, Each("a2", "a3", false, Each("a3", "innermost-served", true, Line("innermost-served")))),
-            Each("b1", "b2", false, Each("b2", "b3", true, Each("b3", "middle-refused", false, Line("middle-refused")))),
+            Each("b1", "b2", false, Each("b2", "b3", true, Each("b3", "middle-served", false, Line("middle-served")))),
             Each("c1", "c2", false, Count("c2", "c3", Each("c3", "through-count", true, Line("through-count")))),
             Each("d1", "d2", true, Count("d2", "d3", Each("d3", "count-between", false, Line("count-between")))),
             // A body's own variable of that name, under a loop in the body that hides its index.
@@ -222,28 +221,22 @@ public sealed class MappingBindingTests
             return [.. All(node).SkipLast(1)];
         }
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem") }, Reads("alone"));
-        var nested = Reads("nested");
-        Assert.Equal([("currentItem", "currentItem"), ("currentIndex", null)], nested.Select(read => (read.Name, read.Variable)));
-        Assert.Contains("inside loop 'inner'", nested[1].Refusal, StringComparison.Ordinal);
+        // The inner loop hides its index, so the outer loop's is read.
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("nested"));
         // The inner loop exposes its index, so that one is served, whatever the outer loop does.
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("served"));
         // Neither loop declares an index, so the name is no variable at all: it reads undefined, as for one hidden loop.
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem") }, Reads("neither"));
         // Three loops: the innermost exposes its index, so it is served and the outermost one's adds nothing.
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("innermost-served"));
-        // The innermost hides its index, so the middle loop's is refused, and the outermost one's adds nothing.
-        var middle = Reads("middle-refused");
-        Assert.Equal([("currentItem", "currentItem"), ("currentIndex", null)], middle.Select(read => (read.Name, read.Variable)));
-        Assert.Contains("inside loop 'b3'", middle[1].Refusal, StringComparison.Ordinal);
+        // The innermost hides its index, so the middle loop's is read, and the outermost one's adds nothing.
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("middle-served"));
         // A For between two ForEach loops adds its own index and changes nothing about theirs.
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex"), new("index", "index") }, Reads("through-count"));
-        var between = Reads("count-between");
-        Assert.Equal([("currentItem", "currentItem"), ("index", "index"), ("currentIndex", null)], between.Select(read => (read.Name, read.Variable)));
-        Assert.Contains("inside loop 'd3'", between[2].Refusal, StringComparison.Ordinal);
-        // Inside the body the list is the loop's item and the body's own variable; no workflow variable is in it.
-        var shadowed = All("shadowed");
-        Assert.Equal([("currentItem", "currentItem"), ("currentIndex", null)], shadowed.Select(read => (read.Name, read.Variable)));
-        Assert.Contains("inside loop 'in-body'", shadowed[1].Refusal, StringComparison.Ordinal);
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("index", "index"), new("currentIndex", "currentIndex") }, Reads("count-between"));
+        // Inside the body the list is the loop's item and the body's own variable, which the loop no longer hides; no
+        // workflow variable is in it.
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, All("shadowed"));
     }
 
     [Theory]
@@ -277,7 +270,7 @@ public sealed class MappingBindingTests
     }
 
     [Theory]
-    [InlineData("currentIndex", false, false, true)]
+    [InlineData("currentIndex", false, false, false)]
     [InlineData("currentItem", false, false, true)]
     [InlineData("index", false, false, false)]
     [InlineData("total", false, false, false)]
@@ -289,8 +282,8 @@ public sealed class MappingBindingTests
     public void A_bodys_variable_named_as_a_loops_own_is_refused_where_that_loop_would_hide_it(string name, bool counted, bool set, bool refused)
     {
         // Publication binds a read or a Set to the body's variable by its key. Native resolves by name, innermost first.
-        // Its ForEach always declares currentItem and currentIndex, and its For declares index, so inside the loop it
-        // would use the loop's value.
+        // Its ForEach declares currentItem, and currentIndex unless ExposeIndex is off (here it is), and its For declares
+        // index, so inside the loop it would use the loop's value.
         var inside = set ? Set("inside", "v-total", Literal("value", 1, "Int32")) : WriteLine("inside", VariableRead("text", "v-total", scope: "approve"));
         var loop = counted
             ? Node("loop", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "inside" }), [Slot("For.Body", inside)])

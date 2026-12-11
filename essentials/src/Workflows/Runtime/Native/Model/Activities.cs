@@ -514,28 +514,57 @@ public sealed record ForEachState
 {
     public JsonArray Items { get; set; } = [];
     public int Index { get; set; }
+
+    /// <summary>Whether the passes hide currentIndex, pinned on entry with the items (spec 1256); not written when false.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HidesIndex { get; set; }
 }
 
-/// <summary>Each pass runs the body in an iteration scope that declares currentItem and currentIndex.</summary>
+/// <summary>
+/// Each pass runs the body in an iteration scope that declares currentItem and, unless <see cref="ExposeIndex"/> is off,
+/// currentIndex (spec 1256). A pass whose index is hidden carries it in its tag, so it stays its own iteration.
+/// </summary>
 [InterventionParent(2)]
 public sealed class ForEach : CompositeActivity, IInterventionParent
 {
     private const int MaxItems = 1_000;
+    private const string ItemVariable = "currentItem";
+    private const string IndexVariable = "currentIndex";
 
     JsonNode? IInterventionParent.PrepareRetry(Node definition, JsonNode? state, RetryChild child)
     {
         var progress = Values.To<ForEachState>(state) ?? throw new InvalidOperationException("Missing iteration retry obligation.");
-        if (progress.Items is null || progress.Index < 0 || progress.Index >= progress.Items.Count || child.Tag is not null || definition.Children.Count != 1 || definition.Children[0].Id != child.Node ||
-            child.Scope is not { Count: 2 } || !child.Scope.TryGetValue("currentIndex", out var index) || index is not JsonValue value || !value.TryGetValue<int>(out var current) || current != progress.Index ||
-            !child.Scope.TryGetValue("currentItem", out var item) || !JsonNode.DeepEquals(item, progress.Items[progress.Index]))
+        if (progress.Items is null || progress.Index < 0 || progress.Index >= progress.Items.Count || definition.Children.Count != 1 || definition.Children[0].Id != child.Node ||
+            child.Scope is not { } scope || (child.Tag is null) == progress.HidesIndex || scope.Count != (progress.HidesIndex ? 1 : 2) || PassOf(child.Tag, scope) != progress.Index ||
+            !scope.TryGetValue(ItemVariable, out var item) || !JsonNode.DeepEquals(item, progress.Items[progress.Index]))
             throw new InvalidOperationException("Invalid iteration retry obligation.");
         return state?.DeepClone(); // only ordinary successful completion advances Index
     }
     [Input] public JsonArray? Items { get; set; }
 
-    /// <summary>The body's iteration is its committed scope's currentIndex (round 5 C).</summary>
+    /// <summary>
+    /// Whether the body sees the pass's index as currentIndex: on unless the JSON false, or text that reads as false, as
+    /// publication reads it (LoopStructureHandler). Read on entry and pinned with the items, as the callbacks do not read
+    /// the inputs again.
+    /// </summary>
+    [Input] public JsonNode? ExposeIndex { get; set; }
+
+    /// <summary>The body's iteration is its pass's index: its committed scope's currentIndex, or its tag when the index is hidden (round 5 C).</summary>
     protected internal override string? IterationOf(JsonNode? state, string? childTag, IReadOnlyDictionary<string, JsonNode?>? childScope, string? childLexicalScope) =>
-        childScope is not null && childScope.TryGetValue("currentIndex", out var index) && index is JsonValue v && v.TryGetValue<int>(out var i) ? i.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        PassOf(childTag, childScope)?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    // A pass with its index exposed has no tag; one with the index hidden has the index as its tag and none in its scope.
+    private static int? PassOf(string? tag, IReadOnlyDictionary<string, JsonNode?>? scope)
+    {
+        if (tag is null)
+            return scope is not null && scope.TryGetValue(IndexVariable, out var index) && index is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
+        return scope is not null && !scope.ContainsKey(IndexVariable) &&
+               int.TryParse(tag, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var pass) ? pass : null;
+    }
+
+    private bool HidesIndex() => ExposeIndex is JsonValue value &&
+        (value.GetValueKind() == JsonValueKind.False ||
+         value.GetValueKind() == JsonValueKind.String && bool.TryParse(value.GetValue<string>().Trim(), out var exposed) && !exposed);
 
     protected internal override void Execute(CompositeContext context)
     {
@@ -545,8 +574,9 @@ public sealed class ForEach : CompositeActivity, IInterventionParent
             context.Fault(new ActivityFault("foreach.items.limit", $"ForEach accepts at most {MaxItems} items. It received {items.Count}."));
             return;
         }
-        context.SetState(new ForEachState { Items = items });
-        Next(context, items, 0);
+        var hidesIndex = HidesIndex();
+        context.SetState(new ForEachState { Items = items, HidesIndex = hidesIndex });
+        Next(context, items, 0, hidesIndex);
     }
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
@@ -564,21 +594,24 @@ public sealed class ForEach : CompositeActivity, IInterventionParent
             throw new InvalidOperationException("Invalid ForEach state.");
         var index = current + 1;
         state[nameof(ForEachState.Index)] = index;
-        Next(context, items, index);
+        Next(context, items, index, state[nameof(ForEachState.HidesIndex)] is JsonValue hides && hides.GetValueKind() == JsonValueKind.True);
     }
 
-    private static void Next(CompositeContext context, JsonArray items, int index)
+    private static void Next(CompositeContext context, JsonArray items, int index, bool hidesIndex)
     {
         if (index >= items.Count || context.Children.Count == 0)
         {
             context.Complete();
             return;
         }
-        context.Schedule(context.Children[0], scope: new Dictionary<string, JsonNode?>
+        var scope = new Dictionary<string, JsonNode?> { [ItemVariable] = items[index]?.DeepClone() };
+        if (hidesIndex)
         {
-            ["currentItem"] = items[index]?.DeepClone(),
-            ["currentIndex"] = index,
-        });
+            context.Schedule(context.Children[0], tag: index.ToString(System.Globalization.CultureInfo.InvariantCulture), scope: scope);
+            return;
+        }
+        scope[IndexVariable] = index;
+        context.Schedule(context.Children[0], scope: scope);
     }
 }
 
