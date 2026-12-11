@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Xml.Linq;
 using Elsa.Versioning.Calculator.Tests.Support;
@@ -202,11 +204,6 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         var root = RootBuildFileTests.FindRepoRoot();
         foreach (var buildFile in new[] { "PackageVersioning.props", "PackageRanges.targets" })
             Repo.Write(buildFile, File.ReadAllText(Path.Join(root, buildFile)));
-        foreach (var tool in new[] { "collect.py", "validate_candidate.py" })
-        {
-            var path = "tools/versioning/package-evidence/" + tool;
-            Repo.Write(path, File.ReadAllText(Path.Join(root, path)));
-        }
         Repo.Write(".gitignore", "bin/\nobj/\n");
         Repo.Write("NuGet.config", "<configuration><packageSources><clear /></packageSources></configuration>");
         Repo.Write("Directory.Build.props", Repo.Read("Directory.Build.props").Replace("</Project>", """
@@ -234,6 +231,7 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
             source = Repo.CommitAsIs("Pin a stale framework in the lock file");
         }
         WriteInputs(PinAt(source, ledger), [NewPackage, dependencyId], [NewPackage, dependencyId]);
+        Assert.Empty(Repo.Git("ls-tree", "-r", "--name-only", source, "--", "tools/versioning/package-evidence"));
 
         using var scratch = new PackScratch();
         var offlinePackages = Directory.CreateDirectory(Path.Join(scratch.Root, "offline-packages")).FullName;
@@ -256,6 +254,22 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Assert.Empty(result.Error);
         Assert.Equal(result.Output, File.ReadAllText(Path.Join(scratch.Output, "candidate-plan.json")));
         Assert.False(Directory.Exists(Path.Join(scratch.Output, "pack-work")));
+        if (OperatingSystem.IsWindows())
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var security = new DirectoryInfo(scratch.Output).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+            Assert.True(security.AreAccessRulesProtected);
+            Assert.Equal(identity.User, security.GetOwner(typeof(SecurityIdentifier)));
+            var rule = Assert.Single(security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>());
+            Assert.Equal(identity.User, rule.IdentityReference);
+            Assert.Equal(AccessControlType.Allow, rule.AccessControlType);
+            Assert.Equal(FileSystemRights.FullControl, rule.FileSystemRights);
+        }
+        else
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(scratch.Output));
+        }
 
         var archivePath = Assert.Single(Directory.EnumerateFiles(Path.Join(scratch.Output, "nuget")));
         Assert.Equal("Elsa.New.4.0.0.nupkg", Path.GetFileName(archivePath));

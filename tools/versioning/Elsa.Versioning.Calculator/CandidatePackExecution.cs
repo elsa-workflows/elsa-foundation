@@ -1,11 +1,43 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 namespace Elsa.Versioning.Calculator;
 
 /// <summary>Executes a typed candidate plan with a local package source, inside its owned scratch directory.</summary>
 internal static class CandidatePackExecution
 {
+    private const string ValidatorScript = "validate_candidate.py";
+
+    public static void CreateScratch(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return;
+        }
+
+        using var identity = WindowsIdentity.GetCurrent();
+        var owner = identity.User ?? throw new InvalidOperationException("Could not identify the candidate pack scratch owner.");
+        const InheritanceFlags inheritance = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+        var security = new DirectorySecurity();
+        security.SetOwner(owner);
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(owner, FileSystemRights.FullControl, inheritance,
+            PropagationFlags.None, AccessControlType.Allow));
+
+        var directory = new DirectoryInfo(path);
+        directory.Create(security);
+        var actual = directory.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        var rules = actual.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToArray();
+        if (!actual.AreAccessRulesProtected || !owner.Equals(actual.GetOwner(typeof(SecurityIdentifier))) || rules is not [var rule] ||
+            !owner.Equals(rule.IdentityReference) || rule.AccessControlType != AccessControlType.Allow ||
+            rule.FileSystemRights != FileSystemRights.FullControl || rule.InheritanceFlags != inheritance ||
+            rule.PropagationFlags != PropagationFlags.None)
+            throw new InvalidOperationException("Could not create an owner-only candidate pack scratch directory.");
+    }
+
     public static void Run(string sourceCheckout, string source, byte[] pinnedSolution, string[] buildProjects,
         string scratch, string offlinePackages, Action recheckPackInputs)
     {
@@ -14,6 +46,11 @@ internal static class CandidatePackExecution
             return;
 
         var work = Directory.CreateDirectory(Path.Join(scratch, "pack-work")).FullName;
+        var validator = ExtractValidator(work);
+        var python = OperatingSystem.IsWindows() ? "python" : "python3";
+        recheckPackInputs();
+        RunProcess(python, ["-S", validator, "--help"], work, work, "bundled validator preflight");
+
         var checkout = Path.Join(work, "source");
         recheckPackInputs();
         RunProcess("git", ["clone", "--local", "--shared", "--no-checkout", "--no-tags", "--template=", "--", sourceCheckout, checkout],
@@ -50,15 +87,13 @@ internal static class CandidatePackExecution
                 ["pack", Path.Join(checkout, project), "-c", "Release", "--no-build", $"-p:PackageOutputPath={packed}", .. properties]);
         }
 
-        Phase("staged package validation", OperatingSystem.IsWindows() ? "python" : "python3",
-            [Path.Join(checkout, "tools", "versioning", "package-evidence", "validate_candidate.py"),
-            Path.Join(scratch, "candidate-plan.json"), packed]);
+        Phase("staged package validation", python, ["-S", validator, Path.Join(scratch, "candidate-plan.json"), packed], work);
         Directory.Delete(work, recursive: true);
 
-        void Phase(string name, string command, string[] arguments)
+        void Phase(string name, string command, string[] arguments, string? directory = null)
         {
             Check();
-            RunProcess(command, arguments, checkout, work, name);
+            RunProcess(command, arguments, directory ?? checkout, work, name);
             Check();
         }
 
@@ -68,6 +103,20 @@ internal static class CandidatePackExecution
             isolated.RequireCandidateCheckout(source);
             CandidatePackInputs.RequireMatchingSolution(solution, pinnedSolution);
         }
+    }
+
+    private static string ExtractValidator(string work)
+    {
+        var directory = Directory.CreateDirectory(Path.Join(work, "package-evidence")).FullName;
+        var type = typeof(CandidatePackExecution);
+        foreach (var script in new[] { "collect.py", ValidatorScript })
+        {
+            using var resource = type.Assembly.GetManifestResourceStream(type, $"PackageEvidence.{script}") ??
+                throw new InvalidOperationException($"The Calculator build is missing its bundled package evidence file {script}.");
+            using var destination = File.Create(Path.Join(directory, script));
+            resource.CopyTo(destination);
+        }
+        return Path.Join(directory, ValidatorScript);
     }
 
     private static void RunProcess(string command, string[] arguments, string checkout, string work, string phase)

@@ -49,10 +49,10 @@ internal static class CandidatePackInputs
         var published = false;
         try
         {
-            if (offlinePackages is not null && !OperatingSystem.IsWindows())
-                Directory.CreateDirectory(scratch, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            else
+            if (offlinePackages is null)
                 Directory.CreateDirectory(scratch);
+            else
+                CandidatePackExecution.CreateScratch(scratch);
             File.WriteAllText(Path.Join(scratch, "candidate-plan.json"), planJson);
             File.WriteAllText(Path.Join(scratch, "candidate-pack.props"), packProperties);
             File.WriteAllText(Path.Join(scratch, "candidate-build.slnf"), RenderFilter(filterPath, buildProjects));
