@@ -58,8 +58,8 @@ public sealed class WorkbenchActorUserTaskWaitTests
         var formRoute = $"/runtime/user-task-forms/{formId}";
         await PublishFormAsync(client, formRoute, formId, "note", "Review note");
 
-        var taskVersion = await ActivityVersionAsync(client, "Elsa.Activities.Primitives.Activities.CreateUserTask");
-        var flowchartVersion = await ActivityVersionAsync(client, "Elsa.Activities.Flowchart.Activities.Flowchart");
+        var taskVersion = await ActivityVersionAsync(client, "Elsa.CreateUserTask");
+        var flowchartVersion = await ActivityVersionAsync(client, "Elsa.Flowchart");
         var definition = await PostAsync(client, "/design/workflows/definitions/submit",
             new { name = "Actor purchase approval", state = PurchaseWorkflow(taskVersion, flowchartVersion, reviewer, title, formId) });
         var definitionId = (string)definition["definition"]!["id"]!;
