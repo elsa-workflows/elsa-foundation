@@ -501,6 +501,7 @@
     {
       "project": "essentials/tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj",
       "tier": "pr",
+      "trait": "child-process",
       "medianMinutes": 0.21
     },
     {
