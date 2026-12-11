@@ -7,7 +7,11 @@ internal sealed record CandidatePlanPin(string SourceCommit, string PublishState
 internal sealed record CandidatePackage(string PackageId, string ProjectPath, string VersionLine);
 
 /// <summary>A selected package's stable identity, including whether the numeric computation advances it.</summary>
-internal sealed record CandidatePackageVersion(CandidatePackage Package, PackageVersionNumber Version, bool RequiresBuild);
+internal sealed record CandidatePackageVersion(CandidatePackage Package, ComputedPackage Computation)
+{
+    public PackageVersionNumber Version => Computation.Version;
+    public bool RequiresBuild => Computation.Affected;
+}
 
 /// <summary>
 /// Validates the pinned inputs and backend package selection for a non-publishing candidate. The caller supplies the
@@ -56,7 +60,8 @@ internal sealed class CandidatePlan
         }
 
         RequireDependencyClosure(snapshot, record, approved, "approved inventory");
-        RequireDependencyClosure(snapshot, record, selected, "candidate selection");
+        RequireDependencyClosure(snapshot, record, selected, "candidate selection", requireProjectReferences: true);
+        RequireUniqueProjectNames(snapshot.Map, selected);
 
         return new CandidatePlan(pin, approved, selected);
     }
@@ -85,13 +90,14 @@ internal sealed class CandidatePlan
             if (!result.Affected && result.LastPublished?.Version.Label is not null)
                 throw new VersionGateException($"Candidate package '{package.PackageId}' has no numeric advancement from {result.LastPublished.Version}; stripping only the prerelease label is not allowed.");
 
-            selectedVersions.Add(new CandidatePackageVersion(package, result.Version, result.Affected));
+            selectedVersions.Add(new CandidatePackageVersion(package, result));
         }
 
         return selectedVersions.AsReadOnly();
     }
 
-    private static void RequireDependencyClosure(CommitSnapshot snapshot, PublishedVersions record, MapNode[] packages, string scope)
+    private static void RequireDependencyClosure(CommitSnapshot snapshot, PublishedVersions record, MapNode[] packages, string scope,
+        bool requireProjectReferences = false)
     {
         var ids = packages.Select(package => package.PackageId!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var package in packages)
@@ -99,12 +105,25 @@ internal sealed class CandidatePlan
             var closure = snapshot.ReferenceClosure(package);
             var packageReferences = closure.SelectMany(project => project.Edges)
                 .Where(edge => !edge.Internal && (snapshot.Map.Packable.ContainsKey(edge.Id) || record.Find(edge.Id) is not null))
-                .Select(edge => edge.Id);
+                .Select(edge => edge.Id).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToArray();
             var missing = closure.Select(project => project.PackageId).OfType<string>().Concat(packageReferences)
                 .Where(id => !ids.Contains(id)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToArray();
             if (missing.Length > 0)
                 throw new VersionGateException($"Package '{package.PackageId}' requires first-party packages missing from the {scope}: {string.Join(", ", missing)}.");
+            if (requireProjectReferences && packageReferences.Length > 0)
+                throw new VersionGateException($"Package '{package.PackageId}' reaches first-party PackageReference dependencies that candidate build metadata cannot bound: {string.Join(", ", packageReferences)}.");
         }
+    }
+
+    private static void RequireUniqueProjectNames(DependencyMapDataset map, MapNode[] selected)
+    {
+        // Pack properties match MSBuildProjectName, even when the project consuming them is not a build root.
+        var shared = map.Nodes.GroupBy(node => Path.GetFileNameWithoutExtension(node.Path), StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key)
+            .Intersect(selected.Select(node => Path.GetFileNameWithoutExtension(node.Path)), StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.Ordinal).ToArray();
+        if (shared.Length > 0)
+            throw new VersionGateException($"Candidate pack properties cannot distinguish projects named {string.Join(", ", shared)}.");
     }
 
     private static void RequirePinnedCommit(GitRepository repository, string pinned, string observed, string name)

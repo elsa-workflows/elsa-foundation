@@ -35,9 +35,7 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Repo.PrereleaseLabel = string.Empty;
         Repo.AddProject("essentials/src/New/Elsa.New.csproj");
         var source = Repo.Commit("Synthetic stable candidate source");
-        using var objects = new ObjectCache(Repo.Calculator);
-        var mapSha = new CommitSnapshot(objects, source, DatasetSource.Derived).ComputeMapSha256();
-        pin = new CandidatePlanPin(source, ledger, mapSha);
+        pin = PinAt(source, ledger);
         WriteInputs(pin, ApprovedIds, SelectedIds);
     }
 
@@ -70,6 +68,105 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Assert.Equal(pin.SourceCommit, Repo.Git("rev-parse", SourceRef));
         Assert.Equal(pin.PublishStateRevision, Repo.Git("rev-parse", LedgerRef));
         Assert.Equal(before, Repo.Git("status", "--porcelain"));
+    }
+
+    [Fact]
+    public async Task Build_metadata_supplies_the_stable_project_reference_range_and_omits_an_excluded_project()
+    {
+        const string dependencyId = "Elsa.Stable";
+        const string excluded = "essentials/src/Http/Elsa.Http.csproj";
+        var root = RootBuildFileTests.FindRepoRoot();
+        foreach (var buildFile in new[] { "PackageVersioning.props", "PackageRanges.targets" })
+            Repo.Write(buildFile, File.ReadAllText(Path.Join(root, buildFile)));
+        Repo.Write("Directory.Build.props", Repo.Read("Directory.Build.props").Replace("</Project>", """
+              <PropertyGroup><ElsaVersionLine>B</ElsaVersionLine></PropertyGroup>
+              <Import Project="$(MSBuildThisFileDirectory)PackageVersioning.props" />
+              <Import Project="$(MSBuildThisFileDirectory)PackageRanges.targets" />
+            </Project>
+            """, StringComparison.Ordinal));
+        var app = Repo.Project(NewPackage);
+        var dependency = Repo.AddProject("essentials/src/Stable/Elsa.Stable.csproj");
+        app.References.Add(dependency.Path);
+        var settledSource = Repo.Commit("Record the synthetic stable dependency");
+        var settled = new PublishedPackage(dependencyId, new PackageVersionNumber(4, 0, 40, null), settledSource);
+        var record = new PublishedVersions(settledSource, [.. previewRecord.Packages, settled]);
+        var ledger = Repo.WriteBack(record);
+        Repo.Write(app.Directory + "Input.cs", "internal sealed class ChangingInput;");
+        var source = Repo.Commit("Change only the dependent project");
+        var candidatePin = PinAt(source, ledger);
+        WriteInputs(candidatePin, [NewPackage, dependencyId], [dependencyId, NewPackage]);
+
+        var before = Repo.Git("status", "--porcelain");
+        var result = await Run();
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Empty(result.Error);
+        Assert.Equal(before, Repo.Git("status", "--porcelain"));
+        using var json = JsonDocument.Parse(result.Output);
+        var plan = json.RootElement;
+        Assert.Equal(app.Path, Assert.Single(plan.GetProperty("build_projects").EnumerateArray()).GetString());
+        Assert.Collection(plan.GetProperty("packages").EnumerateArray(),
+            built => Assert.True(built.GetProperty("requires_build").GetBoolean()),
+            reused =>
+            {
+                Assert.Equal(dependencyId, reused.GetProperty("package_id").GetString());
+                Assert.Equal("4.0.40", reused.GetProperty("version").GetString());
+                Assert.False(reused.GetProperty("requires_build").GetBoolean());
+            });
+        var props = Path.Join(Repo.Root, ".git", "candidate-build.props");
+        File.WriteAllText(props, plan.GetProperty("pack_properties").GetString());
+        var assets = Path.Join(Repo.Root, ".git", "candidate-project.assets.json");
+        var library = new Dictionary<string, object>
+        {
+            ["Elsa.Stable/4.0.40"] = new { type = "project", msbuildProject = Path.GetRelativePath(Path.Join(Repo.Root, app.Directory), Path.Join(Repo.Root, dependency.Path)) }
+        };
+        // The SDK target reads project paths from its assets input. No restore, compilation or pack is needed here.
+        File.WriteAllText(assets, JsonSerializer.Serialize(new
+        {
+            version = 3,
+            libraries = library,
+            project = new { version = "4.0.0", restore = new { projectPath = Path.Join(Repo.Root, app.Path) } }
+        }));
+
+        var expected = VersionCalculator.Compute(Repo.Calculator, source, record);
+        using var evaluated = await Evaluate(app.Path, props, "-target:_GetProjectReferenceVersions",
+            "-getItem:_ProjectReferencesWithVersions", $"-property:ProjectAssetsFile={assets}");
+        var actual = evaluated.RootElement;
+        AssertProperties(actual, "4.0.0", expected[NewPackage].Fingerprint, source);
+        var reference = Assert.Single(actual.GetProperty("Items").GetProperty("_ProjectReferencesWithVersions").EnumerateArray());
+        Assert.Equal("[4.0.40, 5.0.0)", reference.GetProperty("ProjectVersion").GetString());
+
+        using var evaluatedDependency = await Evaluate(dependency.Path, props);
+        AssertProperties(evaluatedDependency.RootElement, "4.0.40", expected[dependencyId].Fingerprint, source);
+        using var evaluatedExcluded = await Evaluate(excluded, props);
+        var excludedProperties = evaluatedExcluded.RootElement.GetProperty("Properties");
+        Assert.Equal("4.0.0-dev", excludedProperties.GetProperty("PackageVersion").GetString());
+        Assert.Equal(string.Empty, excludedProperties.GetProperty("ElsaInputFingerprint").GetString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task First_party_package_references_cannot_be_emitted_as_build_metadata(bool pinnedTransitive)
+    {
+        Repo.PackageVersions[NewPackage] = "4.0.0-preview";
+        var project = Repo.Project(HttpPackage);
+        var references = pinnedTransitive ? project.PinnedTransitive : project.Packages;
+        references.Add(NewPackage);
+        var source = Repo.Commit("Reach an approved package by ID instead of by project reference");
+        WriteInputs(PinAt(source, pin.PublishStateRevision), ApprovedIds, SelectedIds);
+
+        await AssertFailure(1, "first-party PackageReference dependencies");
+    }
+
+    [Fact]
+    public async Task A_selected_project_cannot_assign_pack_properties_to_an_excluded_namesake()
+    {
+        Repo.AddProject("essentials/src/Excluded/Elsa.New.csproj", packageId: "Elsa.Excluded");
+        var source = Repo.Commit("Name an excluded project after a selected one");
+        WriteInputs(PinAt(source, pin.PublishStateRevision), ApprovedIds, SelectedIds);
+
+        await AssertFailure(1, "cannot distinguish projects named Elsa.New");
     }
 
     [Fact]
@@ -250,6 +347,29 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
     private void WriteInputs(CandidatePlanPin pins, string[] approvedPackageIds, string[] selectedPackageIds) =>
         File.WriteAllText(inputsFile, JsonSerializer.Serialize(new { SchemaVersion = 1, Pins = pins, ApprovedPackageIds = approvedPackageIds, SelectedPackageIds = selectedPackageIds }, JsonOptions));
 
+    private CandidatePlanPin PinAt(string source, string ledger)
+    {
+        using var objects = new ObjectCache(Repo.Calculator);
+        var mapSha = new CommitSnapshot(objects, source, DatasetSource.Derived).ComputeMapSha256();
+        return new CandidatePlanPin(source, ledger, mapSha);
+    }
+
+    private async Task<JsonDocument> Evaluate(string project, string props, params string[] arguments)
+    {
+        var result = await RunDotnet(["msbuild", project, "-nologo", "-nodeReuse:false", $"-property:CustomBeforeDirectoryBuildProps={props}",
+            "-getProperty:PackageVersion,ElsaInputFingerprint,ElsaVersionComputationCommit", .. arguments]);
+        Assert.True(result.ExitCode == 0, result.Output + result.Error);
+        return JsonDocument.Parse(result.Output);
+    }
+
+    private static void AssertProperties(JsonElement result, string version, string fingerprint, string source)
+    {
+        var properties = result.GetProperty("Properties");
+        Assert.Equal(version, properties.GetProperty("PackageVersion").GetString());
+        Assert.Equal(fingerprint, properties.GetProperty("ElsaInputFingerprint").GetString());
+        Assert.Equal(source, properties.GetProperty("ElsaVersionComputationCommit").GetString());
+    }
+
     private async Task AssertFailure(int exitCode, string reason, string sourceRef = SourceRef)
     {
         var result = await Run(sourceRef);
@@ -258,8 +378,13 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Assert.Contains(reason, result.Error, StringComparison.Ordinal);
     }
 
-    private async Task<(int ExitCode, string Output, string Error)> Run(string sourceRef = SourceRef,
-        string[]? extraArguments = null, IReadOnlyDictionary<string, string?>? environment = null)
+    private Task<(int ExitCode, string Output, string Error)> Run(string sourceRef = SourceRef,
+        string[]? extraArguments = null, IReadOnlyDictionary<string, string?>? environment = null) =>
+        RunDotnet([typeof(VersionCalculator).Assembly.Location, "candidate-plan", "--inputs", inputsFile,
+            "--source-ref", sourceRef, "--ledger-ref", LedgerRef, .. extraArguments ?? []], environment);
+
+    private async Task<(int ExitCode, string Output, string Error)> RunDotnet(string[] arguments,
+        IReadOnlyDictionary<string, string?>? environment = null)
     {
         var startInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -268,8 +393,7 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
             RedirectStandardError = true,
             UseShellExecute = false
         };
-        foreach (var argument in (string[])[typeof(VersionCalculator).Assembly.Location, "candidate-plan", "--inputs", inputsFile,
-                     "--source-ref", sourceRef, "--ledger-ref", LedgerRef, .. extraArguments ?? []])
+        foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
         if (environment is not null)
             foreach (var (name, value) in environment)

@@ -118,8 +118,12 @@ Use `--repo` to point at a different local checkout.
 
 The named refs must point directly to their pinned commits. The command checks both local tips before
 calculation and after rendering, then prints one deterministic JSON result with the validated pins,
-approved IDs, and selected stable package identities. Missing objects, mismatched tips, and invalid plans
-fail without a result. The command needs all referenced Git objects locally and never fetches. A release
+approved IDs, and selected stable package identities. `pack_properties` contains MSBuild XML with the
+selected versions and fingerprints, including reused packages needed as dependency floors. `build_projects`
+contains the sorted repository-relative paths of the selected projects that require a build. The command
+refuses selected dependencies on first-party package references because the current MSBuild range adapter
+bounds project references. Missing objects, mismatched tips, and invalid plans fail without a result.
+The command needs all referenced Git objects locally and never fetches. A release
 operator still needs to freeze the authoritative refs and recheck them at candidate admission. Qualification
 and promotion require separate authorization.
 
