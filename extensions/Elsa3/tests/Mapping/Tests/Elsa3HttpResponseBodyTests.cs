@@ -194,7 +194,8 @@ public sealed class Elsa3HttpResponseBodyTests
         var state = await ConvertAsync(Sequence("root",
             Activity("loop", "Elsa.ForEach", ("items", Expression("JavaScript", "return [1, 2];", typeName)))));
 
-        Assert.Equal("Object", ResultTypeAlias(Input(Node(state, "loop"), "Collection")));
+        // ForEach.Collection is a .NET object, which reads as Any, the dynamic kind (spec 1228 FR-018).
+        Assert.Equal("Any", ResultTypeAlias(Input(Node(state, "loop"), "Collection")));
     }
 
     private static Elsa3Activity Respond(params (string Name, JsonElement Value)[] properties) =>
@@ -204,7 +205,8 @@ public sealed class Elsa3HttpResponseBodyTests
     {
         var definition = Assert.IsType<JsonElement>(argument.Value.Value);
         var resultType = definition.GetProperty("resultType");
-        return resultType.TryGetProperty("alias", out var alias) ? alias.GetString() : resultType.GetProperty("Alias").GetString();
+        Assert.False(resultType.TryGetProperty("Alias", out _));
+        return resultType.GetProperty("alias").GetString();
     }
 
     private static Task<Elsa3MigrationResult<Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition>> ConvertResultAsync(Elsa3Activity root) =>

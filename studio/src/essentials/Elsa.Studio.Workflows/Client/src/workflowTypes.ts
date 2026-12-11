@@ -230,6 +230,8 @@ export interface ActivityCatalogItem {
   inputs: unknown[];
   outputs: unknown[];
   designFacets?: unknown[];
+  /** The activity type is marked `[AccessesUndeclaredVariables]` (spec 1231 FR-026); absent on older backends. */
+  accessesUndeclaredVariables?: boolean | null;
   paletteHints?: ActivityPaletteHints | null;
   available?: boolean;
   availabilityReason?: string | null;
@@ -332,7 +334,8 @@ export type RuntimeDiagnosticsSubject =
   | "incidents"
   | "diagnostics"
   | "containerVariables"
-  | "durableValues";
+  | "durableValues"
+  | "variableWrites";
 
 export type RuntimeDiagnosticsSubjectOverrides = Partial<Record<RuntimeDiagnosticsSubject, RuntimeDiagnosticsEvidenceLevel>>;
 
@@ -426,6 +429,7 @@ export const collectionKinds: CollectionKind[] = ["Single", "Array", "List", "Ha
 export interface ArgumentType extends StudioWorkflowRunInputTypeMetadata {
   alias: string;
   collectionKind: CollectionKind;
+  supportsNull?: boolean;
 }
 
 // Canonical scoped-variable declaration (Elsa.Expressions.Core.Models.VariableDefinition, ADR-0027).
@@ -456,6 +460,8 @@ export interface VisibleVariableView {
   scopeId: string;
   isWorkflowScope: boolean;
   type?: ArgumentType;
+  /** Display label of the declaring scope when it is not the workflow or a container (a graph's own variables, spec 1244). */
+  scopeLabel?: string;
 }
 
 // A non-blocking advisory that a container scope declares a name that shadows a visible ancestor
@@ -472,6 +478,31 @@ export interface ScopedVariableShadowingWarning {
 export interface ScopedVariableAnalysisResponse {
   visibleVariables: VisibleVariableView[];
   shadowingWarnings: ScopedVariableShadowingWarning[];
+  /** For a selected script activity with a literal body: the variables the body may write (spec 1231 FR-036). */
+  scriptWrites?: ScriptBodyWriteSet | null;
+}
+
+// The variables one script body may write, resolved as publication pins them (backend ScriptBodyWriteSet).
+export interface ScriptWorkflowStateEffects {
+  accessesState: boolean;
+  outputNames: string[];
+  writesCorrelationId: boolean;
+  writesInstanceName: boolean;
+  conservative: boolean;
+  // Present only when true: every possible access is indirect (spec 1234 FR-011 as amended).
+  indirectOnly?: boolean;
+}
+
+export interface ScriptBodyWriteSet {
+  workflowState?: ScriptWorkflowStateEffects;
+  variables: ScriptBodyWriteTarget[];
+  mayWriteEveryVisibleVariable: boolean;
+}
+
+export interface ScriptBodyWriteTarget {
+  name: string;
+  scopeId: string;
+  referenceKey: string;
 }
 
 export interface WorkflowManagementCapabilities {
@@ -481,7 +512,7 @@ export interface WorkflowManagementCapabilities {
 // Workflow inputs carry the argument-definition field set plus binding metadata. Collection-ness lives
 // on `type.collectionKind` (the legacy `isArray` boolean is gone). `referenceKey` is the stable identity
 // (a required positional on the backend InputDefinition). Defaults are typed JSON literals and use the
-// backend's `defaultSyntax: "Literal"` contract; `isRequired` and `isNullable` are first-class flags.
+// backend's `defaultSyntax: "Literal"` contract; requiredness is checked before defaults.
 export interface WorkflowInput extends StudioWorkflowRunInputDescriptor {
   referenceKey: string;
   name: string;
@@ -494,7 +525,6 @@ export interface WorkflowInput extends StudioWorkflowRunInputDescriptor {
   defaultValue?: unknown;
   defaultSyntax?: string | null;
   isRequired?: boolean;
-  isNullable: boolean;
   [key: string]: unknown;
 }
 
@@ -514,7 +544,6 @@ export interface WorkflowOutput {
   description: string;
   category: string;
   [key: string]: unknown;
-  isNullable: boolean;
 }
 
 // A selectable argument element type from the Expressions domain's variable-types capability.
@@ -522,6 +551,7 @@ export interface WorkflowOutput {
 // default-value editor (text/number/checkbox/date/none — tolerate unknown values). `typeName` is a
 // legacy fallback for older backends that returned it instead of `alias`.
 export interface VariableTypeDescriptor {
+  supportsNull?: boolean;
   alias: string;
   displayName?: string | null;
   category?: string | null;
@@ -609,6 +639,7 @@ export interface WorkflowTestRunInputContract {
     type: ArgumentType;
     isRequired: boolean;
     isNullable?: boolean;
+    supportsNull?: boolean;
     defaultValue?: unknown | null;
     hasDefaultValue?: boolean;
   }>;
@@ -877,6 +908,7 @@ export interface WorkflowExecutableRunResponse {
 }
 
 export interface WorkflowInstanceSummary {
+  instanceName?: string | null;
   workflowExecutionId: string;
   artifactId: string;
   definitionId: string;
@@ -907,6 +939,8 @@ export interface WorkflowInstanceSummary {
   activeIncidentCount?: number | null;
   /** Current blocking incidents; absent on older Runtime hosts. */
   blockingIncidentCount?: number | null;
+  /** Omitted by hosts without a per-run action permission hint. */
+  canManage?: boolean | null;
 }
 
 export interface WorkflowOutputValue {
@@ -933,6 +967,8 @@ export interface WorkflowInstanceDetails {
   persistenceMode?: PersistenceMode | null;
   /** `activity-level` when Durable, otherwise `boundary-level`; absent on older Runtime hosts. */
   inspectionGranularity?: InspectionGranularity | null;
+  /** Spec 1229 FR-009: the run's lost-update warnings, summed over its activity executions; absent on older hosts. */
+  lostUpdateWarningCount?: number | null;
 }
 
 /** A display hint: the endpoints still enforce every permission. */
@@ -959,6 +995,8 @@ export interface ActivityStateView {
 }
 
 export interface ActivityExecutionInspection {
+  workflowStateEffects?: string[];
+  workflowStateEffectReceipts?: { attemptId: string | null; acceptedAt: string; transition: "Completion" | "Suspension"; kinds: string[] }[];
   activityExecutionId: string;
   workflowExecutionId: string;
   executableNodeId: string;
@@ -982,6 +1020,86 @@ export interface ActivityExecutionInspection {
   attempt?: ActivityExecutionAttempt | null;
   boundary?: ActivityExecutionBoundary | null;
   metadata: Record<string, string>;
+  /** Spec 1221 write-history records of this execution; absent when it wrote no variable or on older hosts. */
+  variableWrites?: VariableWriteRecordView[] | null;
+  /** The completion a `Fault` lost update refused; its presence is when Accept recorded completion is offered. */
+  recordedCompletion?: RecordedCompletionView | null;
+  /** The input evaluations a background admission refresh superseded. */
+  inputRefreshes?: ActivityInputRefreshView[] | null;
+  /** Spec 1228: the warnings this execution raised, input expressions first; absent when none or on older hosts. */
+  warnings?: ExecutionWarningView[] | null;
+}
+
+/**
+ * One warning an execution raised (spec 1228, the shared run-time warning channel). It changed and refused nothing, and
+ * it never carries a value: `details` names paths, inputs and variables only.
+ */
+export interface ExecutionWarningView {
+  code: string;
+  severity: "Warning" | "Information" | string;
+  message: string;
+  /** `input` for an input expression's warning, `step` for the activity's own. */
+  source: "input" | "step" | string;
+  inputKey?: string | null;
+  executableNodeId: string;
+  activityExecutionId: string;
+  details: Record<string, string>;
+}
+
+/**
+ * Where a variable-lifecycle value stands (spec 1229 FR-006). The view never carries the value: a captured `null` is
+ * `captured`. `evidenceId` names the activity value evidence the payload read resolves; an operational value (overwritten
+ * or refused) becomes readable through the write-history read of spec 1229.
+ */
+export interface VariableLifecycleValueState {
+  state: "captured" | "omitted" | "redacted" | "expired" | string;
+  digest?: string | null;
+  evidenceId?: string | null;
+  isOperational?: boolean;
+}
+
+export interface VariableWriterView {
+  source: string;
+  executableNodeId?: string | null;
+  invocationId?: string | null;
+  attemptId?: string | null;
+}
+
+export type VariableWriteOutcome = "Blind" | "Current" | "LostUpdateWarning" | "ReturnedValue" | "LostUpdateFault" | "AcceptedOverride";
+
+export interface VariableWriteRecordView {
+  scopeId: string;
+  frameId?: string | null;
+  variableKey: string;
+  writer: VariableWriterView;
+  outcome: VariableWriteOutcome | string;
+  baseVersion?: number | null;
+  currentVersion: number;
+  newVersion: number;
+  commitOrder: number;
+  commitSequence?: number | null;
+  occurredAt: string;
+  overwrittenWriter?: VariableWriterView | null;
+  writtenValue?: VariableLifecycleValueState | null;
+  overwrittenValue?: VariableLifecycleValueState | null;
+  rejectedValue?: VariableLifecycleValueState | null;
+}
+
+export interface RecordedCompletionView {
+  selectionState: string;
+  outcomeNames: string[];
+  attemptId: string;
+  attemptOrdinal?: number | null;
+  variableWrites: Array<{ variableKey: string; value: VariableLifecycleValueState }>;
+}
+
+export interface ActivityInputRefreshView {
+  supersededEvaluation: number;
+  replacedByEvaluation: number;
+  supersededMaterializedAt: string;
+  refreshedAt: string;
+  changes: Array<{ scopeId: string; variableKey: string; readVersion: number; currentVersion: number }>;
+  supersededInputs: Array<{ inputKey: string; value: VariableLifecycleValueState }>;
 }
 
 export interface ActivityExecutionAttempt {
@@ -1287,6 +1405,8 @@ export interface RuntimeValueTypeDescriptor {
 }
 
 export interface ActivityExecutionStateSummary {
+  workflowStateEffects?: string[];
+  workflowStateEffectReceipts?: { attemptId: string | null; acceptedAt: string; transition: "Completion" | "Suspension"; kinds: string[] }[];
   executionSequence?: number;
   activityExecutionId: string;
   workflowExecutionId: string;

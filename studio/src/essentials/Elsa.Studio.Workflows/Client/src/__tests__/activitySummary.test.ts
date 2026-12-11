@@ -48,6 +48,13 @@ describe("formatActivitySummary", () => {
     expect(formatActivitySummary(node({ text: wrapped("Literal", { a: 1 }) }), catalog([textInput]))).toBeUndefined();
   });
 
+  it("treats Object JSON text as structured but keeps other Object text", () => {
+    expect(formatActivitySummary(node({ text: wrapped("Object", '{"a":1}') }), catalog([textInput]))).toBeUndefined();
+    expect(formatActivitySummary(node({ text: wrapped("Object", "[1]") }), catalog([textInput]))).toBeUndefined();
+    expect(formatActivitySummary(node({ text: wrapped("Object", "{ not json") }), catalog([textInput]))).toBe('"{ not json"');
+    expect(formatActivitySummary(node({ text: wrapped("Literal", "[draft]") }), catalog([textInput]))).toBe('"[draft]"');
+  });
+
   it("shows the raw source for a text expression", () => {
     const summary = formatActivitySummary(node({ text: wrapped("JavaScript", "total > 100") }), catalog([textInput]));
     expect(summary).toBe("total > 100");
@@ -97,7 +104,7 @@ describe("HTTP endpoint summaries", () => {
   const pathInput = { name: "Path", referenceKey: "Path", typeName: "System.String", order: 10 };
   const startInput = { name: "CanStartWorkflow", referenceKey: "CanStartWorkflow", typeName: "System.Boolean", order: 0 };
   const endpointCatalog = (inputs: unknown[] = [startInput, pathInput]) => ({
-    ...catalog(inputs), activityTypeKey: "Elsa.Activities.Http.Activities.HttpEndpoint"
+    ...catalog(inputs), activityTypeKey: "Elsa.HttpEndpoint"
   });
 
   it.each(["expanded", "wire"])("shows Path instead of CanStartWorkflow on a %s node", shape => {

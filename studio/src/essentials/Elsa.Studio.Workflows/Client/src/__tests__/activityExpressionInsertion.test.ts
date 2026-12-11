@@ -17,14 +17,14 @@ function plan(value: unknown = snapshot.source, packet = result, choice = source
 }
 function definition(parameters: Record<string, unknown> = {}) {
   return { language: "JavaScript", source: snapshot.source, resultType: { alias: "String", collectionKind: "Single" }, parameters,
-    options: { custom: true }, capabilityProfile: "binding-pure-v1", metadata: { manual: "keep" }, extra: { untouched: true } };
+    options: { custom: true }, capabilityProfile: "binding-readonly-v1", metadata: { manual: "keep" }, extra: { untouched: true } };
 }
 it("promotes source using the authoritative alias/collection shape and never a source label", () => {
   const planned = plan(); expect(planned.supported).toBe(true);
   if (!planned.supported) return;
   expect(planned.alias).toBe("data"); expect(planned.selection).toEqual({ anchor: 8, head: 8 });
   const next = expressionValueFromHistory("left+" + planned.insert, planned.historyValue, "JavaScript")!.value as ReturnType<typeof definition>;
-  expect(next).toMatchObject({ source: "left+REFERENCE(data)", language: "JavaScript", resultType: result.target!.type, parameters: { data: parameter }, options: {}, capabilityProfile: "binding-pure-v1" });
+  expect(next).toMatchObject({ source: "left+REFERENCE(data)", language: "JavaScript", resultType: result.target!.type, parameters: { data: parameter }, options: {}, capabilityProfile: "binding-readonly-v1" });
 });
 it("uses the variable's name and allocates a unique alias when that name is taken", () => {
   const variable = { kind: "Variable" as const, declaringScopeNodeId: "workflow", variableKey: "orders" };

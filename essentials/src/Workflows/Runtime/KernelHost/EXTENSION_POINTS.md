@@ -17,9 +17,8 @@ what it adds, and what it consumes.
 - preserves independent publication observers, including Studio's workflow library observer.
 
 `WorkflowsRuntimeKernelFeature.IsComposedIn(shellServices)` tells a host whether a shell composes the feature. The
-Workbench uses it to hide the `kernel-unsupported` set (`NativeActivityCatalog`) from that shell's toolbox only, as an
-`IPostConfigureOptions<ActivityAvailabilityOptions>` that runs after the shell's own availability rules. The feature
-cannot do this itself, since runtime projects take no design reference.
+feature also composes the activity registry. The catalog and the activation coordinator use its registrations and the
+module's availability reason for the pinned activity version.
 
 ## Implemented replacement contracts
 

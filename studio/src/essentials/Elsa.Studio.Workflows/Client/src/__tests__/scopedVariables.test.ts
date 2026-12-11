@@ -32,7 +32,7 @@ const sequence = (nodeId: string, activities: ActivityNode[], variables: Variabl
 
 const forEachCatalog: ActivityCatalogItem = {
   activityVersionId: "foreach-v1",
-  activityTypeKey: "Elsa.Activities.ControlFlow.Activities.ForEach",
+  activityTypeKey: "Elsa.ForEach",
   version: "1.0.0",
   category: "Control Flow",
   displayName: "For Each",

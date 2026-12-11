@@ -9,7 +9,7 @@ public enum Elsa3NodeRewriteKind
     /// <summary>SetVariable: an Elsa 3 variable becomes a variable reference with its computed declaring scope.</summary>
     VariableReference,
 
-    /// <summary>SetOutput: in a reusable workflow a declared output becomes a write to its synthesized variable.</summary>
+    /// <summary>SetOutput: in a reusable workflow, the graph Set Output of the declared output, named exactly (spec 1244).</summary>
     ReusableOutputWrite,
 
     /// <summary>Complete/End: finish in a plain workflow's root, a Complete node in a reusable workflow.</summary>
@@ -25,5 +25,11 @@ public enum Elsa3NodeRewriteKind
     LoopVariableReferences,
 
     /// <summary>HttpEndpoint: ResponseMode Sync and the request projections.</summary>
-    HttpTriggerResponseMode
+    HttpTriggerResponseMode,
+
+    /// <summary>BulkDispatchWorkflows: the generated Dispatch child, the branches and the wait (spec 1242).</summary>
+    BulkDispatchChild,
+
+    /// <summary>SendHttpRequest: a computed Authorization folded into the request headers (spec 1250).</summary>
+    HttpRequestAuthorization
 }

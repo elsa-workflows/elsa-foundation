@@ -9,7 +9,7 @@ export async function corePreviewTestRunInspectorJourney(page: Page, info: TestI
     expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
     return await response.json() as T;
   };
-  const type = "Elsa.Activities.Scheduling.Activities.Delay";
+  const type = "Elsa.Delay";
   const catalog = await api<{ items: Array<{ definition: { activityTypeKey: string; headVersionId: string } }> }>(
     `/design/activities/definitions?search=${encodeURIComponent(type)}`);
   const delay = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;

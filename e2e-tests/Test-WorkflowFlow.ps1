@@ -23,7 +23,7 @@ param(
 Write-Host "== Single WriteLine workflow ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
 
-$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
+$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
 
 $root = New-ActivityNode -NodeId "write-root" -VersionId $writeLine -Inputs @(
     (New-LiteralInput -ReferenceKey "text" -Value $Message)   # WriteLine's input key is lowercase 'text'

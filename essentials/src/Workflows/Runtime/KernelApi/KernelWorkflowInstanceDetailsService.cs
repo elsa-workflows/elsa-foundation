@@ -13,7 +13,8 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 
 internal sealed class KernelWorkflowInstanceDetailsService(
     KernelRunReader runs,
-    IActivityInspectionContextAsync authorization) : IWorkflowInstanceDetailsService
+    IActivityInspectionContextAsync authorization,
+    KernelRunManagementAccess management) : IWorkflowInstanceDetailsService
 {
     // A kernel turn commits one durable boundary and can execute several activities within it.
     private static readonly RuntimePersistenceModeProjection Balanced = RuntimePersistenceModeProjection.For(PersistenceMode.Balanced);
@@ -27,9 +28,11 @@ internal sealed class KernelWorkflowInstanceDetailsService(
         if (!await authorization.CanInspectStructureAsync(state, cancellationToken)) return null;
 
         var canInspectSensitive = await authorization.CanInspectSensitiveValuesAsync(state, cancellationToken);
+        var canManage = run.IsolatedReads is null && await management.CanManageAsync(
+            await management.GetCallerAsync(cancellationToken), state, cancellationToken);
         var mode = run.Header.Ephemeral ? Ephemeral : Balanced;
         return new WorkflowInstanceDetailsView(
-            WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive),
+            WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive) with { CanManage = canManage },
             [],
             [],
             run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind
@@ -37,8 +40,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
                 : ProjectOutputs(await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken), canInspectSensitive),
             mode.PersistenceMode,
             mode.InspectionGranularity,
-            // Operator routes authorize the selected execution independently.
-            Permissions: new WorkflowInstancePermissionsView(CanManage: false, CanInspectValues: canInspectSensitive))
+            Permissions: new WorkflowInstancePermissionsView(canManage, canInspectSensitive))
             { ActivitiesDeferred = KernelActivityTimeline.Supports(run.Header) };
     }
 

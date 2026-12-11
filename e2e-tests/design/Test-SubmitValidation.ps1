@@ -11,7 +11,7 @@ param(
 . "$PSScriptRoot/../_ElsaCommon.ps1"
 
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$writeLine = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+$writeLine = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
 $operationKey = "submit-validation-$([guid]::NewGuid().ToString('N'))"
 $request = @{
     operationKey = $operationKey

@@ -135,7 +135,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             var scope = scopes.CreateAsyncScope();
             return (scope.ServiceProvider, scope);
-        });
+        }, new LoggedExecutionWarnings(logs.CreateLogger<PortableNativeExpressions>()));
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             Scripts = new ScopedScripts(scopes),
@@ -463,7 +463,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         foreach (var result in failures)
             logger.LogError("Definition {DefinitionId} slot {SlotName} did not resume serving on the kernel: {Diagnostic}",
                 result.Slot.WorkflowDefinitionId, result.Slot.SlotName, result.Diagnostic);
-        if (failures.Length > 0)
+        if (failures.Any(result => result.FailedStep != WorkflowActivationStep.ActivityRegistration))
             throw new InvalidOperationException("The kernel shell could not serve all active publications. See the host log for the affected slots.");
     }
 
@@ -508,7 +508,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             UserTaskWaits = serving.Capabilities.UserTaskWaits
         };
         return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
-            scopedHttpTransport: testTenant is not null);
+            scopedHttpTransport: testTenant is not null,
+            activityRegistry: LegacyActivitySource.ForCapabilities(scope.ServiceProvider, reconstruction));
     }
 
     private bool ValidateGraphOutput(GraphOutputAssignment output, JsonNode value)
@@ -521,12 +522,13 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     {
         if (!Enum.TryParse<CollectionKind>(output.CollectionKind, out var collectionKind) || !Enum.IsDefined(collectionKind))
             return false;
-        var isAny = output.TypeAlias == "Elsa.Any";
+        // Elsa.Any and Object are older names that read as Any (spec 1228 FR-018).
+        var isAny = TypeAliasConvention.ReadAlias(output.TypeAlias) == TypeAliasConvention.AnyAlias;
         if (isAny && collectionKind == CollectionKind.Single)
             return true;
 
         const string name = "value";
-        var type = new TypeReference(isAny ? "Object" : output.TypeAlias, collectionKind);
+        var type = new TypeReference(isAny ? TypeAliasConvention.AnyAlias : output.TypeAlias, collectionKind);
         var contract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
             [new WorkflowDeclaredInput(name, type, isRequired: true)]);
         return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
@@ -610,12 +612,12 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {
-        public async ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments,
+        public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
             CancellationToken cancellationToken)
         {
             await using var scope = scopes.CreateAsyncScope();
             var evaluator = scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>();
-            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, cancellationToken);
+            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, undefinedAsNull, cancellationToken);
         }
     }
 }

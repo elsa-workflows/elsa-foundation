@@ -7,12 +7,21 @@ namespace Kernel.Native;
 // executable dependency-closure identity, a product fingerprint or cross-binary rollout qualification.
 internal static class NativeRecoveryMaterial
 {
-    internal static JsonObject Describe(Workflow workflow) => new()
+    internal static JsonObject Describe(Workflow workflow)
     {
-        ["workflow"] = workflow.Id, ["root"] = workflow.Root.Id, ["variables"] = Values.From(workflow.Variables),
-        ["parents"] = Values.From(workflow.Parents.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new { p.Key, Parent = p.Value.Id })),
-        ["nodes"] = new JsonArray(workflow.Nodes.Values.OrderBy(n => n.Id, StringComparer.Ordinal).Select(DescribeNode).ToArray())
-    };
+        var material = new JsonObject
+        {
+            ["workflow"] = workflow.Id, ["root"] = workflow.Root.Id, ["variables"] = Values.From(workflow.Variables),
+            ["parents"] = Values.From(workflow.Parents.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new { p.Key, Parent = p.Value.Id })),
+            ["nodes"] = new JsonArray(workflow.Nodes.Values.OrderBy(n => n.Id, StringComparer.Ordinal).Select(DescribeNode).ToArray())
+        };
+        // The policy changes what an expression or a script yields; a workflow without it describes as before.
+        if (workflow.UndefinedAsNull) material["undefinedAsNull"] = true;
+        if (workflow.DefaultOnNull) material["defaultOnNull"] = true;
+        // The strategy changes what a fault does to the run; a workflow without one describes as before.
+        if (workflow.IncidentStrategy is { } strategy) material["incidentStrategy"] = strategy.ToString();
+        return material;
+    }
 
     /// <summary>A Switch's cases in order: each label and its condition's binding.</summary>
     internal static JsonArray DescribeCases(Node n) => new(n.Cases.Select(c => (JsonNode?)new JsonObject
@@ -35,14 +44,25 @@ internal static class NativeRecoveryMaterial
     internal static JsonObject? DescribeBinding(Binding? b) => b switch
     {
         null => null,
-        HostExpressionBinding h => new JsonObject
+        HostExpressionBinding h => DescribeHost(h),
+        ConvertedBinding c => new JsonObject { ["Kind"] = c.GetType().FullName, ["Source"] = DescribeBinding(c.Source), ["Conversion"] = Values.From(c.Conversion), ["Part"] = c.Part },
+        _ => new JsonObject { ["Kind"] = b.GetType().FullName, ["Value"] = JsonSerializer.SerializeToNode(b, b.GetType()) },
+    };
+
+    private static JsonObject DescribeHost(HostExpressionBinding h)
+    {
+        var material = new JsonObject
         {
             ["Kind"] = h.GetType().FullName,
             ["Language"] = h.Language, ["Text"] = h.Text, ["ResultType"] = h.ResultType, ["Options"] = h.Options?.DeepClone(),
             ["Parameters"] = new JsonArray(h.Parameters.Select(p => (JsonNode?)new JsonObject { ["Name"] = p.Name, ["Value"] = DescribeBinding(p.Value) }).ToArray()),
-        },
-        _ => new JsonObject { ["Kind"] = b.GetType().FullName, ["Value"] = JsonSerializer.SerializeToNode(b, b.GetType()) },
-    };
+        };
+        // What the expression may read by a computed name decides what it yields; one without such reads describes as before.
+        // A refused read has no variable. Why it is refused is host wording, which may change without changing a run.
+        if (h.VariableReads is { } reads)
+            material["VariableReads"] = new JsonArray(reads.Select(r => (JsonNode?)new JsonObject { ["Name"] = r.Name, ["Variable"] = r.Variable }).ToArray());
+        return material;
+    }
 
     private static JsonObject DescribeNode(Node n)
     {
@@ -52,9 +72,15 @@ internal static class NativeRecoveryMaterial
             Children = n.Children.Select(c => c.Id).ToArray(), n.Connections,
             Gateways = n.Gateways.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(), Captures = n.Captures.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
             Inputs = n.Inputs.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new
-                { p.Key, Kind = p.Value.GetType().FullName, Value = p.Value is HostExpressionBinding ? DescribeBinding(p.Value) : JsonSerializer.SerializeToNode(p.Value, p.Value.GetType()) }).ToArray()
+                { p.Key, Kind = p.Value.GetType().FullName, Value = p.Value is HostExpressionBinding or ConvertedBinding ? DescribeBinding(p.Value) : JsonSerializer.SerializeToNode(p.Value, p.Value.GetType()) }).ToArray()
         })!.AsObject();
         if (n.JobTimeout is { } timeout) material["JobTimeoutTicks"] = timeout.Ticks;
+        // A capture's conversion is part of what the capture writes; a node without any describes as before.
+        if (n.CaptureConversions.Count != 0)
+            material["CaptureConversions"] = new JsonObject(n.CaptureConversions.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Values.From(p.Value))));
+        // A write's null contract is part of what it writes (#6794); a node without any describes as before.
+        if (n.NullContracts.Count != 0)
+            material["NullContracts"] = new JsonObject(n.NullContracts.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Values.From(p.Value))));
         // A Switch's cases are part of what it is; a node without any describes as before.
         if (n.Cases.Count != 0) material["Cases"] = DescribeCases(n);
         if (n.Graph is not null) material["Graph"] = DescribeGraph(n);

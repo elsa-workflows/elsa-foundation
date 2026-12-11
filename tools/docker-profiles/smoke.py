@@ -32,6 +32,13 @@ ACTOR_PROFILES = {ESSENTIALS, "elsa3-import", CORE}
 WRITE_LINE = "Elsa.Activities.Primitives.Activities.WriteLine"
 WRITE_LINE_NODE = "write-line"
 LOGIN_PATH = "/_elsa/identity/login"
+IDENTITY_BOOTSTRAP_PATH = "/_elsa/identity/bootstrap"
+IDENTITY_SESSION_PATH = "/_elsa/identity/session"
+# The local sign-in provider id and kind the ASP.NET Core Identity feature advertises through bootstrap.
+LOCAL_IDENTITY_PROVIDER = "aspnetcore-identity"
+LOCAL_IDENTITY_KIND = "password"
+# The baked Core lock must carry the Identity API its matching Studio signs in through (#6619).
+CORE_REQUIRED_PACKAGES = ("elsa.foundation.identity.api",)
 COOKIE_DIRECTORY = "/tmp/elsa-profile-smoke"
 COOKIE_JAR = f"{COOKIE_DIRECTORY}/cookies"
 COOKIE_HEADER = f"{COOKIE_DIRECTORY}/cookie-header"
@@ -369,6 +376,44 @@ def verify_core_profile(container):
     return check_core_profile(capabilities, expression_types, set(catalogs["Addable"]), catalogs["All"], status)
 
 
+def check_core_sign_in(bootstrap, anonymous_session, signed_in_session):
+    """Hold what the matching Core Studio needs from the Server to sign in (#6619).
+
+    Studio reads /_elsa/identity/bootstrap, signs in with its default enabled provider (else the first enabled one)
+    through that provider's challenge, then reads /_elsa/identity/session. Core serves the local password provider,
+    so bootstrap must discover it with the login page as its challenge, and the session must follow the sign-in.
+    """
+    providers = bootstrap.get("providers") if isinstance(bootstrap, dict) else None
+    if not isinstance(providers, list):
+        raise RuntimeError("Core identity bootstrap did not list its providers")
+    provider = next((item for item in providers if item.get("enabled") and item.get("isDefault")), None) or next(
+        (item for item in providers if item.get("enabled")), None)
+    if provider is None:
+        raise RuntimeError("Core identity bootstrap listed no enabled sign-in provider")
+    if (provider.get("id"), provider.get("kind")) != (LOCAL_IDENTITY_PROVIDER, LOCAL_IDENTITY_KIND):
+        raise RuntimeError(f"Core identity bootstrap did not discover the local sign-in provider: "
+                           f"{provider.get('id')} ({provider.get('kind')})")
+    challenge = provider.get("challenge") or {}
+    if challenge.get("url") != LOGIN_PATH or str(challenge.get("method", "GET")).upper() != "GET":
+        raise RuntimeError(f"Core identity bootstrap did not challenge the local login page: {challenge}")
+    if anonymous_session.get("status") != "anonymous":
+        raise RuntimeError(f"Core identity session was not anonymous before sign-in: {anonymous_session.get('status')}")
+    if signed_in_session.get("status") != "authenticated":
+        raise RuntimeError(f"Core identity session did not follow the sign-in: {signed_in_session.get('status')}")
+    return {"identity": {"bootstrapPath": IDENTITY_BOOTSTRAP_PATH, "provider": provider["id"], "kind": provider["kind"],
+                         "default": bool(provider.get("isDefault")), "challengeUrl": challenge["url"],
+                         "sessionPath": IDENTITY_SESSION_PATH, "anonymousSession": anonymous_session["status"],
+                         "signedInSession": signed_in_session["status"]}}
+
+
+def verify_core_sign_in(container):
+    """Run the Studio sign-in discovery against this Core server, after the smoke has signed in."""
+    bootstrap = read_json(container, IDENTITY_BOOTSTRAP_PATH, authenticated=False)
+    anonymous = read_json(container, IDENTITY_SESSION_PATH, authenticated=False)
+    signed_in = read_json(container, IDENTITY_SESSION_PATH)
+    return check_core_sign_in(bootstrap, anonymous, signed_in)
+
+
 def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_resume=False):
     environment = "Production" if preset else "Development"
     create = ["create", "--pull", "never", "--network", network,
@@ -434,6 +479,7 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                         results.update(verify_curated_profile(container, args))
                     if args.variant == CORE:
                         results.update(verify_core_profile(container))
+                        results.update(verify_core_sign_in(container))
                 lines = docker("logs", container).splitlines()
                 if migrated_directory and results["migratedFiles"]["output"] not in lines:
                     raise RuntimeError("Output from the mounted catalog activity was absent from container logs")
@@ -677,6 +723,8 @@ def verify_foundation_host_without_attention(image_id):
 
 def verify_profile(args):
     providers = ("microsoft.entityframeworkcore.sqlite", "npgsql.entityframeworkcore.postgresql") if args.variant == ESSENTIALS else ()
+    if args.variant == CORE:
+        providers = CORE_REQUIRED_PACKAGES
     args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == ESSENTIALS,
                                                        image_builder=args.image_builder, required_packages=providers)
     with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:

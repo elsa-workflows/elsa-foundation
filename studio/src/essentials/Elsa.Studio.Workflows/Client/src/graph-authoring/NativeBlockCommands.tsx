@@ -7,7 +7,7 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioButton, OverflowMenu, StudioDialog, StudioDialogFooter, TechnicalDetails, StudioField } from "@elsa-workflows/studio-ui";
 import { getChildSlots, resolveScope, sequenceStructureKind, flowchartStructureKind } from "../workflowAdapter";
 import { bpmnStructureKind, type BpmnElement } from "../bpmn/bpmnTypes";
-import { applyNativeBlockPlan, planCreateNativeBlock, planExtractNativeBlock, planUngroupNativeBlock, type NativeBlockContext, type NativeBlockDocument, type NativeBlockKind, type NativeBlockPlan } from "./nativeBlocks";
+import { applyNativeBlockPlan, nativeBlockTypeKeys, planCreateNativeBlock, planExtractNativeBlock, planUngroupNativeBlock, type NativeBlockContext, type NativeBlockDocument, type NativeBlockKind, type NativeBlockPlan } from "./nativeBlocks";
 import { nativeBlockEditorDocument, nativeBlockPlannerContext } from "./nativeBlockEditorContext";
 import type { BlockPromotionHost } from "./BlockPromotionDialog";
 import type { ActivityNode } from "../workflowTypes";
@@ -54,6 +54,7 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
   const [promoting, setPromoting] = useState<string | null>(null);
   const [promotionStatus, setPromotionStatus] = useState<{ message: string; nodeId: string; versionId: string } | null>(null);
   const promotionReasonId = useId();
+  const bpmnVersionReasonId = useId();
   const nameInput = useRef<HTMLInputElement>(null);
   const committingRef = useRef(false);
   const request = useRef(0);
@@ -99,8 +100,13 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
     : promotion.capabilitiesState === "failed" ? "Reusable activity authoring is unavailable on this server." : undefined;
   const kind: NativeBlockKind | "bpmn" = bpmnScope ? "bpmn" : action === "flowchart" ? "flowchart" : action === "extract" && scope?.owner.structure?.kind === flowchartStructureKind ? "flowchart" : "sequence";
   const kindLabel = kind === "bpmn" ? "BPMN subprocess" : kind === "sequence" ? "Sequence" : "Flowchart";
-  const typeKey = kind === "bpmn" ? "Elsa.Activities.Bpmn.Activities.BpmnProcess" : `Elsa.Activities.${kindLabel}.Activities.${kindLabel}`;
+  const typeKey = kind === "bpmn" ? "Elsa.BpmnProcess" : nativeBlockTypeKeys[kind];
   const choices = props.context.catalog.filter(item => item.available !== false && item.activityTypeKey === typeKey);
+
+  const bpmnVersionUnavailable = !unavailable && bpmnScope && choices.length === 0
+    ? "This host offers no available BPMN process version." : undefined;
+  const createOrExtractDisabled = !!(unavailable || bpmnVersionUnavailable);
+  const bpmnVersionDescription = bpmnVersionUnavailable ? bpmnVersionReasonId : undefined;
   const begin = (next: Action) => {
     setAction(next); setPlan(null); setMessages([]); setName(""); setDescription(""); setVersion(""); setRetryValidation(false);
   };
@@ -168,16 +174,18 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
         ...(bpmnScope ? [{ id: "bpmn", label: "Create BPMN subprocess", onSelect: () => begin("bpmn") }]
           : [{ id: "sequence", label: "Create Sequence block", onSelect: () => begin("sequence") },
             { id: "flowchart", label: "Create Flowchart block", onSelect: () => begin("flowchart") }]
-        ).map(item => ({ ...item, group: "Create and organize blocks", disabled: !props.context.canEdit || !supported })),
-        { id: "extract", group: "Create and organize blocks", label: "Extract block…", disabled: !props.context.canEdit || !supported || !props.selectedNodeIds.length, onSelect: () => begin("extract") },
+        ).map(item => ({ ...item, group: "Create and organize blocks", disabled: createOrExtractDisabled, describedBy: bpmnVersionDescription })),
+        { id: "extract", group: "Create and organize blocks", label: "Extract block…", disabled: createOrExtractDisabled || !props.selectedNodeIds.length,
+          describedBy: bpmnVersionDescription, onSelect: () => begin("extract") },
         { id: "ungroup", group: "Create and organize blocks", label: "Ungroup…", disabled: !props.context.canEdit || !supported || !isBlock, onSelect: () => begin("ungroup") },
         ...(isBlock && selected ? [{ id: "open", group: "Selected block", label: `Open ${label || "block"} (${childCount} steps)`, onSelect: () => props.open(selected.nodeId) },
           ...(promotion ? [{ id: "promote", group: "Selected block", label: "Promote to reusable activity…",
             disabled: !props.context.canEdit || promotion.capabilitiesState !== "ready", describedBy: promotionUnavailable ? promotionReasonId : undefined,
             onSelect: () => { setPromotionStatus(null); setPromoting(selected.nodeId); } }] : [])] : [])
       ]}
-      notes={unavailable || promotionUnavailable ? <div className="wf-block-menu-notes">
+      notes={unavailable || bpmnVersionUnavailable || promotionUnavailable ? <div className="wf-block-menu-notes">
         {unavailable ? <p>{unavailable}</p> : null}
+        {bpmnVersionUnavailable ? <p id={bpmnVersionReasonId}>{bpmnVersionUnavailable}</p> : null}
         {promotionUnavailable ? <p id={promotionReasonId}>{promotionUnavailable}</p> : null}
       </div> : null} />
     {bpmnScope && props.endpoint ? <Suspense fallback={<span role="status">Loading BPMN interchange…</span>}><BpmnInterchangeCommands {...props} endpoint={props.endpoint} /></Suspense> : null}
@@ -225,12 +233,14 @@ function findNode(node: ActivityNode, nodeId: string, catalog: NativeBlockContex
   return undefined;
 }
 
-export function NativeBlockDialog({ title, onClose, dismissDisabled, initialFocusRef, footer, children }: {
+export function NativeBlockDialog({ title, onClose, dismissDisabled, initialFocusRef, onCloseAutoFocus, footer, children }: {
   title: string; onClose(): void; dismissDisabled?: boolean; initialFocusRef?: RefObject<HTMLElement | null>;
+  onCloseAutoFocus?: (event: Event) => void;
   footer: ReactNode; children: ReactNode;
 }) {
   return <StudioDialog open title={title} closeLabel={`Close ${title}`} className="wf-block-dialog"
-    dismissOnOutsideClick={false} dismissDisabled={dismissDisabled} initialFocusRef={initialFocusRef} onClose={onClose} footer={footer}>
+    dismissOnOutsideClick={false} dismissDisabled={dismissDisabled} initialFocusRef={initialFocusRef} onClose={onClose}
+    onCloseAutoFocus={onCloseAutoFocus} footer={footer}>
     <div className="wf-block-dialog-body">{children}</div>
   </StudioDialog>;
 }

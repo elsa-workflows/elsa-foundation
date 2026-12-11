@@ -22,7 +22,7 @@ $completed = $false
 try {
     Start-OwnedElsaServer -BaseUrl $BaseUrl -ContentRoot $contentRoot -TimeoutSec $StartupTimeoutSeconds
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-    $writeLineId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+    $writeLineId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
     Stop-OwnedElsaServer
 
     $stamp = [guid]::NewGuid().ToString('N')

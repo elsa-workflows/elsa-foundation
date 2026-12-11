@@ -4,9 +4,9 @@ import { createActivityNode } from "../workflowAdapter";
 import { flowchartStructureKind } from "../flowchartStartNode";
 
 const starterActivityTypes = [
-  "Elsa.Activities.Flowchart.Activities.Flowchart",
-  "Elsa.Activities.Http.Activities.HttpEndpoint",
-  "Elsa.Activities.Http.Activities.WriteHttpResponse"
+  "Elsa.Flowchart",
+  "Elsa.HttpEndpoint",
+  "Elsa.WriteHttpResponse"
 ] as const;
 const starterActivityNames = ["Flowchart", "HTTP Endpoint", "Write HTTP Response"] as const;
 
@@ -50,7 +50,7 @@ export function createHttpStarterState(catalog: ActivityCatalogItem[]) {
     inputs: [
       { referenceKey: "Path", value: { expressionType: "Literal", value: "/hello" } },
       { referenceKey: "SupportedMethods", value: { expressionType: "Object", value: '["POST"]' } },
-      { referenceKey: "CanStartWorkflow", value: { expressionType: "Literal", value: "true" } }
+      { referenceKey: "CanStartWorkflow", value: { expressionType: "Literal", value: true } }
     ],
     outputs: []
   };
@@ -59,7 +59,7 @@ export function createHttpStarterState(catalog: ActivityCatalogItem[]) {
     inputs: [
       { referenceKey: "Body", value: { expressionType: "Literal", value: '{"message":"Hello from Elsa"}' } },
       { referenceKey: "ContentType", value: { expressionType: "Literal", value: "application/json" } },
-      { referenceKey: "StatusCode", value: { expressionType: "Literal", value: "200" } }
+      { referenceKey: "StatusCode", value: { expressionType: "Literal", value: 200 } }
     ],
     outputs: []
   };

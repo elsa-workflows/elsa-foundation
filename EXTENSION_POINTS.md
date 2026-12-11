@@ -69,7 +69,7 @@ not automatic constitution violations.
 |---|---|
 | Expressions (evaluator + descriptor providers) | [`essentials/src/Expressions/Elsa.Expressions/EXTENSION_POINTS.md`](essentials/src/Expressions/Elsa.Expressions/EXTENSION_POINTS.md) |
 | Expressions API (descriptor projections and capability declaration) | [`essentials/src/Expressions/Api/EXTENSION_POINTS.md`](essentials/src/Expressions/Api/EXTENSION_POINTS.md) |
-| JavaScript expressions (pre/post-processors) | [`essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/EXTENSION_POINTS.md`](essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/EXTENSION_POINTS.md) |
+| JavaScript expressions (host functions, .NET-usage analysis, script analyzers) | [`essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/EXTENSION_POINTS.md`](essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/EXTENSION_POINTS.md) |
 | JavaScript rendering (declaration contributors) | [`essentials/src/Expressions/JavaScript/Rendering/Elsa.Expressions.JavaScript.Rendering/EXTENSION_POINTS.md`](essentials/src/Expressions/JavaScript/Rendering/Elsa.Expressions.JavaScript.Rendering/EXTENSION_POINTS.md) |
 | Liquid expressions (rendering lifecycle) | [`essentials/src/Expressions/Liquid/EXTENSION_POINTS.md`](essentials/src/Expressions/Liquid/EXTENSION_POINTS.md) |
 
@@ -183,6 +183,7 @@ not automatic constitution violations.
 | Workflows design — model, activity-input option providers, mutation events, commands, diff engine, safe folder deletion | [`essentials/src/Workflows/Design/Api/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Api/EXTENSION_POINTS.md) |
 | Workflows design — draft validators | [`essentials/src/Workflows/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md) |
 | Workflows design — reconciliation sources | [`essentials/src/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md) |
+| Workflows design — JSON reconciliation source contribution and catalog reader/writer | [`essentials/src/Workflows/Design/Reconciliation/Json/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Reconciliation/Json/EXTENSION_POINTS.md) |
 | Workflows design — persistence commands and stores (opt-in EF Core) | [`essentials/src/Workflows/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 | Workflows publishing engine — compiler, slot authority/policy/preflight, publication activation, compilation fan-in, and activity-template registries | [`essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/EXTENSION_POINTS.md`](essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/EXTENSION_POINTS.md) |
 | Workflows publishing API — HTTP endpoints, transport authorization, and activity-draft publish/test-run | [`essentials/src/Workflows/Publishing/Api/EXTENSION_POINTS.md`](essentials/src/Workflows/Publishing/Api/EXTENSION_POINTS.md) |

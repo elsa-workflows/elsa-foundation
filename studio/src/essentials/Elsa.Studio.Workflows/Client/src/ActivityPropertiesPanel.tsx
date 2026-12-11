@@ -31,8 +31,8 @@ import type {
   StudioExpressionEditingMode
 } from "@elsa-workflows/studio-sdk";
 import { GenericObjectExpandedEditor, objectExpressionEditorId } from "./objectExpressionEditor";
-import { isJsonTypeName } from "./jsonType";
-import type { ActivityNode, VisibleVariableView, WorkflowDefinitionState } from "./workflowTypes";
+import { isJsonElementTypeName } from "./jsonType";
+import type { ActivityNode, ScriptBodyWriteSet, VisibleVariableView, WorkflowDefinitionState } from "./workflowTypes";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ScopedVariableAnalysisStatus } from "./api/workflowDesign";
 import {
@@ -92,6 +92,7 @@ import {
 import { ActivityDataBindingChangeProvider, ActivityDataSelectionProvider, ChooseDataButton, focusBeside, useActivityDataSelectionAvailable } from "./ActivityDataChooser";
 import { activityDataMemberDescriptors } from "./activityDataPickerModel";
 import { ActivityOutputIcon } from "./activityOutputIcon";
+import { isVariableReferenceInput, VariableReferenceInputRow, VariableWritesSummary, WorkflowStateEffectsSummary } from "./variableReferenceInput";
 // Imported directly. As a lazy component it was missing from the row's first commits on a fresh page, so a reopened
 // expression showed no bindings (#4743). The module is already in this graph through ExpressionEditorWithDataInsertion.
 import { readWorkflowInputExpressionArguments, readWorkflowRequestMemberKey, WorkflowInputArgumentBindings, WorkflowInputArgumentBindingsToggle } from "./workflowInputArgumentBindings";
@@ -130,6 +131,8 @@ export interface ActivityPropertiesPanelProps {
   visibleVariables: VisibleVariableView[];
   scopeStatus: ScopedVariableAnalysisStatus;
   scopeRetry?: () => void;
+  /** The selected script activity's may-write set from the scope analysis (spec 1231 FR-036), when it has one. */
+  scriptWrites?: ScriptBodyWriteSet | null;
   dictionarySessionScope?: string;
   expressionEditorSessionScope?: string;
   /** Lets an enclosing Inspector tab provide the section context without a duplicate heading. */
@@ -165,6 +168,7 @@ export function ActivityPropertiesPanel({
   visibleVariables,
   scopeStatus,
   scopeRetry,
+  scriptWrites,
   dictionarySessionScope,
   expressionEditorSessionScope,
   showHeading = true,
@@ -241,7 +245,13 @@ export function ActivityPropertiesPanel({
   const inputs = descriptor.inputs.filter(input => input.isBrowsable !== false);
 
   if (inputs.length === 0) {
-    return <p className="wf-muted">{emptyLabel}</p>;
+    return (
+      <>
+        <VariableWritesSummary activity={activity} descriptor={descriptor} visibleVariables={visibleVariables} scopeReady={scopeStatus === "ready"} workflowState={workflowState} scriptWrites={scriptWrites} />
+      <WorkflowStateEffectsSummary descriptor={descriptor} scriptWrites={scriptWrites} />
+        <p className="wf-muted">{emptyLabel}</p>
+      </>
+    );
   }
 
   const groups = groupInputs(inputs, readPropertyGroupMetadata(descriptor.customProperties));
@@ -266,7 +276,17 @@ export function ActivityPropertiesPanel({
     forceExpressionEditor?: boolean;
     readOnly?: boolean;
     onChange?: PropertyRowProps["onChange"];
-  } = {}) => (
+  } = {}) => isVariableReferenceInput(input) ? (
+    // A variable-reference input binds a declared variable in scope and nothing else (spec 1231 FR-036).
+    <VariableReferenceInputRow
+      key={input.name}
+      activity={activity}
+      input={input}
+      readOnly={readOnly || options.readOnly === true}
+      expressionDescriptors={expressionDescriptors}
+      onChange={options.onChange ?? commitInputChange}
+    />
+  ) : (
     <MemoizedPropertyRow
       key={input.name}
       activity={activity}
@@ -440,6 +460,8 @@ export function ActivityPropertiesPanel({
         hasSnapshot={expressionDescriptors.length > 0}
         onRetry={onRetryDescriptors}
       />
+      <VariableWritesSummary activity={activity} descriptor={descriptor} visibleVariables={visibleVariables} scopeReady={scopeStatus === "ready"} workflowState={workflowState} scriptWrites={scriptWrites} />
+      <WorkflowStateEffectsSummary descriptor={descriptor} scriptWrites={scriptWrites} />
       {renderGroups(directGroups)}
       {optionalGroups.length > 0 ? (
         <AdvancedSection
@@ -753,7 +775,7 @@ function PropertyRow({
       const changed: StudioActivityInputDescriptor[] = [];
       for (const [key, value] of Object.entries(values)) {
         const target = current.activityDescriptor.inputs.find(item => (item.referenceKey || item.name) === key);
-        if (!target || target.isReadOnly || isMaskedInput(target) || acceptsOnlySecretReference(target)) continue;
+        if (!target || target.isReadOnly || isMaskedInput(target) || acceptsOnlySecretReference(target) || isVariableReferenceInput(target)) continue;
         changed.push(target);
         next = writeInputValue(next, target, target.isWrapped === false ? value : withExpression(readWrappedInput(next, target), "Literal", value));
       }
@@ -870,7 +892,7 @@ function PropertyRow({
   const inlineExpressionEditor = inlineExpressionContext
     ? currentRequiresAdmission ? admittedExpressionEditor : resolveExpressionEditor(expressionEditors, inlineExpressionContext)
     : null;
-  const rawJson = !!wrapped && isJsonTypeName(input.typeName) && (syntax === "Literal" || syntax === "Object") &&
+  const rawJson = !!wrapped && isJsonElementTypeName(input.typeName) && (syntax === "Literal" || syntax === "Object") &&
     (!input.collectionKind || input.collectionKind === "Single") &&
     (!editor || editor.id === "studio.property.text-fallback") &&
     (!inlineExpressionEditor || inlineExpressionEditor.id === objectExpressionEditorId);
@@ -996,7 +1018,7 @@ function PropertyRow({
     if (!focusRequested) return;
     const frame = requestAnimationFrame(() => {
       const editor = rowRef.current?.querySelector<HTMLElement>(
-        "input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable='true']"
+        "input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable='true'], [data-studio-code-editor] > .studio-code-editor-preview:not(:disabled)"
       );
       editor?.focus();
       setFocusRequested(false);
@@ -1613,6 +1635,8 @@ function arePropertyRowPropsEqual(previous: PropertyRowProps, next: PropertyRowP
     previous.activityDescriptor !== next.activityDescriptor ||
     previous.endpointContext !== next.endpointContext ||
     previous.draftId !== next.draftId ||
+    previous.focusInputKey !== next.focusInputKey ||
+    previous.focusInputRequest !== next.focusInputRequest ||
     previous.expressionTooling !== next.expressionTooling ||
     previous.dictionarySessionScope !== next.dictionarySessionScope ||
     previous.expressionEditorSessionScope !== next.expressionEditorSessionScope ||
@@ -2302,7 +2326,7 @@ function replacesGenericDictionaryEditor(
 /** Literal values of the activity's other readable inputs, keyed as property editor contributions address them. */
 function readLiteralInputValues(activity: ActivityNode, activityDescriptor: StudioActivityDescriptor) {
   return Object.fromEntries(activityDescriptor.inputs
-    .filter(item => !isMaskedInput(item) && !acceptsOnlySecretReference(item) && (item.isWrapped === false || ["Literal", "Object"].includes(readWrappedInput(activity, item).expression.type)))
+    .filter(item => !isMaskedInput(item) && !acceptsOnlySecretReference(item) && !isVariableReferenceInput(item) && (item.isWrapped === false || ["Literal", "Object"].includes(readWrappedInput(activity, item).expression.type)))
     .map(item => [item.referenceKey || item.name, getLiteralEditorValue(activity, item)]));
 }
 

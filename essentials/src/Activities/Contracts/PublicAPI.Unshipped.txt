@@ -267,6 +267,18 @@ Elsa.Activities.ActivityRegistration.Create(System.IServiceProvider! services) -
 Elsa.Activities.ActivityRegistration.Descriptor.get -> Elsa.Activities.ActivityDescriptor!
 Elsa.Activities.ActivityRegistration.KeyPrefix.get -> string?
 Elsa.Activities.ActivityRegistration.Unavailable.get -> string?
+Elsa.Activities.ActivityRegistrationOptions
+Elsa.Activities.ActivityRegistrationOptions.ActivityRegistrationOptions() -> void
+Elsa.Activities.ActivityRegistrationOptions.KeyPrefix.get -> string?
+Elsa.Activities.ActivityRegistrationOptions.KeyPrefix.set -> void
+Elsa.Activities.ActivityRegistrationOptions.UnavailableWhen(System.Func<System.IServiceProvider!, string?>! availability) -> void
+Elsa.Activities.ActivityRegistrationOptions.UsesKeys(string! prefix) -> void
+const Elsa.Activities.ActivityRegistry.CatalogConsumer = "elsa.activity-registry" -> string!
+Elsa.Activities.ActivityRegistry
+Elsa.Activities.ActivityRegistry.ActivityRegistry(System.Collections.Generic.IEnumerable<Elsa.Activities.ActivityRegistration!>! registrations, System.Collections.Generic.IEnumerable<Elsa.Activities.IActivitySource!>? sources = null) -> void
+Elsa.Activities.ActivityRegistry.All.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityRegistration!>!
+Elsa.Activities.ActivityRegistry.Find(string! type, string! version) -> Elsa.Activities.ActivityRegistration?
+Elsa.Activities.ActivityServiceCollectionExtensions
 Elsa.Activities.ActivityResultDescriptor
 Elsa.Activities.ActivityResultDescriptor.<Clone>$() -> Elsa.Activities.ActivityResultDescriptor!
 Elsa.Activities.ActivityResultDescriptor.ActivityResultDescriptor(string! Type, string? CollectionKind = null) -> void
@@ -624,15 +636,13 @@ Elsa.Activities.RunEnded.Status.get -> string!
 Elsa.Activities.RunEnded.Status.init -> void
 Elsa.Activities.RunRequest
 Elsa.Activities.RunRequest.<Clone>$() -> Elsa.Activities.RunRequest!
-Elsa.Activities.RunRequest.CancelWithParent.get -> bool
-Elsa.Activities.RunRequest.CancelWithParent.init -> void
 Elsa.Activities.RunRequest.CorrelationId.get -> string?
 Elsa.Activities.RunRequest.CorrelationId.init -> void
-Elsa.Activities.RunRequest.Deconstruct(out string! Workflow, out System.Text.Json.JsonElement? Input, out string? CorrelationId, out bool CancelWithParent) -> void
+Elsa.Activities.RunRequest.Deconstruct(out string! Workflow, out System.Text.Json.JsonElement? Input, out string? CorrelationId) -> void
 Elsa.Activities.RunRequest.Equals(Elsa.Activities.RunRequest? other) -> bool
 Elsa.Activities.RunRequest.Input.get -> System.Text.Json.JsonElement?
 Elsa.Activities.RunRequest.Input.init -> void
-Elsa.Activities.RunRequest.RunRequest(string! Workflow, System.Text.Json.JsonElement? Input = null, string? CorrelationId = null, bool CancelWithParent = true) -> void
+Elsa.Activities.RunRequest.RunRequest(string! Workflow, System.Text.Json.JsonElement? Input = null, string? CorrelationId = null) -> void
 Elsa.Activities.RunRequest.Workflow.get -> string!
 Elsa.Activities.RunRequest.Workflow.init -> void
 Elsa.Activities.SecretBindingRefusalReason
@@ -962,6 +972,9 @@ static Elsa.Activities.ActivityPresentation.operator !=(Elsa.Activities.Activity
 static Elsa.Activities.ActivityPresentation.operator ==(Elsa.Activities.ActivityPresentation? left, Elsa.Activities.ActivityPresentation? right) -> bool
 static Elsa.Activities.ActivityResultDescriptor.operator !=(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
 static Elsa.Activities.ActivityResultDescriptor.operator ==(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
+static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<TActivity>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Activities.ActivityRegistrationOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivityRegistry(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<TSource>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Activities.ActivitySlotDescriptor.operator !=(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivitySlotDescriptor.operator ==(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivityStructureDescriptor.operator !=(Elsa.Activities.ActivityStructureDescriptor? left, Elsa.Activities.ActivityStructureDescriptor? right) -> bool

@@ -1,25 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Mediator.Core.Contracts;
+using Elsa.Serialization.Core;
 
 namespace Elsa.Workflows.Publishing.Api.Models;
 
 public sealed record ActivityDraftTestRunInput(string State,
-    [property: JsonConverter(typeof(ActivityTestRunInputValueConverter)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Value = null);
-
-internal sealed class ActivityTestRunInputValueConverter : JsonConverter<JsonElement?>
-{
-    public override bool HandleNull => true;
-
-    public override JsonElement? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        JsonElement.ParseValue(ref reader);
-
-    public override void Write(Utf8JsonWriter writer, JsonElement? value, JsonSerializerOptions options)
-    {
-        if (value is { } element) element.WriteTo(writer);
-        else writer.WriteNullValue();
-    }
-}
+    [property: JsonConverter(typeof(NullableJsonElementConverter))]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Value = null);
 
 public sealed record StartActivityDraftTestRun(
     [property: JsonIgnore] string DraftId,

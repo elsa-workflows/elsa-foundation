@@ -141,6 +141,13 @@ def record_build(plan, pin, manifest_sha256, platform, images, output):
     })
 
 
+def signs_in(result):
+    """Whether a Core Server smoke result shows the identity bootstrap discovering the local sign-in provider (#6619)."""
+    identity = result.get("identity")
+    return (isinstance(identity, dict) and identity.get("bootstrapPath") == "/_elsa/identity/bootstrap"
+            and bool(identity.get("provider")) and identity.get("signedInSession") == "authenticated")
+
+
 def check_smokes(build, entry):
     """Require the Core smoke results in BUILD to name the inventoried images on their platform."""
     results = {}
@@ -157,6 +164,8 @@ def check_smokes(build, entry):
             (result.get("profile"), result.get("platform")) == ("core", entry["platform"]) and "core" in result["demo"])
         if not checked:
             raise ValueError(f"The {entry['platform']} {product} smoke did not check the Core profile")
+        if product == "server" and not signs_in(result):
+            raise ValueError(f"The {entry['platform']} server smoke did not check the sign-in the matching Studio needs")
         results[product] = result
     return results
 

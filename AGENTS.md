@@ -12,6 +12,8 @@ The owner-approved coordination scope follows [Issue Bus Lite](https://github.co
 
 ## Repository intent
 
+Serialization work follows the [pre-stable regeneration and first-stable freeze rule](docs/serialization.md#baseline-deviations): regenerate changed fixtures now; change frozen formats and hashes only through an explicit decision after Elsa 4's first stable release.
+
 `elsa-foundation` is the transitional Elsa foundation workspace. It contains the main Elsa domain core libraries, default foundation implementations, Speckit specs, and architecture knowledge needed to guide the Elsa modular refactor.
 
 The repo still supports feature development, but the operating model is shaped so feature-workspace assets can later move to a dedicated `elsa-workspace` repository.
@@ -70,6 +72,8 @@ Parallel sessions on one machine compete for the same CPU. Four concurrent solut
 
 ## Studio delivery acceptance
 
+Design around the user's task and observable outcome, not the domain model, API endpoints, CRUD operations or module boundaries. Before nontrivial UI work, establish the user journey, decision-critical information, primary actions and recovery states; use progressive disclosure and sketch meaningful interaction changes before implementation. Follow the task-first design and evidence requirements below; do not confuse functional correctness with usable interaction.
+
 For visible UI or interaction changes, follow [Studio UX acceptance](docs/contributing/studio-ux-acceptance.md): define the user goal/reference/states before coding, verify the composed host, retain current-commit downloadable visual evidence, and include independent UX acceptance in the existing review loop. A green test summary without inspected experience is incomplete acceptance. Keep failed/not-run states visible and fix/retest before claiming the feature done.
 
 ## Program bookkeeping
@@ -104,7 +108,7 @@ Maintainers publish organization-repository branches and contributors use fork P
 
 ## Constitution boundary
 
-Both constitutions are ratified at the document level (2026-08-08; now framework v6.1.0 and Elsa v6.4.0, after #2578, #2591, spec 257 and #3602/spec 1195); sections marked draft or provisional, framework §2.24 and Elsa §E2.8 activity versioning, Model X and §E2.9, are excluded from that ratification. Warn users when a section's draft or provisional status matters to their task, and route unratified material through [Constitution Readiness](docs/program-goals/constitution-readiness.md). Draft history: [docs/reports/archive/constitution-draft-history.md](docs/reports/archive/constitution-draft-history.md); current gaps: [docs/reports/knowledge-inventory.md](docs/reports/knowledge-inventory.md) and [docs/reports/unfinished-work.md](docs/reports/unfinished-work.md).
+Both constitutions are ratified at the document level (2026-08-08; now framework v6.1.1 and Elsa v6.5.1, including ADR 0091's catalog synchronization); sections marked draft or provisional, framework §2.24 and Elsa §E2.8 activity versioning, Model X and §E2.9, are excluded from that ratification. Warn users when a section's draft or provisional status matters to their task, and route unratified material through [Constitution Readiness](docs/program-goals/constitution-readiness.md). Draft history: [docs/reports/archive/constitution-draft-history.md](docs/reports/archive/constitution-draft-history.md); current gaps: [docs/reports/knowledge-inventory.md](docs/reports/knowledge-inventory.md) and [docs/reports/unfinished-work.md](docs/reports/unfinished-work.md).
 
 New work moves toward this rule: constitution for gates and governance, glossary for meanings, skills for executable workflows, maps and catalogs for navigation and generated facts, reports for current findings and unfinished work.
 

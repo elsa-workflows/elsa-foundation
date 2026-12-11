@@ -18,7 +18,7 @@ namespace Elsa.Architecture.Tests;
 public sealed class EfCoreDependencyGuardTests
 {
     private static readonly string[] RestoreConfigurations = ["Release", "Debug"];
-    private static readonly string[] AllowedEfConsumers = ["Elsa.Foundation.Host", "Elsa.Workbench.Host"];
+    private static readonly string[] AllowedEfConsumers = ["Elsa.Foundation.Host", "Elsa.Migration.Host", "Elsa.Workbench.Host", "Elsa3.Migration.Cli"];
 
     /// <summary>
     /// <c>Elsa.Foundation.Host</c> carries EF Core (#2151, #2191) for its opt-in
@@ -40,6 +40,36 @@ public sealed class EfCoreDependencyGuardTests
         "OpenIddict.EntityFrameworkCore",
         "OpenIddict.EntityFrameworkCore.Models"
     ];
+
+    /// <summary>
+    /// <c>Elsa.Migration.Host</c>, the temporary Elsa 3 migration host (spec 1236, removed by the cleanup on #5800), compiles
+    /// in the EF modules of the features it composes, the Data Protection key store and the OpenIddict token store with its
+    /// in-memory demo store. It references no EF package itself: this closure is what those projects bring. No design-time
+    /// package. Since main removed the old execution core the host composes the kernel engine, whose store package carries
+    /// all four provider engines (ADR 0099, #4229), so the MySQL engine arrives with it; no composed module selects it.
+    /// </summary>
+    private static readonly string[] AllowedMigrationHostEfPackages =
+    [
+        "Microsoft.EntityFrameworkCore",
+        "Microsoft.EntityFrameworkCore.Abstractions",
+        "Microsoft.EntityFrameworkCore.Analyzers",
+        "Microsoft.EntityFrameworkCore.InMemory",
+        "Microsoft.EntityFrameworkCore.Relational",
+        "Microsoft.EntityFrameworkCore.Sqlite",
+        "Microsoft.EntityFrameworkCore.Sqlite.Core",
+        "Microsoft.EntityFrameworkCore.SqlServer",
+        "MySql.EntityFrameworkCore",
+        "Npgsql.EntityFrameworkCore.PostgreSQL",
+        "OpenIddict.EntityFrameworkCore",
+        "OpenIddict.EntityFrameworkCore.Models"
+    ];
+
+    /// <summary>
+    /// <c>Elsa3.Migration.Cli</c>, the Elsa 3 migration CLI (spec 1237 R-7), is a composition root over the migration host: it
+    /// references the host project and composes the host's features in process, so it resolves exactly the host's reviewed
+    /// closure. Its own SQLite use (the run's in-memory database) is <c>Microsoft.Data.Sqlite</c>, not an EF package.
+    /// </summary>
+    private static readonly string[] AllowedMigrationCliEfPackages = AllowedMigrationHostEfPackages;
 
     private static readonly string[] AllowedWorkbenchEfPackages =
     [
@@ -133,6 +163,8 @@ public sealed class EfCoreDependencyGuardTests
     private static string[] ReviewedEfPackages(string host) => host switch
     {
         "Elsa.Foundation.Host" => AllowedFoundationHostEfPackages,
+        "Elsa.Migration.Host" => AllowedMigrationHostEfPackages,
+        "Elsa3.Migration.Cli" => AllowedMigrationCliEfPackages,
         "Elsa.Workbench.Host" => AllowedWorkbenchEfPackages,
         _ => throw new ArgumentOutOfRangeException(nameof(host), host, "An admitted EF consumer needs a reviewed EF closure of its own.")
     };
@@ -1410,7 +1442,11 @@ public sealed class EfCoreDependencyGuardTests
                 ["extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests.csproj"] =
                 [.. CorePackages(), "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core", "Microsoft.EntityFrameworkCore.SqlServer"],
                 ["extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/ProviderTests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.ProviderTests.csproj"] =
-                [.. CorePackages(), "Microsoft.EntityFrameworkCore.SqlServer", "MySql.EntityFrameworkCore", "Npgsql.EntityFrameworkCore.PostgreSQL"]
+                [.. CorePackages(), "Microsoft.EntityFrameworkCore.SqlServer", "MySql.EntityFrameworkCore", "Npgsql.EntityFrameworkCore.PostgreSQL"],
+                // The migration tooling (spec 1237 R-7) resolves EF only through the import ledger it composes; its tests
+                // reference the CLI, so they resolve the migration host's reviewed closure (SQLite among it).
+                ["extensions/Elsa3/src/Migration/Tooling/Elsa3.Migration.Tooling.csproj"] = CorePackages(),
+                ["extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj"] = AllowedMigrationHostEfPackages
             };
 
         public static IEnumerable<string> ProjectPaths => ExpectedEfPackagesByProject.Keys;

@@ -61,6 +61,9 @@ public sealed partial class KernelPublishedExecuteTests
     public Task Sqlite_standard_execute_admits_published_native_and_flowchart() => RunAsync(false);
 
     [Fact]
+    public Task Sqlite_workflow_recovery_projects_reduced_history() => RunAsync(false, reducedHistoryOnly: true);
+
+    [Fact]
     public Task Sqlite_direct_test_runs_use_an_isolated_prepared_root() => RunAsync(false, directTests: true);
 
     [Theory]
@@ -155,7 +158,7 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     private static async Task RunAsync(bool postgres, bool directTests = false, bool inline = false, bool? recordEphemeralTestCompletion = null,
-        bool attachedTests = false, bool heldEphemeralTests = false, bool shippedTestRuns = false)
+        bool attachedTests = false, bool heldEphemeralTests = false, bool shippedTestRuns = false, bool reducedHistoryOnly = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var directory = postgres ? null : Directory.CreateDirectory(
@@ -170,13 +173,14 @@ public sealed partial class KernelPublishedExecuteTests
             if (postgres) Assert.NotEqual(new Npgsql.NpgsqlConnectionStringBuilder(foundation).Database,
                 new Npgsql.NpgsqlConnectionStringBuilder(runtime).Database);
             await RunAsync(postgres ? "PostgreSql" : "Sqlite", directory?.FullName, foundation, runtime, directTests, inline,
-                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, deadline.Token);
+                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, reducedHistoryOnly, deadline.Token);
         }
         finally { directory?.Delete(recursive: true); }
     }
 
     private static async Task RunAsync(string provider, string? directory, string? foundation, string runtime, bool directTests, bool inline,
-        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool shippedTestRuns, CancellationToken token)
+        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool shippedTestRuns, bool reducedHistoryOnly,
+        CancellationToken token)
     {
         var canonical = ExecutableOf("execute-native", "canonical-publication", Sequence("sequence",
             SetOutput("input", "message", Request("input", "message")), SetOutput("variable", "seed", VariableRead("input", "seed-key"))),
@@ -259,6 +263,7 @@ public sealed partial class KernelPublishedExecuteTests
             builder.Services.AddSingleton(new PersistenceModeOptions { RecordCompletion = record });
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
+        Compiled.RegisterFixtureActivities(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = provider,
@@ -405,6 +410,12 @@ public sealed partial class KernelPublishedExecuteTests
                 await VerifyInlineAsync();
                 return;
             }
+            if (reducedHistoryOnly)
+            {
+                await VerifyReducedHistoryProjectionsAsync();
+                return;
+            }
+
             var target = WorkflowActivationReferenceIdentity.Create("publish-native-blue");
             using var ambiguous = await ExecuteAsync(canonical.Identity.ArtifactId, new { });
             Assert.Equal(HttpStatusCode.Conflict, ambiguous.StatusCode);
@@ -495,10 +506,12 @@ public sealed partial class KernelPublishedExecuteTests
             await VerifyCancellationAsync(completedFlow);
             var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute);
             await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, nativeParkSelection);
-            await VerifyReducedHistoryProjectionsAsync();
+            if (provider == "PostgreSql") await VerifyReducedHistoryProjectionsAsync();
 
             async Task VerifyReducedHistoryProjectionsAsync()
             {
+                var bound = EmbeddedTenant.Bind(Scope.Value);
+                var reads = await shell.ReadAsync(token);
                 var serving = app.Services.GetRequiredService<KernelServing>();
                 var slot = WorkflowActivationSlotIdentity.Create(recoverable.Identity.DefinitionId, "default");
                 var workflow = (serving.Find(slot) ?? throw new InvalidOperationException("The recovery workflow is not served.")).Workflow;
@@ -910,6 +923,9 @@ public sealed partial class KernelPublishedExecuteTests
             async Task VerifyCancellationAsync(string ended)
             {
                 var running = await StartWaitingAsync();
+                await VerifyRunActionHintsAsync(running, "accepted", manage: true, expected: true);
+                await VerifyRunActionHintsAsync(running, "reader", manage: false, expected: false);
+                await VerifyRunActionHintsAsync(running, "deny-cancel", manage: true, expected: false);
                 using var forbidden = await CancelAsync(running, manage: false);
                 Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
                 using var foreign = await CancelAsync(running, manage: true, tenant: "another-tenant");
@@ -944,6 +960,31 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal(new[] { running }, await ListRunIdsAsync("Cancelled"));
                 Assert.DoesNotContain(running, await ListRunIdsAsync("Running"));
                 await VerifyDeletedAsync(running);
+            }
+
+            async Task VerifyRunActionHintsAsync(string run, string subject, bool manage, bool expected)
+            {
+                using var details = await ReadAsync($"/runtime/workflows/instances/{run}");
+                using var list = await ReadAsync($"/runtime/workflows/instances/page?workflowExecutionId={run}");
+                Assert.Equal(expected, details.RootElement.GetProperty("permissions").GetProperty("canManage").GetBoolean());
+                Assert.Equal(expected, details.RootElement.GetProperty("instance").GetProperty("canManage").GetBoolean());
+                var row = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray());
+                Assert.Equal(run, row.GetProperty("workflowExecutionId").GetString());
+                Assert.Equal(expected, row.GetProperty("canManage").GetBoolean());
+
+                async Task<JsonDocument> ReadAsync(string path)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, path);
+                    request.Headers.Add("X-Fixture-Subject", subject);
+                    request.Headers.Add("X-Fixture-Tenant", Scope.Value);
+                    request.Headers.Add("X-Fixture-Read", "yes");
+                    request.Headers.Add("X-Fixture-Inspect", "yes");
+                    if (manage) request.Headers.Add("X-Fixture-Manage", "yes");
+                    using var response = await http.SendAsync(request, token);
+                    var json = await response.Content.ReadAsStringAsync(token);
+                    Assert.True(response.IsSuccessStatusCode, $"{path} returned {response.StatusCode}: {json}");
+                    return JsonDocument.Parse(json);
+                }
             }
 
             async Task<string[]> ListRunIdsAsync(string status)
@@ -1249,7 +1290,7 @@ public sealed partial class KernelPublishedExecuteTests
                     {
                         Path = "/held/entry", Method = "POST", Body = (string?)null,
                         Headers = new Dictionary<string, string[]>(), Query = new Dictionary<string, string[]>(), RouteData = new Dictionary<string, string>()
-                    }));
+                    }, Elsa.Serialization.Core.JsonBaseline.Options)); // The wire form the HTTP Test Run middleware writes (spec 1207).
 
                 async Task RequireNoRecordAsync(WorkflowTestScope test, WorkflowExecutableSourceReference source)
                 {
@@ -1872,13 +1913,13 @@ public sealed partial class KernelPublishedExecuteTests
         public (TaskCompletionSource Entered, TaskCompletionSource Released) AfterReply { get; } =
             (new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously));
 
-        public async ValueTask<JsonElement?> EvaluateAsync(JavaScriptScriptEvaluationRequest request)
+        public async ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request)
         {
             Interlocked.Increment(ref _calls);
             var (entered, released) = request.Source == AfterReplySource ? AfterReply : (Entered, Released);
             entered.TrySetResult();
             await released.Task.WaitAsync(request.CancellationToken);
-            return JsonSerializer.SerializeToElement(1);
+            return new JavaScriptScriptEvaluationResult(JsonSerializer.SerializeToElement(1));
         }
     }
 
@@ -1992,6 +2033,8 @@ public sealed partial class KernelPublishedExecuteTests
     {
         public ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default)
         {
+            if (context.Permission != WorkflowRuntimePermissions.WorkflowRuntimeManage)
+                return ValueTask.FromResult<PermissionEvaluationResult?>(null);
             var deny = (context.Resource, context.Principal.FindFirstValue(IdentityClaimTypes.UserId)) is
                 (WorkflowExecutionState { Status: WorkflowExecutionStatus.Cancelled }, "deny-terminal-purge") or
                 (WorkflowExecutionState { Status: WorkflowExecutionStatus.Faulted }, "deny-park-recover") or

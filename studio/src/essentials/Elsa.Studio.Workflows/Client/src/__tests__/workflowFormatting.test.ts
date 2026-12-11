@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { formatActivityDefinitionDate, humanizeTypeName, resolveActivityDefinitionTitle, shortTypeName, truncate } from "../workflowFormatting";
+import { formatStudioDate, setStudioTimeZonePreference } from "@elsa-workflows/studio-sdk";
 
 describe("workflow formatting helpers", () => {
   it("humanizes the last CLR/type-key segment", () => {
-    expect(humanizeTypeName("Elsa.Activities.Http.Activities.SendHttpRequest")).toBe("Send Http Request");
+    expect(humanizeTypeName("Elsa.SendHttpRequest")).toBe("Send Http Request");
     expect(humanizeTypeName("SendHTTPRequest")).toBe("Send HTTP Request");
     expect(humanizeTypeName("write_line")).toBe("write line");
     expect(humanizeTypeName("")).toBe("");
@@ -12,7 +13,7 @@ describe("workflow formatting helpers", () => {
 
   it("shortens unavailable executable type keys without treating their version as the type name", () => {
     expect(shortTypeName("executable-missing:Elsa.HttpEndpoint@1.1.0")).toBe("HttpEndpoint");
-    expect(shortTypeName("Elsa.Activities.Http.SendHttpRequest")).toBe("SendHttpRequest");
+    expect(shortTypeName("Elsa.SendHttpRequest")).toBe("SendHttpRequest");
   });
 
   it("prefers a distinct backend display name and never double-applies humanization", () => {
@@ -20,7 +21,7 @@ describe("workflow formatting helpers", () => {
   });
 
   it("humanizes the type key when the display name is missing or identical to it", () => {
-    const clr = "Elsa.Activities.Http.Activities.SendHttpRequest";
+    const clr = "Elsa.SendHttpRequest";
     expect(resolveActivityDefinitionTitle(clr, clr)).toBe("Send Http Request");
     expect(resolveActivityDefinitionTitle(null, clr)).toBe("Send Http Request");
     expect(resolveActivityDefinitionTitle("", "WriteLine")).toBe("Write Line");
@@ -39,9 +40,13 @@ describe("workflow formatting helpers", () => {
   });
 
   it("renders a locale date for a real timestamp", () => {
-    const rendered = formatActivityDefinitionDate("2026-07-17T10:00:00Z");
-    expect(rendered).not.toBe("—");
-    expect(rendered).toBe(new Date("2026-07-17T10:00:00Z").toLocaleDateString());
+    setStudioTimeZonePreference("UTC");
+    try {
+      const rendered = formatActivityDefinitionDate("2026-07-17T10:00:00Z");
+      expect(rendered).toBe(formatStudioDate("2026-07-17T10:00:00Z"));
+      expect(rendered).toContain("10:00:00");
+      expect(rendered).toMatch(/ UTC\+00:00$/);
+    } finally { setStudioTimeZonePreference("browser"); }
   });
 
   it("truncates only when over the limit, with a single ellipsis", () => {

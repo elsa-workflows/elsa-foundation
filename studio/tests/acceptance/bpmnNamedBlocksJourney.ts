@@ -11,7 +11,7 @@ type WorkflowDraft = { id: string; state: { rootActivity: Node }; layout: unknow
 type GraphDraft = { draftId: string; revision: number; status: string; provider: { payload: { rootActivity: Node } }; layout: unknown[]; activityPresentation: Presentation };
 
 /** Normal authoring/interchange/publication APIs and composed editors; no intercepted responses or direct model execution. */
-export async function bpmnNamedBlocksJourney(page: Page, info: TestInfo, capture: Capture, profile: "interchange" | "authoring" = "interchange", resources: readonly ("workflow" | "activity")[] = ["workflow", "activity"]) {
+export async function bpmnNamedBlocksJourney(page: Page, info: TestInfo, capture: Capture, profile: "interchange" | "authoring" | "unavailable" = "interchange", resources: readonly ("workflow" | "activity")[] = ["workflow", "activity"]) {
   const backend = process.env.ELSA_WORKBENCH_URL!;
   const workflows: string[] = [], activities: string[] = [], runs: string[] = [], proof: unknown[] = [], failures: unknown[] = [];
   const multipleKey: "Meta" | "Control" = await page.evaluate(() => /Mac/.test(navigator.platform) ? "Meta" : "Control");
@@ -25,9 +25,9 @@ export async function bpmnNamedBlocksJourney(page: Page, info: TestInfo, capture
     const result = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(key)}`);
     const matches = result.items.filter(item => item.definition.activityTypeKey === key); expect(matches).toHaveLength(1); return matches[0].definition.headVersionId;
   }
-  const processVersion = await version("Elsa.Activities.Bpmn.Activities.BpmnProcess");
-  const lineVersion = await version("Elsa.Activities.Primitives.Activities.WriteLine");
-  const sequenceVersion = await version("Elsa.Activities.Sequence.Activities.Sequence");
+  const processVersion = await version("Elsa.BpmnProcess");
+  const lineVersion = await version("Elsa.WriteLine");
+  const sequenceVersion = await version("Elsa.Sequence");
   const line = (id: string): Node => ({ nodeId: id, activityVersionId: lineVersion, inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: id } }], outputs: [] });
   const root = (): Node => ({ nodeId: "root", activityVersionId: processVersion, inputs: [], outputs: [], structure: { kind: "elsa.bpmn.structure", schemaVersion: "1.0.0", payload: {
     activities: [line("one"), line("two"), line("after")], variables: [], pools: [], lanes: [{ laneId: "shipping-lane", poolId: null, name: "Fulfilment" }],
@@ -118,6 +118,29 @@ export async function bpmnNamedBlocksJourney(page: Page, info: TestInfo, capture
       await canvas();
       if (host === "workflow") { await page.getByRole("button", { name: "Save", exact: true }).click(); await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved"); }
       else await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+      if (profile === "unavailable") {
+        const before = body(await saved());
+        await element("element-one").click();
+        await canvas();
+        const trigger = blocksMenu(page);
+        await trigger.focus();
+        await trigger.press("Enter");
+        const menu = page.getByRole("menu", { name: "Block commands", exact: true });
+        const reason = "This host offers no available BPMN process version.";
+        for (const label of ["Create BPMN subprocess", "Extract block…"]) {
+          const command = menu.getByRole("menuitem", { name: label, exact: true });
+          await expect(command).toBeDisabled();
+          await expect(command).toHaveAccessibleDescription(reason);
+        }
+        await expect(page.getByText(reason, { exact: true })).toBeVisible();
+        await capture(page, info, `${host}-bpmn-unavailable`);
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeHidden();
+        await expect(trigger).toBeFocused();
+        expect(body(await saved())).toEqual(before);
+        proof.push({ host, kind: "unavailable-process-version", reason, draftId });
+        continue;
+      }
       const undoAction = page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true });
       const redoAction = page.getByRole("button", { name: host === "workflow" ? "Redo" : "Redo Activity Graph edit", exact: true });
       if (profile === "authoring") {

@@ -30,6 +30,67 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 public sealed partial class ActivityDraftTestRunServiceTests
 {
     [Fact]
+    public async Task Published_version_idempotency_compares_canonical_input_values()
+    {
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, acceptDispatch: true);
+        var version = Assert.IsType<ActivityDefinitionVersionPublication>(fixture.PublishedVersion);
+        StartActivityVersionTestRun Request(JsonElement? value) => new(version.DefinitionVersionId, "version-json-contract",
+            new Dictionary<string, ActivityDraftTestRunInput> { ["probe"] = new("Present", value) });
+        var first = await fixture.Service.StartVersionAsync(Request(Json("{\"n\":9007199254740993.0,\"text\":\"\\u0061\",\"nil\":null}")));
+        var replay = await fixture.Service.StartVersionAsync(Request(Json("{\"nil\":null,\"text\":\"a\",\"n\":9007199254740993e0}")));
+        Assert.Equal(first.TestRunId, replay.TestRunId);
+        foreach (var changed in new JsonElement?[] { Json("{\"n\":9007199254740992,\"text\":\"a\",\"nil\":null}"),
+                     Json("{\"n\":9007199254740993,\"text\":\"a\"}"), Json("[1,2]"), Json("[2,1]"), Json("null"), null })
+        {
+            var refusal = await Assert.ThrowsAsync<ActivityPublicationRejectedException>(() => fixture.Service.StartVersionAsync(Request(changed)));
+            Assert.Equal("activity.test-run.idempotency-mismatch", refusal.ErrorCode);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_rejected_missing_input_receipt_cannot_replay_an_explicit_null(bool published)
+    {
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, acceptDispatch: true);
+        var version = Assert.IsType<ActivityDefinitionVersionPublication>(fixture.PublishedVersion);
+        async Task<ActivityDraftTestRunView> Start(JsonElement? value)
+        {
+            var inputs = new Dictionary<string, ActivityDraftTestRunInput> { ["probe"] = new("Present", value) };
+            return published
+                ? await fixture.Service.StartVersionAsync(new(version.DefinitionVersionId, "presence-contract", inputs))
+                : await fixture.Service.StartAsync(fixture.Request with { Inputs = inputs });
+        }
+        var missing = await Start(null);
+        Assert.Equal("ValidationRejected", missing.Status);
+        var refusal = await Assert.ThrowsAsync<ActivityPublicationRejectedException>(() => Start(Json("null")));
+        Assert.Equal("activity.test-run.idempotency-mismatch", refusal.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Idempotency_compares_input_json_values_and_distinguishes_missing_null_and_exact_numbers()
+    {
+        var fixture = await CreateFixture();
+        StartActivityDraftTestRun Request(JsonElement? value) => fixture.Request with
+        {
+            Inputs = new Dictionary<string, ActivityDraftTestRunInput> { ["probe"] = new("Present", value) }
+        };
+        var first = await fixture.Service.StartAsync(Request(Json("{\"n\":100000000000000000000000000000000000001.0,\"text\":\"\\u0061\",\"nil\":null}")));
+        var replay = await fixture.Service.StartAsync(Request(Json("{\"nil\":null,\"text\":\"a\",\"n\":100000000000000000000000000000000000001}")));
+        Assert.Equal(first.TestRunId, replay.TestRunId);
+        foreach (var changed in new JsonElement?[]
+                 {
+                     Json("{\"n\":100000000000000000000000000000000000002,\"text\":\"a\",\"nil\":null}"),
+                     Json("{\"n\":100000000000000000000000000000000000001,\"text\":\"a\"}"),
+                     Json("null"), null
+                 })
+        {
+            var refusal = await Assert.ThrowsAsync<ActivityPublicationRejectedException>(() => fixture.Service.StartAsync(Request(changed)));
+            Assert.Equal("activity.test-run.idempotency-mismatch", refusal.ErrorCode);
+        }
+    }
+
+    [Fact]
     public async Task Missing_required_input_is_persisted_as_safe_actionable_pre_dispatch_rejection()
     {
         var fixture = await CreateFixture();
@@ -238,12 +299,14 @@ public sealed partial class ActivityDraftTestRunServiceTests
         bool includePublishedVersion = false,
         bool acceptDispatch = false,
         string? publishedVersionTenantId = null,
+        Elsa.Activities.Design.Core.Models.ActivityContract? publicContract = null,
+        Elsa.Activities.Runtime.Core.Models.ActivityContract? rootRuntimeContract = null,
         PublishedTestRuntime? publishedRuntime = null)
     {
         var now = new DateTimeOffset(2026, 10, 17, 9, 0, 0, TimeSpan.Zero);
         var clock = runtimeServices is null ? new FakeTimeProvider(now) : (FakeTimeProvider)runtimeServices.GetRequiredService<TimeProvider>();
         childTemplate ??= RequiredInputTemplate();
-        var rootTemplate = GraphTemplate(childTemplate);
+        var rootTemplate = GraphTemplate(childTemplate, rootRuntimeContract);
         var childPublication = Publication("child-definition", "child-version", "child-type", childTemplate);
         var childReference = new WorkflowExecutableSourceReference(
             "child-source-reference",
@@ -266,7 +329,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         var templates = wrapTemplates?.Invoke(innerTemplates) ?? innerTemplates;
         if (selectRootPorts is not null) (templates, sourceReferences) = selectRootPorts(templates, sourceReferences);
         await sourceReferences.SaveAsync(childReference);
-        var draftContract = new Elsa.Activities.Design.Core.Models.ActivityContract("1", [], [], []);
+        var draftContract = publicContract ?? new Elsa.Activities.Design.Core.Models.ActivityContract("1", [], [], []);
         var draft = new ActivityDefinitionDraft
         {
             Id = "draft-1",
@@ -286,7 +349,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         if (includePublishedVersion)
         {
             publishedVersion = Publication(definition.Id, "published-version-1", definition.ActivityTypeKey,
-                rootTemplate, "published-source-reference", publishedVersionTenantId);
+                rootTemplate, "published-source-reference", publishedVersionTenantId, draftContract);
             var publishedReference = new WorkflowExecutableSourceReference(
                 publishedVersion.SourceReferenceId,
                 rootTemplate.TemplateId,
@@ -386,7 +449,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         return Template("child-template", "child-template-hash", root);
     }
 
-    private static ExecutableActivityTemplate GraphTemplate(ExecutableActivityTemplate childTemplate)
+    private static ExecutableActivityTemplate GraphTemplate(ExecutableActivityTemplate childTemplate, Elsa.Activities.Runtime.Core.Models.ActivityContract? rootContract = null)
     {
         var graphRoot = new ExecutableNode(
             "graph-root",
@@ -396,7 +459,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
             WellKnownRuntimeActivityConsumers.GraphActivity,
             Json("{\"entryOccurrenceId\":\"child-occurrence\"}"),
             new Dictionary<string, RuntimeInputBinding>(),
-            new Dictionary<string, string>());
+            new Dictionary<string, string>(), activityContract: rootContract);
         return Template(
             "root-template",
             "root-template-hash",
@@ -434,14 +497,15 @@ public sealed partial class ActivityDraftTestRunServiceTests
         string activityTypeKey,
         ExecutableActivityTemplate template,
         string sourceReferenceId = "child-source-reference",
-        string? tenantId = null) => new()
+        string? tenantId = null,
+        Elsa.Activities.Design.Core.Models.ActivityContract? contract = null) => new()
     {
         DefinitionId = definitionId,
         TenantId = tenantId,
         DefinitionVersionId = versionId,
         Version = "1",
         ActivityTypeKey = activityTypeKey,
-        Contract = new Elsa.Activities.Design.Core.Models.ActivityContract("1", [], [], []),
+        Contract = contract ?? new Elsa.Activities.Design.Core.Models.ActivityContract("1", [], [], []),
         Provider = new("test.provider", "1", Json("{}")),
         TemplateId = template.TemplateId,
         TemplateHash = template.TemplateHash,

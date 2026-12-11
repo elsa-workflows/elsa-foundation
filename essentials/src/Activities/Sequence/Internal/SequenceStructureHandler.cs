@@ -9,7 +9,7 @@ namespace Elsa.Activities.Sequence.Internal;
 
 internal sealed class SequenceStructureHandler : IActivityStructureHandler
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         // Authored ArgumentState.Conversion enums (AuthoredValueConversionMode) arrive as camelCase
         // strings from the global web JSON options; nested structure payload reads must match.
@@ -50,6 +50,19 @@ internal sealed class SequenceStructureHandler : IActivityStructureHandler
             IsCyclicBackEdge: false, MayRunConcurrently: false, AreMutuallyExclusive: false)
         { EarlierProducerRunCanReachConsumer = false };
     }
+
+    // A Sequence runs its children one at a time, in authored order, each once per run.
+    public ActivityChildTimeRelation RelateChildren(ActivityNode activity, string firstChildNodeId, string secondChildNodeId)
+    {
+        var children = ReadAuthoredStructure(activity).Activities.ToArray();
+        var first = Array.FindIndex(children, child => StringComparer.Ordinal.Equals(child.NodeId, firstChildNodeId));
+        var second = Array.FindIndex(children, child => StringComparer.Ordinal.Equals(child.NodeId, secondChildNodeId));
+        if (first < 0 || second < 0)
+            return ActivityChildTimeRelation.Unspecified;
+        return first <= second ? ActivityChildTimeRelation.FirstBeforeSecond : ActivityChildTimeRelation.SecondBeforeFirst;
+    }
+
+    public bool? CompletesAfterItsChildren(ActivityNode activity) => true;
 
     public ActivityNode ReplaceChildren(ActivityNode activity, IReadOnlyCollection<ActivityChildProjection> childProjections)
     {

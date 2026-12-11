@@ -20,7 +20,6 @@ public sealed class Elsa3ConversionDiagnosticsTests
         { "no-counterpart:StateMachine", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:ParallelForEach", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:RunTask", Elsa3ActivityDiagnosticCodes.NoCounterpart },
-        { "no-counterpart:BulkDispatchWorkflows", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:DownloadHttpFile", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:WriteFileHttpResponse", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "unmapped", Elsa3ActivityDiagnosticCodes.UnmappedType },
@@ -44,17 +43,14 @@ public sealed class Elsa3ConversionDiagnosticsTests
     /// <summary>The behaviour warnings plain workflows raise; the two reusable-outcome warnings are spec 236 US4's.</summary>
     public static TheoryData<string> WarningCases() =>
     [
-        Elsa3ActivityDiagnosticCodes.FormPostNotParsed,
-        Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome,
         Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle,
         Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
         Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
-        Elsa3ActivityDiagnosticCodes.WhilePersistedCondition,
         Elsa3ActivityDiagnosticCodes.ForZeroStepFaults,
         Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel,
-        Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation,
         Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
-        Elsa3ActivityDiagnosticCodes.ScriptOutcomeRouting,
+        Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent,
+        Elsa3ActivityDiagnosticCodes.DispatchInputNames,
     ];
 
     [Theory]
@@ -63,7 +59,9 @@ public sealed class Elsa3ConversionDiagnosticsTests
     {
         var (catalog, root, nodeId) = Unconvertible(kind);
 
-        var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(root));
+        // Spec 1250: ParsedContent is refused only when captured into a variable of a type other than Object or String.
+        Elsa3Variable[] variables = kind == "semantics-changed" ? [new Elsa3Variable { Id = "body", Name = "body", TypeName = "Int32" }] : [];
+        var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(root, variables: variables));
 
         Assert.False(result.Succeeded);
         Assert.Null(result.Value);
@@ -104,7 +102,8 @@ public sealed class Elsa3ConversionDiagnosticsTests
             [
                 Elsa3ActivityDiagnosticCodes.UnmappedType,
                 Elsa3ActivityDiagnosticCodes.UnknownMember,
-                Elsa3ActivityDiagnosticCodes.NoCounterpart
+                Elsa3ActivityDiagnosticCodes.NoCounterpart,
+                "ELS3-NULL-POLICIES"
             ],
             first.Diagnostics.Select(diagnostic => diagnostic.Code));
         var paths = first.Diagnostics.Select(diagnostic => diagnostic.Path!).ToArray();
@@ -124,7 +123,7 @@ public sealed class Elsa3ConversionDiagnosticsTests
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", endpoint)));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES"));
     }
 
     [Fact]
@@ -174,14 +173,14 @@ public sealed class Elsa3ConversionDiagnosticsTests
                 node = Activity("node", "Elsa.WriteLine", ("text", Literal("x")), ("bogus", Literal("y")));
                 break;
             case "semantics-changed":
-                node = Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("parsedContent", Captured("body")));
+                node = Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("parsedContent", Captured("body", "Int32")));
                 break;
             case "version-unavailable":
-                catalog.WithoutVersions("Elsa.Activities.Primitives.Activities.WriteLine");
+                catalog.WithoutVersions("Elsa.WriteLine");
                 node = Activity("node", "Elsa.WriteLine", ("text", Literal("x")));
                 break;
             case "structure-unreadable":
-                catalog.WithUnreadableStructure("Elsa.Activities.If.Activities.If");
+                catalog.WithUnreadableStructure("Elsa.If");
                 node = Activity("node", "Elsa.If", ("condition", Literal("true", "Boolean")));
                 break;
             case "removed-input-bound":
@@ -189,7 +188,7 @@ public sealed class Elsa3ConversionDiagnosticsTests
                 node.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
                 break;
             case "unsupported-mode":
-                node = Activity("node", "Elsa.Switch", ("mode", Expression("JavaScript", "'MatchAny'")));
+                node = Activity("node", "Elsa.Switch", ("mode", Expression("Liquid", "MatchAny")));
                 break;
             case "value-outside-contract":
                 node = Activity("node", "Elsa.HttpEndpoint", ("path", Expression("JavaScript", "'/x'")));
@@ -220,37 +219,51 @@ public sealed class Elsa3ConversionDiagnosticsTests
     {
         switch (code)
         {
-            case Elsa3ActivityDiagnosticCodes.FormPostNotParsed:
-            case Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome:
-                var endpoint = code == Elsa3ActivityDiagnosticCodes.FormPostNotParsed
-                    ? Activity("node", "Elsa.HttpEndpoint", ("path", Literal("/x")), ("parsedContent", Captured("body")))
-                    : Activity("node", "Elsa.HttpEndpoint", ("path", Literal("/x")), ("requestSizeLimit", Literal("1024", "Int64")));
-                endpoint.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
-                return Sequence("root", endpoint);
             case Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle:
-                return Sequence("root", Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("disableAuthorizationHeaderValidation", Literal("true", "Boolean"))));
+                // Spec 1250 FR-018: a non-flow request whose Done connection runs in a flowchart.
+                var chart = Elsa3FlowchartDiagnosticsTests.Flowchart("root", Activity("node", "Elsa.SendHttpRequest", ("url", Literal("https://example.org"))), Elsa3FlowchartDiagnosticsTests.Write("after"));
+                chart.Connections = [Elsa3FlowchartDiagnosticsTests.Connect("node", "Done", "after")];
+                return chart;
             case Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated:
-                return Sequence("root", Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org"))));
+                return Sequence("root", Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("authorization", Expression("JavaScript", "return 'Bearer x';"))));
             case Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection:
-                return Sequence("root", Activity("node", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("authorization", Literal("Bearer x"))));
-            case Elsa3ActivityDiagnosticCodes.WhilePersistedCondition:
-                return Sequence("root", Activity("node", "Elsa.While", ("condition", Literal("false", "Boolean"))));
+                return Sequence("root", Activity("node", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("authorization", Expression("JavaScript", "return 'Bearer x';")),
+                    ("disableAuthorizationHeaderValidation", Literal("true", "Boolean"))));
             case Elsa3ActivityDiagnosticCodes.ForZeroStepFaults:
                 return Sequence("root", Activity("node", "Elsa.For", ("start", Literal("0", "Int32")), ("end", Literal("1", "Int32")), ("step", Literal("0", "Int32"))));
             case Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel:
                 var parallel = Activity("node", "Elsa.Parallel");
                 parallel.Activities = [Activity("break", "Elsa.Break")];
                 return Sequence("root", parallel);
-            case Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation:
-                var fork = Activity("node", "Elsa.Fork", ("joinMode", JsonSerializer.SerializeToElement("WaitAny")));
-                fork.AdditionalProperties["branches"] = JsonSerializer.SerializeToElement(new[] { Port(Activity("a", "Elsa.WriteLine", ("text", Literal("a")))) });
-                return Sequence("root", fork);
             case Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable:
                 return Sequence("root", Activity("node", "Elsa.ExecuteWorkflow", ("workflowDefinitionId", Literal("child"))));
-            case Elsa3ActivityDiagnosticCodes.ScriptOutcomeRouting:
-                return Sequence("root", Activity("node", "Elsa.RunJavaScript", ("script", Literal("'a'")), ("possibleOutcomes", Literal("[\"a\"]", "Object"))));
+            case Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent:
+                return Sequence("root", Activity("node", "Elsa.DispatchWorkflow", ("workflowDefinitionId", Literal("child")),
+                    ("waitForCompletion", Literal("true", "Boolean"))));
+            case Elsa3ActivityDiagnosticCodes.DispatchInputNames:
+                return Sequence("root", Activity("node", "Elsa.DispatchWorkflow", ("workflowDefinitionId", Literal("child")),
+                    ("input", Expression("JavaScript", "return { OrderId: 1 };", "ObjectDictionary"))));
             default:
                 throw new ArgumentOutOfRangeException(nameof(code), code, null);
         }
+    }
+
+    /// <summary>A warning is raised only where Elsa 4 can differ from Elsa 3 (Joey, 2026-12-10).</summary>
+    [Fact]
+    public async Task A_node_that_runs_the_same_in_both_gets_no_warning()
+    {
+        var endpoint = Activity("endpoint", "Elsa.HttpEndpoint", ("path", Literal("/x")), ("requestSizeLimit", Literal("1024", "Int64")));
+        endpoint.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
+        var fork = Activity("fork", "Elsa.Fork", ("joinMode", JsonSerializer.SerializeToElement("WaitAny")));
+        fork.AdditionalProperties["branches"] = JsonSerializer.SerializeToElement(new[] { Port(Activity("a", "Elsa.WriteLine", ("text", Literal("a")))) });
+        var root = Sequence("root", endpoint,
+            Activity("while", "Elsa.While", ("condition", Literal("false", "Boolean"))),
+            Activity("for", "Elsa.For", ("start", Literal("0", "Int32")), ("end", Literal("1", "Int32")), ("step", Literal("2", "Int32"))),
+            fork);
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root));
+
+        Assert.True(result.Succeeded, string.Join(" | ", result.Diagnostics.Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}")));
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Severity == Elsa3MigrationDiagnosticSeverity.Warning);
     }
 }

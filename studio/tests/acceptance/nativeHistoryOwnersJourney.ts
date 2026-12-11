@@ -29,8 +29,8 @@ export async function nativeHistoryOwnersJourney(page: Page, info: TestInfo, cap
     expect(result, `Actual native activity ${key}`).toBeTruthy(); return result!;
   };
   const [line, dispatchType, compensationType, faultType] = await Promise.all([
-    version("Elsa.Activities.Primitives.Activities.WriteLine"), version("Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow"),
-    version("Elsa.Activities.Compensation.Activities.CompensationScope"), version("Elsa.Activities.Primitives.Activities.Fault")
+    version("Elsa.WriteLine"), version("Elsa.DispatchWorkflow"),
+    version("Elsa.Activities.Compensation.Activities.CompensationScope"), version("Elsa.Fault")
   ]);
   const node = (id: string, type: string, values: Record<string, unknown> = {}): Node =>
     ({ nodeId: id, activityVersionId: type, inputs: inputs(values), outputs: [] });

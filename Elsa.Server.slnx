@@ -104,6 +104,10 @@
     <Project Path="extensions/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/extensions/Elsa3/src/Mapping/" />
+  <Folder Name="/extensions/Elsa3/src/Migration/">
+    <Project Path="extensions/Elsa3/src/Migration/Cli/Elsa3.Migration.Cli.csproj" />
+    <Project Path="extensions/Elsa3/src/Migration/Tooling/Elsa3.Migration.Tooling.csproj" />
+  </Folder>
   <Folder Name="/extensions/Elsa3/tests/Activities/" />
   <Folder Name="/extensions/Elsa3/tests/Activities/Design/" />
   <Folder Name="/extensions/Elsa3/tests/Activities/Design/Import/" />
@@ -117,6 +121,13 @@
   </Folder>
   <Folder Name="/extensions/Elsa3/tests/Mapping/">
     <Project Path="extensions/Elsa3/tests/Mapping/Tests/Elsa3.Mapping.Tests.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Elsa3/tests/Migration/">
+    <Project Path="extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Elsa3/tests/Migration/Fixtures/" />
+  <Folder Name="/extensions/Elsa3/tests/Migration/Fixtures/AcmeFeature/">
+    <Project Path="extensions/Elsa3/tests/Migration/Fixtures/AcmeFeature/Acme.Elsa3MigrationFixture.csproj" />
   </Folder>
   <Folder Name="/extensions/Integrations/" />
   <Folder Name="/extensions/Integrations/src/">
@@ -202,6 +213,7 @@
   <Folder Name="/server/" />
   <Folder Name="/server/apps/">
     <Project Path="server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj" />
+    <Project Path="server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj" />
     <Project Path="server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj" />
   </Folder>
   <Folder Name="/essentials/" />
@@ -677,6 +689,9 @@
   <Folder Name="/essentials/tests/Architecture/ExtensionBoundary/">
     <Project Path="essentials/tests/Architecture/ExtensionBoundary/Tests/Elsa.Architecture.ExtensionBoundary.Tests.csproj" />
   </Folder>
+  <Folder Name="/essentials/tests/Architecture/Fixtures/">
+    <Project Path="essentials/tests/Architecture/Fixtures/JsonHostOptionsProbe/JsonHostOptionsProbe.csproj" />
+  </Folder>
   <Folder Name="/essentials/tests/Caching/">
     <Project Path="essentials/tests/Caching/Tests/Elsa.Caching.Tests.csproj" />
   </Folder>
@@ -992,6 +1007,10 @@
   </Folder>
   <Folder Name="/essentials/tests/Mediator/">
     <Project Path="essentials/tests/Mediator/Tests/Elsa.Mediator.Tests.csproj" />
+  </Folder>
+  <Folder Name="/essentials/tests/Migration/" />
+  <Folder Name="/essentials/tests/Migration/Host/">
+    <Project Path="essentials/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj" />
   </Folder>
   <Folder Name="/extensions/Http/tests/">
     <Project Path="extensions/Http/tests/Tests/Elsa.Http.Tests.csproj" />

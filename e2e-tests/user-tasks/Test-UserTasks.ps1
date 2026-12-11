@@ -13,8 +13,8 @@ param([string] $BaseUrl = 'http://localhost:5095', [string] $Username = 'admin',
 $ErrorActionPreference = 'Stop'
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
 $actor = Invoke-RestMethod "$BaseUrl/runtime/user-task-identity" -WebSession $ctx.Session
-$taskVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.CreateUserTask'
-$flowVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Flowchart.Activities.Flowchart'
+$taskVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.CreateUserTask'
+$flowVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Flowchart'
 $unique = [Guid]::NewGuid().ToString('N')
 $form = @{ id = "purchase-$unique"; version = '1'; name = 'Purchase response'; provider = 'elsa.basic-forms/1'; fields = @(
     @{ key = 'AccountID'; label = 'Account'; kind = 'text'; required = $true; readOnly = $true },

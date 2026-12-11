@@ -4,7 +4,6 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
-using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -13,13 +12,12 @@ public sealed class MappedClrCatalogAliasTests
     private const string CatalogKey = "Elsa.Examples.Migrated.WriteLine";
 
     [Fact]
-    public void A_mounted_catalog_alias_can_select_the_pinned_builtin()
+    public void A_mounted_catalog_alias_cannot_select_a_different_builtin_key()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(ClrNode(CatalogKey, Types.WriteLine, Types.WriteLine)));
-
-        var node = workflow.Nodes["mounted-activity"];
-        Assert.Equal(typeof(Native.WriteLine), node.Type);
-        Assert.Equal("mounted value", Assert.IsType<Native.LiteralBinding>(node.Inputs["Text"]).Value!.GetValue<string>());
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(ClrNode(CatalogKey, Types.WriteLine, Types.WriteLine))));
+        Assert.Equal("mounted-activity", refusal.Node);
+        Assert.Contains(CatalogKey, refusal.Reason, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -1,17 +1,18 @@
 import { chromium, expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
+import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions";
+import type { QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeWeaverBoundary, openQuerySection, previewQuestion, questionAction, questionBuild, questionProperties, questionTab, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
 import { runStatus } from "./runStatus";
 
 /** Native authoring against real Workflow/Identity/Dashboard authorities; no provider or result mocks. */
 export async function nativeDashboardsJourney(page: Page, info: TestInfo, capture: Capture) {
   info.setTimeout(300_000);
-  const requestedViewport = info.project.use.viewport;
-  if (requestedViewport && requestedViewport.width < 700) await page.setViewportSize({ width: 320, height: requestedViewport.height });
   await capture(page, info, "dashboard-native-reference");
   const backendSelection = new URL(page.url()).searchParams.get("backend");
   const expectResourceLocation = (kind: "questions" | "dashboards", id: string) => expect(page).toHaveURL(url =>
     url.pathname === `/${kind}/${id}` && url.searchParams.get("backend") === backendSelection);
   const backend = await dashboardBackend(page.request);
+  await selectStudioTimeZone(page, "Europe/Amsterdam");
   const suffix = `${info.project.name}-${Date.now()}`;
   // Own the independent reader browser; trace:on records both contexts in the runner trace.
   const readerBrowser = await chromium.launch();
@@ -127,8 +128,16 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await expect(askWeaver.getByRole("status")).toHaveText("Weaver's provider is unavailable. Ordinary editing, saving and refresh remain available.");
       await expect(askWeaver.getByLabel("Your question", { exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Ask Weaver", exact: true })).toHaveCount(0);
+      await askWeaver.scrollIntoViewIfNeeded();
+      await expect(askWeaver).toBeInViewport();
+      await capture(page, info, "question-optional-provider-unavailable");
+      // Ordinary editing remains: the presentation controls in Properties stay usable.
+      const editablePresentation = (await questionProperties(page)).getByRole("combobox", { name: "Visualization", exact: true });
+      await expect(editablePresentation).toBeVisible();
+      await expect(editablePresentation).toBeEnabled();
       await capture(page, info, "question-controls");
       // A real native validation response identifies the invalid field and moves focus there.
+      await openQuerySection(page, "query.sort");
       const limit = page.getByLabel("Maximum result rows/groups", { exact: true });
       await limit.fill("0");
       const invalidResponse = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/dashboard-queries/validate"));
@@ -204,6 +213,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await page.getByRole("button", { name: "Save question", exact: true }).click();
       const updatedReply = await updated; expect(updatedReply.ok()).toBe(true);
       const updatedQuestion = await updatedReply.json() as Resource;
+      await questionTab(page, "Preview");
       await expect(page.getByRole("button", { name: "View matching records for result 1", exact: true })).toHaveCount(0);
       const afterSaveRefresh = page.waitForResponse(response => response.url().endsWith(`/questions/${saved.id}/execute`));
       await previewQuestion(page);
@@ -227,7 +237,18 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await history.getByRole("button", { name: `Inspect revision ${saved.revision}`, exact: true }).click();
       await history.getByText("View technical definition", { exact: true }).click();
       await expect(history.locator("pre")).toContainText("workflow.started-count");
+      const revisions = await backend.api<{ items: { revision: string; updatedAt: string }[] }>(`/_elsa/studio/questions/${saved.id}/revisions`);
+      const retainedRevision = revisions.items.find(item => item.revision === saved.revision)!;
+      expect(retainedRevision, "Owned saved revision timestamp").toBeTruthy();
+      const revisionTime = history.locator(".named-history-detail time");
+      await expect(revisionTime).toHaveAttribute("datetime", retainedRevision.updatedAt);
+      await expect(revisionTime).toHaveText((await expectedStudioDate(page, retainedRevision.updatedAt, "Europe/Amsterdam")).full);
       await capture(page, info, "question-history");
+      await selectStudioTimeZone(page, "UTC");
+      await expect(revisionTime).toHaveAttribute("datetime", retainedRevision.updatedAt);
+      await expect(revisionTime).toHaveText((await expectedStudioDate(page, retainedRevision.updatedAt, "UTC")).full);
+      await capture(page, info, "question-history-time-zone-utc");
+      await selectStudioTimeZone(page, "Europe/Amsterdam");
       await history.getByRole("button", { name: `Restore revision ${saved.revision}`, exact: true }).click();
       await expect(history).toContainText("Unsaved changes will be replaced");
       await capture(page, info, "question-history-restore-confirmation");
@@ -245,18 +266,47 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await questionBuild(page);
       await page.getByRole("combobox", { name: "Query form", exact: true }).selectOption("records");
       const columns = page.getByRole("group", { name: "Columns", exact: true });
-      for (const label of ["Run", "Current status", "Run kind"]) await columns.getByLabel(label, { exact: true }).check();
+      for (const label of ["Run", "Current status", "Run kind", "Started at", "Completed at"]) await columns.getByLabel(label, { exact: true }).check();
       await openQuerySection(page, "visualization");
       await page.getByRole("combobox", { name: "Visualization", exact: true }).selectOption("table");
       await page.getByRole("listbox", { name: "Value columns", exact: true }).selectOption([]);
+      await questionTab(page, "Preview");
       const recordsResponse = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith(`/questions/${copied.id}/preview`));
       await previewQuestion(page);
       const recordsReply = await recordsResponse;
       expect(recordsReply.request().headers()["if-match"]).toBe(tag(copied.revision)["If-Match"]);
-      const records = await recordsReply.json() as Result;
+      const records = await recordsReply.json() as QueryResult;
       expect(records.rows).toHaveLength(4);
       expect(new Set(records.rows.map(row => row.values.executionId.value))).toEqual(new Set(seeded.executionIds));
+      const recordTable = page.getByRole("region", { name: "Exact result values", exact: true });
+      const timestampColumns = ["startedAt", "completedAt"].map(id => ({ id, index: records.columns.findIndex(column => column.id === id) }));
+      async function checkRecordDates(zone: string) {
+        for (const row of records.rows) {
+          const displayed = recordTable.getByRole("row").filter({ has: page.getByRole("cell", { name: row.values.executionId.value!, exact: true }) });
+          for (const column of timestampColumns) {
+            expect(column.index).toBeGreaterThanOrEqual(0);
+            const value = row.values[column.id]; expect(value.type).toBe("instant");
+            if (column.id === "startedAt") expect(value.value).toBeTruthy();
+            await expect(displayed.getByRole("cell").nth(column.index)).toHaveText(value.value === null
+              ? value.nullReason ?? "Missing" : (await expectedStudioDate(page, value.value, zone)).full);
+          }
+        }
+        expect(records.generatedAt, "Actual result generation instant").toBeTruthy();
+        await expect(page.locator(`.named-preview > .named-result time[datetime="${records.generatedAt}"]`))
+          .toHaveText((await expectedStudioDate(page, records.generatedAt!, zone)).full);
+      }
+      await checkRecordDates("Europe/Amsterdam");
+      const firstRecord = recordTable.getByRole("row").filter({ has: page.getByRole("cell", { name: records.rows[0].values.executionId.value!, exact: true }) });
+      const visibleDateCell = firstRecord.getByRole("cell").nth(timestampColumns[1].index);
+      await visibleDateCell.scrollIntoViewIfNeeded();
+      await expect(visibleDateCell).toBeVisible();
       await capture(page, info, "question-records");
+      await selectStudioTimeZone(page, "UTC");
+      await checkRecordDates("UTC");
+      await visibleDateCell.scrollIntoViewIfNeeded();
+      await expect(visibleDateCell).toBeVisible();
+      await capture(page, info, "question-records-time-zone-utc");
+      await selectStudioTimeZone(page, "Europe/Amsterdam");
       const dashboardNavigation = page.getByRole("navigation", { name: "Operate", exact: true }).getByRole("link", { name: "Dashboards", exact: true });
       async function revealDashboardNavigation() {
         if (!await dashboardNavigation.isVisible()) await page.getByRole("button", { name: "Operate", exact: true }).click();
@@ -483,7 +533,11 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await capture(reader, info, "question-shared-search");
       await reader.getByRole("link", { name: saved.name, exact: true }).click();
       await expect(reader.getByRole("button", { name: "Save question", exact: true })).toHaveCount(0);
-      await expect(reader.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+      // A reader's question menu offers History and no Share.
+      await reader.getByRole("button", { name: "More question actions", exact: true }).click();
+      await expect(reader.getByRole("menuitem", { name: "History", exact: true })).toBeVisible();
+      await expect(reader.getByRole("menuitem", { name: "Share", exact: true })).toHaveCount(0);
+      await reader.getByRole("menuitem", { name: "History", exact: true }).press("Escape");
       await previewQuestion(reader);
       await expect(reader.getByRole("region", { name: "Exact result values", exact: true }).getByRole("cell", { name: "4", exact: true })).toBeVisible();
       await capture(reader, info, "shared-question");
@@ -584,6 +638,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await expect(page.locator(".named-inline-error")).toContainText("The saved question changed. Your unsaved draft and original revision remain here.");
       await expect(page.getByRole("region", { name: "Question reuse", exact: true })).toContainText(`Private operations ${suffix}`);
       await expect(page.locator(".named-inline-error")).toBeVisible(); await expect((await questionProperties(page)).getByRole("textbox", { name: "Description", exact: true })).toHaveValue("Keep this local conflicted draft");
+      await openQuerySection(page, "query.sort");
       await expect(page.getByLabel("Maximum result rows/groups", { exact: true })).toHaveValue("24");
       await capture(page, info, "question-conflict");
       await questionAction(page, "Save draft as new question");
@@ -633,6 +688,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await metricPresentation.getByRole("combobox", { name: "Visualization", exact: true }).selectOption("metric");
       await metricPresentation.getByRole("combobox", { name: "Horizontal axis", exact: true }).selectOption("");
       await metricPresentation.getByRole("listbox", { name: "Value columns", exact: true }).selectOption(["started"]);
+      await questionTab(page, "Preview");
       const metricPreviewResponse = page.waitForResponse(response => response.url().endsWith(`/questions/${recovered.id}/preview`));
       await previewQuestion(page);
       const metricPreviewReply = await metricPreviewResponse; expect(metricPreviewReply.ok()).toBe(true); const metricPreview = await metricPreviewReply.json() as Result;

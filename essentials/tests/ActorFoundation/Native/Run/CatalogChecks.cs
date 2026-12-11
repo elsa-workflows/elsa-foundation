@@ -1,27 +1,23 @@
 namespace Kernel.Native.Run;
 
-/// <summary>The release 1 activity list (K6; GA test drive card 3 B): Designer activities resolve to their Native types, and recognized classic-only types are refused.</summary>
+/// <summary>The transitional native bridge resolves only declared activity keys.</summary>
 internal static class CatalogChecks
 {
     internal static void Run(Action<bool, string> check)
     {
         Console.WriteLine("activity catalog");
         var supported = NativeActivityCatalog.Supported;
-        check(supported.Count == 28 && NativeActivityCatalog.Unsupported.Count == 10 && supported.Keys.Concat(NativeActivityCatalog.Unsupported).Distinct().Count() == 38,
-            $"28 activities map to Native and 10 classic-only types are refused, none in both ({supported.Count}, {NativeActivityCatalog.Unsupported.Count})");
-        check(supported.Values.Distinct().Count() == supported.Count && supported.Values.All(t => typeof(ActivityBase).IsAssignableFrom(t)) &&
-              supported.All(p => p.Key.EndsWith("." + p.Value.Name, StringComparison.Ordinal)),
-            "each runs on its own Native activity type, named as the designer's");
-        check(NativeActivityCatalog.Resolve("Elsa.Activities.Switch.Activities.Switch", "sw") == typeof(Switch) &&
-              NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) && NativeActivityCatalog.Resolve("Elsa.Timer", "t") == typeof(Timer) &&
+        check(supported.Count == 27 && supported.Values.Distinct().Count() == supported.Count,
+            $"27 declared activities map to their native implementations ({supported.Count})");
+        check(supported.All(entry => entry.Key == $"Elsa.{entry.Value.Name}" && typeof(ActivityBase).IsAssignableFrom(entry.Value)),
+            "each native bridge uses the activity's declared key");
+        check(NativeActivityCatalog.Resolve("Elsa.Switch", "sw") == typeof(Switch) &&
+              NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) &&
               NativeActivityCatalog.Resolve(CreateUserTask.ActivityType, "task") == typeof(CreateUserTask),
-            "a supported activity resolves to its Native type, by its catalog key or the declared key a published node carries");
-        var hidden = Refusal("Elsa.Activities.Compensation.Activities.CompensationScope", "scope");
-        var unknown = Refusal("Elsa.Activities.Missing.Activities.LaterInstalled", "later");
-        check(hidden is { Hidden: true, Node: "scope" } && hidden.Message.Contains("'scope'", StringComparison.Ordinal) &&
-              hidden.Message.Contains(NativeActivityCatalog.KernelUnsupportedSet, StringComparison.Ordinal) && unknown is { Hidden: false, Node: "later" },
-            "a left-out or unknown activity is refused, naming the node, and a left-out one names the set that hides it");
-        check(NativeActivityCatalog.Unsupported.All(key => Refusal(key, "n") is { Hidden: true }), "each recognized classic-only type is refused");
+            "declared keys resolve to their native implementations");
+        check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
+              Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" },
+            "CLR names and activities without a native implementation do not resolve through the bridge");
     }
 
     private static NativeActivityUnsupportedException? Refusal(string type, string node)

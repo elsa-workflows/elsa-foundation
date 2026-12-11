@@ -18,7 +18,8 @@ internal static class KernelRunStates
     /// <summary>
     /// The execution state of a kernel run: its actor reference as the execution id; the executable it pins, from the
     /// executable store when it holds the artifact (an artifact identity of the run's workflow and definition otherwise);
-    /// its status, where Finished is Completed and a suspended run is Suspended; and its start and end.
+    /// its status, where Finished is Completed and a suspended run is Suspended; its start and end; and the correlation
+    /// id and instance name a Correlate or Set Name gave it, which the Native model keeps as labels on the header.
     /// </summary>
     internal static WorkflowExecutionState From(ActorView view, WorkflowRunHeader run, WorkflowExecutableIdentity? identity, string tenant)
     {
@@ -39,10 +40,12 @@ internal static class KernelRunStates
             run.StartedAt,
             ended,
             ended,
-            CorrelationId: null,
+            CorrelationId: header.Labels.GetValueOrDefault(Kernel.Native.NativeLabels.CorrelationId),
             ParentWorkflowExecutionId: header.Parent?.Id,
             TenantId: tenant,
-            SystemMetadata: new Dictionary<string, string>())
+            SystemMetadata: header.Labels.TryGetValue(Kernel.Native.NativeLabels.InstanceName, out var name)
+                ? new Dictionary<string, string> { [Core.Constants.RuntimeMetadataKeys.InstanceName] = name }
+                : new Dictionary<string, string>())
         {
             RunKind = test is null ? WorkflowRunKind.PublishedRun : WorkflowRunKind.TestRun,
             PinnedSource = test is not null ? new(test.SourceReferenceId, test.SourceKind, test.SourceId, test.SourceVersion,

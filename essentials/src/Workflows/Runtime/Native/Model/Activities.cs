@@ -66,18 +66,33 @@ public sealed class If : CompositeActivity
 /// no condition; otherwise the default branch. Conditions are evaluated in order, only as far as the first match. The
 /// Switch completes with the case's label or <see cref="DefaultOutcome"/>, also when the selected slot has no branch,
 /// and with Break when its branch does.
+/// <para>
+/// In <see cref="MatchAny"/> mode (spec 1208 FR-031, spec 1233) every case condition is evaluated, in order, before any
+/// branch starts; every matching case is selected, and the default only when none matches. Each selected case's branch is
+/// scheduled at once, in case order, and the Switch completes once all of them have completed, with every matching label
+/// in case order (an empty case contributes its label without a branch). A branch that ends on Break ends the Switch on
+/// Break and cancels the branches still running. A branch that faults faults the Switch, as in the first-match mode.
+/// </para>
 /// </summary>
 public sealed class Switch : CompositeActivity
 {
     public const string DefaultSlot = "Default";
     public const string DefaultOutcome = "Default";
+    public const string MatchFirst = "MatchFirst";
+    public const string MatchAny = "MatchAny";
+    public const string ModeInput = "Mode";
     public static string CaseSlot(string label) => "Case:" + label;
 
     /// <summary>What a case without a condition is compared with: a string, or null, which matches no case.</summary>
     [Input] public JsonNode? Value { get; set; }
 
+    /// <summary><see cref="MatchFirst"/> (also when absent) or <see cref="MatchAny"/>; a literal, checked when the definition is registered.</summary>
+    [Input] public string? Mode { get; set; }
+
     protected internal override void Execute(CompositeContext context)
     {
+        var any = StringComparer.Ordinal.Equals(Mode, MatchAny);
+        var selected = new List<string>();
         foreach (var @case in context.Node.Cases)
         {
             bool matches;
@@ -100,18 +115,38 @@ public sealed class Switch : CompositeActivity
                 context.Fault(new ActivityFault("switch.condition.invalid", $"The condition of case '{@case.Label}' is not a Boolean."));
                 return;
             }
-            if (matches)
+            if (!matches) continue;
+            if (!any)
             {
                 Run(context, CaseSlot(@case.Label), @case.Label);
                 return;
             }
+            selected.Add(@case.Label);
         }
-        Run(context, DefaultSlot, DefaultOutcome);
+        if (selected.Count == 0)
+        {
+            Run(context, DefaultSlot, DefaultOutcome);
+            return;
+        }
+        // Every selected branch starts now, in case order; none waits for an earlier one to finish.
+        var state = new SwitchState { Selected = selected };
+        foreach (var label in selected)
+            if (context.Children.FirstOrDefault(c => c.Slot == CaseSlot(label)) is { } branch) state.Pending.Add(context.Schedule(branch));
+        if (state.Pending.Count == 0) context.Complete(selected, null);
+        else context.SetState(state);
     }
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
-        if (child.Outcome == Break.Outcome) { context.Complete(Break.Outcome); return; }
+        if (child.Outcome == Break.Outcome) { context.Complete(Break.Outcome); return; }     // also cancels the branches still running
+        if (context.ReadState<SwitchState>() is { } state)
+        {
+            // Several selected branches: the Switch completes once, when the last of them has, with every selected label.
+            if (!state.Pending.Remove(child.Frame)) return;
+            if (state.Pending.Count == 0) context.Complete(state.Selected, null);
+            else context.SetState(state);
+            return;
+        }
         var slot = context.Children.First(c => c.Id == child.Node).Slot!;
         context.Complete(slot == DefaultSlot ? DefaultOutcome : slot["Case:".Length..]);
     }
@@ -125,6 +160,9 @@ public sealed class Switch : CompositeActivity
     /// <summary>The definition's own rules, checked when it is registered: unique labels (an empty one too, as the old core allows), and one branch per case or default.</summary>
     internal static void Validate(Node node, string workflow)
     {
+        if (node.Inputs.TryGetValue(ModeInput, out var mode) &&
+            !(mode is LiteralBinding { Value: JsonValue text } && text.TryGetValue<string>(out var name) && name is MatchFirst or MatchAny))
+            throw new InvalidOperationException($"Switch '{node.Id}' in '{workflow}' needs a literal mode, {MatchFirst} or {MatchAny}.");
         var labels = new HashSet<string>(StringComparer.Ordinal);
         foreach (var @case in node.Cases)
             if (@case.Label is null || !labels.Add(@case.Label))
@@ -136,10 +174,17 @@ public sealed class Switch : CompositeActivity
     }
 }
 
+/// <summary>A MatchAny Switch's frame: the labels it selected, in case order, and the branches still running.</summary>
+public sealed record SwitchState
+{
+    public List<string> Selected { get; set; } = [];
+    public List<string> Pending { get; set; } = [];
+}
+
 /// <summary>A composite that a graph Complete in its body can end (<see cref="ExitEffect"/>).</summary>
 internal interface IExitBoundary
 {
-    void OnExit(CompositeContext context, string outcome);
+    void OnExit(CompositeContext context, ExitEffect exit);
 }
 
 /// <summary>A GraphActivity's frame: its body's scope, and the outputs a Set Output in its body assigned.</summary>
@@ -191,26 +236,60 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var graph = context.Node.Graph!;
+        // A body that faulted under ContinueWithIncidents ended with no outcome; the boundary selects none either.
+        if (child.Faulted)
+        {
+            Finish(context, []);
+            return;
+        }
         if (graph.OutcomeMappings.Count == 0)
         {
             // When every outcome comes from a Complete, a body that ends without reaching one has chosen none.
             if (graph.CompleteOutcomes.Count != 0)
                 context.Fault(new ActivityFault(EntryCompletedWithoutMappingFaultCode, $"The body of GraphActivity '{context.Node.Id}' ended without reaching a Complete, and no outcome mapping covers it."));
-            else Finish(context, "Done");
+            else Finish(context, ["Done"]);
             return;
         }
-        if (graph.OutcomeMappings.TryGetValue(child.Outcome, out var outcome)) Finish(context, outcome);
-        else context.Fault(new ActivityFault(OutcomeUnmappedFaultCode, $"The body of GraphActivity '{context.Node.Id}' ended on '{child.Outcome}', which no outcome mapping covers."));
+        // The body may select several outcomes, or none (spec 1208): each selected one maps to its boundary outcome, in
+        // order, and the boundary selects them all; with none, it selects none.
+        var outcomes = new List<string>();
+        foreach (var selected in child.Selection)
+        {
+            if (!graph.OutcomeMappings.TryGetValue(selected, out var outcome))
+            {
+                context.Fault(new ActivityFault(OutcomeUnmappedFaultCode, $"The body of GraphActivity '{context.Node.Id}' ended on '{selected}', which no outcome mapping covers."));
+                return;
+            }
+            if (!outcomes.Contains(outcome, StringComparer.Ordinal)) outcomes.Add(outcome);
+        }
+        Finish(context, outcomes);
     }
 
-    void IExitBoundary.OnExit(CompositeContext context, string key)
+    // A Complete names its outcomes by reference key; a computed one (spec 1248) may name one by its name instead, exactly.
+    // The boundary passes every one to its parent (spec 1208 FR-032).
+    void IExitBoundary.OnExit(CompositeContext context, ExitEffect exit)
     {
-        if (context.Node.Graph!.CompleteOutcomes.TryGetValue(key, out var outcome)) Finish(context, outcome);
-        else context.Fault(new ActivityFault(CompleteOutcomeUnknownFaultCode, $"A Complete names outcome '{key}', which GraphActivity '{context.Node.Id}' does not declare."));
+        var declared = context.Node.Graph!.CompleteOutcomes;
+        var outcomes = new List<string>();
+        foreach (var key in exit.Outcomes)
+        {
+            var outcome = declared.TryGetValue(key, out var byKey) ? byKey
+                : exit.Computed is not null && declared.Values.Contains(key, StringComparer.Ordinal) ? key
+                : null;
+            if (outcome is null)
+            {
+                context.Fault(new ActivityFault(CompleteOutcomeUnknownFaultCode, exit.Computed is { } computed
+                    ? $"Complete node {computed.Complete} computed {computed.Value}, which names '{key}', an outcome graph activity '{context.Node.Id}' does not declare. It declares {string.Join(", ", declared.Select(pair => pair.Key == pair.Value ? $"'{pair.Key}'" : $"'{pair.Value}' ('{pair.Key}')"))}."
+                    : $"A Complete names outcome '{key}', which GraphActivity '{context.Node.Id}' does not declare."));
+                return;
+            }
+            if (!outcomes.Contains(outcome, StringComparer.Ordinal)) outcomes.Add(outcome);
+        }
+        Finish(context, outcomes);
     }
 
     // Completing ends whatever of the body still runs, then releases its scopes.
-    private static void Finish(CompositeContext context, string outcome)
+    private static void Finish(CompositeContext context, IReadOnlyList<string> outcomes)
     {
         var graph = context.Node.Graph!;
         JsonObject? outputs = null;
@@ -230,7 +309,7 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
                 }
             }
         }
-        context.Complete(outcome, outputs);
+        context.Complete(outcomes, outputs);
     }
 
     /// <summary>The definition's own rules, checked when it is registered.</summary>
@@ -263,7 +342,7 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
             throw new InvalidOperationException($"Set Output '{setOutput.Id}' in '{workflow}' names '{name}', which GraphActivity '{boundary.Id}' does not declare as an output to assign.");
     }
 
-    /// <summary>A Complete needs an enclosing GraphActivity, and a literal outcome must be one that boundary declares.</summary>
+    /// <summary>A Complete needs an enclosing GraphActivity, and each literal outcome must be one that boundary declares.</summary>
     internal static void ValidateExit(Node complete, Node? boundary, string workflow)
     {
         if (boundary is null) throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' has no enclosing GraphActivity.");
@@ -271,6 +350,11 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
         if (complete.Inputs.GetValueOrDefault("Outcome") is LiteralBinding { Value: JsonValue literal } && literal.TryGetValue<string>(out var key) &&
             !string.IsNullOrWhiteSpace(key) && boundary.Graph?.CompleteOutcomes.ContainsKey(key) != true)
             throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' names outcome '{key}', which GraphActivity '{boundary.Id}' does not declare.");
+        if (complete.Inputs.GetValueOrDefault("Outcomes") is LiteralBinding { Value: JsonArray listed })
+            foreach (var item in listed)
+                if (item is JsonValue entry && entry.TryGetValue<string>(out var listedKey) && !string.IsNullOrWhiteSpace(listedKey) &&
+                    boundary.Graph?.CompleteOutcomes.ContainsKey(listedKey) != true)
+                    throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' names outcome '{listedKey}', which GraphActivity '{boundary.Id}' does not declare.");
     }
 }
 
@@ -311,6 +395,7 @@ public sealed class For : CompositeActivity
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
+        if (child.Faulted || context.DescendantFaulted) { context.CompleteFaulted(); return; }     // no further pass after a fault in the body (ADR 0101 decision 3)
         if (child.Outcome == Break.Outcome) { context.Complete(); return; }
         var range = context.GetState<ForState>();
         Next(context, range, (long)range.Index + range.Step);
@@ -342,6 +427,7 @@ public sealed class Do : CompositeActivity
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
+        if (child.Faulted || context.DescendantFaulted) { context.CompleteFaulted(); return; }     // no further pass after a fault in the body (ADR 0101 decision 3)
         if (child.Outcome == Break.Outcome || !Condition) { context.Complete(); return; }
         Next(context, context.GetState<WhileState>());
     }
@@ -397,7 +483,9 @@ public sealed class Parallel : CompositeActivity, IInterventionParent
         state.Pending.Remove(child.Frame);
         var guarded = !context.Flawed(NativeFlaw.JoinWithoutGuard);
         if (guarded && state.Joined) return;
-        state.Done++;
+        // A branch that faulted under ContinueWithIncidents counts as faulted, never toward the join (ADR 0101 decision 3).
+        if (child.Faulted) state.Faulted++;
+        else state.Done++;
         var threshold = Math.Clamp(Threshold ?? context.Children.Count, 1, context.Children.Count);
         if (state.Done >= threshold && !(guarded && state.Joined))
         {
@@ -407,6 +495,8 @@ public sealed class Parallel : CompositeActivity, IInterventionParent
             return;
         }
         context.SetState(state);
+        // With a branch faulted the threshold may be out of reach; once no branch runs, the Parallel completes.
+        if (state.Faulted > 0 && state.Pending.Count == 0) context.Complete();
     }
 
     protected internal override void OnChildFaulted(CompositeContext context, ChildFaulted child)
@@ -461,6 +551,7 @@ public sealed class ForEach : CompositeActivity, IInterventionParent
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
+        if (child.Faulted || context.DescendantFaulted) { context.CompleteFaulted(); return; }     // no further pass after a fault in the body (ADR 0101 decision 3)
         if (child.Outcome == "Break")
         {
             context.Complete();
@@ -510,6 +601,7 @@ public sealed class While : CompositeActivity
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
+        if (child.Faulted || context.DescendantFaulted) { context.CompleteFaulted(); return; }     // no further pass after a fault in the body (ADR 0101 decision 3)
         if (child.Outcome == "Break") { context.Complete(); return; }
         Next(context, context.GetState<WhileState>());
     }
@@ -548,7 +640,7 @@ public sealed class Flowchart : CompositeActivity
         var (path, scope, _, _) = Decode(child.Tag);
         if (!TryReadState(context, out var before, out var firings)) return;
         Step(context, before, firings, (engine, run) => engine.OnChildCompleted(GraphOf(context.Node), run, before,
-            new FlowchartChildCompletion(child.Node, child.Frame, [child.Outcome], path, scope)), source: child);
+            new FlowchartChildCompletion(child.Node, child.Frame, child.Selection, path, scope, SelectsNone: child.Selection.Count == 0)), source: child);
     }
 
     // The engine faults the Flowchart when a child faults (main, #308); the fault the instance carries is the child's
@@ -766,7 +858,30 @@ public sealed class Flowchart : CompositeActivity
 
 // ---- waiting ---------------------------------------------------------------------------------------------------------
 
-public sealed record DispatchResult(JsonNode? Output, string Status);
+/// <summary>
+/// A Dispatch Workflow's result, in the shape the designer's activity declares (spec 1245 FR-001 to FR-004a).
+/// </summary>
+/// <param name="Output">
+/// The child's outputs by name after a child that completed, and an empty object after one that faulted or was
+/// cancelled. Absent without a wait: a capture of it then writes nothing.
+/// </param>
+/// <param name="Status">Dispatched, Completed, Faulted or Cancelled: the outcome's name.</param>
+/// <param name="ChildWorkflowExecutionId">The run the Dispatch Workflow started.</param>
+public sealed record DispatchResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonNode? Output,
+    string Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChildWorkflowExecutionId = null)
+{
+    /// <summary>
+    /// What a faulted child ended with (its fault's code and message). The designer's activity has no such output, so
+    /// no published workflow reads it; a workflow authored for the Native model can.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonNode? Fault { get; init; }
+
+    internal const string Dispatched = "Dispatched";
+    internal const string Completed = "Completed";
+}
 
 public sealed record DispatchState(string Workflow);
 
@@ -778,20 +893,49 @@ public sealed record ChildDone(string Status, JsonNode? Output, string Child);
 /// </summary>
 public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, DispatchState, ChildDone>
 {
+    internal const string InvalidInputFaultCode = "dispatch.input.invalid";
+
     [Input] public string Workflow { get; set; } = "";
     [Input] public JsonObject? Input { get; set; }
     [Input] public bool WaitForCompletion { get; set; }
+
+    /// <summary>The child's correlation id. Unbound or blank, the child gets the parent's, as the designer's activity gives it.</summary>
+    [Input] public JsonNode? CorrelationId { get; set; }
     [Input] public string Mode { get; set; } = Modes.Balanced;
 
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<ChildDone> context) =>
-        new(WaitForCompletion
-            ? Suspend(new DispatchState(Workflow), new ChildTrigger(Workflow, Input, Mode))
-            : Complete(new DispatchResult(null, "Dispatched"), "Dispatched").With(new DispatchEffect(Workflow, Input, Mode)));
+    protected override ValueTask<Transition> ExecuteAsync(StartContext<ChildDone> context)
+    {
+        if (!TryReadCorrelationId(CorrelationId, out var correlationId))
+            return new(Fault(InvalidInputFaultCode,
+                $"The correlation id is not text of at most {NativeLabels.MaxValueBytes:N0} UTF-8 bytes."));
+        return new(WaitForCompletion
+            // A waited child is the parent's own: cancelling the parent, or this activity, cancels it. Without a wait
+            // the child is detached and nothing cancels it with its parent.
+            ? Suspend(new DispatchState(Workflow), new ChildTrigger(Workflow, Input, Mode) { CorrelationId = correlationId })
+            // The model adds the child's id when the effect starts it.
+            : Complete(new DispatchResult(null, DispatchResult.Dispatched), DispatchResult.Dispatched).With(new DispatchEffect(Workflow, Input, Mode) { CorrelationId = correlationId }));
+    }
 
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<DispatchState, ChildDone> context)
     {
-        var outcome = context.Trigger.Status switch { "Finished" => "Completed", var other => other };
-        return new(Complete(new DispatchResult(context.Trigger.Output, context.Trigger.Status), outcome));
+        // The outcome names the status. Only a child that completed has outputs to carry; any other end reads as none.
+        var status = context.Trigger.Status switch { "Finished" => DispatchResult.Completed, var other => other };
+        // A published child's output is an object; a Native-authored child may set any value, which passes as it is.
+        var output = status == DispatchResult.Completed && context.Trigger.Output is { } outputs ? outputs : new JsonObject();
+        var fault = status == "Faulted" ? context.Trigger.Output : null;
+        return new(Complete(new DispatchResult(output, status, context.Trigger.Child) { Fault = fault }, status));
+    }
+
+    // Null for an unbound or blank id, which leaves the child with the parent's.
+    private static bool TryReadCorrelationId(JsonNode? value, out string? correlationId)
+    {
+        correlationId = null;
+        if (value is null) return true;
+        if (value is not JsonValue scalar || scalar.GetValueKind() != System.Text.Json.JsonValueKind.String || !scalar.TryGetValue<string>(out var text))
+            return false;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        correlationId = text.Trim();
+        return System.Text.Encoding.UTF8.GetByteCount(correlationId) <= NativeLabels.MaxValueBytes;
     }
 }
 

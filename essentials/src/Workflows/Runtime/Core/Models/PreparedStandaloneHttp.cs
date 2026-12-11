@@ -28,8 +28,8 @@ internal static class PreparedStandaloneHttp
     {
         if (!HasVerifiedEmptyWaits(item) || item.SubscriptionDelivery!.WaitDelivery!.Candidate.Input is not { } request ||
             request.ValueKind != JsonValueKind.Object ||
-            !request.TryGetProperty("Method", out var method) || method.ValueKind != JsonValueKind.String ||
-            !request.TryGetProperty("Path", out var path) || path.ValueKind != JsonValueKind.String ||
+            !request.TryGetProperty("method", out var method) || method.ValueKind != JsonValueKind.String ||
+            !request.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.String ||
             string.IsNullOrWhiteSpace(method.GetString()) || string.IsNullOrWhiteSpace(path.GetString()))
             return null;
         return (method.GetString()!, path.GetString()!);

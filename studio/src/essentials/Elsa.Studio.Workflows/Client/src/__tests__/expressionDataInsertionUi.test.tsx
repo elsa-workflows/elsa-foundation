@@ -231,7 +231,7 @@ it("with member reads off, keeps a stored request-path parameter and its member 
   memberReads = false;
   const legacy = { kind: "WorkflowRequest", memberKey: "payload", path: "body.customer" };
   const definition = { language: "JavaScript", source: 'args.legacy["customerId"]', resultType: { alias: "String", collectionKind: "Single" },
-    parameters: { legacy }, options: { keep: true }, capabilityProfile: "binding-pure-v1" };
+    parameters: { legacy }, options: { keep: true }, capabilityProfile: "binding-readonly-v1" };
   flushSync(() => doc.editDraft(({ draft }) => ({ ...draft!, state: { ...draft!.state, rootActivity: { ...draft!.state.rootActivity!,
     Text: { typeName: "System.String", expression: { type: "JavaScript", value: definition } } } } })));
   await open(); expect(stored()).toBe(definition); expect(changes).toBe(0);

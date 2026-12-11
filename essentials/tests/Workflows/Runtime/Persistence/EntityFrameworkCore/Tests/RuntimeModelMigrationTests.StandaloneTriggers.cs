@@ -52,7 +52,7 @@ public sealed partial class RuntimeModelMigrationTests
         await upgraded.Database.MigrateAsync();
         var history = await History(connection);
         Assert.Equal(previousHistory, history.Take(previousHistory.Length));
-        Assert.Equal(["StandaloneTriggers", "RunHistoryTimeline", "TimerHistoryOwnership", "KernelScheduleOccurrences", "KernelScheduleControls",
+        Assert.Equal(["StandaloneTriggers", "RunHistoryTimeline", "VariableLifecycleInspection", "TimerHistoryOwnership", "KernelScheduleOccurrences", "KernelScheduleControls",
             "KernelScheduleOccurrenceRetirement", "KernelExecutablePins", "KernelScheduleControlOrder", "KernelScheduleControlScanStamp", "KernelScheduleCutover", "KernelExecutablePinScan", "KernelEventPublications", "KernelEventPublicationOrder", "AuthoredEventCohorts", "StampAuthoredEventCohorts", "KernelExecutableProtections"],
             history.Skip(previousHistory.Length).Select(id => id[(id.LastIndexOf('_') + 1)..]));
         var after = await LegacyRows(connection);
@@ -116,5 +116,7 @@ public sealed partial class RuntimeModelMigrationTests
     {
         public string Encode(string purpose, ReadOnlySpan<byte> payload) => Convert.ToBase64String(payload);
         public byte[] Decode(string purpose, string token) => Convert.FromBase64String(token);
+        public string EncodeJson(string purpose, ReadOnlySpan<byte> payload) => Encode(purpose, payload);
+        public byte[] DecodeJson(string purpose, string token) => Decode(purpose, token);
     }
 }

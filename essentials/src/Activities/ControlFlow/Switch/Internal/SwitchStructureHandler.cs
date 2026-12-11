@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Switch.Models;
 using Elsa.Primitives.Models;
@@ -17,7 +16,7 @@ namespace Elsa.Activities.Switch.Internal;
 /// </summary>
 internal sealed class SwitchStructureHandler(string schemaVersion = SwitchActivity.StructureSchemaVersion) : IActivityStructureHandler
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         // Authored ArgumentState.Conversion enums (AuthoredValueConversionMode) arrive as camelCase
         // strings from the global web JSON options; nested structure payload reads must match.
@@ -46,7 +45,7 @@ internal sealed class SwitchStructureHandler(string schemaVersion = SwitchActivi
             // the Boolean default without mutating the authored payload or its storage policy.
             var state = item.Condition!;
             if (IsUnboundPredicate(state))
-                state = state with { Value = new(false, "Literal"), Conversion = null };
+                state = state with { Value = Elsa.Expressions.Core.Models.ArgumentValue.FromClr(false, "Literal"), Conversion = null };
             inputs.Add(new(key, definition, state));
         }
         if (structure.Cases.Any(item => item.Condition is null))
@@ -82,19 +81,40 @@ internal sealed class SwitchStructureHandler(string schemaVersion = SwitchActivi
     public ActivityChildResultFacts AssessChildResult(ActivityNode activity, string producerChildNodeId, string consumerChildNodeId) =>
         new(ActivityChildResultAvailability.Unknown) { EarlierProducerRunCanReachConsumer = false };
 
+    public ActivityChildTimeRelation RelateChildren(ActivityNode activity, string firstChildNodeId, string secondChildNodeId)
+    {
+        if (StringComparer.Ordinal.Equals(firstChildNodeId, secondChildNodeId))
+            return ActivityChildTimeRelation.FirstBeforeSecond;
+        var structure = ReadAuthoredStructure(activity);
+        var cases = structure.Cases.Where(item => item.Activity is not null).Select(item => item.Activity!.NodeId).ToHashSet(StringComparer.Ordinal);
+        return structure.MatchesAny && cases.Contains(firstChildNodeId) && cases.Contains(secondChildNodeId)
+            ? ActivityChildTimeRelation.Unordered
+            : ActivityChildTimeRelation.MutuallyExclusive;
+    }
+
+    public bool? CompletesAfterItsChildren(ActivityNode activity) => true;
+
     public ActivityNode ReplaceChildren(ActivityNode activity, IReadOnlyCollection<ActivityChildProjection> childProjections)
     {
         var current = ReadAuthoredStructure(activity);
-        var payload = activity.Structure is null ? new JsonObject() : JsonNode.Parse(activity.Structure.Payload.GetRawText()) as JsonObject
-            ?? throw new ArgumentException("Switch authored structure must be an object.");
-        var cases = payload["cases"] as JsonArray ?? new JsonArray();
+        var payload = activity.Structure is null ? new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            : activity.Structure.Payload.ValueKind == JsonValueKind.Object
+                ? activity.Structure.Payload.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal)
+                : throw new ArgumentException("Switch authored structure must be an object.");
+        var cases = payload.TryGetValue("cases", out var authoredCases) && authoredCases.ValueKind == JsonValueKind.Array
+            ? authoredCases.EnumerateArray().Select(item => item.Clone()).ToArray() : [];
         foreach (var (item, index) in current.Cases.Select((item, index) => (item, index)))
         {
             var branch = SingleBranch(childProjections, SwitchActivity.CaseSlotName(item.Match));
-            if (cases[index] is JsonObject record) record["activity"] = JsonSerializer.SerializeToNode(branch, SerializerOptions);
+            if (cases[index].ValueKind == JsonValueKind.Object)
+            {
+                var record = cases[index].EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
+                record["activity"] = JsonSerializer.SerializeToElement(branch, SerializerOptions);
+                cases[index] = JsonSerializer.SerializeToElement(record, SerializerOptions);
+            }
         }
-        if (payload["cases"] is null) payload["cases"] = cases;
-        payload["default"] = JsonSerializer.SerializeToNode(SingleBranch(childProjections, SwitchActivity.DefaultSlotName), SerializerOptions);
+        payload["cases"] = JsonSerializer.SerializeToElement(cases, SerializerOptions);
+        payload["default"] = JsonSerializer.SerializeToElement(SingleBranch(childProjections, SwitchActivity.DefaultSlotName), SerializerOptions);
 
         return activity with
         {
@@ -121,12 +141,15 @@ internal sealed class SwitchStructureHandler(string schemaVersion = SwitchActivi
         if (duplicateMatch is not null)
             throw new ArgumentException($"Switch activity node '{activity.NodeId}' declares duplicate case match value '{duplicateMatch}'. Each Switch case must have a unique match value.");
 
+        if (authoredStructure.Mode is { } mode && mode != SwitchModes.MatchAny)
+            throw new ArgumentException($"Switch activity node '{activity.NodeId}' declares unknown mode '{mode}'. Use '{SwitchModes.MatchFirst}' or '{SwitchModes.MatchAny}'.");
         var executableStructure = new SwitchExecutableStructure(
             authoredStructure.Cases
                 .Select(@case => new SwitchExecutableCase(@case.Match, @case.Activity?.NodeId)
                 { ConditionInputKey = @case.Condition is null ? null : SwitchActivity.ConditionInputKey(@case.CaseId!) })
                 .ToArray(),
-            authoredStructure.Default?.NodeId);
+            authoredStructure.Default?.NodeId,
+            authoredStructure.Mode);
 
         return new ActivityNodeStructure(
             SwitchActivity.StructureKind,
@@ -145,7 +168,8 @@ internal sealed class SwitchStructureHandler(string schemaVersion = SwitchActivi
                 .Select(@case => new SwitchExecutableCase(@case.Match, Remap(@case.Activity, authoredToExecutableNodeIds))
                 { ConditionInputKey = @case.ConditionInputKey })
                 .ToArray(),
-            Remap(executable.Default, authoredToExecutableNodeIds));
+            Remap(executable.Default, authoredToExecutableNodeIds),
+            executable.Mode);
         return new ActivityNodeStructure(Kind, SchemaVersion, JsonSerializer.SerializeToElement(remapped, SerializerOptions));
     }
 

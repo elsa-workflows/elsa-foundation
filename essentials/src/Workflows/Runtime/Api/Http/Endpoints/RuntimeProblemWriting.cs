@@ -17,6 +17,14 @@ internal static class RuntimeProblemWriting
     public static Task ProblemAsync(HttpContext context, int status, string detail) =>
         ProblemAsync(context, new RuntimeProblemDetails("https://elsa.dev/problems/runtime-request", "Runtime request failed", status, detail, null));
 
+    /// <summary>The generic runtime problem with a machine-readable code (for example a refused comparison's reason).</summary>
+    public static Task ProblemAsync(HttpContext context, int status, string code, string detail) =>
+        ProblemAsync(context, new RuntimeProblemDetails("https://elsa.dev/problems/runtime-request", "Runtime request failed", status, detail, null, Code: code));
+
+    public static Task InputProblemAsync(HttpContext context, string code, string detail, string? path) =>
+        ProblemAsync(context, new RuntimeProblemDetails("https://elsa.dev/problems/runtime-request", "Runtime request failed", StatusCodes.Status400BadRequest, detail, null,
+            path is null ? null : new Dictionary<string, string[]> { [path] = [detail] }, code));
+
     /// <summary>
     /// A schema write refusal in the generic runtime problem: a 409 carrying the refusal's code, and
     /// its entries, the family and both versions among them, as errors.
@@ -32,7 +40,7 @@ internal static class RuntimeProblemWriting
     {
         context.Response.StatusCode = problem.Status;
         context.Response.ContentType = $"{ProblemJson}; charset=utf-8";
-        await JsonSerializer.SerializeAsync(context.Response.Body, problem, RuntimeHttpJsonContext.Default.RuntimeProblemDetails, context.RequestAborted);
+        await JsonSerializer.SerializeAsync(context.Response.Body, problem, RuntimeHttpJsonContext.WireContext.RuntimeProblemDetails, context.RequestAborted);
     }
 
     /// <summary>The FastEndpoints-era validation envelope the binder failures are published in.</summary>
@@ -40,6 +48,6 @@ internal static class RuntimeProblemWriting
     {
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
         context.Response.ContentType = $"{ProblemJson}; charset=utf-8";
-        await JsonSerializer.SerializeAsync(context.Response.Body, new RuntimeValidationProblemDetails(errors, "One or more errors occurred!", StatusCodes.Status400BadRequest), RuntimeHttpJsonContext.Default.RuntimeValidationProblemDetails, context.RequestAborted);
+        await JsonSerializer.SerializeAsync(context.Response.Body, new RuntimeValidationProblemDetails(errors, "One or more errors occurred!", StatusCodes.Status400BadRequest), RuntimeHttpJsonContext.WireContext.RuntimeValidationProblemDetails, context.RequestAborted);
     }
 }

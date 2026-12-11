@@ -160,7 +160,7 @@ public static class Wf
 
     /// <summary>The same workflow as a version of <paramref name="definition"/> (<see cref="Native.Workflow.Definition"/>).</summary>
     public static Workflow VersionOf(string definition, Workflow workflow) =>
-        new(workflow.Id, workflow.Root, workflow.Variables, definition) { InterventionRequested = workflow.InterventionRequested };
+        new(workflow.Id, workflow.Root, workflow.Variables, definition) { InterventionRequested = workflow.InterventionRequested, UndefinedAsNull = workflow.UndefinedAsNull, VariableLabels = workflow.VariableLabels, DefaultOnNull = workflow.DefaultOnNull, IncidentStrategy = workflow.IncidentStrategy };
 
     public static Workflow Workflow(string id, Node root, params (string Name, object? Value)[] variables) =>
         new(id, root, variables.ToDictionary(v => v.Name, v => Values.From(v.Value)));

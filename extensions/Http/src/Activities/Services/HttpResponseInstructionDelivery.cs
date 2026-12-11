@@ -21,7 +21,7 @@ public sealed class HttpResponseInstructionDelivery(
 {
     private const string WorkflowInstanceIdHeader = "x-elsa-workflow-instance-id";
     private static readonly object CommittedExecution = new();
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private static readonly JsonWriterOptions BodyWriterOptions = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping

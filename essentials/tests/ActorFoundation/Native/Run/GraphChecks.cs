@@ -103,17 +103,42 @@ internal static class GraphChecks
                 Set("out", "output", Expr("whole + ' ' + race")), Hold()),
             ("whole", null), ("race", null), ("r", null), ("output", null));
 
+        // Spec 1208 FR-032 and spec 1248: a Complete that names several outcomes, and one that computes them, by reference key
+        // or name, end the boundary on every one, and its caller follows each; a computed null is done.
+        yield return Workflow("graph-selects", Sequence("root",
+                Flowchart("listed",
+                    [GraphActivity("both", Approval, Completes("c1", "approve", "reject")), Set("a", "listed1", "yes"), Set("r", "listed2", "yes")],
+                    [new("both", "a", "Approved"), new("both", "r", "Rejected")]),
+                Flowchart("computed",
+                    [GraphActivity("named", Approval, Computes("c2", Expr("['Approved', 'reject', 'Approved']"))), Set("ca", "computed1", "yes"), Set("cr", "computed2", "yes")],
+                    [new("named", "ca", "Approved"), new("named", "cr", "Rejected")]),
+                Flowchart("nulled",
+                    [GraphActivity("none", new GraphBoundary { CompleteOutcomes = new Dictionary<string, string> { ["done"] = "Done" } }, Computes("c3", Expr("null"))),
+                        Set("nd", "nulledDone", "yes")],
+                    [new("none", "nd")]),
+                Set("out", "output", Expr("listed1 + ' ' + listed2 + ' ' + computed1 + ' ' + computed2 + ' ' + nulledDone")), Hold()),
+            ("listed1", "no"), ("listed2", "no"), ("computed1", "no"), ("computed2", "no"), ("nulledDone", "no"), ("output", null));
+
         // Faults, each read through a waiting parent.
         yield return Workflow("graph-no-exit", GraphActivity("g", Approval, Set("s", "steps", 1)));
         yield return Workflow("graph-unmapped-outcome", GraphActivity("g", new GraphBoundary { OutcomeMappings = new Dictionary<string, string> { ["Done"] = "Ok" } }, Break("brk")));
         yield return Workflow("graph-required", GraphActivity("g", Pricing, Set("s", "x", 1)));
         yield return Workflow("graph-unknown", GraphActivity("g", Approval, Complete("c", Expr("'maybe'"))));
-        foreach (var child in new[] { "graph-no-exit", "graph-unmapped-outcome", "graph-required", "graph-unknown" })
+        // A computed value that is no outcome faults the Complete; a computed name the boundary does not declare faults it.
+        yield return Workflow("graph-computed-invalid", GraphActivity("g", Approval, Computes("c", Expr("42"))));
+        yield return Workflow("graph-computed-unknown", GraphActivity("g", Approval, Computes("c", Expr("['approve', 'maybe']"))));
+        foreach (var child in new[] { "graph-no-exit", "graph-unmapped-outcome", "graph-required", "graph-unknown", "graph-computed-invalid", "graph-computed-unknown" })
             yield return Workflow("graph-parent-" + child, Sequence("root", Dispatch("child", child, wait: true).Capture("result"), Hold()), ("result", null));
     }
 
     // A wait that never ends keeps an Ephemeral instance, and its state, in memory to be read.
     private static Node Hold() => Event("hold", "never");
+
+    private static Node Completes(string id, params string[] keys) =>
+        Node<Complete>(id, ("Outcomes", Literal(new JsonArray([.. keys.Select(key => (JsonNode?)JsonValue.Create(key))]))));
+
+    // As the host maps a bound computed outcome: the value's binding, and the mark that it is bound.
+    private static Node Computes(string id, Binding value) => Node<Complete>(id, ("ComputedOutcome", value), ("Computed", Literal(true)));
 
     internal static async Task RunAsync(Action<bool, string> check)
     {
@@ -171,7 +196,7 @@ internal static class GraphChecks
                 $"{mode}: a Complete as the whole body, the first of two racing ones, and a nested boundary that waits ended with the outer one ('{Output(edges)}')");
 
             async Task<DispatchResult?> Child(string workflow) => Values.To<DispatchResult>((await Run("graph-parent-" + workflow))?.Variables.GetValueOrDefault("result"));
-            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Output)?.Code;
+            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Fault)?.Code;
             var noExit = await Child("graph-no-exit");
             check(noExit?.Status == "Faulted" && Code(noExit) == GraphActivity.EntryCompletedWithoutMappingFaultCode,
                 $"{mode}: a body that ends without reaching a Complete faults a boundary whose outcomes all come from Completes ({Code(noExit)})");
@@ -181,6 +206,14 @@ internal static class GraphChecks
             var required = await Child("graph-required");
             check(required?.Status == "Faulted" && Code(required) == GraphActivity.InputRequiredFaultCode,
                 $"{mode}: a required input left unbound faults the boundary before its body runs ({Code(required)})");
+            var selects = Output(await Run("graph-selects"));
+            check(selects == "yes yes yes yes yes",
+                $"{mode}: a Complete that lists outcomes, and one that computes them by key or name, end the boundary on each, and a computed null is done ('{selects}')");
+            var computedInvalid = await Child("graph-computed-invalid");
+            var computedUnknown = await Child("graph-computed-unknown");
+            check(Code(computedInvalid) == Complete.ComputedOutcomeInvalidFaultCode && Code(computedUnknown) == GraphActivity.CompleteOutcomeUnknownFaultCode &&
+                  Values.To<ActivityFault>(computedUnknown?.Fault)?.Message.Contains("computed [\"approve\",\"maybe\"], which names 'maybe'") == true,
+                $"{mode}: a computed value that is no outcome faults the Complete, and a computed name the boundary does not declare faults it, naming the value ({Code(computedInvalid)}, {Values.To<ActivityFault>(computedUnknown?.Fault)?.Message})");
             var unknown = await Child("graph-unknown");
             check(unknown?.Status == "Faulted" && Code(unknown) == GraphActivity.CompleteOutcomeUnknownFaultCode,
                 $"{mode}: a computed Complete outcome the boundary does not declare faults it ({Code(unknown)})");

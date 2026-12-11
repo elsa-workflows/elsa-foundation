@@ -12,6 +12,24 @@ properties from the committed input snapshot. The activation lease disposes both
 `WriteLine` is the minimal shipped example: a plain annotated `string Text` property and one atomic
 `ActivityUnit` result. It contains no argument wrapper or activity-owned value address.
 
+## `Log`
+
+`Log` writes one entry to the host's logging through `ILoggerFactory` (spec 1254). Its inputs are all optional:
+
+| Input | Default | Meaning |
+|---|---|---|
+| `message` | `""` | The message. With arguments it is a template: `Acme order {OrderId}`. |
+| `level` | `Information` | Trace, Debug, Information, Warning, Error or Critical. |
+| `category` | `Process` | The logger category. The host's logging configuration routes and filters on it. |
+| `arguments` | none | Values for the placeholders: a list fills them by position, an object by name. Without arguments the message is written as it is, braces included. |
+| `attributes` | none | Key/value pairs written as a logging scope around the entry. The step adds `WorkflowInstanceId`. |
+
+Where an entry goes is the host's concern: there are no named sinks. A step completes with `Done` also when writing
+fails; the failure is reported at Error on the category `Elsa.Activities.Primitives.Activities.Log`, without the
+entry's content. A host without logging writes nothing. The step is not background-safe and keeps the default
+side-effect profile, so an entry can be written twice when its turn runs again. A kernel host runs it as an installed
+activity: the kernel catalog has no Log of its own. In Durable mode the step's attempt is committed before it runs.
+
 ## Named-event surface: `Event` and `PublishEvent`
 
 The [Actor workflow execution guide](../../../../../website/docs/essentials/workflow-execution.md) describes the supported host behavior.

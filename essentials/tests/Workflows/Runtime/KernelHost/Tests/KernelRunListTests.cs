@@ -140,6 +140,31 @@ public sealed class KernelRunListTests
             typeData, new Dictionary<string, string> { ["definition"] = definition }), null, null, 1_000);
     }
 
+    [Fact]
+    public void A_run_reads_the_correlation_id_and_instance_name_its_labels_hold()
+    {
+        // Correlate and Set Name label the instance (Native.NativeLabels); a run read shows them where the old core did.
+        var plain = Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500);
+        var labelled = plain with
+        {
+            Header = plain.Header with
+            {
+                Labels = new Dictionary<string, string>(plain.Header.Labels)
+                {
+                    [Native.NativeLabels.CorrelationId] = "order-7", [Native.NativeLabels.InstanceName] = "Order 7"
+                }
+            }
+        };
+
+        var state = KernelRunStates.From(labelled, Kernel.WorkflowActor.WorkflowActor.DescribeRun(labelled.Header)!, null, Tenant);
+        var unlabelled = KernelRunStates.From(plain, Kernel.WorkflowActor.WorkflowActor.DescribeRun(plain.Header)!, null, Tenant);
+
+        Assert.Equal("order-7", state.CorrelationId);
+        Assert.Equal("Order 7", state.SystemMetadata[Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.InstanceName]);
+        Assert.Null(unlabelled.CorrelationId);
+        Assert.Empty(unlabelled.SystemMetadata);
+    }
+
     private static readonly ActorView[] Views =
     [
         Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500),
@@ -879,11 +904,55 @@ public sealed class KernelRunListTests
         Assert.Equal("child:with-colon", child.ExecutableNodeId);
         Assert.Equal((1_000L, 1_100L, 1_300L), (child.ScheduledAt.ToUnixTimeMilliseconds(),
             child.StartedAt!.Value.ToUnixTimeMilliseconds(), child.CompletedAt!.Value.ToUnixTimeMilliseconds()));
-        Assert.Equal(5, reads.Tails.Count);
+        // f2 faulted, so its turn is read to the end, where an incident it raised would be (#6727): two pages more.
+        Assert.Equal(7, reads.Tails.Count);
         Assert.Null(await point.GetAsync(new("run-1", "old"), CancellationToken.None));
         var minimal = (await browse.FindWorkflowAsync("minimal", CancellationToken.None))!;
         Assert.Empty((await minimal.BrowseAsync(new("minimal", 10), null, CancellationToken.None))!.Page.Items);
         Assert.All(reads.Tails, tail => Assert.Equal((Scope, new ActorRef("run-1")), tail));
+    }
+
+    [Fact]
+    public async Task A_step_read_returns_its_warnings_and_a_step_refused_before_it_started_has_no_start()
+    {
+        // #6795: a warning a step raised, also one raised while its inputs were evaluated (before its start), is on its
+        // execution. #6794: a step whose inputs were refused faults with no start.
+        static JournalEntry Record(string json) => new(1, json);
+        var journal = new Dictionary<string, JournalEntry[]>
+        {
+            ["run-1"] =
+            [
+                Record("""{"NativeStructure":1,"Kind":0,"At":1000}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f1","Node":"root"}"""),
+                Record("""{"NativeStructure":1,"Kind":1,"At":1010,"Frame":"f2"}"""),
+                Record("""{"NativeStructure":1,"Kind":7,"At":1020,"Frame":"f2","Node":"child","Parent":"f1","Code":"VF-NULL-001","Message":"Variable 'count' used its type default because DefaultOnNull is enabled.","Severity":"Information"}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1030,"Frame":"f2","Node":"child","Parent":"f1"}"""),
+                Record("""{"NativeStructure":1,"Kind":7,"At":1040,"Frame":"f2","Node":"child","Parent":"f1","Code":"VF-READ-001","Message":"No variable named 'missing' is visible.","Severity":"Warning","Details":{"variable":"missing"}}"""),
+                Record("""{"NativeStructure":1,"Kind":3,"At":1050,"Frame":"f2","Node":"child","Parent":"f1"}"""),
+                Record("""{"NativeStructure":1,"Kind":1,"At":1060,"Frame":"f3"}"""),
+                Record("""{"NativeStructure":1,"Kind":4,"At":1070,"Frame":"f3","Node":"other","Parent":"f1"}"""),
+                Record("""{"NativeStructure":1,"Kind":3,"At":1080,"Frame":"f1","Node":"root"}""")
+            ]
+        };
+        var reads = new Reads(Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_100)) { Journal = journal };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
+
+        var child = (await point.GetAsync(new("run-1", "f2"), CancellationToken.None))!;
+        Assert.Equal(["VF-NULL-001|Information|step|", "VF-READ-001|Warning|step|variable=missing"], child.Warnings!.Select(warning =>
+            $"{warning.Code}|{warning.Severity}|{warning.Source}|{string.Join(';', warning.Details.Select(pair => pair.Key + '=' + pair.Value))}"));
+        Assert.All(child.Warnings!, warning => Assert.Equal(("child", "f2"), (warning.ExecutableNodeId, warning.ActivityExecutionId)));
+        Assert.Null((await point.GetAsync(new("run-1", "f1"), CancellationToken.None))!.Warnings);
+
+        var refused = (await point.GetAsync(new("run-1", "f3"), CancellationToken.None))!;
+        Assert.Equal("Faulted", refused.Status);
+        Assert.Null(refused.StartedAt);
+        Assert.Equal(1_060L, refused.ScheduledAt.ToUnixTimeMilliseconds());
+
+        var browse = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
+        var page = (await (await browse.FindWorkflowAsync("run-1", CancellationToken.None))!.BrowseAsync(new("run-1", 10), null, CancellationToken.None))!.Page;
+        Assert.Equal(["f1", "f2", "f3"], page.Items.Select(item => item.Execution.ActivityExecutionId));
     }
 
     [Fact]

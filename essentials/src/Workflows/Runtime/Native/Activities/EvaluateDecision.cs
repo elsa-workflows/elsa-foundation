@@ -18,7 +18,7 @@ public sealed record NativeDecisionResult(string Outcome, JsonNode? Value, Activ
 /// <summary>Evaluates frozen decision material through the shell's current permission and evaluator services.</summary>
 public sealed class EvaluateDecision : Activity<JsonNode?>
 {
-    public const string ActivityType = "Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision";
+    public const string ActivityType = "Elsa.EvaluateDecision";
 
     [Input] public string Decision { get; set; } = "";
     [Input] public JsonNode? Inputs { get; set; }

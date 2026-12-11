@@ -153,7 +153,7 @@ public sealed class ActivityDataSelectionContextTests
     public async Task Real_shared_analysis_rejects_a_missing_producer_with_a_located_finding()
     {
         using var fixture = new Fixture();
-        var request = fixture.Request() with { Query = new() { Source = new ArgumentValue(Element(new
+        var request = fixture.Request() with { Query = new() { Source = ArgumentValue.FromClr(Element(new
         { producerNodeId = "missing", projectionKey = "$result", producerScopeId = "workflow" }), "ActivityResult") } };
         var result = await fixture.Service.ResolveAsync(request, default);
         Assert.Equal("invalid", result.State);
@@ -170,7 +170,13 @@ public sealed class ActivityDataSelectionContextTests
         { Inputs = [new("declared", "Declared", new("String"), false, true, null, "elsa.json")] } };
         var result = await fixture.Service.ResolveAsync(fixture.Request(), default);
         Assert.Equal("supported", result.State);
-        Assert.IsType<VariableReference>(Assert.Single(result.Analysis!.Sources).Binding!.Value);
+        // ADR 0091: an argument value is carried as JSON, so the binding holds the variable reference's JSON form.
+        var binding = Assert.Single(result.Analysis!.Sources).Binding!;
+        Assert.Equal("Input", binding.ExpressionType);
+        Assert.Equal(JsonValueKind.Object, Assert.IsType<JsonElement>(binding.Value).ValueKind);
+        Assert.True(VariableReference.TryParse(binding.Value, out var reference));
+        Assert.Equal("declared", reference!.ReferenceKey);
+        Assert.True(reference.IsWorkflowScope);
         var json = JsonSerializer.Serialize(result, ActivitiesDesignWire.Context.GetTypeInfo(typeof(ActivityDataSelectionContextResponse))!);
         Assert.Contains("\"referenceKey\":\"declared\"", json);
         Assert.DoesNotContain("producerNodeId", json);

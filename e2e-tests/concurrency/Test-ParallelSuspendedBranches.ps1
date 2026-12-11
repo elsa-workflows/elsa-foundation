@@ -20,8 +20,8 @@ param(
 
 Write-Host "== Parallel with independently-suspending branches (partial resume) ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$par = Invoke-Step "resolve Parallel" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Parallel.Activities.Parallel' }
-$ev  = Invoke-Step "resolve Event"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Event' }
+$par = Invoke-Step "resolve Parallel" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Parallel' }
+$ev  = Invoke-Step "resolve Event"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Event' }
 $E1 = "par-e1-$(Get-Random -Max 999999)"; $E2 = "par-e2-$(Get-Random -Max 999999)"
 
 $branches = @(

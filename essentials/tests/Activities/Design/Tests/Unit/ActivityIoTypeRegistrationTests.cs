@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
+
 namespace Elsa.Activities.Design.Tests.Unit;
 
 /// <summary>
@@ -230,9 +231,9 @@ public sealed class ActivityIoTypeRegistrationTests
         var name = typeof(ComplexInputFixtureActivity).Assembly.GetName().Name!;
         var builder = new PersistedAssemblyBuilder(new AssemblyName(name), typeof(object).Assembly);
         var activity = builder.DefineDynamicModule(name)
-            .DefineType(RemovedActivityName, TypeAttributes.Public | TypeAttributes.Sealed, typeof(object), [typeof(IActivity)]);
+            .DefineType(RemovedActivityName, TypeAttributes.Public | TypeAttributes.Sealed, typeof(object), [typeof(Runtime.Core.Contracts.IActivity)]);
         activity.DefineDefaultConstructor(MethodAttributes.Public);
-        var contract = typeof(IActivity).GetMethod(nameof(IActivity.ExecuteAsync))!;
+        var contract = typeof(Runtime.Core.Contracts.IActivity).GetMethod(nameof(Runtime.Core.Contracts.IActivity.ExecuteAsync))!;
         var execute = activity.DefineMethod(
             contract.Name,
             MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig | MethodAttributes.NewSlot,
@@ -278,7 +279,7 @@ public sealed class ActivityIoTypeRegistrationTests
     private static IWellKnownTypeRegistry SeedPrimitives(IWellKnownTypeRegistry registry)
     {
         registry.RegisterType(typeof(string), "String");
-        registry.RegisterType(typeof(object), "Object");
+        registry.RegisterType(typeof(System.Text.Json.JsonElement), "Any");
         return registry;
     }
 

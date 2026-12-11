@@ -82,7 +82,7 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
             source = new { family = producer.SourceFamily, key = signal.SourceKey, recordedAt = now, actor = context.Actor },
             trigger = new { trigger.Id, trigger.Name, trigger.TypeKey, trigger.SchemaVersion, trigger.Revision,
                 trigger.ConfigurationRevision, trigger.AssociationRevision, trigger.Configuration }
-        }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }, new JsonSerializerOptions(Elsa.Serialization.Core.JsonBaseline.Options));
         if (preparedAdmission is not null) envelope = PreparedStandaloneAdmission.Capture(envelope);
         var source = new RuntimeStandaloneIngressSource(1, sourceId, sourceId, now, context.Scope.Persistence,
             context.Scope.TenantId, context.Partition, trigger.Id, trigger.Revision, trigger.AssociationRevision,
@@ -114,7 +114,7 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
             WorkflowExecutableInputValidation? inputs = null;
             if (reason is null)
             {
-                inputs = await mapper.MapAsync(target.InputContract!, subscription.Mappings, envelope, ct);
+                inputs = await mapper.MapAsync(target.InputContract!, subscription.Mappings, envelope, target.Native?.ValuePolicies ?? WorkflowValuePolicies.Off, ct, target.Native is null ? TriggerInputSemantics.ModelOwned : TriggerInputSemantics.Native);
                 if (!inputs.IsValid) reason = inputs.Findings.First().ReasonCode;
             }
             if (reason is null)
@@ -155,7 +155,7 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
 
     internal static bool SchemasMatch(Elsa.Primitives.Models.ValueTypeDescriptor left, Elsa.Primitives.Models.ValueTypeDescriptor right) =>
         left.Alias == right.Alias && left.CollectionKind == right.CollectionKind && left.SchemaVersion == right.SchemaVersion &&
-        (left.Schema is null && right.Schema is null || left.Schema is { } a && right.Schema is { } b && JsonElement.DeepEquals(a, b));
+        (left.Schema is null && right.Schema is null || left.Schema is { } a && right.Schema is { } b && Elsa.Serialization.Core.JsonCanonicalForm.Equals(a, b));
 
     private static bool IsWorkflowResponse(StandaloneTrigger trigger) => trigger.TypeKey == "http" &&
         trigger.Configuration.TryGetProperty("http", out var http) && http.TryGetProperty("mode", out var mode) && mode.GetString() == "WorkflowResponse";

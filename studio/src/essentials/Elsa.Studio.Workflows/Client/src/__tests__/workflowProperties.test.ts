@@ -230,7 +230,6 @@ describe("input shape construction", () => {
       uiHint: "singleline",
       storageDriverType: null,
       isRequired: false,
-      isNullable: false
     });
     expect(input.referenceKey).toBeTypeOf("string");
     expect(input.referenceKey.length).toBeGreaterThan(0);
@@ -293,7 +292,7 @@ describe("input shape construction", () => {
 describe("output shape construction", () => {
   it("creates a canonical output with a reference key and the smaller field set", () => {
     const output = createOutput({ name: "Result", alias: "Boolean" });
-    expect(JSON.parse(JSON.stringify(output)).isNullable).toBe(false);
+    expect(JSON.parse(JSON.stringify(output))).not.toHaveProperty("isNullable");
     expect(output).toMatchObject({
       name: "Result",
       type: { alias: "Boolean", collectionKind: "Single" },

@@ -279,9 +279,14 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
         // command constructors/deconstructors are retained and explicitly covered above.
         // It moved for RuntimeActivityType as an additive body init property on ActivityAuthoringDescriptorView: the declared
         // runtime type (e.g. Elsa.HttpEndpoint) a compiled node carries for a CLR activity whose catalog key is its CLR full name.
+        // Spec 1231 moved it for VariableAccess, an optional trailing positional parameter on ActivityInputDescriptorView
+        // (as ConnectionType before it), and AccessesUndeclaredVariables, an additive body init property on
+        // ActivityAuthoringDescriptorView: an input's variable-reference direction and the free-name marker.
+        // Archived-only listing adds the optional trailing Boolean parameter while retaining the S7 descriptor fields.
+        // Spec 1232 adds TYPE SupportsNull to the read-only type projection; authored nullable flags leave the wire.
         // It moved for Result as an additive body init property on ActivityAuthoringDescriptorView (#6707): the type publication
         // pins for a CLR activity's whole result ($result), reusing ActivityTypeReferenceView; no new contract type.
-        Assert.Equal("d7527d05da333538a101502131293f70a9ab5ed019b35269c1d38fb0ab82cbf4", PublicShapeHash(ContractTypes));
+        Assert.Equal("6ca6604e4a9d89f53439ba96201bed777b3e80aceb8ceafa57cbd1c8a953083a", PublicShapeHash(ContractTypes));
     }
 
     [Fact]

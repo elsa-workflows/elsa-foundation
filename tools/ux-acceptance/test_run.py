@@ -34,7 +34,7 @@ def expression_fixture(syntax='JavaScript', composition='normal'):
     before_sources = ['', sources[1].removesuffix('args.data2' if syntax == 'JavaScript' else '{{ data2 }}'),
                       sources[2].removesuffix('args.escapedPayload' if whole_only else 'args.escapedPayload["a.b"][""]' if syntax == 'JavaScript' else '{{ escapedPayload["a.b"][""] }}')]
     carrier = {'language': syntax, 'source': '', 'resultType': {'alias': 'String', 'collectionKind': 'Single'},
-               'parameters': {}, 'options': {}, 'capabilityProfile': 'binding-pure-v1'}
+               'parameters': {}, 'options': {}, 'capabilityProfile': 'binding-readonly-v1'}
     insertions, contexts = [], []
     for index, (alias, path) in enumerate(zip(['data', 'data2', 'escapedPayload'], paths)):
         before = {'expressionType': syntax, 'value': {**copy.deepcopy(carrier), 'source': before_sources[index]}} if index else {'expressionType': syntax, 'value': ''}
@@ -188,14 +188,14 @@ class VerdictTests(unittest.TestCase):
         standard = {journey for journey, projects in acceptance.JOURNEY_PROJECTS.items() if projects == acceptance.PROJECTS}
         supplements = acceptance.JOURNEYS - standard
         self.assertEqual(set(acceptance.SUPPLEMENT_PROJECTS), supplements)
-        self.assertEqual(9, sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
+        self.assertEqual(10, sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual({f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')},
                          acceptance.JOURNEY_PROJECTS['coarse pointer grouped navigation'])
         # A supplementary project owns exactly one journey and never one of the standard projects.
         owners = [project for journey in supplements for project in acceptance.JOURNEY_PROJECTS[journey]]
         self.assertEqual(len(owners), len(set(owners)))
         self.assertFalse(set(owners) & acceptance.PROJECTS)
-        self.assertEqual(70, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
+        self.assertEqual(74, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual(set(acceptance.EVIDENCE), supplements)
 
     def test_supplementary_journey_in_a_standard_project_is_not_the_inventory(self):
@@ -962,7 +962,7 @@ class OrchestrationTests(unittest.TestCase):
                 acceptance.run(output, 'save template toast')
             report = json.loads((output / 'report.json').read_text())
         self.assertEqual(['workbench', 'studio'], starts)
-        self.assertEqual({'executed': 1, 'sourceSha': 'abc', 'kind': 'isolated-shared-components', 'portOverrideConfirmed': False}, report['isolatedFieldGallery'])
+        self.assertNotIn('isolatedFieldGallery', report)
 
 
 class ActivityDataCompositionTests(unittest.TestCase):
@@ -988,6 +988,7 @@ class ActivityDataCompositionTests(unittest.TestCase):
             backend, studio = copy.deepcopy(original_backend), copy.deepcopy(original_studio)
             acceptance.configure_activity_data(backend, studio, mode, {'choose data for activity outputs'})
             b = backend['CShells']['Shells']['default']['Features']; f = studio['CShells']['Shells']['Default']['Features']
+            self.assertEqual({}, b.pop('ActivityDataSelectionProofTypes'))
             if mode == 'default-off':
                 self.assertEqual(original_backend, backend); self.assertEqual(original_studio, studio)
             else:
@@ -996,12 +997,15 @@ class ActivityDataCompositionTests(unittest.TestCase):
                 self.assertEqual(({'Keep'} if mode == 'minimal' else studio_keys | {'Keep'}), set(f))
 
 
-    def test_proof_types_are_enabled_only_for_the_typed_collection_journey(self):
+    def test_proof_activities_are_registered_only_for_journeys_that_use_the_fixture(self):
         original = {'CShells': {'Shells': {'default': {'Features': {'Keep': {}}}}}}
         studio = {'CShells': {'Shells': {'Default': {'Features': {'Keep': {}}}}}}
         backend = copy.deepcopy(original)
         acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', {'agent authoring and navigation'})
         self.assertEqual(original, backend)
+        acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', set(acceptance.INSTALLED_ACTIVITY_JOURNEYS))
+        self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
+        backend = copy.deepcopy(original)
         acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', set(acceptance.PROOF_TYPE_JOURNEYS))
         self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
         self.assertTrue(acceptance.PROOF_TYPE_JOURNEYS <= acceptance.NORMAL_JOURNEYS)
@@ -1108,27 +1112,18 @@ class SourcePairTests(unittest.TestCase):
             studio = Path(directory).resolve() / "studio-source"; output = Path(directory) / "evidence"; calls = []
             def command(argv, *_args, **kwargs):
                 calls.append((argv, kwargs.get("cwd")))
-                if "tests/browser/playwright.outlined-fields.config.ts" in argv:
-                    self.assertTrue(1024 <= int(kwargs["env"]["OUTLINED_PORT"]) <= 65535)
-                    gallery = Path(kwargs["env"]["OUTLINED_EVIDENCE"]); gallery.mkdir()
-                    image = gallery / "unit-fixture.png"; image.write_bytes(b"explicit unit artifact fixture")
-                    test = {"expectedStatus": "passed", "status": "expected", "results": [{"status": "passed", "attachments": [{"contentType": "image/png", "path": str(image)}]}]}
-                    (gallery / "playwright.json").write_text(json.dumps({"config": {"metadata": {"outlinedCases": 1}}, "suites": [{"specs": [{"title": "Unit fixture", "tests": [test]}]}]}))
+                self.assertNotIn("tests/browser/playwright.outlined-fields.config.ts", argv)
                 if "studio-build.log" in str(_args): raise RuntimeError("Stop after verifying build selection")
             state = lambda root: ("frontend-head", "") if root == studio else ("backend-head", "")
             with patch.object(acceptance, "source_state", side_effect=state), patch.object(acceptance, "command", side_effect=command):
                 with self.assertRaisesRegex(RuntimeError, "build selection"):
                     acceptance.run(output, 'save template toast', studio)
             self.assertEqual(studio / "studio", calls[1][1])
-            self.assertEqual(studio / "studio", calls[2][1])
-            self.assertIn("tests/browser/playwright.outlined-fields.config.ts", calls[2][0])
-            self.assertIn(str(studio / "studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"), calls[3][0])
+            self.assertIn(str(studio / "studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"), calls[2][0])
             report = json.loads((output / "report.json").read_text())
             self.assertEqual("backend-head", report["sourceSha"])
             self.assertEqual("frontend-head", report["studioSourceSha"])
-            self.assertEqual("frontend-head", report["isolatedFieldGallery"]["sourceSha"])
-            self.assertFalse(report["isolatedFieldGallery"]["portOverrideConfirmed"])
-            self.assertNotIn("url", report["isolatedFieldGallery"])
+            self.assertNotIn("isolatedFieldGallery", report)
 
 
 class ExpressionProofTests(unittest.TestCase):
@@ -1161,7 +1156,7 @@ class ExpressionProofTests(unittest.TestCase):
 
     def test_expression_proof_rejects_wrong_authority_path_carrier_context_and_runtime(self):
         for change in ['canonical-identity', 'literal-path', 'requested-path', 'snapshot', 'before', 'stored-parameter', 'source', 'capability',
-                       'raw-options', 'metadata-loss', 'runtime', 'recorded-response', 'wrong-context', 'definition-mix', 'member-default']:
+                       'raw-options', 'metadata-loss', 'runtime', 'recorded-response', 'wrong-context', 'definition-mix', 'member-default', 'retired-profile']:
             with self.subTest(change=change):
                 native, proof = copy.deepcopy(expression_fixture(composition='default-off'))
                 item = proof['insertions'][2]; admission = item['admission']
@@ -1172,6 +1167,7 @@ class ExpressionProofTests(unittest.TestCase):
                 if change == 'before': admission['request']['snapshot']['rootActivity']['structure']['payload']['activities'][0]['inputs'][0]['value'] = {'expressionType': 'Literal', 'value': 'not-before'}
                 if change == 'stored-parameter': item['after']['value']['parameters']['escapedPayload']['kind'] = 'VariableMember'
                 if change == 'source': item['after']['value']['source'] = 'args.escapedPayload.a.b'
+                if change == 'retired-profile': item['after']['value']['capabilityProfile'] = 'binding-pure-v1'
                 if change == 'capability': admission['response']['analysis']['expressionParametersEnabled'] = False
                 if change == 'raw-options': proof['insertions'][0]['after']['value']['options'] = {'ambient': True}
                 if change == 'metadata-loss': item['before']['value']['metadata'] = {'manual': 'keep'}
@@ -1188,7 +1184,7 @@ class ExpressionProofTests(unittest.TestCase):
         for syntax in ['JavaScript', 'Liquid']:
             binding = {'expressionType': syntax, 'value': {'language': syntax, 'source': 'manual source',
                 'parameters': {'manual': {'kind': 'WorkflowRequest', 'memberKey': 'suffix', 'path': None}},
-                'options': {'preserve': True}, 'metadata': {'original': 'keep'}, 'capabilityProfile': 'binding-pure-v1', 'futureCarrier': {'opaque': ['keep', None, 7]}}}
+                'options': {'preserve': True}, 'metadata': {'original': 'keep'}, 'capabilityProfile': 'binding-readonly-v1', 'futureCarrier': {'opaque': ['keep', None, 7]}}}
             argument = {'referenceKey': 'text', 'value': binding, 'autoEvaluate': False,
                         'conversion': {'mode': 'profile', 'profile': {'id': 'partner.customer-json', 'version': '3'}, 'limits': {'maxDepth': 8}, 'options': {'preserved': True}}}
             proof['preserved'].append({'syntax': syntax, 'before': copy.deepcopy(binding), 'after': copy.deepcopy(binding),

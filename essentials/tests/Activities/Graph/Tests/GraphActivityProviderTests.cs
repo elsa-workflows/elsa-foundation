@@ -75,7 +75,7 @@ public sealed partial class GraphActivityProviderTests
     {
         var projection = new ActivityStructureInputProjection([
             new("Case:a:Condition", new InputDefinition("Case:a:Condition", "Condition", new("Boolean"), null, "Condition", null, false),
-                new("foreign-key", unknownVariable ? new ArgumentValue(ParseJson("""{"referenceKey":"missing","declaringScopeId":"workflow"}"""), "Variable") : new ArgumentValue(true, "Literal"), null, null, null, null))], ["Value"]);
+                new("foreign-key", unknownVariable ? ArgumentValue.FromClr(ParseJson("""{"referenceKey":"missing","declaringScopeId":"workflow"}"""), "Variable") : ArgumentValue.FromClr(true, "Literal"), null, null, null, null))], ["Value"]);
         var provider = new GraphActivityProvider(new TestActivityStructureService { InputProjection = projection },
             new ActivityContractAuthoringValidator(new TestContractCapabilityCatalog()));
         var manifest = CreateManifest("""
@@ -314,6 +314,48 @@ public sealed partial class GraphActivityProviderTests
         Assert.Contains(diagnostics, x => x.Location!.JsonPointer == "/rootActivity/structure/payload/activities/1/nodeId");
     }
 
+    /// <summary>
+    /// A node with no arguments carries an empty list. A missing or null <c>inputs</c>/<c>outputs</c> list is refused,
+    /// on the root and on a nested node, by validation and by data selection, instead of being read as null.
+    /// </summary>
+    [Fact]
+    public async Task Validation_and_data_selection_refuse_a_missing_or_null_argument_list()
+    {
+        var manifest = CreateManifest("""
+            {
+              "rootActivity": {
+                "nodeId": "root",
+                "activityVersionId": "activity-ver-root",
+                "outputs": [],
+                "structure": {
+                  "kind": "Sequence",
+                  "schemaVersion": "1",
+                  "payload": {
+                    "activities": [
+                      { "nodeId": "child", "activityVersionId": "activity-ver-child", "inputs": [], "outputs": null, "structure": null }
+                    ]
+                  }
+                }
+              },
+              "variables": [],
+              "outputMappings": [{
+                "outputReferenceKey": "total",
+                "source": { "syntax": "Literal", "value": 42 }
+              }]
+            }
+            """);
+
+        var diagnostics = await _provider.ValidateAsync(manifest, CreateContract());
+
+        Assert.Equal(
+            ["/rootActivity/inputs", "/rootActivity/structure/payload/activities/0/outputs"],
+            diagnostics.Where(x => x.Code == "activity.graph.argument-malformed").Select(x => x.Location!.JsonPointer).Order(StringComparer.Ordinal));
+        var rejected = await Assert.ThrowsAsync<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException>(() =>
+            _provider.TryProjectAsync(manifest, CreateContract(), "draft", "revision").AsTask());
+        Assert.Contains(rejected.Findings, x => x.Path == "/rootActivity/inputs");
+        Assert.Contains(rejected.Findings, x => x.Path == "/rootActivity/structure/payload/activities/0/outputs");
+    }
+
     [Fact]
     public async Task Validation_does_not_treat_flowchart_connection_endpoints_as_activity_nodes()
     {
@@ -461,7 +503,7 @@ public sealed partial class GraphActivityProviderTests
         Assert.False(first.ExecutableRoot.Descriptor.Payload.TryGetProperty("templateHash", out _));
         // Every graph compiled now is a closed value scope, so placement remaps its body.
         Assert.Equal("closed", first.ExecutableRoot.Descriptor.Payload.GetProperty("scopeModel").GetString());
-        Assert.Equal("elsa.activity-graph/compiler/5.2.0", GraphActivityProvider.Fingerprint);
+        Assert.Equal("elsa.activity-graph/compiler/5.4.0", GraphActivityProvider.Fingerprint);
         Assert.Equal(2, first.ResourceMeasurements.LocalNodeCount);
         Assert.Equal(2, first.ResourceMeasurements.MaximumObservedAuthoredDepth);
         Assert.Equal(2, first.ResourceMeasurements.DependencyCount);
@@ -634,6 +676,200 @@ public sealed partial class GraphActivityProviderTests
         Assert.Null(compilation.ExecutableRoot);
     }
 
+    // Spec 1248: a computed outcome can name any emitted outcome, so it reaches them all and every one gets a complete
+    // route, including an outcome no literal Complete names; the boundary checks the value at run time.
+    [Fact]
+    public async Task Complete_compilation_accepts_a_computed_outcome_and_routes_every_emitted_outcome()
+    {
+        var compilation = await _provider.CompileAsync(CompleteRequest(
+            CompleteManifest(ComputedCompleteNodeJson("exit", "getApiResponse().decision")),
+            OutcomeContract(("succeed", "Succeeded"), ("fail", "Failed"), ("other", "Other"))));
+
+        Assert.Empty(compilation.Diagnostics);
+        var completeOutcomes = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("completeOutcomes")
+            .Deserialize<GraphActivityCompleteOutcomeDescriptor[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(
+            [
+                new GraphActivityCompleteOutcomeDescriptor("fail", "Failed"),
+                new GraphActivityCompleteOutcomeDescriptor("other", "Other"),
+                new GraphActivityCompleteOutcomeDescriptor("succeed", "Succeeded")
+            ],
+            completeOutcomes!);
+    }
+
+    [Theory]
+    [InlineData("Literal", "activity.graph.complete.computed-outcome-expression-required")]
+    [InlineData("Object", "activity.graph.complete.computed-outcome-expression-required")]
+    public async Task Complete_compilation_refuses_a_literal_computed_outcome(string expressionType, string code)
+    {
+        var compilation = await _provider.CompileAsync(CompleteRequest(
+            CompleteManifest(ComputedCompleteNodeJson("exit", "fail", expressionType))));
+
+        Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Code == code);
+        Assert.Null(compilation.ExecutableRoot);
+    }
+
+    // A blank literal computed outcome beside a literal outcome is refused at publish: the Complete activity would read
+    // it as computed when it runs and fault with a conflict (round-2 review of PR #6274).
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task Complete_compilation_refuses_a_blank_literal_computed_outcome_beside_a_literal_outcome(string blank)
+    {
+        var node = $$"""
+            {
+              "nodeId": "exit",
+              "activityVersionId": "activity-ver-complete",
+              "inputs": [
+                { "referenceKey": "outcome", "value": { "value": "fail", "expressionType": "Literal" } },
+                { "referenceKey": "computedOutcome", "value": { "value": "{{blank}}", "expressionType": "Literal" } }
+              ],
+              "outputs": [],
+              "structure": null
+            }
+            """;
+
+        var compilation = await _provider.CompileAsync(CompleteRequest(CompleteManifest(node)));
+
+        Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Code == "activity.graph.complete.outcome-conflict");
+        Assert.Null(compilation.ExecutableRoot);
+    }
+
+    [Fact]
+    public async Task Complete_compilation_refuses_a_computed_outcome_beside_a_literal_one()
+    {
+        const string node = """
+            {
+              "nodeId": "exit",
+              "activityVersionId": "activity-ver-complete",
+              "inputs": [
+                { "referenceKey": "outcome", "value": { "value": "fail", "expressionType": "Literal" } },
+                { "referenceKey": "computedOutcome", "value": { "value": "'succeed'", "expressionType": "TestExpression" } }
+              ],
+              "outputs": [],
+              "structure": null
+            }
+            """;
+
+        var compilation = await _provider.CompileAsync(CompleteRequest(CompleteManifest(node)));
+
+        Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Code == "activity.graph.complete.outcome-conflict");
+        Assert.Null(compilation.ExecutableRoot);
+    }
+
+    // Spec 1208 FR-032: a Complete node may name several boundary outcomes through a literal 'outcomes' list.
+    [Fact]
+    public async Task Complete_compilation_accepts_a_literal_outcomes_list_and_reaches_each_named_outcome()
+    {
+        var compilation = await _provider.CompileAsync(CompleteRequest(
+            CompleteManifest(CompleteNodeWithOutcomesJson("exit", """["fail","other"]""")),
+            OutcomeContract(("succeed", "Succeeded"), ("fail", "Failed"), ("other", "Other"))));
+
+        Assert.Empty(compilation.Diagnostics);
+        var completeOutcomes = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("completeOutcomes")
+            .Deserialize<GraphActivityCompleteOutcomeDescriptor[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(
+            [new GraphActivityCompleteOutcomeDescriptor("fail", "Failed"), new GraphActivityCompleteOutcomeDescriptor("other", "Other")],
+            completeOutcomes!);
+    }
+
+    [Fact]
+    public async Task Complete_compilation_accepts_a_stringified_literal_outcomes_list()
+    {
+        var compilation = await _provider.CompileAsync(CompleteRequest(
+            CompleteManifest(CompleteNodeWithOutcomesJson("exit", "\"[\\\"fail\\\",\\\"succeed\\\"]\""))));
+
+        Assert.Empty(compilation.Diagnostics);
+        Assert.NotNull(compilation.ExecutableRoot);
+    }
+
+    [Theory]
+    [InlineData("""["fail","missing"]""", "Literal", "activity.graph.complete.outcome-unknown")]
+    [InlineData("\"['fail']\"", "JavaScript", "activity.graph.complete.outcome-literal-required")]
+    [InlineData("""[]""", "Literal", "activity.graph.complete.outcome-literal-required")]
+    [InlineData("""["fail",""]""", "Literal", "activity.graph.complete.outcome-literal-required")]
+    [InlineData("""["fail",1]""", "Literal", "activity.graph.complete.outcome-literal-required")]
+    [InlineData("\"fail\"", "Literal", "activity.graph.complete.outcome-literal-required")]
+    public async Task Complete_compilation_rejects_an_invalid_outcomes_list(string outcomesJson, string expressionType, string expectedCode)
+    {
+        var compilation = await _provider.CompileAsync(CompleteRequest(
+            CompleteManifest(CompleteNodeWithOutcomesJson("exit", outcomesJson, expressionType))));
+
+        Assert.Contains(compilation.Diagnostics, x => x.Code == expectedCode);
+        Assert.Null(compilation.ExecutableRoot);
+    }
+
+    [Fact]
+    public async Task Complete_compilation_rejects_a_node_that_sets_both_outcome_and_outcomes()
+    {
+        const string node = """
+            {
+              "nodeId": "exit",
+              "activityVersionId": "activity-ver-complete",
+              "inputs": [
+                { "referenceKey": "outcome", "value": { "value": "succeed", "expressionType": "Literal" } },
+                { "referenceKey": "outcomes", "value": { "value": ["fail"], "expressionType": "Literal" } }
+              ],
+              "outputs": [],
+              "structure": null
+            }
+            """;
+
+        var compilation = await _provider.CompileAsync(CompleteRequest(CompleteManifest(node)));
+
+        Assert.Contains(compilation.Diagnostics, x => x.Code == "activity.graph.complete.outcome-conflict");
+        Assert.Null(compilation.ExecutableRoot);
+    }
+
+    // Second local Code Review of PR #4314: publication reads a blank 'outcome' and an empty 'outcomes' list as unset,
+    // exactly as the Complete activity does when it runs, so an editor's empty default for the unused input is accepted.
+    [Theory]
+    [InlineData("\"\"", """["fail","other"]""", new[] { "fail", "other" })]
+    [InlineData("\"  \"", """["fail","other"]""", new[] { "fail", "other" })]
+    [InlineData("null", """["fail","other"]""", new[] { "fail", "other" })]
+    [InlineData("\"fail\"", """[]""", new[] { "fail" })]
+    [InlineData("\"fail\"", "\"[]\"", new[] { "fail" })]
+    [InlineData("\"fail\"", "null", new[] { "fail" })]
+    public async Task Complete_compilation_reads_an_empty_unused_input_as_unset(string outcomeJson, string outcomesJson, string[] expectedReferenceKeys)
+    {
+        var node = $$"""
+            {
+              "nodeId": "exit",
+              "activityVersionId": "activity-ver-complete",
+              "inputs": [
+                { "referenceKey": "outcome", "value": { "value": {{outcomeJson}}, "expressionType": "Literal" } },
+                { "referenceKey": "outcomes", "value": { "value": {{outcomesJson}}, "expressionType": "Literal" } }
+              ],
+              "outputs": [],
+              "structure": null
+            }
+            """;
+
+        var compilation = await _provider.CompileAsync(CompleteRequest(
+            CompleteManifest(node),
+            // The manifest maps 'succeed'; declare it plus exactly the outcomes the node names, so every outcome is reached.
+            OutcomeContract([("succeed", "Succeeded"), .. expectedReferenceKeys.Select(key => (key, key))])));
+
+        Assert.Empty(compilation.Diagnostics);
+        var completeOutcomes = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("completeOutcomes")
+            .Deserialize<GraphActivityCompleteOutcomeDescriptor[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(expectedReferenceKeys, completeOutcomes!.Select(outcome => outcome.ReferenceKey).ToArray());
+    }
+
+    [Fact]
+    public async Task Draft_validation_checks_each_name_in_a_Complete_outcomes_list()
+    {
+        var catalog = new TypeKeyActivityCatalog().Add("activity-ver-complete", GraphActivityProvider.CompleteActivityTypeKey);
+        var provider = ProviderWithCatalog(catalog);
+
+        var valid = await provider.ValidateAsync(CompleteManifest(CompleteNodeWithOutcomesJson("exit", """["fail","succeed"]""")), CompleteContract());
+        var unknown = await provider.ValidateAsync(CompleteManifest(CompleteNodeWithOutcomesJson("exit", """["fail","missing"]""")), CompleteContract());
+
+        Assert.Empty(valid);
+        var diagnostic = Assert.Single(unknown, x => x.Code == "activity.graph.complete.outcome-unknown");
+        Assert.Equal("missing", diagnostic.Location!.ReferenceKey);
+    }
+
     [Fact]
     public async Task Complete_compilation_rejects_a_Complete_node_in_schema_one()
     {
@@ -741,6 +977,79 @@ public sealed partial class GraphActivityProviderTests
         Assert.Equal("payload", diagnostic.Location.ReferenceKey);
     }
 
+    [Theory]
+    [InlineData("""["one,two","three"]""", "String", true)]
+    [InlineData("one,two", "String", false)]
+    [InlineData("null", "String", false)]
+    [InlineData("""[1,"invalid"]""", "Int64", false)]
+    public async Task A_collection_variable_literal_default_requires_convertible_items(string text, string alias, bool valid)
+    {
+        var manifest = CreateManifest(VariablesManifest(JsonSerializer.Serialize(new[]
+        {
+            new
+            {
+                referenceKey = "items",
+                name = "Items",
+                type = new { alias, collectionKind = "List" },
+                storageDriverKey = "elsa.json",
+                initialValue = new { syntax = "Literal", value = text }
+            }
+        })));
+
+        var registrations = new ServiceCollection();
+        new Elsa.Serialization.SystemText.SerializationFeature().ConfigureServices(registrations);
+        using var services = registrations.BuildServiceProvider();
+        var registry = services.GetRequiredService<Elsa.Serialization.Core.IWellKnownTypeRegistry>();
+        registry.RegisterType(typeof(string), "String");
+        registry.RegisterType(typeof(long), "Int64");
+        var provider = new GraphActivityProvider(new TestActivityStructureService(),
+            new ActivityContractAuthoringValidator(new TestContractCapabilityCatalog()),
+            services.GetRequiredService<IServiceScopeFactory>());
+
+        var compilation = await provider.CompileAsync(new ActivityTemplateCompilationRequest(
+            "definition-1", "activity-type-1", "draft-1", 7, "2.0.0", CreateContract(), manifest,
+            [CreateDependency("graph-root", "activity-ver-root", "root-origin")], "provider-fingerprint"));
+
+        if (valid)
+        {
+            Assert.Empty(compilation.Diagnostics);
+            var contents = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("variables")[0]
+                .GetProperty("initialValue").GetProperty("value");
+            Assert.Equal(["one,two", "three"], contents.EnumerateArray().Select(item => item.GetString()));
+        }
+        else
+        {
+            var diagnostic = Assert.Single(compilation.Diagnostics);
+            Assert.Equal("activity.graph.variable.initial-value-invalid", diagnostic.Code);
+            Assert.Equal("/variables/0/initialValue", diagnostic.Location!.JsonPointer);
+        }
+    }
+
+    [Theory]
+    [InlineData("String", """{"syntax":"Literal","value":{"first":"one"}}""")]
+    [InlineData("Any", """{"syntax":"Object","value":"{\"first\":\"one\"}"}""")]
+    public async Task A_dictionary_initial_value_keeps_its_object_shape(string alias, string initial)
+    {
+        var manifest = CreateManifest(VariablesManifest($$"""
+            [{
+              "referenceKey": "values",
+              "name": "Values",
+              "type": { "alias": "{{alias}}", "collectionKind": "Dictionary" },
+              "storageDriverKey": "elsa.json",
+              "initialValue": {{initial}}
+            }]
+            """));
+
+        var compilation = await _provider.CompileAsync(new ActivityTemplateCompilationRequest(
+            "definition-1", "activity-type-1", "draft-1", 7, "2.0.0", CreateContract(), manifest,
+            [CreateDependency("graph-root", "activity-ver-root", "root-origin")], "provider-fingerprint"));
+
+        Assert.Empty(compilation.Diagnostics);
+        var value = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("variables")[0]
+            .GetProperty("initialValue").GetProperty("value");
+        Assert.Equal("one", value.GetProperty("first").GetString());
+    }
+
     private static string VariablesManifest(string variables) => $$"""
         {
           "variables": {{variables}},
@@ -817,6 +1126,27 @@ public sealed partial class GraphActivityProviderTests
           "nodeId": "{{nodeId}}",
           "activityVersionId": "activity-ver-complete",
           "inputs": [{ "referenceKey": "outcome", "value": { "value": "{{outcome}}", "expressionType": "{{expressionType}}" } }],
+          "outputs": [],
+          "structure": null
+        }
+        """;
+
+    private static string ComputedCompleteNodeJson(string nodeId, string source, string expressionType = "TestExpression") => $$"""
+        {
+          "nodeId": "{{nodeId}}",
+          "activityVersionId": "activity-ver-complete",
+          "inputs": [{ "referenceKey": "computedOutcome", "value": { "value": "{{source}}", "expressionType": "{{expressionType}}" } }],
+          "outputs": [],
+          "structure": null
+        }
+        """;
+
+    // outcomesJson is the raw JSON of the input value: an array, or a JSON string holding one.
+    private static string CompleteNodeWithOutcomesJson(string nodeId, string outcomesJson, string expressionType = "Literal") => $$"""
+        {
+          "nodeId": "{{nodeId}}",
+          "activityVersionId": "activity-ver-complete",
+          "inputs": [{ "referenceKey": "outcomes", "value": { "value": {{outcomesJson}}, "expressionType": "{{expressionType}}" } }],
           "outputs": [],
           "structure": null
         }
@@ -1359,6 +1689,8 @@ public sealed partial class GraphActivityProviderTests
             Capability("Decimal"),
             Capability("Int64"),
             Capability("Object"),
+            // A stored Object alias reads as Any when a manifest loads (spec 1228 FR-018).
+            Capability(Elsa.Primitives.Models.TypeAliasConvention.AnyAlias),
             Capability("String"),
             Capability("System.Text.Json.JsonElement")
         ];
@@ -1394,6 +1726,14 @@ public sealed partial class GraphActivityProviderTests
                 return [new("Sequence.Activities", activities.Deserialize<ActivityNode[]>(Options) ?? [])];
             if (IsFlowchart(activity.Structure) && payload.TryGetProperty("activities", out activities))
                 return [new("Flowchart.Activities", activities.Deserialize<ActivityNode[]>(Options) ?? [])];
+            if (IsParallel(activity.Structure) && payload.TryGetProperty("branches", out var branches))
+                return branches.EnumerateArray()
+                    .Select(branch => new ActivityChildProjection(
+                        "Parallel." + branch.GetProperty("name").GetString(),
+                        branch.TryGetProperty("activity", out var branchActivity) && branchActivity.ValueKind == JsonValueKind.Object
+                            ? [branchActivity.Deserialize<ActivityNode>(Options)!]
+                            : []))
+                    .ToArray();
             if (StringComparer.Ordinal.Equals(activity.Structure.Kind, "If"))
             {
                 var then = payload.TryGetProperty("then", out var thenElement) && thenElement.ValueKind == JsonValueKind.Object
@@ -1440,9 +1780,28 @@ public sealed partial class GraphActivityProviderTests
                 activity.Structure.SchemaVersion,
                 JsonSerializer.SerializeToElement(new { activities = childIds }, Options));
         }
+        // Spec 266 declarations of the test structures: a Sequence orders its children, a Parallel does not.
+        public ActivityChildTimeRelation RelateChildren(ActivityNode activity, string firstChildNodeId, string secondChildNodeId)
+        {
+            if (activity.Structure is null || StringComparer.Ordinal.Equals(firstChildNodeId, secondChildNodeId))
+                return ActivityChildTimeRelation.FirstBeforeSecond;
+            if (IsParallel(activity.Structure))
+                return ActivityChildTimeRelation.Unordered;
+            if (StringComparer.Ordinal.Equals(activity.Structure.Kind, "If"))
+                return ActivityChildTimeRelation.MutuallyExclusive;
+            if (!IsSequence(activity.Structure))
+                return ActivityChildTimeRelation.Unspecified;
+            var ids = ProjectChildren(activity).SelectMany(x => x.Activities).Select(x => x.NodeId).ToList();
+            return ids.IndexOf(firstChildNodeId) < ids.IndexOf(secondChildNodeId)
+                ? ActivityChildTimeRelation.FirstBeforeSecond
+                : ActivityChildTimeRelation.SecondBeforeFirst;
+        }
+
+        public bool? CompletesAfterItsChildren(ActivityNode activity) => true;
+
         public bool HasHandler(ActivityNodeStructure structure) =>
             hasHandlers &&
-            (IsSequence(structure) ||
+            (IsSequence(structure) || IsParallel(structure) ||
              IsFlowchart(structure) ||
              StringComparer.Ordinal.Equals(structure.Kind, "If") &&
              StringComparer.Ordinal.Equals(structure.SchemaVersion, "1"));
@@ -1457,6 +1816,9 @@ public sealed partial class GraphActivityProviderTests
                 .ToArray();
         }
         public IReadOnlyCollection<VariableDefinition> ProjectScopedVariables(ActivityNode activity) => ScopedVariables.GetValueOrDefault(activity.NodeId, []);
+        public IReadOnlyDictionary<string, IReadOnlyCollection<VariableDefinition>> IterationVariables { get; init; } =
+            new Dictionary<string, IReadOnlyCollection<VariableDefinition>>();
+        public IReadOnlyCollection<VariableDefinition> ProjectIterationVariables(ActivityNode activity) => IterationVariables.GetValueOrDefault(activity.NodeId, []);
         public bool SupportsScopedVariables(ActivityNode activity) => false;
 
         private static bool IsSequence(ActivityNodeStructure structure) =>
@@ -1464,6 +1826,10 @@ public sealed partial class GraphActivityProviderTests
              StringComparer.Ordinal.Equals(structure.SchemaVersion, "1")) ||
             (StringComparer.Ordinal.Equals(structure.Kind, "elsa.sequence.structure") &&
              StringComparer.Ordinal.Equals(structure.SchemaVersion, "1.0.0"));
+
+        private static bool IsParallel(ActivityNodeStructure structure) =>
+            StringComparer.Ordinal.Equals(structure.Kind, "elsa.parallel.structure") &&
+            StringComparer.Ordinal.Equals(structure.SchemaVersion, "1.0.0");
 
         private static bool IsFlowchart(ActivityNodeStructure structure) =>
             StringComparer.Ordinal.Equals(structure.Kind, "elsa.flowchart.structure") &&

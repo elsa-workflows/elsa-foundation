@@ -16,11 +16,11 @@ import type { BlockPromotionContext, BlockPromotionPlan, ReadyBlockPromotion, Bl
 type Fields = Record<string, unknown>;
 const clone = <T,>(value: T): T => structuredClone(value);
 const safeActivities = new Set([
-  "Elsa.Activities.Sequence.Activities.Sequence", "Elsa.Activities.Flowchart.Activities.Flowchart", "Elsa.Activities.Bpmn.Activities.BpmnProcess",
-  "Elsa.Activities.Do.Activities.Do", "Elsa.Activities.For.Activities.For", "Elsa.Activities.ForEach.Activities.ForEach", "Elsa.Activities.While.Activities.While",
-  "Elsa.Activities.If.Activities.If", "Elsa.Activities.Switch.Activities.Switch", "Elsa.Activities.Parallel.Activities.Parallel",
-  "Elsa.Activities.Primitives.Activities.WriteLine", "Elsa.Activities.Primitives.Activities.WriteLines", "Elsa.Activities.Primitives.Activities.Fault",
-  "Elsa.Activities.Primitives.Activities.Inline", "Elsa.Activities.Primitives.Activities.ReadLine", "Elsa.Activities.Primitives.Activities.Event", "Elsa.Activities.Scheduling.Activities.Delay"
+  "Elsa.Sequence", "Elsa.Flowchart", "Elsa.BpmnProcess",
+  "Elsa.Do", "Elsa.For", "Elsa.ForEach", "Elsa.While",
+  "Elsa.If", "Elsa.Switch", "Elsa.Parallel",
+  "Elsa.WriteLine", "Elsa.WriteLines", "Elsa.Fault", "Elsa.Log",
+  "Elsa.Inline", "Elsa.ReadLine", "Elsa.Event", "Elsa.Delay"
 ]);
 const loopKinds = new Set(["elsa.do.structure", "elsa.for.structure", "elsa.foreach.structure", "elsa.while.structure"]);
 
@@ -94,7 +94,6 @@ function analyze(context: BlockPromotionContext, blockNodeId: string, requestedN
   const publicInput = (reference: PromotionReference, path: string) => {
     let valueType: ActivityTypeReference;
     let label: string;
-    let nullable = true;
     let sourceInputKey: string | undefined;
     if (reference.kind === "input") {
       const requestName = "memberKey" in reference.authored && context.resourceKind === "workflow-definition";
@@ -102,7 +101,7 @@ function analyze(context: BlockPromotionContext, blockNodeId: string, requestedN
       if (declaration.length !== 1) refuse("unknown-input", path, "This read does not name one current public input declaration.");
       if (declaration[0].isRequired !== true && !record(declaration[0].default))
         refuse("unpreserved-input-availability", path, "This optional input may be absent until its original read. Use a required input or an ordinary input default before promotion.");
-      valueType = type(declaration[0].type, path); label = declaration[0].name; nullable = declaration[0].isNullable === true;
+      valueType = type(declaration[0].type, path); label = declaration[0].name;
       sourceInputKey = declaration[0].referenceKey;
     } else {
       const producer = all.get(reference.key);
@@ -123,7 +122,7 @@ function analyze(context: BlockPromotionContext, blockNodeId: string, requestedN
         : { expressionType: "ActivityResult", value: clone(argumentReference(reference)) };
       binding = { referenceKey, name: label, type: valueType, source, uses: [] };
       inputs.push(binding); inputBySource.set(key, binding);
-      contract.inputs.push({ referenceKey, name: `Input${inputs.length}`, displayName: label, type: valueType, isRequired: true, isNullable: nullable,
+      contract.inputs.push({ referenceKey, name: `Input${inputs.length}`, displayName: label, type: valueType, isRequired: true,
         default: null, storageDriverKey: driver(valueType), durability: "Required" });
     }
     binding.uses.push(path);
@@ -143,7 +142,7 @@ function analyze(context: BlockPromotionContext, blockNodeId: string, requestedN
     const entry = descriptor(node), at = `nodes.${node.nodeId}`;
     if (node.nodeId === "activity-graph" && Array.isArray(node.structure?.payload.variables) && node.structure.payload.variables.length)
       refuse("reserved-local-scope", at, "This local scope uses a reserved reusable identity. Keep the block embedded.");
-    if (entry.activityTypeKey === "Elsa.Activities.Primitives.Activities.Event") {
+    if (entry.activityTypeKey === "Elsa.Event") {
       const startKey = entry.inputs.find(input => record(input) && input.name === "CanStartWorkflow") as Fields | undefined;
       const starts = startKey && node.inputs.find(input => record(input) && input.referenceKey === (startKey.referenceKey ?? startKey.name)) as Fields | undefined;
       const binding = starts && record(starts.value) ? starts.value : undefined;
@@ -151,9 +150,9 @@ function analyze(context: BlockPromotionContext, blockNodeId: string, requestedN
         || binding.value !== false || starts?.evaluatorType != null || starts?.autoEvaluate === false || starts?.conversion != null)
         refuse("start-trigger-boundary", `${at}.inputs.CanStartWorkflow`, "A starting Event cannot keep its trigger-entry path through a reusable graph. Turn off Start new workflows explicitly or keep the block embedded.");
     }
-    if (entry.activityTypeKey === "Elsa.Activities.Graph.Runtime.Activities.Complete")
+    if (entry.activityTypeKey === "Elsa.Complete")
       refuse("changed-complete-target", at, "Complete would target the new reusable boundary. Keep this block embedded.");
-    if (entry.activityTypeKey === "Elsa.Activities.Primitives.Activities.Break") {
+    if (entry.activityTypeKey === "Elsa.Break") {
       let ancestor = parent;
       while (ancestor && !loopKinds.has(ancestor.structure?.kind ?? "")) ancestor = body.get(ancestor.nodeId)?.parent ?? null;
       if (!ancestor) refuse("changed-break-target", at, "Break targets a loop outside this block.");
@@ -192,7 +191,7 @@ function analyze(context: BlockPromotionContext, blockNodeId: string, requestedN
     const referenceKey = `output-${outputs.length + 1}`, outputName = `Output${outputs.length + 1}`;
     const binding = { referenceKey, name: label, type: valueType, source: clone(value), uses: [path] };
     outputs.push(binding);
-    contract.outputs.push({ referenceKey, name: outputName, displayName: label, type: valueType, isRequired: true, isNullable: context.capabilities.types.find(item => item.alias === valueType.alias)?.supportsNull === true,
+    contract.outputs.push({ referenceKey, name: outputName, displayName: label, type: valueType, isRequired: true,
       storageDriverKey: driver(valueType), durability: "Required" });
     const setters = context.catalog.filter(item => item.available !== false && item.intrinsic?.kind.toLowerCase() === "setoutput");
     if (setters.length !== 1 || !setters[0].intrinsic?.outputNameInputKey) refuse("output-capture-unavailable", "catalog", "This host needs the ordinary Set Output intrinsic for a reviewed reusable output.");

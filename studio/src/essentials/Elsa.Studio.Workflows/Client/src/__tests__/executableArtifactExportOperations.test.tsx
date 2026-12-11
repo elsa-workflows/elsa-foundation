@@ -557,7 +557,7 @@ function publishedExecutable(options: { artifactId: string; versionId: string; a
     definitionVersionId: options.versionId,
     createdAt: options.publishedAt,
     publishedAt: options.publishedAt,
-    rootActivityType: "Elsa.Activities.Flowchart.Activities.Flowchart",
+    rootActivityType: "Elsa.Flowchart",
     rootActivityVersion: "1.0.0",
     nodeCount: 1,
     resumeTargetCount: 0

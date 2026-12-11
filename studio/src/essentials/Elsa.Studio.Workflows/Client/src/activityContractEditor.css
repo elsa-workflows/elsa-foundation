@@ -610,3 +610,13 @@
 
 .ad-contract-name-cell > strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ad-ui-hint-field { display: grid; gap: 8px; min-width: 0; }
+
+.ad-contract-default-hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  font-weight: normal;
+  line-height: 1.4;
+  text-align: left;
+}

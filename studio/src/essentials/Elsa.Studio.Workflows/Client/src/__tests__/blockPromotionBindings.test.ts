@@ -8,7 +8,7 @@ import { PromotionRefusal } from "../graph-authoring/blockPromotionTypes";
 const owner = (): StudioExpressionEditorContribution => ({ id: "javascript", supports: () => true, surfaces: {},
   reusableBoundaryPreservation: { language: "JavaScript", revision: "closed-args-v1", allows: preservesJavaScriptWithAddedVariable } });
 const argument = (source = "args.value + 1") => ({ referenceKey: "text", conversion: { profile: "authored" }, value: {
-  expressionType: "JavaScript", value: { language: "JavaScript", source, capabilityProfile: "binding-pure-v1", resultType: { alias: "String", collectionKind: "Single" },
+  expressionType: "JavaScript", value: { language: "JavaScript", source, capabilityProfile: "binding-readonly-v1", resultType: { alias: "String", collectionKind: "Single" },
     options: {}, parameters: { value: { kind: "WorkflowRequest", memberKey: "original-input" } } }
 } });
 const refusal = (action: () => void) => {
