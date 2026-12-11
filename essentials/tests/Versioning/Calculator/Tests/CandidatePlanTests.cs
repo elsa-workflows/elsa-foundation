@@ -267,6 +267,37 @@ public sealed class CandidatePlanTests : SyntheticHistory
     }
 
     [Fact]
+    public void An_advancing_group_accepts_a_members_custom_package_id()
+    {
+        var previews = RecordSyntheticPreviews();
+        Repo.Project("Elsa.Events.Core").PackageId = "Elsa.Contracts.Events";
+        Repo.PrereleaseLabel = string.Empty;
+        var source = Repo.Commit("Use a custom package id for a Line A project");
+        var group = new[] { "Elsa.Contracts.Events", "Elsa.Primitives" };
+        var plan = PlanAt(source, previews, group, group);
+
+        var versions = plan.ComputeStableVersions(Repo.Calculator);
+
+        Assert.Equal(group, versions.Select(package => package.Package.PackageId));
+        Assert.All(versions, package => Assert.True(package.RequiresBuild));
+    }
+
+    [Fact]
+    public void A_line_b_package_id_matching_a_project_name_cannot_complete_line_a()
+    {
+        var previews = RecordSyntheticPreviews();
+        Repo.Project("Elsa.Events.Core").PackageId = "Elsa.Contracts.Events";
+        Repo.Project("Elsa.Http").PackageId = "Elsa.Events.Core";
+        Repo.PrereleaseLabel = string.Empty;
+        var source = Repo.Commit("Use a Line A project name as a Line B package id");
+        var plan = PlanAt(source, previews, ["Elsa.Contracts.Events", "Elsa.Events.Core", "Elsa.Primitives"], ["Elsa.Events.Core", "Elsa.Primitives"]);
+
+        var error = Assert.Throws<VersionGateException>(() => plan.ComputeStableVersions(Repo.Calculator));
+
+        Assert.Contains("advancing Line A: Elsa.Contracts.Events", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_preview_without_numeric_advancement_cannot_become_a_stable_result()
     {
         var previews = RecordSyntheticPreviews();

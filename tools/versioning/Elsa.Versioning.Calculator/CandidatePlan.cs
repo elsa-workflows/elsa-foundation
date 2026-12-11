@@ -68,9 +68,11 @@ internal sealed class CandidatePlan
         // Keep the historical dataset policy when reproducing the last published inputs.
         var computation = VersionCalculator.Compute(repository, Pin.SourceCommit, record, forced: null,
             builtSource: DatasetSource.Derived, historicalSource: DatasetSource.Auto);
-        if (Packages.Any(package => package.VersionLine == "A") && computation.Packages.Any(package => package.Line == "A" && package.Affected))
+        var selectedLineA = Packages.Where(package => package.VersionLine == "A").Select(package => package.PackageId).ToArray();
+        var computedLineA = computation.Packages.Where(package => package.Line == "A").ToArray();
+        if (selectedLineA.Length > 0 && computedLineA.Any(package => package.Affected))
         {
-            var omitted = computation.Lines.LineAMembers.Except(Packages.Select(package => package.PackageId), StringComparer.OrdinalIgnoreCase)
+            var omitted = computedLineA.Select(package => package.PackageId).Except(selectedLineA, StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.Ordinal).ToArray();
             if (omitted.Length > 0)
                 throw new VersionGateException($"The candidate selection omits members of advancing Line A: {string.Join(", ", omitted)}.");
