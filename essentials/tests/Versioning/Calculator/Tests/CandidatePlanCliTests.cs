@@ -29,7 +29,9 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Repo.Delete(DependencyMapDataset.RelativePath);
         Repo.PrereleaseLabel = "preview";
         previewSource = Repo.Commit("Record synthetic previews from the consolidated tree");
-        previewRecord = new PublishedVersions(previewSource, Record.Packages.Select(package => package with { Commit = previewSource }));
+        var retired = new PublishedPackage("Elsa.Retired", new PackageVersionNumber(4, 0, 9, "preview"), previewSource);
+        previewRecord = new PublishedVersions(previewSource,
+            [.. Record.Packages.Select(package => package with { Commit = previewSource }), retired]);
         var ledger = Repo.WriteBack(previewRecord);
 
         Repo.PrereleaseLabel = string.Empty;
@@ -63,7 +65,12 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Assert.Equal("B", packages[0].GetProperty("version_line").GetString());
         Assert.Equal("4.0.5", packages[0].GetProperty("version").GetString());
         Assert.Equal("4.0.0", packages[1].GetProperty("version").GetString());
+        Assert.All(packages, package => Assert.Matches("^sha256:[a-f0-9]{64}$", package.GetProperty("fingerprint").GetString()!));
         Assert.All(packages, package => Assert.True(package.GetProperty("requires_build").GetBoolean()));
+        var firstParty = plan.GetProperty("first_party_package_ids").EnumerateArray().Select(id => id.GetString()).ToArray();
+        Assert.Contains("Elsa.Events.Core", firstParty);
+        Assert.Contains("Elsa.Retired", firstParty);
+        Assert.DoesNotContain("Jint", firstParty);
         Assert.Equal(previewSource, Repo.Head);
         Assert.Equal(pin.SourceCommit, Repo.Git("rev-parse", SourceRef));
         Assert.Equal(pin.PublishStateRevision, Repo.Git("rev-parse", LedgerRef));
@@ -129,6 +136,8 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         }));
 
         var expected = VersionCalculator.Compute(Repo.Calculator, source, record);
+        Assert.Equal(expected[NewPackage].Fingerprint, plan.GetProperty("packages")[0].GetProperty("fingerprint").GetString());
+        Assert.Equal(expected[dependencyId].Fingerprint, plan.GetProperty("packages")[1].GetProperty("fingerprint").GetString());
         using var evaluated = await Evaluate(app.Path, props, "-target:_GetProjectReferenceVersions",
             "-getItem:_ProjectReferencesWithVersions", $"-property:ProjectAssetsFile={assets}");
         var actual = evaluated.RootElement;

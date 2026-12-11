@@ -19,11 +19,12 @@ internal sealed record CandidatePackageVersion(CandidatePackage Package, Compute
 /// </summary>
 internal sealed class CandidatePlan
 {
-    private CandidatePlan(CandidatePlanPin pin, MapNode[] approved, MapNode[] selected)
+    private CandidatePlan(CandidatePlanPin pin, MapNode[] approved, MapNode[] selected, string[] firstPartyPackageIds)
     {
         Pin = pin;
         ApprovedPackageIds = Array.AsReadOnly(approved.Select(package => package.PackageId!).ToArray());
         Packages = Array.AsReadOnly(selected.Select(package => new CandidatePackage(package.PackageId!, package.Path, package.Line!)).ToArray());
+        FirstPartyPackageIds = Array.AsReadOnly(firstPartyPackageIds);
     }
 
     public CandidatePlanPin Pin { get; }
@@ -31,6 +32,8 @@ internal sealed class CandidatePlan
     public IReadOnlyList<string> ApprovedPackageIds { get; }
 
     public IReadOnlyList<CandidatePackage> Packages { get; }
+
+    public IReadOnlyList<string> FirstPartyPackageIds { get; }
 
     public static CandidatePlan Validate(GitRepository repository, CandidatePlanPin pin, string observedSourceCommit,
         string observedPublishStateRevision, IReadOnlyList<string> approvedPackageIds, IReadOnlyList<string> selectedPackageIds)
@@ -63,7 +66,10 @@ internal sealed class CandidatePlan
         RequireDependencyClosure(snapshot, record, selected, "candidate selection", requireProjectReferences: true);
         RequireUniqueProjectNames(snapshot.Map, selected);
 
-        return new CandidatePlan(pin, approved, selected);
+        var firstPartyPackageIds = snapshot.Map.Packable.Values.Select(package => package.PackageId!)
+            .Concat(record.Packages.Select(package => package.PackageId))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToArray();
+        return new CandidatePlan(pin, approved, selected, firstPartyPackageIds);
     }
 
     /// <summary>Computes stable identities only for this plan's selection, without allocating against live state.</summary>

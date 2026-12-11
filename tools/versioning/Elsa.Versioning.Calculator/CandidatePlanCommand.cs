@@ -26,11 +26,12 @@ internal static class CandidatePlanCommand
         var plan = CandidatePlan.Validate(repository, inputs.Pins, source, ledger, inputs.ApprovedPackageIds, inputs.SelectedPackageIds);
         var selection = plan.ComputeStableVersions(repository);
         var packages = selection.Select(package => new PackageOutput(
-            package.Package.PackageId, package.Package.ProjectPath, package.Package.VersionLine, package.Version.Numeric, package.RequiresBuild)).ToArray();
+            package.Package.PackageId, package.Package.ProjectPath, package.Package.VersionLine, package.Version.Numeric,
+            package.Computation.Fingerprint, package.RequiresBuild)).ToArray();
         var buildProjects = packages.Where(package => package.RequiresBuild).Select(package => package.ProjectPath).Order(StringComparer.Ordinal).ToArray();
         var packProperties = PackProperties.RenderCandidate(plan.Pin.SourceCommit, selection.Select(package => package.Computation));
         var json = JsonSerializer.Serialize(new Result(SchemaVersion, "ga-candidate", plan.Pin, plan.ApprovedPackageIds, packages,
-            buildProjects, packProperties), JsonOptions) + "\n";
+            buildProjects, packProperties, plan.FirstPartyPackageIds), JsonOptions) + "\n";
 
         var finalSource = repository.ResolveBranchTip(sourceRef);
         var finalLedger = repository.ResolveBranchTip(ledgerRef);
@@ -68,7 +69,7 @@ internal static class CandidatePlanCommand
     private sealed record Inputs(int SchemaVersion, CandidatePlanPin Pins, string[] ApprovedPackageIds, string[] SelectedPackageIds);
 
     private sealed record Result(int SchemaVersion, string Kind, CandidatePlanPin Pins, IReadOnlyList<string> ApprovedPackageIds,
-        PackageOutput[] Packages, string[] BuildProjects, string PackProperties);
+        PackageOutput[] Packages, string[] BuildProjects, string PackProperties, IReadOnlyList<string> FirstPartyPackageIds);
 
-    private sealed record PackageOutput(string PackageId, string ProjectPath, string VersionLine, string Version, bool RequiresBuild);
+    private sealed record PackageOutput(string PackageId, string ProjectPath, string VersionLine, string Version, string Fingerprint, bool RequiresBuild);
 }

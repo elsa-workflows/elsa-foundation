@@ -9,6 +9,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 
+FINGERPRINT_ENTRY = "elsa-input-fingerprint.json"
+
+
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -18,13 +21,18 @@ def framework(group):
     return group.get("targetFramework", "").lower().lstrip(".")
 
 
+def read_nuspec(archive, name):
+    names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
+    if len(names) != len(set(names)):
+        raise ValueError(f"Duplicate ZIP entries in {name}")
+    nuspec, = [entry for entry in names if "/" not in entry and entry.endswith(".nuspec")]
+    return names, ET.fromstring(archive.read(nuspec))
+
+
 def read_package(path):
     with zipfile.ZipFile(path) as archive:
-        names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
-        if len(names) != len(set(names)):
-            raise ValueError(f"Duplicate ZIP entries in {path}")
-        nuspec, = [name for name in names if "/" not in name and name.endswith(".nuspec")]
-        metadata = ET.fromstring(archive.read(nuspec)).find("{*}metadata")
+        names, specification = read_nuspec(archive, path)
+        metadata = specification.find("{*}metadata")
         types = [item.get("name") for item in metadata.findall("{*}packageTypes/{*}packageType")]
         payload = []
         runtimes = {}
@@ -55,7 +63,7 @@ def read_package(path):
                       for group in metadata.findall("{*}frameworkReferences/{*}group")}
         return {"id": metadata.findtext("{*}id"), "version": metadata.findtext("{*}version"),
                 "commit": metadata.find("{*}repository").get("commit"),
-                "fingerprint": json.loads(archive.read("elsa-input-fingerprint.json"))["fingerprint"],
+                "fingerprint": json.loads(archive.read(FINGERPRINT_ENTRY))["fingerprint"],
                 "kind": "tool" if "DotnetTool" in types else "template" if "Template" in types else "library",
                 "groups": groups, "ungrouped": ungrouped, "shared": references, "runtimes": runtimes,
                 "payload": payload, "name": path.name, "digest": sha256(path.read_bytes())}
