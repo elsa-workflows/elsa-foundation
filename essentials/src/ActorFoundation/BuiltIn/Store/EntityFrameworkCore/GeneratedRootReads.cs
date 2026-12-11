@@ -8,8 +8,11 @@ namespace Kernel.EntityFramework;
 
 internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, int pageSize, string provider)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
-      IActorRetentionReads, IActorParkInboxReads, IActorAssignmentCapture
+      IActorRetentionReads, IActorParkInboxReads, IActorAssignmentCapture, IActorCommittedStateReads
 {
+    ValueTask<CommittedActorCheckpoint?> IActorCommittedStateReads.ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
+        CancellationToken cancellationToken) => ReadInspectedStateAsync(scope, actor, cancellationToken);
+
     private readonly int _pageSize = pageSize is > 0 and < int.MaxValue
         ? pageSize : throw new ArgumentOutOfRangeException(nameof(pageSize));
     private const int MaxParkInboxCursorBytes = 128 * 1024;
@@ -79,6 +82,20 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         if (!scope.IsHostIsolated || !PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return null;
         var read = await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken, requireIsolatedTestRunProfile: true);
         return read is { } found ? (found.TypeData, found.State, (ActorStatus)found.Status) : null;
+    }
+
+    /// <summary>
+    /// The committed checkpoint for inspection (spec 1266): an isolated scope reads only an isolated Test Run root, as
+    /// <see cref="ReadCommittedStateAsync"/> does; an ordinary scope reads the ordinary root, as the user task journal does.
+    /// </summary>
+    public async ValueTask<CommittedActorCheckpoint?> ReadInspectedStateAsync(BoundScope scope, ActorRef actor,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (!PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return null;
+        var read = await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken,
+            requireIsolatedTestRunProfile: scope.IsHostIsolated);
+        return read is { } found ? new(found.State, (ActorStatus)found.Status, found.ParkAt is not null) : null;
     }
 
     internal ValueTask<ActorRetentionPolicy> ReadRetentionPolicyAsync(BoundScope scope, string actorType, CancellationToken token) =>

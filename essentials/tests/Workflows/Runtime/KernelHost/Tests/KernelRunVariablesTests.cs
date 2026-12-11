@@ -1,0 +1,208 @@
+using System.Text.Json;
+using Elsa.ActorFoundation.Hosting;
+using Elsa.Foundation.Identity.Extensions;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Api.Contracts;
+using Elsa.Workflows.Runtime.Api.Handlers;
+using Elsa.Workflows.Runtime.Api.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Inspection.Core;
+using Elsa.Workflows.Runtime.KernelApi;
+using Elsa.Workflows.Runtime.Services.Executables;
+using Kernel.Foundation.Contracts;
+using Kernel.Native;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+/// <summary>
+/// Spec 1266 (#6875): a kernel run's instance details carry each workflow variable's current value, read from the run's
+/// committed Native state, while it is suspended and after it ended; redacted without the sensitive-inspect permission
+/// and, for a sensitive declaration, for every reader.
+/// </summary>
+public sealed class KernelRunVariablesTests
+{
+    private const string Tenant = "default";
+    private static readonly BoundScope Scope = EmbeddedTenant.Bind(Tenant);
+    private static readonly ValueProtectionPolicy Sensitive = new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true);
+
+    // Total is set before the wait and again after it; Note is never set; a variable named "input" is kept under
+    // another Native name; Token is sensitive.
+    private static WorkflowExecutable Orders() => Executable(Sequence("root",
+            Set("before", "v-total", Literal("value", 15, "Int32")),
+            Set("token", "v-token", Literal("value", "s3cr3t", "String")),
+            Node("wait", Types.Event, [Literal("EventName", "acme.paid", "String")]),
+            Set("after", "v-total", Literal("value", 20, "Int32"))),
+        Variable("v-total", "Total", 0, "Int32"),
+        Variable("v-note", "Note"),
+        Variable("v-input", "input", "mine", "String"),
+        new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+    [Fact]
+    public async Task A_suspended_run_and_an_ended_run_show_each_workflow_variables_current_value()
+    {
+        var executable = Orders();
+        var workflow = NativeExecutableMapper.Map(executable);
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions());
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(ActorStatus.Running, waiting.Status);
+        var ended = await waiting.DeliverAsync(model, new Message("paid", NativeKinds.Resume,
+            JsonSerializer.Serialize(new ResumeStimulus("acme.paid", null))));
+        Assert.Equal(ActorStatus.Finished, ended.Status);
+
+        var reads = new Reads(
+            (Run("suspended", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true), JsonSerializer.Serialize(waiting.Native)),
+            (Run("ended", ActorStatus.Finished, executable.Identity.ArtifactId, endedAt: 2_000), JsonSerializer.Serialize(ended.Native)));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        var suspended = await DetailsAsync(shell, "suspended");
+        Assert.Equal("Suspended", suspended.Instance.Status);
+        Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The variable is sensitive.", "Total=15"], Describe(suspended));
+
+        var finished = await DetailsAsync(shell, "ended");
+        Assert.Equal("Completed", finished.Instance.Status);
+        Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The variable is sensitive.", "Total=20"], Describe(finished));
+        Assert.Equal([(Scope, new ActorRef("suspended")), (Scope, new ActorRef("ended"))], reads.StateReads);
+    }
+
+    [Fact]
+    public async Task A_reader_without_the_sensitive_inspect_permission_sees_each_variable_redacted()
+    {
+        var executable = Orders();
+        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+        var reads = new Reads((Run("suspended", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true), JsonSerializer.Serialize(waiting.Native)));
+        using var shell = await ShellAsync(reads, executable, values: false);
+
+        var view = await DetailsAsync(shell, "suspended");
+
+        Assert.All(view.Variables!, variable => Assert.True(variable.IsRedacted && variable.Value is null && variable.Presence is null));
+        Assert.Equal(["input", "Note", "Token", "Total"], view.Variables!.Select(variable => variable.Name));
+        Assert.DoesNotContain("s3cr3t", JsonSerializer.Serialize(view), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_variable_the_committed_state_does_not_hold_is_absent_apart_from_null()
+    {
+        var executable = Orders();
+        var reads = new Reads((Run("old", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true),
+            """{"Variables":{"Total":3,"Note":null}}"""));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        var view = await DetailsAsync(shell, "old");
+
+        Assert.Equal(["input=absent", "Note=null", "Token=redacted:The variable is sensitive.", "Total=3"], Describe(view));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not json")]
+    public async Task A_run_whose_state_cannot_be_read_carries_no_variables(string? state)
+    {
+        var executable = Orders();
+        var reads = new Reads((Run("gone", ActorStatus.Finished, executable.Identity.ArtifactId, endedAt: 2_000), state));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        Assert.Null((await DetailsAsync(shell, "gone")).Variables);
+    }
+
+    [Fact]
+    public async Task A_run_whose_executable_the_store_no_longer_holds_carries_no_variables()
+    {
+        var executable = Orders();
+        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+        var reads = new Reads((Run("orphan", ActorStatus.Running, "gone@1", suspended: true), JsonSerializer.Serialize(waiting.Native)));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        Assert.Null((await DetailsAsync(shell, "orphan")).Variables);
+        Assert.Empty(reads.StateReads);
+    }
+
+    private static string[] Describe(WorkflowInstanceDetailsView view) => view.Variables!.Select(variable =>
+        variable.IsRedacted ? $"{variable.Name}=redacted:{variable.RedactionReason}"
+        : variable.Presence == WorkflowVariableView.Present ? $"{variable.Name}={variable.Value!.Value.GetRawText()}"
+        : $"{variable.Name}={variable.Presence}").ToArray();
+
+    private static async Task<WorkflowInstanceDetailsView> DetailsAsync(ServiceProvider shell, string id)
+    {
+        using var request = shell.CreateScope();
+        return Assert.IsType<WorkflowInstanceDetailsView>(await request.ServiceProvider.GetRequiredService<IWorkflowInstanceDetailsService>()
+            .GetAsync(new(id), CancellationToken.None));
+    }
+
+    private static async Task<ServiceProvider> ShellAsync(Reads reads, WorkflowExecutable executable, bool values)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
+        services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(PersistenceAccessContext.Scoped(new PersistenceScope(Tenant))));
+        services.AddSingleton<IActivityInspectionContextAsync>(new Inspection(values));
+        services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
+        services.AddSingleton(TimeProvider.System);
+        services.AddFoundationIdentityAbstractions();
+        var feature = new WorkflowsRuntimeKernelRetainedApiFeature();
+        feature.ConfigureServices(services);
+        feature.PostConfigureServices(services);
+        var shell = services.BuildServiceProvider();
+        await ((InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(executable);
+        return shell;
+    }
+
+    private static ActorView Run(string id, ActorStatus status, string workflow, bool suspended = false, long? endedAt = null)
+    {
+        var typeData = JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["Model"] = NativeExecutionModel.ModelKey, ["Workflow"] = workflow, ["Version"] = 14, ["Suspended"] = suspended,
+            ["Ephemeral"] = false, ["History"] = History.Full, ["StartedAt"] = 1_000L
+        });
+        return new ActorView(new ActorHeader(new ActorRef(id), Kernel.WorkflowActor.WorkflowActor.ActorType, Tenant, status, null, null, endedAt,
+            typeData, new Dictionary<string, string> { ["definition"] = DefinitionId }), null, null, 3_000);
+    }
+
+    /// <summary>The foundation's reads over fixed runs, each with its committed state.</summary>
+    private sealed class Reads(params (ActorView View, string? State)[] runs) : IActorReads, IActorCommittedStateReads
+    {
+        public List<(BoundScope Scope, ActorRef Actor)> StateReads { get; } = [];
+
+        public ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
+        {
+            StateReads.Add((scope, actor));
+            return ValueTask.FromResult(runs.Where(run => run.View.Header.Ref == actor)
+                .Select(run => (CommittedActorCheckpoint?)new CommittedActorCheckpoint(run.State, run.View.Header.Status, false)).FirstOrDefault());
+        }
+
+        public ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(runs.Select(run => run.View).FirstOrDefault(view => view.Header.Ref == actor));
+
+        public ValueTask<Page<ActorView>> ListAsync(BoundScope scope, ActorQuery query, PageToken? from = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public ValueTask<Page<JournalEntry>> TailAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public ValueTask<Page<DeliveryView>> InboxAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class Access(PersistenceAccessContext current) : IPersistenceAccessContextAccessor
+    {
+        public PersistenceAccessContext Current { get; } = current;
+    }
+
+    private sealed class Inspection(bool values) : IActivityInspectionContextAsync
+    {
+        public string TenantScope => Tenant;
+        public string AuditSubject => "reader";
+        public string RequestCorrelationId => "request";
+        public ValueTask<string> GetAuthorizationProfileAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult("test");
+        public ValueTask<bool> CanInspectStructureAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(true);
+        public ValueTask<bool> CanInspectSensitiveValuesAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(values);
+        public ValueTask<bool> CanResolveSensitiveValuePayloadsAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+}
