@@ -133,7 +133,20 @@ internal static partial class WorkbenchPostgresPreview
                     wait.GetProperty("status").GetString() == "Completed" &&
                     terminal.GetProperty("status").GetString() == "Completed",
                     $"{run} completed the original wait and exactly one following activity.");
-                return terminal.GetProperty("activityExecutionId").GetString()!;
+                var terminalActivity = terminal.GetProperty("activityExecutionId").GetString()!;
+                var historyRoute = $"/runtime/workflows/instances/{Uri.EscapeDataString(run)}/history?limit=100";
+                var history = await ReadAsync(historyRoute, session: session);
+                Require(history.GetProperty("scannedThroughSequence").GetInt64() == history.GetProperty("upperSequence").GetInt64(),
+                    $"The history page covers all retained events for {run}.");
+
+                // The activity timeline collapses repeat completions for the same execution ID.
+                var completions = history.GetProperty("items").EnumerateArray()
+                    .Where(item => item.GetProperty("name").GetString() == "ActivityCompleted")
+                    .Select(item => item.GetProperty("activityExecutionId").GetString())
+                    .Where(id => id == pendingActivity || id == terminalActivity);
+                Require(completions.SequenceEqual([pendingActivity, terminalActivity]),
+                    $"{run} committed exactly one completion for the original wait and one for the following activity.");
+                return terminalActivity;
             }
 
             async Task<JsonElement[]> ReadActivitiesAsync(HttpClient session, string run)
