@@ -47,6 +47,7 @@ internal sealed class CommitSnapshot
     private readonly Dictionary<string, List<TreeEntry>> owned = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PackageInputs> inputs = new(StringComparer.Ordinal);
     private readonly Lazy<CentralPackages> central;
+    private string? derivedMap;
 
     public CommitSnapshot(ObjectCache cache, string commit, DatasetSource source = DatasetSource.Auto)
     {
@@ -88,12 +89,17 @@ internal sealed class CommitSnapshot
     /// <summary>True when <see cref="Map"/> was derived from the tree rather than read from a committed copy.</summary>
     public bool MapDerived { get; }
 
+    /// <summary>Hashes the exact dependency-map bytes for plans that pin the map.</summary>
+    public string ComputeMapSha256() => MsBuildFile.Sha256(MapDerived
+        ? Encoding.UTF8.GetBytes(Derive())
+        : ReadFile(DependencyMapDataset.RelativePath)!);
+
     /// <summary>The dataset the maps generator would write for this commit's tree; fails as the generator would.</summary>
     private string Derive()
     {
         try
         {
-            return DependencyMapJson.Serialize(new CommitTree(objects, Commit, tree));
+            return derivedMap ??= DependencyMapJson.Serialize(new CommitTree(objects, Commit, tree));
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.Xml.XmlException or System.Text.Json.JsonException)
         {

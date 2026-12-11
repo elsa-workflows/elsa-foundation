@@ -25,7 +25,7 @@ public sealed class RootBuildFileTests
         Assert.All(parsed.Imports, import => Assert.NotNull(RepositoryPath.Expand(import, string.Empty, string.Empty, "essentials/src/Tasks/")));
     }
 
-    private static string FindRepoRoot()
+    internal static string FindRepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Join(directory.FullName, "Elsa.Server.slnx")))

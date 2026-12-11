@@ -29,6 +29,28 @@ public sealed class BootstrapTests : PublishingHistory
         Assert.Null(OriginStateTip);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stable_main_plan_is_refused_before_feed_operations_or_state_write(bool bootstrap)
+    {
+        if (!bootstrap)
+            await BootstrapAsync();
+
+        Repo.PrereleaseLabel = string.Empty;
+        CommitAndPush("Clear the prerelease label in synthetic main");
+        var run = PlanAndPack(bootstrap: bootstrap);
+        var (pushes, tip) = (Feed.Pushes.Count, OriginStateTip);
+        Feed.ListingFails = true;
+
+        Assert.Equal(bootstrap ? PublishMode.Bootstrap : PublishMode.Publish, run.Plan.Mode);
+        var refused = await Assert.ThrowsAsync<PublishRefusedException>(() => PublishAsync(run));
+
+        Assert.Contains("Stable packages require separately authorized promotion", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(pushes, Feed.Pushes.Count);
+        Assert.Equal(tip, OriginStateTip);
+    }
+
     [Fact]
     public async Task An_unverified_first_bootstrap_push_keeps_automatic_publication_disabled()
     {

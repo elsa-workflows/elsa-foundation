@@ -128,6 +128,72 @@ class WorkflowGuardTests(unittest.TestCase):
         packages = (SCRIPT.parents[2] / ".github/workflows/studio-packages.yml").read_text()
         self.assertNotIn("\n  push:", packages.split("env:", 1)[0])
 
+    def test_studio_packages_admission_refuses_stable_release_and_preserves_preview_and_build_only(self) -> None:
+        workflow = (SCRIPT.parents[2] / ".github/workflows/studio-packages.yml").read_text()
+        step = workflow.split("\n        id: version\n", 1)[1].split("\n      - ", 1)[0]
+        commands = dedent(step.split("        run: |\n", 1)[1])
+        git_fixture = '''
+git() {
+  printf '%s\\n' "$1" >> "$GIT_CALLS"
+  [[ "$1" == fetch || "$1" == merge-base ]]
+}
+'''
+        cases = (
+            ("public-release", "true", "tag", "v4.0.0", "", None, "separately authorized promotion"),
+            ("none", "false", "branch", "main", "", "4.0.0-preview.17", ""),
+            ("none", "false", "tag", "v4.0.0", "", "4.0.0", ""),
+            ("feedz-preview", "true", "branch", "main", "4.0.0-preview.18", "4.0.0-preview.18", ""),
+            ("feedz-preview", "true", "tag", "v4.0.0-preview.19", "", "4.0.0-preview.19", ""),
+            ("feedz-preview", "false", "branch", "main", "4.0.0-preview.18", None, "is not true"),
+        )
+        for target, enabled, ref_type, ref_name, preview, version, refusal in cases:
+            with self.subTest(target=target, enabled=enabled, ref=ref_name), tempfile.TemporaryDirectory() as temporary:
+                directory = Path(temporary)
+                output, summary, git_calls = (directory / name for name in ("output", "summary", "git-calls"))
+                result = subprocess.run(["bash", "-c", git_fixture + commands], cwd=directory, env={
+                    "PATH": os.defpath,
+                    "PUBLISH_TARGET": target,
+                    "PUBLISHING_ENABLED": enabled,
+                    "PREVIEW_VERSION": preview,
+                    "GITHUB_REF_TYPE": ref_type,
+                    "GITHUB_REF_NAME": ref_name,
+                    "GITHUB_SHA": SHA,
+                    "GITHUB_RUN_NUMBER": "17",
+                    "GITHUB_OUTPUT": str(output),
+                    "GITHUB_STEP_SUMMARY": str(summary),
+                    "GIT_CALLS": str(git_calls),
+                    "base_version": "4.0.0",
+                }, capture_output=True, text=True, check=False)
+                if version is None:
+                    self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+                    self.assertIn(refusal, result.stdout)
+                    self.assertFalse(output.exists())
+                    self.assertFalse(summary.exists())
+                    if target == "public-release":
+                        self.assertFalse(git_calls.exists())
+                else:
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual(f"version={version}\npublish_target={target}\npublisher_gate={enabled}\n", output.read_text())
+
+    def test_studio_package_artifacts_and_writers_require_successful_admission(self) -> None:
+        workflow = (SCRIPT.parents[2] / ".github/workflows/studio-packages.yml").read_text()
+        jobs = dict(re.findall(r"^  ([a-z_]+):\n(.*?)(?=^  [a-z_]+:\n|\Z)", workflow.split("\njobs:\n", 1)[1], re.M | re.S))
+        version = jobs["version"]
+        self.assertNotIn("continue-on-error:", version)
+        self.assertLess(version.index("id: version"), version.index("id: resume"))
+        self.assertIn("if: ${{ inputs.publish_target != 'none' && github.run_attempt != '1' }}", version)
+        for name in ("build", "build_npm"):
+            self.assertIn("\n    needs: version\n", jobs[name])
+            self.assertIn("if: ${{ !needs.version.outputs.signed_snapshot }}", jobs[name])
+
+        self.assertIn("needs: [version, build, build_npm]", jobs["attest"])
+        self.assertIn("needs.version.result == 'success'", jobs["attest"])
+        writers = {name for name, job in jobs.items() if "secrets." in job}
+        self.assertEqual({"publish_preview_feedz", "publish_nuget", "publish_npm_preview_feedz", "publish_npm_release"}, writers)
+        for name in writers:
+            self.assertIn("\n    needs: attest\n", jobs[name])
+            self.assertIn("needs.attest.result == 'success'", jobs[name])
+
     def test_studio_registry_writes_require_immutable_publish_authority(self) -> None:
         workflow = (SCRIPT.parents[2] / ".github/workflows/studio-docker.yml").read_text()
         authority = "github.event_name == 'workflow_run' || inputs.publish == true"
