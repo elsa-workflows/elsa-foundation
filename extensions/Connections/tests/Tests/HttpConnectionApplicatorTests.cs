@@ -124,7 +124,14 @@ public sealed class HttpConnectionApplicatorTests
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
             applicator.ApplyAsync(request, new ConnectionReference("acme", "http"), context).AsTask());
 
-        Assert.Equal(ConnectionFaultCodes.Unavailable, refused.Code);
+        // Spec 1260: its own code, not ConnectionUnavailable, and a message that says the connection is fine.
+        Assert.Equal(ConnectionFaultCodes.NotAdmitted, refused.Code);
+        Assert.Equal("ConnectionNotAdmitted", refused.Code);
+        Assert.Equal("acme", refused.ConnectionName);
+        Assert.Equal(WorkflowConnectionAdmission.NotAdmittedMessage("The connection 'acme'"), refused.Message);
+        Assert.Contains("Nothing is wrong with the connection", refused.Message, StringComparison.Ordinal);
+        Assert.False(((Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification)refused).IsRetryable);
+        Assert.Equal(ConnectionFaultCodes.NotAdmitted, ((Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification)refused).FailureCode);
         Assert.False(request.Headers.Contains("Authorization"));
         Assert.False(mask.HasRegistrations("actexec-closed"));
     }

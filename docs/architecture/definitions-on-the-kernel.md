@@ -148,7 +148,11 @@ services (`IHttpConnectionApplicator`, which `ActorHttpConnections` composes). T
 connections only to a run the foundation admitted under that tenant, as it does for a protected HTTP job: the hosted call
 carries the instance's tenant. In a run of another tenant (a Test Run's isolated one) the host closes the run scope's
 `WorkflowConnectionAdmission`, so `HttpConnectionApplicator` refuses every connection however the activity built the
-reference, and an activity whose connection input is bound faults with `hosted.connection-unavailable` before it runs.
+reference, and an activity whose connection input is bound faults before it runs. Both refusals carry one code,
+`ConnectionNotAdmitted` (spec 1260), and one message that says the connection is fine, that the host applies its
+connections only to runs of its own tenant, and what the author can do. It is never `ConnectionUnavailable`, which means
+a missing or broken connection. A connector throws its applicator's refusal; the host records that code and message on
+the step, not a generic `exception` fault.
 What it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its invocation;
 the host masks the fault message it records with it, and releases the values when the activity ends. Only that fault
 text is masked: a result, a warning or a log line the activity writes with a revealed value is its own to keep clean, as

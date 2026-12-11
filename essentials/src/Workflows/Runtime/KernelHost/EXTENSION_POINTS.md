@@ -60,6 +60,11 @@ module's availability reason for the pinned activity version.
 - **Depends on it:** every `IHttpConnectionApplicator` that resolves connections (today `HttpConnectionApplicator`), which
   refuses every connection when it is closed (#6396). A Test Run's scope has the shell's partition, so this is what keeps
   the host tenant's connections out of it.
+- **Refusal (spec 1260):** every refusal for a closed admission carries `WorkflowConnectionAdmission.NotAdmittedCode`
+  (`ConnectionNotAdmitted`) and `NotAdmittedMessage(subject)`. An applicator throws an exception that reports the code
+  through `IRuntimeFaultClassification.FailureCode` (`ConnectionUnavailableException` with
+  `ConnectionFaultCodes.NotAdmitted`); `InstalledActivities` records such an exception, in a run whose admission it
+  closed, as a fault with that code and the exception's masked message. Any other exception is recorded as before.
 
 ## Owned contracts
 
@@ -97,7 +102,7 @@ module's availability reason for the pinned activity version.
   its results and its logs are not. The in-process host passes `appliesConnections` only for a run whose
   `NativeHostedCall.Tenant` is the shell's tenant; otherwise the runner closes the scope's `WorkflowConnectionAdmission`
   (registered scoped by the in-process hosting feature), which a connection applicator refuses on, and an activity whose
-  connection input is bound faults with `hosted.connection-unavailable` before it runs. Its registration is described
+  connection input is bound faults with `ConnectionNotAdmitted` (spec 1260) before it runs. Its registration is described
   under [Registered replacement contracts](#registered-replacement-contracts).
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
   what a definition serves changes.

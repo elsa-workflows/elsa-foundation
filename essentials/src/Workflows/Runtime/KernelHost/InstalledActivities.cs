@@ -87,7 +87,9 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     /// this run; when it does not, the scope's <see cref="Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission"/> is
     /// closed, so a connection applicator refuses any connection, and an activity whose connection input is bound faults
     /// before any input is set or it runs. Through <c>IHttpConnectionApplicator</c> it can never resolve another tenant's
-    /// connection, as a protected HTTP job declines one.
+    /// connection, as a protected HTTP job declines one. Spec 1260: both refusals fault the step with
+    /// <see cref="Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode"/>; an applicator's
+    /// refusal the activity throws keeps that code and its message.
     /// </remarks>
     public ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken,
         bool appliesConnections = true) =>
@@ -125,6 +127,11 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 try
                 {
                     transition = Masked(await RunUnmaskedAsync(services, call, invocation, appliesConnections, cancellationToken), mask, invocation);
+                }
+                catch (Exception error) when (!appliesConnections && !cancellationToken.IsCancellationRequested &&
+                    ThrownNotAdmitted(error) is { } refused)
+                {
+                    transition = Masked(refused, mask, invocation);
                 }
                 catch (Exception error) when (!cancellationToken.IsCancellationRequested && mask?.HasRegistrations(invocation) == true)
                 {
@@ -186,10 +193,9 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         try
         {
             // Checked on the type the host created, pinned or not, before any input is set or the activity runs.
+            // Spec 1260: the same code and message a connection applicator refuses with for a closed admission.
             if (!appliesConnections && BoundConnection(type, call) is { } connection)
-                return Fault("hosted.connection-unavailable",
-                    $"{type.Name} binds the connection input '{connection}', and this host applies its connections only to runs of its own tenant. " +
-                    "A Test Run gets no connection: run the workflow in the host's tenant, or clear the connection.");
+                return NotAdmitted(type, connection);
             if (Hydrate(activity, type, call) is { } invalid) return invalid;
             var context = new ActivityExecutionContext(call.Instance, invocation,
                 $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
@@ -230,6 +236,24 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         return call.Inputs.Where(input => input.Value is not null)
             .Select(input => input.Key)
             .FirstOrDefault(key => properties.TryGetValue(key, out var property) && Attribute.IsDefined(property, typeof(ActivityConnectionAttribute), inherit: true));
+    }
+
+    /// <summary>The fault of an installed activity whose connection input is bound in a run the host applies no connections to.</summary>
+    private static Native.Transition NotAdmitted(Type type, string input) =>
+        Fault(Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode,
+            Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedMessage($"{type.Name}'s connection input '{input}'"));
+
+    // Spec 1260: what an activity throws when a connection applicator refuses it for the closed admission (a connector's
+    // ConnectionUnavailableException) carries the not-admitted code. It faults the step with that code and its own message,
+    // so the refusal does not read as a generic exception; nothing else that is thrown is recorded differently.
+    private static Native.Transition? ThrownNotAdmitted(Exception error)
+    {
+        var cause = error is TargetInvocationException { InnerException: { } inner } ? inner : error;
+        return cause is Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification
+            { FailureCode: Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode }
+            ? Fault(Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode,
+                cause.Message[..Math.Min(cause.Message.Length, 2048)])
+            : null;
     }
 
     // A returned fault's message, and a cancellation's reason, are masked; codes are not (as IRuntimeSecretMask documents).

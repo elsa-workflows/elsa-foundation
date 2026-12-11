@@ -14114,3 +14114,5 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.Applies.get -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.Close() -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.WorkflowConnectionAdmission() -> void
+const Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode = "ConnectionNotAdmitted" -> string!
+static Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedMessage(string! subject) -> string!
