@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { dashboardBackend } from "./dashboardJourneySupport";
+import { studioBackendLink } from "./studioBackendLink";
 
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[];
   structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -45,7 +46,7 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     await expect.poll(async () => (await api<{ state: { rootActivity: Node } }>(draftPath)).state.rootActivity).toMatchObject(root);
   }
   try {
-    await page.goto(`/workflows/definitions?backend=legacy&definition=${created.definition.id}`);
+    await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     await expect(views).toBeVisible();
     for (const name of ["Collapse activities panel", "Collapse inspector panel"]) {
       const button = page.getByRole("button", { name, exact: true });
@@ -102,7 +103,7 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     const executable = await published.json() as { artifactId: string; sourceReferenceId: string };
     await expect(dialog).toContainText("Published");
     await capture(page, info, "trigger-published");
-    await page.goto(`/workflows/executables/${executable.artifactId}?backend=legacy&ref=${executable.sourceReferenceId}`);
+    await page.goto(studioBackendLink(page, `/workflows/executables/${executable.artifactId}?ref=${executable.sourceReferenceId}`));
     await expect(page.getByRole("region", { name: "Executable canvas", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Move Timer up", exact: true })).toHaveCount(0);
     await capture(page, info, "trigger-read-only");
