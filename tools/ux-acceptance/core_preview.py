@@ -106,6 +106,8 @@ def shipped_markers(provider):
         return int(match.group(1))
 
     def constant(name):
+        if re.fullmatch(r'[0-9]+', name):
+            return int(name)
         visited = set()
         while name not in visited:
             visited.add(name)
@@ -122,14 +124,18 @@ def shipped_markers(provider):
         raise ValueError(f'Cannot derive shipped markers from EfStore.Versions.cs at {name}')
 
     protocol = number(r'\bStoreFormat RootShipped\s*=>\s*Current with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
-    shipped = re.search(
-        r'when\s+db\.RequiredFormat\s*==\s*StoreFormat\.RootShipped'
-        r'(?:\s*\|\|\s*db\.RequiredFormat\s*==\s*StoreFormat\.\w+)*'
-        r'\s*=>\s*sqlite\s*\?\s*(\w+)\s*:\s*(\w+)\s*,', source)
-    if not shipped:
+    # Protocol 40 selects provider revisions by capability. Its predecessor still
+    # has a separate format arm, which must never supply the current markers.
+    selector = (r'db\.RequiredFormat\s*==\s*StoreFormat\.RootShipped'
+                r'(?:\s*\|\|\s*db\.RequiredFormat\s*==\s*StoreFormat\.\w+)*')
+    if re.search(r'\bconst RootCapabilities Shipped\s*=[^;]*\bRootCapabilities\.AssignmentCapture\b', source):
+        selector = r'db\.UsesRootAssignmentCapture'
+    shipped = re.findall(r'when\s+' + selector + r'\s*=>\s*sqlite\s*\?\s*(\w+)\s*:\s*(\w+)\s*,', source)
+    if len(shipped) != 1:
         raise ValueError('Cannot derive shipped markers from the RootShipped provider definition')
-    provider_constant, revision = {'sqlite': ('Sqlite', shipped.group(1)),
-                                   'postgres': ('PostgreSql', shipped.group(2))}[provider]
+    sqlite_revision, postgres_revision = shipped[0]
+    provider_constant, revision = {'sqlite': ('Sqlite', sqlite_revision),
+                                   'postgres': ('PostgreSql', postgres_revision)}[provider]
     return [(1, constant('StoreSchemaVersion'), protocol, constant('JournalCodecVersion')),
             (2, constant(provider_constant), constant(revision), 0)]
 
