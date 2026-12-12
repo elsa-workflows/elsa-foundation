@@ -1,10 +1,11 @@
 using System.Reflection;
 using Elsa.Activities.Behavioral.Infrastructure;
 using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Xunit;
 
 namespace Elsa.Activities.Behavioral;
+
+using Elsa.Activities.Runtime.Core.Models;
 
 /// <summary>
 /// Pins the side-effect profile of every shipped activity. A ReplaySafe activity's attempt claim may be
