@@ -1,6 +1,9 @@
 using System.Text.Json.Nodes;
+using Elsa.Activities.Primitives;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.Native;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -9,6 +12,20 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class KernelFirstBurstGateTests
 {
     private static bool Admits(Node root) => KernelPublishedRunDispatcher.IsOwnerFirstBurst(Wf.Workflow("gate", root));
+
+    [Fact]
+    public void The_stock_WriteLine_registration_declares_first_burst()
+    {
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        var declaration = provider.GetServices<RuntimeActivityRegistration>()
+            .Single(candidate => candidate.ActivityType == typeof(Elsa.Activities.Primitives.Activities.WriteLine));
+        var registration = Assert.Single(new LegacyActivitySource([declaration], provider).Activities());
+
+        Assert.True(registration.Descriptor.EffectFree);
+        Assert.Null(LegacyActivitySource.BridgeFor(registration)!.NativeTwin);
+    }
 
     [Fact]
     public void The_registered_trait_takes_precedence_over_the_native_type()

@@ -88,6 +88,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             trigger, type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe
                 ? Contracts.SideEffectProfile.ReplaySafe
                 : Contracts.SideEffectProfile.External,
+            type.IsDefined(typeof(Contracts.EffectFreeAttribute), inherit: false) ||
             twin?.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) == true,
             twin?.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false) == true,
             ReadBackground(type), new(type.Name, Icon: activity.Icon)
