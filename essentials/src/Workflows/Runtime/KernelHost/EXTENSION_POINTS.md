@@ -131,4 +131,6 @@ The optional `IActorCommittedStateReads` foundation read (spec 1266) returns one
 commit. The shipped SQLite and PostgreSQL profiles implement it; an isolated scope reads only an isolated Test Run root
 and an ordinary scope only an ordinary root. `KernelRuns.ReadCommittedStateAsync` calls it when the host's reads
 offer it and returns nothing otherwise. Kernel run inspection uses it to show a run's current workflow variable values;
-the retained API applies the sensitive-inspect permission to them, as it does to outputs.
+the retained API applies the sensitive-inspect permission to them, as it does to outputs. Actor user task reconciliation
+(`KernelUserTaskRuntime` in KernelInProcessHosting) reads each task's run checkpoint through the same read and refuses
+user task waits when the host's reads do not offer it.
