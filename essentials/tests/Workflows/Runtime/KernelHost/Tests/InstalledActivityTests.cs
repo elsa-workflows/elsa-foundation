@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Elsa.Activities.Primitives;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
@@ -24,6 +25,50 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class InstalledActivityTests
 {
     internal const string Alias = "Tests.GetCustomer";
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("2.25")]
+    [InlineData("{\"MixedCase\":[false,7]}")]
+    public async Task Registered_Inline_commits_its_required_result_including_explicit_null(string json)
+    {
+        const string inline = "Elsa.Inline";
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        var declaration = provider.GetServices<RuntimeActivityRegistration>()
+            .Single(candidate => candidate.ActivityType == typeof(Elsa.Activities.Primitives.Activities.Inline));
+        var source = new LegacyActivitySource([declaration], provider);
+        var registration = Assert.Single(source.Activities());
+        var registry = new KernelActivityRegistry(
+            FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => item.Descriptor.Type != inline), [source]);
+        var value = JsonNode.Parse(json);
+        var type = new ValueTypeDescriptor("Any");
+        var descriptorType = typeof(ClrActivityDescriptor).FullName!;
+        var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = inline });
+        var contract = new ActivityContract(inline, registration.Descriptor.Version, descriptorType, descriptor,
+            [new("Expression", "Expression", type, isRequired: false, isNullable: true, hasDefault: false, null, ActivityValuePolicy.Default)],
+            new ActivityResultContract(type, isRequired: true, ActivityValuePolicy.Default, []), ["Done"],
+            new ActivityActivationRequirement(descriptorType, inline), SideEffectProfile.ReplaySafe);
+        var node = new ExecutableNode("inline", "inline", inline, registration.Descriptor.Version,
+            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
+            new Dictionary<string, RuntimeInputBinding> { ["Expression"] = Literal("Expression", value, "Any") },
+            new Dictionary<string, string>(), activityContract: contract);
+        var root = Sequence("root", node, SetOutput("store", "observed", Result("Value", "inline", "$result")));
+        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["inline"].Type);
+        using var scope = provider.CreateScope();
+        var invoker = new RegisteredLeafInvocation(null);
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.True(Assert.IsType<JsonObject>(turn.Output).TryGetPropertyValue("observed", out var observed));
+        Assert.True(JsonNode.DeepEquals(value, observed));
+    }
 
     [Fact]
     public void An_installed_activity_maps_to_a_hosted_node_with_its_inputs_by_key()

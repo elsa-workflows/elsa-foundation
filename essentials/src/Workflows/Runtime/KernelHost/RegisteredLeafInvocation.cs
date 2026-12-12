@@ -261,9 +261,12 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         if (transition.Kind == Contracts.ActivityTransitionKind.Complete)
         {
             var result = transition.Result is { } value ? JsonNode.Parse(value.GetRawText()) : null;
-            return transition.Outcomes is { } outcomes
+            var completed = transition.Outcomes is { } outcomes
                 ? Native.Transition.Selecting(result, outcomes)
-                : new(Native.TransitionKind.Complete, result, transition.Outcome ?? "Done");
+                : new Native.Transition(Native.TransitionKind.Complete, result, transition.Outcome ?? "Done");
+            return transition.Result is { ValueKind: JsonValueKind.Null }
+                ? completed with { HasExplicitNullResult = true }
+                : completed;
         }
         var fault = transition.Fault is { } failure
             ? new Native.ActivityFault(failure.Code, failure.Message) { Category = failure.Category, FaultType = failure.FaultType }

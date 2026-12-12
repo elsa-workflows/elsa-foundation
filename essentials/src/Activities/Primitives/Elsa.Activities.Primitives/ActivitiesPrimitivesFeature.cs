@@ -39,7 +39,7 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLines), UseNativeTwin: true));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Log)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Fault)));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Inline), UseNativeTwin: true));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Inline)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Break)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.CreateUserTask),
             UseNativeTwin: true, Availability: capabilities => capabilities is { UserTaskWaits: false }

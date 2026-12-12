@@ -188,6 +188,8 @@ public sealed record Transition(
     TransitionKind Kind, JsonNode? Result = null, string Outcome = "Done", ActivityFault? Fault = null, JsonNode? State = null,
     IReadOnlyList<Trigger>? Triggers = null, IReadOnlyList<Effect>? Effects = null, IReadOnlyList<string>? Outcomes = null)
 {
+    internal bool HasExplicitNullResult { get; init; }
+
     public Transition With(params Effect[] effects) => this with { Effects = [.. Effects ?? [], .. effects] };
 
     /// <summary>Every outcome the completion selects, in order.</summary>
@@ -428,7 +430,7 @@ internal static class RegisteredLeaf
         if (leaf.Outcomes.Count > 0 && transition.Selection.FirstOrDefault(outcome => !leaf.Outcomes.Contains(outcome, StringComparer.Ordinal)) is { } undeclared)
             return Fault("hosted.outcome-undeclared",
                 $"'{activity}' finished on outcome '{undeclared}', which it does not declare. It declares: {string.Join(", ", leaf.Outcomes)}.");
-        if (leaf.ResultRequired && transition.Result is null)
+        if (leaf.ResultRequired && transition.Result is null && !transition.HasExplicitNullResult)
             return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
         if (leaf.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
             return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing}'.");
