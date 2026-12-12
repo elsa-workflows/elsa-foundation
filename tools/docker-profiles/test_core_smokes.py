@@ -60,7 +60,7 @@ class CoreServerSmokeTests(unittest.TestCase):
     def test_core_serves_javascript_without_triggers_or_user_tasks(self):
         result = self.check()["core"]
         self.assertEqual(result["expressionTypes"], ["JavaScript", "Literal"])
-        self.assertEqual(result["javaScriptActivity"], "Elsa.Activities.Scripting.Activities.RunJavaScript")
+        self.assertEqual(result["javaScriptActivity"], "Elsa.RunJavaScript")
         self.assertEqual(result["standaloneTriggerCatalog"], 404)
         self.assertEqual(result["unavailableUserTaskActivities"], [smoke.CREATE_USER_TASK])
         self.assertEqual(self.check(all_types=dict.fromkeys(self.addable, True))["core"]["unavailableUserTaskActivities"], [])
@@ -72,7 +72,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         missing = {key: value for key, value in self.capabilities.items() if key != "elsa.api.expressions"}
         self.assertRefused("did not advertise the expression descriptors", capabilities=missing)
         self.assertRefused("did not list the JavaScript expression type", expressions={"Literal", "Liquid"})
-        self.assertRefused("did not offer Elsa.Activities.Scripting.Activities.RunJavaScript",
+        self.assertRefused("did not offer Elsa.RunJavaScript",
                            addable=self.addable - {smoke.RUN_JAVASCRIPT})
 
     def test_core_must_not_serve_triggers(self):
