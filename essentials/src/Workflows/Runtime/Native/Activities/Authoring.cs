@@ -300,6 +300,8 @@ public interface INativeHostedActivities
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
     string IterationPath = "")
 {
+    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+
     /// <summary>The activity version pinned by the executable, if it was admitted through the registry.</summary>
     public string? PinnedVersion { get; init; }
 
@@ -353,6 +355,8 @@ public sealed record NativeWarning(string Code, string Message, bool Information
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
 internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
+    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+
     public string? PinnedVersion { get; init; }
 
     /// <summary>The outcomes the node's pinned contract declares; a completion on any other faults. Empty to allow any.</summary>
@@ -410,6 +414,7 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
                 context.NodeId, context.Attempt, context.EffectKey, context.IterationPath)
             {
                 PinnedVersion = Ref.PinnedVersion,
+                CreateActivity = Ref.CreateActivity,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
                 ProtectedInputs = Ref.ProtectedInputs ?? [],

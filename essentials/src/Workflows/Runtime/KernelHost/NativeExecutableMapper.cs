@@ -563,6 +563,7 @@ public static class NativeExecutableMapper
             return leaf with
             {
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
+                CreateActivity = registration is null ? null : registration.Create,
                 Secrets = CredentialSecrets(source, descriptor),
                 Background = BackgroundPlacement(source, registration)
             };

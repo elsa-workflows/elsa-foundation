@@ -45,8 +45,6 @@ public sealed class InstalledCredentialAndBackgroundTests
             .AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log)
             .AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>();
         Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredPartner>(services);
-        services.AddSingleton<Declared.IActivityRegistry>(provider =>
-            new KernelActivityRegistry(provider.GetServices<Declared.ActivityRegistration>(), []));
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(

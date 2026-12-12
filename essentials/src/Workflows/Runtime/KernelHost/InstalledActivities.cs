@@ -186,20 +186,16 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask, CancellationToken cancellationToken)
     {
         object activity;
-        if (call.PinnedVersion is { } pin)
+        if (call.CreateActivity is { } create)
         {
-            var registry = services.GetService<Contracts.IActivityRegistry>();
-            var registration = registry?.Find(call.Activity, pin);
-            if (registration is null || registration.Descriptor.Kind != Contracts.ActivityKind.Leaf ||
-                LegacyActivitySource.BridgeFor(registration) is { NativeTwin: not null })
-                return Fault("hosted.unavailable", $"Install a compatible registration for {call.Activity} at pinned version {pin}.");
-            if (registration.Unavailable is { } unavailable)
-                return Fault("hosted.unavailable", unavailable);
-            var implementation = registration.Create(services);
+            var implementation = create(services);
             activity = implementation is LegacyActivitySource.LegacyImplementation legacy ? legacy.Activity : implementation;
         }
         else
         {
+            if (call.PinnedVersion is { } pin)
+                return Fault("hosted.unavailable", $"Install a compatible registration for {call.Activity} at pinned version {pin}.");
+
             if (Refusal(call.Activity) is { } refused) return Fault("hosted.unavailable", refused);
             types!.TryGetTypeOrDefault(call.Activity, out var installedType);
             activity = (IActivity)ActivatorUtilities.CreateInstance(services, installedType);
