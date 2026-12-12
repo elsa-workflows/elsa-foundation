@@ -10,6 +10,15 @@ internal static class ContractBoundaryCheck
     private static readonly string[] ImplementationWords =
         ["Partition", "Epoch", "Fence", "Lease", "Position", "NodeRecord", "KernelStore", "TenantColumn", "Sql", "SQL"];
 
+    // Playback positions are actor-relative ranks. The Test Run partition identifies its Runtime persistence scope.
+    private static readonly HashSet<MemberInfo> DomainVocabularyMembers = new[]
+    {
+        typeof(ActorPlaybackQuery).GetProperty(nameof(ActorPlaybackQuery.Position))!,
+        typeof(ActorPlaybackEntry).GetProperty(nameof(ActorPlaybackEntry.Position))!,
+        typeof(ActorPlaybackPage).GetProperty(nameof(ActorPlaybackPage.SelectedPosition))!,
+        typeof(WorkflowTestStart).GetProperty(nameof(WorkflowTestStart.Partition))!
+    }.SelectMany(property => property.GetAccessors().Cast<MemberInfo>().Prepend(property)).ToHashSet();
+
     public static int Run()
     {
         var foundation = typeof(ActorRef).Assembly;
@@ -24,7 +33,7 @@ internal static class ContractBoundaryCheck
         if (typeof(BoundScope).GetConstructors().Length != 0 || typeof(BoundScope).GetProperty(nameof(BoundScope.Tenant))?.CanWrite != false)
             faults.Add("BoundScope must have no public constructor or tenant setter");
         var issuers = foundation.GetCustomAttributes<InternalsVisibleToAttribute>().Select(a => a.AssemblyName).ToHashSet(StringComparer.Ordinal);
-        if (!issuers.SetEquals(["Kernel.Runtime.Hosting", "Kernel.Store.Conformance", "Kernel.Sim"]))
+        if (!issuers.SetEquals(["Elsa.ActorFoundation.Hosting", "Elsa.ActorFoundation.TestSupport"]))
             faults.Add("The set of assemblies authorized to construct BoundScope changed");
         BoundScopeChecks.Check(faults);
         foreach (var fault in faults)
@@ -76,7 +85,8 @@ internal static class ContractBoundaryCheck
             const BindingFlags publicMembers = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
             foreach (var member in type.GetMembers(publicMembers))
             {
-                CheckName(member.Name, $"{type.FullName}.{member.Name}", faults);
+                if (!DomainVocabularyMembers.Contains(member))
+                    CheckName(member.Name, $"{type.FullName}.{member.Name}", faults);
                 foreach (var signature in Signature(member))
                     CheckType(signature, $"{type.FullName}.{member.Name} signature", faults);
             }

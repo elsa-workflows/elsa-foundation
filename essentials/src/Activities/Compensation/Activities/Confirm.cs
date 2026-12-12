@@ -22,7 +22,7 @@ namespace Elsa.Activities.Compensation.Activities;
 /// </para>
 /// </remarks>
 [ActivityPalette(AncestorActivityTypes = ["Elsa.Activities.Compensation.Activities.CompensationScope"], Description = "Confirm requires an enclosing Compensation Scope.")]
-[Activity(Icon = "BadgeCheck")]
+[Activity("Elsa.Confirm", Icon = "BadgeCheck")]
 public sealed class Confirm : StructuralActivity, IRuntimeStructuralActivity
 {
     /// <summary>Asks Studio for the target picker that lists the enclosing compensation scopes (spec 258 FR-320).</summary>

@@ -1,7 +1,18 @@
+using System.Text.Json.Serialization;
+
 namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 
-/// <summary>The authoritative identities produced by creating a workflow definition and its first draft.</summary>
-public sealed record WorkflowDefinitionCreated(string DefinitionId, string DraftId);
+/// <summary>The committed identities and initial definition timestamps from a create operation.</summary>
+public sealed record WorkflowDefinitionCreated(string DefinitionId, string DraftId)
+{
+    /// <summary>The persisted creation timestamp; default for legacy receipts that did not record timestamps.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>The persisted modification timestamp at creation; default for legacy receipts that did not record timestamps.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DateTimeOffset LastModifiedAt { get; init; }
+}
 
 /// <summary>The authoritative identity and semantic version produced by adding a workflow version.</summary>
 public sealed record WorkflowDefinitionVersionAdded(

@@ -1,7 +1,6 @@
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
-using ForActivity = Elsa.Activities.For.Activities.For;
 
 namespace Elsa.Activities.For.Tests;
 
@@ -15,7 +14,7 @@ public sealed class ForDesignMetadataTests
             new ActivityTypeCategoryResolver(),
             NullLogger<ClrAssemblyScanner>.Instance);
 
-        var model = scanner.Scan(AppContext.BaseDirectory).Single(m => m.ActivityTypeKey == typeof(ForActivity).FullName);
+        var model = scanner.Scan(AppContext.BaseDirectory).Single(m => m.ActivityTypeKey == "Elsa.For");
         var orderedNames = model.Inputs
             .OrderBy(input => input.Order)
             .ThenBy(input => input.Name, StringComparer.Ordinal)

@@ -1,6 +1,6 @@
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 

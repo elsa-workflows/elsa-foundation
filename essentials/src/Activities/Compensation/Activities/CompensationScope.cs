@@ -44,7 +44,7 @@ namespace Elsa.Activities.Compensation.Activities;
 /// Faults inside a Sequence or a loop step reach the scope as faults of that step.
 /// </para>
 /// </remarks>
-[Activity(Icon = "Undo2")]
+[Activity("Elsa.CompensationScope", Icon = "Undo2")]
 [ActivityStructure(StructureKind, StructureSchemaVersion, Mode = DesignerMode)]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(CompensatedOutcome)]

@@ -21,9 +21,9 @@ $receipt = @{ schemaVersion = 1; phase = $Phase; sourceRevision = $SourceRevisio
 try {
     if ((Invoke-WebRequest "$BaseUrl/health/ready" -TimeoutSec 10).StatusCode -ne 200) { throw 'The supplied owned host is not ready.' }
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-    $bpmn = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Bpmn.Activities.BpmnProcess'
-    $dispatch = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow'
-    $write = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+    $bpmn = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.BpmnProcess'
+    $dispatch = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.DispatchWorkflow'
+    $write = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
     $receipt.catalogVersions = @{ bpmn = $bpmn; dispatch = $dispatch; write = $write }
     if ($Phase -ceq 'CodedErrors') {
     foreach ($code in @('ORDER', 'OTHER')) {
@@ -70,7 +70,7 @@ try {
         } elseif ($handlers.Count -ne 0 -or @($parent.incidents).Count -eq 0) { throw 'The OTHER mismatch incorrectly reached the ORDER handler or lost its actual caller fault.' }
     }
     } elseif ($Phase -ceq 'PrepareEscalations') {
-        $event = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Event'
+        $event = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Event'
         $receipt.catalogVersions.event = $event
         foreach ($kind in @('RunningEscalation', 'TerminalEscalation', 'SignalAndFailure')) {
             foreach ($interrupting in @($false, $true)) {

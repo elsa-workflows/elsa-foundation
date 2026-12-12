@@ -30,7 +30,7 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// </para>
 /// </remarks>
 [RefusesSecretBinding(nameof(Expression), SecretBindingRefusalReason.FixedAtPublish)]
-[Activity(Icon = "CalendarClock")]
+[Activity("Elsa.Cron", Icon = "CalendarClock")]
 [TriggerActivity]
 public sealed class Cron : Activity<CronResult>
 {

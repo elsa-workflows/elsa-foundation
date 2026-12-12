@@ -14,10 +14,16 @@ using TypeReference = Elsa.Primitives.Models.TypeReference;
 namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 
 /// <summary>Reads serializer contract metadata without constructing a DTO, converter or attribute.</summary>
+/// <param name="hashAssets">
+/// True binds each touched assembly by the SHA-256 of its file, verified against the loaded module. False identifies it
+/// by its loaded module version id only, without reading files; declared-type shapes use this, because their members
+/// are advisory and are read on every authoring request.
+/// </param>
 internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySerializedShapeLimits limits,
-    CancellationToken cancellationToken, string? metadataSeed = null)
+    CancellationToken cancellationToken, string? metadataSeed = null, bool hashAssets = true)
 {
     private const string JsonPrefix = "System.Text.Json.Serialization.";
+    private const string ConversionAttribute = "Elsa.Serialization.Core.JsonConversionAttribute";
     private readonly Dictionary<string, string> _assets = new(StringComparer.Ordinal);
     private readonly HashSet<string> _visitedTypes = new(StringComparer.Ordinal);
     private int _remainingMembers = limits.MaximumMembers;
@@ -209,6 +215,9 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
             result.Add(new(name, property.Name.Humanize(),
                 new(property.PropertyType, nullability, conditional ? false : TypeNullability(property.PropertyType, nullability),
                     conditional ? ActivitySerializedPresence.Optional : ActivitySerializedPresence.Required),
+                ReflectionOnlyAttributes.EnumeratePropertyChain(property).Any(declaration =>
+                    declaration.GetCustomAttributesData().Any(attribute => attribute.AttributeType.FullName == ConversionAttribute))
+                    ? "activity.shape.conversion-contract-opaque" :
                 Attribute(property, "JsonConverterAttribute") is not null ? "activity.shape.converter-opaque" :
                 Attribute(property, "JsonNumberHandlingAttribute") is not null ? "activity.shape.number-handling-opaque" : null));
         }
@@ -230,6 +239,10 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
         {
             var attributes = current.GetCustomAttributesData();
             TrackAttributes(attributes);
+            // Scoped conversion may rename the root or its descendants. Until those selections
+            // are modeled here, default camelCase metadata cannot claim to describe that wire contract.
+            if (attributes.Any(a => a.AttributeType.FullName == ConversionAttribute))
+                return "activity.shape.conversion-contract-opaque";
             if (attributes.Any(a => a.AttributeType.FullName == JsonPrefix + "JsonConverterAttribute"))
                 return "activity.shape.converter-opaque";
             if (attributes.Any(a => a.AttributeType.FullName == JsonPrefix + "JsonNumberHandlingAttribute"))
@@ -369,6 +382,11 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
         _visitedTypes.Add(key + ":" + type.FullName);
         if (_assets.ContainsKey(key))
             return;
+        if (!hashAssets)
+        {
+            _assets.Add(key, "mvid:" + type.Module.ModuleVersionId.ToString("N"));
+            return;
+        }
         var path = assembly.Location;
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
             throw new FileNotFoundException("Serialized contract metadata is unavailable.");

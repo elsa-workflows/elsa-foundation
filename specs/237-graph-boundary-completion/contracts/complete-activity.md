@@ -23,6 +23,13 @@ This is the contract that emitters (Studio, spec 236's converter, REST clients) 
 - **Value**: exactly one literal string, the **reference key** of an emitted public outcome in the reusable
   activity's contract (`contract.outcomes[].referenceKey`). It is not the outcome's display name. Expressions,
   arrays and blank values are rejected.
+- **Amendments**: spec 1208 FR-032 adds `outcomes`, a literal list of reference keys. Spec 1248 adds
+  `computedOutcome`, an expression whose run-time value is `null` (`done`), an outcome's reference key or name, or a
+  list of them; publication counts it as reaching every emitted outcome, and the boundary checks the value. It is
+  exclusive with `outcome` and `outcomes` (`activity.graph.complete.outcome-conflict`) and must be an expression
+  (`activity.graph.complete.computed-outcome-expression-required`). At run time a value that is no outcome faults the
+  node (`activity.graph.complete.computed-outcome-invalid`), and a name the boundary does not emit faults the boundary
+  (`activity.graph.complete.outcome-unknown`).
 - **Placement**: anywhere in the body of a schema-2 activity graph, at any depth, in any child slot of any
   composite. A `Complete` node may also be the root of the body.
 - **Connections**: the node has no outcome ports, and nothing connected after it ever runs.

@@ -1,4 +1,4 @@
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Core.Models;
 

@@ -6,7 +6,7 @@ using Elsa.Cluster.Core.Models;
 using Elsa.Cluster.Core.Options;
 using Elsa.Cluster.Core.Services;
 using Elsa.Cluster.InProcess;
-using Elsa.Modularity.Api.Attention;
+using Elsa.Attention.Api;
 using Elsa.Modularity.Api.Services;
 using Elsa.Modularity.Core.Contracts;
 using Elsa.Modularity.Core.Models;

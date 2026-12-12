@@ -41,8 +41,7 @@ internal static class ActivityTemplateOriginalResultReadFacts
         foreach (var consumer in root.ChildSlots.Where(slot => slot.Name == "graph-local-nodes").SelectMany(slot => slot.Activities))
         {
             if (!authored.TryGetValue(consumer.AuthoredActivityId, out var original) ||
-                !(consumer.IntrinsicKind == WorkflowIntrinsicKind.SetOutput && original.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetOutput && original.ActivityVersionId == "elsa.intrinsic.set-output@1" ||
-                  consumer.IntrinsicKind == WorkflowIntrinsicKind.Set && original.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Set && original.ActivityVersionId == "elsa.intrinsic.set@1"))
+                !GraphLocalIntrinsics.Matches(consumer, original))
                 continue;
             foreach (var input in original.Inputs)
             {

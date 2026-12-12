@@ -4,6 +4,10 @@ using Elsa.Connections.Core.Models;
 using Elsa.Integrations.Connectors.Slack;
 using Elsa.Integrations.Connectors.Slack.Activities;
 using Elsa.Integrations.Sdk.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities.Http.Connections;
 
 namespace Elsa.Integrations.Connectors.Slack.Tests;
 
@@ -185,5 +189,37 @@ public sealed class SlackErrorTests
         Assert.Equal("http_error", fault.Code);
         Assert.True(fault.IsRetryable);
         Assert.DoesNotContain(SlackTestSupport.Token, fault.Message, StringComparison.Ordinal);
+    }
+
+    // Spec 1260: an applicator refuses a run not admitted to connections with its own code. The connector lets the refusal through
+    // unchanged, so the kernel host records that code and message on the step instead of a generic fault.
+    [Fact]
+    public async Task A_not_admitted_refusal_of_the_connection_keeps_its_code_and_message()
+    {
+        var refusal = new ConnectionUnavailableException(SlackTestSupport.ConnectionName, ConnectionFaultCodes.NotAdmitted,
+            WorkflowConnectionAdmission.NotAdmittedMessage($"The connection '{SlackTestSupport.ConnectionName}'"));
+        await using var harness = ConnectorHarness.Create(configure: services =>
+        {
+            services.AddSlackConnector();
+            services.AddSingleton<IHttpConnectionApplicator>(new RefusingApplicator(refusal));
+        });
+        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
+        {
+            send.Channel = "C1";
+            send.Text = "hello";
+        });
+
+        var thrown = await Assert.ThrowsAsync<ConnectionUnavailableException>(
+            () => activity.ExecuteForTestsAsync(SlackTestSupport.Context()).AsTask());
+
+        Assert.Same(refusal, thrown);
+        Assert.Equal("ConnectionNotAdmitted", thrown.Code);
+        Assert.Empty(harness.Http.Requests);
+    }
+
+    private sealed class RefusingApplicator(Exception refusal) : IHttpConnectionApplicator
+    {
+        public ValueTask ApplyAsync(HttpRequestMessage request, ConnectionReference? connection, ActivityExecutionContext context,
+            CancellationToken cancellationToken = default) => throw refusal;
     }
 }

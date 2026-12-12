@@ -1,7 +1,7 @@
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Persistence.EntityFramework.Tests;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.DependencyInjection;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa3.Activities.Design.Import.Composition;
 using Elsa3.Activities.Design.Import.Contracts;

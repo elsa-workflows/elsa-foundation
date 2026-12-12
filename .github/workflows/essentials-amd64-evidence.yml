@@ -1,0 +1,36 @@
+name: Essentials native AMD64 evidence
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the locked Playwright harness
+        working-directory: tools/contributor-pair-proof
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/install-chromium
+        with:
+          working-directory: tools/contributor-pair-proof
+      - name: Run the pinned Essentials pair
+        run: python3 tools/docker-profiles/essentials-amd64-evidence.py "$RUNNER_TEMP/essentials-amd64-evidence"
+      - name: Retain the qualification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: essentials-amd64-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/essentials-amd64-evidence/
+          if-no-files-found: warn
+          retention-days: 14

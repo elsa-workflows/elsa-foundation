@@ -26,8 +26,8 @@ internal sealed class Elsa3VariableReferenceRewrite : IElsa3NodeRewrite
             string.IsNullOrWhiteSpace(idElement.GetString()))
         {
             context.Error(Elsa3ActivityDiagnosticCodes.RequiredInputUnbound,
-                "SetVariable names no variable.",
-                "Select the variable the activity sets.",
+                "This Set Variable activity has no variable selected, so there is nothing to write its value to.",
+                "In Elsa 3, select the variable this activity sets and run the migration again.",
                 property);
             return ValueTask.CompletedTask;
         }
@@ -44,13 +44,13 @@ internal sealed class Elsa3VariableReferenceRewrite : IElsa3NodeRewrite
 
         if (context.Plan.Definition.Variables.FirstOrDefault(declared => StringComparer.Ordinal.Equals(declared.Id, id)) is { } workflowVariable)
         {
-            Pin(context, new VariableReference(id, VariableReference.WorkflowScopeId), context.ResolveType(workflowVariable.TypeName ?? "Object"));
+            Pin(context, new VariableReference(id, VariableReference.WorkflowScopeId), context.Plan.WorkflowVariableTypes.GetValueOrDefault(workflowVariable) ?? context.ResolveType(workflowVariable.TypeName ?? "Object"));
             return ValueTask.CompletedTask;
         }
 
         context.Error(Elsa3ImportDiagnosticCodes.DanglingReference,
-            $"SetVariable sets variable '{id}', which neither the workflow nor an enclosing container declares.",
-            "Declare the variable, or point the activity at a declared one.",
+            $"This Set Variable activity writes to the variable with id '{id}', but no variable with that id is declared on the workflow or on a container around this activity (such as a Sequence or a Flowchart).",
+            "In Elsa 3, open this activity and select a variable that exists (declare it first when needed), then run the migration again.",
             property);
         return ValueTask.CompletedTask;
     }

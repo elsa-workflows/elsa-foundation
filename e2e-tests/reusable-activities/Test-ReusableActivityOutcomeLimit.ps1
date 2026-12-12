@@ -17,9 +17,9 @@ param(
 
 Write-Host "== Reusable-activity custom boundary outcomes ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$ifVersion = Invoke-Step "resolve If" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.If.Activities.If' }
-$flowchartVersion = Invoke-Step "resolve Flowchart" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Flowchart.Activities.Flowchart' }
-$writeLineVersion = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
+$ifVersion = Invoke-Step "resolve If" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.If' }
+$flowchartVersion = Invoke-Step "resolve Flowchart" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Flowchart' }
+$writeLineVersion = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
 $contract = '{"contractSchemaVersion":"1","inputs":[],"outputs":[],"outcomes":[{"referenceKey":"accepted","name":"Accepted","isEmitted":true},{"referenceKey":"declined","name":"Declined","isEmitted":true}]}'
 $outcomeMappings = '[{"sourceOutcomeReferenceKey":"True","boundaryOutcomeReferenceKey":"accepted"},{"sourceOutcomeReferenceKey":"False","boundaryOutcomeReferenceKey":"declined"}]'
 

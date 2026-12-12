@@ -27,8 +27,8 @@ param(
 
 Write-Host "== While loop with JS counter (#984 + #977) ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$sequence = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
-$while    = Invoke-Step "resolve While"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.While.Activities.While' }
+$sequence = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
+$while    = Invoke-Step "resolve While"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.While' }
 
 # body: counter = getVariable('counter') + 1  (JS value; reads then writes the workflow-scope Int32)
 $inc = New-SetVariableNode -NodeId "inc" -VariableKey "counter" -ValueAlias "Int32" `

@@ -23,34 +23,39 @@ public sealed class DockerWorkflowTests
                 .Where(step => step.ContainsKey("run"))
                 .Select(step => (job.Key, (string)step["run"])));
 
-    /// <summary>A main build is triggered only by a completed Packages run, not by a push - a push would plan again and race it.</summary>
+    /// <summary>Package completion does not trigger a registry writer. A manual dispatch must opt in to publication.</summary>
     [Fact]
-    public void Main_builds_are_triggered_by_a_completed_Packages_run_not_a_push()
+    public void Image_builds_are_manual_and_publish_defaults_to_off()
     {
         var on = Map(Workflow, "on");
 
-        Assert.True(on.ContainsKey("workflow_run"));
-        var workflowRun = Map(on, "workflow_run");
-        Assert.Equal(["Packages"], (List<object>)workflowRun["workflows"]);
-        Assert.Equal(["completed"], (List<object>)workflowRun["types"]);
-        Assert.Equal(["main"], (List<object>)workflowRun["branches"]);
-        Assert.False(on.ContainsKey("push"));
+        Assert.Equal(["workflow_dispatch"], on.Keys.Cast<string>());
+        var inputs = Map(Map(on, "workflow_dispatch"), "inputs");
+        foreach (var name in new[] { "publish", "publish_profiles" })
+        {
+            var input = Map(inputs, name);
+            Assert.Equal(("boolean", "false"), (input["type"], input["default"]));
+        }
     }
 
-    /// <summary>
-    /// Images are built only after a merge into main or on manual dispatch (#2751). A pull request builds no image, so a
-    /// change that breaks an image build is caught by the post-merge build instead.
-    /// </summary>
+    /// <summary>Manual publication still qualifies the native profiles before staging and promotion.</summary>
     [Fact]
-    public void Images_build_only_after_a_merge_into_main_or_on_manual_dispatch()
+    public void Manual_image_builds_preserve_native_profile_qualification()
     {
-        var on = Map(Workflow, "on");
-
-        Assert.False(on.ContainsKey("pull_request"), "docker.yml must not build images on pull requests (#2751); found an 'on: pull_request' trigger.");
-        // The workflow_run trigger's shape (Packages, completed, main) is pinned by the test above.
-        Assert.Equal(["workflow_dispatch", "workflow_run"], on.Keys.Cast<string>().Order(StringComparer.Ordinal));
         Assert.All(new[] { "build-and-push", "build-and-push-foundation-host" },
             job => Assert.Equal("true", (string)Map(Jobs[job], "with")["push"]));
+
+        var profileMatrix = Map(Map(Jobs["package-profiles"], "strategy"), "matrix");
+        Assert.Equal(["amd64", "arm64"], (List<object>)profileMatrix["arch"]);
+        AssertNativeRunners("profile-builder");
+        AssertNativeRunners("package-profiles");
+        var build = StepScript("package-profiles", "Build the locked profile and verify offline startup");
+        Assert.Contains("docker build --platform \"$PLATFORM\"", build, StringComparison.Ordinal);
+        Assert.Contains("tools/docker-profiles/smoke.py \"$IMAGE\" --variant \"$PROFILE\"", build, StringComparison.Ordinal);
+        var stage = StepScript("stage-profile-images", "Push the tested native images under architecture-specific tags");
+        Assert.Contains("docker push \"$staged_tag\"", stage, StringComparison.Ordinal);
+        var publish = StepScript("build-and-push-essentials-host", "Verify the native image pair and publish the existing release tags");
+        Assert.Contains("docker buildx imagetools create -t \"$REPOSITORY:latest\" \"$source\"", publish, StringComparison.Ordinal);
     }
 
     /// <summary>Admission gates version resolution, which always consumes a Packages artifact and never plans for itself.</summary>
@@ -58,6 +63,8 @@ public sealed class DockerWorkflowTests
     public void The_versions_job_never_plans_for_itself()
     {
         var admission = Jobs["admission"];
+        Assert.Equal("github.event_name == 'workflow_dispatch' && github.repository == 'elsa-workflows/elsa-foundation' && " +
+                     "github.ref == 'refs/heads/main' && !(inputs.image_builder_core || inputs.produce_core_pair)", admission["if"]);
         var admissionSteps = ((List<object>)admission["steps"]).Cast<Dictionary<object, object>>().ToList();
         var checkoutStep = admissionSteps.Single(step => step.TryGetValue("uses", out var uses) &&
             ((string)uses).StartsWith("actions/checkout", StringComparison.Ordinal));
@@ -66,15 +73,20 @@ public sealed class DockerWorkflowTests
         var admitStep = admissionSteps.Single(step => step.TryGetValue("id", out var id) && (string)id == "admit");
         Assert.Equal("python3 tools/contributor-checkpoints/workflow_guards.py docker-admission", (string)admitStep["run"]);
         var admissionEnvironment = Map(admitStep, "env");
-        Assert.Equal("${{ github.event.workflow_run.event }}", (string)admissionEnvironment["WORKFLOW_RUN_EVENT"]);
-        Assert.Equal("${{ github.event.workflow_run.conclusion }}", (string)admissionEnvironment["WORKFLOW_RUN_CONCLUSION"]);
+        Assert.Equal("${{ inputs.publish }}", admissionEnvironment["PUBLISH_IMAGES"]);
+        Assert.Equal("${{ inputs.publish_profiles }}", admissionEnvironment["PUBLISH_PROFILES"]);
         Assert.Equal("${{ steps.admit.outputs.allowed }}", (string)Map(admission, "outputs")["allowed"]);
 
         var versions = Jobs["versions"];
-        Assert.Equal("admission", (string)versions["needs"]);
+        Assert.Equal(["admission"], Needs("versions"));
         Assert.Equal("needs.admission.outputs.allowed == 'true'", (string)versions["if"]);
-        Assert.Equal("versions", (string)Jobs["build-and-push"]["needs"]);
-        Assert.Equal("versions", (string)Jobs["build-and-push-foundation-host"]["needs"]);
+        Assert.Equal(["versions"], Needs("build-and-push"));
+        Assert.Equal(["versions"], Needs("build-and-push-foundation-host"));
+        Assert.Equal(["build-and-push-foundation-host", "versions"], Needs("profile-builder"));
+        Assert.Equal(["build-and-push-foundation-host", "profile-builder", "versions"], Needs("package-profiles"));
+        Assert.Equal(["build-and-push-foundation-host", "package-profiles", "versions"], Needs("stage-profile-images"));
+        Assert.Equal(["build-and-push-foundation-host", "stage-profile-images", "versions"], Needs("publish-profile-release"));
+        Assert.Equal(["stage-profile-images", "versions"], Needs("build-and-push-essentials-host"));
 
         var steps = ((List<object>)versions["steps"]).Cast<Dictionary<object, object>>().ToList();
         Assert.DoesNotContain(steps, step => step.TryGetValue("name", out var name) && (string)name == "Plan");
@@ -83,6 +95,33 @@ public sealed class DockerWorkflowTests
         var downloadStep = steps.Single(step => step.TryGetValue("uses", out var uses) && ((string)uses).StartsWith("actions/download-artifact", StringComparison.Ordinal));
         Assert.False(downloadStep.ContainsKey("if"));
         Assert.Equal("elsa-foundation-nuget-packages", (string)Map(downloadStep, "with")["name"]);
+        Assert.Equal("${{ steps.resolve.outputs.run-id }}", (string)Map(downloadStep, "with")["run-id"]);
+        Assert.Equal("${{ steps.encode.outputs.package-versions }}", (string)Map(versions, "outputs")["package-versions"]);
+    }
+
+    [Fact]
+    public void Manual_profile_dispatches_do_not_move_existing_image_tags()
+    {
+        Assert.Equal("inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles)",
+            Jobs["build-and-push"]["if"]);
+        Assert.Equal("inputs.publish == true || inputs.publish_profiles == true", Jobs["build-and-push-foundation-host"]["if"]);
+        Assert.Equal("inputs.publish_profiles == true || (inputs.publish == true && !inputs.build_profiles)",
+            Jobs["stage-profile-images"]["if"]);
+        Assert.Equal("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_profiles",
+            Jobs["publish-profile-release"]["if"]);
+        Assert.Equal("inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles)",
+            Jobs["build-and-push-essentials-host"]["if"]);
+
+        var foundationTags = (string)Map(Jobs["build-and-push-foundation-host"], "with")["meta-tags"];
+        Assert.Equal([
+            "type=raw,value=4.0.0-preview.${{ github.run_number }}",
+            "type=raw,value=latest,enable=${{ !(inputs.build_profiles || inputs.publish_profiles) }}",
+            "type=sha,enable=${{ !(inputs.build_profiles || inputs.publish_profiles) }}"
+        ], foundationTags.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
+
+        var publish = StepScript("publish-profile-release", "Publish Foundation and its builder before exposing profile tags");
+        Assert.DoesNotContain(":latest", publish, StringComparison.Ordinal);
+        Assert.DoesNotContain(":sha-", publish, StringComparison.Ordinal);
     }
 
     /// <summary>Neither the versions job nor any other job joins the publish-state group the Packages workflow serializes on.</summary>
@@ -115,7 +154,9 @@ public sealed class DockerWorkflowTests
         Assert.Equal("true", commitInput["required"]);
 
         var resolve = Scripts.Single(script => script.Job == "versions" && script.Script.Contains("workflows/packages.yml/runs", StringComparison.Ordinal)).Script;
-        Assert.Contains("status=success", resolve, StringComparison.Ordinal);
+        Assert.Contains("branch=main&status=success&event=push&head_sha=$commit", resolve, StringComparison.Ordinal);
+        Assert.Contains("branch=main&status=success&event=workflow_dispatch&head_sha=$commit", resolve, StringComparison.Ordinal);
+        Assert.Contains("workflow_guards.py resolve-packages-run", resolve, StringComparison.Ordinal);
         Assert.Contains("No successful Packages run", resolve, StringComparison.Ordinal);
         Assert.Contains("exit 1", resolve, StringComparison.Ordinal);
     }
@@ -131,6 +172,25 @@ public sealed class DockerWorkflowTests
     }
 
     private static Dictionary<object, object> Map(Dictionary<object, object> parent, string key) => (Dictionary<object, object>)parent[key];
+
+    private static IEnumerable<string> Needs(string job) => Jobs[job]["needs"] is string dependency
+        ? [dependency]
+        : ((List<object>)Jobs[job]["needs"]).Cast<string>().Order(StringComparer.Ordinal);
+
+    private static string StepScript(string job, string name) => (string)((List<object>)Jobs[job]["steps"])
+        .Cast<Dictionary<object, object>>()
+        .Single(step => step.TryGetValue("name", out var stepName) && (string)stepName == name)["run"];
+
+    private static void AssertNativeRunners(string job)
+    {
+        var definition = Jobs[job];
+        Assert.Equal("${{ matrix.runner }}", definition["runs-on"]);
+        var matrix = Map(Map(definition, "strategy"), "matrix");
+        var runners = ((List<object>)matrix["include"]).Cast<Dictionary<object, object>>()
+            .Select(entry => (Arch: (string)entry["arch"], Runner: (string)entry["runner"]))
+            .OrderBy(entry => entry.Arch, StringComparer.Ordinal);
+        Assert.Equal([("amd64", "ubuntu-24.04"), ("arm64", "ubuntu-24.04-arm")], runners);
+    }
 
     private static string RepositoryRoot()
     {

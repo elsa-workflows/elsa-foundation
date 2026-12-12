@@ -1,0 +1,136 @@
+# Workflows runtime kernel host extension points
+
+The per-project catalog of `Elsa.Workflows.Runtime.KernelHost`, which serves a shell's publications on the clean-slate
+kernel. The [README](README.md) describes the serving rules and limits; this catalog lists what the project implements,
+what it adds, and what it consumes. It also records what `Elsa.Workflows.Runtime.KernelInProcessHosting` registers for
+the runner (the secret mask and the connection admission), since that project has no catalog of its own.
+
+## Composition
+
+`WorkflowsRuntimeKernelFeature` (`WorkflowsRuntimeKernel`) is a public, inheritable shell feature with virtual
+`ConfigureServices` and `PostConfigureServices`. It depends on `WorkflowsPublishing`. In
+`PostConfigureServices`, after every other feature has registered, it:
+
+- requires the host's `KernelServing` and `IScheduleActors`, registered by instance on the root container so that each
+  shell resolves the host's own, and refuses the shell without them;
+- puts the kernel's implementations of the two replacement contracts below in the place of the old core's defaults, and
+  refuses a shell that registers any other implementation of either, naming it (constitution 2.6.2);
+- preserves independent publication observers, including Studio's workflow library observer.
+
+`WorkflowsRuntimeKernelFeature.IsComposedIn(shellServices)` tells a host whether a shell composes the feature. The
+feature also composes the activity registry. The catalog and the activation coordinator use its registrations and the
+module's availability reason for the pinned activity version.
+
+## Implemented replacement contracts
+
+### `IWorkflowActivationCoordinator` *(Core contract — `Elsa.Workflows.Runtime.Core`; kernel implementation here)*
+- **Kind:** Replacement (one coordinator owns the activation lifecycle of every slot in a shell).
+- **Implementation:** `KernelActivationCoordinator`, scoped. It maps the executable (`NativeExecutableMapper`), checks
+  routes and schedules over the serving set (`KernelServing`), moves the slot through `IWorkflowActivationSwitch` with
+  schedule claims for adapters that require them, then serves. A mapping refusal fails at `Mapping`, a serving refusal at `ServingCheck`.
+  `ServeActiveSlotsAsync` serves every active slot when a host starts.
+- **Replaces:** `WorkflowActivationCoordinator`, the [publication package's](../Publications/Executables/WorkflowActivationCoordinator.cs) default, through the feature only.
+
+### `IWorkflowTriggerBindingExtractor` *(Core contract — `Elsa.Workflows.Runtime.Core`; kernel implementation here)*
+- **Kind:** Replacement (one extractor derives trigger bindings from a published executable).
+- **Implementation:** `KernelTriggerBindingExtractor`, a singleton as the default is: it is stateless. It reports no
+  old-core triggers, since the kernel serves routes and schedules itself, so the publication preflight checks only the slot.
+- **Replaces:** `WorkflowTriggerBindingExtractor`, through the feature only.
+
+## Registered replacement contracts
+
+### `IRuntimeSecretMask` *(Core contract — `Elsa.Workflows.Runtime.Core`; default in `Elsa.Workflows.Runtime.Publications`)*
+- **Kind:** Replacement, declared by `RuntimeSecretMaskReplacementContractAttribute` (one mask per container).
+- **Signature:** `Register(activityExecutionId, referenceName, value)`, `HasRegistrations(activityExecutionId)`,
+  `Mask(activityExecutionId, text)`, `Release(activityExecutionId)`; the kernel runner passes the invocation as the id.
+- **Implementation:** `WorkflowsRuntimeKernelInProcessHosting` registers the scoped `DefaultRuntimeSecretMask` with
+  `TryAdd`, so a host's own mask registered first is kept. Its `PostConfigureServices` fails composition with
+  `MultipleRuntimeSecretMasksException`, naming each, when more than one is registered (constitution 2.6.2).
+- **Depends on it:** `InstalledActivities`, which resolves it from each run's scope, registers each credential secret it
+  resolves under the invocation (spec 1263), masks the fault it records with what it and the activity registered, and
+  releases the values (#6396); and `HttpConnectionApplicator`, which
+  registers a connection's revealed credentials with it.
+- **Override:** register your own mask before the feature, or `services.Replace(...)` it after. A protected HTTP job on
+  the kernel does not resolve it: `KernelShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.
+
+## Registered scoped state
+
+### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
+- **Kind:** scoped value, one per run scope, open by default. `WorkflowsRuntimeKernelInProcessHosting` registers it with
+  `TryAdd`; `InstalledActivities` closes it before it creates the activity when the run was admitted under neither the
+  shell's tenant nor the shell's own Test Run namespace (spec 1261): a direct Test Run belongs to the shell's tenant.
+- **Depends on it:** every `IHttpConnectionApplicator` that resolves connections (today `HttpConnectionApplicator`), which
+  refuses every connection when it is closed (#6396). Every run scope has the shell's partition, so this is what keeps
+  the host tenant's connections out of a run of another tenant.
+- **Refusal (spec 1260):** every refusal for a closed admission carries `WorkflowConnectionAdmission.NotAdmittedCode`
+  (`ConnectionNotAdmitted`) and `NotAdmittedMessage(subject)`. An applicator throws an exception that reports the code
+  through `IRuntimeFaultClassification.FailureCode` (`ConnectionUnavailableException` with
+  `ConnectionFaultCodes.NotAdmitted`); `InstalledActivities` records such an exception, in a run whose admission it
+  closed, as a fault with that code and the exception's masked message. Any other exception is recorded as before.
+
+## Owned contracts
+
+### `IScheduleActors` *(Feature contract — `Elsa.Workflows.Runtime.KernelHost`)*
+- **Kind:** Replacement owned by the host (one per host, shared with its shells by instance).
+- **Signature:** `RequiresPublicationClaims` (default `false`), `RegisterRunAsync(startKey, run)`,
+  `SetAsync(key, revision, schedule, startKey)`, `StopAsync(key, revision)`.
+- **Usage:** how `KernelActivationCoordinator` reaches the kernel's schedule actors for a served Timer or Cron.
+  An adapter that requires claims needs a switch that reserves each schedule key in the activation transaction.
+  The coordinator verifies exact active claim bindings before it registers or arms the schedule. Existing active
+  slots need those bindings before such an adapter can serve them. Provider occurrence fencing is tracked in
+  [#5774](https://github.com/elsa-workflows/elsa-foundation/issues/5774).
+- **Implementations:** `IngressScheduleActors`, on a host whose foundation hosts the schedule actor, through its
+  ingress. `UnavailableScheduleActors`, on a host that runs none: setting a schedule or registering a run throws its
+  reason, and stopping and unregistering do nothing. Such a host also says `Schedules: false` in its
+  `KernelHostCapabilities`, so a Timer or Cron is refused where it is mapped first.
+
+## Host-composed state and seams consumed
+
+- `KernelServing` is a sealed host singleton, not a contract: the Native `WorkflowRegistry`, the serving set, and the
+  `HttpRoutes` and `NativeSchedules` built over it. A host passes `ServedWorkflow` as
+  `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` over its executable store as
+  `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
+- `KernelHostCapabilities` is a value the host gives its `KernelServing`, not a contract: what its foundation runs
+  (schedules, timers, child workflows, self-sends, whether its HTTP edge serves wait routes, and which installed .NET
+  activities it runs, through `InstalledActivities`). The coordinator maps with it, so a node that needs more is refused
+  as `definition_unsupported`.
+- Installed .NET activities are the shell's registered `IActivity` types, run through the host's
+  `INativeHostedActivities` runner, which the host passes as `NativeExecutionOptions.HostedActivities` ([mapping rules](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).
+- Installed composites (spec 1265) are the activity registry's registrations of public-contract
+  `Elsa.Activities.CompositeActivity` classes. `KernelActivityRegistry` keeps them available, the mapper maps them to
+  `Native.HostedComposite`, and `InstalledComposites`, which the in-process host passes as
+  `NativeExecutionOptions.HostedComposites` (`INativeHostedComposites`), creates and calls the class for each callback.
+  It is no extension point of its own: a module contributes a composite with `AddActivity<T>()`.
+- `IRuntimeSecretMask` *(replacement contract, `Elsa.Workflows.Runtime.Core`)*: `InstalledActivities` resolves it from the
+  scope of each run. An activity registers what it reveals from a secret (a connection's credentials, #6396) under its
+  invocation; `InstalledActivities` masks the fault message it records with it (a returned fault, or an exception thrown
+  while the activity runs, while it is disposed, or while the in-process host disposes its run scope) and releases the
+  values when the activation ends. Only that fault text is masked: a warning the activity raises, its console output,
+  its results and its logs are not. The in-process host passes `appliesConnections` only for a run whose
+  `NativeHostedCall.Tenant` is the shell's tenant or the shell's own Test Run namespace (spec 1261); otherwise the runner closes the scope's `WorkflowConnectionAdmission`
+  (registered scoped by the in-process hosting feature), which a connection applicator refuses on, and an activity whose
+  connection input is bound faults with `ConnectionNotAdmitted` (spec 1260) before it runs. Its registration is described
+  under [Registered replacement contracts](#registered-replacement-contracts).
+- `IRuntimeSecretResolver` *(replacement contract, `Elsa.Workflows.Runtime.Core`; implemented by the Secrets bridge)*:
+  `InstalledActivities` resolves it from the scope of each run to read a credential input's secret each time the activity
+  runs (spec 1263), under the tenant the in-process host passes as `secretTenant` (the one whose connections the run
+  gets). A shell without one, or without a mask, faults such a step with `hosted.secret-unavailable`.
+- The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
+  what a definition serves changes.
+
+## Committed assignment history
+
+The optional `IActorAssignmentCapture` provider contract supplies ordered metadata, permission-gated
+payload read-back with a durable audit receipt, and independent erasure and expiry. The shipped
+SQLite and PostgreSQL profiles implement it. Kernel run inspection binds it to the shell's ordinary
+tenant. The retained API applies the existing resource permissions before calling it.
+
+## Committed state for inspection
+
+The optional `IActorCommittedStateReads` foundation read (spec 1266) returns one actor's committed state at its last
+commit. The shipped SQLite and PostgreSQL profiles implement it; an isolated scope reads only an isolated Test Run root
+and an ordinary scope only an ordinary root. `KernelRuns.ReadCommittedStateAsync` calls it when the host's reads
+offer it and returns nothing otherwise. Kernel run inspection uses it to show a run's current workflow variable values;
+the retained API applies the sensitive-inspect permission to them, as it does to outputs. Actor user task reconciliation
+(`KernelUserTaskRuntime` in KernelInProcessHosting) reads each task's run checkpoint through the same read and refuses
+user task waits when the host's reads do not offer it.

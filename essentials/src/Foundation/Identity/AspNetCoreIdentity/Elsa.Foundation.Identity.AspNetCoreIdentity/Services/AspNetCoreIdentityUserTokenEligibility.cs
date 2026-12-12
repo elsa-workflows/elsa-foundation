@@ -1,7 +1,7 @@
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Core.Iam;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 

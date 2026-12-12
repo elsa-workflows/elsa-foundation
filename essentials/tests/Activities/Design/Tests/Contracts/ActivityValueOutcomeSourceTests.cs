@@ -3,10 +3,12 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Xunit;
 
+using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
+
 namespace Elsa.Activities.Design.Tests.Contracts;
 
 /// <summary>
-/// Guards the one silent failure mode of <see cref="ActivityValueOutcomesAttribute"/>: its constructor argument is
+/// Guards the one silent failure mode of <see cref="LegacyAttributes.ActivityValueOutcomesAttribute"/>: its constructor argument is
 /// resolved as an input <b>contract key</b> (that is how <c>ExecutableNodeCompiler.AddValueDerivedOutcomes</c> looks
 /// up the authored binding, and how the design facet advertises the source), but it is a plain string, so writing
 /// the property name instead of the key compiles, publishes, and simply produces no dynamic outcome ports at all.
@@ -20,7 +22,7 @@ public sealed class ActivityValueOutcomeSourceTests
         {
             var data = new TheoryData<Type>();
             foreach (var type in ActivityContractSurfaceScan.ShippedActivityTypes
-                         .Where(type => type.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true) is not null))
+                         .Where(type => type.GetCustomAttribute<LegacyAttributes.ActivityValueOutcomesAttribute>(inherit: true) is not null))
                 data.Add(type);
             return data;
         }
@@ -30,11 +32,11 @@ public sealed class ActivityValueOutcomeSourceTests
     [MemberData(nameof(DeclaringActivities))]
     public void Value_outcome_source_names_a_real_input_contract_key(Type activityType)
     {
-        var declaration = activityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true)!;
+        var declaration = activityType.GetCustomAttribute<LegacyAttributes.ActivityValueOutcomesAttribute>(inherit: true)!;
 
         var inputKeys = activityType
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Select(property => (Property: property, Attribute: property.GetCustomAttribute<ActivityInputAttribute>(inherit: true)))
+            .Select(property => (Property: property, Attribute: property.GetCustomAttribute<LegacyAttributes.ActivityInputAttribute>(inherit: true)))
             .Where(candidate => candidate.Attribute is not null)
             .Select(candidate => candidate.Attribute!.Key ?? candidate.Property.Name)
             .ToArray();
@@ -50,7 +52,7 @@ public sealed class ActivityValueOutcomeSourceTests
     [Fact]
     public void At_least_one_shipped_activity_declares_value_derived_outcomes() =>
         Assert.NotEmpty(ActivityContractSurfaceScan.ShippedActivityTypes
-            .Where(type => type.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true) is not null));
+            .Where(type => type.GetCustomAttribute<LegacyAttributes.ActivityValueOutcomesAttribute>(inherit: true) is not null));
 
     /// <summary>Sanity: the shared activity-type sweep really sees the shipped library, not an empty set.</summary>
     [Fact]
@@ -59,7 +61,7 @@ public sealed class ActivityValueOutcomeSourceTests
 }
 
 /// <summary>
-/// The set of concrete <c>IActivity</c> types in the shipped activity assemblies, loaded normally (not through the
+/// The set of concrete <c>Runtime.Core.Contracts.IActivity</c> types in the shipped activity assemblies, loaded normally (not through the
 /// reflection-only <c>MetadataLoadContext</c> the snapshot guard uses) so attribute instances can be read directly.
 /// </summary>
 public static class ActivityContractSurfaceScan
@@ -67,7 +69,7 @@ public static class ActivityContractSurfaceScan
     public static IReadOnlyList<Type> ShippedActivityTypes { get; } = ActivityContractSurfaceSnapshotTests
         .ShippedActivityAssemblies
         .SelectMany(assembly => assembly.GetTypes())
-        .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IActivity).IsAssignableFrom(type))
+        .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(Runtime.Core.Contracts.IActivity).IsAssignableFrom(type))
         .OrderBy(type => type.FullName, StringComparer.Ordinal)
         .ToArray();
 }

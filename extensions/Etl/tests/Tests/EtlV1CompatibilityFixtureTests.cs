@@ -10,10 +10,9 @@ using Elsa.Etl.Runtime.Execution;
 using Elsa.Etl.Runtime.Output;
 using Elsa.Etl.Runtime.Preparation;
 using Elsa.Etl.Tests.Support;
-using Elsa.Etl.Workflows.Runtime.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
@@ -23,12 +22,12 @@ namespace Elsa.Etl.Tests;
 
 public sealed class EtlV1CompatibilityFixtureTests
 {
-    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions WebJson = Elsa.Serialization.Core.JsonBaseline.Options;
 
     [Fact]
-    public void Retained_v1_published_artifact_and_native_workflow_keep_their_original_identity()
+    public void Current_v1_published_artifact_and_native_workflow_keep_their_captured_identity()
     {
-        var fixture = EtlV1CompatibilityFixture.Open();
+        var fixture = EtlV1CompatibilityFixture.OpenCurrent();
         fixture.VerifyFiles();
 
         var artifact = fixture.ReadArtifact();
@@ -51,9 +50,9 @@ public sealed class EtlV1CompatibilityFixtureTests
         Assert.Equal(fixture.Manifest.WorkflowDefinitionVersionId, identity.GetProperty("definitionVersionId").GetString());
 
         var runEtlNode = Assert.Single(root.GetProperty("nodes").EnumerateArray(), node =>
-            node.GetProperty("activityType").GetString() == RunEtl.ActivityType);
+            node.GetProperty("activityType").GetString() == "Elsa.Etl.Workflows.Runtime.Activities.RunEtl");
         var selection = EtlPublishedSelection.Parse(runEtlNode.GetProperty("inputBindings")
-            .GetProperty(nameof(RunEtl.Pipeline)).GetProperty("literalValue").GetString()!);
+            .GetProperty("Pipeline").GetProperty("literalValue").GetString()!);
         Assert.Equal(fixture.Manifest.DefinitionId, selection.DefinitionId);
         Assert.Equal(fixture.Manifest.DefinitionVersion, selection.DefinitionVersion);
         Assert.Equal(fixture.Manifest.EtlContentHash, selection.ContentHash);
@@ -71,7 +70,7 @@ public sealed class EtlV1CompatibilityFixtureTests
     [Fact]
     public async Task Runtime_artifact_store_reads_the_retained_native_publication_without_design_services()
     {
-        var fixture = EtlV1CompatibilityFixture.Open();
+        var fixture = EtlV1CompatibilityFixture.OpenCurrent();
         fixture.VerifyFiles();
         var directory = Path.Combine(Path.GetTempPath(), "Elsa.Etl.V1PublicationReplay", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -108,9 +107,9 @@ public sealed class EtlV1CompatibilityFixtureTests
     }
 
     [Fact]
-    public async Task Runtime_store_migrates_and_accepts_the_retained_owed_effect_without_retargeting_binding_handles()
+    public async Task Current_v1_store_accepts_the_retained_owed_effect_without_retargeting_binding_handles()
     {
-        var fixture = EtlV1CompatibilityFixture.Open();
+        var fixture = EtlV1CompatibilityFixture.OpenCurrent();
         fixture.VerifyFiles();
         var destination = Path.Combine(Path.GetTempPath(), "Elsa.Etl.V1FixtureReplay", Guid.NewGuid().ToString("N"));
         fixture.CopyRuntimeTo(destination);

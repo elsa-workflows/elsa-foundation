@@ -181,7 +181,7 @@ function New-AlterationWaiter {
         [string] $RootVariableKey = $null,
         $RootVariableDefault = ''
     )
-    $eventVersion = Get-ActivityVersionId -Ctx $Ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Event'
+    $eventVersion = Get-ActivityVersionId -Ctx $Ctx -TypeKey 'Elsa.Event'
     $eventName = "$NamePrefix-$(Get-Random -Maximum 999999)"
     $root = New-ActivityNode -NodeId 'wait' -VersionId $eventVersion -Inputs @(
         (New-LiteralInput -ReferenceKey 'EventName' -Value $eventName),
@@ -212,9 +212,9 @@ function New-AlterationWaiter {
 # the public operator-scheduling capability, making this a real-server success fixture for ScheduleActivity.
 function New-AlterationSchedulableWaiter {
     param([Parameter(Mandatory)] $Ctx, [Parameter(Mandatory)][string] $NamePrefix)
-    $sequenceVersion = Get-ActivityVersionId -Ctx $Ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
-    $eventVersion = Get-ActivityVersionId -Ctx $Ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Event'
-    $writeLineVersion = Get-ActivityVersionId -Ctx $Ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+    $sequenceVersion = Get-ActivityVersionId -Ctx $Ctx -TypeKey 'Elsa.Sequence'
+    $eventVersion = Get-ActivityVersionId -Ctx $Ctx -TypeKey 'Elsa.Event'
+    $writeLineVersion = Get-ActivityVersionId -Ctx $Ctx -TypeKey 'Elsa.WriteLine'
     $eventName = "$NamePrefix-$(Get-Random -Maximum 999999)"
     $wait = New-ActivityNode -NodeId 'wait' -VersionId $eventVersion -Inputs @(
         (New-LiteralInput -ReferenceKey 'EventName' -Value $eventName),

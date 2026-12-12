@@ -1,4 +1,4 @@
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Agent.Core.Exceptions;
 using Elsa.Agent.Core.Models;
 using Elsa.Agent.Core.Contracts;

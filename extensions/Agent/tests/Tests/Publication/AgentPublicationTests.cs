@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
@@ -31,7 +32,9 @@ using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Publishing.Services;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
@@ -56,9 +59,9 @@ public sealed partial class AgentPublicationTests
         var source = (await fixture.Sources.FindAsync(publication.SourceReferenceId))!;
         var types = fixture.Services.GetRequiredService<IWellKnownTypeRegistry>();
         types.RegisterType(typeof(string), "String");
-        types.RegisterType(typeof(JsonElement), "System.Text.Json.JsonElement");
+        types.RegisterType(typeof(JsonElement), "Any"); // The host seeds JSON as Any; the full name resolves by convention.
         var placer = new ActivityTemplatePlacer(fixture.Publications, fixture.Templates, fixture.Sources, new Sha256ActivityPlacementHasher(),
-            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers));
+            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers), types);
         var placement = await placer.PlaceAsync(new(publication, template, source,
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, originKey)]), publication.ActivityTypeKey,
             new Dictionary<string, RuntimeInputBinding>
@@ -83,9 +86,9 @@ public sealed partial class AgentPublicationTests
         var source = (await fixture.Sources.FindAsync(publication.SourceReferenceId))!;
         var types = fixture.Services.GetRequiredService<IWellKnownTypeRegistry>();
         types.RegisterType(typeof(string), "String");
-        types.RegisterType(typeof(JsonElement), "System.Text.Json.JsonElement");
+        types.RegisterType(typeof(JsonElement), "Any"); // The host seeds JSON as Any; the full name resolves by convention.
         var placer = new ActivityTemplatePlacer(fixture.Publications, fixture.Templates, fixture.Sources, new Sha256ActivityPlacementHasher(),
-            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers));
+            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers), types);
         var placement = await placer.PlaceAsync(new(publication, template, source,
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, originKey)]), publication.ActivityTypeKey, bindings, outputCaptures));
         return (placement, template.StorageDriverRequirements, publication.DefinitionVersionId);
@@ -105,11 +108,17 @@ public sealed partial class AgentPublicationTests
         Assert.NotNull(source);
         var types = fixture.Services.GetRequiredService<IWellKnownTypeRegistry>();
         types.RegisterType(typeof(string), "String");
+        // As AgentTypesStartupTask does on a runtime host, so placement checks the model turn's CLR type too (spec 1230 T023).
+        types.RegisterType(typeof(Elsa.Agent.Activities.AgentModelTurn), AgentRuntimeIds.TurnCapability);
         var placer = new ActivityTemplatePlacer(fixture.Publications, fixture.Templates, fixture.Sources, new Sha256ActivityPlacementHasher(),
-            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers));
+            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers), types);
         var placed = await placer.PlaceAsync(new(publication, template, source,
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-v1")]), publication.ActivityTypeKey,
-            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>()));
+            new Dictionary<string, RuntimeInputBinding>
+            {
+                ["brief-key"] = new("brief-key", new("String"), ValueProtectionPolicy.InstanceInline, RuntimeInputBindingSource.Literal,
+                    literal: ValueEnvelope.Inline(new("String"), Json("\"moss gardens\""), ValueProtectionPolicy.InstanceInline))
+            }, new Dictionary<string, RuntimeOutputCapture>()));
         Assert.Equal(publication.DefinitionVersionId, placed.Root.DescriptorPayload.GetProperty("definitionVersionId").GetString());
         Assert.Equal(template.TemplateHash, placed.Root.DescriptorPayload.GetProperty("templateHash").GetString());
         Assert.Equal(publication.SourceReferenceId, placed.Root.Metadata["activity.sourceReferenceId"]);
@@ -291,7 +300,7 @@ public sealed partial class AgentPublicationTests
             new() { Id = id, DefinitionId = "copywriter", Revision = 1, State = await StateAsync(manifest), CreatedAt = DateTimeOffset.UtcNow, LastModifiedAt = DateTimeOffset.UtcNow },
             new() { Id = id + "-layout", DraftId = id, Revision = 1, CreatedAt = DateTimeOffset.UtcNow, LastModifiedAt = DateTimeOffset.UtcNow }, head));
 
-        public static async Task<Fixture> CreateAsync(string outputName = "Article", string outputType = "String", bool outputNullable = false, bool optionalBrief = false, bool allowContinuity = false, bool invocationControls = false, AgentTurnLimits? limits = null, Action<IServiceCollection>? configureRuntime = null, AgentDefinitionSpec? spec = null)
+        public static async Task<Fixture> CreateAsync(string outputName = "Article", string outputType = "String", bool outputNullable = false, bool optionalBrief = false, bool allowContinuity = false, bool invocationControls = false, AgentTurnLimits? limits = null, AgentDefinitionSpec? spec = null)
         {
             var directory = Path.Combine(Path.GetTempPath(), "elsa-agent-publication-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
@@ -315,8 +324,10 @@ public sealed partial class AgentPublicationTests
             new Elsa.Events.EventsFeature().ConfigureServices(services);
             new Elsa.Workflows.Design.Validations.WorkflowDesignValidationsFeature().ConfigureServices(services);
             services.AddSingleton<IActivityDefinitionLookup>(new Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup(stores, stores));
-            services.AddWorkflowRuntime();
-            new ActivitiesRuntimeFeature().ConfigureServices(services);
+            WorkflowPublicationDefaults.Add(services);
+            services.AddSingleton(DispatchProxy.Create<IWorkflowExecutionStateStore, ForbiddenExecutionRead>());
+            services.AddSingleton(DispatchProxy.Create<IActivityExecutionStateStore, ForbiddenExecutionRead>());
+            new ActivitiesRuntimeHostingFeature().ConfigureServices(services);
             new SerializationFeature().ConfigureServices(services);
             new SecretsFeature { EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }.ConfigureServices(services);
             new AgentDesignFeature().ConfigureServices(services);
@@ -326,14 +337,6 @@ public sealed partial class AgentPublicationTests
             services.AddSingleton<IAgentModelCapabilitiesSource>(model);
             services.AddSingleton<IActivityDefinitionAuthoringStore>(stores);
             services.AddSingleton<IActivityDefinitionVersionPublicationStore>(stores);
-            if (configureRuntime is not null)
-            {
-                services.AddSingleton<IPersistenceAccessContextAccessor>(access);
-                services.AddSingleton<IWorkflowExecutableStore>(new EfWorkflowExecutableStore(runtime, access));
-                services.AddSingleton<IExecutableActivityTemplateStore>(templates);
-                services.AddSingleton<IWorkflowExecutableSourceReferenceStore>(sources);
-                configureRuntime(services);
-            }
             var root = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             var scope = root.CreateAsyncScope();
             var fixture = new Fixture(directory, design, runtime, publishing, root, scope, stores, templates, sources, receipts, commit, access, model, outputName, outputType, outputNullable, optionalBrief, allowContinuity, invocationControls, limits, spec);
@@ -353,8 +356,22 @@ public sealed partial class AgentPublicationTests
             await publishing.DisposeAsync();
             await runtime.DisposeAsync();
             await design.DisposeAsync();
+            // Pooled connections keep the files open on Windows; clear only this fixture's pools (#2185).
+            foreach (var file in new[] { "design.db", "runtime.db", "publishing.db" })
+            {
+                using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + Path.Combine(directory, file));
+                Microsoft.Data.Sqlite.SqliteConnection.ClearPool(connection);
+            }
             Directory.Delete(directory, true);
         }
+    }
+
+    // The actual activation strategy participates in publication's capability check. It must not
+    // inspect classic execution state during compilation or publication.
+    public class ForbiddenExecutionRead : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            throw new InvalidOperationException("Publication unexpectedly read workflow execution state.");
     }
 
     private sealed class Access : IPersistenceAccessContextAccessor, IActivityPublishingAuthorizationContext

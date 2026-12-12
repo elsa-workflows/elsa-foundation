@@ -35,7 +35,7 @@ public sealed class Elsa3ActivityToStateTests
 
         var input = Assert.Single(node.Inputs);
         Assert.Equal("key:message", input.ReferenceKey);
-        Assert.Equal("Hello world", input.Value.Value);
+        Assert.Equal("Hello world", Assert.IsType<JsonElement>(input.Value.Value).GetString());
         Assert.Equal("Literal", input.Value.ExpressionType);
         Assert.Empty(node.Outputs);
     }
@@ -47,7 +47,7 @@ public sealed class Elsa3ActivityToStateTests
 
         var input = Assert.Single(node.Inputs);
         Assert.Equal("key:message", input.ReferenceKey);
-        Assert.Equal("Hello world", input.Value.Value);
+        Assert.Equal("Hello world", Assert.IsType<JsonElement>(input.Value.Value).GetString());
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class Elsa3ActivityToStateTests
             Leaf(("message", Argument("Literal", "first")), ("Message", Argument("Literal", "second")))));
 
         Assert.False(result.Succeeded);
-        var refusal = Assert.Single(result.Diagnostics);
+        var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.Equal(Elsa3ActivityDiagnosticCodes.DuplicateInputBinding, refusal.Code);
         Assert.Equal("node-1", refusal.Metadata["ActivityNodeId"]);
         Assert.Contains("'message' and 'Message'", refusal.Message, StringComparison.Ordinal);
@@ -78,7 +78,7 @@ public sealed class Elsa3ActivityToStateTests
     {
         var result = await ConversionServices.ConvertAsync(_urlCatalog, ConversionServices.Definition(Leaf(("url", Argument("Literal", "value")))));
 
-        var refusal = Assert.Single(result.Diagnostics);
+        var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.Equal(Elsa3ActivityDiagnosticCodes.DuplicateInputBinding, refusal.Code);
         Assert.Contains("'url' matches more than one declared input: 'Url', 'URL'", refusal.Message, StringComparison.Ordinal);
     }
@@ -92,7 +92,7 @@ public sealed class Elsa3ActivityToStateTests
 
         var output = Assert.Single(node.Outputs);
         Assert.Equal("key:result", output.ReferenceKey);
-        Assert.Equal("result", output.Value.Value);
+        Assert.Equal("result", Assert.IsType<JsonElement>(output.Value.Value).GetString());
         Assert.Equal("Literal", output.Value.ExpressionType);
         Assert.Empty(node.Inputs);
     }

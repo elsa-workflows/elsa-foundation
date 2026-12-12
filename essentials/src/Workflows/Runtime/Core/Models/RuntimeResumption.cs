@@ -69,6 +69,16 @@ public sealed class RuntimeResumptionSweepRequest
     /// slot on every tick and starve healthy executions out of the capped set.
     /// </summary>
     public IReadOnlySet<string> ExcludedWorkflowExecutionIds { get; }
+
+    /// <summary>
+    /// When set, the sweep does not run a re-driven drain itself (#6232). A re-drive the execution's mailbox admits at once
+    /// is reported <see cref="RuntimeResumptionDispatchOutcome.Accepted"/> and <see cref="RuntimeResumptionDispatch.Detached"/>
+    /// as soon as its turn starts, the turn runs on after the sweep returns, and its own outcome is reported here when it
+    /// ends, from another thread. Without it the sweep waits for every re-driven turn, as before. The resumption pump sets
+    /// it: a re-driven drain of a bulk dispatch root otherwise held the serial pump for minutes, and no outbox step
+    /// delivered a child start until that drain ended.
+    /// </summary>
+    public Action<RuntimeResumptionDispatch>? DetachedRedriveCompleted { get; init; }
 }
 
 /// <summary>
@@ -126,7 +136,15 @@ public sealed record RuntimeResumptionDispatch(
     string WorkflowExecutionId,
     RuntimeResumptionDispatchOutcome Outcome,
     string? EnvelopeId,
-    string? Failure);
+    string? Failure)
+{
+    /// <summary>
+    /// The re-drive was admitted and its turn runs on detached from the sweep
+    /// (<see cref="RuntimeResumptionSweepRequest.DetachedRedriveCompleted"/>). Its outcome is the admission only; the
+    /// turn's own outcome is reported to that callback when it ends.
+    /// </summary>
+    public bool Detached { get; init; }
+}
 
 public enum RuntimeResumptionDispatchOutcome
 {

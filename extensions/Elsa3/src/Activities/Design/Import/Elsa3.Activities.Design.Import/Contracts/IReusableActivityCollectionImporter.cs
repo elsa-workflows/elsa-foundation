@@ -8,6 +8,9 @@ namespace Elsa3.Activities.Design.Import.Contracts;
 /// </summary>
 public interface IReusableActivityCollectionImporter
 {
+    /// <summary>Whether this importer writes current drafts and their reserved publication identities.</summary>
+    bool SupportsDraftImport => false;
+
     ValueTask<ReusableActivityImportPlan> AnalyzeAsync(
         ReusableActivityImportCollection collection,
         CancellationToken cancellationToken = default);
@@ -38,10 +41,15 @@ public interface IReusableActivityCollectionAnalyzer
 /// </remarks>
 public interface IReusableActivityImportMaterializer
 {
+    /// <param name="tenantId">
+    /// The tenant the import writes to. Anything the materializer reads from what is already published there, such as a
+    /// bulk dispatch target's declared inputs (spec 1242), is read from this tenant only.
+    /// </param>
     ValueTask<ReusableActivityImportMutation> MaterializeAsync(
         ReusableActivityImportCollection collection,
         ReusableActivityImportPlan plan,
         IReadOnlyList<ReusableActivityImportItem> selection,
+        string? tenantId = null,
         CancellationToken cancellationToken = default);
 }
 
@@ -97,6 +105,34 @@ public interface IReusableActivityImportOperationStore
         string idempotencyKey,
         ReusableActivityImportAccessScope accessScope,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>Optional native-export upload capability for a collection operation service.</summary>
+public interface IReusableActivityExportFileUpload
+{
+    /// <summary>Reads multipart JSON and ZIP exports as one bounded, immutable collection.</summary>
+    ValueTask<ReusableActivityImportUploadResult> UploadExportFilesAsync(
+        Stream body, string boundary, long? contentLength, ReusableActivityImportAccessScope accessScope,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>Supports current workflow and activity drafts in the same transaction as the import receipt.</summary>
+public interface IReusableActivityDraftImportCommand : IReusableActivityImportCommand;
+
+/// <summary>Applies a reviewed collection as current drafts, optionally publishing its activities.</summary>
+public interface IReusableActivityDraftImport
+{
+    ValueTask<ReusableActivityImportReceipt> ApplyDraftsAsync(
+        string collectionHandle, string planId, IReadOnlyCollection<string> selectedSourceVersionIds, string idempotencyKey,
+        ReusableActivityImportAccessScope accessScope, bool publishImportedActivities, CancellationToken cancellationToken);
+}
+
+/// <summary>Looks up the exact version reserved by an imported activity draft for later publication.</summary>
+public interface IImportedActivityDraftReservations
+{
+    ValueTask<(string VersionId, string Version)?> FindReservationAsync(string draftId, CancellationToken cancellationToken);
+    ValueTask<(string DraftId, string Version)?> FindPrecedingReservationAsync(
+        string? draftTenantId, IReadOnlyCollection<string> activeSiblingIds, string version, string? publishedHeadVersion, CancellationToken cancellationToken);
 }
 
 public interface IReusableActivityImportOperationService

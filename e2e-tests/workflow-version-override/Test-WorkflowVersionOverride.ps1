@@ -20,7 +20,7 @@ $script:WTotal = 0
 Write-Host "== Workflow exact-version promotion ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
 $writeLine = Invoke-Step "resolve WriteLine" {
-    Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+    Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
 }
 $tag = Get-Random -Maximum 999999
 $requestedVersion = "2.3.0-beta.$tag"

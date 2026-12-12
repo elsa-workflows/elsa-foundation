@@ -1,5 +1,8 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa.Expressions.Core.Models;
+using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa3.Mapping.Resolution;
 using Elsa3.Mapping.Tests.Support;
@@ -16,6 +19,55 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3HttpRequestProjectionTests
 {
+    [Theory]
+    [InlineData("headers", "headers")]
+    [InlineData("queryStringData", "query")]
+    public async Task Captured_request_projections_keep_the_exact_portable_expression_contract(string capture, string suffix)
+    {
+        var result = await ConvertAsync(Sequence("root", Endpoint((capture, Captured("CapturedRequest")))),
+            new Elsa3Variable { Id = "CapturedRequest", Name = "CapturedRequest", TypeName = "Object" });
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var node = Node(result.Value!.State, "endpoint.http-" + suffix);
+        var payload = Assert.IsType<JsonElement>(Input(node, "value").Value.Value);
+        Assert.Equal("Any", payload.GetProperty("resultType").GetProperty("alias").GetString());
+        Assert.Equal(nameof(CollectionKind.Single), payload.GetProperty("resultType").GetProperty("collectionKind").GetString());
+        Assert.False(payload.GetProperty("resultType").TryGetProperty("Alias", out _));
+        var expression = payload.Deserialize<ExpressionDefinition>(JsonBaseline.Options)!;
+        Assert.Equal("Any", expression.ResultType.Alias);
+        Assert.Equal("CapturedRequest", node.Intrinsic!.Variable!.ReferenceKey);
+        var request = Assert.IsType<ActivityResultExpressionParameterBinding>(Assert.Single(expression.Parameters).Value);
+        Assert.Equal("endpoint", request.ProducerNodeId);
+        Assert.Equal("Request", request.ProjectionKey);
+
+        var wrongCase = JsonNode.Parse(payload.GetRawText())!;
+        var resultType = wrongCase["resultType"]!.AsObject();
+        resultType["Alias"] = resultType["alias"]!.DeepClone();
+        resultType.Remove("alias");
+        Assert.Null(JsonSerializer.SerializeToElement(wrongCase, JsonBaseline.Options)
+            .Deserialize<ExpressionDefinition>(JsonBaseline.Options)!.ResultType.Alias);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_Variable_expression_requires_an_authored_declaration_even_if_normalization_generates_the_same_id(bool declared)
+    {
+        const string id = "http.endpoint.headers";
+        var root = Sequence("root", Endpoint(("headers", Captured("headers-slot"))),
+            Activity("read", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", JsonSerializer.SerializeToElement(new
+            {
+                typeName = "Object", expression = new { type = "Variable", value = new { id } }
+            }))));
+        var variables = declared ? new[] { new Elsa3Variable { Id = id, Name = id, TypeName = "Object" } } : [];
+
+        var result = await ConvertAsync(root, variables);
+
+        Assert.Equal(declared, result.Succeeded);
+        if (!declared)
+            Assert.Contains(result.Diagnostics, item => item.Code == "VF-IMP-001");
+    }
+
     [Fact]
     public async Task Headers_captured_into_a_workflow_variable_are_rebuilt_into_that_variable()
     {
@@ -77,6 +129,21 @@ public sealed class Elsa3HttpRequestProjectionTests
         Assert.Equal("q", Node(result.Value.State, "endpoint.http-query").Intrinsic!.Variable!.ReferenceKey);
     }
 
+    // The synthesized set node sits right after the endpoint in the plan, but it is no activity of the Elsa 3 source:
+    // a finding on a later sibling still names that sibling's index in the export.
+    [Fact]
+    public async Task A_finding_on_an_activity_after_a_projecting_endpoint_keeps_its_Elsa_3_path()
+    {
+        var set = Activity("set", "Elsa.SetVariable", ("value", Expression("JavaScript", "return acmeOrder.total;", "Object")));
+        set.AdditionalProperties["variable"] = JsonSerializer.SerializeToElement(new { id = "t", name = "AcmeTotal", typeName = "String" });
+        var root = Sequence("root", Endpoint(("queryStringData", Captured("q"))), set);
+
+        var result = await ConvertAsync(root, new Elsa3Variable { Id = "q", Name = "q", TypeName = "Object" }, new Elsa3Variable { Id = "t", Name = "AcmeTotal", TypeName = "String" });
+
+        var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == "ELS3-SET-VARIABLE-TYPED-FROM-EXPRESSION");
+        Assert.Equal("$.root.activities[1].value", diagnostic.Path);
+    }
+
     [Fact]
     public async Task An_endpoint_no_node_can_follow_cannot_project()
     {
@@ -101,7 +168,8 @@ public sealed class Elsa3HttpRequestProjectionTests
     {
         var root = Sequence("root",
             Endpoint(("parsedContent", Captured("body"))),
-            Activity("write", "Elsa.WriteLine", ("text", Captured("body"))));
+            // A dynamic input: request data into a typed one is refused (#4898).
+            Activity("write", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("body"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "body", Name = "body", TypeName = "Object" });
 
@@ -111,7 +179,7 @@ public sealed class Elsa3HttpRequestProjectionTests
         var target = (JsonElement)output.Value.Value!;
         Assert.Equal("body", target.GetProperty("referenceKey").GetString());
         Assert.Equal(VariableReference.WorkflowScopeId, target.GetProperty("declaringScopeId").GetString());
-        Assert.Equal("body", ((JsonElement)Input(Node(result.Value.State, "write"), "text").Value.Value!).GetProperty("referenceKey").GetString());
+        Assert.Equal("body", ((JsonElement)Input(Node(result.Value.State, "write"), "Payload").Value.Value!).GetProperty("referenceKey").GetString());
     }
 
     [Fact]
@@ -129,12 +197,13 @@ public sealed class Elsa3HttpRequestProjectionTests
     public async Task A_loop_value_captured_into_a_variable_is_the_loop_variable_inside_the_body()
     {
         var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1,2]", "Object")), ("currentValue", Captured("item")));
-        loop.AdditionalProperties["body"] = Port(Activity("inside", "Elsa.WriteLine", ("text", Captured("item"))));
+        // A dynamic input: a loop item into a typed one is refused (#4898).
+        loop.AdditionalProperties["body"] = Port(Activity("inside", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("item"))));
 
         var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var text = Input(Node(result.Value!.State, "inside"), "text");
+        var text = Input(Node(result.Value!.State, "inside"), "Payload");
         var reference = (JsonElement)text.Value.Value!;
         Assert.Equal("loop", reference.GetProperty("declaringScopeId").GetString());
         Assert.Equal("currentItem", reference.GetProperty("referenceKey").GetString());
@@ -185,7 +254,7 @@ public sealed class Elsa3HttpRequestProjectionTests
 
     private static ExpressionDefinition ReadExpression(ArgumentState argument) =>
         (argument.Value.Value is JsonElement element ? element : JsonSerializer.SerializeToElement(argument.Value.Value))
-        .Deserialize<ExpressionDefinition>()!;
+        .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity root, params Elsa3Variable[] variables) =>
         ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root, variables: variables));

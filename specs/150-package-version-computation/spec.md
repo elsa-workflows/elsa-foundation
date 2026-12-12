@@ -346,28 +346,90 @@ versions and their floors did not move.
 - Spec 149's generator never reads or writes the record file, and its freshness check does not cover
   it: the record lives outside the dependency map entirely, so it is not among the tree-derived
   parts spec 149 regenerates or checks for staleness (spec 149, FR-011).
-- At the 4.0.0 release, every package ships as a clean `4.0.0`, the `-preview` label is dropped, and
-  every last-published record is set to `4.0.0`. This is the one deliberate exception to the
-  one-past-last-published rule. It is also the one point where a release is a rebuild rather than a
-  promotion of an already-built artifact, and that cost is accepted.
+- At the 4.0 GA cut, `4.0.0` is the product release identifier, not a uniform package version.
+  The approved stable package set advances using the ordinary calculator and drops the preview label
+  (FR-002, FR-008, FR-012); Line A remains coordinated, Line B independent. No record is lowered,
+  removed or reset. Final stable identities are built in a non-publishing candidate mode, qualified
+  as immutable artifacts and promoted without rebuilding. See the 2026-12-08 owner decision below.
 - Central package management is in use, so external versions are declared in one file.
 
 ## Out of Scope
 
 - The magnitude gate that checks a bump against the real public API delta. It needs released baselines
   to compare against and is its own work unit.
-- The generated release manifest recording which package versions constitute a release.
-- Promote-not-rebuild at release time, which is untestable until there is a release to promote.
+- Implementation of the generated release manifest and immutable promotion path is tracked under #2085
+  (#6732, #6733, #6734); the version continuity and candidate invariants below govern those work units.
 - Deciding Line A membership. ADR 0067 (amended 2026-09-24) defines it by rule — the contracts every
-  host shares with every feature, closed under dependencies — and lists the ten members; this spec only
-  consumes the line each project is declared on. Which assemblies each host shares is the clean host
+  host shares with every feature, closed under dependencies. Its list of ten members is a dated record
+  (2026-09-29); the list the implementation enforces today is `ElsaVersionLineAMembers` in
+  `VersionLines.props`, and the GA inventory review (GA-001) decides what is current at the cut. This spec
+  only consumes the line each project is declared on. Which assemblies each host shares is the clean host
   specification's concern (#1145).
 
-## Open Questions
+## GA transition decision (2026-12-08)
 
-- `4.0.0` sorts below the `4.0.N-preview` versions already published. Should the 4.0 release instead
-  ship each package at its current patch with the label dropped (`4.0.N`), which keeps every package
-  monotonic?
+Owner-approved in [#2085](https://github.com/elsa-workflows/elsa-foundation/issues/2085); see the
+amendment to ADR 0067. A uniform `4.0.0` reset is rejected because it sorts below published
+`4.0.N-preview` with N greater than zero. Keeping the numeric patch and stripping only the label
+would be SemVer-monotonic but would require an exception to the implemented numeric gate.
+Use the normal next-patch computation with no label instead; no special reset or suffix-only mode.
+
+- **GA-001:** Compute against a frozen exact source commit, dependency map and publish-state revision
+  for the approved stable package inventory and its first-party dependency closure. Excluded and
+  retired package IDs retain their records and must not become stable incidentally. The ordinary
+  numeric patch and Line A rules remain in force, including first-publication and partial-publish
+  rules. Feed observations are validation, not inputs to version allocation. ADR 0080 D4 suspends
+  Line A until GA, but as of 2026-12-11 the two-line machinery is still implemented (`VersionLines.props`
+  lists ten members, `Directory.Build.props`, `PackageVersioning.props`, `PackageRanges.targets` and the
+  calculator apply them) and #2576, which retires it, is open. Reconcile actual contract membership,
+  graph/tooling and constitution §E5 (`.specify/memory/constitution.md`, v6.5.1: one version line until
+  GA) with the two-line rule at the cut, through the applicable ratification gate. Record the reviewed GA
+  inventory in the candidate plan (#6732) and the manifest (GA-004), the host pin closure with the GA-002
+  qualification evidence, and the §E5 ratification on #2085. No early policy change is implied. The
+  coordinated GA version must exceed every member's previous record; verify against the actual inventory
+  rather than assuming the historical member list is current.
+- **GA-002:** Provide a non-publishing candidate production mode with final stable package versions.
+  It must not publish to public feeds or change publish-state. Qualify actual candidate packages,
+  images and Studio distributions in controlled immutable storage; include stable dependency closure,
+  host pins, profile locks, API/migration baselines and the approved release gates. Clearing the label
+  must not trigger automatic stable publication. Coordinate competing producers and reject a stale
+  or invalidated candidate plan. Candidate producer results MUST be ineligible for the downstream
+  writers until artifact promotion is separately authorized: `docker.yml` admits any successful
+  `Packages` run from `push` or `workflow_dispatch`, and `studio-docker.yml` admits a `Studio Packages`
+  run whose publish target is `feedz-preview` or `public-release` with the repository publishing gate
+  enabled; neither may accept a candidate run.
+- **GA-003:** Build the candidate once using the final package metadata. A preview artifact cannot
+  be relabelled as stable without changing it. Release publication must consume the exact qualified
+  artifacts, never compile, repack or rebuild them. A release tag identifies the manifest; it is not
+  a build trigger. Container tagging and any registry signing transformations must preserve and
+  verify the approved producer-artifact relationship. The remaining publication paths are held to
+  this: the `Packages` workflow keeps refusing every GitHub Release except the metadata-only
+  contributor checkpoint, and the `Studio Packages` `public-release` target, which today takes a stable
+  `v4.x.y` tag, derives the version from it and rebuilds before publishing when
+  `ELSA_STUDIO_CONSOLIDATED_PUBLISHING` is enabled, MUST refuse until promotion replaces it.
+- **GA-004:** Generate a complete immutable product release manifest from verified inventories:
+  source, publish-state, candidate and product release identities; exact package IDs, lines and
+  versions; original producer identities and artifact digests; supported OCI index/platform digests,
+  Studio distributions, profile locks, signed evidence/SBOM/provenance and qualification/approval
+  records. Reused unchanged artifacts retain their original producer. Consumers can pin the release
+  composition rather than infer package versions from the release number.
+- **GA-005:** Promotion requires separately recorded release authorization, exact candidate approval,
+  valid artifact evidence, expected publication state and monotonic destination preflight. Preserve
+  FR-011, FR-012 and FR-014–FR-021, with additional exact-artifact verification for GA; an input
+  fingerprint alone does not establish byte identity. Publish in dependency order, record verified
+  outcomes per destination, resume partial/unknown publication only from the same candidate, refuse
+  mismatches and never overwrite. Announce completion and resume ordinary stable selective
+  publishing only after reconciliation. No public release is authorized by this decision.
+- **GA-006:** Establish the first released API surface baseline (where no previous stable baseline
+  exists) and complete the public API magnitude gate for subsequent releases (#6735). The migration
+  baseline is the one-time squash to one initial migration per context and provider at the announced
+  release candidate freeze, tracked in #2580 (ADR 0080 D4); #1976 is closed as a duplicate of #2580 and
+  is kept as decision lineage only. Require the #2580 freeze and native provider evidence for the exact
+  final candidate. Existing preview qualification is not a substitute for exact final candidate
+  evidence.
+
+Implementation units: #6732 (candidate), #6733 (manifest), #6734 (promotion), #6735 (API baseline).
+Existing qualification and producer owners retain custody. #2085 remains the GA acceptance index.
 
 ## Decisions
 
@@ -492,12 +554,14 @@ Recorded when #2081 and #2082 made `packages.yml` publish through `tools/version
   build pushes nothing for the gate to protect.
 - **A GitHub Release publishes nothing until the 4.0 release cut, #2085**; its job fails and says so. The release path
   it replaces stamped a global `/p:Version` and pushed with `--skip-duplicate` to feedz.io and nuget.org, which FR-005
-  and FR-011 forbid, and a stable `4.0.0` on either feed would sort above every computed `4.0.N-preview`. Failing is the
+  and FR-011 forbid, and uniform `4.0.0` would sort below computed `4.0.N-preview` where N > 0 (resolved in the
+  2026-12-08 GA transition decision above). Failing is the
   loud choice: a release that quietly published nothing, or published the old way, would each look like success.
 - **Amendment, 2026-10-07 (#2426/#2478):** the owner accepted one metadata-only contributor checkpoint exception: only
   a `prereleased` or `published` action with `prerelease: true` and a valid `contributor-preview-YYYY-MM-DD.N` tag may
   succeed. It creates no package artifact or feed write, and is excluded from the Docker image path. Ordinary and
-  stable releases retain the refusal above.
+  stable releases retain the refusal above until the reviewed, separately authorized promotion path
+  is implemented; this documentation amendment does not enable it.
 
 Recorded 2026-09-28, when #2083 gave the repair workflow its `last_publish_commit` reset mode
 ([README, Repair](../../tools/versioning/README.md#repair)).

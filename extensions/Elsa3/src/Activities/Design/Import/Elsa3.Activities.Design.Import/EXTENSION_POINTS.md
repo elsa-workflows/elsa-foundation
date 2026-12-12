@@ -13,7 +13,15 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
 - **Purpose:** converts a reviewed collection plan into Activity/Workflow Design mutations.
 - **Default implementation:** `Elsa3ReusableActivityImportMaterializer` from `Elsa3.Mapping`.
 - **Invariant:** exact planned reference rewrites only; recursive composition is never replaced by separate-workflow execution. A replacement must also build each reusable activity version's `GraphManifest` from the `Body` it returns beside it, because the importer judges the credential-literal rule on `Body` (see Mapped bodies). It returns the reusable versions in publish order: every version after the versions it uses, the versions of one definition ascending.
+- **Tenant:** the importer passes the tenant the import writes to (the access scope's, else the request's). Whatever an implementation reads from what is already published, it reads from that tenant only.
 - **Mapped bodies:** each `ImportedReusableActivity` carries its mapped workflow state as `Body`, so the importer can admit it before the commit. The importer judges `Body`, not the version's `GraphManifest` (the graph manifest format belongs to the graph activity module, which the import does not reference), so an implementation must build the manifest from that `Body` and put no activity input into it that the body does not hold; a manifest built otherwise is published unjudged. The default implementation builds the payload's `rootActivity` from the body's root in the same call (`ReusableActivityCollectionCredentialLiteralTests` pins it).
+
+### `IReusableActivityImportBlockedItemAnalyzer`
+
+- **Kind:** Design mapping strategy, beside `IReusableActivityImportMaterializer`.
+- **Purpose:** converts the plan items an apply left out because a reusable workflow they use was refused, for their own conversion diagnostics only, so one migration `inventory` lists every finding (#6242). The import run calls it when its request sets `AnalyzeBlockedItems` (the migration CLI does; startup reconciliation does not).
+- **Default implementation:** `Elsa3ReusableActivityImportMaterializer` from `Elsa3.Mapping`.
+- **Invariant:** writes nothing, and the items stay left out. Each diagnostic names its item by `SourceVersionId` metadata. A reference to a reusable that converts reads its converted contract; one that does not reads what its Elsa 3 definition declares, and the routing findings only the converted contract could settle are left out.
 
 ### `IReusableActivityTriggerClassifier`
 
@@ -72,7 +80,14 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
 - **Implementation:** `PublisherReusableActivityImportPublisher`, registered by `Elsa3ImportActivitiesPublishingFeature`
   (`Elsa3.Activities.Design.Import.Publishing`), which also registers `ReusableActivityImportPublishPhase`.
 - **Invariant:** a refusal is an outcome, never an exception; infrastructure failures propagate and the phase records
-  them as `activity.publication.failed` for that version only. The publisher must resolve the import's tenant.
+  them as `activity.publication.failed` for that version only. A `SchemaWriteRefusedException` is a refusal wherever it
+  is raised: the publisher returns it as an outcome, and the phase records one from its own draft write or from a
+  publisher that throws it, wrapped or not, as a refused state with the refusal's code, family and both versions
+  (`ReusableActivityImportRefusals`, #5972). The engine-start folder import skips the version with its first error's
+  message, so the family and versions reach the log; for a schema refusal or an unexpected failure it says the next
+  start tries again instead of giving the upload remediation, and any other refusal keeps its remediation. A version
+  blocked by a dependency names only that dependency, whose own skip says why.
+- **Tenant:** the publisher must resolve the import's tenant.
 - **Absence:** without an implementation, an apply that selects a reusable workflow is refused before anything is
   written with `ELS3-REUSABLE-PUBLISHING-UNAVAILABLE`.
 - **Publish phase:** after the commit, `ReusableActivityImportPublishPhase` publishes the mutation's reusable versions
@@ -87,14 +102,14 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
 
 - **Kind:** replaceable pure analysis strategy.
 - **Default implementation:** `ReusableActivityCollectionAnalyzer`.
-- **Output:** deterministic identities, exact rewrites, direct-start wrapper facts, missing/unsupported diagnostics, and complete cycle paths.
+- **Output:** deterministic identities, exact rewrites, start-trigger facts, dispatch-to-activity refusals, missing/unsupported diagnostics, and complete cycle paths.
 - **Uses:** `IReusableActivityTriggerClassifier` when registered.
 
 ## Authorized HTTP contract
 
 `Elsa3ImportActivitiesFeature` exposes these permission-guarded routes:
 
-- `POST migration/elsa3/reusable-activities/collections` — bounded authored-definition array upload.
+- `POST migration/elsa3/reusable-activities/collections` — upload a raw authored-definition JSON array or a multipart selection of JSON and ZIP files as one collection. Each JSON document can contain a single definition or an array.
 - `GET .../collections/{collectionHandle}/analysis` — deterministic, side-effect-free, offset-paged analysis.
 - `POST .../collections/{collectionHandle}/selection` — authoritative dependency-closure expansion and readiness.
 - `POST .../collections/{collectionHandle}/apply` — exact Plan ID, selection, tenant-plus-user
@@ -102,8 +117,14 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
   `elsa3-import:manage` and `workflows/publishing:manage`, because it publishes the imported reusable activities.
 - `GET .../imports/{idempotencyKey}` — durable lost-response reconciliation.
 
-Uploads default to 16 MiB, 20,000 source versions, a 24-hour lifetime, and analysis pages of at
-most 500 rows. Hosts may lower or raise these finite bounds through `ReusableActivityImportOptions`.
+The default `ReusableActivityImportOperationService` implements `IReusableActivityExportFileUpload`.
+Hosts that replace `IReusableActivityImportOperationService` can implement that optional interface on
+the same instance to accept multipart uploads. A raw-only service returns HTTP 415 with
+`elsa3.import.raw-collection-only` before reading the files. Studio can then submit a single JSON
+file to that service using its original JSON-array contract.
+
+A selection allows 16 MiB of uploaded file data, 32 MiB of expanded JSON, 2,000 ZIP entries
+and 20,000 source versions by default. Collections expire after 24 hours and analysis pages contain at most 500 rows. Hosts may lower or raise these finite bounds through `ReusableActivityImportOptions`.
 Apply never falls back to `ExecuteWorkflow`; recursive reusable composition remains a blocking
 diagnostic with a complete typed cycle.
 
@@ -190,3 +211,9 @@ states (spec 188 credential-literal contract, Known gaps).
 - Activity catalog reconciliation that consumes the imported data: [`Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md`](../../../../../../../essentials/src/Activities/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md).
 - Repo-wide index: [`EXTENSION_POINTS.md`](../../../../../../../EXTENSION_POINTS.md).
 - Constitutional basis: §2.6.1 + §2.22.1.
+
+## Draft-first collection Apply
+
+Studio posts the reviewed collection to `collections/{collectionHandle}/apply-drafts`. The published activity choice is bound to its idempotency key. The existing `apply` operation keeps its original request type and publication behavior. Publication choices belong to `apply-drafts`. Both routes require import and publication management permission. A composed activity publisher is required for reusable selections so deferred publication can resolve reserved identities.
+
+Custom operation services implement `IReusableActivityDraftImport` to offer draft Apply. The commit command must implement `IReusableActivityDraftImportCommand` and write current workflow drafts, reusable drafts and their reservations atomically. The operation store implements `IImportedActivityDraftReservations` for tenant-scoped lookup of the reserved version ID and SemVer. Missing draft support returns HTTP 501 before mutation.

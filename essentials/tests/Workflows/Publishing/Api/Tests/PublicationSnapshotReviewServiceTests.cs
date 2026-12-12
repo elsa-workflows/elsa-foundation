@@ -1,5 +1,6 @@
-using Elsa.Workflows.Publishing.Services;
 using System.Text.Json;
+using Elsa.Activities.Design.Core.Models;
+using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Publishing.Core.Models;
@@ -15,12 +16,60 @@ public sealed class PublicationSnapshotReviewServiceTests
     private readonly WorkflowDefinitionState _state = WorkflowDefinitionState.Empty;
 
     [Fact]
+    public void Empty_candidate_has_a_fixed_first_stable_hash()
+    {
+        // SHA-256 independently pinned from the canonical empty layout/state JSON projection.
+        Assert.True("sha256:eb53c973042b5f07e7fb6a0d30beec54afb06efbd225a90ded92a95a73c85c12" == _service.ComputeCandidateHash(_state, []),
+            "PublicationSnapshotReviewService empty candidate: first-stable hash freeze; changes require an explicit identity/migration decision.");
+    }
+
+    [Fact]
     public void Candidate_hash_is_stable_across_opaque_layout_property_order()
     {
-        var first = Layout("""{"zoom":1,"label":"test"}""");
-        var second = Layout("""{"label":"test","zoom":1}""");
+        var first = Layout("""{"zoom":1.0,"label":"\u0074est"}""");
+        var second = Layout("""{"label":"test","zoom":1e0}""");
 
         Assert.Equal(_service.ComputeCandidateHash(_state, first), _service.ComputeCandidateHash(_state, second));
+    }
+
+    [Fact]
+    public void Candidate_hash_distinguishes_exact_data_and_opaque_node_identity()
+    {
+        var first = Layout("""{"n":100000000000000000000000000000000000001,"nil":null,"items":[1,2]}""");
+        foreach (var changed in new[]
+                 {
+                     """{"n":100000000000000000000000000000000000002,"nil":null,"items":[1,2]}""",
+                     """{"n":100000000000000000000000000000000000001,"items":[1,2]}""",
+                     """{"n":100000000000000000000000000000000000001,"nil":null,"items":[2,1]}""",
+                     """{"N":100000000000000000000000000000000000001,"nil":null,"items":[1,2]}"""
+                 })
+            Assert.NotEqual(_service.ComputeCandidateHash(_state, first), _service.ComputeCandidateHash(_state, Layout(changed)));
+        Assert.NotEqual(_service.ComputeCandidateHash(_state, [first[0] with { NodeId = "node\ud800" }]),
+            _service.ComputeCandidateHash(_state, [first[0] with { NodeId = "node\ufffd" }]));
+    }
+
+    [Fact]
+    public void Candidate_hash_includes_structured_workflow_input_default_and_input_metadata()
+    {
+        var input = new InputDefinition("order", "Order", new("Any"), null, "Order", null, false, DefaultSyntax: "Literal");
+        var first = input with { DefaultValue = JsonSerializer.Deserialize<JsonElement>("""{"id":100000000000000000000000000000000000001,"lines":[1,2]}""") };
+        var equivalent = input with { DefaultValue = JsonSerializer.Deserialize<JsonElement>("""{"lines":[1,2],"id":100000000000000000000000000000000000001}""") };
+        var changed = input with { DefaultValue = JsonSerializer.Deserialize<JsonElement>("""{"id":100000000000000000000000000000000000002,"lines":[1,2]}""") };
+
+        Assert.Equal(HashInput(first), HashInput(equivalent));
+        Assert.NotEqual(HashInput(first), HashInput(changed));
+        Assert.NotEqual(HashInput(first), HashInput(first with { DisplayName = "Order details" }));
+    }
+
+    [Fact]
+    public void Candidate_hash_distinguishes_explicit_json_null_from_absence()
+    {
+        var input = new InputDefinition("order", "Order", new("Any"), null, "Order", null, false);
+        var nullValue = JsonSerializer.Deserialize<JsonElement>("null");
+        var literal = input with { DefaultSyntax = "Literal" };
+
+        Assert.Equal(HashInput(input), HashInput(input with { DefaultValue = nullValue }));
+        Assert.NotEqual(HashInput(literal), HashInput(literal with { DefaultValue = nullValue }));
     }
 
     [Fact]
@@ -85,6 +134,8 @@ public sealed class PublicationSnapshotReviewServiceTests
 
         Assert.NotEqual(expired.PreflightToken, replacement.PreflightToken);
     }
+
+    private string HashInput(InputDefinition input) => _service.ComputeCandidateHash(_state with { Inputs = [input] }, []);
 
     private static DesignMetadataRecord[] Layout(string additionalProperties) =>
         [new("node-1", 10, 20, AdditionalProperties: JsonDocument.Parse(additionalProperties).RootElement.Clone())];

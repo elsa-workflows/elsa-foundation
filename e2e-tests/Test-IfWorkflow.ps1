@@ -20,8 +20,8 @@ param(
 
 Write-Host "== If / decision workflow ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
-$ifVer     = Invoke-Step "resolve If"        { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.If.Activities.If' }
+$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
+$ifVer     = Invoke-Step "resolve If"        { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.If' }
 
 $conditions = if ($Condition -eq "both") { @($true, $false) } else { @([bool]::Parse($Condition)) }
 

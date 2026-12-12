@@ -16,7 +16,7 @@ param(
 
 Write-Host "== Typed variables & collection kinds ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$seq = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
+$seq = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
 
 $vars = @(
     (New-TypedVariableDef -Key "vInt"  -Alias "Int32"   -Default 0),

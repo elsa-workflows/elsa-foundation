@@ -3,7 +3,9 @@ using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Configuration;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
@@ -197,14 +199,13 @@ public sealed class RuntimeBoundedSourceLeaseTests
         try
         {
             var services = new ServiceCollection();
-            services.AddWorkflowRuntime();
+            WorkflowPublicationDefaults.Add(services);
             services.AddSingleton<IPersistenceAccessContextAccessor>(new SelectedAccessor(privileged));
-            new RuntimeEntityFrameworkCoreFeature
+            new RuntimeArtifactsEntityFrameworkCoreFeature
             {
                 Provider = "Sqlite", ConnectionString = "Data Source=" + path + ";Pooling=False",
                 CacheWorkflowExecutables = cache,
-                RecoveryContinuationSigningKey = "source-selected-recovery-signing-key-32-bytes",
-                HierarchyCursorSigningKey = "source-selected-hierarchy-signing-key-32-bytes"
+                RecoveryContinuationSigningKey = "source-selected-recovery-signing-key-32-bytes"
             }.ConfigureServices(services);
             await using var provider = services.BuildServiceProvider(validateScopes: true);
             await using var scope = provider.CreateAsyncScope();
@@ -273,7 +274,12 @@ public sealed class RuntimeBoundedSourceLeaseTests
     private sealed class ChangingAccessor(PersistenceScope first, PersistenceScope after) : IPersistenceAccessContextAccessor
     { private int _reads; public PersistenceAccessContext Current => PersistenceAccessContext.Scoped(Interlocked.Increment(ref _reads) == 1 ? first : after); }
     private sealed class Cursor : IRuntimeRecoveryContinuationCodec
-    { public string Encode(string purpose, ReadOnlySpan<byte> payload) => Convert.ToBase64String(payload); public byte[] Decode(string purpose, string token) => Convert.FromBase64String(token); }
+    {
+        public string Encode(string purpose, ReadOnlySpan<byte> payload) => Convert.ToBase64String(payload);
+        public byte[] Decode(string purpose, string token) => Convert.FromBase64String(token);
+        public string EncodeJson(string purpose, ReadOnlySpan<byte> payload) => Encode(purpose, payload);
+        public byte[] DecodeJson(string purpose, string token) => Decode(purpose, token);
+    }
     private sealed class Spy : DbCommandInterceptor
     {
         public List<string> Commands { get; } = [];

@@ -2,8 +2,10 @@ using System.Text.Json;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.SchemaFinalization;
 using Elsa.Persistence.Schema.SchemaFinalization;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Exceptions;
@@ -377,6 +379,8 @@ public sealed class RuntimeArtifactSchemaExtractionTests
     {
         public string Encode(string purpose, ReadOnlySpan<byte> payload) => throw new NotSupportedException();
         public byte[] Decode(string purpose, string token) => throw new NotSupportedException();
+        public string EncodeJson(string purpose, ReadOnlySpan<byte> payload) => Encode(purpose, payload);
+        public byte[] DecodeJson(string purpose, string token) => Decode(purpose, token);
     }
     private sealed class SingleCurrentMember : IEfSchemaFleet
     {

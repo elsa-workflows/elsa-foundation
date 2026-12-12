@@ -47,6 +47,12 @@ still return 200 for a shell with skipped feature requests; use the catalog flag
 | `IRuntimeFeatureCatalogAccessor` | `RuntimeFeatureCatalogAccessor` (`Elsa.Modularity.Nuplane`) | The host uses another runtime catalog source instead of CShells feature assembly providers. |
 | `IRuntimeFeatureCatalogRefresher` | `RuntimeFeatureCatalogRefresher` (`Elsa.Modularity.Nuplane`) | The host needs custom refresh/reload reporting semantics. |
 
+## Host diagnostics contract
+
+`IShellActivationDiagnostics` exposes safe metadata for activation failures that have not recovered.
+Foundation Hosting supplies its shared tracker as a singleton. The optional Attention API uses it
+to report failed activations.
+
 ## Activation context preparation
 
 `IFeatureActivationContextPreparer` (`Elsa.Modularity.Core`) is the single replacement seam for preparing
@@ -76,7 +82,7 @@ Known default contributors:
 
 - `RuntimeFeatureCatalogContributor` - merges CShells runtime feature descriptors discovered from public feature assembly providers.
 - `PackageManifestFeatureCatalogContributor` - merges Nuplane package manifest metadata and feature settings.
-- `FeatureAvailabilityCatalogContributor` (`Elsa.Modularity.Api`) *(cross-domain)* - sets each enabled feature's `Availability` (spec 182, FR-009): available, or dormant with a reason per unmet `[RequiresSchemaVersion]` requirement its class declares, asked of the shared `ISchemaDormancyCheck` (`Elsa.Cluster.Core`). `AddModularityApi` registers the contributor after the runtime contributor, which supplies each feature's class, but composes no check itself: a host composes the default by calling `AddEfSchemaReadability()` or `AddEfSchemaDormancy()` (`Elsa.Cluster.Readability`), or `TryAddSchemaDormancyCheck()` directly for a check with no EF-backed observation source. Without one of those calls the contributor resolves no `ISchemaDormancyCheck`, so every declared requirement reads `NotObserved` and is refused and shown as dormant, never available. `ModularityAttentionContributor` turns a dormant feature into an `Info` Attention item and a schema family whose writes the host refuses into a `Critical` one.
+- `FeatureAvailabilityCatalogContributor` (`Elsa.Modularity.Api`) *(cross-domain)* - sets each enabled feature's `Availability` (spec 182, FR-009): available, or dormant with a reason per unmet `[RequiresSchemaVersion]` requirement its class declares, asked of the shared `ISchemaDormancyCheck` (`Elsa.Cluster.Core`). `AddModularityApi` registers the contributor after the runtime contributor, which supplies each feature's class, but composes no check itself: a host composes the default by calling `AddEfSchemaReadability()` or `AddEfSchemaDormancy()` (`Elsa.Cluster.Readability`), or `TryAddSchemaDormancyCheck()` directly for a check with no EF-backed observation source. Without one of those calls the contributor resolves no `ISchemaDormancyCheck`, so every declared requirement reads `NotObserved` and is refused and shown as dormant, never available. `ModularityAttentionContributor` from [Elsa.Attention.Api](../../../../extensions/Attention/src/Api/EXTENSION_POINTS.md) turns a dormant feature into an `Info` Attention item and a schema family whose writes the host refuses into a `Critical` one.
 
 Known activation guards:
 

@@ -172,8 +172,8 @@ public static class Elsa3MigrationCompatibility
         return Elsa3MigrationResult<T>.Failure(new Elsa3MigrationDiagnostic(
             Elsa3MigrationDiagnosticSeverity.Error,
             Elsa3MigrationDiagnosticCodes.UnsupportedInputKind,
-            $"Elsa 3 migration input kind '{inputKind}' is not supported by this boundary.",
-            guidance: "Use authored Elsa 3 workflow definition input for definition import. Elsa 3 workflow instance state requires a separate explicit migration tool.",
+            $"The import was given input of kind '{inputKind}', and it takes exported Elsa 3 workflow definitions only.",
+            guidance: "Give the import exported Elsa 3 workflow definitions. The state of running Elsa 3 workflow instances cannot be imported here; moving it needs a separate tool.",
             metadata: metadata));
     }
 
@@ -190,8 +190,8 @@ public static class Elsa3MigrationCompatibility
         return Elsa3MigrationResult<T>.Failure(new Elsa3MigrationDiagnostic(
             Elsa3MigrationDiagnosticSeverity.Error,
             Elsa3MigrationDiagnosticCodes.LiveInstanceResumeUnsupported,
-            "Elsa 3 workflow instance state cannot be resumed as Elsa 4 runtime execution state.",
-            guidance: "Drain or complete Elsa 3 workflow instances before cutover, or run an explicit external migration tool that creates native Elsa 4 workflow executions.",
+            "A running Elsa 3 workflow instance cannot continue in Elsa 4: Elsa 4 cannot resume from the state Elsa 3 saved for it.",
+            guidance: "Let the running Elsa 3 instances finish in Elsa 3 before you switch over. An instance that has to continue in Elsa 4 needs a separate migration tool, one that starts it there as a new Elsa 4 workflow execution.",
             metadata: metadata));
     }
 }
@@ -201,6 +201,19 @@ public static class Elsa3MigrationDiagnosticCodes
     public const string UnsupportedInputKind = "ELS3-MIGRATION-UNSUPPORTED-INPUT";
     public const string LiveInstanceResumeUnsupported = "ELS3-MIGRATION-LIVE-INSTANCE-UNSUPPORTED";
     public const string DefinitionMappingFailed = "ELS3-MIGRATION-DEFINITION-MAPPING-FAILED";
+}
+
+/// <summary>
+/// Metadata keys a diagnostic carries as structured data, so migration tooling never parses a message (spec 1237 FR-016a).
+/// </summary>
+public static class Elsa3MigrationDiagnosticMetadataKeys
+{
+    /// <summary>
+    /// The component a component diagnostic names: the Elsa 3 activity type of an unmapped activity, the function name of
+    /// an undeclared function or global, the type name of an unregistered variable type, or the trimmed Elsa 3 storage
+    /// driver type.
+    /// </summary>
+    public const string ComponentName = "ComponentName";
 }
 
 public enum Elsa3MigrationInputKind

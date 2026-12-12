@@ -3,7 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
@@ -33,15 +34,16 @@ public sealed class Elsa3JsonReconciliationRestartTests : IDisposable
         try
         {
             var rows = await host.CountDesignRowsAsync();
-            var records = await PublicationRecordsAsync(host, "caller", "approval", "http-hello");
-            Assert.Contains(host.Warnings.Entries, entry => entry.Contains("1 reusable activities and 3 workflows in place; 3 workflows published by this start; 0 skipped", StringComparison.Ordinal));
+            var records = await PublicationRecordsAsync(host, "caller", "http-hello");
+            // The workflows are caller and http-hello: the approval reusable has no workflow (#6325).
+            Assert.Contains(host.Warnings.Entries, entry => entry.Contains("1 reusable activities and 2 workflows in place; 2 workflows published by this start; 0 skipped", StringComparison.Ordinal));
 
             host = await host.RestartAsync(_folder.FullName);
 
             Assert.Equal(rows, await host.CountDesignRowsAsync());
-            Assert.Equal(records, await PublicationRecordsAsync(host, "caller", "approval", "http-hello"));
+            Assert.Equal(records, await PublicationRecordsAsync(host, "caller", "http-hello"));
             // The publish-once check, not only PublishWorkflow's own short-circuit, kept this start from publishing.
-            Assert.Contains(host.Warnings.Entries, entry => entry.Contains("1 reusable activities and 3 workflows in place; 0 workflows published by this start; 0 skipped", StringComparison.Ordinal));
+            Assert.Contains(host.Warnings.Entries, entry => entry.Contains("1 reusable activities and 2 workflows in place; 0 workflows published by this start; 0 skipped", StringComparison.Ordinal));
         }
         finally
         {
@@ -103,7 +105,7 @@ public sealed class Elsa3JsonReconciliationRestartTests : IDisposable
         var host = await Elsa3ImportHost.StartAsync(withHttp: true, reconcileFolder: _folder.FullName);
         try
         {
-            var v1 = await host.ReadAsync(services => WorkflowVersionIdAsync(services, "http-hello", "1.0.0"));
+            var v1 = await host.ReadAsync(services => WorkflowVersionIdAsync(services, "http-hello", "1.1.0"));
             await host.PublishWorkflowAsync(v1!);
 
             host = await host.RestartAsync(_folder.FullName);

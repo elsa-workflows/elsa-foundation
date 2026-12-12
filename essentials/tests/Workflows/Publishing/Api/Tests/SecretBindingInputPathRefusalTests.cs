@@ -61,7 +61,12 @@ public sealed class SecretBindingInputPathRefusalTests
         { typeof(Fault), "faultType", Echoed },
         // Written to the console, where the resolved value would leave the workflow.
         { typeof(WriteLine), "text", Echoed },
-        { typeof(WriteLines), nameof(WriteLines.Lines), Echoed }
+        { typeof(WriteLines), nameof(WriteLines.Lines), Echoed },
+        // Written to the host's logging (spec 1254 FR-010).
+        { typeof(Log), "message", Echoed },
+        { typeof(Log), "arguments", Echoed },
+        { typeof(Log), "attributes", Echoed },
+        { typeof(Log), "category", Echoed }
     };
 
     [Theory]

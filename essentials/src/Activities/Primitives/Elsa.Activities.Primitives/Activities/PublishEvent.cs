@@ -24,15 +24,15 @@ namespace Elsa.Activities.Primitives.Activities;
 /// </para>
 /// <para>
 /// A nonblank <see cref="CorrelationId"/> scopes resume fan-in to same-name Event waits that retained the same
-/// authored value (#1001). A null or blank value preserves broadcast delivery, and correlation never filters the
-/// published-trigger start fan-out. <see cref="Payload"/> rides as the stimulus input the way the API dispatch
-/// surface carries one.
+/// authored value (#1001). A null or blank value preserves broadcast delivery. On the default (kernel) host a
+/// correlated publish starts no workflow: Event starts listen on the event name alone (spec 1259).
+/// <see cref="Payload"/> rides as the stimulus input the way the API dispatch surface carries one.
 /// </para>
 /// </remarks>
 [RefusesSecretBinding(nameof(EventName), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Payload), SecretBindingRefusalReason.PersistedByActivity)]
-[Activity(Icon = "Radio")]
+[Activity("Elsa.PublishEvent", Icon = "Radio")]
 [ActivityOutcome(ActivityOutcomes.Done)]
 public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<ActivityUnit>
 {
@@ -44,7 +44,10 @@ public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<Activ
     [Required]
     public string EventName { get; set; } = null!;
 
-    /// <summary>An optional correlation id that scopes matching Event wait resumes; null or blank preserves broadcast delivery.</summary>
+    /// <summary>
+    /// An optional correlation id that scopes matching Event wait resumes; null or blank preserves broadcast delivery.
+    /// On the default (kernel) host a correlated publish starts no workflow (spec 1259).
+    /// </summary>
     [ActivityInput(Key = nameof(CorrelationId))]
     public string? CorrelationId { get; set; }
 

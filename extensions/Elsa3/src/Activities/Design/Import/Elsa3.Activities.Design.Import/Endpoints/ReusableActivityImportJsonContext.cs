@@ -5,9 +5,10 @@ using System.Text.Json.Serialization;
 
 namespace Elsa3.Activities.Design.Import.Endpoints;
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(ReusableActivityImportSelectionRequest))]
 [JsonSerializable(typeof(ReusableActivityImportApplyHttpRequest))]
+[JsonSerializable(typeof(ReusableActivityDraftApplyHttpRequest))]
 [JsonSerializable(typeof(ReusableActivityImportUploadResult))]
 [JsonSerializable(typeof(ReusableActivityImportAnalysisPage))]
 [JsonSerializable(typeof(ReusableActivityImportSelectionReadiness))]
@@ -15,6 +16,15 @@ namespace Elsa3.Activities.Design.Import.Endpoints;
 [JsonSerializable(typeof(ReusableActivityImportProblem))]
 internal partial class ReusableActivityImportJsonContext : JsonSerializerContext
 {
+    internal static ReusableActivityImportJsonContext WireContext { get; } = new(CreateWireOptions());
+
+    private static System.Text.Json.JsonSerializerOptions CreateWireOptions()
+    {
+        var options = Elsa.Serialization.Core.JsonBaseline.CreateCopy();
+        Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options, apiMode: true);
+        return options;
+    }
+
 }
 
 internal sealed record ReusableActivityImportProblem(
@@ -25,4 +35,11 @@ internal sealed record ReusableActivityImportProblem(
     string Instance,
     string ErrorCode,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<Elsa3MigrationDiagnostic>? Diagnostics);
+    IReadOnlyList<Elsa3MigrationDiagnostic>? Diagnostics)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowDefinitionId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowDraftId { get; init; }
+}

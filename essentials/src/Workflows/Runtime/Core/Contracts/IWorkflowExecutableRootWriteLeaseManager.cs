@@ -1,3 +1,5 @@
+using Elsa.Persistence.Core.Models;
+
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>
@@ -14,7 +16,7 @@ public interface IWorkflowExecutableRootWriteLeaseManager
     /// counts, depth and aggregate source bytes. Never trust caller closure data or enumerate unrelated store material.
     /// Default/decorators refuse. Cancellation/renewal loss remains cancellation, and grants are not independent authority.</remarks>
     ValueTask ExecuteFencedAsync(IReadOnlyCollection<Models.WorkflowExecutableIdentity> roots, string leaseId,
-        Models.PersistenceScope expectedScope, Models.RuntimeSourceReadLimits limits,
+        PersistenceScope expectedScope, Models.RuntimeSourceReadLimits limits,
         Func<string, string, Models.WorkflowExecutableIdentity?, CancellationToken, ValueTask> authorizeRead,
         Func<IReadOnlyList<Models.WorkflowExecutableRootWriteLease>, CancellationToken, ValueTask> write,
         CancellationToken cancellationToken = default) =>

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
+using Elsa.Activities.DispatchWorkflow.Runtime.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -9,14 +10,18 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Activities.DispatchWorkflow.Design.Services;
 
-/// <summary>Resolves each static DispatchWorkflow target to one exact live Published executable/source pin.</summary>
+/// <summary>
+/// Resolves each literal DispatchWorkflow target to one exact live Published executable/source pin. A target given by an
+/// expression gets no pin and no dependency: the node is marked, and the activity resolves it when the step runs
+/// (spec 1255).
+/// </summary>
 public sealed class DispatchPinSource(
     IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
     IWorkflowExecutableStore executableStore,
     IWorkflowExecutableInputValidator inputValidator,
     TimeProvider timeProvider) : IExecutableCompilationSource, IExecutableNodeMetadataSource
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private const string WorkflowDefinitionIdInput = "WorkflowDefinitionId";
     private const string InputsInput = "Inputs";
 
@@ -49,53 +54,59 @@ public sealed class DispatchPinSource(
         if (context.Request.Scope is not (WorkflowExecutableReferenceScope.Published or WorkflowExecutableReferenceScope.TestRun))
             throw new ArgumentException($"DispatchWorkflow is not supported in executable scope '{context.Request.Scope}'.");
 
-        var references = await sourceReferenceStore.ListAllAsync(
-            WorkflowExecutableReferenceScope.Published,
-            liveOnly: true,
-            now: timeProvider.GetUtcNow(),
-            cancellationToken);
-        var referencesByDefinition = references
-            .Where(reference => StringComparer.Ordinal.Equals(reference.TenantId, context.TenantId))
-            .GroupBy(reference => reference.DefinitionId, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+        // Spec 1255 FR-004: the candidates of a literal target are the ones a computed target gets when the step runs,
+        // read once per definition this workflow names.
+        var now = timeProvider.GetUtcNow();
+        var candidatesByDefinition = new Dictionary<string, IReadOnlyList<WorkflowExecutableSourceReference>>(StringComparer.Ordinal);
         var metadata = new List<ExecutableNodeMetadataClaim>(dispatchNodes.Length);
         var dependencies = new List<ExecutableDependencyClaim>(dispatchNodes.Length);
 
         foreach (var node in dispatchNodes.OrderBy(item => item.ExecutableNodeId, StringComparer.Ordinal))
         {
-            var definitionId = ReadDefinitionId(node);
-            if (!referencesByDefinition.TryGetValue(definitionId, out var candidates))
-                throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' must resolve to exactly one accessible live Published artifact.");
-
-            var artifactIds = candidates
-                .Select(candidate => candidate.ArtifactId)
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal)
-                .ToArray();
-            if (artifactIds.Length != 1)
-                throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' must resolve to exactly one accessible live Published artifact.");
-
-            var artifactId = artifactIds[0];
-            var source = candidates
-                .Where(candidate => StringComparer.Ordinal.Equals(candidate.ArtifactId, artifactId))
-                .OrderByDescending(candidate => candidate.PublishedAt)
-                .ThenBy(candidate => candidate.SourceReferenceId, StringComparer.Ordinal)
-                .First();
-            var executable = await executableStore.FindAsync(artifactId, cancellationToken)
-                ?? throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' references missing executable '{artifactId}'.");
-            if (!StringComparer.Ordinal.Equals(executable.Identity.ArtifactId, artifactId))
-                throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' resolved inconsistent executable/source identity.");
-            if (executable.InputContract is null ||
-                executable.InputContract.Version != WorkflowExecutableInputContract.CurrentVersion)
+            if (ReadDefinitionId(node) is not { } definitionId)
             {
-                throw new ArgumentException(
-                    $"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' resolves a legacy executable that must be recompiled and republished.");
+                // Spec 1255 FR-010: the target is chosen when the step runs, so nothing is resolved, checked or pinned here.
+                metadata.Add(new ExecutableNodeMetadataClaim(
+                    node.ExecutableNodeId,
+                    DispatchWorkflowConstants.ComputedTargetMetadataKey,
+                    DispatchWorkflowConstants.ComputedTargetMetadataValue));
+                continue;
             }
+
+            if (!candidatesByDefinition.TryGetValue(definitionId, out var candidates))
+            {
+                candidates = await DispatchTargetResolver.ListCandidatesAsync(
+                    sourceReferenceStore, context.TenantId, definitionId, now, cancellationToken);
+                candidatesByDefinition[definitionId] = candidates;
+            }
+
+            var resolution = await DispatchTargetResolver.ResolveAsync(
+                candidates,
+                executableStore,
+                cancellationToken);
+            switch (resolution.Refusal)
+            {
+                case DispatchTargetRefusal.NotPublished:
+                    throw new WorkflowExecutableTargetNotPublishedException(node.ExecutableNodeId, definitionId,
+                        $"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' must resolve to exactly one accessible live Published artifact.");
+                case DispatchTargetRefusal.Ambiguous:
+                    throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' must resolve to exactly one accessible live Published artifact.");
+                case DispatchTargetRefusal.MissingExecutable:
+                    throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' references missing executable '{resolution.ArtifactId}'.");
+                case DispatchTargetRefusal.InconsistentExecutable:
+                    throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' resolved inconsistent executable/source identity.");
+                case DispatchTargetRefusal.RepublishNeeded:
+                    throw new ArgumentException(
+                        $"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' resolves a legacy executable that must be recompiled and republished.");
+            }
+
+            var executable = resolution.Executable!;
+            var source = resolution.Source!;
 
             var (literalInputs, isComplete) = ReadInputs(node);
             var validation = isComplete
-                ? inputValidator.Validate(executable.InputContract, literalInputs)
-                : inputValidator.ValidateKnownInputs(executable.InputContract, literalInputs);
+                ? inputValidator.Validate(executable.InputContract!, literalInputs, executable.ValuePolicies)
+                : inputValidator.ValidateKnownInputs(executable.InputContract!, literalInputs, executable.ValuePolicies);
             if (!validation.IsValid)
             {
                 throw new ArgumentException(
@@ -117,13 +128,16 @@ public sealed class DispatchPinSource(
         return new ExecutableCompilationContribution(metadata, dependencies);
     }
 
-    private static string ReadDefinitionId(ExecutableNode node)
+    /// <summary>The literal target, trimmed; null when the target is given by an expression (spec 1255 FR-001).</summary>
+    private static string? ReadDefinitionId(ExecutableNode node)
     {
         var binding = node.InputBindings.GetValueOrDefault(WorkflowDefinitionIdInput);
         SecretBindingDiagnostics.ThrowIfSecretRead(binding, node.ExecutableNodeId, WorkflowDefinitionIdInput);
-        if (binding is null ||
-            binding.Source != RuntimeInputBindingSource.Literal ||
-            binding.LiteralValue is not { ValueKind: JsonValueKind.String } literal ||
+        if (binding is null)
+            throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' requires a WorkflowDefinitionId: the id of a workflow, or an expression that gives one.");
+        if (binding.Source != RuntimeInputBindingSource.Literal)
+            return null;
+        if (binding.LiteralValue is not { ValueKind: JsonValueKind.String } literal ||
             string.IsNullOrWhiteSpace(literal.GetString()))
             throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' requires a literal nonblank WorkflowDefinitionId.");
 

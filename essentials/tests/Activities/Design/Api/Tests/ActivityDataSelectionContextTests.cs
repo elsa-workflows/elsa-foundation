@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using Elsa.Primitives.Models;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Schema;
@@ -151,7 +153,7 @@ public sealed class ActivityDataSelectionContextTests
     public async Task Real_shared_analysis_rejects_a_missing_producer_with_a_located_finding()
     {
         using var fixture = new Fixture();
-        var request = fixture.Request() with { Query = new() { Source = new ArgumentValue(Element(new
+        var request = fixture.Request() with { Query = new() { Source = ArgumentValue.FromClr(Element(new
         { producerNodeId = "missing", projectionKey = "$result", producerScopeId = "workflow" }), "ActivityResult") } };
         var result = await fixture.Service.ResolveAsync(request, default);
         Assert.Equal("invalid", result.State);
@@ -168,10 +170,46 @@ public sealed class ActivityDataSelectionContextTests
         { Inputs = [new("declared", "Declared", new("String"), false, true, null, "elsa.json")] } };
         var result = await fixture.Service.ResolveAsync(fixture.Request(), default);
         Assert.Equal("supported", result.State);
-        Assert.IsType<VariableReference>(Assert.Single(result.Analysis!.Sources).Binding!.Value);
+        // ADR 0091: an argument value is carried as JSON, so the binding holds the variable reference's JSON form.
+        var binding = Assert.Single(result.Analysis!.Sources).Binding!;
+        Assert.Equal("Input", binding.ExpressionType);
+        Assert.Equal(JsonValueKind.Object, Assert.IsType<JsonElement>(binding.Value).ValueKind);
+        Assert.True(VariableReference.TryParse(binding.Value, out var reference));
+        Assert.Equal("declared", reference!.ReferenceKey);
+        Assert.True(reference.IsWorkflowScope);
         var json = JsonSerializer.Serialize(result, ActivitiesDesignWire.Context.GetTypeInfo(typeof(ActivityDataSelectionContextResponse))!);
         Assert.Contains("\"referenceKey\":\"declared\"", json);
         Assert.DoesNotContain("producerNodeId", json);
+    }
+
+    [Fact]
+    public async Task The_picker_receives_a_declared_input_shape_as_unknown_without_members()
+    {
+        using var fixture = new Fixture(configure: services => services.AddSingleton<IActivitySerializedShapeSource>(new DeclaredShape()));
+        var state = fixture.Store.Draft.State;
+        fixture.Store.Draft.State = state with { Contract = state.Contract with
+        { Inputs = [new("declared", "Declared", new("shop.address"), false, true, null, "elsa.json")] } };
+        var result = await fixture.Service.ResolveAsync(fixture.Request(), default);
+        var shape = Assert.Single(result.Analysis!.Sources).Shape;
+        Assert.Equal(ActivitySerializedShapeState.Unknown, shape.State);
+        Assert.Equal("activity.shape.serialization-profile-unbound", shape.ReasonCode);
+        Assert.Equal(new TypeReference("shop.address"), shape.Type);
+        Assert.Empty(shape.Members);
+    }
+
+    private sealed class DeclaredShape : IActivitySerializedShapeSource
+    {
+        public ValueTask<ActivitySerializedShape?> DescribeResultAsync(IActivityDefinitionVersion admittedVersion, string projectionKey,
+            ImmutableArray<string> memberPath, ActivitySerializedShapeLimits limits, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<ActivitySerializedShape?>(null);
+        public ValueTask<ActivitySerializedShape?> DescribeDeclaredTypeAsync(TypeReference declaredType, string ownerContractIdentity,
+            ImmutableArray<string> memberPath, ActivitySerializedShapeLimits limits, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<ActivitySerializedShape?>(new(ActivitySerializedShapeState.Declared, ActivitySerializedValueKind.Object,
+                declaredType, ownerContractIdentity, "profile", "metadata")
+            {
+                ReasonCode = "activity.shape.declared-type",
+                Members = [new("city", "City", new(ActivitySerializedShapeState.Known, ActivitySerializedValueKind.Scalar, new("String"), ownerContractIdentity, "profile", "metadata"))]
+            });
     }
 
     /// <summary>

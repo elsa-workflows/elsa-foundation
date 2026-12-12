@@ -30,6 +30,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -48,11 +49,11 @@ SHARED_SUFFIXES = (".sln", ".slnx", ".globalconfig", ".ruleset")
 # A spec's published contracts (change_scope EXCLUDE). The one test that reads one, ManagementApiOperationInventoryTests,
 # is in Architecture guards.
 CONTRACTS = "specs/*/contracts/**"
-# The Studio tree is its own solution (Studio/Elsa.Studio.slnx), built and tested by the Studio jobs, and the
+# The Studio tree is its own solution (studio/Elsa.Studio.slnx), built and tested by the Studio jobs, and the
 # tools/studio probes outside a project are run only by the Studio, Weaver and published-image jobs. No server project
 # imports or references them, so such a path no test claims has no server test to select. Their shared build inputs
-# (Studio/Directory.*, Studio/NuGet.config) still select everything: the Extensions' Studio projects import them.
-SEPARATE_TREES = ("Studio/", "tools/studio/")
+# (studio/Directory.*, studio/NuGet.config) still select everything: the Extensions' Studio projects import them.
+SEPARATE_TREES = ("studio/", "tools/studio/")
 PROTOTYPES = "prototypes/"
 
 # A relative path inside an MSBuild file: `../x`, `$(MSBuildThisFileDirectory)../x`, `$(MSBuildProjectDirectory)/../x`.
@@ -86,8 +87,18 @@ class Tree:
         return path in self.file_set or path in self.dirs
 
     @staticmethod
-    def worktree(root: str = ".") -> "Tree":
-        out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, text=True, check=True).stdout
+    def worktree(root: str = ".", include_untracked: bool = False) -> "Tree":
+        """The tracked files; with `include_untracked`, also the files git does not ignore (a local run, spec 1251)."""
+        command = ["git", "-C", root, "ls-files", "-z"]
+        if include_untracked:
+            command += ["--cached", "--others", "--exclude-standard"]
+        out = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+        gone: set[str] = set()
+        if include_untracked:
+            # A file deleted without `git rm` is still in the index; locally it is as gone as a committed deletion.
+            deleted = subprocess.run(["git", "-C", root, "ls-files", "-z", "--deleted"], capture_output=True, text=True,
+                                     check=True).stdout
+            gone = {path for path in deleted.split("\0") if path}
 
         def read_many(paths: list[str]) -> dict[str, str]:
             texts = {}
@@ -98,7 +109,7 @@ class Tree:
                 except OSError:
                     texts[path] = ""
             return texts
-        return Tree([path for path in out.split("\0") if path], read_many)
+        return Tree(sorted({path for path in out.split("\0") if path} - gone), read_many)
 
     @staticmethod
     def revision(rev: str, root: str = ".") -> "Tree":
@@ -194,7 +205,7 @@ def _resolve(base_dir: str, token: str) -> str | None:
 
 
 def _cs_claims(text: str, file_dir: str, top_level: set[str], tree: Tree) -> set[str]:
-    """Repository paths a C# file builds: `Path.Combine(root, "specs", "1017-x", ...)`, a literal "Studio/src/...",
+    """Repository paths a C# file builds: `Path.Combine(root, "specs", "1017-x", ...)`, a literal "studio/src/...",
     or a `../../src/x` relative to the source file. Only paths that exist in the tree count."""
     found = set()
 
@@ -391,7 +402,7 @@ def read_only_by_always_run_jobs(path: str) -> bool:
       (check-catalog-links.py), and the extension-point map in Generated maps fresh.
     - A spec contract (specs/*/contracts/**). change_scope keeps them out of the fast path for
       ManagementApiOperationInventoryTests, which is in Architecture guards.
-    - A solution filter (.slnf). No shard builds one: every shard builds Elsa.Server.slnx. Core-only builds
+    - A committed solution filter (.slnf). PR shards derive their build from Elsa.Server.slnx. Core-only builds
       Elsa.Server.Core.slnf, and Generated maps fresh regenerates and compares every filter."""
     return path.endswith((".md", ".slnf")) or change_scope._matches(path, CONTRACTS)
 
@@ -477,7 +488,7 @@ def fixture_tree() -> Tree:
         "Elsa.Server.slnx": "".join(f'<Project Path="{p}" />' for p in (
             "src/Core/Core.csproj", "src/Leaf/Leaf.csproj", "src/Mid/Mid.csproj", "src/Orphan/Orphan.csproj",
             "tests/Core/Core.Tests.csproj", "tests/Leaf/Leaf.Tests.csproj", "tests/Mid/Mid.Tests.csproj",
-            "tests/Arch/Arch.Tests.csproj", "apps/Host/Host.csproj")),
+            "tests/Arch/Arch.Tests.csproj", "server/apps/Host/Host.csproj")),
         "Elsa.Server.Core.slnf": json.dumps({"solution": {"projects": ["src\\Core\\Core.csproj"]}}),
         "src/Core/Core.csproj": _csproj(),
         "src/Core/Thing.cs": "",
@@ -489,9 +500,9 @@ def fixture_tree() -> Tree:
         "src/Mid/Mid.cs": "",
         "src/Orphan/Orphan.csproj": _csproj(),
         "src/Orphan/Orphan.cs": "",
-        "apps/Shared.targets": "<Project />",
-        "apps/Host/Host.csproj": _csproj("../../src/Mid/Mid.csproj", extra=(
-            '<Compile Include="../../e2e/Probe.cs" />'
+        "server/apps/Shared.targets": "<Project />",
+        "server/apps/Host/Host.csproj": _csproj("../../../src/Mid/Mid.csproj", extra=(
+            '<Compile Include="../../../e2e/Probe.cs" />'
             '<Import Project="$(MSBuildThisFileDirectory)../Shared.targets" />')),
         "e2e/Probe.cs": "",
         "e2e/run.ps1": "",
@@ -499,10 +510,10 @@ def fixture_tree() -> Tree:
         "tests/Leaf/Leaf.Tests.csproj": _csproj("../../src/Leaf/Leaf.csproj", extra=(
             '<None Include="../../specs/9-x/evidence/*.json" CopyToOutputDirectory="PreserveNewest" />')),
         "tests/Mid/Mid.Tests.csproj": _csproj("../../src/Mid/Mid.csproj"),
-        "tests/Mid/Reads.cs": 'var p = Path.Combine(root, "Studio", "src", "fixture.json");',
+        "tests/Mid/Reads.cs": 'var p = Path.Combine(root, "studio", "src", "fixture.json");',
         "tests/Host/Host.Tests.csproj": _csproj(extra=(
             '<PropertyGroup><HostProject>$([System.IO.Path]::GetFullPath(\'$(MSBuildProjectDirectory)/'
-            '../../apps/Host/Host.csproj\'))</HostProject></PropertyGroup>')),
+            '../../server/apps/Host/Host.csproj\'))</HostProject></PropertyGroup>')),
         "tests/Arch/Arch.Tests.csproj": _csproj("../../src/Core/Core.csproj"),
         "tests/Etl/Etl.Tests.csproj": _csproj(extra='<Compile Include="../Shared/*.cs" />'),
         "tests/Shared/Reader.cs": 'var db = Path.Combine(FindRoot(),\n    "fixtures", "etl", "v1.db");',
@@ -511,11 +522,11 @@ def fixture_tree() -> Tree:
         "specs/9-x/evidence/a.json": "",
         "specs/9-x/spec.md": "",
         "docs/guide.md": "",
-        "Studio/src/fixture.json": "",
-        "Studio/src/Studio.Core/Studio.Core.csproj": _csproj(),
-        "Studio/src/Studio.Core/Page.razor": "",
-        "Studio/package.json": "",
-        "Studio/Directory.Build.props": "<Project />",
+        "studio/src/fixture.json": "",
+        "studio/src/Studio.Core/Studio.Core.csproj": _csproj(),
+        "studio/src/Studio.Core/Page.razor": "",
+        "studio/package.json": "",
+        "studio/Directory.Build.props": "<Project />",
         "tools/ci/test-tiers.json": "{}",
         "tools/bpmn/restore_evidence.py": "",
         "README.md": "",
@@ -556,22 +567,22 @@ def self_test() -> int:
     d = run("src/Core/Thing.cs")
     check("core: every dependent, backslash references included",
           not d.everything and {"tests/Core/Core.Tests.csproj", "tests/Leaf/Leaf.Tests.csproj", "tests/Mid/Mid.Tests.csproj",
-                                "tests/Host/Host.Tests.csproj", "apps/Host/Host.csproj"} <= d.affected)
+                                "tests/Host/Host.Tests.csproj", "server/apps/Host/Host.csproj"} <= d.affected)
     d = run("src/Mid/Mid.cs")
     check("a path property to a project is a reference", "tests/Host/Host.Tests.csproj" in d.affected)
     d = run("specs/9-x/evidence/a.json", "src/Leaf/Leaf.cs")
     check("glob evidence maps to its consumer", not d.everything and "tests/Leaf/Leaf.Tests.csproj" in d.affected)
     d = run("e2e/Probe.cs")
-    check("a linked Compile item is placed in its consumer", not d.everything and "apps/Host/Host.csproj" in d.affected
+    check("a linked Compile item is placed in its consumer", not d.everything and "server/apps/Host/Host.csproj" in d.affected
           and "tests/Host/Host.Tests.csproj" in d.affected)
-    d = run("apps/Shared.targets")
-    check("an imported .targets maps to its importer", not d.everything and "apps/Host/Host.csproj" in d.affected)
-    d = run("Studio/src/fixture.json")
+    d = run("server/apps/Shared.targets")
+    check("an imported .targets maps to its importer", not d.everything and "server/apps/Host/Host.csproj" in d.affected)
+    d = run("studio/src/fixture.json")
     check("a C# Path.Combine reader is a consumer", not d.everything and "tests/Mid/Mid.Tests.csproj" in d.affected)
-    d = run("Studio/package.json", "Studio/src/Studio.Core/Page.razor")
+    d = run("studio/package.json", "studio/src/Studio.Core/Page.razor")
     check("the Studio tree selects no server test", not d.everything and not (d.affected & {
         "tests/Core/Core.Tests.csproj", "tests/Leaf/Leaf.Tests.csproj", "tests/Mid/Mid.Tests.csproj"}))
-    for path in ("Directory.Build.props", "VersionLines.props", "Studio/Directory.Build.props", "global.json",
+    for path in ("Directory.Build.props", "VersionLines.props", "studio/Directory.Build.props", "global.json",
                  "NuGet.config", "Elsa.Server.slnx", "tools/ci/test-tiers.json",
                  ".github/workflows/ci.yml", "tools/maps/x.cs", "tools/bpmn/restore_evidence.py", "packages.lock.json",
                  ".editorconfig"):
@@ -674,6 +685,24 @@ def self_test() -> int:
         d = decide([f"prototypes/kernel/{filename}"], build_graph(_tree(files)), arch)
         check(f"a deleted implicit prototype build input retains referenced consumers: {filename}",
               not d.everything and "tests/Prototype/Prototype.Tests.csproj" in d.affected)
+
+    with tempfile.TemporaryDirectory() as repository:
+        subprocess.run(["git", "-C", repository, "init", "--quiet"], check=True)
+        for name, text in (("tracked.cs", ""), ("New.Tests.csproj", _csproj()), (".gitignore", "ignored.txt\n"),
+                           ("ignored.txt", "")):
+            with open(os.path.join(repository, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        subprocess.run(["git", "-C", repository, "add", "tracked.cs", ".gitignore"], check=True)
+        check("the working tree lists tracked files only by default",
+              Tree.worktree(repository).files == [".gitignore", "tracked.cs"])
+        local = Tree.worktree(repository, include_untracked=True)
+        check("a local run also sees untracked files, never ignored ones",
+              local.files == [".gitignore", "New.Tests.csproj", "tracked.cs"])
+        check("an untracked project is part of the local graph", "New.Tests.csproj" in build_graph(local).projects)
+        os.remove(os.path.join(repository, "tracked.cs"))
+        check("a file deleted without git rm is gone from the local tree, and still listed for CI's tracked view",
+              "tracked.cs" not in Tree.worktree(repository, include_untracked=True).files
+              and "tracked.cs" in Tree.worktree(repository).files)
 
     for failure in failures:
         print(f"affected_tests self-test: {failure}", file=sys.stderr)

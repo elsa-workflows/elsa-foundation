@@ -21,8 +21,8 @@ param(
 
 Write-Host "== Variable survives suspend -> resume ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$seq = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
-$ev  = Invoke-Step "resolve Event"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Event' }
+$seq = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
+$ev  = Invoke-Step "resolve Event"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Event' }
 $E = "durvar-$(Get-Random -Max 999999)"
 $token = "survived-$(Get-Random -Max 999999)"
 

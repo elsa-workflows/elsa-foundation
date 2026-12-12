@@ -72,10 +72,10 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
         using var provider = JsonDocument.Parse(providerBytes, new JsonDocumentOptions { MaxDepth = new ReleaseBundleLimits().MaxJsonDepth });
         Fields(provider.RootElement, "providerKey", "schemaVersion", "payload");
         if (Text(provider.RootElement, "providerKey") != version.ProviderKey || Text(provider.RootElement, "schemaVersion") != version.ProviderSchemaVersion ||
-            !JsonElement.DeepEquals(provider.RootElement.GetProperty("payload"), version.ProviderPayload)) throw Refuse("publication_provider_projection_mismatch");
+            !Elsa.Serialization.Core.JsonCanonicalForm.Equals(provider.RootElement.GetProperty("payload"), version.ProviderPayload)) throw Refuse("publication_provider_projection_mismatch");
         var contractBytes = System.Text.Encoding.UTF8.GetBytes(publication.ContractJson); ReleaseRuntimeArtifactCodec.CheckJson(contractBytes, new());
         using var contract = JsonDocument.Parse(contractBytes, new JsonDocumentOptions { MaxDepth = new ReleaseBundleLimits().MaxJsonDepth });
-        if (!JsonElement.DeepEquals(contract.RootElement, version.Contract)) throw Refuse("publication_contract_projection_mismatch");
+        if (!Elsa.Serialization.Core.JsonCanonicalForm.Equals(contract.RootElement, version.Contract)) throw Refuse("publication_contract_projection_mismatch");
         var metadata = publication.Metadata;
         Fields(metadata, "schemaVersion", "publicationId", "originalResolutionKind", "sourceDraftId", "sourceVersionId", "lifecycle", "publishedAt",
             "directDependencyCount", "closedTemplateCount", "resumeTargetCount", "runtimeRequirementsJson", "resourceMeasurementsJson");
@@ -119,7 +119,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
         Fields(version.ProviderPayload, "typeAlias"); var alias = Text(version.ProviderPayload, "typeAlias");
         var root = template.Root;
         if (root.Descriptor.ConsumerKey != WellKnownRuntimeActivityConsumers.ClrActivity || root.Descriptor.SchemaVersion != "1" ||
-            !JsonElement.DeepEquals(version.ProviderPayload, root.Descriptor.Payload) || template.NodesById.Count != 1 ||
+            !Elsa.Serialization.Core.JsonCanonicalForm.Equals(version.ProviderPayload, root.Descriptor.Payload) || template.NodesById.Count != 1 ||
             root.ChildSlots.Count != 0 || root.Structure is not null || template.DirectDependencies.Count != 0 || template.ClosedTemplates.Count != 0 ||
             root.ActivityContract?.Activation.Capability != alias)
             throw Refuse("clr_provider_template_mismatch");
@@ -154,7 +154,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
             Fields(input, "referenceKey", "name", "type", "isRequired", "isNullable", "default", "storageDriverKey", "durability", "displayName", "description", "category", "order", "uiHint", "uiSpecifications");
             var key = Text(input, "referenceKey"); var type = Type(input.GetProperty("type")); Presentation(input); Durability(input); drivers.Add(Text(input, "storageDriverKey"));
             if (!runtime.Inputs.TryGetValue(key, out var actual) || actual.Name != Text(input, "name") || actual.Type != type ||
-                actual.IsRequired != Boolean(input, "isRequired") || actual.IsNullable != Boolean(input, "isNullable")) throw Refuse("public_input_template_mismatch");
+                actual.IsRequired != Boolean(input, "isRequired") || version.ProviderKey == ClrProvider && actual.IsNullable != Boolean(input, "isNullable")) throw Refuse("public_input_template_mismatch");
             var hasDefault = input.TryGetProperty("default", out var value) && value.ValueKind != JsonValueKind.Null;
             if (hasDefault)
             {
@@ -163,7 +163,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
                 if (type.Alias == typeof(ConnectionReference).FullName) throw Refuse("public_default_resource_unsupported");
                 var literal = value.GetProperty("value");
                 if (literal.ValueKind == JsonValueKind.Null && !actual.IsNullable) throw Refuse("public_default_null_mismatch");
-                if (!actual.HasDefault || !actual.DefaultValue.HasValue || !JsonElement.DeepEquals(literal, actual.DefaultValue.Value)) throw Refuse("public_default_template_mismatch");
+                if (!actual.HasDefault || !actual.DefaultValue.HasValue || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(literal, actual.DefaultValue.Value)) throw Refuse("public_default_template_mismatch");
             }
             else if (actual.HasDefault) throw Refuse("public_default_template_mismatch");
         }
@@ -171,7 +171,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
         {
             Fields(output, "referenceKey", "name", "type", "isRequired", "isNullable", "storageDriverKey", "durability", "displayName", "description", "category", "order", "uiHint", "uiSpecifications", "sourceRepresentation");
             var key = Text(output, "referenceKey"); var type = Type(output.GetProperty("type")); Presentation(output); Durability(output); drivers.Add(Text(output, "storageDriverKey"));
-            _ = Text(output, "name"); _ = Boolean(output, "isNullable");
+            _ = Text(output, "name"); if (version.ProviderKey == ClrProvider) _ = Boolean(output, "isNullable");
             if (!runtime.Result.Projections.TryGetValue(key, out var actual) || actual.Type != type || actual.IsRequired != Boolean(output, "isRequired"))
                 throw Refuse("public_output_template_mismatch");
             ValueRepresentation? representation = null;
@@ -193,7 +193,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
         if (!emitted.SetEquals(runtime.Outcomes)) throw Refuse("public_outcome_template_mismatch");
         var member = new ReleaseMemberKey(ReleaseRuntimeCodecs.ActivityVersionKind, version.VersionId);
         return new(ReleaseSemanticStatus.Verified, prerequisites: drivers.Order(StringComparer.Ordinal).Select(driver => new ReleaseSemanticPrerequisite(
-            JsonSerializer.Serialize(new[] { member.Kind, member.Identity, "storage-driver", driver, "opaque", "required" }), member, "storage-driver", driver, "opaque", "required")).ToArray());
+            JsonSerializer.Serialize(new[] { member.Kind, member.Identity, "storage-driver", driver, "opaque", "required" }, options: Elsa.Serialization.Core.JsonBaseline.Options), member, "storage-driver", driver, "opaque", "required")).ToArray());
     }
 
     private static ValueTypeDescriptor Type(JsonElement value)

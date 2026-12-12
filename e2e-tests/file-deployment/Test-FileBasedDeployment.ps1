@@ -43,7 +43,7 @@ try {
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
     $writeLineId = $null
     Invoke-Step "resolve WriteLine actver id" {
-        $script:writeLineId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+        $script:writeLineId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
         Write-Host "  [defs] WriteLine = $script:writeLineId"
     }
     Write-DefinitionFile -Folder $defsFolder -FileName "orders.json" -DefinitionId $definitionId `

@@ -79,7 +79,7 @@ public sealed class DependencyMapTests
                 .Select(group => $"{group.Key} holds {group.Count()} projects"))
             .ToArray();
 
-        Assert.All((string[])["essentials/src/", "apps/", "essentials/tests/", "extensions/", "tools/"],
+        Assert.All((string[])["essentials/src/", "server/apps/", "essentials/tests/", "extensions/", "tools/"],
             root => Assert.Contains(directories, directory => directory.StartsWith(root, StringComparison.Ordinal)));
         Assert.True(nested.Length == 0,
             "Move the outer project into a sub-folder named after it instead of excluding the inner one from its globs:" +
@@ -89,7 +89,7 @@ public sealed class DependencyMapTests
     /// <summary>Ownership on paths that need no file to exist: the deeper project owns its subtree, and nothing is guessed.</summary>
     [Theory]
     [InlineData("essentials/src/Workflows/Runtime/Core/Services/Foo.cs", "Elsa.Workflows.Runtime.Core")]
-    [InlineData("essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Foo.cs", "Elsa.Workflows.Runtime")]
+    [InlineData("essentials/src/Workflows/Runtime/Publications/Services/Foo.cs", "Elsa.Workflows.Runtime.Publications")]
     [InlineData("essentials/src/Workflows/Runtime/Elsa.Workflows.RuntimeExtras/Foo.cs", null)]
     [InlineData("essentials/src/Workflows/Foo.cs", null)]
     [InlineData("essentials/tests/Directory.Build.props", null)]
@@ -173,7 +173,7 @@ public sealed class DependencyMapTests
 
     private static IReadOnlyList<string> BackendFileRoots()
     {
-        var roots = new List<string> { "essentials/src", "apps", "essentials/tests" };
+        var roots = new List<string> { "essentials/src", "server/apps", "essentials/tests" };
         var extensionsRoot = Path.Join(RepoRoot, "extensions");
         if (Directory.Exists(extensionsRoot))
         {

@@ -7,12 +7,10 @@ import { runOwnedCommand } from "./ui-owned-command.mjs";
 import { absoluteToolPath, assertToolchain, captureToolchain, isExecutableIdentity } from "./ui-toolchain.mjs";
 
 const repo = resolve(import.meta.dirname, "../../..");
-const studioBin = "Studio/src/apps/Elsa.Studio.Web/bin/Debug/net10.0";
+const studioBin = "studio/src/apps/Elsa.Studio.Workbench.Host/bin/Debug/net10.0";
 const probeProject = "tools/identity/ExternalAuthentication.Probe/ExternalAuthentication.Probe.csproj";
 const moduleRoot = "extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/wwwroot";
-// The retained 153 completed traces span 58m25s, after 6m24s of setup.
-// The full 171-case projection is about 73m; keep finite headroom for that same inventory.
-// Individual case, request, retry and owned-cleanup budgets stay unchanged.
+// Each independently owned composed shard retains the existing command and cleanup budgets.
 const studioTimeoutMinutes = 80;
 const marker = "elsa-external-auth-ui-build/v1";
 const digest = value => createHash("sha256").update(value).digest("hex");
@@ -25,9 +23,9 @@ function phaseExecutable(phase, tools) {
 function commandTimeoutCap(phase, index) {
   return (phase === "controls" ? 2 : phase === "probe" ? index === 0 ? 10 : 12 : studioTimeoutMinutes) * 60_000;
 }
-function commandRecipe(phase, tools, standardOutput) {
+function commandRecipe(phase, tools, standardOutput, studioMode = null) {
   const executable = phaseExecutable(phase, tools);
-  if (!isExecutableIdentity(executable) || (phase !== "studio" && standardOutput !== null)) throw new Error("Invalid phase executable or output binding.");
+  if (!isExecutableIdentity(executable) || (phase !== "studio" && (standardOutput !== null || studioMode !== null))) throw new Error("Invalid phase executable or output binding.");
   if (phase === "controls") return [[executable.path, "--test", "--test-concurrency=1",
     "tools/identity/ExternalAuthentication.Probe/ui-evidence.test.mjs", "tools/identity/ExternalAuthentication.Probe/ui-build-provenance.test.mjs",
     "tools/identity/ExternalAuthentication.Probe/ui-owned-command.test.mjs"]];
@@ -35,12 +33,16 @@ function commandRecipe(phase, tools, standardOutput) {
     [executable.path, "restore", probeProject, "--locked-mode", "--disable-parallel", "--disable-build-servers", "-m:2", "-p:BuildInParallel=false", "-nodeReuse:false"],
     [executable.path, "build", probeProject, "--no-restore", "--disable-build-servers", "-m:2", "-p:BuildInParallel=false", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-p:WarningsNotAsErrors=NU1603"]];
   if (!absoluteToolPath(standardOutput) || !relative(repo, standardOutput).startsWith("..")) throw new Error("Invalid standard producer output binding.");
-  return [[executable.path, "tools/ux-acceptance/run.py", "--output", standardOutput]];
+  const command = [executable.path, "tools/ux-acceptance/run.py", "--output", standardOutput];
+  if (studioMode === "external-auth") command.push("--external-auth-build");
+  else if (typeof studioMode === "string" && /^[1-9][0-9]*$/u.test(studioMode)) command.push("--ci-shard", studioMode);
+  else if (studioMode !== null) throw new Error("Invalid Studio producer mode.");
+  return [command];
 }
 function assertCommandExecutions(receipt, phase, tools) {
   const validCommand = command => Array.isArray(command) && command.length > 0 && command.every(argument =>
     typeof argument === "string" && argument.length > 0 && argument.length <= 8192 && !/[\0\r\n]/u.test(argument));
-  const expected = commandRecipe(phase, tools, receipt.standardOutput);
+  const expected = commandRecipe(phase, tools, receipt.standardOutput, receipt.studioMode ?? null);
   if (receipt.phase !== phase || !Array.isArray(receipt.commands) || !receipt.commands.every(validCommand) ||
       JSON.stringify(receipt.commands) !== JSON.stringify(expected) || !Array.isArray(receipt.executions) || receipt.executions.length !== expected.length ||
       receipt.executions.some((execution, index) => !execution || typeof execution !== "object" || Array.isArray(execution) || execution.exitCode !== 0 ||
@@ -69,7 +71,7 @@ function snapshot(root, label, include = () => true) {
 }
 function outputs(phase) {
   const bin = resolve(repo, phase === "studio" ? studioBin : "tools/identity/ExternalAuthentication.Probe/bin/Debug/net10.0");
-  const assembly = phase === "studio" ? "Elsa.Studio.Web" : "ExternalAuthentication.Probe";
+  const assembly = phase === "studio" ? "Elsa.Studio.Workbench.Host" : "ExternalAuthentication.Probe";
   for (const suffix of [".dll", ".deps.json", ".runtimeconfig.json"]) if (!existsSync(join(bin, assembly + suffix)))
     throw new Error("Required UI build output is missing.");
   const files = snapshot(bin, `${phase}/bin`, name => /(?:\.dll|\.so(?:\.\d+)*|\.dylib|\.deps\.json|\.runtimeconfig\.json|\.staticwebassets\.runtime\.json)$/u.test(name));
@@ -99,6 +101,8 @@ export async function verifyUiBuild(root = process.env.ELSA_EXTERNAL_AUTH_UI_BUI
   const proof = { ...identity, toolchain, kind: "verified-owned-ui-build", builds: [] };
   for (const phase of ["studio", "probe"]) {
     const receipt = JSON.parse(readFileSync(join(root, `${phase}-build.json`), "utf8"));
+    if (phase === "studio" && receipt.studioMode != null && receipt.studioMode !== "external-auth")
+      throw new Error("Managed sign-in needs its own Studio build or a full standard producer receipt.");
     assertBuildReceipt(receipt, phase, identity, outputs(phase), toolchain); proof.builds.push(receipt);
   }
   return proof;
@@ -116,7 +120,7 @@ export async function verifyServedModule(studioUrl, proof) {
   return served;
 }
 
-async function recordBuild(phase, root, standardOutput, toolchainPath) {
+async function recordBuild(phase, root, standardOutput, toolchainPath, studioMode = null) {
   // Queue time is part of the deadline. This is an operational ceiling, not a timing test or retry policy.
   const deadline = Date.now() + (phase === "controls" ? 2 : phase === "probe" ? 20 : studioTimeoutMinutes) * 60_000;
   if (!["studio", "probe", "controls"].includes(phase) || !root || !isAbsolute(root) || !relative(repo, root).startsWith(".."))
@@ -143,7 +147,7 @@ async function recordBuild(phase, root, standardOutput, toolchainPath) {
   }
   const commandExecutable = phaseExecutable(phase, pin.toolchain);
   const producerOutput = phase === "studio" ? standardOutput ?? join(root, "composed-standard") : null;
-  const commands = commandRecipe(phase, pin.toolchain, producerOutput);
+  const commands = commandRecipe(phase, pin.toolchain, producerOutput, studioMode);
   const startedAt = new Date().toISOString(); const executions = [];
   for (const [index, command] of commands.entries()) {
     const log = openSync(join(root, `${phase}-build-${index}.log`), "wx", 0o600);
@@ -159,7 +163,7 @@ async function recordBuild(phase, root, standardOutput, toolchainPath) {
     } finally { closeSync(log); }
   }
   if (JSON.stringify(sourceIdentity()) !== JSON.stringify(identity)) throw new Error("Source changed during the UI build.");
-  const receipt = { ...identity, kind: phase === "controls" ? "successful-owned-ui-controls" : "successful-owned-ui-build", phase, standardOutput: producerOutput, commands, toolchain: pin.toolchain, executions, operationalDeadline: new Date(deadline).toISOString(), startedAt, completedAt: new Date().toISOString(), exitCode: 0, outputs: phase === "controls" ? [] : outputs(phase) };
+  const receipt = { ...identity, kind: phase === "controls" ? "successful-owned-ui-controls" : "successful-owned-ui-build", phase, standardOutput: producerOutput, studioMode, commands, toolchain: pin.toolchain, executions, operationalDeadline: new Date(deadline).toISOString(), startedAt, completedAt: new Date().toISOString(), exitCode: 0, outputs: phase === "controls" ? [] : outputs(phase) };
   assertCommandExecutions(receipt, phase, pin.toolchain);
   writeFileSync(join(root, phase === "controls" ? "controls-run.json" : `${phase}-build.json`), JSON.stringify(receipt, null, 2), { mode: 0o600, flag: "wx" });
   console.log(JSON.stringify({ phase, sourceSha: identity.sourceSha, tree: identity.tree, outputCount: receipt.outputs.length, receiptSha256: digest(JSON.stringify(receipt, null, 2)) }));
@@ -168,7 +172,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const [phase, ...args] = process.argv.slice(2); const options = new Map();
   if (args.length % 2) throw new Error("Qualification options require named values.");
   for (let index = 0; index < args.length; index += 2) {
-    if (!["--root", "--standard-output", "--toolchain", "--output"].includes(args[index]) || options.has(args[index]))
+    if (!["--root", "--standard-output", "--studio-mode", "--toolchain", "--output"].includes(args[index]) || options.has(args[index]))
       throw new Error("Unknown or duplicate qualification option.");
     options.set(args[index], args[index + 1]);
   }
@@ -179,7 +183,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     writeFileSync(file, JSON.stringify(pin, null, 2), { mode: 0o600, flag: "wx" });
     console.log(JSON.stringify({ file, node: pin.toolchain.node.version, dotnetHost: pin.toolchain.dotnet.host.version, sdk: pin.toolchain.dotnet.sdk.version, python: pin.toolchain.python.version }));
   } else {
-    if (options.has("--output") || phase !== "studio" && options.has("--standard-output")) throw new Error("Invalid build options.");
-    await recordBuild(phase, options.get("--root"), options.get("--standard-output"), options.get("--toolchain"));
+    if (options.has("--output") || phase !== "studio" && (options.has("--standard-output") || options.has("--studio-mode"))) throw new Error("Invalid build options.");
+    await recordBuild(phase, options.get("--root"), options.get("--standard-output"), options.get("--toolchain"), options.get("--studio-mode"));
   }
 }

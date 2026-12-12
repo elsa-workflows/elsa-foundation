@@ -7,8 +7,8 @@ using Elsa.Persistence.Core;
 using Elsa.Workflows.Publishing.Releases;
 using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,7 +28,7 @@ internal sealed class ArchiveFixture
     internal ArchiveFixture(int value = 1)
     {
         Payload = Encoding.UTF8.GetBytes("{\"value\":" + value + ",\"opaque\":{\"z\":1,\"a\":2}}");
-        BlobDigest = "sha256:" + Convert.ToHexString(SHA256.HashData(Payload)).ToLowerInvariant();
+        BlobDigest = "sha256:" + Elsa.Serialization.Core.JsonHashInput.HashUtf8(Payload);
         static JsonObject Key() => new() { ["kind"] = "workflow-executable", ["identity"] = "fixture-artifact" };
         Manifest = new JsonObject
         {

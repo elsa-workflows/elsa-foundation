@@ -3,8 +3,8 @@
   "createdAt": "2026-06-24T12:00:00\u002B00:00",
   "dependencies": [],
   "identity": {
-    "artifactHash": "sha256:b3030e7e49e371708432376b50a1a747a4a700b95262980dfe6ac9c9f6235d79",
-    "artifactId": "artifact-b3030e7e49e3",
+    "artifactHash": "sha256:b669b91b2ca5febcdad8645838fbc2f360118b267a0ca82eba5f88f669508110",
+    "artifactId": "artifact-b669b91b2ca5",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -16,10 +16,11 @@
           "a": 1,
           "b": 2
         },
-        "isRequired": true,
+        "isNullable": true,
+        "isRequired": false,
         "name": "alpha",
         "type": {
-          "alias": "Object",
+          "alias": "Any",
           "collectionKind": "Single"
         }
       },
@@ -45,7 +46,7 @@
     "descriptor": {
       "consumerKey": "elsa.clr-activity",
       "payload": {
-        "TypeAlias": "Elsa.Workflows.Publishing.Api.Tests.TestWriteLineActivity"
+        "typeAlias": "Elsa.Workflows.Publishing.Api.Tests.TestWriteLineActivity"
       },
       "schemaVersion": "1"
     },

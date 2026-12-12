@@ -1,6 +1,9 @@
+using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Primitives.Models;
+using Elsa.Primitives.Versioning;
 using Elsa.Serialization.Core;
 
 namespace Elsa.Workflows.Publishing.Services;
@@ -12,14 +15,32 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </summary>
 internal static class ClrActivityTypeResolver
 {
-    public static Type? Resolve(IWellKnownTypeRegistry wellKnownTypeRegistry, RuntimeActivityDescriptor descriptor)
+    public static Type? Resolve(IWellKnownTypeRegistry wellKnownTypeRegistry, RuntimeActivityDescriptor descriptor,
+        string? pinnedVersion = null, IReadOnlyList<RuntimeActivityRegistration>? installed = null)
     {
         if (!StringComparer.Ordinal.Equals(descriptor.ConsumerKey, WellKnownRuntimeActivityConsumers.ClrActivity))
             return null;
 
         var clrDescriptor = descriptor.Payload.Deserialize<ClrActivityDescriptor>(DescriptorPayloadSerializer.Options);
-        return clrDescriptor is not null &&
-               wellKnownTypeRegistry.TryGetTypeOrDefault(clrDescriptor.TypeAlias, out var activityType) &&
+        if (string.IsNullOrWhiteSpace(clrDescriptor?.TypeAlias))
+            throw new JsonException("A CLR activity descriptor requires a non-empty typeAlias member.");
+        if (installed is { Count: > 0 } && SemVer.TryParse(pinnedVersion, out var pin))
+        {
+            var declared = installed.Select(item => item.ActivityType)
+                .Where(type => type.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type == clrDescriptor.TypeAlias).ToArray();
+            if (declared.Length > 0)
+            {
+                // Prefer the class that authored the persisted contract. Only fall forward within its major.
+                var compatible = declared.Select(type => (Type: type, Version: ActivityTypeMetadata.GetRegisteredVersion(type)))
+                    .Select(item => (item.Type, Pin: SemVer.TryParse(item.Version, out var version) ? (SemVer?)version : null))
+                    .Where(item => item.Pin is { } version && version.Major == pin.Major && version >= pin)
+                    .OrderBy(item => item.Pin == pin ? 0 : 1).ThenByDescending(item => item.Pin)
+                    .FirstOrDefault();
+                return compatible.Type;
+            }
+        }
+
+        return wellKnownTypeRegistry.TryGetTypeOrDefault(clrDescriptor.TypeAlias, out var activityType) &&
                activityType != typeof(object)
             ? activityType
             : null;

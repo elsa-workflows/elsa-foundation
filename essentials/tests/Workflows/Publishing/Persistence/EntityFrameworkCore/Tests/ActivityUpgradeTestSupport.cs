@@ -10,6 +10,7 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Locking.Core;
+using Elsa.Persistence.Core.Models;
 using Elsa.Primitives.Contracts;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.Testing;
@@ -137,8 +138,8 @@ internal sealed class ActivityUpgradeScope : IAsyncDisposable
     }
 
     public static TestAccess PrivilegedAccess { get; } = new(
-        Elsa.Workflows.Runtime.Core.Models.PersistenceAccessContext.PrivilegedAcrossScopes(
-            new Elsa.Workflows.Runtime.Core.Models.PersistenceAccessPurpose("activity-dependency-projection-rebuild")));
+        Elsa.Persistence.Core.Models.PersistenceAccessContext.PrivilegedAcrossScopes(
+            new Elsa.Persistence.Core.Models.PersistenceAccessPurpose("activity-dependency-projection-rebuild")));
 
     public EfActivityDependencyProjectionRebuildCoordinator Rebuilder(
         TestAccess access,

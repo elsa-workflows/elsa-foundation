@@ -47,6 +47,44 @@ async function clickAria(label: string) {
 }
 
 describe("native form designer", () => {
+  it("gives a phone-width designer's properties the whole width as a sheet with a way back (#6383)", async () => {
+    let resize: ((width: number) => void) | undefined;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) {
+        resize = width => callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      await render([{ key: "note", label: "Note", kind: "text" } as TaskField]);
+      await act(() => resize?.(360));
+      const layout = () => container.querySelector(".user-task-designer__layout")!;
+      expect(layout().classList.contains("phone-layout")).toBe(true);
+      expect(layout().classList.contains("inspector-sheet")).toBe(false);
+
+      await clickAria("Expand properties panel");
+      expect(layout().classList.contains("inspector-sheet")).toBe(true);
+      const back = container.querySelector<HTMLButtonElement>("button[aria-label='Back to canvas']");
+      expect(back?.textContent).toBe("Canvas");
+      expect(document.activeElement).toBe(back);
+
+      await act(() => container.querySelector("[aria-label='Field properties'] input")!
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+      await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      expect(layout().classList.contains("inspector-sheet")).toBe(false);
+      expect(document.activeElement).toBe(container.querySelector("button[aria-label='Select Note']"));
+
+      await clickAria("Expand properties panel");
+      await clickAria("Back to canvas");
+      expect(layout().classList.contains("inspector-sheet")).toBe(false);
+      expect(window.localStorage.getItem("elsa-studio-task-form-inspector-collapsed")).toBe("false");
+    } finally {
+      vi.unstubAllGlobals();
+      window.localStorage.clear();
+    }
+  });
+
   it("offers all six field kinds and creates collision-free keys on add and duplicate", async () => {
     const changed = await render();
     for (const kind of taskFieldKinds) await click(kind.label);

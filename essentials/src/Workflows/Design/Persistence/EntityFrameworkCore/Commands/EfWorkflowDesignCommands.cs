@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Exceptions;
 using Elsa.Primitives.Versioning;
@@ -12,7 +13,7 @@ using Elsa.Workflows.Design.Persistence.Core.Services;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Locking.Core;
 using Elsa.Workflows.Design.Persistence.Core.Constants;
 using Elsa.Events.Core.Contracts;
@@ -105,7 +106,13 @@ public sealed class EfAddWorkflowDefinitionCommand(WorkflowsDesignDbContext db, 
         ArgumentNullException.ThrowIfNull(definition); ArgumentNullException.ThrowIfNull(draft); definition.TenantId = WriteTenant(definition.TenantId); draft.TenantId = WriteTenant(draft.TenantId);
         if (!WorkflowDefinitionIdentity.Equals(definition.Id, draft.WorkflowDefinitionId)) throw new ArgumentException("The first draft must belong to the definition.", nameof(draft));
         draft.WorkflowDefinitionId = definition.Id;
-        Serializer = serializer; SaveDraftState(draft, draft.State, "workflow.definition.create.v1"); var normalizedPresentation = ActivityPresentationRecord.NormalizeCollection(presentation); EfDesignSupport.Stamp(definition, Now); EfDesignSupport.Stamp(draft, Now);
+        var operation = folderId is null ? "workflow.definition.create.v1" : "workflow.definition.create-in-folder.v1";
+        Serializer = serializer; SaveDraftState(draft, draft.State, operation); var normalizedPresentation = ActivityPresentationRecord.NormalizeCollection(presentation);
+        // All supported stores preserve microseconds. Stamp the row and its durable receipt at that
+        // precision so the response agrees with a later read, even on providers with no sub-microsecond precision.
+        EfDesignSupport.Stamp(definition, ToMicroseconds(Now));
+        definition.CreatedAt = ToMicroseconds(definition.CreatedAt);
+        EfDesignSupport.Stamp(draft, Now);
         var requestMaterial = new CreateWorkflowDefinitionRequestMaterial(
             definition.Name,
             definition.Description,
@@ -113,12 +120,11 @@ public sealed class EfAddWorkflowDefinitionCommand(WorkflowsDesignDbContext db, 
             definition.DeletedReason,
             definition.IsSourceOwned,
             draft.SourceVersionId,
-            draft.StateSource!,
+            EfDesignSupport.StateHashValue(draft.StateSource!, operation),
             EfDesignSupport.LayoutMaterial(layout),
             EfDesignSupport.PresentationMaterial(normalizedPresentation));
-        var operation = folderId is null ? "workflow.definition.create.v1" : "workflow.definition.create-in-folder.v1";
         object material = folderId is null ? requestMaterial : new { requestMaterial, folderId, actorId };
-        return await Atomic.ExecuteAsync(key, operation, material, [DesignPersistenceUnitNames.Definitions, DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async token =>
+        var result = await Atomic.ExecuteAsync(key, operation, material, [DesignPersistenceUnitNames.Definitions, DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async token =>
         {
             if (folderId is not null)
             {
@@ -136,9 +142,27 @@ public sealed class EfAddWorkflowDefinitionCommand(WorkflowsDesignDbContext db, 
             EfDesignSupport.SetDefinitionSearchKeys(Db, definition); Db.Definitions.Add(definition); Db.Drafts.Add(draft);
             var sibling = WorkflowDefinitionDraftLayout.CreateFor(identities, draft.Id, layout, normalizedPresentation);
             sibling.TenantId = draft.TenantId; EfDesignSupport.Stamp(sibling, Now); EfDesignSupport.SetLayout(Db, sibling, layout, normalizedPresentation);
-            Db.DraftLayouts.Add(sibling); return new WorkflowDefinitionCreated(definition.Id, draft.Id);
+            Db.DraftLayouts.Add(sibling);
+            return new WorkflowDefinitionCreated(definition.Id, draft.Id)
+            {
+                CreatedAt = definition.CreatedAt,
+                LastModifiedAt = definition.LastModifiedAt
+            };
         }, writeToken);
+
+        if (result.CreatedAt != default)
+            return result;
+
+        // Older create receipts carry only IDs. The initial LastModifiedAt of an API-created
+        // definition was its CreatedAt; a newer modification must not change the replayed create response.
+        var persisted = await new EfWorkflowDefinitionStore(Db, Access).FindByIdAsync(result.DefinitionId, writeToken);
+        return persisted is null
+            ? result
+            : result with { CreatedAt = persisted.CreatedAt, LastModifiedAt = persisted.CreatedAt };
     }
+
+    private static DateTimeOffset ToMicroseconds(DateTimeOffset value) =>
+        value.AddTicks(-(value.Ticks % TimeSpan.TicksPerMicrosecond));
 }
 
 public sealed class EfMaterializeWorkflowDefinitionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic) : EfDesignCommand(db, access, atomic), IMaterializeWorkflowDefinitionCommand
@@ -169,7 +193,7 @@ public sealed class EfCreateDraftCommand(WorkflowsDesignDbContext db, IPersisten
     private async Task<string> ExecuteCore(DesignOperationKey key, string definitionId, string? sourceVersionId, WorkflowDefinitionDraft draft, IReadOnlyCollection<DesignMetadataRecord> layout, CancellationToken ct)
     {
         IReadOnlyList<ValidationError> errors = [];
-        var outcome = await Atomic.ExecuteAsync(key, "workflow.draft.create.v1", new CreateDraftRequestMaterial(definitionId, draft.StateSource!, EfDesignSupport.LayoutMaterial(layout), sourceVersionId), [DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async (_, token) =>
+        var outcome = await Atomic.ExecuteAsync(key, "workflow.draft.create.v1", new CreateDraftRequestMaterial(definitionId, EfDesignSupport.StateHashValue(draft.StateSource!, "workflow.draft.create.v1"), EfDesignSupport.LayoutMaterial(layout), sourceVersionId), [DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async (_, token) =>
         {
             var definitionKey = EfDesignSupport.LookupHash(EfDesignSupport.SearchKey(definitionId));
             var definition = await Scoped(Db.Definitions.AsNoTracking(), x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == definitionKey, token) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinition), definitionId);
@@ -201,6 +225,8 @@ public sealed class EfCreateDraftCommand(WorkflowsDesignDbContext db, IPersisten
 
 public sealed class EfCloneDraftFromVersionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IIdentityGenerator identities, IPayloadSerializer serializer, IDistributedLockProvider? lockProvider = null, IInlineEventPublisher? inlineEvents = null, IDeferredEventPublisher? deferredEvents = null) : EfDesignCommand(db, access, atomic), ICloneDraftFromVersionCommand
 {
+    public const string OperationKind = "workflow.draft.clone-from-version.v1";
+
     public async Task<string> Execute(DesignOperationKey key, string sourceVersionId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceVersionId); Serializer = serializer;
@@ -210,7 +236,7 @@ public sealed class EfCloneDraftFromVersionCommand(WorkflowsDesignDbContext db, 
         string result;
         try
         {
-            var outcome = await Atomic.ExecuteAsync(key, "workflow.draft.clone-from-version.v1", new CloneDraftRequestMaterial(sourceVersionId), [DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async (_, token) =>
+            var outcome = await Atomic.ExecuteAsync(key, OperationKind, new CloneDraftRequestMaterial(sourceVersionId), [DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async (_, token) =>
             {
                 // A transient atomic retry reruns the stage and allocates a fresh draft id.
                 // Dispose the previous attempt's handle before acquiring the next one.
@@ -221,18 +247,18 @@ public sealed class EfCloneDraftFromVersionCommand(WorkflowsDesignDbContext db, 
                 }
                 var source = await Scoped(Db.Versions.AsNoTracking(), x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == EfDesignSupport.LookupHash(sourceVersionId), token) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionVersion), sourceVersionId);
                 EfDesignSupport.EnsureExactIdentity(sourceVersionId, source.Id, "workflow definition version clone lookup");
-                Tenant(source.TenantId); var state = EfDesignSupport.ReadState(serializer, source.StateSource, "workflow.draft.clone-from-version.v1");
+                Tenant(source.TenantId); var state = EfDesignSupport.ReadState(serializer, source.StateSource, OperationKind);
                 var layout = await Scoped(Db.VersionLayouts.AsNoTracking(), x => x.TenantId).SingleOrDefaultAsync(x => x.WorkflowDefinitionVersionIdLookupHash == EfDesignSupport.LookupHash(sourceVersionId), token);
                 if (layout is not null)
                     EfDesignSupport.EnsureExactIdentity(sourceVersionId, layout.WorkflowDefinitionVersionId, "workflow version layout clone lookup");
                 var records = layout is null ? [] : EfDesignSupport.ReadLayout(layout.RecordsJson);
                 var presentation = layout is null ? [] : EfDesignSupport.ReadPresentation(layout.ActivityPresentationJson);
-                var id = identities.Generate(); var draft = Draft(id, source.DefinitionId, source.TenantId, state, sourceVersionId); SaveDraftState(draft, state, "workflow.draft.clone-from-version.v1");
+                var id = identities.Generate(); var draft = Draft(id, source.DefinitionId, source.TenantId, state, sourceVersionId); SaveDraftState(draft, state, OperationKind);
                 if (lockProvider is not null) draftLock = await lockProvider.AcquireLockAsync(WorkflowDesignPersistenceLockKeys.DraftKey(id), null, token);
                 if (inlineEvents is not null) errors = (await inlineEvents.DeriveValidationErrorsAsync(draft, token)).ToArray();
                 Db.Drafts.Add(draft); var sibling = WorkflowDefinitionDraftLayout.CreateFor(identities, id, records, presentation); sibling.TenantId = source.TenantId; EfDesignSupport.Stamp(sibling, Now); EfDesignSupport.SetLayout(Db, sibling, records, presentation); Db.DraftLayouts.Add(sibling); return DesignAtomicWriteStage<string>.Accepted(id);
             }, cancellationToken: ct);
-            result = RequireOutcome(outcome, "workflow.draft.clone-from-version.v1", key);
+            result = RequireOutcome(outcome, OperationKind, key);
             if (outcome.ShouldPublishPostCommitOutcome && deferredEvents is not null)
             {
                 var persistedEntity = await Scoped(Db.Drafts.AsNoTracking(), x => x.TenantId).SingleAsync(x => x.IdLookupHash == EfDesignSupport.LookupHash(result), CancellationToken.None);
@@ -275,7 +301,7 @@ public sealed class EfAddWorkflowDefinitionVersionCommand(WorkflowsDesignDbConte
     {
         var stateJson = EfDesignSupport.WriteState(serializer, state, "workflow.version.add.v1");
         string? allocatedVersion = null;
-        var outcome = await Atomic.ExecuteAsync(key, "workflow.version.add.v1", new AddWorkflowDefinitionVersionRequestMaterial(definitionId, stateJson), [DesignPersistenceUnitNames.Versions], async (_, token) =>
+        var outcome = await Atomic.ExecuteAsync(key, "workflow.version.add.v1", new AddWorkflowDefinitionVersionRequestMaterial(definitionId, EfDesignSupport.StateHashValue(stateJson, "workflow.version.add.v1")), [DesignPersistenceUnitNames.Versions], async (_, token) =>
         {
             var definitionKey = EfDesignSupport.LookupHash(EfDesignSupport.SearchKey(definitionId));
             var definition = await Scoped(Db.Definitions.AsNoTracking(), x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == definitionKey, token) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinition), definitionId);
@@ -309,7 +335,7 @@ public sealed class EfMaterializeWorkflowDefinitionVersionCommand(WorkflowsDesig
 {
     public const string OperationKind = "workflow.version.materialize.v1";
 
-    public async Task<WorkflowDefinitionVersionAdded> Execute(DesignOperationKey key, WorkflowDefinitionVersion version, CancellationToken ct = default) { ArgumentNullException.ThrowIfNull(version); version.TenantId = WriteTenant(version.TenantId); version.StateSource ??= EfDesignSupport.WriteState(serializer, version.State, OperationKind); EfDesignSupport.Stamp(version, Now); return await Atomic.ExecuteAsync(key, OperationKind, new MaterializeWorkflowDefinitionVersionRequestMaterial(version.DefinitionId, version.Id, version.Version, version.SourceDraftId, version.SourceCreatedAt, version.StateSource), [DesignPersistenceUnitNames.Versions], async token => { var definitionKey = EfDesignSupport.LookupHash(EfDesignSupport.SearchKey(version.DefinitionId)); var definition = await Scoped(Db.Definitions.AsNoTracking(), x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == definitionKey, token) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinition), version.DefinitionId); EfDesignSupport.EnsureDefinitionIdentity(version.DefinitionId, definition.Id, "workflow definition version materialization lookup"); var normalizedVersion = WorkflowDefinitionVersion.From(version, definition.Id); normalizedVersion.TenantId = definition.TenantId; normalizedVersion.CreatedAt = version.CreatedAt; normalizedVersion.LastModifiedAt = version.LastModifiedAt; normalizedVersion.StateSource = version.StateSource; Db.Versions.Add(normalizedVersion); await Task.CompletedTask; return new WorkflowDefinitionVersionAdded(normalizedVersion.DefinitionId, normalizedVersion.Id, normalizedVersion.Version); }, ct); }
+    public async Task<WorkflowDefinitionVersionAdded> Execute(DesignOperationKey key, WorkflowDefinitionVersion version, CancellationToken ct = default) { ArgumentNullException.ThrowIfNull(version); version.TenantId = WriteTenant(version.TenantId); version.StateSource ??= EfDesignSupport.WriteState(serializer, version.State, OperationKind); EfDesignSupport.Stamp(version, Now); return await Atomic.ExecuteAsync(key, OperationKind, new MaterializeWorkflowDefinitionVersionRequestMaterial(version.DefinitionId, version.Id, version.Version, version.SourceDraftId, version.SourceCreatedAt, EfDesignSupport.StateHashValue(version.StateSource, OperationKind)), [DesignPersistenceUnitNames.Versions], async token => { var definitionKey = EfDesignSupport.LookupHash(EfDesignSupport.SearchKey(version.DefinitionId)); var definition = await Scoped(Db.Definitions.AsNoTracking(), x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == definitionKey, token) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinition), version.DefinitionId); EfDesignSupport.EnsureDefinitionIdentity(version.DefinitionId, definition.Id, "workflow definition version materialization lookup"); var normalizedVersion = WorkflowDefinitionVersion.From(version, definition.Id); normalizedVersion.TenantId = definition.TenantId; normalizedVersion.CreatedAt = version.CreatedAt; normalizedVersion.LastModifiedAt = version.LastModifiedAt; normalizedVersion.StateSource = version.StateSource; Db.Versions.Add(normalizedVersion); await Task.CompletedTask; return new WorkflowDefinitionVersionAdded(normalizedVersion.DefinitionId, normalizedVersion.Id, normalizedVersion.Version); }, ct); }
 }
 
 public sealed class EfUpdateDraftCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IPayloadSerializer serializer, IActivityStructureService activityStructureService, IDistributedLockProvider? lockProvider = null, IInlineEventPublisher? inlineEvents = null, IDeferredEventPublisher? deferredEvents = null) : EfDesignCommand(db, access, atomic), IUpdateDraftCommand
@@ -342,7 +368,7 @@ public sealed class EfUpdateDraftCommand(WorkflowsDesignDbContext db, IPersisten
     {
         IReadOnlyList<ValidationError> errors = [];
         var stateJson = EfDesignSupport.WriteState(serializer, request.State, "workflow.draft.replace.v1");
-        var outcome = await Atomic.ExecuteAsync(key, "workflow.draft.replace.v1", new UpdateDraftRequestMaterial(request.DraftId, stateJson, EfDesignSupport.LayoutMaterial(request.Layout), EfDesignSupport.PresentationMaterial(request.ActivityPresentation ?? [])), [DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async (_, token) =>
+        var outcome = await Atomic.ExecuteAsync(key, "workflow.draft.replace.v1", new UpdateDraftRequestMaterial(request.DraftId, EfDesignSupport.StateHashValue(stateJson, "workflow.draft.replace.v1"), EfDesignSupport.LayoutMaterial(request.Layout), EfDesignSupport.PresentationMaterial(request.ActivityPresentation ?? [])), [DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async (_, token) =>
         {
             var row = await Scoped(Db.Drafts, x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == EfDesignSupport.LookupHash(request.DraftId), token) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionDraft), request.DraftId);
             EfDesignSupport.EnsureExactIdentity(request.DraftId, row.Id, "workflow draft update lookup");
@@ -372,11 +398,13 @@ public sealed class EfUpdateDraftCommand(WorkflowsDesignDbContext db, IPersisten
 
 public sealed class EfDiscardDraftCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IDistributedLockProvider? lockProvider = null, IDeferredEventPublisher? deferredEvents = null) : EfDesignCommand(db, access, atomic), IDiscardDraftCommand
 {
+    public const string OperationKind = "workflow.draft.discard.v1";
+
     public async Task Execute(DesignOperationKey key, string draftId, CancellationToken ct = default) { ArgumentException.ThrowIfNullOrWhiteSpace(draftId); if (lockProvider is null) throw new InvalidOperationException("Workflow draft discard requires a distributed lock provider."); await using var handle = await lockProvider.AcquireLockAsync(WorkflowDesignPersistenceLockKeys.DraftKey(draftId), null, ct); await ExecuteCore(key, draftId, ct); }
     private async Task ExecuteCore(DesignOperationKey key, string draftId, CancellationToken ct)
     {
         string? definitionId = null;
-        var outcome = await Atomic.ExecuteAsync(key, "workflow.draft.discard.v1", new DiscardDraftRequestMaterial(draftId), [DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async (_, token) =>
+        var outcome = await Atomic.ExecuteAsync(key, OperationKind, new DiscardDraftRequestMaterial(draftId), [DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async (_, token) =>
         {
             var row = await Scoped(Db.Drafts, x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == EfDesignSupport.LookupHash(draftId), token);
             if (row is null)
@@ -386,7 +414,7 @@ public sealed class EfDiscardDraftCommand(WorkflowsDesignDbContext db, IPersiste
             Db.Drafts.Remove(row);
             return DesignAtomicWriteStage<bool>.Accepted(true);
         }, cancellationToken: ct);
-        RequireOutcome(outcome, "workflow.draft.discard.v1", key);
+        RequireOutcome(outcome, OperationKind, key);
         // The result intentionally remains a bool for compatibility with markers written by the
         // original EF implementation. Legacy replay has no definition id after the draft is gone,
         // so it cannot publish a duplicate discard event.
@@ -404,8 +432,8 @@ public sealed class EfDeleteWorkflowDefinitionPermanentlyCommand(WorkflowsDesign
 
     /// <summary>
     /// Removes, in the delete's own transaction, every operation marker the workflow reconciler wrote for
-    /// <paramref name="row"/>: the materialization of the definition and of each version, each metadata write, and the
-    /// per-version metadata markers written before #2187. A source that still lists the definition imports it again
+    /// <paramref name="row"/>: the materialization of the definition and of each version, each metadata write, each
+    /// draft clone and draft discard (#6070), and the per-version metadata markers written before #2187. A source that still lists the definition imports it again
     /// under the same materialization keys, and a surviving marker would replay without writing a row, or conflict
     /// once the re-imported version carries a new id. Nothing looks the metadata markers up again, but they would be
     /// left behind for a definition that no longer exists.
@@ -420,6 +448,8 @@ public sealed class EfDeleteWorkflowDefinitionPermanentlyCommand(WorkflowsDesign
         await RetireAsync(EfMaterializeWorkflowDefinitionCommand.OperationKind, [WorkflowReconciliationOperationKeys.Definition(row.Id)]);
         await RetireAsync(EfMaterializeWorkflowDefinitionVersionCommand.OperationKind, versionSortKeys.Select(sortKey => WorkflowReconciliationOperationKeys.Version(row.Id, sortKey)));
         await RetireAsync(EfSaveWorkflowDefinitionCommand.OperationKind, versionSortKeys.Select(sortKey => WorkflowReconciliationOperationKeys.LegacyDefinitionMetadata(row.Id, sortKey)));
+        await RetireAsync(EfCloneDraftFromVersionCommand.OperationKind, versionSortKeys.Select(sortKey => WorkflowReconciliationOperationKeys.DraftClone(row.Id, sortKey)));
+        await RetireAsync(EfDiscardDraftCommand.OperationKind, versionSortKeys.Select(sortKey => WorkflowReconciliationOperationKeys.DraftDiscard(row.Id, sortKey)));
 
         // Every metadata write has a key of its own, so they are found by the start their keys share. A substring
         // compare rather than LIKE: a provider that does not escape the pattern would read characters of the
@@ -601,7 +631,7 @@ public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, 
     }
 }
 
-public sealed class EfSubmitWorkflowDefinitionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IPayloadSerializer serializer, IIdentityGenerator identities, IActivityStructureService activityStructureService) : EfDesignCommand(db, access, atomic), ISubmitWorkflowDefinitionCommand
+public sealed class EfSubmitWorkflowDefinitionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IPayloadSerializer serializer, IIdentityGenerator identities, IActivityStructureService activityStructureService, IInlineEventPublisher? inlineEvents = null) : EfDesignCommand(db, access, atomic), ISubmitWorkflowDefinitionCommand
 {
     public async Task<SubmittedWorkflowDefinition> Execute(DesignOperationKey key, string name, string? description, WorkflowDefinitionState state, CancellationToken ct = default)
     {
@@ -619,10 +649,23 @@ public sealed class EfSubmitWorkflowDefinitionCommand(WorkflowsDesignDbContext d
         var result = await Atomic.ExecuteAsync<SubmittedWorkflowDefinition>(
             key,
             "workflow.definition.submit.v1",
-            new SubmitWorkflowDefinitionRequestMaterial(name, description, draft.StateSource!),
+            new SubmitWorkflowDefinitionRequestMaterial(name, description, EfDesignSupport.StateHashValue(draft.StateSource!, "workflow.definition.submit.v1")),
             [DesignPersistenceUnitNames.Definitions, DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts, DesignPersistenceUnitNames.Versions, DesignPersistenceUnitNames.VersionLayouts],
             async (_, token) =>
             {
+                // Submit creates an immutable version directly, so it has the same validation precondition as
+                // promotion. Validate inside the atomic stage: a committed replay keeps its original result,
+                // while a refusal writes neither authored rows nor an operation marker.
+                if (inlineEvents is not null)
+                {
+                    var errors = await inlineEvents.DeriveValidationErrorsAsync(draft, token);
+                    var blocking = errors
+                        .Where(error => !string.Equals(error.Severity, ValidationSeverities.Warning, StringComparison.Ordinal))
+                        .ToArray();
+                    if (blocking.Length > 0)
+                        throw new DraftHasValidationErrorsException(draft.Id, blocking);
+                }
+
                 Db.Definitions.Add(definition);
                 Db.Drafts.Add(draft);
                 EfDesignSupport.SetLayout(Db, draftLayout, [], []);
@@ -630,7 +673,6 @@ public sealed class EfSubmitWorkflowDefinitionCommand(WorkflowsDesignDbContext d
                 Db.Versions.Add(version);
                 EfDesignSupport.SetLayout(Db, layout, [], []);
                 Db.VersionLayouts.Add(layout);
-                await Task.CompletedTask;
                 return DesignAtomicWriteStage<SubmittedWorkflowDefinition>.Accepted(
                     new SubmittedWorkflowDefinition(definition.Id, draft.Id, version.Id));
             },
@@ -657,7 +699,7 @@ internal sealed record CreateWorkflowDefinitionRequestMaterial(
     string? DeletedReason,
     bool IsSourceOwned,
     string? SourceVersionId,
-    string StateJson,
+    JsonElement StateJson,
     IReadOnlyCollection<DesignLayoutMaterial> Layout,
     IReadOnlyCollection<DesignActivityPresentationMaterial> ActivityPresentation);
 
@@ -688,7 +730,7 @@ internal sealed record SaveWorkflowDefinitionRequestMaterial(
 
 internal sealed record CreateDraftRequestMaterial(
     string WorkflowDefinitionId,
-    string StateJson,
+    JsonElement StateJson,
     IReadOnlyCollection<DesignLayoutMaterial> Layout,
     string? SourceVersionId);
 
@@ -696,7 +738,7 @@ internal sealed record CloneDraftRequestMaterial(string SourceVersionId);
 
 internal sealed record AddWorkflowDefinitionVersionRequestMaterial(
     string DefinitionId,
-    string StateJson);
+    JsonElement StateJson);
 
 internal sealed record MaterializeWorkflowDefinitionVersionRequestMaterial(
     string DefinitionId,
@@ -704,11 +746,11 @@ internal sealed record MaterializeWorkflowDefinitionVersionRequestMaterial(
     string Version,
     string? SourceDraftId,
     DateTimeOffset? SourceCreatedAt,
-    string StateJson);
+    JsonElement StateJson);
 
 internal sealed record UpdateDraftRequestMaterial(
     string DraftId,
-    string StateJson,
+    JsonElement StateJson,
     IReadOnlyCollection<DesignLayoutMaterial> Layout,
     IReadOnlyCollection<DesignActivityPresentationMaterial> ActivityPresentation);
 
@@ -724,4 +766,4 @@ internal sealed record PromoteDraftRequestMaterial(
 internal sealed record SubmitWorkflowDefinitionRequestMaterial(
     string Name,
     string? Description,
-    string StateJson);
+    JsonElement StateJson);

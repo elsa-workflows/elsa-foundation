@@ -84,8 +84,32 @@ public sealed class WorkflowsDesignApiContractTests
         }
         """;
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Definition_API_round_trip_preserves_engineer_null_policies_without_authored_nullable_flags(bool defaultOnNull, bool undefinedAsNull)
+    {
+        await using var host = await AuthorizationHost.StartAsync();
+        var body = JsonSerializer.Serialize(new { name = "Null policies", state = new {
+            variables = Array.Empty<object>(), rootActivity = new { nodeId = "root", activityVersionId = "activity-version", inputs = Array.Empty<object>(), outputs = Array.Empty<object>() },
+            inputs = new[] { new { referenceKey = "value", name = "Value", type = new { alias = "String", collectionKind = "Single" }, displayName = "Value", isNullable = true, isRequired = false } },
+            outputs = Array.Empty<object>(), strategyOptions = new { nullHandling = new { defaultOnNull, undefinedAsNull } }
+        }});
+        using var request = LifecycleRequest(HttpMethod.Post, "/design/workflows/definitions/submit", body);
+        using var response = await host.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(defaultOnNull, host.Domain.LastSubmittedState!.StrategyOptions!.NullHandling!.DefaultOnNull);
+        Assert.Equal(undefinedAsNull, host.Domain.LastSubmittedState.StrategyOptions.NullHandling.UndefinedAsNull);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var state = json.RootElement.GetProperty("version").GetProperty("state");
+        Assert.Equal(defaultOnNull, state.GetProperty("strategyOptions").GetProperty("nullHandling").GetProperty("defaultOnNull").GetBoolean());
+        Assert.Equal(undefinedAsNull, state.GetProperty("strategyOptions").GetProperty("nullHandling").GetProperty("undefinedAsNull").GetBoolean());
+        Assert.False(state.GetProperty("inputs")[0].TryGetProperty("isNullable", out _));
+    }
+
     [Fact]
-    public void Mapper_retains_the_56_owned_operations_and_two_additive_candidate_validation_routes()
+    public void Mapper_retains_the_57_owned_operations_and_two_additive_candidate_validation_routes()
     {
         using var services = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
         var routes = new TestEndpointRouteBuilder(services);
@@ -93,10 +117,10 @@ public sealed class WorkflowsDesignApiContractTests
         Elsa.Workflows.Design.Api.WorkflowsDesignApi.MapWorkflowsDesignApi(routes);
 
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(58, endpoints.Length);
-        Assert.Equal(56, endpoints.Count(endpoint => !endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
+        Assert.Equal(59, endpoints.Length);
+        Assert.Equal(57, endpoints.Count(endpoint => !endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
         Assert.Equal(2, endpoints.Count(endpoint => endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
-        Assert.Equal(58, endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()?.OwnerId).Distinct().Count() == 1 ? endpoints.Length : 0);
+        Assert.Equal(59, endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()?.OwnerId).Distinct().Count() == 1 ? endpoints.Length : 0);
 
         foreach (var endpoint in endpoints)
         {
@@ -167,7 +191,7 @@ public sealed class WorkflowsDesignApiContractTests
             ["PUT design/workflows/tags/{tagId}"] = WorkflowDesignPermissions.ManageTags
         };
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(58, endpoints.Length);
+        Assert.Equal(59, endpoints.Length);
         foreach (var endpoint in endpoints)
         {
             var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single();
@@ -665,7 +689,8 @@ public sealed class WorkflowsDesignApiContractTests
     private static async Task AssertWorkflowDesignProblemAsync(HttpResponseMessage response, HttpStatusCode expectedStatus)
     {
         Assert.Equal(expectedStatus, response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var problem = document.RootElement;

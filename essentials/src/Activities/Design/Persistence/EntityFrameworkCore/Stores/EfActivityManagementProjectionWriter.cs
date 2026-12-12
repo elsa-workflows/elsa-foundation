@@ -3,7 +3,8 @@ using System.Text;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Microsoft.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Persistence.EntityFramework;
 
@@ -445,7 +446,7 @@ public sealed class EfActivityManagementProjectionRetention(ActivitiesDesignDbCo
 
     private async Task ExpireCoreAsync(long oldest, DateTimeOffset changedAt, CancellationToken token)
     {
-        if (access is not null && (access.Current.AccessPolicy != Elsa.Workflows.Runtime.Core.Models.PersistenceAccessPolicy.Privileged || !access.Current.AcrossScopes))
+        if (access is not null && (access.Current.AccessPolicy != Elsa.Persistence.Core.Models.PersistenceAccessPolicy.Privileged || !access.Current.AcrossScopes))
             throw new InvalidOperationException("Projection retention requires privileged cross-scope persistence access.");
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? tx = null;
         try

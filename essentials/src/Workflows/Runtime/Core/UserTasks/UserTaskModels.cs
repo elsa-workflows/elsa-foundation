@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.UserTasks;
@@ -27,6 +28,7 @@ public sealed record UserTaskField(string Key, string Label, string Kind, bool R
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ControlId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(NullableJsonElementConverter))]
     public JsonElement? Configuration { get; init; }
 }
 
@@ -63,7 +65,17 @@ public sealed record UserTaskRecord(string Id, string TenantId, string WorkflowE
     string? ClaimantId, IReadOnlyList<string> Actions, IReadOnlyList<string> OptionalFormActions,
     UserTaskForm? Form, JsonElement Prefill, UserTaskStatus Status, long Revision, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, IReadOnlyList<UserTaskHistory> History, StimulusResumeRecipient? Recipient = null,
-    UserTaskDecision? Decision = null);
+    UserTaskDecision? Decision = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UserTaskActorRecipient? ActorRecipient { get; init; }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool ActorAcknowledged { get; init; }
+}
+
+/// <summary>The opaque actor, frame and wait that own an ordinary Actor task.</summary>
+public sealed record UserTaskActorRecipient(string ActorId, string FrameId, string WaitId);
 
 public sealed record UserTaskCreation(string WorkflowExecutionId, string InvocationId, string ExecutableNodeId,
     string OperationKey, string Title, string? Description, string? AssigneeId, string? GroupId,

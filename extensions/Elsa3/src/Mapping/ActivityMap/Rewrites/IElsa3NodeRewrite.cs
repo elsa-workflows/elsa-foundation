@@ -75,7 +75,12 @@ internal sealed class Elsa3RewriteContext(
             Activity.AdditionalProperties.Remove(propertyName);
     }
 
-    public void SetProperty(string key, JsonElement value) => Activity.AdditionalProperties[key] = value;
+    /// <summary>Writes an Elsa 4 property; it survives the removal of the consumed Elsa 3 structure members.</summary>
+    public void SetProperty(string key, JsonElement value)
+    {
+        Activity.AdditionalProperties[key] = value;
+        Node.RewrittenProperties.Add(key);
+    }
 
     /// <param name="property">The Elsa 3 property the diagnostic is about.</param>
     /// <param name="withinProperty">The path inside that property's value, such as <c>[1].condition</c>.</param>
@@ -86,8 +91,12 @@ internal sealed class Elsa3RewriteContext(
     }
 
     /// <inheritdoc cref="Error"/>
-    public void Warning(string code, string message, string guidance, string? property = null, string? withinProperty = null) =>
-        Plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Warning(Plan, Node, code, message, guidance, property, withinProperty));
+    public void Warning(string code, string message, string guidance, string? property = null, string? withinProperty = null, IReadOnlyDictionary<string, string>? metadata = null) =>
+        Plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Warning(Plan, Node, code, message, guidance, property, withinProperty, metadata));
+
+    /// <inheritdoc cref="Error"/>
+    public void Info(string code, string message, string guidance, string? property = null, string? withinProperty = null, IReadOnlyDictionary<string, string>? metadata = null) =>
+        Plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Info(Plan, Node, code, message, guidance, property, withinProperty, metadata));
 
     /// <summary>The node's ancestors, nearest first.</summary>
     public IEnumerable<Elsa3NodePlan> Ancestors()

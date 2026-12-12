@@ -16,7 +16,7 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3BuiltInConversionTests
 {
-    private const string WriteLineKey = "Elsa.Activities.Primitives.Activities.WriteLine";
+    private const string WriteLineKey = "Elsa.WriteLine";
 
     [Fact]
     public async Task WriteLine_references_the_catalog_version_and_keeps_its_text()
@@ -46,8 +46,8 @@ public sealed class Elsa3BuiltInConversionTests
         // #3202: the empty header map Elsa 3 saves is no binding; Elsa 4 then sends no extra headers, as Elsa 3 did.
         Assert.DoesNotContain(Node(state, "respond").Inputs, input => input.ReferenceKey == "Headers");
         Assert.Equal("{}", Text(Input(Node(state, "dispatch"), "Inputs")));
-        // R2: Elsa 4 cancels the child by default; Elsa 3 did not.
-        Assert.Equal("false", Text(Input(Node(state, "dispatch"), "CancelChildOnParentCancellation")));
+        // Elsa 4 cancels a waited child with its caller and nothing turns that off (spec 1245 FR-028).
+        Assert.DoesNotContain(Node(state, "dispatch").Inputs, input => input.ReferenceKey == "CancelChildOnParentCancellation");
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class Elsa3BuiltInConversionTests
     [Fact]
     public async Task A_captured_script_result_is_read_from_the_elsa4_result_output()
     {
-        var script = Activity("script", "Elsa.RunJavaScript", ("script", Literal("1")), ("result", Captured("script-result")));
+        var script = Activity("script", "Elsa.RunJavaScript", ("script", Literal("'one'")), ("result", Captured("script-result")));
         var write = Activity("write", "Elsa.WriteLine", ("text", Captured("script-result")));
 
         var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", script, write));
@@ -81,11 +81,12 @@ public sealed class Elsa3BuiltInConversionTests
     public async Task A_captured_event_result_is_read_from_the_elsa4_payload_output()
     {
         var wait = Activity("wait", "Elsa.Event", ("eventName", Literal("order.approved")), ("result", Captured("approval")));
-        var write = Activity("write", "Elsa.WriteLine", ("text", Captured("approval")));
+        // A dynamic input: an event payload into a typed one is refused (#4898).
+        var write = Activity("write", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("approval")));
 
         var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", wait, write));
 
-        var text = Input(Node(state, "write"), "text");
+        var text = Input(Node(state, "write"), "Payload");
         Assert.Equal("ActivityResult", text.Value.ExpressionType);
         var reference = Assert.IsType<JsonElement>(text.Value.Value);
         Assert.Equal("wait", reference.GetProperty("producerNodeId").GetString());
@@ -182,9 +183,9 @@ public sealed class Elsa3BuiltInConversionTests
         var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", decision, flowSwitch));
 
         var catalog = RealActivityCatalog.Create();
-        Assert.Equal(catalog.VersionIdOf("Elsa.Activities.If.Activities.If"), Node(state, "decision").ActivityVersionId);
+        Assert.Equal(catalog.VersionIdOf("Elsa.If"), Node(state, "decision").ActivityVersionId);
         var switchNode = Node(state, "switch");
-        Assert.Equal(catalog.VersionIdOf("Elsa.Activities.Switch.Activities.Switch"), switchNode.ActivityVersionId);
+        Assert.Equal(catalog.VersionIdOf("Elsa.Switch"), switchNode.ActivityVersionId);
         Assert.Equal(["big", "small"], switchNode.Structure!.Payload.GetProperty("cases").EnumerateArray().Select(item => item.GetProperty("match").GetString()));
         Assert.Contains("return \"big\"", Source(Input(switchNode, "Value")), StringComparison.Ordinal);
     }
@@ -217,13 +218,31 @@ public sealed class Elsa3BuiltInConversionTests
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root, variables: [variable]));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.All(result.Diagnostics, diagnostic => Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, diagnostic.Severity));
+        Assert.All(result.Diagnostics.Where(diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES"), diagnostic => Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, diagnostic.Severity));
         Assert.Equal("200", Text(Input(Node(result.Value!.State, "respond"), "StatusCode")));
         var branches = Node(result.Value.State, "parallel").Structure!.Payload.GetProperty("branches").EnumerateArray().ToArray();
         Assert.Equal(["Branch 1", "Branch 2"], branches.Select(branch => branch.GetProperty("name").GetString()));
         // W: Break inside a Parallel branch does not cross it in Elsa 4.
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel);
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable);
+        // Execute Workflow always waits, so its child is cancelled with it (spec 1245 FR-028).
+        Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent);
+    }
+
+    [Theory]
+    [InlineData(null, false)]      // Elsa 3's default: no wait
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public async Task A_dispatch_is_warned_of_the_cancelled_child_only_when_it_waits(string? wait, bool warned)
+    {
+        var dispatch = wait is null
+            ? Activity("dispatch", "Elsa.DispatchWorkflow", ("workflowDefinitionId", Literal("child")))
+            : Activity("dispatch", "Elsa.DispatchWorkflow", ("workflowDefinitionId", Literal("child")), ("waitForCompletion", Literal(wait, "Boolean")));
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", dispatch)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(warned ? 1 : 0, result.Diagnostics.Count(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent));
     }
 
     [Fact]
@@ -266,8 +285,7 @@ public sealed class Elsa3BuiltInConversionTests
     {
         null => null,
         JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
-        JsonElement element => element.GetRawText(),
-        var value => value.ToString()
+        JsonElement element => element.GetRawText()
     };
 
     /// <summary>The source of a lowered portable expression (<c>{ language, source }</c>).</summary>

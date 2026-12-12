@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Persistence.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
@@ -49,6 +50,23 @@ public static class WorkflowExecutableSourceReferenceComparer
         SameIdentity(left, right) &&
         left.DeletedAt == right.DeletedAt &&
         StringComparer.Ordinal.Equals(left.DeletedReason, right.DeletedReason);
+
+    /// <summary>
+    /// Returns whether two references carry identical non-behavioral inspection sidecars
+    /// (layout, nested boundary layout, authored inputs, and activity presentation).
+    /// </summary>
+    public static bool SameInspectionSidecars(
+        WorkflowExecutableSourceReference left,
+        WorkflowExecutableSourceReference right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+
+        return SameLayout(left.Layout, right.Layout) &&
+               SameSidecar(left.LayoutSidecar, right.LayoutSidecar) &&
+               SameAuthoredInputs(left.AuthoredInputs, right.AuthoredInputs) &&
+               SameActivityPresentation(left.ActivityPresentation, right.ActivityPresentation);
+    }
 
     /// <summary>Checks a live logical publication against its current physical scope and canonical slot/reference identities.</summary>
     /// <remarks>This compares supplied evidence; it grants no permission and does not replace atomic admission fences.
@@ -185,7 +203,7 @@ public static class WorkflowExecutableSourceReferenceComparer
             if (!StringComparer.Ordinal.Equals(leftRecord.ExecutableNodeId, rightRecord.ExecutableNodeId) ||
                 !StringComparer.Ordinal.Equals(leftRecord.InputKey, rightRecord.InputKey) ||
                 !StringComparer.Ordinal.Equals(leftRecord.ExpressionType, rightRecord.ExpressionType) ||
-                !JsonElement.DeepEquals(leftRecord.Value, rightRecord.Value) ||
+                !Elsa.Serialization.Core.JsonCanonicalForm.Equals(leftRecord.Value, rightRecord.Value) ||
                 leftRecord.IsSensitive != rightRecord.IsSensitive)
                 return false;
         }
@@ -215,5 +233,5 @@ public static class WorkflowExecutableSourceReferenceComparer
 
     private static bool SameJson(JsonElement? left, JsonElement? right) =>
         left.HasValue == right.HasValue &&
-        (!left.HasValue || JsonElement.DeepEquals(left.Value, right!.Value));
+        (!left.HasValue || Elsa.Serialization.Core.JsonCanonicalForm.Equals(left.Value, right!.Value));
 }

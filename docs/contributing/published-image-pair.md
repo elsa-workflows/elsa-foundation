@@ -4,6 +4,13 @@ This guide checks whether the published Elsa Studio image can create and run a w
 
 The published stack is a local demo: it uses demo credentials and SQLite workflow data inside the container. Do not expose it to a network. The cleanup command below removes this project's Data Protection volume and container-held demo data.
 
+> **About the pinned pair.** This page records a run before the Studio flavors existed. Its Studio digest identifies the
+> Workbench app, then named `Elsa.Studio.Web`. [#5768](https://github.com/elsa-workflows/elsa-foundation/issues/5768)
+> introduced the compiled Essentials flavor. The current `elsaworkflows/elsa-studio` image runs the Foundation-derived
+> Essentials profile and pairs with `elsaworkflows/elsa-essentials-host`. It serves admitted add-on assets directly from
+> verified NuGet packages. The Workbench Studio app uses `elsaworkflows/elsa-studio-workbench`, and the bare shell uses
+> `elsaworkflows/elsa-studio-foundation`. Use the pinned digests below to reproduce the recorded run.
+
 ## Prepare an isolated, pinned stack
 
 You need Docker Engine and the Compose v2 plugin. Start from the canonical Compose file at the recorded Foundation revision [`48bfcea5f5bc8c05189e9b5f334064e8408ffcba`](https://raw.githubusercontent.com/elsa-workflows/elsa-foundation/48bfcea5f5bc8c05189e9b5f334064e8408ffcba/docker/compose/docker-compose.images.yml), not the current-tree [canonical Compose file](../../docker/compose/docker-compose.images.yml), and save a temporary copy as `pair-compose.yml`:
@@ -75,7 +82,7 @@ node --test tools/contributor-pair-proof/diagnostics.test.mjs
 ## Verify an image SBOM
 
 Use the immutable **index** digest from the Foundation publisher run or release record.
-Workbench, Foundation Host and consolidated Studio builds that enable SBOM generation
+Workbench, Foundation Host and Studio Essentials builds that enable SBOM generation
 carry SPDX documents for each Linux platform in Docker Hub. The historical pair below
 predates this feature. With Python 3 and [ORAS 1.4](https://github.com/oras-project/oras/releases/tag/v1.4.0),
 install the [Sourcemeta JSON Schema CLI](https://github.com/sourcemeta/jsonschema/releases/tag/v17.3.3)
@@ -93,21 +100,24 @@ python3 tools/ci/verify_image_evidence.py "$image@$INDEX_DIGEST" --application E
   --builder-run "$PRODUCER_RUN_URL" --output host-sboms
 ```
 
-Use `Elsa.Workbench` for Workbench and `Elsa.Studio.Web` for Studio.
+Use `Elsa.Workbench.Host` for Workbench and `Elsa.Studio.Foundation.Host` for Studio Essentials.
 The command reads the index, both runnable child descriptors, their attestation manifests
 and in-toto statements by digest. It checks the subject bindings, SLSA builder metadata
 including the invocation and resolved build inputs, supported CPU variants, and native operating-system and Elsa components, then saves
 `linux-amd64.spdx.json` and `linux-arm64.spdx.json`. Use the file for your deployment platform.
 
-Publishers stage versioned tags first. The run summary identifies the staged digest.
-For a main-source publication, the publisher advances `latest` after inventory and signature
-verification and checks its registry digest. If main has advanced, use the verified versioned
-digest. A failed or interrupted run may have published versioned tags without completing verification.
-Retry the failed verification job to check the original staged digest. For a stable Studio version the publisher promotes its eligible major and minor aliases
-after signing, checking newer version tags again before each promotion job. The publisher also
-checks the source tag before updating `latest`, since a newer run can build the same
-commit. If the exporter fails before returning its digest, treat any observed registry tags
-as unverified. Verify the signature and both inventories before using a versioned digest.
+Workbench and Foundation Host stage versioned tags first. A failed or interrupted run may
+leave those tags visible. Check the producer result, signature and platform inventories before use.
+The standard publisher moves `latest` only after verification, while the source commit still heads
+`main` and the commit tag still resolves to the verified digest. Foundation profile modes
+keep their existing tag restrictions.
+
+Studio Essentials stages a run-specific Bake index. The publisher qualifies both runnable
+children, verifies their inventories and signs that same index before writing ordinary tags.
+The Essentials writer rechecks its own preview floor. A retry can finish an already-staged
+preview at the same digest. Stable major and minor aliases advance only for the newest
+eligible version in each line. Studio Workbench, Studio Foundation, profile candidates
+and artifact-only Core use their respective existing workflows.
 
 For **Workbench and Foundation Host**, independently verify **each printed attestation
 manifest digest** with Cosign. Substitute the expected Foundation workflow commit from
@@ -123,7 +133,7 @@ cosign verify --experimental-oci11 --new-bundle-format \
 ```
 
 The signature covers the attestation manifest whose layers contain the checked predicates.
-For **consolidated Studio**, the releasing workflow signs the whole index using GitHub
+For **Studio Essentials**, the releasing workflow signs the whole index using GitHub
 artifact attestations. Verify it before using the platform inventories. Use the commit
 running the trusted publisher as `PRODUCER_SHA`. A manual release may select an older
 Studio source revision; the image's revision label records that separately.

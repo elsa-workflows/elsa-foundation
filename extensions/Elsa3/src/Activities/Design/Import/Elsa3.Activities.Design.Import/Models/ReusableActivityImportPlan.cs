@@ -37,14 +37,16 @@ public sealed record ReusableActivityImportPlan(
     public bool CanApply => Diagnostics.All(x => !x.IsError);
 }
 
+/// <param name="WorkflowDefinitionId">The Elsa 4 workflow definition id; <c>null</c> for a reusable, which imports as its activity only.</param>
+/// <param name="WorkflowVersionId">The Elsa 4 workflow version id; <c>null</c> for a reusable.</param>
 public sealed record ReusableActivityImportItem(
     string SourceDefinitionId,
     string SourceVersionId,
     int SourceVersion,
     string SourceFingerprint,
     bool IsReusable,
-    string WorkflowDefinitionId,
-    string WorkflowVersionId,
+    string? WorkflowDefinitionId,
+    string? WorkflowVersionId,
     string? ActivityDefinitionId,
     string? ActivityDefinitionVersionId,
     string? ActivityTypeKey,
@@ -54,6 +56,7 @@ public sealed record ReusableActivityImportItem(
     IReadOnlyList<Elsa3MigrationDiagnostic> Diagnostics,
     int ConverterRevision = 0)
 {
+    public string? SourceName { get; init; }
     public bool CanApply => Diagnostics.All(x => !x.IsError);
 }
 
@@ -88,11 +91,14 @@ public sealed record ReusableActivityImportApplyRequest(
     ReusableActivityImportAccessScope? AccessScope = null,
     string? IdempotencyKey = null,
     string? TenantId = null,
-    string? OperationKey = null);
+    string? OperationKey = null)
+{
+    public bool? PublishImportedActivities { get; init; }
+}
 
 /// <param name="Warnings">Conversion warnings of the applied items (runtime differences); the receipt stores them too.</param>
 /// <param name="Publications">The publish phase's states of the reusable versions, also when there is no receipt.</param>
-/// <param name="Workflows">One entry per workflow or wrapper version the mutation holds.</param>
+/// <param name="Workflows">One entry per workflow version the mutation holds; a reusable has none.</param>
 public sealed record ReusableActivityImportApplyResult(
     string PlanId,
     IReadOnlyList<string> AppliedSourceVersionIds,
@@ -102,7 +108,7 @@ public sealed record ReusableActivityImportApplyResult(
     IReadOnlyList<ReusableActivityPublicationState>? Publications = null,
     IReadOnlyList<ReusableActivityImportedWorkflowVersion>? Workflows = null);
 
-/// <summary>A workflow or wrapper version an apply wrote or found already written.</summary>
+/// <summary>A workflow version an apply wrote or found already written.</summary>
 /// <param name="SourceVersionId">The Elsa 3 version id it was converted from.</param>
 /// <param name="Version">Its SemVer, <c>{n}.0.0</c> for Elsa 3 version n.</param>
 public sealed record ReusableActivityImportedWorkflowVersion(
@@ -123,22 +129,28 @@ public sealed record ReusableActivityImportMutation(
     IReadOnlyList<ImportedWorkflow> Workflows,
     ReusableActivityImportAccessScope? AccessScope = null,
     string? IdempotencyKey = null,
-    IReadOnlyList<Elsa3MigrationDiagnostic>? Warnings = null);
+    IReadOnlyList<Elsa3MigrationDiagnostic>? Warnings = null)
+{
+    public bool? PublishImportedActivities { get; init; }
+}
 
 /// <summary>
-/// One reusable Elsa 3 workflow version mapped to a graph activity. <paramref name="Body"/> is the mapped workflow state
+/// One reusable Elsa 3 workflow version mapped to a graph activity, its only import (no workflow is built for it; running
+/// an activity directly is #6325). <paramref name="Body"/> is the mapped workflow state
 /// the version's graph manifest carries, kept so the import can admit it before the commit. The commit writes the
 /// definition and its authoring state; the version itself is published afterwards through a draft (spec 246 D-1).
 /// </summary>
+/// <param name="SourceDefinitionId">The Elsa 3 definition id the activity's provenance binding names.</param>
 public sealed record ImportedReusableActivity(
+    string SourceDefinitionId,
     ActivityDefinition Definition,
     ImportedReusableActivityVersion Version,
     ActivityDefinitionAuthoringState AuthoringState,
     WorkflowDefinitionState Body);
 
 /// <summary>
-/// What the publish phase publishes for one imported reusable version: the plan's deterministic id, which wrappers and
-/// callers already reference, its SemVer and the draft content.
+/// What the publish phase publishes for one imported reusable version: the plan's deterministic id, which callers
+/// already reference, its SemVer and the draft content.
 /// </summary>
 /// <param name="Version">The SemVer, <c>{n}.{R}.0</c> for Elsa 3 version n at converter revision R (<see cref="ReusableActivityImportIdentity.ImportedVersion"/>).</param>
 /// <param name="GraphManifest">The schema-2 graph manifest the draft carries as its provider payload.</param>
@@ -158,6 +170,9 @@ public sealed record ImportedReusableActivityVersion(
     /// <summary>The import's tenant, stamped by the importer before the commit.</summary>
     public string? TenantId { get; set; }
 
+    /// <summary>Source-authored positions for retained graph nodes; separate from the published graph manifest.</summary>
+    public IReadOnlyList<Elsa3ConvertedNodePosition> Layout { get; init; } = [];
+
     /// <summary>The draft the publish phase publishes this version from; deterministic, so a resumed apply finds it.</summary>
     public string DraftId => ReusableActivityImportIdentity.ActivityDraft(SourceVersionId, ConverterRevision);
 }
@@ -166,7 +181,10 @@ public sealed record ImportedWorkflow(
     string SourceDefinitionId,
     string SourceVersionId,
     WorkflowDefinition Definition,
-    WorkflowDefinitionVersion Version);
+    WorkflowDefinitionVersion Version)
+{
+    public IReadOnlyList<DesignMetadataRecord> Layout { get; init; } = [];
+}
 
 public sealed record ReusableActivityImportCommitResult(
     bool NoOp,
@@ -232,6 +250,9 @@ public sealed record ReusableActivityImportReceipt(
     DateTimeOffset CompletedAt,
     IReadOnlyList<ReusableActivityImportSourceReceipt> Sources)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PublishImportedActivities { get; init; }
+
     /// <summary>
     /// The conversion warnings of the apply that produced this receipt (runtime differences, spec 236 R-7). Stored with
     /// the receipt, so a replay and a status read return the same warnings (spec 246 D-3).
@@ -249,23 +270,39 @@ public sealed record ReusableActivityImportReceipt(
 
 /// <summary>What the commit made or reused for one selected Elsa 3 source version.</summary>
 /// <remarks>
+/// <para>
+/// A reusable source version imports as its activity only, so its workflow members are <c>null</c>; any other source
+/// version has a workflow and no activity.
+/// </para>
+/// <para>
 /// <c>ActivityVersionDisposition</c> describes the commit, not publication: <c>Created</c> means the version was not yet
 /// published when the commit ran, so the publish phase was to publish it. Whether it is published now, and why not, is
 /// the receipt's <c>Publications</c> (spec 246 R-6).
+/// </para>
 /// </remarks>
 public sealed record ReusableActivityImportSourceReceipt(
     string SourceDefinitionId,
     string SourceVersionId,
-    string WorkflowDefinitionId,
-    string WorkflowVersionId,
-    ReusableActivityImportResourceDisposition WorkflowDisposition,
-    string WorkflowNavigationIdentity,
+    string? WorkflowDefinitionId,
+    string? WorkflowVersionId,
+    ReusableActivityImportResourceDisposition? WorkflowDisposition,
+    string? WorkflowNavigationIdentity,
     string? ActivityDefinitionId,
     string? ActivityDefinitionVersionId,
     ReusableActivityImportResourceDisposition? ActivityDefinitionDisposition,
     ReusableActivityImportResourceDisposition? ActivityVersionDisposition,
     string? ActivityDefinitionNavigationIdentity,
-    string? ActivityVersionNavigationIdentity);
+    string? ActivityVersionNavigationIdentity)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActivityDraftId { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowDraftSourceVersionId { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+}
 
 public enum ReusableActivityImportResourceDisposition
 {
@@ -295,8 +332,20 @@ public sealed class ReusableActivityImportIdempotencyConflictException(string id
     public string IdempotencyKey { get; } = idempotencyKey;
 }
 
-public sealed class ReusableActivityImportCollisionException(string message, Exception? innerException = null)
+public sealed class ReusableActivityDraftImportUnavailableException(string message) : NotSupportedException(message);
+
+public class ReusableActivityImportCollisionException(string message, Exception? innerException = null)
     : InvalidOperationException(message, innerException);
+
+public sealed class ReusableActivityWorkflowDraftConflictException(
+    string workflowDefinitionId,
+    string workflowDraftId,
+    string message)
+    : ReusableActivityImportCollisionException(message)
+{
+    public string WorkflowDefinitionId { get; } = workflowDefinitionId;
+    public string WorkflowDraftId { get; } = workflowDraftId;
+}
 
 public sealed class ReusableActivityImportPersistenceException(string operation, string identity, Exception innerException)
     : InvalidOperationException($"Elsa 3 import persistence operation '{operation}' failed for '{identity}'.", innerException)
@@ -342,6 +391,20 @@ public static class ReusableActivityImportDiagnosticCodes
     /// first publishes this one on the next apply (spec 246 R-5).
     /// </summary>
     public const string DependencyNotPublished = "ELS3-REUSABLE-DEPENDENCY-NOT-PUBLISHED";
+
+    /// <summary>
+    /// A Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows starts, by literal id, a workflow whose newest
+    /// version in the collection is usable as an activity. That version imports as an activity only, so Elsa 4 has no
+    /// workflow of it to start; running an activity directly is #6325.
+    /// </summary>
+    public const string DispatchTargetIsActivity = "ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY";
+
+    /// <summary>
+    /// Info: a reusable version names another activity category than the definition's oldest version. Elsa 4 keeps one
+    /// category per imported activity, the oldest version's like its display name, so a later export imports onto the
+    /// same activity definition (#6068).
+    /// </summary>
+    public const string CategoryFromOldestVersion = "ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION";
 }
 
 public static class ReusableActivityImportIdentity

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 using Elsa.Foundation.Identity.AspNetCoreIdentity;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Models;
 using Elsa.Foundation.Identity.Core.Authentication;
@@ -10,9 +12,10 @@ using Elsa.Foundation.Identity.Core.Ownership;
 using Elsa.Foundation.Identity.ExternalAuthentication;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -22,6 +25,78 @@ namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
 public sealed partial class ExternalAuthenticationHttpTests
 {
+    [Fact]
+    public async Task Protected_recovery_metadata_keeps_the_previous_reader_and_old_writer_bytes_with_current_authority()
+    {
+        await using var host = await HttpHost.Start();
+        await MakeAdministrative(host, "company");
+        using var browser = host.Browser();
+        var callback = await host.StartAndAuthorize(browser);
+        using (var completed = await browser.GetAsync(callback)) Assert.Equal(HttpStatusCode.Found, completed.StatusCode);
+        var userId = (await Session(browser)).Subject;
+        var view = await View(host, "company");
+        await using var global = host.Services.CreateAsyncScope();
+        global.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(
+            PersistenceAccessContext.PrivilegedGlobal(new PersistenceAccessPurpose("test-retained-recovery-metadata")));
+        var database = global.ServiceProvider.GetRequiredService<IdentityProviderConfigurationDbContext>();
+        var document = Assert.Single((await database.GlobalProviderConfigurations.AsNoTracking().ToArrayAsync())
+            .Where(row => row.Provider.StartsWith("external-recovery:", StringComparison.Ordinal)));
+        var store = global.ServiceProvider.GetRequiredService<IRevisionAwareProviderConfigurationStore>();
+        var current = (await store.FindGlobalWithRevisionAsync(document.Provider))!;
+        var protector = global.ServiceProvider.GetRequiredService<IDataProtectionProvider>()
+            .CreateProtector("Elsa.ExternalAuthentication.Recovery.v1", "default", "company");
+        var actualJson = protector.Unprotect(current.Record.Settings["protectedProofs"]);
+        var previous = JsonSerializer.Deserialize<PreviousRecoveryMetadata>(actualJson, JsonSerializerOptions.Default)!;
+        using (var actual = JsonDocument.Parse(actualJson))
+        using (var oldReader = JsonDocument.Parse(JsonSerializer.Serialize(previous, JsonSerializerOptions.Default)))
+        {
+            Assert.True(actual.RootElement.TryGetProperty("Proofs", out _));
+            Assert.False(actual.RootElement.TryGetProperty("proofs", out _));
+            Assert.True(JsonElement.DeepEquals(actual.RootElement, oldReader.RootElement), "The old reader lost current recovery metadata.");
+        }
+        Assert.Equal(1, previous.Format);
+        Assert.Equal("default", previous.Tenant);
+        Assert.Equal("company", previous.Key);
+        var proof = Assert.Single(previous.Proofs);
+        Assert.Equal(userId, proof.UserId);
+        Assert.Equal(view.Record.Id, proof.RecordId);
+        Assert.Equal(view.MaterialRevision, proof.MaterialRevision);
+        Assert.Equal("opaque-Subject", proof.Subject);
+        Assert.Equal(64, proof.AuthenticationSessionId!.Length);
+        Assert.False(string.IsNullOrWhiteSpace(proof.SecurityVersion));
+        Assert.False(string.IsNullOrWhiteSpace(proof.SessionProvider));
+        Assert.False(string.IsNullOrWhiteSpace(proof.ExternalLinkRevision));
+
+        // Retain every issued-session/link/credential binding. A format witness must not
+        // turn a legacy observation without current authority into a usable recovery proof.
+        var oldJson = JsonSerializer.Serialize(previous with
+        {
+            Proofs = [proof with { ObservedAt = proof.ObservedAt.ToOffset(TimeSpan.FromMinutes(330)) }]
+        }, JsonSerializerOptions.Default);
+        var oldProtected = protector.Protect(oldJson);
+        var written = await store.SaveWithRevisionAsync(current.Record with
+        {
+            Settings = new Dictionary<string, string>(current.Record.Settings) { ["protectedProofs"] = oldProtected }
+        }, current.Revision);
+        Assert.Equal(IamRevisionSaveStatus.Saved, written.Status);
+        await using (var scope = host.Scope())
+            Assert.True(await scope.ServiceProvider.GetRequiredService<IConnectionRecovery>().IsUsableAsync(view.Record));
+        var retained = (await store.FindGlobalWithRevisionAsync(document.Provider))!;
+        Assert.Equal(written.Revision, retained.Revision);
+        Assert.Equal(oldProtected, retained.Record.Settings["protectedProofs"]);
+        Assert.Equal(Encoding.UTF8.GetBytes(oldJson), Encoding.UTF8.GetBytes(protector.Unprotect(retained.Record.Settings["protectedProofs"])));
+    }
+
+    private sealed record PreviousRecoveryMetadata(int Format, string Tenant, string Key, PreviousRecoveryProof[] Proofs);
+    private sealed record PreviousRecoveryProof(string RecordId, string MaterialRevision, string RedirectUri, string Issuer, string Subject,
+        string UserId, string CredentialBinding, DateTimeOffset ObservedAt)
+    {
+        public string? AuthenticationSessionId { get; init; }
+        public string? SecurityVersion { get; init; }
+        public string? SessionProvider { get; init; }
+        public string? ExternalLinkRevision { get; init; }
+    }
+
     [Fact]
     public async Task Qualified_link_recreation_cannot_revive_its_recovery_proof_and_preserves_another_provider_proof_for_the_same_user()
     {
@@ -388,6 +463,29 @@ public sealed partial class ExternalAuthenticationHttpTests
     [Fact]
     public async Task Concurrent_real_catalog_writers_cannot_both_remove_their_last_proved_administrative_paths()
     {
+        // Both writers pass every prepare-time check against one revision before either commits. Each still sees the
+        // other's path, so only the commit-time guards stop the pair from removing both administrative paths.
+        var gate = new CatalogWriterGate(CatalogInterleaving.BothPreparedBeforeCommit);
+        var outcomes = await DisableBothAdministrativePaths(gate);
+        Assert.Single(outcomes, outcome => outcome.Saved);
+        Assert.Equal("revision-conflict", Assert.Single(outcomes, outcome => !outcome.Saved).Failure);
+        Assert.Equal(2, gate.Saves);
+    }
+
+    [Fact]
+    public async Task Catalog_writer_checked_after_a_concurrent_commit_is_refused_by_the_catalog_revision()
+    {
+        // The second writer read the same revision, then runs its identity and recovery checks after the first commit.
+        // Its identity guards are current, so the stale catalog revision alone must refuse it.
+        var gate = new CatalogWriterGate(CatalogInterleaving.FollowerCheckedAfterLeaderCommit);
+        var outcomes = await DisableBothAdministrativePaths(gate);
+        Assert.True(outcomes[0].Saved);
+        Assert.Equal("revision-conflict", outcomes[1].Failure);
+        Assert.Equal(2, gate.Saves);
+    }
+
+    private static async Task<ConnectionWriteResult[]> DisableBothAdministrativePaths(CatalogWriterGate gate)
+    {
         await using var host = await HttpHost.Start();
         await MakeAdministrative(host, "company"); await MakeAdministrative(host, "partner");
         host.Services.GetRequiredService<IOptions<AspNetCoreIdentityOptions>>().Value.Enabled = false;
@@ -409,9 +507,8 @@ public sealed partial class ExternalAuthenticationHttpTests
         await using var native = host.Scope();
         var inner = native.ServiceProvider.GetRequiredService<IConnectionCatalogStore>();
         var catalog = await inner.ReadAsync();
-        var barrier = new RecoveryReadBarrier();
-        await using var nodeA = host.RuntimeNode(catalog: new RecoverySynchronizedCatalog(inner, barrier));
-        await using var nodeB = host.RuntimeNode(catalog: new RecoverySynchronizedCatalog(inner, barrier));
+        await using var nodeA = host.RuntimeNode(catalog: new GatedCatalog(inner, gate, leader: true));
+        await using var nodeB = host.RuntimeNode(catalog: new GatedCatalog(inner, gate, leader: false));
         await using var a = nodeA.CreateAsyncScope(); await using var b = nodeB.CreateAsyncScope();
         a.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(PersistenceAccessContext.Scoped(new PersistenceScope("default")));
         b.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(PersistenceAccessContext.Scoped(new PersistenceScope("default")));
@@ -420,14 +517,14 @@ public sealed partial class ExternalAuthenticationHttpTests
         var outcomes = await Task.WhenAll(
             a.ServiceProvider.GetRequiredService<IConnectionWriter>().ApplyAsync(new(ConnectionChange.Disable, catalog.Revision, one), principal).AsTask(),
             b.ServiceProvider.GetRequiredService<IConnectionWriter>().ApplyAsync(new(ConnectionChange.Disable, catalog.Revision, two), principal).AsTask());
-        Assert.Single(outcomes, outcome => outcome.Saved);
-        Assert.Contains(Assert.Single(outcomes, outcome => !outcome.Saved).Failure, new[] { "revision-conflict", "identity-authority-changed" });
-        Assert.Equal(2, barrier.Reads);
+        // In both interleavings one administrative path survives, and removing it next is refused.
+        Assert.Equal(2, gate.Reads);
         var latest = await a.ServiceProvider.GetRequiredService<IConnectionCatalogStore>().ReadAsync();
         var remaining = Assert.Single(latest.Records, record => record.Enabled);
         var denied = await a.ServiceProvider.GetRequiredService<IConnectionWriter>().ApplyAsync(new(ConnectionChange.Disable, latest.Revision, remaining), principal);
         Assert.Equal("final-login-path", denied.Failure);
         Assert.Single((await a.ServiceProvider.GetRequiredService<IConnectionCatalogStore>().ReadAsync()).Records, record => record.Enabled);
+        return outcomes;
     }
 
     private static async Task MakeAdministrative(HttpHost host, string key)
@@ -455,27 +552,55 @@ public sealed partial class ExternalAuthenticationHttpTests
             payloads.Add((await store.FindGlobalAsync(document.Provider))!.Settings["protectedProofs"]);
         return payloads.ToArray();
     }
-    private sealed class RecoveryReadBarrier
+    private enum CatalogInterleaving { BothPreparedBeforeCommit, FollowerCheckedAfterLeaderCommit }
+
+    /// <summary>Pins the two writers' order around their catalog read and save; a missing writer fails the wait instead of hanging.</summary>
+    private sealed class CatalogWriterGate(CatalogInterleaving interleaving)
     {
+        private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
         public int Reads;
-        private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public async Task Arrive(CancellationToken token)
+        public int Saves;
+        private readonly TaskCompletionSource bothRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource bothPrepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource leaderSaved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task AfterRead(bool leader, CancellationToken token)
         {
             var read = Interlocked.Increment(ref Reads);
             if (read > 2) return;
-            if (read == 2) ready.TrySetResult();
-            await ready.Task.WaitAsync(token);
+            if (read == 2) bothRead.TrySetResult();
+            await bothRead.Task.WaitAsync(Limit, token);
+            if (interleaving == CatalogInterleaving.FollowerCheckedAfterLeaderCommit && !leader) await leaderSaved.Task.WaitAsync(Limit, token);
+        }
+
+        public async Task BeforeSave(CancellationToken token)
+        {
+            var save = Interlocked.Increment(ref Saves);
+            if (interleaving != CatalogInterleaving.BothPreparedBeforeCommit || save > 2) return;
+            if (save == 2) bothPrepared.TrySetResult();
+            await bothPrepared.Task.WaitAsync(Limit, token);
+        }
+
+        public void AfterSave(bool leader)
+        {
+            if (leader) leaderSaved.TrySetResult();
         }
     }
-    private sealed class RecoverySynchronizedCatalog(IConnectionCatalogStore inner, RecoveryReadBarrier barrier) : IConnectionCatalogStore
+
+    private sealed class GatedCatalog(IConnectionCatalogStore inner, CatalogWriterGate gate, bool leader) : IConnectionCatalogStore
     {
         public bool SupportsIdentityRevisionGuards => inner.SupportsIdentityRevisionGuards;
         public async ValueTask<ConnectionCatalog> ReadAsync(CancellationToken cancellationToken = default)
         {
             var snapshot = await inner.ReadAsync(cancellationToken);
-            await barrier.Arrive(cancellationToken);
+            await gate.AfterRead(leader, cancellationToken);
             return snapshot;
         }
-        public ValueTask<CatalogSaveResult> SaveAsync(ConnectionCatalog catalog, CancellationToken cancellationToken = default) => inner.SaveAsync(catalog, cancellationToken);
+        public async ValueTask<CatalogSaveResult> SaveAsync(ConnectionCatalog catalog, CancellationToken cancellationToken = default)
+        {
+            await gate.BeforeSave(cancellationToken);
+            try { return await inner.SaveAsync(catalog, cancellationToken); }
+            finally { gate.AfterSave(leader); }
+        }
     }
 }

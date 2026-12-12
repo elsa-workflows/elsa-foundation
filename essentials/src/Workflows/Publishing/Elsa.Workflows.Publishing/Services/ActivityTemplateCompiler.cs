@@ -37,8 +37,26 @@ public sealed class ActivityTemplateCompiler(
     IEnumerable<IActivityDataSelectionDocumentProjector> dataProjectors,
     IActivityDataSelectionAnalyzer dataAnalyzer,
     IActivityStructureService? activityStructures = null,
-    RuntimeInputBindingCompiler? inputBindingCompiler = null) : IActivityTemplateCompiler
+    RuntimeInputBindingCompiler? inputBindingCompiler = null,
+    IGlobalClrActivityMaterialReader? globalClrMaterials = null) : IActivityTemplateCompiler
 {
+    public ActivityTemplateCompiler(
+        IActivityTemplateProviderCompilerRegistry providers,
+        IActivityTemplateDependencyDiscovererRegistry dependencyDiscoverers,
+        IActivityDefinitionVersionPublicationStore publications,
+        IActivityDefinitionVersionStore activityVersions,
+        IExecutableActivityTemplateReader templates,
+        IActivityTemplateAdmissionPolicy admissionPolicy,
+        TimeProvider timeProvider,
+        IEnumerable<IActivityDataSelectionDocumentProjector> dataProjectors,
+        IActivityDataSelectionAnalyzer dataAnalyzer,
+        IActivityStructureService? activityStructures,
+        RuntimeInputBindingCompiler? inputBindingCompiler)
+        : this(providers, dependencyDiscoverers, publications, activityVersions, templates, admissionPolicy,
+            timeProvider, dataProjectors, dataAnalyzer, activityStructures, inputBindingCompiler, null)
+    {
+    }
+
     // Retain the source-analysis constructor while the owning structure projection is added.
     public ActivityTemplateCompiler(
         IActivityTemplateProviderCompilerRegistry providers,
@@ -170,6 +188,8 @@ public sealed class ActivityTemplateCompiler(
             }
 
             var template = await templates.FindAsync(publication.TemplateId, cancellationToken);
+            if (template is null && globalClrMaterials is not null)
+                template = (await globalClrMaterials.FindAsync(publication, cancellationToken))?.Template;
             if (template is null || !StringComparer.Ordinal.Equals(template.TemplateHash, publication.TemplateHash))
             {
                 diagnostics.Add(Error(
@@ -415,7 +435,7 @@ public sealed class ActivityTemplateCompiler(
             if (secretStates.Length == 0)
                 continue;
 
-            var descriptor = loadedTemplates[dependency.TemplateId].Root.Descriptor;
+            var templateRoot = loadedTemplates[dependency.TemplateId].Root;
             if (inputBindingCompiler is null)
             {
                 diagnostics.Add(new(
@@ -434,7 +454,7 @@ public sealed class ActivityTemplateCompiler(
 
             try
             {
-                inputBindingCompiler.EnsureSecretBindingsAdmissible(dependency.OccurrenceId, descriptor, inputStates);
+                inputBindingCompiler.EnsureSecretBindingsAdmissible(dependency.OccurrenceId, templateRoot, inputStates);
             }
             catch (ArgumentException exception) when (exception.Message.StartsWith("VF-ACT-012:", StringComparison.Ordinal))
             {
@@ -848,7 +868,7 @@ public sealed class ActivityTemplateCompiler(
             return local with
             {
                 ClosedNodeCount = local.LocalNodeCount + closed.Sum(x => (long)x.NodesById.Count),
-                DescriptorBytes = local.DescriptorBytes + closed.Sum(x => x.NodesById.Values.Sum(node => (long)JsonSerializer.SerializeToUtf8Bytes(node.Descriptor).Length)),
+                DescriptorBytes = local.DescriptorBytes + closed.Sum(x => x.NodesById.Values.Sum(node => (long)JsonSerializer.SerializeToUtf8Bytes(node.Descriptor, Elsa.Serialization.Core.JsonBaseline.Options).Length)),
                 LayoutBytes = layoutBytes
             };
         }

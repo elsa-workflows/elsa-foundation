@@ -235,22 +235,36 @@ public sealed class FlowchartChildResultFactsTests : IDisposable
     {
         var children = new[] { new ActivityNode("left", "test@1", [], []), new ActivityNode("right", "test@1", [], []) };
         var flow = new ActivityNode("flow", "flow@1", [], [], new(FlowchartActivity.StructureKind,
-            FlowchartActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(new { Activities = children })));
+            FlowchartActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(new { activities = children }, Elsa.Serialization.Core.JsonBaseline.Options)));
         var facts = _structures.AssessChildResult(flow, "left", "right");
         Assert.Equal(ActivityChildResultAvailability.Unavailable, facts.Availability);
         Assert.True(facts.AreMutuallyExclusive);
         Assert.False(facts.MayRunConcurrently);
     }
 
+    // The structure owner matches member names exactly (ADR 0091), so the payload carries the contract's own names.
+    // A connection without an id or a port, and a structure without a declared start, use the owned defaults (#6479).
     [Fact]
-    public void Authored_property_casing_and_connection_defaults_are_read_by_the_structure_owner()
+    public void Connection_defaults_are_read_by_the_structure_owner()
+    {
+        var flow = new ActivityNode("flow", "flow@1", [], [], new(FlowchartActivity.StructureKind,
+            FlowchartActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(new {
+                activities = new[] { new ActivityNode("producer", "test@1", [], []), new ActivityNode("consumer", "test@1", [], []) },
+                connections = new[] { new FlowchartConnection(new("producer"), new("consumer")) }
+            }, Elsa.Serialization.Core.JsonBaseline.Options)));
+        Assert.Equal(ActivityChildResultAvailability.Definite, _structures.AssessChildResult(flow, "producer", "consumer").Availability);
+    }
+
+    [Fact]
+    public void Authored_members_in_another_casing_are_not_read_by_the_structure_owner()
     {
         var flow = new ActivityNode("flow", "flow@1", [], [], new(FlowchartActivity.StructureKind,
             FlowchartActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(new {
                 Activities = new[] { new ActivityNode("producer", "test@1", [], []), new ActivityNode("consumer", "test@1", [], []) },
                 Connections = new[] { new FlowchartConnection(new("producer"), new("consumer")) }
+            // Written without a naming policy, so the member names stay PascalCase.
             })));
-        Assert.Equal(ActivityChildResultAvailability.Definite, _structures.AssessChildResult(flow, "producer", "consumer").Availability);
+        Assert.Equal(ActivityChildResultAvailability.Unavailable, _structures.AssessChildResult(flow, "producer", "consumer").Availability);
     }
 
     [Fact]
@@ -268,5 +282,7 @@ public sealed class FlowchartChildResultFactsTests : IDisposable
             JsonSerializer.SerializeToElement(new FlowchartAuthoredStructure(
                 children.Select(id => new ActivityNode(id, "test@1", [], [])).ToArray(),
                 edges.Select((edge, index) => new FlowchartConnection(new(edge.Source), new(edge.Target), $"edge-{index}")).ToArray(),
-                start))));
+                start),
+            // Written with the baseline naming the structure owner reads with, so member names match.
+            Elsa.Serialization.Core.JsonBaseline.Options)));
 }

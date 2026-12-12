@@ -24,7 +24,8 @@ public sealed class DefaultActivityAvailabilityDiagnosticsProjector : IActivityA
         var entries = new List<ActivityAvailabilityDiagnosticEntry>();
 
         foreach (var activity in activityList)
-            entries.Add(ProjectActivity(activity, hostIncludeKeys, hostExcludeKeys, hasHostIncludeRules, managementSettings, managementKeys, managementHasOnlyUnresolvedRules));
+            entries.Add(ProjectActivity(activity, hostIncludeKeys, hostExcludeKeys, hasHostIncludeRules, managementSettings, managementKeys, managementHasOnlyUnresolvedRules,
+                options.ExclusionReason(activity.ActivityTypeKey)));
 
         AddMissingActivityTypeReferences(entries, options.Include, activityKeys, ActivityAvailabilityPolicyLayer.HostBaseline);
         AddMissingActivityTypeReferences(entries, options.Exclude, activityKeys, ActivityAvailabilityPolicyLayer.HostBaseline);
@@ -48,10 +49,14 @@ public sealed class DefaultActivityAvailabilityDiagnosticsProjector : IActivityA
         bool hasHostIncludeRules,
         ActivityAvailabilitySettings? managementSettings,
         HashSet<string> managementKeys,
-        bool managementHasOnlyUnresolvedSetRules)
+        bool managementHasOnlyUnresolvedSetRules,
+        string? hostExclusionReason)
     {
         if ((hasHostIncludeRules && !hostIncludeKeys.Contains(activity.ActivityTypeKey)) || hostExcludeKeys.Contains(activity.ActivityTypeKey))
-            return Entry(activity, ActivityAvailabilityDiagnosticState.BlockedByHostBaseline, ActivityAvailabilityPolicyLayer.HostBaseline, "Blocked by host activity availability baseline.");
+            return Entry(activity, ActivityAvailabilityDiagnosticState.BlockedByHostBaseline, ActivityAvailabilityPolicyLayer.HostBaseline,
+                hostExcludeKeys.Contains(activity.ActivityTypeKey) && hostExclusionReason is not null
+                    ? hostExclusionReason
+                    : "Blocked by host activity availability baseline.");
 
         if (managementSettings is not null && IsHiddenByManagement(activity.ActivityTypeKey, managementSettings.Mode, managementKeys, managementHasOnlyUnresolvedSetRules))
             return Entry(activity, ActivityAvailabilityDiagnosticState.HiddenByManagementSettings, ActivityAvailabilityPolicyLayer.ManagementSettings, "Hidden by management activity availability settings.");

@@ -1,0 +1,35 @@
+.wf-properties-table .wf-properties-collection-default {
+  min-width: 240px;
+}
+
+.wf-properties-collection-default [role="alert"] {
+  display: block;
+  margin-top: 4px;
+  color: var(--studio-danger-fg);
+  overflow-wrap: anywhere;
+}
+
+.wf-properties-view:has(.wf-properties-collection-default) {
+  min-inline-size: 0;
+}
+
+@container workflow-arguments (max-width: 600px) {
+  .wf-properties-table .wf-properties-collection-default {
+    min-width: 0;
+  }
+}
+
+@container workflow-arguments (max-width: 250px) {
+  .wf-properties-collection-default .wf-collection-item:has(input[type="date"], .studio-field textarea) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wf-properties-collection-default .wf-collection-item:has(input[type="date"], .studio-field textarea) > .wf-collection-item-button {
+    justify-self: end;
+  }
+
+  .wf-properties-collection-default .wf-collection-item-editor .studio-field textarea[data-studio-field-control] {
+    min-block-size: 7em;
+  }
+}

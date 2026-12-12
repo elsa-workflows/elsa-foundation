@@ -1,0 +1,49 @@
+[
+  {
+    "definitionId": "wfdef_elsa3-migration-host-hello",
+    "name": "migration-host-hello",
+    "description": "Sample migrated workflow: GET /workflows/http/hello answers with a JSON greeting.",
+    "version": "1.0.0",
+    "state": {
+      "rootActivity": {
+        "nodeId": "hello-root",
+        "activityVersionId": "actver_i6PTC9-ZE3tV2D_CQdg8ei6KvIe6p31iXkADIMMgk9M",
+        "inputs": [],
+        "outputs": [],
+        "structure": {
+          "kind": "elsa.sequence.structure",
+          "schemaVersion": "1.0.0",
+          "payload": {
+            "activities": [
+              {
+                "nodeId": "hello-endpoint",
+                "activityVersionId": "actver_BbYKHUhr5xwAB0c4CqZV6O_Apsw4sYjwx1vqwBixXAY",
+                "inputs": [
+                  { "referenceKey": "Path", "value": { "value": "hello", "expressionType": "Literal" } },
+                  { "referenceKey": "SupportedMethods", "value": { "value": [ "GET" ], "expressionType": "Literal" } },
+                  { "referenceKey": "CanStartWorkflow", "value": { "value": true, "expressionType": "Literal" } }
+                ],
+                "outputs": []
+              },
+              {
+                "nodeId": "hello-response",
+                "activityVersionId": "actver_kV0X9W_cz3-BkGKhwv5D9erYUNpgc6iDXacx7dmvopA",
+                "inputs": [
+                  { "referenceKey": "StatusCode", "value": { "value": 200, "expressionType": "Literal" } },
+                  { "referenceKey": "ContentType", "value": { "value": "application/json", "expressionType": "Literal" } },
+                  { "referenceKey": "Body", "value": { "value": { "message": "Hello from the Elsa 3 migration host" }, "expressionType": "Literal" } }
+                ],
+                "outputs": []
+              }
+            ]
+          }
+        }
+      },
+      "variables": [],
+      "inputs": [],
+      "outputs": []
+    },
+    "sourceCreatedAt": "2026-11-27T00:00:00Z",
+    "deleted": false
+  }
+]

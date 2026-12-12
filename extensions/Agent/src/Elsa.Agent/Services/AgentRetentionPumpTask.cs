@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using Elsa.Tasks.Schedules;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

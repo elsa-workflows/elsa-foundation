@@ -1,7 +1,8 @@
 using System.Security.Claims;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.AspNetCore.Http;
 
@@ -69,7 +70,7 @@ internal sealed class TriggerRequestAccess(IHttpContextAccessor http, Normalized
             if (tenants.Length > 1 || tenants.Any(string.IsNullOrWhiteSpace))
                 throw new TriggerOperationException("forbidden", "A canonical tenant identity is required.");
             var context = persistence.Current;
-            if (context.Scope is null || context.AcrossScopes || context.AccessPolicy != Elsa.Workflows.Runtime.Core.Models.PersistenceAccessPolicy.Ordinary)
+            if (context.Scope is null || context.AcrossScopes || context.AccessPolicy != Elsa.Persistence.Core.Models.PersistenceAccessPolicy.Ordinary)
                 throw new TriggerOperationException("unavailable", "Select one ordinary persistence scope.");
             var scope = new TriggerScope(context.Scope, tenants.SingleOrDefault());
             return scope;

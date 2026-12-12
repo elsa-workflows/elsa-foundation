@@ -74,9 +74,9 @@ if ($Fixture -eq 'Http4') {
     $versionId = [string]$setup.VersionId
 } else {
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
-    $httpEndpoint = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.HttpEndpoint'
-    $writeResponse = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.WriteHttpResponse'
+    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence'
+    $httpEndpoint = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.HttpEndpoint'
+    $writeResponse = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteHttpResponse'
     $httpNode = New-ActivityNode -NodeId 'http-in' -VersionId $httpEndpoint -Inputs @(
         (New-LiteralInput -ReferenceKey 'Path' -Value $route),
         (New-LiteralInput -ReferenceKey 'CanStartWorkflow' -Value $true),

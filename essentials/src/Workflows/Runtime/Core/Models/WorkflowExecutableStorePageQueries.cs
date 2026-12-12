@@ -37,9 +37,14 @@ public sealed record WorkflowExecutableSourceReferenceDefinitionVersionPageQuery
     public string DefinitionVersionId { get; }
 }
 
-/// <summary>One finite page of source references, optionally restricted to one reference scope and its live records.</summary>
+/// <summary>
+/// One finite page of source references, optionally restricted to one reference scope, its live records and one
+/// workflow definition.
+/// </summary>
 public sealed record WorkflowExecutableSourceReferencePageQuery : RuntimeStorePageRequest
 {
+    private readonly string? _definitionId;
+
     public WorkflowExecutableSourceReferencePageQuery(
         WorkflowExecutableReferenceScope? scope = null,
         bool liveOnly = false,
@@ -59,6 +64,21 @@ public sealed record WorkflowExecutableSourceReferencePageQuery : RuntimeStorePa
     public WorkflowExecutableReferenceScope? Scope { get; }
     public bool LiveOnly { get; }
     public DateTimeOffset? Now { get; }
+
+    /// <summary>
+    /// When set, only the references of this workflow definition. A store answers it from its by-definition route, so
+    /// a caller that needs one definition's publications does not read every reference (spec 1255).
+    /// </summary>
+    public string? DefinitionId
+    {
+        get => _definitionId;
+        init
+        {
+            if (value is not null)
+                ArgumentException.ThrowIfNullOrWhiteSpace(value);
+            _definitionId = value;
+        }
+    }
 }
 
 /// <summary>A finite candidate set used by one source-reference garbage-collection decision.</summary>

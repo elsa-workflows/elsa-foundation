@@ -299,7 +299,8 @@ describe("secrets page", () => {
     await clickSecretAction(container, "payments.api", "Rotate");
     change(container.querySelector<HTMLInputElement>('input[data-secret-field="value"]')!, "dummy-new-value");
     await waitFor(() => container.querySelector<HTMLInputElement>('input[data-secret-field="value"]')?.value === "dummy-new-value");
-    flushSync(() => container.querySelector<HTMLButtonElement>("button[aria-label='Show value']")!.click());
+    flushSync(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+      button.getAttribute("title") === "Show value" || (button.textContent ?? "").includes("Show value"))!.click());
     expect(container.querySelector<HTMLInputElement>('input[data-secret-field="value"]')?.type).toBe("text");
     await clickSecretAction(container, "other.api", "Rotate");
     const input = container.querySelector<HTMLInputElement>('input[data-secret-field="value"]')!;

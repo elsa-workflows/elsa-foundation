@@ -194,7 +194,7 @@ public sealed record ValueConversionPlan
             writer.WriteEndObject();
         }
 
-        return $"sha256:{Convert.ToHexString(SHA256.HashData(stream.ToArray())).ToLowerInvariant()}";
+        return $"sha256:{Elsa.Serialization.Core.JsonHashInput.HashUtf8(stream.ToArray())}";
     }
 
     private static void WriteType(Utf8JsonWriter writer, string propertyName, ValueTypeDescriptor type)
@@ -202,6 +202,8 @@ public sealed record ValueConversionPlan
         writer.WriteStartObject(propertyName);
         writer.WriteString("alias", type.Alias);
         writer.WriteString("collectionKind", type.CollectionKind.ToString());
+        if (type.Element is not null)
+            writer.WriteString("element", type.Element.ToDisplayString());
         if (type.SchemaVersion.HasValue)
             writer.WriteNumber("schemaVersion", type.SchemaVersion.Value);
         else
@@ -216,26 +218,6 @@ public sealed record ValueConversionPlan
 
     private static void WriteCanonical(Utf8JsonWriter writer, JsonElement value)
     {
-        switch (value.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in value.EnumerateObject().OrderBy(item => item.Name, StringComparer.Ordinal))
-                {
-                    writer.WritePropertyName(property.Name);
-                    WriteCanonical(writer, property.Value);
-                }
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in value.EnumerateArray())
-                    WriteCanonical(writer, item);
-                writer.WriteEndArray();
-                break;
-            default:
-                value.WriteTo(writer);
-                break;
-        }
+        writer.WriteRawValue(Elsa.Serialization.Core.JsonHashInput.CanonicalBytes(value), skipInputValidation: true);
     }
 }

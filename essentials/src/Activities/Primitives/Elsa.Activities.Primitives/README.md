@@ -12,7 +12,28 @@ properties from the committed input snapshot. The activation lease disposes both
 `WriteLine` is the minimal shipped example: a plain annotated `string Text` property and one atomic
 `ActivityUnit` result. It contains no argument wrapper or activity-owned value address.
 
+## `Log`
+
+`Log` writes one entry to the host's logging through `ILoggerFactory` (spec 1254). Its inputs are all optional:
+
+| Input | Default | Meaning |
+|---|---|---|
+| `message` | `""` | The message. With arguments it is a template: `Acme order {OrderId}`. |
+| `level` | `Information` | Trace, Debug, Information, Warning, Error or Critical. |
+| `category` | `Process` | The logger category. The host's logging configuration routes and filters on it. |
+| `arguments` | none | Values for the placeholders: a list fills them by position, an object by name. Without arguments the message is written as it is, braces included. |
+| `attributes` | none | Key/value pairs written as a logging scope around the entry. The step adds `WorkflowInstanceId`. |
+
+Where an entry goes is the host's concern: there are no named sinks. A step completes with `Done` also when writing
+fails; the failure is reported at Error on the category `Elsa.Activities.Primitives.Activities.Log`, without the
+entry's content. A host without logging writes nothing. The step is not background-safe and keeps the default
+side-effect profile, so an entry can be written twice when its turn runs again. A kernel host runs it as an installed
+activity: the kernel catalog has no Log of its own. In Durable mode the step's attempt is committed before it runs.
+
 ## Named-event surface: `Event` and `PublishEvent`
+
+The [Actor workflow execution guide](../../../../../website/docs/essentials/workflow-execution.md) describes the supported host behavior.
+The following CLR implementation uses classic activity execution and checkpoint staging.
 
 `Event` (`Elsa.Event`) is the named-event **receive** side: as a start trigger it registers a durable
 `EventStimulus` binding at publish time; scheduled mid-flow (`CanStartWorkflow = false`) it suspends on the
@@ -40,14 +61,14 @@ post-commit intent kind through it.
 For Workflow Test Runs, this feature also contributes the scoped `Elsa.Event`
 start driver (`event` mode) and active-wait driver (`event` mode). These
 single-Test-Run paths share the event payload contract but remain distinct from
-`PublishEvent`'s production broadcast behavior. See the [Runtime Test Run
-driver guide](../../../Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md#workflow-test-run-trigger-and-wait-drivers).
+`PublishEvent`'s broadcast behavior. See the Runtime [trigger driver](../../../Workflows/Runtime/Core/Contracts/ITestRunTriggerDriver.cs)
+and [wait driver](../../../Workflows/Runtime/Core/Contracts/ITestRunWaitDriver.cs) contracts.
 
-Coverage lives in `Essentials/tests/Activities/Runtime/Tests`, especially the CLR activator, input hydrator,
-pinned-input, and completion contract fixtures, plus `PublishEventTests` (durable-first staging, the buffer's
-intent shape, and the `StartAndResume` handler pin).
+The [classic PublishEvent tests](https://github.com/elsa-workflows/elsa-foundation/blob/ef70e5acd7fa8b07cfad4a6c0ca9a229a039f20a/essentials/tests/Activities/Runtime/Tests/PublishEventTests.cs)
+cover the original staging and deferred delivery. The [Actor Flowchart event tests](../../../../tests/Workflows/Runtime/KernelHost/Tests/NativeEventFlowchartEntryTests.cs)
+cover current event entry through Flowchart.
 
-## Cross-domain contributions
+## Classic publication history contributions
 
 `ActivitiesPrimitivesFeature` contributes its private phase1900 publication-history enricher before Runtime capture and its scoped `PublishStimulusExecutor`. It supplies safe facts and an immutable outgoing event/run/outbox pointer only when the pinned policy supports the full publication vocabulary. Incoming event causation and outgoing source identity remain distinct. Older policies and unstamped work retain their existing identity.
 
@@ -55,4 +76,4 @@ New admission advertises publication history only when the actual selected input
 
 The handler reopens the actual physical source and native owner before recording one attempt and a separate closed routing disposition for that invocation. Saved start/resume commands carry the exact cause without enabling target history retrospectively. Uncertain observation writes retry the same event once, never the routing effect; primary and observation failures retain both causes. Current subscription publication retains its existing immediate durable boundary, while prior-protocol coalescing preserves the original logical source inventory.
 
-See the [Runtime extension catalog](../../../Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md#qualified-publication-and-receiver-history-3849) for shared contracts and Spec1211 research for exact owning-project qualification and remaining delivery gates.
+See the [classic Runtime extension catalog](https://github.com/elsa-workflows/elsa-foundation/blob/aea76c0b38f18e8037050ea53cef20995ec69a03/essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md#qualified-publication-and-receiver-history-3849) for shared contracts and Spec1211 research for exact owning-project qualification and remaining delivery gates.

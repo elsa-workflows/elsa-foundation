@@ -66,7 +66,7 @@ passes an access scope, so it is unchanged):
 | Member | Type | Content |
 |---|---|---|
 | `Publications` | `IReadOnlyList<ReusableActivityPublicationState>?` | The publish phase's states, also when there is no receipt. |
-| `Workflows` | `IReadOnlyList<ReusableActivityImportedWorkflowVersion>?` | One per committed workflow or wrapper version. |
+| `Workflows` | `IReadOnlyList<ReusableActivityImportedWorkflowVersion>?` | One per committed workflow version; a reusable has none (2026-11-29, #6325). |
 
 `ReusableActivityImportedWorkflowVersion(string SourceVersionId, string WorkflowDefinitionId, string WorkflowVersionId, string Version)`.
 

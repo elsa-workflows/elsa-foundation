@@ -24,9 +24,9 @@ public sealed class Elsa3GeneratedAccessorTests
 
         Assert.True(accessor.Succeeded, Describe(accessor.Diagnostics));
         var converted = ReadExpression(accessor);
-        Assert.Equal("(args.HttpRequestBody.text) ?? null", converted.Source);
+        Assert.Equal("variables.HttpRequestBody.text", converted.Source);
         Assert.Equal(ReadExpression(explicitRead).Parameters, converted.Parameters);
-        Assert.IsType<VariableExpressionParameterBinding>(converted.Parameters["HttpRequestBody"]);
+        Assert.IsType<VariableExpressionParameterBinding>(converted.Parameters["variables.HttpRequestBody"]);
     }
 
     [Fact]
@@ -35,7 +35,9 @@ public sealed class Elsa3GeneratedAccessorTests
         var result = await ConvertTextAsync("getOrderId()", variables: [Variable("orderId")]);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.IsType<VariableExpressionParameterBinding>(ReadExpression(result).Parameters["OrderId"]);
+        // Spec 1222 FR-026: spelled as the variable is declared, not as the accessor.
+        Assert.Equal("variables.orderId", ReadExpression(result).Source);
+        Assert.IsType<VariableExpressionParameterBinding>(ReadExpression(result).Parameters["variables.orderId"]);
     }
 
     [Theory]
@@ -46,7 +48,8 @@ public sealed class Elsa3GeneratedAccessorTests
         var result = await ConvertTextAsync(expression, variables: [Variable("orderId")]);
 
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing &&
+            diagnostic.Metadata[Elsa3MigrationDiagnosticMetadataKeys.ComponentName] == expression[..^2]);
     }
 
     [Fact]
@@ -54,7 +57,7 @@ public sealed class Elsa3GeneratedAccessorTests
     {
         var result = await ConvertTextAsync("getOrder_id()", variables: [Variable("order_id")]);
 
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing);
     }
 
     [Fact]
@@ -75,7 +78,7 @@ public sealed class Elsa3GeneratedAccessorTests
         var pascalCased = await ConvertTextAsync("getCustomInput()", inputs: [WorkflowInput("customInput")]);
 
         Assert.True(verbatim.Succeeded, Describe(verbatim.Diagnostics));
-        Assert.Contains(pascalCased.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability);
+        Assert.Contains(pascalCased.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing);
     }
 
     [Fact]
@@ -98,7 +101,7 @@ public sealed class Elsa3GeneratedAccessorTests
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, diagnostic =>
-            diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability && diagnostic.Message.Contains("activity output", StringComparison.Ordinal));
+            diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability && diagnostic.Message.Contains("to read an activity's output", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -121,7 +124,7 @@ public sealed class Elsa3GeneratedAccessorTests
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition, isReusable: true);
 
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing);
     }
 
     [Fact]
@@ -149,7 +152,7 @@ public sealed class Elsa3GeneratedAccessorTests
     {
         var result = await ConvertTextAsync("setOrder(1)", variables: [Variable("Order")]);
 
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("generated setter", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("generated to set a workflow variable", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -215,6 +218,6 @@ public sealed class Elsa3GeneratedAccessorTests
     {
         var argument = Input(Node(result.Value!.State, "node"), "text");
         return (argument.Value.Value is JsonElement element ? element : JsonSerializer.SerializeToElement(argument.Value.Value))
-            .Deserialize<ExpressionDefinition>()!;
+            .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
     }
 }

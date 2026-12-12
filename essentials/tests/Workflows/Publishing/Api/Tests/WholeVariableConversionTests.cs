@@ -58,7 +58,6 @@ public sealed class WholeVariableConversionTests
         Assert.Equal(JsonSerializer.Serialize(baseline), JsonSerializer.Serialize(binding));
         var hasher = new WorkflowExecutableHasher();
         Assert.Equal(hasher.ComputeHash(Node(baseline)), hasher.ComputeHash(Node(binding)));
-        Assert.Equal(WholeValueBindingHashTests.BindingFingerprint(Node(baseline)), WholeValueBindingHashTests.BindingFingerprint(Node(binding)));
     }
 
     [Theory]
@@ -85,7 +84,7 @@ public sealed class WholeVariableConversionTests
     {
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var variable = State("bare", Request("Json"));
-        var credential = new ArgumentState("credential", new ArgumentValue("credential-sentinel", "Literal"), null, null, null, null);
+        var credential = new ArgumentState("credential", global::Elsa.Expressions.Core.Models.ArgumentValue.FromClr("credential-sentinel", "Literal"), null, null, null, null);
         var refusal = Assert.Throws<CredentialLiteralRefusedException>(() =>
         {
             if (pinned)

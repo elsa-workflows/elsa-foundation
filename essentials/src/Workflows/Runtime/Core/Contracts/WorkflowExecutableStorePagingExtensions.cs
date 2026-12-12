@@ -72,6 +72,43 @@ public static class WorkflowExecutableStorePagingExtensions
         return items;
     }
 
+    /// <summary>
+    /// Every reference of one workflow definition, optionally restricted to one reference scope and its live records.
+    /// The store narrows by definition; the result is filtered here as well, so a reader that ignores
+    /// <see cref="WorkflowExecutableSourceReferencePageQuery.DefinitionId"/> still gives the right answer.
+    /// </summary>
+    public static async ValueTask<IReadOnlyCollection<WorkflowExecutableSourceReference>> ListAllByDefinitionAsync(
+        this IWorkflowExecutableSourceReferenceReader store,
+        string definitionId,
+        WorkflowExecutableReferenceScope? scope = null,
+        bool liveOnly = false,
+        DateTimeOffset? now = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentException.ThrowIfNullOrWhiteSpace(definitionId);
+        var items = new List<WorkflowExecutableSourceReference>();
+        string? continuationToken = null;
+        do
+        {
+            var page = await store.ListPageAsync(
+                new WorkflowExecutableSourceReferencePageQuery(
+                    scope,
+                    liveOnly,
+                    now,
+                    continuationToken: continuationToken)
+                {
+                    DefinitionId = definitionId
+                },
+                cancellationToken);
+            items.AddRange(page.Items.Where(reference =>
+                StringComparer.Ordinal.Equals(reference.DefinitionId, definitionId)));
+            continuationToken = page.NextContinuationToken;
+        } while (continuationToken is not null);
+
+        return items;
+    }
+
     public static async ValueTask<IReadOnlyCollection<WorkflowExecutableSourceReference>> ListAllByDefinitionVersionAsync(
         this IWorkflowExecutableSourceReferenceReader store,
         string definitionVersionId,

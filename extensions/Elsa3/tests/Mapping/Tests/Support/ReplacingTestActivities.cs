@@ -33,6 +33,11 @@ public sealed class SecondSharedClaimActivity : ReplacingTestActivity;
 [ReplacesActivityType("Elsa.WriteLine")]
 public sealed class WriteLineClaimActivity : ReplacingTestActivity;
 
+/// <summary>A custom alias whose declared boundary includes native Break and cannot be proved safe.</summary>
+[ReplacesActivityType("Acme.PossibleBreak")]
+[ActivityOutcome("Break")]
+public sealed class PossibleBreakAliasActivity : ReplacingTestActivity;
+
 /// <summary>A rebuilt custom activity whose input declares a default: replaces Elsa 3 <c>Acme.RetryOrder</c> (#3293).</summary>
 [ReplacesActivityType("Acme.RetryOrder")]
 public sealed class RetryOrderActivity : ReplacingTestActivity
@@ -43,3 +48,12 @@ public sealed class RetryOrderActivity : ReplacingTestActivity
     [ActivityInput]
     public string? Note { get; set; }
 }
+
+/// <summary>A ported custom non-trigger: replaces Elsa 3 <c>Acme.LookupRecords</c> (#6312).</summary>
+[ReplacesActivityType("Acme.LookupRecords")]
+public sealed class LookupRecordsActivity : ReplacingTestActivity;
+
+/// <summary>A ported custom trigger: replaces Elsa 3 <c>Acme.RecordReceived</c> (#6312).</summary>
+[TriggerActivity]
+[ReplacesActivityType("Acme.RecordReceived")]
+public sealed class RecordReceivedActivity : ReplacingTestActivity;

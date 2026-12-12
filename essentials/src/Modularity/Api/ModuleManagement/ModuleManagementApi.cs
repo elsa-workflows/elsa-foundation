@@ -17,6 +17,7 @@ using Microsoft.Extensions.Options;
 using Nuplane;
 using Nuplane.Abstractions;
 using Nuplane.Admin;
+using Nuplane.Feeds.Setup;
 using Nuplane.Reconciliation;
 using Nuplane.Store.Cleanup;
 
@@ -24,7 +25,17 @@ namespace Elsa.Modularity.Api.ModuleManagement;
 
 public static class ModuleManagementApiEndpoints
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private static readonly System.Text.Json.JsonSerializerOptions WireJson = CreateWireJson();
+
+    private static System.Text.Json.JsonSerializerOptions CreateWireJson()
+    {
+        var options = Elsa.Serialization.Core.JsonBaseline.CreateCopy();
+        Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options, apiMode: true);
+        options.MakeReadOnly();
+        return options;
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options) { WriteIndented = true };
 
     // Host settings files are read by ASP.NET Core's JSON configuration provider, which accepts comments and trailing commas.
     private static readonly JsonDocumentOptions ConfigurationDocumentOptions = new()
@@ -87,20 +98,20 @@ public static class ModuleManagementApiEndpoints
         var config = await ReadManagementConfigurationAsync(environment, options.Value, cancellationToken);
         var dropFolder = ResolveDropFolder(environment, config);
 
-        return Results.Ok(new ModuleManagementRegistryResponse(
+        return Results.Json(new ModuleManagementRegistryResponse(
             new(options.Value.HostId, options.Value.HostDisplayName, ModuleManagementApiOptions.ResolveHostOwner(options.Value, environment), environment.ContentRootPath),
             DateTimeOffset.UtcNow,
             modules,
-            ListDropFolderPackages(dropFolder),
+            dropFolder is null ? [] : ListDropFolderPackages(dropFolder),
             ReadRegistryFeeds(config),
             ReadRetentionPolicy(config, cleanupOptions.Value),
             new(
-                CanUploadPackages: true,
-                CanManageFeeds: true,
+                CanUploadPackages: dropFolder is not null,
+                CanManageFeeds: FeedSettings(config) is not JsonObject,
                 CanReconcile: true,
                 CanPrunePackages: true,
                 FeedChangesRequireRestart: true),
-            []));
+            []), options: WireJson);
     }
 
     private static async Task<IResult> UploadPackageAsync(
@@ -112,19 +123,21 @@ public static class ModuleManagementApiEndpoints
         CancellationToken cancellationToken)
     {
         if (!request.HasFormContentType)
-            return Results.BadRequest(new ModuleManagementErrorResponse("Expected multipart form data."));
+            return Results.Json(new ModuleManagementErrorResponse("Expected multipart form data."), options: WireJson, statusCode: 400);
 
         var form = await request.ReadFormAsync(cancellationToken);
         var file = form.Files.GetFile("package") ?? form.Files.FirstOrDefault();
         if (file is null || file.Length == 0)
-            return Results.BadRequest(new ModuleManagementErrorResponse("Choose a non-empty .nupkg file."));
+            return Results.Json(new ModuleManagementErrorResponse("Choose a non-empty .nupkg file."), options: WireJson, statusCode: 400);
 
         var fileName = Path.GetFileName(file.FileName);
         if (!StringComparer.OrdinalIgnoreCase.Equals(Path.GetExtension(fileName), ".nupkg"))
-            return Results.BadRequest(new ModuleManagementErrorResponse("Only .nupkg files can be uploaded."));
+            return Results.Json(new ModuleManagementErrorResponse("Only .nupkg files can be uploaded."), options: WireJson, statusCode: 400);
 
         var config = await ReadManagementConfigurationAsync(environment, options, cancellationToken);
         var dropFolder = ResolveDropFolder(environment, config);
+        if (dropFolder is null)
+            return CacheDropFolderIsReadOnly();
         Directory.CreateDirectory(dropFolder);
 
         var destination = EnsureChildPath(dropFolder, fileName);
@@ -135,13 +148,13 @@ public static class ModuleManagementApiEndpoints
         File.Move(tempPath, destination, overwrite: true);
         var reconcile = await nuplaneAdmin.TriggerReconcileAsync(cancellationToken);
 
-        return Results.Ok(new ModuleManagementUploadResponse(
+        return Results.Json(new ModuleManagementUploadResponse(
             fileName,
             destination,
             file.Length,
             ModuleManagementReconcileResponse.FromOutcome(reconcile, logger),
             RequiresReload: true,
-            RequiresRestart: false));
+            RequiresRestart: false), options: WireJson);
     }
 
     private static async Task<IResult> DeleteDropFolderPackageAsync(
@@ -156,13 +169,15 @@ public static class ModuleManagementApiEndpoints
     {
         var safeFileName = Path.GetFileName(fileName);
         if (string.IsNullOrWhiteSpace(safeFileName) || !StringComparer.OrdinalIgnoreCase.Equals(Path.GetExtension(safeFileName), ".nupkg"))
-            return Results.BadRequest(new ModuleManagementErrorResponse("A .nupkg file name is required."));
+            return Results.Json(new ModuleManagementErrorResponse("A .nupkg file name is required."), options: WireJson, statusCode: 400);
 
         var config = await ReadManagementConfigurationAsync(environment, options, cancellationToken);
         var dropFolder = ResolveDropFolder(environment, config);
+        if (dropFolder is null)
+            return CacheDropFolderIsReadOnly();
         var path = EnsureChildPath(dropFolder, safeFileName);
         if (!File.Exists(path))
-            return Results.NotFound(new ModuleManagementErrorResponse($"Package '{safeFileName}' was not found in the drop folder."));
+            return Results.Json(new ModuleManagementErrorResponse($"Package '{safeFileName}' was not found in the drop folder."), options: WireJson, statusCode: 404);
 
         File.Delete(path);
         QueueReconciliation(
@@ -171,12 +186,12 @@ public static class ModuleManagementApiEndpoints
             loggerFactory.CreateLogger($"{hostOwner}.ModuleManagementDelete"),
             "package deletion");
 
-        return Results.Ok(new ModuleManagementDeleteResponse(
+        return Results.Json(new ModuleManagementDeleteResponse(
             safeFileName,
             path,
             ModuleManagementReconcileResponse.Deferred("Package was deleted from the drop folder. Nuplane reconciliation is running in the background."),
             RequiresReload: true,
-            RequiresRestart: false));
+            RequiresRestart: false), options: WireJson);
     }
 
     private static void QueueReconciliation(
@@ -220,12 +235,12 @@ public static class ModuleManagementApiEndpoints
         CancellationToken cancellationToken)
     {
         var outcome = await nuplaneAdmin.TriggerReconcileAsync(cancellationToken);
-        return Results.Ok(new ModuleManagementOperationResponse(
+        return Results.Json(new ModuleManagementOperationResponse(
             "reconcile",
             ModuleManagementReconcileResponse.FromOutcome(outcome, logger),
             RequiresReload: true,
             RequiresRestart: false,
-            $"Reconciliation completed for the {hostDisplayName} host."));
+            $"Reconciliation completed for the {hostDisplayName} host."), options: WireJson);
     }
 
     private static async Task<IResult> PrunePackagesAsync(
@@ -241,7 +256,7 @@ public static class ModuleManagementApiEndpoints
         var policy = ReadRetentionPolicy(config, cleanupOptions.Value).ToCleanupPolicyOptions();
         var decisions = PrunePackageInstallDirectories(packages.Packages, policy, request.DryRun, cancellationToken);
 
-        return Results.Ok(new ModuleManagementPruneResponse(request.DryRun, decisions));
+        return Results.Json(new ModuleManagementPruneResponse(request.DryRun, decisions), options: WireJson);
     }
 
     private static async Task<IResult> AddFeedAsync(
@@ -251,16 +266,18 @@ public static class ModuleManagementApiEndpoints
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(feed.Name))
-            return Results.BadRequest(new ModuleManagementErrorResponse("Feed name is required."));
+            return Results.Json(new ModuleManagementErrorResponse("Feed name is required."), options: WireJson, statusCode: 400);
 
         var config = await ReadManagementConfigurationAsync(environment, options.Value, cancellationToken);
-        var feeds = ReadFeedsArray(config);
+        if (FeedSettings(config) is JsonObject)
+            return KeyedFeedsAreReadOnly();
+        var feeds = GetOrCreateFeedsArray(config);
         if (feeds.Any(node => string.Equals((string?)node?["Name"], feed.Name, StringComparison.OrdinalIgnoreCase)))
-            return Results.Conflict(new ModuleManagementErrorResponse($"Feed '{feed.Name}' already exists."));
+            return Results.Json(new ModuleManagementErrorResponse($"Feed '{feed.Name}' already exists."), options: WireJson, statusCode: 409);
 
         feeds.Add(ToJson(feed));
         await WriteManagementConfigurationAsync(environment, options.Value, config, cancellationToken);
-        return Results.Ok(new ModuleManagementConfigurationWriteResponse(true, "Feed added. Restart the host to activate feed registration changes."));
+        return Results.Json(new ModuleManagementConfigurationWriteResponse(true, "Feed added. Restart the host to activate feed registration changes."), options: WireJson);
     }
 
     private static async Task<IResult> UpdateFeedAsync(
@@ -271,14 +288,18 @@ public static class ModuleManagementApiEndpoints
         CancellationToken cancellationToken)
     {
         var config = await ReadManagementConfigurationAsync(environment, options.Value, cancellationToken);
-        var feeds = ReadFeedsArray(config);
+        if (FeedSettings(config) is JsonObject)
+            return KeyedFeedsAreReadOnly();
+        var feeds = GetOrCreateFeedsArray(config);
         var index = FindFeedIndex(feeds, name);
         if (index < 0)
-            return Results.NotFound(new ModuleManagementErrorResponse($"Feed '{name}' was not found."));
+            return Results.Json(new ModuleManagementErrorResponse($"Feed '{name}' was not found."), options: WireJson, statusCode: 404);
+        if (IsCacheFeed(feeds[index]))
+            return CacheFeedIsReadOnly(name);
 
         feeds[index] = ToJson(feed with { Name = name });
         await WriteManagementConfigurationAsync(environment, options.Value, config, cancellationToken);
-        return Results.Ok(new ModuleManagementConfigurationWriteResponse(true, "Feed updated. Restart the host to activate feed registration changes."));
+        return Results.Json(new ModuleManagementConfigurationWriteResponse(true, "Feed updated. Restart the host to activate feed registration changes."), options: WireJson);
     }
 
     private static async Task<IResult> DeleteFeedAsync(
@@ -288,15 +309,33 @@ public static class ModuleManagementApiEndpoints
         CancellationToken cancellationToken)
     {
         var config = await ReadManagementConfigurationAsync(environment, options.Value, cancellationToken);
-        var feeds = ReadFeedsArray(config);
+        if (FeedSettings(config) is JsonObject)
+            return KeyedFeedsAreReadOnly();
+        var feeds = GetOrCreateFeedsArray(config);
         var index = FindFeedIndex(feeds, name);
         if (index < 0)
-            return Results.NotFound(new ModuleManagementErrorResponse($"Feed '{name}' was not found."));
+            return Results.Json(new ModuleManagementErrorResponse($"Feed '{name}' was not found."), options: WireJson, statusCode: 404);
+        if (IsCacheFeed(feeds[index]))
+            return CacheFeedIsReadOnly(name);
 
         feeds.RemoveAt(index);
         await WriteManagementConfigurationAsync(environment, options.Value, config, cancellationToken);
-        return Results.Ok(new ModuleManagementConfigurationWriteResponse(true, "Feed deleted. Restart the host to activate feed registration changes."));
+        return Results.Json(new ModuleManagementConfigurationWriteResponse(true, "Feed deleted. Restart the host to activate feed registration changes."), options: WireJson);
     }
+
+    private static bool IsCacheFeed(JsonNode? feed) =>
+        feed?["Directory"]?["Role"] is JsonValue role &&
+        Enum.TryParse<DirectoryFeedRole>(role.ToString(), ignoreCase: true, out var parsedRole) &&
+        parsedRole == DirectoryFeedRole.Cache;
+
+    private static IResult CacheFeedIsReadOnly(string name) =>
+        Results.Conflict(new ModuleManagementErrorResponse($"Cache feed '{name}' is read-only through this API. Edit it in the host configuration."));
+
+    private static IResult KeyedFeedsAreReadOnly() =>
+        Results.Conflict(new ModuleManagementErrorResponse("Keyed feed declarations are read-only through this API. Edit them in the host configuration."));
+
+    private static IResult CacheDropFolderIsReadOnly() =>
+        Results.Conflict(new ModuleManagementErrorResponse("The package drop folder is used by a read-only cache feed. Configure a separate directory for package management."));
 
     private static async Task<IResult> UpdateRetentionPolicyAsync(
         ModuleManagementRetentionPolicy policy,
@@ -306,9 +345,16 @@ public static class ModuleManagementApiEndpoints
     {
         var config = await ReadManagementConfigurationAsync(environment, options.Value, cancellationToken);
         var nuplane = GetOrCreateObject(config.Document, "Nuplane");
-        nuplane["CleanupPolicy"] = JsonSerializer.SerializeToNode(policy, JsonOptions);
+        // Configuration keys belong to Nuplane's established configuration contract.
+        nuplane["CleanupPolicy"] = new JsonObject
+        {
+            ["RetainLastNVersions"] = policy.RetainLastNVersions,
+            ["RetainYoungerThanDays"] = policy.RetainYoungerThanDays,
+            ["Mode"] = policy.Mode,
+            ["ProtectLastKnownGood"] = policy.ProtectLastKnownGood
+        };
         await WriteManagementConfigurationAsync(environment, options.Value, config, cancellationToken);
-        return Results.Ok(new ModuleManagementConfigurationWriteResponse(false, "Retention policy updated. It will be used by the next prune operation and after host restart by Nuplane cleanup."));
+        return Results.Json(new ModuleManagementConfigurationWriteResponse(false, "Retention policy updated. It will be used by the next prune operation and after host restart by Nuplane cleanup."), options: WireJson);
     }
 
     private static IReadOnlyList<ModuleManagementPruneDecision> PrunePackageInstallDirectories(
@@ -372,22 +418,25 @@ public static class ModuleManagementApiEndpoints
             .ToArray();
     }
 
-    private static ModuleManagementFeed[] ReadFeeds(ManagementConfiguration config) =>
-        ReadFeedsArray(config)
-            .OfType<JsonObject>()
-            .Select(feed => new ModuleManagementFeed(
-                (string?)feed["Name"] ?? "",
-                (string?)feed["ServiceIndex"],
-                (string?)feed["DirectoryPath"],
-                (string?)feed["Credentials"],
-                (bool?)feed["IncludeAll"] ?? false,
-                feed["IncludePatterns"]?.AsArray().Select(x => (string?)x).Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToArray() ?? [],
-                new(
-                    (bool?)feed["Directory"]?["Watch"] ?? true,
-                    (string?)feed["Directory"]?["DebounceWindow"] ?? "00:00:01")))
+    private static ModuleManagementFeed[] ReadFeeds(ManagementConfiguration config, bool includeCacheFeeds = true) =>
+        ReadFeedEntries(config)
+            .Where(entry => includeCacheFeeds || !IsCacheFeed(entry.Settings))
+            .Select(entry => ReadFeed(entry.Name, entry.Settings))
             .Where(feed => !string.IsNullOrWhiteSpace(feed.Name))
             .OrderBy(feed => feed.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+
+    private static ModuleManagementFeed ReadFeed(string name, JsonObject feed) =>
+        new(
+            name,
+            (string?)feed["ServiceIndex"],
+            (string?)feed["DirectoryPath"],
+            (string?)feed["Credentials"],
+            (bool?)feed["IncludeAll"] ?? false,
+            feed["IncludePatterns"]?.AsArray().Select(x => (string?)x).Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToArray() ?? [],
+            new(
+                (bool?)feed["Directory"]?["Watch"] ?? true,
+                (string?)feed["Directory"]?["DebounceWindow"] ?? "00:00:01"));
 
     private static ModuleManagementFeed[] ReadRegistryFeeds(ManagementConfiguration config) =>
         ReadFeeds(config)
@@ -404,11 +453,23 @@ public static class ModuleManagementApiEndpoints
             (bool?)node?["ProtectLastKnownGood"] ?? fallback.ProtectLastKnownGood);
     }
 
-    private static string ResolveDropFolder(IWebHostEnvironment environment, ManagementConfiguration config)
+    private static string? ResolveDropFolder(IWebHostEnvironment environment, ManagementConfiguration config)
     {
-        var feed = ReadFeeds(config).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.DirectoryPath));
-        var path = feed?.DirectoryPath ?? "packages";
-        return Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(environment.ContentRootPath, path));
+        var feed = ReadFeeds(config, includeCacheFeeds: false).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.DirectoryPath));
+        var dropFolder = NormalizeDirectory(feed?.DirectoryPath ?? "packages");
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        // An editable feed or the default drop folder can point to the same directory as a cache.
+        var isCacheDirectory = ReadFeedEntries(config).Select(entry => entry.Settings)
+            .Where(IsCacheFeed)
+            .Select(cache => (string?)cache["DirectoryPath"])
+            .Any(path => !string.IsNullOrWhiteSpace(path) && string.Equals(NormalizeDirectory(path), dropFolder, comparison));
+        return isCacheDirectory ? null : dropFolder;
+
+        string NormalizeDirectory(string path) => Path.TrimEndingDirectorySeparator(
+            Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(environment.ContentRootPath, path)));
     }
 
     private static async Task<ManagementConfiguration> ReadManagementConfigurationAsync(
@@ -421,7 +482,9 @@ public static class ModuleManagementApiEndpoints
             return new(path, new JsonObject { ["Nuplane"] = new JsonObject { ["Setup"] = new JsonObject { ["Feeds"] = new JsonArray() } } });
 
         var json = await File.ReadAllTextAsync(path, cancellationToken);
-        return new(path, JsonNode.Parse(json, documentOptions: ConfigurationDocumentOptions)?.AsObject() ?? new JsonObject());
+        return new(path, JsonNode.Parse(json,
+            nodeOptions: new JsonNodeOptions { PropertyNameCaseInsensitive = true },
+            documentOptions: ConfigurationDocumentOptions)?.AsObject() ?? new JsonObject());
     }
 
     private static async Task WriteManagementConfigurationAsync(
@@ -441,7 +504,39 @@ public static class ModuleManagementApiEndpoints
     private static string GetManagementFilePath(IWebHostEnvironment environment, ModuleManagementApiOptions options) =>
         Path.Combine(environment.ContentRootPath, options.ConfigurationFileName);
 
-    private static JsonArray ReadFeedsArray(ManagementConfiguration config)
+    private static JsonNode? FeedSettings(ManagementConfiguration config) =>
+        config.Document["Nuplane"] is JsonObject nuplane && nuplane["Setup"] is JsonObject setup ? setup["Feeds"] : null;
+
+    private static IEnumerable<(string Name, JsonObject Settings)> ReadFeedEntries(ManagementConfiguration config) =>
+        FeedSettings(config) switch
+        {
+            JsonArray array => array.OfType<JsonObject>().Select(feed => ((string?)feed["Name"] ?? "", feed)),
+            JsonObject keyed => ReadKeyedFeedEntries(keyed),
+            _ => []
+        };
+
+    private static IEnumerable<(string Name, JsonObject Settings)> ReadKeyedFeedEntries(JsonObject feeds)
+    {
+        foreach (var (key, value) in feeds)
+        {
+            if (value is not JsonObject settings)
+                continue;
+            if (!IsFeedIndex(key))
+            {
+                yield return (key, settings);
+                continue;
+            }
+
+            // Nuplane reads numeric children as array entries and gives named keys precedence.
+            var name = (string?)settings["Name"] ?? "";
+            if (IsFeedIndex(name) || feeds[name] is not JsonObject)
+                yield return (name, settings);
+        }
+    }
+
+    private static bool IsFeedIndex(string key) => key.Length > 0 && key.All(char.IsAsciiDigit);
+
+    private static JsonArray GetOrCreateFeedsArray(ManagementConfiguration config)
     {
         var nuplane = GetOrCreateObject(config.Document, "Nuplane");
         var setup = GetOrCreateObject(nuplane, "Setup");

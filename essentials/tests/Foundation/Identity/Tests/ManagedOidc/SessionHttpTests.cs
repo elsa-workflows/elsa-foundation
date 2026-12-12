@@ -13,6 +13,8 @@ using Elsa.Foundation.Identity.ExternalAuthentication.Core;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -219,8 +221,8 @@ public sealed partial class ExternalAuthenticationHttpTests
         await using (var remote = host.RuntimeNode())
         await using (var scope = remote.CreateAsyncScope())
         {
-            scope.ServiceProvider.GetRequiredService<Elsa.Workflows.Runtime.Core.Contracts.IPersistenceAccessContextBinder>()
-                .Bind(Elsa.Workflows.Runtime.Core.Models.PersistenceAccessContext.Scoped(new("default")));
+            scope.ServiceProvider.GetRequiredService<Elsa.Persistence.Core.Contracts.IPersistenceAccessContextBinder>()
+                .Bind(Elsa.Persistence.Core.Models.PersistenceAccessContext.Scoped(new("default")));
             var store = scope.ServiceProvider.GetRequiredService<IAuthenticationSessionStore>();
             var session = (await store.FindAsync("default", firstId))!;
             Assert.Equal("company", session.ConnectionKey); Assert.Equal(host.Company.Issuer, session.Issuer);

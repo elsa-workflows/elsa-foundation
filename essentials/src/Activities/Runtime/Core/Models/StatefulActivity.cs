@@ -1,3 +1,4 @@
+using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
@@ -84,9 +85,9 @@ public abstract class StatefulActivity<TResult, TState, TTrigger> :
         TTrigger trigger;
         try
         {
-            state = request.StatePayload.Deserialize<TState>()
+            state = PersistableActivityValue.Materialize<TState>(request.StatePayload, "private state", request.Attempt.Warnings)
                 ?? throw new InvalidOperationException("The committed activity private state resolved to null.");
-            trigger = request.TriggerPayload.Deserialize<TTrigger>()
+            trigger = PersistableActivityValue.Materialize<TTrigger>(request.TriggerPayload, "trigger", request.Attempt.Warnings)
                 ?? throw new InvalidOperationException("The validated activity trigger resolved to null.");
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
@@ -173,6 +174,9 @@ public sealed class ActivityStartContext<TTrigger>
         CancellationToken = attempt.CancellationToken;
         OperationKey = attempt.OperationKey;
         TargetOperationKey = attempt.TargetOperationKey;
+        LogicalInvocationId = attempt.LogicalInvocationId;
+        _variables = attempt.VariablesOrNull;
+        _workflowState = attempt.WorkflowStateOrNull;
         IsDirectInvocation = attempt.TriggerNodeId is null;
         IsTriggerDelivery = StringComparer.Ordinal.Equals(attempt.TriggerNodeId, attempt.ExecutableNodeId);
         HasTrigger = hasTrigger;
@@ -181,6 +185,15 @@ public sealed class ActivityStartContext<TTrigger>
 
     public string WorkflowExecutionId { get; }
     public string InvocationId { get; }
+
+    /// <inheritdoc cref="ActivityExecutionContext.Variables"/>
+    public IStepVariables Variables => _variables ?? throw ActivityExecutionContext.NoVariableSession();
+
+    private readonly IStepVariables? _variables;
+
+    /// <inheritdoc cref="ActivityExecutionContext.WorkflowState"/>
+    public IStepWorkflowState WorkflowState => _workflowState ?? throw ActivityExecutionContext.NoWorkflowStateSession();
+    private readonly IStepWorkflowState? _workflowState;
     public string AttemptId { get; }
     public string ExecutableNodeId { get; }
     public CancellationToken CancellationToken { get; }
@@ -190,6 +203,9 @@ public sealed class ActivityStartContext<TTrigger>
 
     /// <inheritdoc cref="ActivityExecutionContext.TargetOperationKey"/>
     public string? TargetOperationKey { get; }
+
+    /// <inheritdoc cref="ActivityExecutionContext.LogicalInvocationId"/>
+    public string LogicalInvocationId { get; }
 
     public bool IsDirectInvocation { get; }
     public bool IsTriggerDelivery { get; }
@@ -211,7 +227,7 @@ public sealed class ActivityStartContext<TTrigger>
 
         try
         {
-            var trigger = payload.Deserialize<TTrigger>()
+            var trigger = PersistableActivityValue.Materialize<TTrigger>(payload, "trigger", attempt.Warnings)
                 ?? throw new JsonException("The targeted start trigger payload resolved to null.");
             PersistableActivityValue.ValidateType(typeof(TTrigger), "start trigger");
             return new ActivityStartContext<TTrigger>(attempt, true, trigger);
@@ -305,8 +321,12 @@ public sealed class ActivityResumeContext<TState, TTrigger>
         CancellationToken = attempt.CancellationToken;
         OperationKey = attempt.OperationKey;
         TargetOperationKey = attempt.TargetOperationKey;
-        State = alreadyMaterialized ? state : PersistableActivityValue.SnapshotAndMaterialize(state, "private state");
-        Trigger = alreadyMaterialized ? trigger : PersistableActivityValue.SnapshotAndMaterialize(trigger, "trigger");
+        LogicalInvocationId = attempt.LogicalInvocationId;
+        _variables = attempt.VariablesOrNull;
+        _workflowState = attempt.WorkflowStateOrNull;
+        Warnings = attempt.Warnings;
+        State = alreadyMaterialized ? state : PersistableActivityValue.SnapshotAndMaterialize(state, "private state", attempt.Warnings);
+        Trigger = alreadyMaterialized ? trigger : PersistableActivityValue.SnapshotAndMaterialize(trigger, "trigger", attempt.Warnings);
         RegistrationId = registrationId;
         DeliveryId = deliveryId;
     }
@@ -322,6 +342,27 @@ public sealed class ActivityResumeContext<TState, TTrigger>
 
     /// <inheritdoc cref="ActivityExecutionContext.TargetOperationKey"/>
     public string? TargetOperationKey { get; }
+
+    /// <inheritdoc cref="ActivityExecutionContext.LogicalInvocationId"/>
+    public string LogicalInvocationId { get; }
+
+    /// <summary>
+    /// The resumed step's variable session: a fresh one, with no session reads of the evaluation before the suspension
+    /// (ADR 0092 decision 11).
+    /// </summary>
+    public IStepVariables Variables => _variables ?? throw ActivityExecutionContext.NoVariableSession();
+
+    private readonly IStepVariables? _variables;
+
+    /// <inheritdoc cref="ActivityExecutionContext.WorkflowState"/>
+    public IStepWorkflowState WorkflowState => _workflowState ?? throw ActivityExecutionContext.NoWorkflowStateSession();
+    private readonly IStepWorkflowState? _workflowState;
+
+    /// <summary>
+    /// The attempt's run-time warning channel, which records a warning on the activity execution; null when the host
+    /// supplies none (<see cref="ActivityExecutionContext.Warnings"/>).
+    /// </summary>
+    public Elsa.Expressions.Core.Contracts.IExecutionWarningSink? Warnings { get; }
 
     public TState State { get; }
     public TTrigger Trigger { get; }
@@ -393,14 +434,18 @@ internal static class PersistableActivityValue
     public static ValueTypeDescriptor Descriptor(Type type, int schemaVersion = 1) =>
         new(TypeAliasConvention.CanonicalAlias(type), schemaVersion: schemaVersion);
 
-    public static T SnapshotAndMaterialize<T>(T value, string role) =>
-        Materialize<T>(Snapshot(value, role), role);
+    public static T SnapshotAndMaterialize<T>(T value, string role, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings = null) =>
+        Materialize<T>(Snapshot(value, role), role, warnings);
 
-    public static T Materialize<T>(JsonElement payload, string role)
+    public static T Materialize<T>(JsonElement payload, string role, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings = null)
     {
         try
         {
-            return payload.Deserialize<T>()
+            return (T?)Elsa.Serialization.Core.JsonConversionContract.For(typeof(T)).Read(payload, typeof(T), diagnostic =>
+            {
+                var warning = Elsa.Expressions.Core.Models.ExecutionWarning.FromJsonConversion(diagnostic.Code, diagnostic.Path, diagnostic.TargetType, diagnostic.Converter, role);
+                warnings?.Report(warning);
+            })
                    ?? throw new ArgumentException($"The activity {role} must be a non-null persistable value.", "value");
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
@@ -416,7 +461,7 @@ internal static class PersistableActivityValue
 
         try
         {
-            return JsonSerializer.SerializeToElement(value, typeof(T));
+            return JsonValueConversion.SerializeToElement(value, typeof(T));
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {

@@ -15,8 +15,11 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </summary>
 public sealed class ActivitySideEffectProfileReader(
     IActivityDefinitionVersionStore activityVersions,
-    IWellKnownTypeRegistry wellKnownTypeRegistry) : IActivitySideEffectProfileReader
+    IWellKnownTypeRegistry wellKnownTypeRegistry,
+    IEnumerable<RuntimeActivityRegistration>? installedActivities = null) : IActivitySideEffectProfileReader
 {
+    private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
+
     public async ValueTask<SideEffectProfile?> ReadAsync(string activityVersionId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(activityVersionId))
@@ -36,7 +39,7 @@ public sealed class ActivitySideEffectProfileReader(
             return SideEffectProfile.External;
 
         var descriptor = new RuntimeActivityDescriptor(version.ConsumerKey, version.ConsumerSchemaVersion, version.DescriptorPayload);
-        return ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor) is { } activityType
+        return ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, version.Version, _installedActivities) is { } activityType
             ? ActivitySideEffectProfiles.Of(activityType)
             : null;
     }

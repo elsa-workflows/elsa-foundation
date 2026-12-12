@@ -17,8 +17,8 @@ param(
 
 Write-Host "== ForEach loop ($($Items.Count) items) ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
-$feVer     = Invoke-Step "resolve ForEach"   { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.ForEach.Activities.ForEach' }
+$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
+$feVer     = Invoke-Step "resolve ForEach"   { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.ForEach' }
 
 $body = New-ActivityNode -NodeId "fe-body" -VersionId $writeLine -Inputs @( (New-LiteralInput -ReferenceKey "text" -Value "ForEach item") )
 $root = New-ActivityNode -NodeId "foreach-root" -VersionId $feVer `

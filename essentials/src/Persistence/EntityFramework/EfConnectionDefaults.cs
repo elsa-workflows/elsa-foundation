@@ -18,9 +18,23 @@ public static class EfConnectionDefaults
     /// <summary>
     /// An explicit connection string wins, then a named <c>ConnectionStrings</c> entry, then the module's default entry,
     /// then the SQLite default file. A named entry that is missing or blank is refused rather than replaced by a
-    /// default, because the host asked for that connection by name.
+    /// default, because the host asked for that connection by name. A PostgreSQL string gets the Npgsql defaults it does not
+    /// set (<see cref="EfPostgresConnectionDefaults"/>), so every module resolving one string resolves the same one.
     /// </summary>
     public static string ResolveConnectionString(
+        IServiceProvider services,
+        string owner,
+        string provider,
+        string? connectionString,
+        string? connectionName,
+        string defaultConnectionName = ConnectionName,
+        string defaultSqliteConnectionString = SqliteConnectionString)
+    {
+        var resolved = Resolve(services, owner, provider, connectionString, connectionName, defaultConnectionName, defaultSqliteConnectionString);
+        return EfRelationalProviderBinding.Normalize(provider) == "postgresql" ? EfPostgresConnectionDefaults.Apply(resolved) : resolved;
+    }
+
+    private static string Resolve(
         IServiceProvider services,
         string owner,
         string provider,

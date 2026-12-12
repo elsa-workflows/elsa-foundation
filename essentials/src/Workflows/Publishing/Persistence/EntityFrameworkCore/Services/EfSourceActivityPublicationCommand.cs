@@ -2,6 +2,7 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
@@ -59,5 +60,11 @@ public sealed class EfSourceActivityPublicationCommand : ICommitSourceActivityPu
             !StringComparer.Ordinal.Equals(commit.Publication.SourceReferenceId, commit.SourceReference.SourceReferenceId) ||
             !StringComparer.Ordinal.Equals(commit.SourceReference.ArtifactId, commit.ExecutableTemplate.TemplateId))
             throw new ArgumentException("Source activity publication identities do not align.", nameof(commit));
+
+        if (commit.DirectDependencies.Any(edge =>
+                !StringComparer.Ordinal.Equals(edge.TenantId, tenantId) ||
+                !StringComparer.Ordinal.Equals(edge.OwnerVersionId, commit.Publication.DefinitionVersionId) ||
+                !StringComparer.Ordinal.Equals(edge.OwnerTemplateHash, commit.Publication.TemplateHash)))
+            throw new ArgumentException("Source activity publication dependency edges do not belong to the publication.", nameof(commit));
     }
 }

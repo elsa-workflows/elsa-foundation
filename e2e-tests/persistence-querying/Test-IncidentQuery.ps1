@@ -19,7 +19,7 @@ param(
 
 Write-Host "== Incident query (poisoned scheduler work) ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$wl  = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
+$wl  = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
 $tag = Get-Random -Max 999999
 
 # Fault: a JavaScript text binding that throws at evaluation -> the activity input fails to materialize -> incident.

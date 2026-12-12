@@ -48,9 +48,9 @@ try {
     if ((Invoke-WebRequest "$BaseUrl/health/ready" -TimeoutSec 10).StatusCode -ne 200) { throw 'The supplied owned host is not ready.' }
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
     if ($Phase -ceq 'Prepare') {
-        $bpmn = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Bpmn.Activities.BpmnProcess'
-        $event = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Event'
-        $write = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+        $bpmn = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.BpmnProcess'
+        $event = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Event'
+        $write = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
         $suffix = [guid]::NewGuid().ToString('N'); $eventA = "comp-a-$suffix"; $eventB = "comp-b-$suffix"; $hold = "comp-hold-$suffix"
         $handlerA = New-ControlElement 'handler-a' 'task' 'node-handler-a'; $handlerA.isForCompensation = $true
         $handlerB = New-ControlElement 'handler-b' 'task' 'node-handler-b'; $handlerB.isForCompensation = $true

@@ -17,8 +17,8 @@ param(
 
 Write-Host "== Parallel fork/join ($Branches branches) ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
-$parVer = Invoke-Step "resolve Parallel" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Parallel.Activities.Parallel' }
+$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
+$parVer = Invoke-Step "resolve Parallel" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Parallel' }
 
 $branchNodes = @()
 for ($n = 1; $n -le $Branches; $n++) {

@@ -24,6 +24,7 @@ using Elsa.Activities.Primitives;
 using Elsa.Activities.Runtime;
 using Elsa.Activities.Sequence;
 using Elsa.Api.Capabilities;
+using Elsa.Api.AspNetCore;
 using Elsa.Events;
 using Elsa.Expressions;
 using Elsa.Expressions.JavaScript;
@@ -40,16 +41,23 @@ using Elsa.Workflows.Design.Validations;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Api;
+using Elsa.Workflows.Runtime.Api.Handlers;
+using Elsa.Workflows.Runtime.KernelApi;
+using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Resumption;
-using Elsa.Workflows.Runtime.Scheduling;
+using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore;
 using Elsa3.Activities.Design.Import.Publishing;
 using Elsa3.Mapping;
+using Kernel.Foundation.Contracts;
+using Kernel.WorkflowActor;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -103,30 +111,23 @@ public sealed record PublicationEntry(string VersionId, string SourceVersionId, 
         Of(receipt).ToDictionary(entry => entry.SourceVersionId, entry => entry.Status, StringComparer.Ordinal);
 }
 
-/// <summary>A run's committed state, read through the runtime stores.</summary>
-public sealed record RunState(
-    IReadOnlyCollection<ActivityExecutionState> Activities,
-    WorkflowExecutionState? Workflow,
-    IReadOnlyCollection<IncidentState> Incidents)
+/// <summary>A run and its committed activity summaries from the Actor journal.</summary>
+public sealed record RunState(IReadOnlyCollection<ActivityExecutionInspectionSummaryProjection> Activities, WorkflowExecutionState? Workflow)
 {
-    /// <summary>The executable node ids of every activity execution the run committed.</summary>
-    public IReadOnlyList<string> ExecutedNodeIds => Activities.Select(activity => activity.Execution.ExecutableNodeId).ToArray();
+    public IReadOnlyList<string> ExecutedNodeIds => Activities.Select(activity => activity.AuthoredActivityId).ToArray();
 
     public string Describe() =>
-        $"workflow {Workflow?.Status}, activities {string.Join(", ", Activities.Select(activity => $"{activity.Execution.ExecutableNodeId}={activity.Status}{(activity.Fault is { } fault ? $" (fault {fault.Code}: {fault.Message})" : string.Empty)}"))}" +
-        (Incidents.Count == 0 ? string.Empty : $"; incidents {string.Join("; ", Incidents.Select(incident => $"{incident.FailureType} on {incident.ExecutableNodeId}: {incident.Message}"))}");
+        $"workflow {Workflow?.Status}, activities {string.Join(", ", Activities.Select(activity => $"{activity.ExecutableNodeId}={activity.Status}"))}";
 }
 
 /// <summary>
-/// The Elsa 3 import host (spec 246 R-13): one CShells web host on a test server whose one shell composes the import,
-/// its EF persistence and, unless turned off, its publishing bridge, over activity and workflow design, the graph
-/// activity provider, publishing and the runtime. Activity design, workflow design and the import share one SQLite file
-/// (the import commits through their transaction); publishing and the runtime have their own. Every file is under one
-/// temporary directory, which disposal deletes.
+/// The Elsa 3 import host composes the import, its persistence and optional publishing bridge in the default shell.
+/// The import shares an SQLite file with activity and workflow design for their transaction. Publishing, Runtime
+/// artifacts and Actor storage each have their own file, all under one temporary directory.
 /// </summary>
 public sealed class Elsa3ImportHost : IAsyncDisposable
 {
-    public const string ShellName = "elsa3-import";
+    private const string ShellName = "default";
     public const string TenantId = PersistenceScope.DefaultValue;
     private const string AuthenticationScheme = "Elsa3ImportTest";
     private const string PermissionsHeader = "X-Elsa3-Import-Permissions";
@@ -137,31 +138,34 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The built-in activities an imported body converts to; reconciliation must have published them.</summary>
     private static readonly string[] RequiredCatalogTypes =
     [
-        "Elsa.Activities.Sequence.Activities.Sequence",
-        "Elsa.Activities.Flowchart.Activities.Flowchart",
-        "Elsa.Activities.Graph.Runtime.Activities.Complete"
+        "Elsa.Sequence",
+        "Elsa.Flowchart",
+        "Elsa.Complete"
     ];
 
     private readonly WebApplication _app;
     private readonly DirectoryInfo _root;
     private readonly bool _withPublishing;
     private readonly bool _withPublishSeam;
-    private readonly bool _withScheduling;
     private readonly bool _withHttp;
+    private readonly bool _withConverter;
+    private readonly IReadOnlyList<(string Namespace, string Text)> _javaScriptLibraries;
     private bool _ownsRoot = true;
+    private bool _disposed;
 
     private Elsa3ImportHost(WebApplication app, IShell shell, DirectoryInfo root, WarningLog warnings,
-        bool withPublishing, bool withPublishSeam, bool withScheduling, bool withHttp)
+        bool withPublishing, bool withPublishSeam, bool withHttp, bool withConverter, IReadOnlyList<(string Namespace, string Text)> javaScriptLibraries)
     {
         _app = app;
         _root = root;
         _withPublishing = withPublishing;
         _withPublishSeam = withPublishSeam;
-        _withScheduling = withScheduling;
         _withHttp = withHttp;
+        _withConverter = withConverter;
+        _javaScriptLibraries = javaScriptLibraries;
         Shell = shell;
         Warnings = warnings;
-        Client = app.GetTestClient();
+        Client = withHttp ? new HttpClient { BaseAddress = new Uri(app.Urls.Single()) } : app.GetTestClient();
     }
 
     /// <summary>
@@ -176,7 +180,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         _ownsRoot = false;
         await DisposeAsync();
-        return await StartAsync(_withPublishing, _withPublishSeam, _withScheduling, _withHttp, reconcileFolder, strict, refuseAllPublications, _root);
+        return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root,
+            withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
     }
 
     public IShell Shell { get; }
@@ -198,23 +203,29 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// Starts a host, activates its shell, waits for its startup tasks (catalog reconciliation among them) and checks the
     /// catalog holds the built-in activities an imported body converts to. Without <paramref name="withPublishing"/> the
     /// shell does not compose <c>Elsa3ImportActivitiesPublishing</c>; with <paramref name="withPublishSeam"/> it composes
-    /// the test's publish seam around it (<see cref="Refusals"/>); with <paramref name="withScheduling"/> it composes the
-    /// scheduling activities (Delay); with <paramref name="withHttp"/> the HTTP activities, whose endpoints listen under
+    /// the test publish seam (<see cref="Refusals"/>). With <paramref name="withHttp"/> the host composes HTTP activities under
     /// <c>/workflows/http</c>. With <paramref name="reconcileFolder"/> the shell composes <c>Elsa3JsonReconciliation</c> on
     /// that folder (spec 235), strict when <paramref name="strict"/>, so the folder is imported while the shell activates.
     /// With <paramref name="refuseAllPublications"/> the publish seam refuses every reusable from the first publication on
-    /// (it needs <paramref name="withPublishSeam"/>).
+    /// (it needs <paramref name="withPublishSeam"/>). With <paramref name="javaScriptLibraries"/> the shell's settings hold
+    /// those inline libraries under the <c>Libraries</c> setting of the <c>JavaScriptJintEngine</c> feature, where an
+    /// operator configures them (spec 1252).
     /// </summary>
     public static async Task<Elsa3ImportHost> StartAsync(
         bool withPublishing = true,
         bool withPublishSeam = false,
-        bool withScheduling = false,
         bool withHttp = false,
         string? reconcileFolder = null,
         bool strict = false,
         bool refuseAllPublications = false,
-        DirectoryInfo? existingRoot = null)
+        DirectoryInfo? existingRoot = null,
+        Func<string, CancellationToken, Task>? beforeAcquireLock = null,
+        int? converterRevision = null,
+        Action<IServiceCollection>? configureServices = null,
+        bool withConverter = true,
+        IReadOnlyList<(string Namespace, string Text)>? javaScriptLibraries = null)
     {
+        var libraries = javaScriptLibraries?.ToArray() ?? [];
         var root = existingRoot ?? Directory.CreateTempSubdirectory("elsa3-import-");
         var warnings = new WarningLog();
         var refusals = new PublishRefusals();
@@ -222,7 +233,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             refusals.RefuseAll();
         try
         {
-            var settings = ShellSettings(root.FullName, withPublishing, withPublishSeam, withScheduling, withHttp);
+            var settings = ShellSettings(root.FullName, withPublishing, withPublishSeam, withHttp);
+            if (!withConverter)
+            {
+                if (reconcileFolder is not null) throw new ArgumentException("Reconciliation requires the converter feature.", nameof(reconcileFolder));
+                foreach (var key in settings.Keys.Where(key => key.StartsWith($"CShells:Shells:{ShellName}:Features:Elsa3", StringComparison.Ordinal)).ToArray())
+                    settings.Remove(key);
+            }
             if (reconcileFolder is not null)
             {
                 var reconciliation = $"CShells:Shells:{ShellName}:Features:Elsa3JsonReconciliation:Options:";
@@ -230,15 +247,28 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                 settings[$"{reconciliation}FolderPath"] = reconcileFolder;
                 settings[$"{reconciliation}FailOnUnconvertible"] = strict ? "true" : "false";
             }
+            foreach (var (library, index) in libraries.Select((library, index) => (library, index)))
+            {
+                var entry = $"CShells:Shells:{ShellName}:Features:JavaScriptJintEngine:Libraries:{index}:";
+                settings[$"{entry}Namespace"] = library.Namespace;
+                settings[$"{entry}Text"] = library.Text;
+            }
 
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
-            builder.WebHost.UseTestServer();
+            // The authored HTTP edge matches the raw request target supplied by the actual server.
+            if (withHttp)
+                builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+            else
+                builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
             builder.Logging.AddProvider(warnings);
             builder.Configuration.AddConfiguration(configuration);
             builder.Services.AddSingleton<IConfiguration>(configuration);
-            builder.Services.AddSingleton<IDistributedLockProvider, ProcessLockProvider>();
+            builder.Services.AddElsaJsonResponseHeaders();
+            if (converterRevision is { } revision)
+                builder.Services.AddSingleton<IElsa3ConverterRevision>(new FixedConverterRevision(revision));
+            builder.Services.AddSingleton<IDistributedLockProvider>(new ProcessLockProvider(beforeAcquireLock));
             // An instance, not a type: a shell copies the host's registrations, and the tests read the one its seam uses.
             builder.Services.AddSingleton(refusals);
             // Same host-wide fleet/observed schema boundary as Workbench; the publisher must not infer finalization.
@@ -261,15 +291,16 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly,
                     typeof(ApiCapabilitiesFeature).Assembly,
                     typeof(TasksFeature).Assembly,
-                    typeof(ActivitiesRuntimeFeature).Assembly,
+                    typeof(ActivitiesRuntimeHostingFeature).Assembly,
                     typeof(ActivitiesPrimitivesFeature).Assembly,
                     typeof(ActivitiesSequenceFeature).Assembly,
                     typeof(ActivitiesFlowchartFeature).Assembly,
                     typeof(ActivitiesControlFlowFeature).Assembly,
                     typeof(Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature).Assembly,
-                    typeof(Elsa.Activities.DispatchWorkflow.Runtime.DispatchWorkflowRuntimeFeature).Assembly,
+                    // The Actor publisher still needs the authored CLR type to pin its activity contract.
+                    typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow).Assembly,
                     typeof(GraphActivitiesDesignFeature).Assembly,
-                    typeof(GraphActivitiesRuntimeFeature).Assembly,
+                    typeof(GraphActivitiesRuntimeHostingFeature).Assembly,
                     typeof(ActivitiesDesignApiFeature).Assembly,
                     typeof(ActivitiesDesignEntityFrameworkCoreFeature).Assembly,
                     typeof(ActivitiesDesignReconciliationFeature).Assembly,
@@ -280,15 +311,15 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(WorkflowsPublishingFeature).Assembly,
                     typeof(WorkflowsPublishingApiFeature).Assembly,
                     typeof(PublishingEntityFrameworkCoreFeature).Assembly,
-                    typeof(WorkflowsRuntimeApiFeature).Assembly,
-                    typeof(RuntimeEntityFrameworkCoreFeature).Assembly,
-                    typeof(WorkflowsRuntimeResumptionFeature).Assembly,
-                    typeof(WorkflowsRuntimeRecurringTriggersFeature).Assembly,
-                    typeof(WorkflowsRuntimeSchedulingFeature).Assembly,
-                    typeof(Elsa.Activities.Scheduling.ActivitiesSchedulingFeature).Assembly,
+                    typeof(Elsa.Workflows.Runtime.KernelHost.WorkflowsRuntimeKernelFeature).Assembly,
+                    typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly,
+                    typeof(WorkflowsRuntimeKernelHostingFeature).Assembly,
+                    typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
+                    typeof(Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature).Assembly,
+                    typeof(Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature).Assembly,
                     typeof(Elsa.Http.HttpFeature).Assembly,
-                    typeof(Elsa.Workflows.Runtime.Http.WorkflowsRuntimeHttpFeature).Assembly,
-                    typeof(Elsa.Activities.Http.ActivitiesHttpFeature).Assembly,
+                    typeof(Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature).Assembly,
+                    typeof(Elsa.Activities.Http.KernelActivitiesHttpFeature).Assembly,
                     typeof(Elsa3MappingFeature).Assembly,
                     typeof(Elsa3ImportActivitiesFeature).Assembly,
                     typeof(Elsa3ImportActivitiesEntityFrameworkCoreFeature).Assembly,
@@ -297,6 +328,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(Elsa3ImportPublishSeamFeature).Assembly)
                 .WithConfigurationProvider(configuration));
 
+            configureServices?.Invoke(builder.Services);
             var app = builder.Build();
             app.MapShells();
             // Select the shell before authentication/authorization resolve its services. Explicit calls
@@ -312,12 +344,14 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             catch
             {
                 // A startup task refused the shell (for example a strict folder import); release the app's stores.
+                // The app was started, so stop it and drain what did activate before it is disposed (#6799).
+                await StopQuietlyAsync(app);
                 await app.DisposeAsync();
                 throw;
             }
 
             // A restarted host takes over the stores and deletes them when it is disposed.
-            var host = new Elsa3ImportHost(app, shell, root, warnings, withPublishing, withPublishSeam, withScheduling, withHttp);
+            var host = new Elsa3ImportHost(app, shell, root, warnings, withPublishing, withPublishSeam, withHttp, withConverter, libraries);
             try
             {
                 await host.RequireCatalogAsync();
@@ -338,10 +372,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         }
     }
 
-    private static Dictionary<string, string?> ShellSettings(string root, bool withPublishing, bool withPublishSeam, bool withScheduling, bool withHttp)
+    private static Dictionary<string, string?> ShellSettings(string root, bool withPublishing, bool withPublishSeam, bool withHttp)
     {
         var features = $"CShells:Shells:{ShellName}:Features:";
         var design = Sqlite(Path.Join(root, "design.db"));
+        var hosting = withHttp ? WorkflowsRuntimeKernelHostingFeature.FeatureName
+            : WorkflowsRuntimeKernelOptionalHttpHostingFeature.FeatureName;
+        const string artifacts = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
         var settings = new Dictionary<string, string?>
         {
             [$"CShells:Shells:{ShellName}:Configuration:WebRouting:Path"] = "",
@@ -349,15 +386,15 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             [$"{features}WorkflowsDesignEntityFrameworkCore:ConnectionString"] = design,
             [$"{features}Elsa3ImportActivitiesEntityFrameworkCore:ConnectionString"] = design,
             [$"{features}WorkflowsPublishingEntityFrameworkCore:ConnectionString"] = Sqlite(Path.Join(root, "publishing.db")),
-            [$"{features}WorkflowsRuntimeEntityFrameworkCore:ConnectionString"] = Sqlite(Path.Join(root, "runtime.db")),
-            [$"{features}WorkflowsRuntimeEntityFrameworkCore:RecoveryContinuationSigningKey"] = GeneratedKey(),
-            [$"{features}WorkflowsRuntimeEntityFrameworkCore:HierarchyCursorSigningKey"] = GeneratedKey()
+            [$"{features}{artifacts}:ConnectionString"] = Sqlite(Path.Join(root, "runtime.db")),
+            [$"{features}{artifacts}:RecoveryContinuationSigningKey"] = GeneratedKey(),
+            [$"{features}{hosting}:SqlitePath"] = Path.Join(root, "kernel.db"),
+            [$"{features}{hosting}:Tenant"] = TenantId
         };
         foreach (var feature in Features
                      .Concat(withPublishing ? ["Elsa3ImportActivitiesPublishing"] : [])
                      .Concat(withPublishSeam ? [Elsa3ImportPublishSeamFeature.Name] : [])
-                     .Concat(withScheduling ? ["ActivitiesScheduling"] : [])
-                     .Concat(withHttp ? ["ActivitiesHttp"] : []))
+                     .Concat(withHttp ? [] : ["KernelActivitiesScheduling"]))
             settings.TryAdd($"{features}{feature}", null);
         return settings;
     }
@@ -376,15 +413,14 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         "ActivitiesScripting",
         "ApiCapabilities",
         "Tasks",
-        "ActivitiesRuntime",
+        "ActivitiesRuntimeHosting",
         "ActivitiesPrimitives",
         "ActivitiesSequence",
         "ActivitiesFlowchart",
         "ActivitiesControlFlow",
         "ActivitiesDispatchWorkflowDesign",
-        "ActivitiesDispatchWorkflowRuntime",
         "ActivitiesGraphDesign",
-        "ActivitiesGraphRuntime",
+        "ActivitiesGraphRuntimeHosting",
         "ActivitiesDesignApi",
         "ActivitiesDesignEntityFrameworkCore",
         "ActivitiesDesignReconciliation",
@@ -395,12 +431,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         "WorkflowsPublishing",
         "WorkflowsPublishingApi",
         "WorkflowsPublishingEntityFrameworkCore",
-        "WorkflowsRuntimeApi",
-        "WorkflowsRuntimeEntityFrameworkCore",
-        "WorkflowsRuntimeResumption",
-        "WorkflowsRuntimeTriggers",
-        // The EF activation switch publishes through the recurring-schedule projection this feature prepares.
-        "WorkflowsRuntimeRecurringTriggers",
+        "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence",
+        "WorkflowsRuntimePublicationEntityFrameworkCorePersistence",
         "Elsa3Mapping",
         "Elsa3ImportJsonActivities",
         "Elsa3ImportActivitiesEntityFrameworkCore"
@@ -438,10 +470,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     }
 
     /// <summary>Uploads the named fixtures as one collection and returns its handle.</summary>
-    public async Task<string> UploadCollectionAsync(params string[] fixtureNames)
+    public Task<string> UploadCollectionAsync(params string[] fixtureNames) => UploadCollectionJsonAsync(Collection(fixtureNames));
+
+    /// <summary>Uploads an export given as JSON text (a fixture a test adapted, such as a stub server's URL); returns its handle.</summary>
+    public async Task<string> UploadCollectionJsonAsync(string collection)
     {
         using var request = Request(HttpMethod.Post, $"{ImportRoute}/collections");
-        request.Content = new StringContent(Collection(fixtureNames), Encoding.UTF8, "application/json");
+        request.Content = new StringContent(collection, Encoding.UTF8, "application/json");
         using var response = await Client.SendAsync(request);
         return Required(await ReadSuccessAsync(response, "upload"), "collectionHandle");
     }
@@ -484,18 +519,120 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         return (await ApplyAsync(handle, planId, idempotencyKey, all), items);
     }
 
+    /// <summary>The Elsa 3 source version id of the caller <see cref="CallerOf"/> generates for a reusable version.</summary>
+    public static string CallerSourceVersionId(string reusableSourceVersionId) => $"{reusableSourceVersionId}-caller-v1";
+
+    /// <summary>
+    /// The Elsa 4 workflow version id that caller imports as on a host running the current converter revision
+    /// (spec 235 R-8: above revision 0 the id is derived from the source version id and the revision).
+    /// </summary>
+    public static string CallerVersionId(string reusableSourceVersionId) =>
+        ReusableActivityImportIdentity.WorkflowVersion(
+            CallerSourceVersionId(reusableSourceVersionId),
+            Elsa3.Mapping.Services.Elsa3ConverterRevision.CurrentRevision);
+
+    /// <summary>
+    /// A generated Elsa 3 caller of reusable version <paramref name="reusableSourceVersionId"/> in
+    /// <paramref name="collection"/>: a workflow whose flowchart holds one step <c>call</c>, that reusable, with each of
+    /// <paramref name="inputs"/> bound to a literal of the type the reusable declares. A reusable imports as an activity
+    /// only, so a test runs its body from a workflow that uses it (running an activity directly is #6325).
+    /// </summary>
+    public static JsonObject CallerOf(string reusableSourceVersionId, JsonArray collection, IReadOnlyDictionary<string, string>? inputs = null)
+    {
+        var reusable = collection.Single(definition => Required(definition, "id") == reusableSourceVersionId)!;
+        var declared = (reusable["inputs"]?.AsArray() ?? []).ToDictionary(input => Required(input, "name"), input => Required(input, "type"), StringComparer.Ordinal);
+        var call = Node("call", Required(reusable, "definitionId"));
+        call["version"] = (int)reusable["version"]!;
+        call["workflowDefinitionVersionId"] = reusableSourceVersionId;
+        foreach (var (name, literal) in inputs ?? new Dictionary<string, string>())
+            call[name] = new JsonObject { ["typeName"] = declared[name], ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = literal } };
+        var root = Node("caller-root", "Elsa.Flowchart");
+        root["activities"] = new JsonArray(call);
+        root["connections"] = new JsonArray();
+        var definitionId = $"{reusableSourceVersionId}-caller";
+        return new JsonObject
+        {
+            ["id"] = CallerSourceVersionId(reusableSourceVersionId),
+            ["definitionId"] = definitionId,
+            ["name"] = definitionId,
+            ["createdAt"] = "1970-01-01T00:00:00Z",
+            ["version"] = 1,
+            ["toolVersion"] = "3.6.0",
+            ["variables"] = new JsonArray(),
+            ["inputs"] = new JsonArray(),
+            ["outputs"] = new JsonArray(),
+            ["outcomes"] = new JsonArray(),
+            ["customProperties"] = new JsonObject(),
+            ["isReadonly"] = false,
+            ["isSystem"] = false,
+            ["isLatest"] = true,
+            ["isPublished"] = true,
+            ["options"] = new JsonObject { ["usableAsActivity"] = false },
+            ["root"] = root
+        };
+
+        static JsonObject Node(string id, string type) => new()
+        {
+            ["id"] = id,
+            ["nodeId"] = id,
+            ["name"] = id,
+            ["type"] = type,
+            ["version"] = 1,
+            ["customProperties"] = new JsonObject { ["canStartWorkflow"] = false, ["runAsynchronously"] = false },
+            ["metadata"] = new JsonObject
+            {
+                ["designer"] = new JsonObject
+                {
+                    ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+                    ["size"] = new JsonObject { ["width"] = 100, ["height"] = 50 }
+                }
+            }
+        };
+    }
+
+    /// <summary>
+    /// Imports every source version of the named fixtures together with a generated caller of reusable version
+    /// <paramref name="reusableSourceVersionId"/> (<see cref="CallerOf"/>), then publishes the caller. The items leave the
+    /// caller out.
+    /// </summary>
+    public async Task<(ApplyResponse Apply, IReadOnlyList<JsonNode> Items, PublishedWorkflow Caller)> ImportCalledAsync(
+        string idempotencyKey,
+        string reusableSourceVersionId,
+        IReadOnlyDictionary<string, string>? inputs,
+        params string[] fixtureNames)
+    {
+        var collection = JsonNode.Parse(Collection(fixtureNames))!.AsArray();
+        collection.Add(CallerOf(reusableSourceVersionId, collection, inputs));
+        var handle = await UploadCollectionJsonAsync(collection.ToJsonString());
+        var (planId, items) = await AnalyzeAsync(handle);
+        var all = items.Select(item => Required(item, "sourceVersionId")).ToArray();
+        await SelectAsync(handle, planId, all);
+        var apply = await ApplyAsync(handle, planId, idempotencyKey, all);
+        if ((int)apply.StatusCode >= 300)
+            throw new Xunit.Sdk.XunitException($"The import with the caller of '{reusableSourceVersionId}' was refused: {apply.Body.ToJsonString()}");
+        var callerSourceVersionId = CallerSourceVersionId(reusableSourceVersionId);
+        var callerItem = items.Single(item => Required(item, "sourceVersionId") == callerSourceVersionId);
+        var caller = await PublishWorkflowAsync(Required(callerItem, "workflowVersionId"));
+        return (apply, items.Where(item => Required(item, "sourceVersionId") != callerSourceVersionId).ToArray(), caller);
+    }
+
     /// <summary>
     /// Uploads the named fixtures, analyzes them and applies <paramref name="sourceVersionIds"/> (every analyzed source
     /// version when none are named) under <paramref name="idempotencyKey"/>; <paramref name="beforeApply"/> runs between
-    /// the analysis and the apply.
+    /// the analysis and the apply. With <paramref name="callerOf"/>, the collection also holds the generated caller of that
+    /// reusable version (<see cref="CallerOf"/>).
     /// </summary>
     public async Task<ImportAttempt> ImportSelectionAsync(
         string idempotencyKey,
         string[] fixtureNames,
         string[]? sourceVersionIds = null,
-        Action<IReadOnlyList<JsonNode>>? beforeApply = null)
+        Action<IReadOnlyList<JsonNode>>? beforeApply = null,
+        string? callerOf = null)
     {
-        var handle = await UploadCollectionAsync(fixtureNames);
+        var collection = JsonNode.Parse(Collection(fixtureNames))!.AsArray();
+        if (callerOf is not null)
+            collection.Add(CallerOf(callerOf, collection));
+        var handle = await UploadCollectionJsonAsync(collection.ToJsonString());
         var (planId, items) = await AnalyzeAsync(handle);
         var selection = sourceVersionIds ?? items.Select(item => Required(item, "sourceVersionId")).ToArray();
         beforeApply?.Invoke(items);
@@ -566,39 +703,61 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     public async Task<RunState> RunAsync(PublishedWorkflow workflow, JsonObject? inputs = null) =>
         await WaitForSettledAsync(await ExecuteAsync(workflow, inputs));
 
-    /// <summary>The committed activity states and workflow state of a run.</summary>
+    /// <summary>The exact run and its bounded committed activity summaries.</summary>
     public async Task<RunState> ReadRunAsync(string workflowExecutionId)
     {
-        await using var scope = Shell.ServiceProvider.CreateAsyncScope();
-        return new(
-            await scope.ServiceProvider.GetRequiredService<IActivityExecutionStateStore>().ListAllAsync(workflowExecutionId),
-            await scope.ServiceProvider.GetRequiredService<IWorkflowExecutionStateStore>().FindAsync(workflowExecutionId),
-            await scope.ServiceProvider.GetRequiredService<IIncidentStateStore>().ListAsync(workflowExecutionId));
+        await using var scope = await Shell.ServiceProvider.GetRequiredService<IPersistenceOperationScopeFactory>()
+            .CreateAsync(new PersistenceScope(TenantId));
+        var source = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
+        var run = await source.FindWorkflowAsync(workflowExecutionId, CancellationToken.None);
+        if (run is null)
+            return new([], null);
+        var result = await run.BrowseAsync(new(workflowExecutionId, RuntimeStorePageRequest.MaximumLimit), null, CancellationToken.None);
+        var state = await WithRootVariablesAsync(run.State);
+        if (result is null)
+            return new([], state);
+
+        Assert.Equal(result.Page.TotalCount, result.Page.Items.Count);
+        return new(result.Page.Items.Select(item => item.Execution).ToArray(), state);
+    }
+
+    /// <summary>
+    /// The run with its root variable frame, as the instance details route reads it (spec 1266), once the run no longer
+    /// runs: the kernel keeps the current values in the run's committed state, not in the state the browse read returns.
+    /// A redacted variable is left out of the frame.
+    /// </summary>
+    private async Task<WorkflowExecutionState> WithRootVariablesAsync(WorkflowExecutionState state)
+    {
+        if (state.Status == WorkflowExecutionStatus.Running || state.RootVariableFrame is not null)
+            return state;
+        var details = await GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}");
+        if (details["variables"] is not JsonArray variables)
+            return state;
+        var type = new ValueTypeDescriptor("Object");
+        var values = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
+        foreach (var variable in variables.OfType<JsonObject>().Where(variable => variable["isRedacted"]?.GetValue<bool>() != true))
+            values[variable["key"]!.GetValue<string>()] = variable["presence"]?.GetValue<string>() switch
+            {
+                "present" => ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(variable["value"]), ValueProtectionPolicy.InstanceInline),
+                "null" => ValueEnvelope.Null(type, ValueProtectionPolicy.InstanceInline),
+                _ => ValueEnvelope.Absent(type, ValueProtectionPolicy.InstanceInline)
+            };
+        return state with
+        {
+            RootVariableFrame = new VariableFrameState($"{state.WorkflowExecutionId}:workflow", "workflow", state.WorkflowExecutionId,
+                parentFrameId: null, VariableFrameKind.Root, values)
+        };
     }
 
     /// <summary>
     /// Generous because the tests run on a shared machine whose parallel sessions compete for the CPU (AGENTS.md,
     /// "Builds on a shared machine"). No test relies on reaching it.
     /// </summary>
-    public static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(60);
-
-    /// <summary>Polls the run's committed state until <paramref name="condition"/> holds, for a run that is still waiting.</summary>
-    public async Task<RunState> WaitForAsync(string workflowExecutionId, Func<RunState, bool> condition)
-    {
-        var deadline = Stopwatch.StartNew();
-        while (true)
-        {
-            var run = await ReadRunAsync(workflowExecutionId);
-            if (condition(run))
-                return run;
-            Assert.True(deadline.Elapsed < SettleTimeout, $"Run '{workflowExecutionId}' did not reach the expected state: {run.Describe()}.");
-            await Task.Delay(100);
-        }
-    }
+    private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// Polls the run's committed state until its workflow is completed, faulted or cancelled; the drain may outlive the
-    /// request that started it. An activity fault or an incident ends the wait at once.
+    /// request that started it.
     /// </summary>
     public async Task<RunState> WaitForSettledAsync(string workflowExecutionId)
     {
@@ -606,15 +765,95 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         while (true)
         {
             var run = await ReadRunAsync(workflowExecutionId);
-            if (run.Workflow?.Status is WorkflowExecutionStatus.Completed or WorkflowExecutionStatus.Faulted or WorkflowExecutionStatus.Cancelled ||
-                run.Activities.Any(activity => activity.Fault is not null) ||
-                run.Incidents.Count > 0)
-                // The read lists activities before the workflow, so a run that settled between the two shows a terminal
-                // workflow with activities still running. Read once more now that it has settled.
+            if (run.Workflow?.Status is WorkflowExecutionStatus.Completed or WorkflowExecutionStatus.Faulted or WorkflowExecutionStatus.Cancelled)
                 return await ReadRunAsync(workflowExecutionId);
             Assert.True(deadline.Elapsed < SettleTimeout, $"Run '{workflowExecutionId}' did not settle: {run.Describe()}.");
             await Task.Delay(100);
         }
+    }
+
+    /// <summary>Resolves one imported graph-body occurrence in the exact published executable.</summary>
+    public async Task<string> ResolveBodyNodeIdAsync(PublishedWorkflow workflow, string authoredOccurrenceId)
+    {
+        var executable = await ReadAsync(services => services.GetRequiredService<IWorkflowExecutableStore>()
+            .FindAsync(workflow.ArtifactId).AsTask());
+        Assert.NotNull(executable);
+        return Assert.Single(executable.Nodes, node =>
+            node.Metadata.TryGetValue("activity.invocationOrigin", out var origin) &&
+            JsonSerializer.Deserialize<ActivityInvocationOriginSegment[]>(origin)?
+                .LastOrDefault(segment => segment.Kind == ActivityInvocationOriginSegmentKind.NestedPlacement)?.Id == authoredOccurrenceId)
+            .ExecutableNodeId;
+    }
+
+    /// <summary>Waits until the Actor has committed the start of one activity that has yet to complete.</summary>
+    public async Task WaitForActiveNodeAsync(string workflowExecutionId, string executableNodeId)
+    {
+        using var deadline = new CancellationTokenSource(SettleTimeout);
+        while (true)
+        {
+            var run = await ReadRunAsync(workflowExecutionId);
+            Assert.True(run.Workflow?.Status is null or WorkflowExecutionStatus.Running, run.Describe());
+            if (run.Activities.Any(activity => activity.ExecutableNodeId == executableNodeId && activity.Status == ActivityExecutionStatus.Running))
+                return;
+            await Task.Delay(100, deadline.Token);
+        }
+    }
+
+    /// <summary>Waits for the one Actor run started for an imported definition.</summary>
+    public async Task<(ActorView View, WorkflowRunHeader Run)> WaitForActorAsync(string definitionId)
+    {
+        var reads = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        using var deadline = new CancellationTokenSource(SettleTimeout);
+        while (true)
+        {
+            var candidates = await reads.ListAsync(definitionId, deadline.Token).ToListAsync(deadline.Token);
+            if (candidates.Count != 0)
+                return Assert.Single(candidates);
+            await Task.Delay(100, deadline.Token);
+        }
+    }
+
+    /// <summary>
+    /// The fault a faulted run ended with, as the Actor committed it: its retained code and message, else its fault
+    /// description, else its fault code; null for any other run.
+    /// </summary>
+    public async Task<string?> ReadFaultAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var actor = new ActorRef(workflowExecutionId);
+        var (_, run) = await runs.GetAsync(actor);
+        if (run is not { View.Header: { Status: ActorStatus.Faulted } header } faulted)
+            return null;
+        if (header.EndedAt is { } endedAt && await runs.ReadTerminalOutputAsync(actor, endedAt, includeValues: true) is { Values: { } values })
+            return Encoding.UTF8.GetString(values);
+        return header.Fault ?? faulted.Run.SubStatus;
+    }
+
+    /// <summary>The run's committed journal entries, in order.</summary>
+    public async Task<IReadOnlyList<string>> ReadJournalAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var entries = new List<string>();
+        PageToken? from = null;
+        do
+        {
+            var page = await runs.TailAsync(new ActorRef(workflowExecutionId), from);
+            entries.AddRange(page.Items.Select(item => item.Entry));
+            from = page.Next;
+        } while (from is not null);
+        return entries;
+    }
+
+    /// <summary>The workflow outputs the completed run committed, by name; null for a run that has not completed or committed none.</summary>
+    public async Task<JsonObject?> ReadOutputsAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var actor = new ActorRef(workflowExecutionId);
+        var (_, run) = await runs.GetAsync(actor);
+        if (run?.View.Header is not { Status: ActorStatus.Finished, EndedAt: { } endedAt })
+            return null;
+        var output = await runs.ReadTerminalOutputAsync(actor, endedAt, includeValues: true);
+        return output?.Values is { } values ? JsonNode.Parse(values)?.AsObject() : null;
     }
 
     // ---- HTTP ----------------------------------------------------------------------------------------------------
@@ -706,15 +945,19 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
         try
         {
             Client.Dispose();
-            // Disposing the app leaves the shell's recurring tasks running against the stores. A host restarted on the
-            // same stores would then have the old shell's resumption pump re-drive its executions, a second owner that
-            // fences the first out (StaleToken). Stop them first.
             try
             {
-                await Shell.ServiceProvider.GetRequiredService<Elsa.Tasks.Core.ITaskManager>().StopExecutingRegisteredTasks();
+                // Run the normal shell terminators so a restart can claim the same SQLite store.
+                var registry = _app.Services.GetRequiredService<IShellRegistry>();
+                var drain = await registry.DrainAsync(Shell);
+                await drain.WaitAsync();
+                await _app.StopAsync();
             }
             finally
             {
@@ -728,7 +971,48 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         }
     }
 
-    private static string Sqlite(string path) => $"Data Source={path};Pooling=False";
+    /// <summary>How long one shell, and the app, get to stop after a failed start.</summary>
+    private static readonly TimeSpan StopBudget = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Drains every active shell and stops the app, best effort and bounded: the start failure is what the test sees.
+    /// </summary>
+    private static async Task StopQuietlyAsync(WebApplication app)
+    {
+        var registry = app.Services.GetRequiredService<IShellRegistry>();
+        foreach (var active in registry.GetActiveShells().ToArray())
+        {
+            try
+            {
+                var drain = await registry.DrainAsync(active).WaitAsync(StopBudget);
+                await drain.WaitAsync().WaitAsync(StopBudget);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        try
+        {
+            using var stopping = new CancellationTokenSource(StopBudget);
+            await app.StopAsync(stopping.Token);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    /// <summary>
+    /// A pooled connection string. Without a pool every command opens the file afresh and SQLite parses the whole schema
+    /// again, a few milliseconds of CPU per statement, which made a host's start and idle loops several times dearer
+    /// (#6831). <see cref="DeleteQuietly"/> clears these pools, so the files are released before the folder is deleted.
+    /// </summary>
+    private static string Sqlite(string path) => $"Data Source={path}";
+
+    private sealed class FixedConverterRevision(int revision) : IElsa3ConverterRevision
+    {
+        public int Current => revision;
+    }
 
     /// <summary>A key generated per host: plain hex, at least 32 bytes, so no key material is written into a test.</summary>
     private static string GeneratedKey() => $"{Guid.NewGuid():N}{Guid.NewGuid():N}";
@@ -737,6 +1021,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         try
         {
+            // The pools hold their files open; only this host's databases are cleared, not the other tests' hosts.
+            foreach (var database in directory.Exists ? directory.GetFiles("*.db") : [])
+            {
+                using var pooled = new SqliteConnection(Sqlite(database.FullName));
+                SqliteConnection.ClearPool(pooled);
+            }
+
             directory.Delete(recursive: true);
         }
         catch (IOException)
@@ -777,11 +1068,16 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     }
 
     /// <summary>A lock provider for one process, which is all one test host needs.</summary>
-    private sealed class ProcessLockProvider : IDistributedLockProvider
+    private sealed class ProcessLockProvider(Func<string, CancellationToken, Task>? beforeAcquireLock) : IDistributedLockProvider
     {
         public IDistributedSynchronizationHandle? TryAcquireLock(string name, TimeSpan? timeout = null, CancellationToken cancellationToken = default) => new Handle();
         public ValueTask<IDistributedSynchronizationHandle?> TryAcquireLockAsync(string name, TimeSpan? timeout = null, CancellationToken cancellationToken = default) => ValueTask.FromResult<IDistributedSynchronizationHandle?>(new Handle());
-        public ValueTask<IDistributedSynchronizationHandle> AcquireLockAsync(string name, TimeSpan? timeout = null, CancellationToken cancellationToken = default) => ValueTask.FromResult<IDistributedSynchronizationHandle>(new Handle());
+        public async ValueTask<IDistributedSynchronizationHandle> AcquireLockAsync(string name, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+        {
+            if (beforeAcquireLock is not null)
+                await beforeAcquireLock(name, cancellationToken);
+            return new Handle();
+        }
 
         private sealed class Handle : IDistributedSynchronizationHandle
         {

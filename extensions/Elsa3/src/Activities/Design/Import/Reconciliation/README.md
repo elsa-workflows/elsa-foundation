@@ -11,8 +11,8 @@ It runs the Elsa 3 collection import (`Elsa3ImportJsonActivities`) in-process, s
 convert the same way, with the same diagnostics, identities and versions:
 
 - Reusable workflows ("Usable as activity") become graph activities, published dependencies first (spec 246).
-- Every other workflow, and one wrapper per reusable workflow, becomes a published workflow definition that keeps its
-  Elsa 3 definition id. Elsa 3 version n becomes Elsa 4 version `n.0.0`.
+- Every other workflow becomes a published workflow definition that keeps its Elsa 3 definition id. A reusable workflow
+  gets no workflow of its own (running an activity directly is #6325). Elsa 3 version n becomes Elsa 4 version `n.0.0`.
 
 It is its own project because it publishes workflows (Workflows Publishing) and decorates the activity publisher's
 authorization context (Workflows Publishing API), which the import itself must not reference.
@@ -70,8 +70,9 @@ start or an earlier one; it does not say which version a slot serves now. A rest
   stays as a retired version.
 - Each imported version is published at most once. If an operator publishes another version in Studio, or rolls back
   to an older imported one, later starts leave it alone; only a new Elsa 3 version supersedes it.
-- What a start committed but did not publish, including a reusable the publisher refused, is published by the next
-  start.
+- What a start committed but did not publish is published by the next start once the cause is gone: an unexpected failure
+  can clear by itself, a schema refusal once the host can write the family (its message says what it needs), and any
+  other refusal of a reusable names in its skip what to change.
 - Removing a file removes nothing: no definition is deleted, retired or unpublished.
 - **Converter upgrades.** Versions are `n.0.0`, so a converter that converts the same Elsa 3 version differently
   meets the import's identity check and the start fails. Until Elsa 4 is in production, a host that imported with an
@@ -103,7 +104,10 @@ Every other skip carries the import's own code; see the
 
 ## Cross-domain contributions
 
-- **Tasks:** one `IStartupTask` (`Elsa3FolderImportTask`, Order 4).
+- **Tasks:** one `IStartupTask` (`Elsa3FolderImportTask`, Order 4). It reads the files and runs the internal
+  `Elsa3ImportRun`, the import sequence the Elsa 3 migration tooling shares (spec 1237); the run returns its plan items,
+  skips, publication outcomes and run-level refusals, and the task logs them and fails the start on a refusal.
+  `Elsa3ImportRunRegistration.Add` registers the run and its collaborators.
 - **Workflows Publishing API:** a decorator of `IActivityPublishingAuthorizationContext` (below).
 - **Workflows Publishing:** it sends `PublishWorkflow`, and reads the publication policy, slots and journal through
   the Publishing and Runtime core contracts. Resolving a definition's default target slot is copied from

@@ -3,8 +3,8 @@
   "createdAt": "2026-06-24T12:00:00\u002B00:00",
   "dependencies": [],
   "identity": {
-    "artifactHash": "sha256:f3670c4029eefdc526e4f240c8882b0cb3969f16af400218b485af47b619ec29",
-    "artifactId": "artifact-f3670c4029ee",
+    "artifactHash": "sha256:ac557a04b5d2e650042a144af872012a8a59c50a94fc00eb9aa873854fefc690",
+    "artifactId": "artifact-ac557a04b5d2",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -15,7 +15,7 @@
   },
   "resumeTargets": [],
   "rootActivity": {
-    "activityType": "Elsa.Activities.Sequence.Activities.Sequence",
+    "activityType": "Elsa.Sequence",
     "activityTypeVersion": "1.0.0",
     "authoredActivityId": "sequence",
     "childSlots": [
@@ -29,7 +29,7 @@
             "descriptor": {
               "consumerKey": "elsa.clr-activity",
               "payload": {
-                "TypeAlias": "Elsa.Workflows.Publishing.Api.Tests.TestWriteLineActivity"
+                "typeAlias": "Elsa.Workflows.Publishing.Api.Tests.TestWriteLineActivity"
               },
               "schemaVersion": "1"
             },
@@ -69,7 +69,7 @@
             "descriptor": {
               "consumerKey": "elsa.clr-activity",
               "payload": {
-                "TypeAlias": "Elsa.Workflows.Publishing.Api.Tests.TestWriteLineActivity"
+                "typeAlias": "Elsa.Workflows.Publishing.Api.Tests.TestWriteLineActivity"
               },
               "schemaVersion": "1"
             },
@@ -108,7 +108,7 @@
     "descriptor": {
       "consumerKey": "elsa.clr-activity",
       "payload": {
-        "TypeAlias": "Elsa.Activities.Sequence.Activities.Sequence"
+        "typeAlias": "Elsa.Activities.Sequence.Activities.Sequence"
       },
       "schemaVersion": "1"
     },

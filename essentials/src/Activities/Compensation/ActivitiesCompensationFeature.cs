@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Compensation.Internal;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -29,6 +30,13 @@ public class ActivitiesCompensationFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.CompensationScope),
+            _ => "Compensation is unavailable on the workflow kernel. Replace this activity to publish the workflow."));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Compensate),
+            _ => "Compensation is unavailable on the workflow kernel. Replace this activity to publish the workflow."));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Confirm),
+            _ => "Compensation is unavailable on the workflow kernel. Replace this activity to publish the workflow."));
+
         services.AddSingleton<IActivityStructureHandler, CompensationScopeStructureHandler>();
         services.AddScoped<IDraftValidator, CompensationScopeValidator>();
         services.AddScoped<IDraftValidator, CompensationTargetValidator>();

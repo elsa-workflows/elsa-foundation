@@ -19,6 +19,15 @@ namespace Elsa.Activities.Runtime.Core.Attributes;
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
 public sealed class ActivityAttribute : Attribute
 {
+    public ActivityAttribute()
+    {
+    }
+
+    public ActivityAttribute(string type) => Type = type;
+
+    /// <summary>The declared key used while this class still implements the legacy runtime contract.</summary>
+    public string? Type { get; }
+
     /// <summary>
     /// Whether CLR reconciliation offers this type as a standalone catalog activity. Implementation
     /// activities can opt out while retaining runtime aliases and execution of existing artifacts.

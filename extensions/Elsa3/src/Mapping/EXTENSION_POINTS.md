@@ -66,14 +66,44 @@ Replace both: implement both contracts on one class, or register a node converte
 - **Purpose:** The Elsa 3 → Elsa 4 activity map: one entry per Elsa 3 type, giving its target and the rule for every
   member.
 - **Default implementation:** `Elsa3BuiltInActivityMap` (singleton; the decision record `member-map.md` as data).
+- **Member corrections:** optional `Elsa3MemberRule.OnAbsent`, `OnBlank` and `OnLiteralNull` init properties apply
+  before source-shape normalization. The positional constructor and unconfigured custom rules retain their contract.
+  Built-in HTTP status-list, positive response-status/Timer and request-content contracts are separate from the
+  generic enum, time-span and String contracts a custom map can choose.
 - **When to override:** to map additional Elsa 3 types centrally. For a single rebuilt custom activity, prefer
   `[ReplacesActivityType]` on the Elsa 4 activity. Any change alters converter output (spec 235's converter revision
+  rule).
+
+### Replaced Elsa 3 JavaScript functions (consumed contribution)
+
+- **Contract:** the name of every registered `JavaScriptHostFunctionDeclaration` (Elsa.Expressions.JavaScript.Core),
+  read by `Elsa3ExpressionRewriter` (#5664). No declaration or mapping: the name after the namespace prefix is the match.
+- **Purpose:** an Elsa 3 custom function rebuilt as a prefixed Elsa 4 host function of the same member name:
+  `getSettings()` converts to `acme.getSettings()`. A function of a JavaScript library the host configures (spec 1252)
+  is such a registration too: when the Elsa 3 host ran a JavaScript text in every engine, add that text as a library
+  under a namespace the operator chooses and the bare calls convert to `<namespace>.<name>`. A name two namespaces carry, a name that is also a variable's or
+  input's or activity output's generated accessor (the converter cannot tell whether Elsa 3 had a custom function of that name), or a script
+  that declares the namespace root is refused with `VF-IMP-002`. A standard JavaScript global, an Elsa 4 built-in or an
+  Elsa 3 built-in the converter converts itself, the setters, `getOutputFrom`, the outcome setters, the instance-state helpers, the read
+  roots (`variables`, `input`, `activities`, `workflow`, `args`) and the CLR, lodash and moment globals are never
+  matched; the byte and stream helpers, `getConfig`, the definition readers
+  (`getWorkflowDefinitionId`, `getWorkflowDefinitionVersionId`, `getWorkflowDefinitionVersion`) and `getLastResult` are
+  matched like custom functions.
+- **When to use:** register each Elsa 3 custom JavaScript function a host rebuilt for Elsa 4 under its Elsa 3 name with a
+  namespace prefix; the migration plan records the prefix. There is no opt-in: registering or removing any prefixed host
+  function, or a second namespace with the same member name, can change converter output (spec 235's converter revision
   rule).
 
 ### `IReusableActivityImportMaterializer` contribution
 
 - **Implementation:** `Elsa3ReusableActivityImportMaterializer`.
-- **Purpose:** maps exact planned reusable references to deterministic activity-version ids, creates graph-provider catalog material, and preserves each original workflow definition/version identity as a direct-start wrapper.
+- **Purpose:** maps exact planned reusable references to deterministic activity-version ids, creates graph-provider catalog material, and builds no workflow for a reusable: it imports as its activity only (running an activity directly is #6325).
+- **Bulk dispatch targets (spec 1242 FR-016):** before converting, it collects the declared inputs of every workflow a selected BulkDispatchWorkflows starts by literal id: from the newest selected version in the same import, else, when the host registers Workflows Runtime's `IWorkflowExecutableSourceReferenceStore` and `IWorkflowExecutableStore` (and a `TimeProvider`), from the input contract of the newest live published executable of that definition in the import's tenant or published without a tenant (spec 1255 FR-004). The import's tenant is the tenant the importer stamps on the imported rows and publishes them under (the access scope's, else the request's), which is the tenant `DispatchPinSource` pins for when the caller is published. Another tenant's workflow of the same id is never read. Without those stores (a Design-only host) only same-import targets are known, and a bulk dispatch of any other target is refused with `ELS3-ACTIVITY-BULK-DISPATCH-TARGET-UNKNOWN`.
+
+### `IReusableActivityImportBlockedItemAnalyzer` contribution
+
+- **Implementation:** `Elsa3ReusableActivityImportMaterializer`.
+- **Purpose:** converts the items left out for a refused reusable, and every reusable they use, in publish order, and returns the left-out items' diagnostics (#6242). A reference to a reusable that converted reads its converted contract. One that did not reads its Elsa 3 inputs, outputs and declared outcomes with `Done`, and an `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` on that reference node is left out, since a reusable completes with every outcome its Complete nodes name.
 
 ### `IReusableActivityTriggerClassifier` contribution
 
@@ -84,4 +114,4 @@ Replace both: implement both contracts on one class, or register a node converte
 
 - **Implementation:** `Elsa3ConverterRevision`, registered with `TryAdd` by `Elsa3MappingFeature`; `Elsa3ConverterRevision.CurrentRevision` is the converter's revision.
 - **Purpose:** numbers imported Elsa 3 versions `{n}.{R}.0` and, above revision 0, gives them identities of their own (spec 235 R-8, #3921), so a host that imported with an earlier converter gets the re-converted versions beside the earlier ones on its next import instead of a store rebuild.
-- **Rule:** bump `CurrentRevision` by one in the change that makes the converter emit different Elsa 4 content for the same Elsa 3 input; never for a change whose output is byte-identical.
+- **Rule:** bump `CurrentRevision` by one in the change that makes the converter emit different Elsa 4 content for the same Elsa 3 input, but only once a converter has been released that hosts may have imported with durably; never for a change whose output is byte-identical. Until then (pre-GA) no host keeps durable imports, the revision stays 0, and rebuilding the store is the upgrade path. Converter changes on an initiative branch do not bump it either: the branch reaches `main` as one change.

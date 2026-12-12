@@ -9,9 +9,9 @@ using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.Tests;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Extensions;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.Models;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -2574,7 +2574,7 @@ public sealed partial class IdentityAuthorityEntityFrameworkCoreBehaviorTests
         UserId = userId,
         UserLookupKey = $"{tenantId}\u001f{userId}",
         Status = (int)TenantMembershipStatus.Active,
-        RoleIdsJson = $"[\"{roleId}\"]",
+        RoleIdsJson = EfIdentityStoreSupport.SerializeSet(new HashSet<string>(StringComparer.Ordinal) { roleId }),
         DirectPermissionsJson = "[]",
         Revision = 1,
         SchemaVersion = IdentityIamEfModule.SchemaVersion

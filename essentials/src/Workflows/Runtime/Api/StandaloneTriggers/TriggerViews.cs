@@ -25,17 +25,20 @@ internal sealed record TriggerTargetView(string DefinitionId, string SlotName, s
     TriggerServing? Serving, WorkflowExecutableInputContract? InputContract, string? ContractRevision,
     bool SupportsWorkflowOwnedHttpResponse, IReadOnlyList<TriggerFinding> Findings)
 {
+    [JsonIgnore]
+    public WorkflowValuePolicies ValuePolicies { get; init; } = WorkflowValuePolicies.Off;
+    [JsonIgnore] public TriggerInputSemantics InputSemantics { get; init; } = TriggerInputSemantics.Native;
     internal static TriggerTargetView From(TriggerTargetDescription value) => new(value.DefinitionId, value.SlotName,
         value.DisplayName, value.State.ToString(), value.SlotRevision is null ? null : new(value.SlotRevision,
             value.PublicationId, value.VersionId, value.Version, value.ModelKey, value.ContractRevision),
-        value.InputContract, value.ContractRevision, value.SupportsWorkflowOwnedHttpResponse, value.Findings);
+        value.InputContract, value.ContractRevision, value.SupportsWorkflowOwnedHttpResponse, value.Findings) { ValuePolicies = value.ValuePolicies, InputSemantics = value.InputSemantics };
 }
 internal sealed record TriggerGrantView(string State, long? Revision = null, DateTimeOffset? GrantedAt = null,
     string? GrantedBy = null, IReadOnlyList<TriggerFinding>? Findings = null);
 internal sealed record TriggerSubscriptionView(string Id, string TriggerId, long Revision, bool Enabled,
     TriggerManagementOrigin Origin, TriggerTargetSelector Target, IReadOnlyList<JsonElement> Mappings,
     TriggerGrantView InvocationGrant, string Compatibility, IReadOnlyList<TriggerFinding> Findings,
-    TriggerServing? Serving, IReadOnlyList<TriggerAction> Actions, object? TriggerSummary = null);
+    TriggerServing? Serving, IReadOnlyList<TriggerAction> Actions, JsonElement? TriggerSummary = null);
 internal sealed record TriggerPage<T>(IReadOnlyList<T> Items, string? Next);
 internal sealed record TriggerConfigurationFieldView(string Key, string Label, string Type, bool Required,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? DefaultValue,
@@ -54,7 +57,7 @@ internal sealed record TriggerImpact(string Label, string? Before = null, string
 internal sealed record TriggerPreview(string PreviewId, DateTimeOffset ExpiresAt, long ObservedRevision,
     string CommandFingerprint, bool CanApply, IReadOnlyList<TriggerImpact> Impact, IReadOnlyList<TriggerFinding> Findings);
 internal sealed record TriggerChangeResult(string RequestId, string Disposition, long Revision, TriggerView? Trigger,
-    TriggerSubscriptionView? Subscription = null, IReadOnlyList<object>? Effects = null);
+    TriggerSubscriptionView? Subscription = null, JsonElement? Effects = null);
 internal sealed record TriggerProblem(string Code, string Message, IReadOnlyDictionary<string, string>? Errors = null);
 internal sealed record TriggerPreviewProof(string Actor, TriggerScope Scope, string TriggerId, long Revision,
     string CommandFingerprint, string ObservationFingerprint, DateTimeOffset ExpiresAt);

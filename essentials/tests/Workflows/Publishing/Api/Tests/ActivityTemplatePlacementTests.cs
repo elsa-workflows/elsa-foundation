@@ -1,4 +1,3 @@
-using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Publishing.Services;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
@@ -9,8 +8,6 @@ using Elsa.Activities.Sequence.Models;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Runtime.Api.Contracts;
-using Elsa.Workflows.Runtime.Api.Services;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -21,7 +18,7 @@ using Xunit;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
-public sealed class ActivityTemplatePlacementTests
+public sealed partial class ActivityTemplatePlacementTests
 {
     [Fact]
     public async Task Graph_authored_occurrence_names_override_child_template_names_at_each_placed_identity()
@@ -108,7 +105,7 @@ public sealed class ActivityTemplatePlacementTests
         var writeTemplate = Template(
             "template-write",
             "hash-write",
-            Node("source-owned-root", ActivityExecutionPlacement.Background));
+            BackgroundLeaf("source-owned-root"));
         var graphPublication = Publication("definition-graph", "version-graph", "type.graph", graphTemplate);
         var sequencePublication = Publication("definition-sequence", "version-sequence", "type.sequence", sequenceTemplate);
         var writePublication = Publication("definition-write", "version-write", "type.write", writeTemplate);
@@ -143,9 +140,192 @@ public sealed class ActivityTemplatePlacementTests
 
         var write = Assert.Single(Assert.Single(sequence.ChildSlots, x => x.Name == "Activities").Activities);
         Assert.Equal(ActivityExecutionPlacement.Background, write.ExecutionPlacement);
+        Assert.True(write.ActivityContract!.SupportsBackgroundExecution);
         var structure = Assert.IsType<ExecutableActivityStructure>(sequence.Structure);
         var orderedChildIds = structure.Payload.Deserialize<SequenceExecutableStructure>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Activities;
         Assert.Equal([write.ExecutableNodeId], orderedChildIds);
+    }
+
+    [Fact]
+    public async Task An_occurrence_script_that_reads_variables_is_served_by_the_run_time_lookup()
+    {
+        // Spec 1222: an occurrence's inputs compile at placement, without the scopes publish pins against, so a
+        // script that reads variables is marked for the recorded run-time lookup instead of reading nothing.
+        var overlay = new ExecutableActivityTemplateOccurrenceOverlay(
+            "1",
+            Json("""[{"referenceKey":"condition","value":{"value":"variables.total > 1","expressionType":"JavaScript"}}]"""),
+            null);
+        var graphTemplate = Template(
+            "template-graph",
+            "hash-graph",
+            Node("graph-root"),
+            [new("definition-sequence", "version-sequence", "1.0.0", "template-sequence", "hash-sequence", "sequence", ActivityInvocationOrigin.Empty, null, "activity-graph", 0, overlay)]);
+        var sequenceTemplate = Template(
+            "template-sequence",
+            "hash-sequence",
+            new ExecutableNode(
+                "source-owned-root", "source-owned-root", "type.sequence", "1", new("sequence", "1", Json("{}")),
+                new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
+                new Dictionary<string, string>(), activityContract: RuntimeContractWithCondition("String")));
+        var graphPublication = Publication("definition-graph", "version-graph", "type.graph", graphTemplate);
+        var sequencePublication = Publication("definition-sequence", "version-sequence", "type.sequence", sequenceTemplate);
+        var references = new[] { Reference(graphPublication, ExecutableLayoutSidecar.Empty), Reference(sequencePublication, ExecutableLayoutSidecar.Empty) };
+        var placer = CreatePlacer(
+            new PublicationStore([graphPublication, sequencePublication]),
+            new TemplateReader([graphTemplate, sequenceTemplate]),
+            new SourceReader(references),
+            new Sha256ActivityPlacementHasher(),
+            new Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver([new VariablesDotAnalyzer()]));
+
+        var placement = await placer.PlaceAsync(new(
+            graphPublication,
+            graphTemplate,
+            references[0],
+            new ActivityInvocationOrigin([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-version")]),
+            graphPublication.ActivityTypeKey,
+            new Dictionary<string, RuntimeInputBinding>(),
+            new Dictionary<string, RuntimeOutputCapture>()));
+
+        var condition = placement.Root.DescendantsAndSelf().Single(node => node.InputBindings.ContainsKey("condition")).InputBindings["condition"];
+        Assert.NotNull(condition.Expression!.VariableReadFallback);
+    }
+
+    /// <summary>A stand-in for the JavaScript analyzer, which this project does not reference.</summary>
+    private sealed class VariablesDotAnalyzer : Elsa.Expressions.Core.Contracts.IScriptVariableReadAnalyzer
+    {
+        public string Language => "JavaScript";
+
+        public Elsa.Expressions.Core.Contracts.ScriptVariableReadAnalysis Analyze(string source, bool scriptBody = false) =>
+            new(source.Contains("variables.", StringComparison.Ordinal) ? ["total"] : [], false);
+    }
+
+    [Fact]
+    public async Task Placement_refuses_a_template_background_node_that_fails_a_criterion()
+    {
+        // FR-012 (spec 1230): a template provider's own background nodes pass the publication check when placed.
+        foreach (var (leaf, criterion) in new[]
+                 {
+                     (BackgroundLeaf("reader", BackgroundVariableReaderLeafAlias), "VF-BG-001 (C9): Background execution is not eligible for activity node 'node-"),
+                     (Node("bare", ActivityExecutionPlacement.Background), "VF-BG-001 (C3): Background execution is not eligible for activity node 'node-"),
+                     (BackgroundLeaf("any", result: new ActivityResultContract(new("Any"), true, ActivityValuePolicy.Default, [])),
+                         "VF-BG-001 (C3): Background execution is not eligible for activity node 'node-"),
+                     (BackgroundLeaf("parent", children: [Node("child")]), "VF-BG-001 (C1): Background execution is not eligible for activity node 'node-"),
+                     (BackgroundLeaf("stateful", BackgroundStatefulLeafAlias), "VF-BG-001 (C2): Background execution is not eligible for activity node 'node-"),
+                     (BackgroundLeaf("stream", result: new ActivityResultContract(new(typeof(Stream).FullName!), true, ActivityValuePolicy.Default, [])),
+                         "VF-BG-001 (C4): Background execution is not eligible for activity node 'node-"),
+                     (BackgroundLeaf("sensitive", result: new ActivityResultContract(new("Int32"), true, ActivityValuePolicy.Default with { IsSensitive = true }, [])),
+                         "VF-BG-001 (C5): Background execution is not eligible for activity node 'node-")
+                 })
+        {
+            var template = Template("template-root", "hash-root", Node("root", leaf));
+            var publication = Publication("definition-root", "version-root", "type.root", template);
+            var reference = Reference(publication, ExecutableLayoutSidecar.Empty);
+            var placer = CreatePlacer(new PublicationStore([publication]), new TemplateReader([template]), new SourceReader([reference]),
+                new Sha256ActivityPlacementHasher());
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => placer.PlaceAsync(new(
+                publication, template, reference,
+                new ActivityInvocationOrigin([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-version")]),
+                publication.ActivityTypeKey, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>())).AsTask());
+
+            Assert.StartsWith(criterion, exception.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Placement_defers_the_type_criteria_when_the_publishing_host_does_not_know_the_runtime_type()
+    {
+        // A design-only shell (for example an agent designed without the agent runtime) cannot resolve the type; the
+        // contract-visible criteria still pass, and admission and the worker check the type.
+        var template = Template("template-root", "hash-root", Node("root", BackgroundLeaf("unknown", "test.not-registered-here")));
+        var publication = Publication("definition-root", "version-root", "type.root", template);
+        var reference = Reference(publication, ExecutableLayoutSidecar.Empty);
+        var placer = CreatePlacer(new PublicationStore([publication]), new TemplateReader([template]), new SourceReader([reference]),
+            new Sha256ActivityPlacementHasher());
+
+        var placement = await placer.PlaceAsync(new(
+            publication, template, reference,
+            new ActivityInvocationOrigin([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-version")]),
+            publication.ActivityTypeKey, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>()));
+
+        var leaf = Assert.Single(Assert.Single(placement.Root.ChildSlots).Activities);
+        Assert.Equal(ActivityExecutionPlacement.Background, leaf.ExecutionPlacement);
+    }
+
+    // Spec 1231 T033 (FR-031, User Story 5 scenario 5): a design-only shell defers the type checks, yet the step-variable
+    // signals the pinned contract carries are refused at placement with VF-BG-001 (C9).
+    [Theory]
+    [InlineData("marker", "[AccessesUndeclaredVariables]")]
+    [InlineData("writable", "input 'balance' is a VariableReference")]
+    [InlineData("read-only", "input 'balance' is a ReadOnlyVariableReference")]
+    public async Task Placement_without_the_runtime_type_refuses_a_contract_visible_step_variable_signal(string signal, string expected)
+    {
+        var unknown = BackgroundLeaf("unknown", "test.not-registered-here");
+        var contract = unknown.ActivityContract!;
+        IReadOnlyList<Elsa.Activities.Runtime.Core.Models.ActivityInputContract> inputs = signal == "marker"
+            ? []
+            :
+            [
+                new Elsa.Activities.Runtime.Core.Models.ActivityInputContract("balance", "Balance", new(VariableReferenceTypes.Alias), true, false, false, null, ActivityValuePolicy.Default)
+                {
+                    VariableReference = new ActivityInputVariableReference(
+                        signal == "writable" ? ActivityVariableAccess.ReadWrite : ActivityVariableAccess.Read, new("Decimal"))
+                }
+            ];
+        var leaf = new ExecutableNode(
+            unknown.ExecutableNodeId, unknown.AuthoredActivityId, unknown.ActivityType, unknown.ActivityTypeVersion, unknown.Descriptor,
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), ActivityExecutionPlacement.Background,
+            activityContract: new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+                contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind, contract.DescriptorPayload,
+                inputs, contract.Result, contract.Outcomes, contract.Activation, contract.SideEffectProfile,
+                supportsBackgroundExecution: true, accessesUndeclaredVariables: signal == "marker"));
+        var template = Template("template-root", "hash-root", Node("root", leaf));
+        var publication = Publication("definition-root", "version-root", "type.root", template);
+        var reference = Reference(publication, ExecutableLayoutSidecar.Empty);
+        var placer = CreatePlacer(new PublicationStore([publication]), new TemplateReader([template]), new SourceReader([reference]),
+            new Sha256ActivityPlacementHasher());
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => placer.PlaceAsync(new(
+            publication, template, reference,
+            new ActivityInvocationOrigin([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-version")]),
+            publication.ActivityTypeKey, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>())).AsTask());
+
+        Assert.StartsWith("VF-BG-001 (C9): Background execution is not eligible for activity node 'node-", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Placement_checks_the_background_node_as_pinned_with_the_occurrence_bindings()
+    {
+        // The template's own node has no bindings and passes; the occurrence binds a sensitive literal to its input,
+        // which would travel unprotected to a worker (C10).
+        var leaf = BackgroundLeaf("leaf");
+        var contract = leaf.ActivityContract!;
+        var withInput = new ExecutableNode(
+            leaf.ExecutableNodeId, leaf.AuthoredActivityId, leaf.ActivityType, leaf.ActivityTypeVersion, leaf.Descriptor,
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), ActivityExecutionPlacement.Background,
+            activityContract: new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+                contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind, contract.DescriptorPayload,
+                [new Elsa.Activities.Runtime.Core.Models.ActivityInputContract("token", "Token", new("String"), false, true, false, null, ActivityValuePolicy.Default)],
+                contract.Result, contract.Outcomes, contract.Activation, contract.SideEffectProfile, supportsBackgroundExecution: true));
+        var template = Template("template-leaf", "hash-leaf", withInput);
+        var publication = Publication("definition-leaf", "version-leaf", "type.leaf", template);
+        var reference = Reference(publication, ExecutableLayoutSidecar.Empty);
+        var placer = CreatePlacer(new PublicationStore([publication]), new TemplateReader([template]), new SourceReader([reference]),
+            new Sha256ActivityPlacementHasher());
+        var sensitive = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true);
+        var binding = new RuntimeInputBinding("token", new("String"), sensitive, RuntimeInputBindingSource.Literal,
+            literal: ValueEnvelope.Inline(new("String"), Json("\"p@ss\""), sensitive));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => placer.PlaceAsync(new(
+            publication, template, reference,
+            new ActivityInvocationOrigin([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-version")]),
+            publication.ActivityTypeKey,
+            new Dictionary<string, RuntimeInputBinding> { ["token"] = binding },
+            new Dictionary<string, RuntimeOutputCapture>())).AsTask());
+
+        Assert.StartsWith("VF-BG-001 (C10):", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("input 'token' is sensitive", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -216,77 +396,6 @@ public sealed class ActivityTemplatePlacementTests
             x => Assert.Equal(x.AuthoredActivityId, x.Metadata["activity.templateNodeId"]));
         Assert.Equal(graphRoot.ExecutableNodeId, placement.Root.Descriptor.Payload.GetProperty("entryNodeId").GetString());
         Assert.Equal(4, placement.LayoutSidecar.BoundarySegments.Count);
-    }
-
-    [Fact]
-    public async Task Parent_layout_includes_only_immediate_boundary_from_real_parent_occurrence_structure()
-    {
-        var fixture = Fixture.Create(includeInternalNodes: true);
-        var placement = await fixture.Placer.PlaceAsync(fixture.Request);
-        var immediateBoundary = Assert.Single(placement.Root.ChildSlots.Single(x => x.Name == "activity-graph").Activities);
-        var thenBoundary = Assert.Single(immediateBoundary.ChildSlots.Single(x => x.Name == "If.Then").Activities);
-        var elseBoundary = Assert.Single(immediateBoundary.ChildSlots.Single(x => x.Name == "If.Else").Activities);
-        var immediateInternal = Assert.Single(immediateBoundary.ChildSlots.Single(x => x.Name == "Activities").Activities);
-        var deeperInternal = Assert.Single(thenBoundary.ChildSlots.Single(x => x.Name == "Activities").Activities);
-        var thenDependency = fixture.Request.Template.DirectDependencies.Single(x => x.OccurrenceId == "then");
-        Assert.Equal("if", thenDependency.ParentOccurrenceId);
-        Assert.Equal(ReadOrigin(immediateBoundary).Segments.Count, ReadOrigin(thenBoundary).Segments.Count);
-
-        var artifactId = fixture.Request.SourceReference.ArtifactId;
-        var workflowStates = new InMemoryWorkflowExecutionStateStore();
-        var executables = new InMemoryWorkflowExecutableStore();
-        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
-        await workflowStates.SaveAsync(WorkflowState(artifactId, fixture.Request.SourceReference.SourceReferenceId));
-        await executables.SaveAsync(new(
-            new(artifactId, "workflow-def", "workflow-version", "1.0.0", "workflow-hash"),
-            placement.Root,
-            placement.ResumeTargets,
-            DateTimeOffset.UnixEpoch,
-            new Dictionary<string, string>(),
-            IncidentStrategyBuiltIns.FaultReference));
-        await references.SaveAsync(fixture.Request.SourceReference with
-        {
-            LayoutSidecar = placement.LayoutSidecar,
-            ActivityPresentation = [new(immediateBoundary.ExecutableNodeId, "Original published name", null), new(deeperInternal.ExecutableNodeId, "Nested private label", null)]
-        });
-        await references.SaveAsync(fixture.Request.SourceReference with
-        {
-            SourceReferenceId = "later-draft-reference",
-            LayoutSidecar = placement.LayoutSidecar,
-            ActivityPresentation = [new(immediateBoundary.ExecutableNodeId, "Later draft name", null)]
-        });
-        var hierarchy = new BoundaryHierarchyStore(new(
-            "ActivityGraph",
-            fixture.Request.Publication.DefinitionId,
-            fixture.Request.Publication.DefinitionVersionId,
-            fixture.Request.Publication.Version,
-            fixture.Request.Template.TemplateHash,
-            fixture.Request.InvocationOrigin,
-            "outer",
-            false,
-            0,
-            0,
-            EmptyAggregate(),
-            true,
-            placement.Root.ExecutableNodeId));
-        var reader = new ActivityExecutionLayoutReader(
-            workflowStates,
-            hierarchy,
-            executables,
-            references,
-            new AllowStructureAuthorization());
-
-        var view = await reader.ReadAsync("wf", "outer", default);
-
-        Assert.Equal(
-            new[] { immediateBoundary.ExecutableNodeId, placement.Root.ExecutableNodeId }.Order(StringComparer.Ordinal),
-            view!.Nodes.Select(x => x.ExecutableNodeId));
-        Assert.DoesNotContain(view.Nodes, x => x.ExecutableNodeId == immediateInternal.ExecutableNodeId);
-        Assert.DoesNotContain(view.Nodes, x => x.ExecutableNodeId == thenBoundary.ExecutableNodeId);
-        Assert.DoesNotContain(view.Nodes, x => x.ExecutableNodeId == elseBoundary.ExecutableNodeId);
-        Assert.DoesNotContain(view.Nodes, x => x.ExecutableNodeId == deeperInternal.ExecutableNodeId);
-        Assert.Equal("Original published name", Assert.Single(view.ActivityPresentation).DisplayName);
-        Assert.Equal(immediateBoundary.ExecutableNodeId, Assert.Single(view.ActivityPresentation).ExecutableNodeId);
     }
 
     [Fact]
@@ -600,11 +709,25 @@ public sealed class ActivityTemplatePlacementTests
         Assert.Equal(new[] { "total" }, facts.VariableDeclarations[placed.Root.ExecutableNodeId]);
     }
 
+    [Fact]
+    public async Task Closed_graph_refuses_an_explicit_native_state_declaration_with_a_read_only_script()
+    {
+        var node = await new WorkflowExecutableCompilerTests().NativeStateScriptNodeAsync();
+        var (placer, request) = ClosedScopeGraph("closed", computeRoot: node);
+        var error = await Assert.ThrowsAsync<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException>(
+            () => placer.PlaceAsync(request).AsTask());
+        Assert.Contains(error.Findings, finding => finding.Type == "VF-STATE-002");
+    }
+
     private static (ActivityTemplatePlacer Placer, ActivityTemplatePlacementRequest Request) ClosedScopeGraph(
         string? scopeModel,
         string? formatInputs = null,
         string? computeOutputs = null,
-        bool includeGraphContract = false)
+        bool includeGraphContract = false,
+        ExecutableNode? computeRoot = null,
+        string? computeInputs = null,
+        Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? readResolver = null,
+        Elsa.Serialization.Core.IWellKnownTypeRegistry? registry = null)
     {
         var formatOverlay = new ExecutableActivityTemplateOccurrenceOverlay(
             "1",
@@ -615,7 +738,7 @@ public sealed class ActivityTemplatePlacementTests
                  ]
                  """),
             null);
-        var emptyOverlay = new ExecutableActivityTemplateOccurrenceOverlay("1", Json("[]"), null, computeOutputs is null ? null : Json(computeOutputs));
+        var emptyOverlay = new ExecutableActivityTemplateOccurrenceOverlay("1", Json(computeInputs ?? "[]"), null, computeOutputs is null ? null : Json(computeOutputs));
         var payload = scopeModel is null
             ? Json("""{"entryOccurrenceId":"compute"}""")
             : Json($$"""{"entryOccurrenceId":"compute","scopeModel":"{{scopeModel}}","variables":[{"referenceKey":"total","name":"Total","type":{"alias":"object","collectionKind":"Single"},"storageDriverKey":"elsa.json"}]}""");
@@ -628,7 +751,7 @@ public sealed class ActivityTemplatePlacementTests
             new("definition-compute", "version-compute", "1.0.0", "template-compute", "hash-compute", "compute", ActivityInvocationOrigin.Empty, null, "activity-graph", 0, emptyOverlay),
             new("definition-format", "version-format", "1.0.0", "template-format", "hash-format", "format", ActivityInvocationOrigin.Empty, null, "activity-graph", 1, formatOverlay)
         ]);
-        var computeTemplate = Template("template-compute", "hash-compute", new ExecutableNode(
+        var computeTemplate = Template("template-compute", "hash-compute", computeRoot ?? new ExecutableNode(
             "source-owned-root", "source-owned-root", "type.compute", "1", new("compute", "1", Json("{}")),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: RuntimeContractWithInputs(["condition"], ["result"])));
@@ -649,7 +772,7 @@ public sealed class ActivityTemplatePlacementTests
             new PublicationStore([graphPublication, computePublication, formatPublication]),
             new TemplateReader([graphTemplate, computeTemplate, formatTemplate]),
             new SourceReader(references),
-            new Sha256ActivityPlacementHasher());
+            new Sha256ActivityPlacementHasher(), readResolver, registry);
         return (placer, new(
             graphPublication,
             graphTemplate,
@@ -777,14 +900,77 @@ public sealed class ActivityTemplatePlacementTests
         IActivityDefinitionVersionPublicationStore publications,
         IExecutableActivityTemplateReader templates,
         IWorkflowExecutableSourceReferenceReader references,
-        IActivityPlacementHasher hasher) => new(
+        IActivityPlacementHasher hasher,
+        Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? readResolver = null,
+        Elsa.Serialization.Core.IWellKnownTypeRegistry? registry = null) => new(
         publications,
         templates,
         references,
         hasher,
         new SequenceOccurrenceStructureService(),
         new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create()),
-        new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()])));
+        new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()])),
+        registry ?? BackgroundLeafTypes(),
+        readResolver);
+
+    private static Elsa.Serialization.Core.IWellKnownTypeRegistry BackgroundLeafTypes()
+    {
+        var registry = TestWellKnownTypeRegistry.Create();
+        registry.RegisterType(typeof(BackgroundWriteLeaf), BackgroundWriteLeafAlias);
+        registry.RegisterType(typeof(BackgroundVariableReaderLeaf), BackgroundVariableReaderLeafAlias);
+        registry.RegisterType(typeof(BackgroundStatefulLeaf), BackgroundStatefulLeafAlias);
+        return registry;
+    }
+
+    private const string BackgroundWriteLeafAlias = "test.background-write-leaf";
+    private const string BackgroundVariableReaderLeafAlias = "test.background-variable-reader-leaf";
+    private const string BackgroundStatefulLeafAlias = "test.background-stateful-leaf";
+
+    // An eligible background leaf as a template provider compiles it: a pinned contract naming a registered,
+    // [BackgroundExecutionSafe] CLR type through its activation capability.
+    private static ExecutableNode BackgroundLeaf(
+        string id,
+        string alias = BackgroundWriteLeafAlias,
+        ActivityResultContract? result = null,
+        ExecutableNode[]? children = null)
+    {
+        var contract = new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+            alias, "1", "clr", Json("{}"), [],
+            result ?? new ActivityResultContract(new("Int32"), true, ActivityValuePolicy.Default, []), ["Done"],
+            new ActivityActivationRequirement("clr", alias), SideEffectProfile.External, supportsBackgroundExecution: true);
+        return children is null
+            ? new(id, id, alias, "1", new(WellKnownRuntimeActivityConsumers.ClrActivity, "1", Json("{}")),
+                new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), ActivityExecutionPlacement.Background,
+                activityContract: contract)
+            : new(executableNodeId: id, authoredActivityId: id, activityType: alias, activityTypeVersion: "1",
+                descriptorType: WellKnownRuntimeActivityConsumers.ClrActivity, descriptorPayload: Json("{}"),
+                inputBindings: new Dictionary<string, RuntimeInputBinding>(), metadata: new Dictionary<string, string>(),
+                childSlots: [new ExecutableChildSlot("Activities", children)], activityContract: contract,
+                executionPlacement: ActivityExecutionPlacement.Background);
+    }
+
+    [Elsa.Activities.Runtime.Core.Attributes.BackgroundExecutionSafe]
+    private sealed class BackgroundWriteLeaf : Activity<int>
+    {
+        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(1));
+    }
+
+    [Elsa.Activities.Runtime.Core.Attributes.BackgroundExecutionSafe]
+    private sealed class BackgroundStatefulLeaf : Activity<int>, Elsa.Activities.Runtime.Core.Contracts.IStatefulActivity
+    {
+        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(1));
+
+        public ValueTask<ActivityTransition> ResumeAsync(Elsa.Activities.Runtime.Core.Models.ActivityResumeRequest request) => throw new NotSupportedException();
+    }
+
+    [Elsa.Activities.Runtime.Core.Attributes.BackgroundExecutionSafe]
+    private sealed class BackgroundVariableReaderLeaf : Activity<int>, IRuntimeScopedVariableReader
+    {
+        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(1));
+    }
 
     private static ExecutableNode Node(string id, params ExecutableNode[] children) => new(
         id, id, "local", "1", new("local", "1", Json("{}")),
@@ -829,33 +1015,6 @@ public sealed class ActivityTemplatePlacementTests
 
     private static ActivityInvocationOrigin ReadOrigin(ExecutableNode node) => new(
         JsonSerializer.Deserialize<ActivityInvocationOriginSegment[]>(node.Metadata["activity.invocationOrigin"]) ?? []);
-
-    private static WorkflowExecutionState WorkflowState(string artifactId, string sourceReferenceId) => new(
-        "wf",
-        new(artifactId, "workflow-def", "workflow-version", "1.0.0", "workflow-hash"),
-        WorkflowExecutionStatus.Completed,
-        null,
-        DateTimeOffset.UnixEpoch,
-        DateTimeOffset.UnixEpoch,
-        DateTimeOffset.UnixEpoch,
-        DateTimeOffset.UnixEpoch,
-        null,
-        null,
-        "tenant-a",
-        new Dictionary<string, string> { [RuntimeMetadataKeys.SourceReferenceId] = sourceReferenceId });
-
-    private static ActivityExecutionHierarchyAggregate EmptyAggregate() => new(
-        ActivityExecutionHierarchyAggregateStatus.Empty,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0);
 
     private sealed class ConstantHasher : IActivityPlacementHasher
     {
@@ -918,46 +1077,5 @@ public sealed class ActivityTemplatePlacementTests
                 .Where(reference => !query.LiveOnly || reference.IsLive(query.Now!.Value)), reference => reference.SourceReferenceId, TestRuntimeStorePages.SourceReferenceQueryBinding(query)));
         public ValueTask<IReadOnlyCollection<string>> ListUnreferencedArtifactIdsAsync(WorkflowExecutableArtifactCandidateBatch candidates, DateTimeOffset now, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(TestRuntimeStorePages.UnreferencedArtifactIds(candidates, _values.Values, now));
-    }
-
-    private sealed class BoundaryHierarchyStore(ActivityExecutionBoundary boundary) : IActivityExecutionHierarchyStore
-    {
-        public ValueTask<ActivityExecutionHierarchyPage?> ReadPageAsync(
-            ActivityExecutionHierarchyQuery query,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<ActivityExecutionHierarchyPage?>(null);
-
-        public ValueTask<ActivityExecutionBoundary?> FindBoundaryAsync(
-            string workflowExecutionId,
-            string activityExecutionId,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<ActivityExecutionBoundary?>(boundary);
-
-        public ValueTask<ActivityExecutionAttemptNavigation?> FindAttemptNavigationAsync(
-            string workflowExecutionId,
-            string activityExecutionId,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<ActivityExecutionAttemptNavigation?>(null);
-
-        public ValueTask<ActivityExecutionLayout?> FindLayoutAsync(
-            string workflowExecutionId,
-            string activityExecutionId,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<ActivityExecutionLayout?>(null);
-
-        public ValueTask SaveAsync(ActivityExecutionHierarchyRecord record, CancellationToken cancellationToken = default) =>
-            ValueTask.CompletedTask;
-    }
-
-    private sealed class AllowStructureAuthorization : IActivityInspectionContextAsync
-    {
-        public string TenantScope => "tenant:a";
-        public string AuthorizationProfile => "structure:true";
-        public string AuditSubject => "test";
-        public string RequestCorrelationId => "test-request";
-        public ValueTask<string> GetAuthorizationProfileAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(AuthorizationProfile);
-        public ValueTask<bool> CanInspectStructureAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
-        public ValueTask<bool> CanInspectSensitiveValuesAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
-        public ValueTask<bool> CanResolveSensitiveValuePayloadsAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
     }
 }

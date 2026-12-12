@@ -7,6 +7,8 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities.Runtime.Core.Models;
+using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Serialization;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Primitives.Models;
@@ -22,10 +24,15 @@ internal sealed class ClrActivitySerializedShapeSource(
     IVariableTypeDescriptorCatalog types,
     IActivityContractCapabilityCatalog capabilities,
     ILogger<ClrActivitySerializedShapeSource> logger,
-    IActivityDefinitionHasher? hasher = null) : IActivitySerializedShapeSource
+    IActivityDefinitionHasher? hasher = null,
+    ClrActivityReconciliationSource? reconciliationSource = null,
+    IActivityTypeVersionResolver? versionResolver = null,
+    IEnumerable<RuntimeActivityRegistration>? runtimeRegistrations = null) : IActivitySerializedShapeSource
 {
     private readonly ClrReconciliationOptions _options = options.Value;
-    private static readonly JsonSerializerOptions DescriptorOptions = new(JsonSerializerDefaults.Web);
+    private readonly IActivityTypeVersionResolver _versions = versionResolver ?? new ActivityTypeVersionResolver();
+    private readonly Type[] _runtimeTypes = runtimeRegistrations?.Select(registration => registration.ActivityType).ToArray() ?? [];
+    private static readonly JsonSerializerOptions DescriptorOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
 
     public ValueTask<ActivitySerializedShape?> DescribeResultAsync(IActivityDefinitionVersion admittedVersion,
         string projectionKey, ImmutableArray<string> memberPath, ActivitySerializedShapeLimits limits, CancellationToken cancellationToken = default)
@@ -48,8 +55,9 @@ internal sealed class ClrActivitySerializedShapeSource(
             var descriptor = admittedVersion.DescriptorPayload.Deserialize<ClrActivityDescriptor>(DescriptorOptions);
             if (descriptor is null || descriptor.TypeAlias != admittedVersion.Definition.ActivityTypeKey)
                 return Answer(Unavailable(revision, "activity.shape.descriptor-mismatch"));
-            var current = scanner.Scan(_options.ResolvedFolderPath).Where(x => x.ActivityTypeKey == descriptor.TypeAlias).ToArray();
-            if (current.Length != 1 || current[0].Version != admittedVersion.Version)
+            var versions = reconciliationSource?.ReadVersions(cancellationToken) ?? scanner.Scan(_options.ResolvedFolderPath);
+            var current = versions.Where(x => x.ActivityTypeKey == descriptor.TypeAlias && x.Version == admittedVersion.Version).ToArray();
+            if (current.Length != 1)
                 return Answer(Unavailable(revision, "activity.shape.source-version-unavailable"));
             var model = current[0];
             if (model.Descriptor is not ClrActivityDescriptor currentDescriptor || currentDescriptor.TypeAlias != descriptor.TypeAlias)
@@ -63,6 +71,9 @@ internal sealed class ClrActivitySerializedShapeSource(
 
             var dlls = Directory.EnumerateFiles(_options.ResolvedFolderPath, "*.dll", SearchOption.TopDirectoryOnly).ToArray();
             using var context = new MetadataLoadContext(new PathAssemblyResolver(ClrMetadataResolver.BuildResolverPaths(dlls, logger)));
+            var classNames = _runtimeTypes.Where(type => ClrAssemblyScanner.DeclaredCatalogKey(type.GetCustomAttributesData()) == descriptor.TypeAlias &&
+                    LegacyAttributes.ActivityTypeMetadata.GetRegisteredVersion(type) == model.Version)
+                .Select(type => type.FullName!).Distinct(StringComparer.Ordinal).ToArray();
             var matchingTypes = new List<Type>();
             foreach (var dll in dlls)
             {
@@ -70,8 +81,15 @@ internal sealed class ClrActivitySerializedShapeSource(
                 Assembly assembly;
                 try { assembly = context.LoadFromAssemblyPath(dll); }
                 catch (BadImageFormatException) { continue; }
-                if (assembly.GetType(descriptor.TypeAlias, throwOnError: false, ignoreCase: false) is { } type)
-                    matchingTypes.Add(type);
+                if (classNames.Length == 0 && assembly.GetType(descriptor.TypeAlias, throwOnError: false, ignoreCase: false) is { } legacyType &&
+                    ClrAssemblyScanner.DeclaredCatalogKey(legacyType.GetCustomAttributesData()) is null)
+                    matchingTypes.Add(legacyType);
+
+                var candidates = classNames.Length == 0 ? ReadTypes(assembly) : classNames
+                    .Select(className => assembly.GetType(className, throwOnError: false, ignoreCase: false)).OfType<Type>();
+                foreach (var candidateType in candidates)
+                    if (Matches(cancellationToken, candidateType, descriptor.TypeAlias, model.Version))
+                        matchingTypes.Add(candidateType);
             }
             if (matchingTypes.Count != 1)
                 return Answer(Unavailable(revision, "activity.shape.metadata-type-unavailable"));
@@ -158,12 +176,59 @@ internal sealed class ClrActivitySerializedShapeSource(
         var descriptors = types.GetDescriptors().Where(x => x.Alias == declaredType.Alias && x.SupportedCollectionKinds.Contains(declaredType.CollectionKind)).ToArray();
         if (admitted.Length != 1 || descriptors.Length != 1)
             return Answer(Unknown(null, ownerContractIdentity, "activity.shape.type-not-admitted"));
-        // Type admission is not serialization authority. Request seeding uses default JSON options
-        // for CLR values and preserves caller JsonElement keys; variables can retain JSON from other
-        // writers. The alias cannot establish literal member names under the activity-value profile.
-        return Answer(Unknown(memberPath.IsEmpty ? declaredType : null, ownerContractIdentity,
-            "activity.shape.serialization-profile-unbound"));
+        // Type admission is not serialization authority: request seeding and other writers can store
+        // JSON with other member names. A declared type, or a collection or map of one, is therefore
+        // described as Declared, an advisory shape for authoring help that validation treats as unknown.
+        // A selected path below a collection, and every other case, keeps the unbound answer.
+        var unbound = Unknown(memberPath.IsEmpty ? declaredType : null, ownerContractIdentity, "activity.shape.serialization-profile-unbound");
+        var collection = declaredType.CollectionKind != CollectionKind.Single;
+        if (collection && !memberPath.IsEmpty)
+            return Answer(unbound);
+        try
+        {
+            var clrType = TypeReferenceFactory.Close(descriptors[0].ClrType, declaredType.CollectionKind);
+            var shape = new ClrSerializedShapeReader(ownerContractIdentity, limits, cancellationToken, hashAssets: false).Read(clrType, declaredType, memberPath);
+            var described = collection ? shape.Element ?? shape.MapValue : shape;
+            return Answer(Describable(shape) && described is not null && Describable(described)
+                ? AsDeclared(shape) with { ReasonCode = "activity.shape.declared-type" }
+                : unbound);
+        }
+        catch (Exception exception) when (MetadataFailure(exception))
+        {
+            return Answer(unbound);
+        }
     }
+
+    private static bool Describable(ActivitySerializedShape shape) =>
+        shape.State is ActivitySerializedShapeState.Known or ActivitySerializedShapeState.Truncated;
+
+    // Every proven node of a declared-type tree becomes Declared, so no member below the root reads as proven.
+    private bool Matches(CancellationToken cancellationToken, Type type, string key, string version)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return ClrAssemblyScanner.DeclaredCatalogKey(type.GetCustomAttributesData()) == key && _versions.Resolve(type, type.Assembly) == version;
+        }
+        catch (Exception error) when (error is FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    private static IEnumerable<Type> ReadTypes(Assembly assembly)
+    {
+        try { return assembly.GetTypes(); }
+        catch (ReflectionTypeLoadException error) { return error.Types.OfType<Type>(); }
+    }
+
+    private static ActivitySerializedShape AsDeclared(ActivitySerializedShape shape) => shape with
+    {
+        State = shape.State is ActivitySerializedShapeState.Known or ActivitySerializedShapeState.Truncated ? ActivitySerializedShapeState.Declared : shape.State,
+        Members = [.. shape.Members.Select(member => member with { Shape = AsDeclared(member.Shape) })],
+        Element = shape.Element is null ? null : AsDeclared(shape.Element),
+        MapValue = shape.MapValue is null ? null : AsDeclared(shape.MapValue)
+    };
 
     private static ActivitySerializedShape Unavailable(string revision, string reason) =>
         new(ActivitySerializedShapeState.Unavailable, ActivitySerializedValueKind.Unknown, null, revision, ActivityValueJsonProfile.Revision, string.Empty)
@@ -188,9 +253,9 @@ internal sealed class ClrActivitySerializedShapeSource(
 
     private static string ResultRevision(IActivityDefinitionVersion version, string projectionKey)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { version.Id, version.Version, version.Hash, version.ProviderKey,
+        var snapshot = Elsa.Serialization.Core.JsonHashInput.ProjectOpaqueClr(new { version.Id, version.Version, version.Hash, version.ProviderKey,
             version.ProviderSchemaVersion, version.ConsumerKey, version.ConsumerSchemaVersion, version.DescriptorPayload,
-            version.SourceKind, version.SourceId, ProjectionKey = projectionKey }, DescriptorOptions);
-        return "sha256:" + Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+            version.SourceKind, version.SourceId, ProjectionKey = projectionKey }, _ => null);
+        return "sha256:" + Elsa.Serialization.Core.JsonHashInput.Hash(snapshot);
     }
 }

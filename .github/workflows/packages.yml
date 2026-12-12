@@ -1,7 +1,7 @@
 name: Packages
 
-# Packs the Elsa 4 (Elsa.*) libraries at the versions spec 150 computes, and publishes from main only the packages
-# whose inputs changed since their last publish, recording each on the publish-state branch. The logic lives in
+# Packs the Elsa 4 (Elsa.*) libraries at the versions spec 150 computes. An explicit manual publish from main pushes
+# only the packages whose inputs changed, recording each on the publish-state branch. The logic lives in
 # tools/versioning/Elsa.Versioning.Publisher (tools/versioning/README.md, Publishing); this workflow only runs it.
 # Every run starts with the publisher's plan, which takes one of four modes:
 #
@@ -14,17 +14,17 @@ name: Packages
 #                publish-state exists, or if the feed holds any version of these packages that does not sort below the
 #                one it would push, such as the old 4.0.0-preview.N and branch builds; otherwise it pushes every package
 #                and creates publish-state as an orphan branch holding only published-versions.json.
-#   - publish    a push to main, or a manual run from it, once publish-state exists: packs and pushes only the
-#                affected set (FR-006), with no global /p:Version (FR-005) and no --skip-duplicate (FR-011), settles a
-#                push the feed rejects by the input fingerprint of the feed's copy (FR-018), and writes the record back
-#                with this workflow's GITHUB_TOKEN (FR-017). A manual run can force-advance named packages (FR-003).
+#   - publish    a push to main, or a manual run from it, once publish-state exists: packs only the affected set
+#                (FR-006). With publish: true on a manual run, the publisher pushes the affected set with no global
+#                /p:Version (FR-005) or --skip-duplicate (FR-011), settles conflicts by fingerprint (FR-018), and
+#                writes the record back with this workflow's GITHUB_TOKEN (FR-017). A manual run can force-advance
+#                named packages (FR-003). Force inputs alone do not authorize a push.
 #
 # A push to main first waits for that commit's own CI push run (#4002, tools/ci/await_ci_result.py). CI used to race
 # this workflow: 4.0.23-preview was published from a commit whose CI failed half an hour later. If the commit's CI
-# run fails or is cancelled by a newer push, this run fails before anything is packed, so no package reaches the
-# feed and docker.yml's admission (a successful Packages run) blocks the image build too; the newer commit's own run
-# publishes everything this one would have (FR-020). Manual runs do not wait: the operator chose the commit. If no
-# CI push run for the commit ever appears, the gate waits out its budget and fails; publish it with a manual run.
+# run fails or is cancelled by a newer push, this run fails before packing or uploading an artifact for Docker.
+# Manual runs do not wait: the operator chose the commit. If no CI push run for the commit ever appears, the gate
+# waits out its budget and fails.
 #
 # A GitHub Release publishes nothing until the 4.0 release cut, #2085. The reserved contributor-preview prereleases
 # are metadata-only; every other release keeps the explicit refusal.
@@ -35,6 +35,10 @@ name: Packages
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: 'From main only: attest and publish affected packages to Feedz and update publish-state.'
+        type: boolean
+        default: false
       bootstrap:
         description: 'One-off first publish, from main only: push every package and create publish-state. Refuses if publish-state exists or the feed still holds any 4.0.0-* prerelease.'
         type: boolean
@@ -56,18 +60,19 @@ on:
   release:
     types: [prereleased, published]
 
-# FR-020: every run from main - each push, each manual run, the bootstrap - is serialized on one group from its plan to
-# its write-back, so no two runs compute against the same record. A run in progress is never cancelled. GitHub drops a
-# queued run when a newer one queues, which FR-020 allows: the newer run publishes every change the dropped one would
-# have. Every other run has its own.
+# FR-020: manual main writers are serialized from plan through write-back. Validation has its own per-run group so
+# automatic builds cannot displace a queued writer. GitHub replaces an older pending writer with a newer one.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'publish-state' || format('packages-{0}', github.run_id) }}
+  group: >-
+    ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main'
+    && github.event_name == 'workflow_dispatch' && (inputs.publish == true || inputs.bootstrap == true)
+    && 'publish-state' || format('packages-{0}', github.run_id) }}
   cancel-in-progress: false
 
 permissions:
   contents: read
   # The CI gate below lists this repository's workflow runs; without actions: read the default token gets a 403 and
-  # every main push would fail to publish (docker.yml grants the same for the same query).
+  # every main push would fail to pack.
   actions: read
 
 env:
@@ -83,6 +88,7 @@ jobs:
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
       affected: ${{ steps.plan.outputs.affected }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -154,7 +160,22 @@ jobs:
           -p:CustomBeforeDirectoryBuildProps="$RUNNER_TEMP/versions/package-versions.props" -p:WarningsNotAsErrors=NU1603
           -p:PackageOutputPath="$RUNNER_TEMP/versions/nuget"
 
+      - name: Install inventory tools
+        if: ${{ steps.plan.outputs.affected != '0' }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Generate and validate affected package SBOMs
+        if: ${{ steps.plan.outputs.affected != '0' }}
+        run: |
+          npm ci --prefix tools/versioning/package-evidence --ignore-scripts --no-audit --no-fund
+          node --test tools/versioning/package-evidence/test-generation.mjs
+          python3 tools/versioning/package-evidence/collect.py "$GITHUB_WORKSPACE" "$RUNNER_TEMP/versions" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+          node tools/versioning/package-evidence/attest.mjs "$RUNNER_TEMP/versions" validate
+
       - name: Upload artifact
+        id: upload
         # The packages under nuget/, with the plan and computation the publish job checks them against.
         uses: actions/upload-artifact@v4
         with:
@@ -162,22 +183,64 @@ jobs:
           path: ${{ runner.temp }}/versions
           if-no-files-found: error
 
-  publish:
-    name: Publish to feedz.io
+  attest:
+    name: Attest affected packages
     needs: pack
-    # Only a build of main that planned a publish or the bootstrap gets here; the publisher refuses anything else again.
+    # Attestation requires the same explicit authority and plan as the package writer.
     if: >-
-      ${{ github.ref == 'refs/heads/main'
-      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-      && (needs.pack.outputs.mode == 'publish' || needs.pack.outputs.mode == 'bootstrap')
+      ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main'
+      && github.event_name == 'workflow_dispatch'
+      && ((inputs.publish == true && needs.pack.outputs.mode == 'publish')
+      || (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap'))
       && needs.pack.outputs.affected != '0' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    outputs:
+      subjects_digest: ${{ steps.sign.outputs.subjects_digest }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/versions
+      - name: Store build provenance and signed per-package inventories
+        id: sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm ci --prefix tools/versioning/package-evidence --ignore-scripts --no-audit --no-fund
+          node tools/versioning/package-evidence/attest.mjs "$RUNNER_TEMP/versions" sign
+
+  publish:
+    name: Publish to feedz.io
+    needs: [pack, attest]
+    if: >-
+      ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main'
+      && github.event_name == 'workflow_dispatch'
+      && ((inputs.publish == true && needs.pack.outputs.mode == 'publish')
+      || (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap'))
+      && needs.pack.outputs.affected != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       # FR-017: the write-back to publish-state is pushed with this job's GITHUB_TOKEN, which actions/checkout persists
       # for origin. Pushes made with it start no workflow run.
       contents: write
+      attestations: read
     steps:
+      - name: Reserve time for publish-state write-back
+        id: budget
+        run: echo "deadline=$(date -u -d '+45 minutes' +%s)" >> "$GITHUB_OUTPUT"
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -194,8 +257,14 @@ jobs:
       - name: Download packages
         uses: actions/download-artifact@v4
         with:
-          name: elsa-foundation-nuget-packages
+          artifact-ids: ${{ needs.pack.outputs.artifact_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/versions
+
+      - name: Check all package bytes against the signed subjects before pushing
+        env:
+          SUBJECTS_SHA256: ${{ needs.attest.outputs.subjects_digest }}
+        run: python3 tools/versioning/package-evidence/verify.py "$RUNNER_TEMP/versions" --manifest-digest "$SUBJECTS_SHA256"
 
       - name: Publish
         # Refuses unless publish-state is where the plan found it (or, for the bootstrap, absent) and the versions
@@ -203,10 +272,12 @@ jobs:
         # whatever landed.
         env:
           FEEDZ_API_KEY: ${{ secrets.FEEDZ_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE_DEADLINE: ${{ steps.budget.outputs.deadline }}
         run: >-
           dotnet run --project tools/versioning/Elsa.Versioning.Publisher -c Release --no-build --
           publish --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --plan-dir "$RUNNER_TEMP/versions"
-          --feed "$feedz_feed_source" --api-key-env FEEDZ_API_KEY --summary "$GITHUB_STEP_SUMMARY"
+          --verify-evidence true --evidence-deadline "$EVIDENCE_DEADLINE" --feed "$feedz_feed_source" --api-key-env FEEDZ_API_KEY --summary "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Release packages

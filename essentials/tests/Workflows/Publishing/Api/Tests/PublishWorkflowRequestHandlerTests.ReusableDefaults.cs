@@ -193,10 +193,10 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             JsonSerializer.SerializeToElement(new { activities = Array.Empty<ActivityNode>(), connections = Array.Empty<object>() }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         var read = new ExpressionDefinition("JavaScript", "String(p)", new("String"),
             new Dictionary<string, ExpressionParameterBinding> { ["p"] = new ActivityResultExpressionParameterBinding("consumer", "$result") },
-            JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingPureV1);
+            JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingReadonlyV1);
         var fixture = await ReusableDefaultAsync(new("Literal", JsonSerializer.SerializeToElement("hello")),
             callerStructure: ignored, noPublicInputs: true,
-            rootFactory: producer => SequenceNode("sequence", [producer, Node("capture", new WorkflowArgumentState("Text", new(read, "JavaScript"), null, null, null, null))]));
+            rootFactory: producer => SequenceNode("sequence", [producer, Node("capture", new WorkflowArgumentState("Text", Elsa.Expressions.Core.Models.ArgumentValue.FromClr(read, "JavaScript"), null, null, null, null))]));
         var sourceBefore = JsonSerializer.Serialize(fixture.Version.State);
         var publication = await fixture.Handler.Handle(new PublishWorkflow(fixture.Version.Id), CancellationToken.None);
         Assert.NotNull(await _store.FindAsync(publication.ArtifactId));
@@ -204,9 +204,9 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     }
 
     private static ActivityInputDefault ResultDefault(bool portable, string producer) => portable
-        ? new("JavaScript", JsonSerializer.SerializeToElement(new ExpressionDefinition("JavaScript", "p", new("String"),
+        ? new("JavaScript", Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ExpressionDefinition("JavaScript", "p", new("String"),
             new Dictionary<string, ExpressionParameterBinding> { ["p"] = new ActivityResultExpressionParameterBinding(producer, "$result") },
-            JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingPureV1)))
+            JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingReadonlyV1)))
         : new("ActivityResult", JsonSerializer.SerializeToElement(new { producerNodeId = producer, projectionKey = "$result", producerScopeId = "workflow" }));
 
     // The public default first passes the actual Graph provider and template coordinator. Only then is
@@ -233,7 +233,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var bodyPublication = DefaultPublication(_writeLineActivity.Id, _writeLineActivity.DefinitionId, bodyContract, bodyTemplate,
             new("clr", "1", JsonSerializer.SerializeToElement(new { })), ActivityDefinitionVersionResolutionKind.AuthorableActivity);
         var graph = new GraphActivityProvider(_activityStructureService, new ActivityContractAuthoringValidator(new DefaultContractCapabilities()));
-        var contract = new DesignContract("1", noPublicInputs ? [] : [new(inputKey, "Value", new("String"), true, nullable, value, "elsa.json")], [], [new("done", "Done", true)]);
+        var contract = new DesignContract("1", noPublicInputs ? [] : [new(inputKey, "Value", new("String"), false, nullable, value, "elsa.json")], [], [new("done", "Done", true)]);
         var manifest = new ActivityProviderManifest(GraphActivityProvider.Key, "1", JsonSerializer.SerializeToElement(new
         {
             rootActivity = Node("body", Text("body")), variables = Array.Empty<object>(), outputMappings = Array.Empty<object>()
@@ -269,14 +269,14 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         ActivityNode earlier = new("earlier", producer.Id, [], []), later = new("later", producer.Id, [], []);
         var root = flowchart
             ? FlowchartNode("flowchart", [later, consumer, earlier],
-                [new(new("earlier", "Done"), new("consumer", null)), new(new("consumer", "done"), new("later", null))], "earlier")
+                [new(new("earlier", "Done"), new("consumer", null)), new(new("consumer", "Done"), new("later", null))], "earlier")
             : SequenceNode("sequence", [earlier, consumer, later]);
         var switchVersion = SecretBindingCompilerFixture.ClrActivityVersion(typeof(SwitchActivity));
         if (nativeSwitchCaseProperty is not null)
         {
             registry.RegisterType(typeof(SwitchActivity), TypeAliasConvention.CanonicalAlias(typeof(SwitchActivity)));
             switchVersion.DesignFacets = [StructureFacet(SwitchActivity.StructureKind, SwitchActivity.StructureSchemaVersion)];
-            root = new("switch", switchVersion.Id, [new("Value", new("hello", "Literal"), null, null, null, null)], [],
+            root = new("switch", switchVersion.Id, [new("Value", Elsa.Expressions.Core.Models.ArgumentValue.FromClr("hello", "Literal"), null, null, null, null)], [],
                 new(SwitchActivity.StructureKind, SwitchActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(
                     new Dictionary<string, object> { [nativeSwitchCaseProperty] = new[] { new { match = "hello", caseId = "case-a", activity = consumer } } },
                     new JsonSerializerOptions(JsonSerializerDefaults.Web))));

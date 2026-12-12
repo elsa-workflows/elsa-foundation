@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { localDateTimeToIso } from "@elsa-workflows/studio-sdk";
 import { CreateSecretDialog, RotateSecretDialog } from "../SecretDialogs";
 import type { CreateSecretRequest, RotateSecretRequest, SecretDescriptorsResponse, SecretMetadata } from "../secretTypes";
 
@@ -68,6 +69,22 @@ describe("entered secret visibility", () => {
     expect(description.labels?.[0]?.contains(description)).toBe(false);
   });
 
+  it("gives the Value textbox and Show/Hide toggle distinct accessible names", () => {
+    const { container } = renderDialog("create");
+    const input = fieldControl<HTMLInputElement>(container, "Value");
+    const toggle = valueToggle(container, "Show value");
+    expect(input.labels?.[0].textContent).toBe("Value");
+    expect(input.labels?.[0].control).toBe(input);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.getAttribute("aria-label")).not.toBe("Value");
+    expect(toggle.getAttribute("aria-controls")).toBe(input.id);
+    expect(toggle.textContent).toContain("Show value");
+    expect([...container.querySelectorAll("label")].filter(label => directLabelText(label) === "Value")).toHaveLength(1);
+    flushSync(() => toggle.click());
+    expect(valueToggle(container, "Hide value").textContent).toContain("Hide value");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("submits a custom scope without changing the authored value", async () => {
     const { container, onSave } = renderDialog("create");
     const scopeSelect = fieldControl<HTMLSelectElement>(container, "Scope");
@@ -86,14 +103,16 @@ describe("entered secret visibility", () => {
     change(input, "dummy-pasted-value");
     expect(input.type).toBe("password");
     expect(input.labels?.[0].textContent).toBe(mode === "create" ? "Value" : "New value");
+    expect(input.labels?.[0].control).toBe(input);
 
-    const toggle = container.querySelector<HTMLButtonElement>("button[aria-label='Show value']")!;
+    const toggle = valueToggle(container, "Show value");
     expect(toggle.getAttribute("aria-controls")).toBe(input.id);
+    expect(toggle.getAttribute("aria-label")).toBeNull();
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     flushSync(() => toggle.click());
     expect(input.type).toBe("text");
     expect(input.value).toBe("dummy-pasted-value");
-    expect(toggle.getAttribute("aria-label")).toBe("Hide value");
+    expect(valueToggle(container, "Hide value")).toBe(toggle);
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(onSave).not.toHaveBeenCalled();
 
@@ -109,7 +128,7 @@ describe("entered secret visibility", () => {
   it("remasks when the selected secret type changes without losing entered text", () => {
     const { container } = renderDialog("create");
     change(container.querySelector<HTMLInputElement>('input[data-secret-field="value"]')!, "dummy-pasted-value");
-    flushSync(() => container.querySelector<HTMLButtonElement>("button[aria-label='Show value']")!.click());
+    flushSync(() => valueToggle(container, "Show value").click());
     selectOption(fieldControl<HTMLSelectElement>(container, "Type"), "json");
     const input = container.querySelector<HTMLInputElement>('input[data-secret-field="value"]')!;
     expect(input.type).toBe("password");
@@ -269,7 +288,7 @@ describe("Create dialog regression contract", () => {
     const dialog = container.querySelector<HTMLElement>("[role='dialog']")!;
     const value = fieldControl<HTMLInputElement>(dialog, "Value");
     change(value, "authored-value");
-    flushSync(() => dialog.querySelector<HTMLButtonElement>("button[aria-label='Show value']")!.click());
+    flushSync(() => valueToggle(dialog, "Show value").click());
     expect(value.type).toBe("text");
 
     const store = fieldControl<HTMLSelectElement>(dialog, "Store");
@@ -349,7 +368,7 @@ describe("Create dialog regression contract", () => {
       tags: ["release", "api"],
       value: "  raw-source-value  ",
       configurationKey: undefined,
-      expiresAt: new Date(localExpiry).toISOString()
+      expiresAt: localDateTimeToIso(localExpiry)
     });
   });
 
@@ -540,6 +559,13 @@ function change(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
     Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
+}
+
+function valueToggle(container: ParentNode, label: "Show value" | "Hide value") {
+  const toggle = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+    (button.getAttribute("title") ?? "") === label || (button.textContent ?? "").includes(label));
+  if (!toggle) throw new Error(`Toggle not found: ${label}`);
+  return toggle;
 }
 
 function fieldControl<T extends HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(container: ParentNode, labelText: string): T {

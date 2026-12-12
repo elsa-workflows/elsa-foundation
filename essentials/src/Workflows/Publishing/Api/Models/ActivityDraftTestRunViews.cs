@@ -1,10 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Mediator.Core.Contracts;
+using Elsa.Serialization.Core;
 
 namespace Elsa.Workflows.Publishing.Api.Models;
 
-public sealed record ActivityDraftTestRunInput(string State, JsonElement? Value = null);
+public sealed record ActivityDraftTestRunInput(string State,
+    [property: JsonConverter(typeof(NullableJsonElementConverter))]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Value = null);
 
 public sealed record StartActivityDraftTestRun(
     [property: JsonIgnore] string DraftId,
@@ -25,7 +28,7 @@ public sealed record ActivityDraftTestRunView(
     long DraftRevision,
     string? ArtifactId,
     string? SourceReferenceId,
-    string WorkflowExecutionId,
+    string? WorkflowExecutionId,
     string? OuterActivityExecutionId,
     string Status,
     string? CommandDispatchStatus,
@@ -37,6 +40,12 @@ public sealed record ActivityDraftTestRunView(
     DateTimeOffset UpdatedAt)
 {
     public string? SourceVersionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResultStatus { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Outputs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Outcome { get; init; }
 }
 
 public sealed record ActivityDraftTestRunFailureView(

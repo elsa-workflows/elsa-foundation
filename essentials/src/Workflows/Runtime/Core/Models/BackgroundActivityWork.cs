@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Security.Cryptography;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 namespace Elsa.Workflows.Runtime.Core.Models;
 
@@ -136,7 +137,7 @@ public sealed record BackgroundActivityWorkTerminalResult
 {
     public BackgroundActivityWorkTerminalResult(
         BackgroundActivityWorkResultKind kind,
-        string outcome = ActivityOutcomes.Done,
+        OutcomeSelection? selection = null,
         string? resultJson = null,
         NormalizedActivityFault? fault = null,
         string? cancellationReason = null)
@@ -146,7 +147,7 @@ public sealed record BackgroundActivityWorkTerminalResult
 
         if (kind == BackgroundActivityWorkResultKind.Complete)
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(outcome);
+            selection ??= OutcomeSelection.Unspecified;
             if (fault is not null || cancellationReason is not null)
                 throw new ArgumentException("A completed result cannot carry fault or cancellation details.");
             if (resultJson is not null)
@@ -155,6 +156,8 @@ public sealed record BackgroundActivityWorkTerminalResult
                 catch (JsonException exception) { throw new ArgumentException("A result payload must contain valid JSON.", nameof(resultJson), exception); }
             }
         }
+        else if (selection is not null)
+            throw new ArgumentException("Only a completed result carries an outcome selection.", nameof(selection));
         else if (kind == BackgroundActivityWorkResultKind.Fault)
         {
             if (resultJson is not null || cancellationReason is not null)
@@ -167,14 +170,19 @@ public sealed record BackgroundActivityWorkTerminalResult
             ArgumentException.ThrowIfNullOrWhiteSpace(cancellationReason);
 
         Kind = kind;
-        Outcome = outcome;
+        Selection = selection;
         ResultJson = resultJson;
         Fault = fault;
         CancellationReason = cancellationReason;
     }
 
+    /// <summary>Warnings recorded by worker hydration/execution and committed with this receipt.</summary>
+    public IReadOnlyList<Elsa.Expressions.Core.Models.ExecutionWarning> Warnings { get; init; } = [];
+
     public BackgroundActivityWorkResultKind Kind { get; }
-    public string Outcome { get; }
+
+    /// <summary>The outcome selection of a completed result (unspecified when the worker chose none); null otherwise.</summary>
+    public OutcomeSelection? Selection { get; }
     public string? ResultJson { get; }
     public NormalizedActivityFault? Fault { get; }
     public string? CancellationReason { get; }
@@ -204,7 +212,6 @@ public sealed record BackgroundActivityWorkItem(
 /// <summary>Receipt identity computed from the canonical terminal payload, never supplied by a worker.</summary>
 public static class BackgroundActivityWorkReceipt
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     public static string ComputeDigest(BackgroundActivityWorkRequest request, BackgroundActivityWorkTerminalResult result)
     {
@@ -217,7 +224,7 @@ public static class BackgroundActivityWorkReceipt
             resultJson = resultDocument.RootElement.Clone();
         }
 
-        var canonicalPayload = JsonSerializer.SerializeToElement(new
+        var canonicalPayload = Elsa.Serialization.Core.JsonHashInput.SerializeToElement(new
         {
             request.WorkId,
             request.WorkflowExecutionId,
@@ -229,39 +236,12 @@ public static class BackgroundActivityWorkReceipt
             request.ContractFingerprint,
             request.InputSnapshot,
             result.Kind,
-            result.Outcome,
+            result.Selection,
             ResultJson = resultJson,
             result.Fault,
-            result.CancellationReason
-        }, SerializerOptions);
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-            WriteCanonical(canonicalPayload, writer);
-        return Convert.ToHexStringLower(SHA256.HashData(stream.ToArray()));
-    }
-
-    private static void WriteCanonical(JsonElement element, Utf8JsonWriter writer)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in element.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
-                {
-                    writer.WritePropertyName(property.Name);
-                    WriteCanonical(property.Value, writer);
-                }
-                writer.WriteEndObject();
-                return;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in element.EnumerateArray())
-                    WriteCanonical(item, writer);
-                writer.WriteEndArray();
-                return;
-            default:
-                element.WriteTo(writer);
-                return;
-        }
+            result.CancellationReason,
+            result.Warnings
+        });
+        return Elsa.Serialization.Core.JsonHashInput.Hash(canonicalPayload);
     }
 }

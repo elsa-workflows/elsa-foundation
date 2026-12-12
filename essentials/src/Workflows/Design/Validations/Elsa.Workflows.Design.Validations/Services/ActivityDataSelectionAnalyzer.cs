@@ -1,3 +1,5 @@
+using Elsa.Serialization.Core;
+using Elsa.Expressions.Core.Contracts;
 using System.Collections.Immutable;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
@@ -25,8 +27,18 @@ internal sealed class ActivityDataSelectionAnalyzer(
     IEnumerable<IActivitySerializedShapeSource> shapeSources,
     IInlineEventPublisher events,
     IOptions<WorkflowDesignValidatorOptions> options,
-    IActivityBindingConversionPreviewer? conversionPreviewer = null) : IActivityDataSelectionAnalyzer
+    IActivityBindingConversionPreviewer? conversionPreviewer = null, IVariableTypeDescriptorCatalog? typeDescriptors = null, IWellKnownTypeRegistry? types = null) : IActivityDataSelectionAnalyzer
 {
+    private bool AuthoredAllowsNull(TypeReference type)
+    {
+        if (type.CollectionKind != CollectionKind.Single) return true;
+        var canonicalAlias = types?.TryGetTypeOrDefault(type.Alias, out var clrType) == true ? types.GetAliasOrDefault(clrType) : type.Alias;
+        return typeDescriptors?.GetDescriptors().FirstOrDefault(descriptor => StringComparer.OrdinalIgnoreCase.Equals(descriptor.Alias, type.Alias) ||
+                StringComparer.OrdinalIgnoreCase.Equals(descriptor.Alias, canonicalAlias))?.SupportsNull
+            ?? (TypeAliasConvention.IsAny(type.Alias) || type.Alias is "String" or "System.String" or
+                "JsonElement" or "System.Text.Json.JsonElement" or "JsonNode" or "System.Text.Json.Nodes.JsonNode");
+    }
+
     public async ValueTask<ActivityDataSelectionAnalysis> AnalyzeAsync(
         ActivityDataSelectionDocument document,
         ActivityDataSelectionTarget? target = null,
@@ -51,11 +63,10 @@ internal sealed class ActivityDataSelectionAnalyzer(
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var facts = await Target(context, new(node.Node.NodeId, input.ReferenceKey), cancellationToken);
-                if (facts?.IsCredential == true && (CanonicalReferenceState(input, CredentialInputBinding.SecretExpressionType) is not { } secretState ||
-                    !CredentialInputBinding.IsAccepted(true, secretState)))
+                if (facts?.IsCredential == true && !CredentialInputBinding.IsAccepted(true, input))
                     findings.Add(new(Path(node, input.ReferenceKey), CredentialInputBinding.RuleId, "A credential input accepts only a secret reference."));
                 if (context.ConnectionTargets.Contains(new(node.Node.NodeId, input.ReferenceKey)) &&
-                    (CanonicalReferenceState(input, ConnectionInputBinding.ConnectionExpressionType) is not { } connectionState || !ConnectionInputBinding.IsAccepted(connectionState)))
+                    !ConnectionInputBinding.IsAccepted(input))
                     findings.Add(new(Path(node, input.ReferenceKey), ConnectionInputBinding.RuleId, "A connection input accepts only a connection reference."));
                 if (facts?.Constraint is { } constraint && input.IsBound() &&
                     !constraint.AllowedExpressionTypes.Contains(ConstraintRole(input.Value.ExpressionType), StringComparer.OrdinalIgnoreCase))
@@ -124,8 +135,15 @@ internal sealed class ActivityDataSelectionAnalyzer(
         if (query.ParameterSource is not null)
         {
             var binding = ActivityDataReadBinding.Parameter(query.ParameterSource);
+            // Owner decision (17 Nov, #4522): with member reads off, expression insertion offers no member navigation.
+            // A member path is refused as a native member read is; the whole value of the same source stays offered,
+            // and its shape still describes the members. As on the native path, a kind with no whole read is
+            // InvalidSource in either setting; otherwise the member-reads check comes first and is the one finding.
             if (binding is null)
                 findings.Add(new(Path(consumer, target.InputKey), "ActivityData/InvalidSource", "This parameter kind is not a selectable whole data source."));
+            else if (!query.MemberPath.IsDefaultOrEmpty && !options.Value.MemberReads)
+                findings.Add(new(Path(consumer, target.InputKey), "ActivityData/UnsupportedMemberBinding",
+                    "Member reads are off on this server, so expression insertion cannot select a member of this source. Insert the whole value and write the member access in the expression."));
             else if (await Resolve(context, consumer, binding, Path(consumer, target.InputKey), findings, cancellationToken) is { } source)
                 candidates.Add(source);
         }
@@ -201,11 +219,15 @@ internal sealed class ActivityDataSelectionAnalyzer(
                 || source.Id.Contains(query.Search, StringComparison.OrdinalIgnoreCase));
         var page = allowed.Skip(query.Skip).Take(query.Take + 1).ToArray();
         var budget = new ShapeBudget(query.ShapeLimits.MaximumMembers, query.ShapeLimits.MaximumDepth);
+        // Opted-in Declared members are advisory: they get a budget of their own and never crowd out proven shapes.
+        var declaredBudget = new ShapeBudget(query.ShapeLimits.MaximumMembers, query.ShapeLimits.MaximumDepth);
         var factsBuilder = ImmutableArray.CreateBuilder<ActivityDataSelectionSourceFacts>();
         foreach (var source in page.Take(query.Take))
         {
-            var shape = await Shape(source, document, query.MemberPath, new(query.ShapeLimits.MaximumDepth, budget.Remaining), cancellationToken);
-            shape = budget.Bound(shape);
+            var limits = new ActivitySerializedShapeLimits(query.ShapeLimits.MaximumDepth,
+                source.Version is null && query.IncludeDeclaredMembers ? Math.Max(budget.Remaining, declaredBudget.Remaining) : budget.Remaining);
+            var shape = await Shape(source, document, query.MemberPath, limits, cancellationToken, query.IncludeDeclaredMembers);
+            shape = shape.State == ActivitySerializedShapeState.Declared ? declaredBudget.Bound(shape) : budget.Bound(shape);
             ExpressionParameterBinding? parameter = null;
             if (expressionQuery && source.ParameterSource is { } proposed)
             {
@@ -249,8 +271,15 @@ internal sealed class ActivityDataSelectionAnalyzer(
                 ? Visible(context, location).FirstOrDefault(item => item.Variable.ReferenceKey == variable.ReferenceKey &&
                     item.ScopeId == NormalizeScope(context.Document, variable.DeclaringScopeId))?.Variable.Type ?? valueType
                 : valueType;
+            if (intrinsic.Kind == AuthoredWorkflowIntrinsicKind.SetOutput &&
+                location.Node.Inputs.FirstOrDefault(input => input.ReferenceKey == "name")?.Value is { } nameArgument &&
+                StringComparer.OrdinalIgnoreCase.Equals(nameArgument.ExpressionType, "Literal"))
+            {
+                var name = nameArgument.Value is JsonElement { ValueKind: JsonValueKind.String } json ? json.GetString() : null;
+                type = context.Document.Outputs.FirstOrDefault(output => StringComparer.Ordinal.Equals(output.Name, name))?.Type ?? type;
+            }
             definition = new("value", "Value", type, StorageDriverType: null, DisplayName: "Value", Category: null,
-                IsNullable: false, IsRequired: true);
+                IsNullable: AuthoredAllowsNull(type), IsRequired: true);
         }
         if (definition is null) return null;
         var constraints = new List<ActivityDataInputConstraint>();
@@ -312,11 +341,11 @@ internal sealed class ActivityDataSelectionAnalyzer(
             // whose inputs are its boundary's, keeps offering the Input or InputMember read.
             var value = binding.Role is "Input" or ActivityDataReadRoles.InputMember && !context.WorkflowBoundary
                 ? memberOfInput
-                    ? new ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = input.ReferenceKey, memberPath = binding.MemberPath }), ActivityDataReadRoles.InputMember)
-                    : new ArgumentValue(new VariableReference(input.ReferenceKey), "Input")
+                    ? new ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = input.ReferenceKey, memberPath = binding.MemberPath }, options: Elsa.Serialization.Core.JsonBaseline.Options), ActivityDataReadRoles.InputMember)
+                    : ArgumentValue.FromClr(new VariableReference(input.ReferenceKey), "Input")
                 : RequestRead(context.WorkflowBoundary ? input.Name : input.ReferenceKey, binding, memberOfInput);
             return new($"input:{input.ReferenceKey}", input.DisplayName, null, value,
-                ActivityChildResultAvailability.Definite, input.Type, null, null, input.IsNullable, input.IsSensitive, input.IsCredential,
+                ActivityChildResultAvailability.Definite, input.Type, null, null, context.WorkflowBoundary ? AuthoredAllowsNull(input.Type) : input.IsNullable, input.IsSensitive, input.IsCredential,
                 binding.Path is null ? null : "LegacyRequestPath")
             { ParameterSource = context.WorkflowBoundary ? new WorkflowRequestExpressionParameterBinding(input.Name, binding.Path) : null };
         }
@@ -335,7 +364,7 @@ internal sealed class ActivityDataSelectionAnalyzer(
             var authoredScope = AuthoredScope(context.Document, scope);
             ArgumentValue read = binding.Role == ActivityDataReadRoles.VariableMember
                 ? new(JsonSerializer.SerializeToElement(new { referenceKey = variable.ReferenceKey, declaringScopeId = authoredScope, memberPath = binding.MemberPath }), ActivityDataReadRoles.VariableMember)
-                : new(new VariableReference(variable.ReferenceKey, authoredScope), "Variable");
+                : ArgumentValue.FromClr(new VariableReference(variable.ReferenceKey, authoredScope), "Variable");
             return new($"variable:{authoredScope}:{variable.ReferenceKey}", variable.Name, scope,
                 read, ActivityChildResultAvailability.Definite, variable.Type, null, null, null, null, null)
             { ParameterSource = new VariableExpressionParameterBinding(authoredScope, variable.ReferenceKey) };
@@ -483,8 +512,8 @@ internal sealed class ActivityDataSelectionAnalyzer(
 
     // The request read of one member, or of the whole member when the read selects none.
     private static ArgumentValue RequestRead(string memberKey, ActivityDataReadBinding binding, bool member) => member
-        ? new(JsonSerializer.SerializeToElement(new { memberKey, memberPath = binding.MemberPath }), ActivityDataReadRoles.WorkflowRequestMember)
-        : new(JsonSerializer.SerializeToElement(new { memberKey, path = binding.Path }), "WorkflowRequest");
+        ? new(JsonSerializer.SerializeToElement(new { memberKey, memberPath = binding.MemberPath }, options: Elsa.Serialization.Core.JsonBaseline.Options), ActivityDataReadRoles.WorkflowRequestMember)
+        : new(JsonSerializer.SerializeToElement(new { memberKey, path = binding.Path }, options: Elsa.Serialization.Core.JsonBaseline.Options), "WorkflowRequest");
 
     // A member read is admitted wherever the whole read of its source is.
     private async ValueTask<ActivityBindingConversionPreview?> PreviewConversion(Request context, ArgumentState input,
@@ -513,7 +542,7 @@ internal sealed class ActivityDataSelectionAnalyzer(
     };
 
     private async ValueTask<ActivitySerializedShape> Shape(Source source, ActivityDataSelectionDocument document,
-        ImmutableArray<string> memberPath, ActivitySerializedShapeLimits limits, CancellationToken ct)
+        ImmutableArray<string> memberPath, ActivitySerializedShapeLimits limits, CancellationToken ct, bool includeDeclaredMembers = false)
     {
         ct.ThrowIfCancellationRequested();
         if (source.ReasonCode == "LegacyRequestPath") return Unknown(null, document.ContractRevision, "LegacyRequestPath");
@@ -529,6 +558,11 @@ internal sealed class ActivityDataSelectionAnalyzer(
             if (owned is not null) throw new InvalidOperationException("More than one serialized-shape source owns the admitted data contract.");
             owned = candidate;
         }
+        // A Declared shape is advisory authoring help. Unless the query opts in, it gets the answer a declared type
+        // had before it was described: unbound, without members, typed only as the whole value.
+        if (owned is { State: ActivitySerializedShapeState.Declared } && !includeDeclaredMembers)
+            owned = Unknown(memberPath.IsDefaultOrEmpty ? owned.Type : null, owned.SourceContractRevision, "activity.shape.serialization-profile-unbound")
+                with { IsSensitive = owned.IsSensitive, IsCredential = owned.IsCredential };
         var shape = owned ?? Unknown(memberPath.IsDefaultOrEmpty ? source.Type : null, document.ContractRevision, "NoMetadataOwner");
         return shape with { IsNullable = memberPath.IsDefaultOrEmpty ? source.IsNullable ?? shape.IsNullable : shape.IsNullable,
             IsSensitive = source.IsSensitive == true ? true : shape.IsSensitive,
@@ -582,20 +616,6 @@ internal sealed class ActivityDataSelectionAnalyzer(
     private static bool RequiresReturn(ActivityDataSelectionGraph.Location producer) => producer.Node.Structure?.Kind is
         "elsa.sequence.structure" or "elsa.parallel.structure" or "elsa.flowchart.structure";
     private static string Path(ActivityDataSelectionGraph.Location location, string key) => $"{location.Node.NodeId}/inputs/{key}";
-    private static ArgumentState? CanonicalReferenceState(ArgumentState state, string role)
-    {
-        if (!StringComparer.OrdinalIgnoreCase.Equals(state.Value?.ExpressionType, role) || !state.IsBound()) return state;
-        // Existing acceptance predicates serialize non-JSON objects. Never hand them an arbitrary CLR instance.
-        object? payload = state.Value.Value switch {
-            JsonElement json => json,
-            SecretReferenceMembers secret when role == CredentialInputBinding.SecretExpressionType =>
-                JsonSerializer.SerializeToElement(new { name = secret.Name, typeName = secret.TypeName, scope = secret.Scope }),
-            ConnectionReferenceMembers connection when role == ConnectionInputBinding.ConnectionExpressionType =>
-                JsonSerializer.SerializeToElement(new { connection = connection.Name, type = connection.Type }),
-            _ => null
-        };
-        return payload is null ? null : state with { Value = state.Value with { Value = payload } };
-    }
     private static bool Valid(ActivityDataSelectionQuery query) =>
         (query.ExpressionType is null || !string.IsNullOrWhiteSpace(query.ExpressionType) && query.ExpressionType.Length <= 128) && query.Skip is >= 0 and <= 10000 && query.Take is >= 1 and <= 100
         && (query.Search?.Length ?? 0) <= 256 && !query.MemberPath.IsDefault && (query.MemberPath.IsEmpty || ActivityDataMemberPath.IsWithinBounds(query.MemberPath))
@@ -667,7 +687,8 @@ internal sealed class ActivityDataSelectionAnalyzer(
             var element = Child(shape.Element);
             var mapValue = Child(shape.MapValue);
             return shape with { Members = members.ToImmutable(), Element = element, MapValue = mapValue,
-                State = truncated ? ActivitySerializedShapeState.Truncated : shape.State,
+                // A truncated Declared shape stays Declared: its members remain advisory, never trusted as known.
+                State = truncated && shape.State != ActivitySerializedShapeState.Declared ? ActivitySerializedShapeState.Truncated : shape.State,
                 ReasonCode = truncated ? "ResponseLimit" : shape.ReasonCode };
         }
     }

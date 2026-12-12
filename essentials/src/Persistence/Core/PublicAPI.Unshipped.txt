@@ -141,3 +141,65 @@ override Elsa.Persistence.Core.SourceSnapshotPage.GetHashCode() -> int
 override Elsa.Persistence.Core.SourceSnapshotPage.ToString() -> string!
 static Elsa.Persistence.Core.SourceSnapshotPage.operator !=(Elsa.Persistence.Core.SourceSnapshotPage? left, Elsa.Persistence.Core.SourceSnapshotPage? right) -> bool
 static Elsa.Persistence.Core.SourceSnapshotPage.operator ==(Elsa.Persistence.Core.SourceSnapshotPage? left, Elsa.Persistence.Core.SourceSnapshotPage? right) -> bool
+Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor
+Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor.Current.get -> Elsa.Persistence.Core.Models.PersistenceAccessContext!
+Elsa.Persistence.Core.Contracts.IPersistenceAccessContextBinder
+Elsa.Persistence.Core.Contracts.IPersistenceAccessContextBinder.Bind(Elsa.Persistence.Core.Models.PersistenceAccessContext! context) -> void
+Elsa.Persistence.Core.Contracts.IPersistenceOperationScopeFactory
+Elsa.Persistence.Core.Contracts.IPersistenceOperationScopeFactory.CreateAsync(Elsa.Persistence.Core.Models.PersistenceScope! persistenceScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Persistence.Core.Contracts.PersistenceOperationScope!>
+Elsa.Persistence.Core.Contracts.IPersistenceScopeRunner
+Elsa.Persistence.Core.Contracts.IPersistenceScopeRunner.RunAsync(System.Func<Elsa.Persistence.Core.Models.PersistenceScope!, Elsa.Persistence.Core.Contracts.PersistenceOperationScope!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! operation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Persistence.Core.Contracts.IPersistenceScopeSource
+Elsa.Persistence.Core.Contracts.IPersistenceScopeSource.GetScopesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Core.Models.PersistenceScope!>!>
+Elsa.Persistence.Core.Contracts.PersistenceOperationScope
+Elsa.Persistence.Core.Contracts.PersistenceOperationScope.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Elsa.Persistence.Core.Contracts.PersistenceOperationScope.ServiceProvider.get -> System.IServiceProvider!
+Elsa.Persistence.Core.Extensions.PersistenceCoreServiceCollectionExtensions
+Elsa.Persistence.Core.Extensions.PersistenceServiceScopeFactoryExtensions
+Elsa.Persistence.Core.Models.PersistenceAccessContext
+Elsa.Persistence.Core.Models.PersistenceAccessContext.<Clone>$() -> Elsa.Persistence.Core.Models.PersistenceAccessContext!
+Elsa.Persistence.Core.Models.PersistenceAccessContext.AccessPolicy.get -> Elsa.Persistence.Core.Models.PersistenceAccessPolicy
+Elsa.Persistence.Core.Models.PersistenceAccessContext.AcrossScopes.get -> bool
+Elsa.Persistence.Core.Models.PersistenceAccessContext.EnsureScope(Elsa.Persistence.Core.Models.PersistenceScope! requiredScope) -> void
+Elsa.Persistence.Core.Models.PersistenceAccessContext.EnsureTenantScope(string? tenantId) -> void
+Elsa.Persistence.Core.Models.PersistenceAccessContext.Equals(Elsa.Persistence.Core.Models.PersistenceAccessContext? other) -> bool
+Elsa.Persistence.Core.Models.PersistenceAccessContext.IsGlobal.get -> bool
+Elsa.Persistence.Core.Models.PersistenceAccessContext.Purpose.get -> Elsa.Persistence.Core.Models.PersistenceAccessPurpose?
+Elsa.Persistence.Core.Models.PersistenceAccessContext.RequireScope(bool admitPrivileged = false) -> Elsa.Persistence.Core.Models.PersistenceScope!
+Elsa.Persistence.Core.Models.PersistenceAccessContext.Scope.get -> Elsa.Persistence.Core.Models.PersistenceScope?
+Elsa.Persistence.Core.Models.PersistenceAccessPolicy
+Elsa.Persistence.Core.Models.PersistenceAccessPolicy.Ordinary = 0 -> Elsa.Persistence.Core.Models.PersistenceAccessPolicy
+Elsa.Persistence.Core.Models.PersistenceAccessPolicy.Privileged = 1 -> Elsa.Persistence.Core.Models.PersistenceAccessPolicy
+Elsa.Persistence.Core.Models.PersistenceAccessPurpose
+Elsa.Persistence.Core.Models.PersistenceAccessPurpose.<Clone>$() -> Elsa.Persistence.Core.Models.PersistenceAccessPurpose!
+Elsa.Persistence.Core.Models.PersistenceAccessPurpose.Equals(Elsa.Persistence.Core.Models.PersistenceAccessPurpose? other) -> bool
+Elsa.Persistence.Core.Models.PersistenceAccessPurpose.PersistenceAccessPurpose(string! value) -> void
+Elsa.Persistence.Core.Models.PersistenceAccessPurpose.Value.get -> string!
+Elsa.Persistence.Core.Models.PersistenceScope
+Elsa.Persistence.Core.Models.PersistenceScope.<Clone>$() -> Elsa.Persistence.Core.Models.PersistenceScope!
+Elsa.Persistence.Core.Models.PersistenceScope.Equals(Elsa.Persistence.Core.Models.PersistenceScope? other) -> bool
+Elsa.Persistence.Core.Models.PersistenceScope.PersistenceScope(string! value) -> void
+Elsa.Persistence.Core.Models.PersistenceScope.Value.get -> string!
+const Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue = "default" -> string!
+override Elsa.Persistence.Core.Models.PersistenceAccessContext.Equals(object? obj) -> bool
+override Elsa.Persistence.Core.Models.PersistenceAccessContext.GetHashCode() -> int
+override Elsa.Persistence.Core.Models.PersistenceAccessContext.ToString() -> string!
+override Elsa.Persistence.Core.Models.PersistenceAccessPurpose.Equals(object? obj) -> bool
+override Elsa.Persistence.Core.Models.PersistenceAccessPurpose.GetHashCode() -> int
+override Elsa.Persistence.Core.Models.PersistenceAccessPurpose.ToString() -> string!
+override Elsa.Persistence.Core.Models.PersistenceScope.Equals(object? obj) -> bool
+override Elsa.Persistence.Core.Models.PersistenceScope.GetHashCode() -> int
+override Elsa.Persistence.Core.Models.PersistenceScope.ToString() -> string!
+static Elsa.Persistence.Core.Extensions.PersistenceCoreServiceCollectionExtensions.AddPersistenceCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! defaultScope = "default") -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Persistence.Core.Extensions.PersistenceServiceScopeFactoryExtensions.CreateAsyncScopeAsync(this Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory, Elsa.Persistence.Core.Models.PersistenceScope? persistenceScope) -> System.Threading.Tasks.ValueTask<Microsoft.Extensions.DependencyInjection.AsyncServiceScope>
+static Elsa.Persistence.Core.Models.PersistenceAccessContext.Global.get -> Elsa.Persistence.Core.Models.PersistenceAccessContext!
+static Elsa.Persistence.Core.Models.PersistenceAccessContext.PrivilegedAcrossScopes(Elsa.Persistence.Core.Models.PersistenceAccessPurpose! purpose) -> Elsa.Persistence.Core.Models.PersistenceAccessContext!
+static Elsa.Persistence.Core.Models.PersistenceAccessContext.PrivilegedGlobal(Elsa.Persistence.Core.Models.PersistenceAccessPurpose! purpose) -> Elsa.Persistence.Core.Models.PersistenceAccessContext!
+static Elsa.Persistence.Core.Models.PersistenceAccessContext.PrivilegedScoped(Elsa.Persistence.Core.Models.PersistenceScope! scope, Elsa.Persistence.Core.Models.PersistenceAccessPurpose! purpose) -> Elsa.Persistence.Core.Models.PersistenceAccessContext!
+static Elsa.Persistence.Core.Models.PersistenceAccessContext.Scoped(Elsa.Persistence.Core.Models.PersistenceScope! scope) -> Elsa.Persistence.Core.Models.PersistenceAccessContext!
+static Elsa.Persistence.Core.Models.PersistenceAccessContext.operator !=(Elsa.Persistence.Core.Models.PersistenceAccessContext? left, Elsa.Persistence.Core.Models.PersistenceAccessContext? right) -> bool
+static Elsa.Persistence.Core.Models.PersistenceAccessContext.operator ==(Elsa.Persistence.Core.Models.PersistenceAccessContext? left, Elsa.Persistence.Core.Models.PersistenceAccessContext? right) -> bool
+static Elsa.Persistence.Core.Models.PersistenceAccessPurpose.operator !=(Elsa.Persistence.Core.Models.PersistenceAccessPurpose? left, Elsa.Persistence.Core.Models.PersistenceAccessPurpose? right) -> bool
+static Elsa.Persistence.Core.Models.PersistenceAccessPurpose.operator ==(Elsa.Persistence.Core.Models.PersistenceAccessPurpose? left, Elsa.Persistence.Core.Models.PersistenceAccessPurpose? right) -> bool
+static Elsa.Persistence.Core.Models.PersistenceScope.operator !=(Elsa.Persistence.Core.Models.PersistenceScope? left, Elsa.Persistence.Core.Models.PersistenceScope? right) -> bool
+static Elsa.Persistence.Core.Models.PersistenceScope.operator ==(Elsa.Persistence.Core.Models.PersistenceScope? left, Elsa.Persistence.Core.Models.PersistenceScope? right) -> bool

@@ -86,7 +86,10 @@ public sealed record WorkflowRunInspectionDetails(
     string InspectionGranularity,
     DateTimeOffset ReadAt);
 
-/// <summary>The Workflow Instance of a Run. <see cref="IsTerminal"/> is false while the Run is still executing.</summary>
+/// <summary>
+/// The Workflow Instance of a Run. <see cref="IsTerminal"/> is false while the Run is still executing. <see cref="ActivityCount"/>
+/// and <see cref="IncidentCount"/> are null when the host does not count them (a kernel host).
+/// </summary>
 public sealed record WorkflowRunInspectionInstance(
     string WorkflowExecutionId,
     string ArtifactId,
@@ -103,8 +106,8 @@ public sealed record WorkflowRunInspectionInstance(
     DateTimeOffset? UpdatedAt,
     DateTimeOffset? CompletedAt,
     string? ParentWorkflowExecutionId,
-    long ActivityCount,
-    int IncidentCount,
+    long? ActivityCount,
+    int? IncidentCount,
     int? ActiveIncidentCount,
     int? BlockingIncidentCount,
     string? SourceReferenceId,
@@ -133,10 +136,13 @@ public sealed record WorkflowRunInspectionIncident(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ResolvedAt);
 
-/// <summary>One page of a Run's activity executions, in the run endpoints' order.</summary>
+/// <summary>
+/// One page of a Run's activity executions, in the run endpoints' order. <paramref name="TotalCount"/> is null when the host
+/// does not count a run's activities (a kernel host).
+/// </summary>
 public sealed record WorkflowRunInspectionActivityPage(
     IReadOnlyList<WorkflowRunInspectionActivitySummary> Items,
-    long TotalCount,
+    long? TotalCount,
     string? NextContinuationToken);
 
 /// <summary>One activity execution of a Run, as the run's activity list summarizes it.</summary>

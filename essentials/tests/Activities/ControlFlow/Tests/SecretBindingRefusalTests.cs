@@ -19,5 +19,5 @@ public sealed class SecretBindingRefusalTests
     [InlineData(typeof(ForActivity), nameof(ForActivity.End))]
     [InlineData(typeof(ForActivity), nameof(ForActivity.Step))]
     public void A_loop_declares_its_persisted_inputs_as_refusing_secret_bindings(Type activityType, string inputKey) =>
-        SecretBindingTestSupport.AssertRefusesSecretBinding(activityType, inputKey, SecretBindingRefusalReason.PersistedByActivity);
+        SecretBindingTestSupport.AssertRefusesSecretBinding(activityType, inputKey, global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.PersistedByActivity);
 }

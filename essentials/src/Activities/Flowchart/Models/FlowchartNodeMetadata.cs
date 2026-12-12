@@ -11,6 +11,8 @@ public sealed record FlowchartNodeMetadata
         Configuration = configuration ?? new Dictionary<string, string>();
     }
 
+    [JsonPropertyName("policyKind")]
     public string? PolicyKind { get; init; }
+    [JsonPropertyName("configuration")]
     public IReadOnlyDictionary<string, string> Configuration { get; init; }
 }

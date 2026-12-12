@@ -38,7 +38,7 @@ function Invoke-TestPowerShell {
 function New-ValidWorkflowResult {
     @{
         instance = @{ status = 'Completed'; incidentCount = 0 }
-        activities = @(@{ executableNodeId = 'write-root'; activityType = 'Elsa.Activities.Primitives.Activities.WriteLine'; status = 'Completed' })
+        activities = @(@{ executableNodeId = 'write-root'; activityType = 'Elsa.WriteLine'; status = 'Completed' })
         incidents = @()
     }
 }
@@ -60,7 +60,7 @@ Write-Host '== Single WriteLine workflow verdict =='
 Assert-WorkflowFlowResult -Instance (New-ValidWorkflowResult)
 Write-Host '  ACCEPT completed write-root / WriteLine with zero incidents'
 
-$jsonResult = '{"instance":{"status":"Completed","incidentCount":0},"activities":[{"executableNodeId":"write-root","activityType":"Elsa.Activities.Primitives.Activities.WriteLine","status":"Completed"}],"incidents":[]}' | ConvertFrom-Json
+$jsonResult = '{"instance":{"status":"Completed","incidentCount":0},"activities":[{"executableNodeId":"write-root","activityType":"Elsa.WriteLine","status":"Completed"}],"incidents":[]}' | ConvertFrom-Json
 Assert-WorkflowFlowResult -Instance $jsonResult
 Write-Host '  ACCEPT JSON-deserialized REST-shaped result'
 
@@ -111,6 +111,7 @@ function Assert-WorkflowFlowResult {
         $canonicalSmoke = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Test-WorkflowFlow.ps1') -Raw
         $canonicalSmoke | Set-Content -LiteralPath $smokePath
         Copy-Item -LiteralPath $VerdictModulePath -Destination $mutantPath -Force
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '_WorkflowSmokeActivityEvidence.ps1') -Destination $mutationRoot
         @'
 $ErrorActionPreference = 'Stop'
 function Invoke-Step { param($Step, [scriptblock] $Action) & $Action }

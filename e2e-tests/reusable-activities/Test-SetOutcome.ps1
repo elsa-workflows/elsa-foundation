@@ -22,8 +22,8 @@ param(
 
 Write-Host "== Set Outcome (Control intrinsic) + Flowchart branch routing ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$fc = Invoke-Step "resolve Flowchart" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Flowchart.Activities.Flowchart' }
-$wl = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
+$fc = Invoke-Step "resolve Flowchart" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Flowchart' }
+$wl = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
 
 function Invoke-OutcomeCase {
     param([string] $Outcome)

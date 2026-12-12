@@ -19,8 +19,8 @@ using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Primitives.Exceptions;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
@@ -75,7 +75,7 @@ public sealed partial class EfActivityDesignStores(
     private readonly IPersistenceAccessContextAccessor? access = accessContextAccessor;
     private readonly IDesignAtomicWriter? atomic = atomicWriter;
     private readonly EfActivityManagementProjectionWriter? projections = projectionWriter;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private static readonly DefaultActivityDefinitionHasher SharedActivityDefinitionHasher = new();
     private const int MaximumPageSize = 500;
     private const int IntegrityValidationBatchSize = 256;
@@ -198,6 +198,11 @@ public sealed partial class EfActivityDesignStores(
 
     async Task<IReadOnlyList<ActivityDefinitionDraft>> IActivityDefinitionDraftStore.ListByDefinitionAsync(string definitionId, CancellationToken cancellationToken) =>
         await ReadAllPagesAsync(ByReference(Access(db.ActivityDefinitionDrafts.AsNoTracking()), nameof(ActivityDefinitionDraft.DefinitionId), definitionId), query => WithPhysicalIdentityTie(query.OrderBy(x => x.Id)), cancellationToken);
+
+    async Task<IReadOnlyList<string>> IActivityDefinitionDraftStore.ListActiveIdsByDefinitionAsync(string definitionId, string? tenantId, CancellationToken cancellationToken) =>
+        await ByReference(Access(db.ActivityDefinitionDrafts.AsNoTracking()), nameof(ActivityDefinitionDraft.DefinitionId), definitionId)
+            .Where(draft => draft.TenantId == tenantId && draft.Status == ActivityDefinitionDraftStatus.Active)
+            .Select(draft => draft.Id).ToArrayAsync(cancellationToken);
 
     Task<ActivityDefinitionVersionPublication?> IActivityDefinitionVersionPublicationStore.FindAsync(string definitionVersionId, CancellationToken cancellationToken) =>
         ByReference(Access(db.ActivityDefinitionVersionPublications.AsNoTracking()), nameof(ActivityDefinitionVersionPublication.DefinitionVersionId), definitionVersionId).SingleOrDefaultAsync(cancellationToken);
@@ -325,7 +330,7 @@ public sealed partial class EfActivityDesignStores(
         // validate full material in bounded, stable-order batches before applying page bounds.
         // This prevents a valid-looking provider marker with a stale digest from shifting totals
         // or page offsets without an unbounded materialization or parameter list.
-        rows = rows.Where(x => x.ContentAuthorityIsValid && x.ContentAuthorityJson != null && x.ContentAuthorityJson == x.ContentAuthorityCanonicalJson);
+        rows = WithValidAuthorityWitness(rows);
         var items = new List<ActivityDefinitionManagementProjectionRevision>(query.Limit);
         var total = 0L;
         string? lastSortKey = null;
@@ -382,8 +387,7 @@ public sealed partial class EfActivityDesignStores(
         var sequence = snapshotSequence ?? (await GetCurrentSnapshotAsync(cancellationToken)).Sequence;
         var rows = Access(db.ActivityDefinitionManagementProjections.AsNoTracking())
             .Where(x => x.ValidFromSequence <= sequence && x.ValidToSequenceExclusive > sequence);
-        rows = ByReference(rows, nameof(ActivityDefinitionManagementProjectionRevision.ResourceId), definitionId)
-            .Where(x => x.ContentAuthorityIsValid && x.ContentAuthorityJson != null && x.ContentAuthorityJson == x.ContentAuthorityCanonicalJson);
+        rows = WithValidAuthorityWitness(ByReference(rows, nameof(ActivityDefinitionManagementProjectionRevision.ResourceId), definitionId));
         rows = ApplyVisibility(rows, tenantId);
         var row = await rows.FirstOrDefaultAsync(cancellationToken);
         return row is not null && HasValidContentAuthority(row) ? row : null;
@@ -701,12 +705,18 @@ public sealed partial class EfActivityDesignStores(
         var stored = await ById(Access(db.ActivityDefinitionVersions.AsNoTracking()), version.Id).SingleAsync(cancellationToken);
         // Restrict this exception to the palette facet. Even a direct caller cannot replace structure,
         // outcome, icon or other descriptor content through this presentation refresh.
-        static string OtherFacets(string? source) => JsonSerializer.Serialize(
+        static JsonElement OtherFacets(string? source) => JsonSerializer.SerializeToElement(
             (JsonSerializer.Deserialize<ActivityDesignFacet[]>(source ?? "[]", Json) ?? [])
-            .Where(facet => facet.Kind != "elsa.activity-palette"));
-        if (stored.Hash != version.Hash || OtherFacets(stored.DesignFacetsSource) != OtherFacets(incomingFacetsSource))
+            .Where(facet => facet.Kind != "elsa.activity-palette"), Json);
+        static bool SameFacets(string? left, string? right)
+        {
+            using var a = JsonDocument.Parse(left ?? "[]");
+            using var b = JsonDocument.Parse(right ?? "[]");
+            return Elsa.Serialization.Core.JsonCanonicalForm.Equals(a.RootElement, b.RootElement);
+        }
+        if (stored.Hash != version.Hash || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(OtherFacets(stored.DesignFacetsSource), OtherFacets(incomingFacetsSource)))
             throw new InvalidOperationException("A palette refresh cannot change executable identity or other design facets.");
-        if (stored.DesignFacetsSource == incomingFacetsSource)
+        if (SameFacets(stored.DesignFacetsSource, incomingFacetsSource))
         {
             version.LastModifiedAt = stored.LastModifiedAt;
             return;
@@ -725,7 +735,7 @@ public sealed partial class EfActivityDesignStores(
             return;
         }
         stored = await ById(Access(db.ActivityDefinitionVersions.AsNoTracking()), version.Id).SingleAsync(cancellationToken);
-        if (stored.Hash == version.Hash && stored.DesignFacetsSource == incomingFacetsSource)
+        if (stored.Hash == version.Hash && SameFacets(stored.DesignFacetsSource, incomingFacetsSource))
         {
             version.LastModifiedAt = stored.LastModifiedAt;
             return;
@@ -795,13 +805,17 @@ public sealed partial class EfActivityDesignStores(
             throw new ArgumentException("The initial activity draft and layout must have the same active revision.", nameof(request));
     }
 
-    public async Task ExecuteAsync(CreateActivityDraftRequest request, CancellationToken cancellationToken = default)
+    public Task ExecuteAsync(CreateActivityDraftRequest request, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(request, token => db.Database.BeginTransactionAsync(token), cancellationToken);
+
+    public async Task ExecuteAsync(CreateActivityDraftRequest request,
+        Func<CancellationToken, Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction>> beginTransaction, CancellationToken cancellationToken)
     {
-        try { await CreateDraftCoreAsync(request, cancellationToken); }
+        try { await CreateDraftCoreAsync(request, beginTransaction, cancellationToken); }
         catch { db.ChangeTracker.Clear(); throw; }
     }
 
-    private async Task CreateDraftCoreAsync(CreateActivityDraftRequest request, CancellationToken cancellationToken = default)
+    private async Task CreateDraftCoreAsync(CreateActivityDraftRequest request, Func<CancellationToken, Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction>> beginTransaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Draft.Id != request.Layout.DraftId || request.Draft.TenantId != request.Layout.TenantId || request.Draft.Revision != request.Layout.Revision || request.Draft.Status != ActivityDefinitionDraftStatus.Active)
@@ -811,7 +825,7 @@ public sealed partial class EfActivityDesignStores(
         EnsureDesignAuthoring(authoring, request.Draft.DefinitionId, request.Draft.TenantId);
         if (authoring.HeadVersionId != request.ExpectedDefinitionHeadVersionId) throw new DbUpdateConcurrencyException("Activity definition head is stale.");
         if (await ById(Access(db.ActivityDefinitionDrafts), request.Draft.Id).AnyAsync(cancellationToken) || await ByReference(Access(db.ActivityDefinitionDraftLayouts), nameof(ActivityDefinitionDraftLayout.DraftId), request.Draft.Id).AnyAsync(cancellationToken)) throw new InvalidOperationException("Activity draft already exists.");
-        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+        await using var tx = await beginTransaction(cancellationToken);
         // Advance only the shadow concurrency token inside the same transaction. This conditional
         // EF update fences the authoring read without changing the public authoring timestamp.
         await AdvanceConcurrencyFenceAsync(db.ActivityDefinitionAuthoringStates, authoring, "Activity definition head is stale.", cancellationToken);
@@ -1633,7 +1647,7 @@ public sealed partial class EfActivityDesignStores(
 
     private static IQueryable<T> ApplyVisibility<T>(IQueryable<T> rows, string? tenantId)
         where T : ActivityManagementProjectionRevision => tenantId is null ? rows.Where(x => x.TenantId == null) : rows.Where(x => x.TenantId == null || x.TenantId == tenantId);
-    private static string Fingerprint(ActivityDependencyProjectionState projection) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { projection.RebuildId, projection.Sequence, projection.AsOf, projection.Items }, Json))));
+    private static string Fingerprint(ActivityDependencyProjectionState projection) => Elsa.Serialization.Core.JsonHashInput.Hash(new { projection.RebuildId, projection.Sequence, projection.AsOf, projection.Items }).ToUpperInvariant();
 
     private static bool IsIncluded(string kind, bool drafts, bool versions) =>
         kind.EndsWith("Draft", StringComparison.Ordinal) ? drafts : versions;
@@ -1643,8 +1657,20 @@ public sealed partial class EfActivityDesignStores(
             ? !string.IsNullOrWhiteSpace(owner.DraftId)
             : !string.IsNullOrWhiteSpace(owner.VersionId);
 
+    private IQueryable<ActivityDefinitionManagementProjectionRevision> WithValidAuthorityWitness(IQueryable<ActivityDefinitionManagementProjectionRevision> rows)
+    {
+        // This is a physical same-write witness, not logical JSON equality. The database's
+        // default collation must not admit a case-only edit before paging or bounded hydration.
+        var collation = EfOrdinalCollation.ForProvider(db.Database.ProviderName!);
+        return collation is null
+            ? rows.Where(x => x.ContentAuthorityIsValid && x.ContentAuthorityJson != null && x.ContentAuthorityJson == x.ContentAuthorityCanonicalJson)
+            : rows.Where(x => x.ContentAuthorityIsValid && x.ContentAuthorityJson != null &&
+                EF.Functions.Collate(x.ContentAuthorityJson, collation) == EF.Functions.Collate(x.ContentAuthorityCanonicalJson, collation));
+    }
+
     private static bool HasValidContentAuthority(ActivityDefinitionManagementProjectionRevision row)
     {
+        if (!StringComparer.Ordinal.Equals(row.ContentAuthorityJson, row.ContentAuthorityCanonicalJson)) return false;
         var authority = row.ContentAuthority;
         if (authority is null || authority.Kind != row.ContentAuthorityKind || !Enum.IsDefined(authority.Kind) || string.IsNullOrWhiteSpace(authority.AuthorityKey))
             return false;

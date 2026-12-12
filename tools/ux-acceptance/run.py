@@ -28,15 +28,22 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = {'desktop-light', 'desktop-dark', 'narrow-light', 'narrow-dark', 'narrow-390-light', 'narrow-390-dark'}
 TOUCH_PROJECTS = {f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')}
 CAPTURES = {
+    'collection variable defaults': ['reference', 'collection-empty', 'collection-invalid', 'collection-invalid-items', 'collection-invalid-dates', 'collection-dates-recovered', 'collection-incomplete-number', 'collection-populated', 'collection-json', 'collection-reopened', 'collection-snapshot-mode', 'collection-read-only'],
+    'nullability defaults and execution diagnostics': ['contract-empty-inputs', 'contract-empty-outputs', 'workflow-empty-test', 'reference', 'contract-default', 'contract-reopened', 'contract-legacy-recovery', 'contract-recovery', 'contract-required', 'activity-outputs-reopened', 'activity-number-output-reopened', 'activity-required-refusal', 'activity-test-inputs', 'contract-type-nullable', 'contract-type-nonnullable', 'workflow-outputs-reopened', 'workflow-required-refusal', 'workflow-test-inputs', 'workflow-type-matrix', 'workflow-type-nullable', 'workflow-type-nonnullable-refusal', 'workflow-boolean-refusal', 'workflow-inputs-reopened', 'workflow-any-input-reopened', 'workflow-boolean-input-reopened', 'published-metadata-loading', 'published-metadata-refused', 'published-run-inputs', 'published-run-text-null', 'published-run-empty-string', 'run-null-information', 'run-variable-null-information', 'run-boundary-warnings', 'run-boundary-warnings-end', 'run-protected-warning', 'run-protected-warning-end', 'contract-readonly', 'contract-output-readonly', 'contract-number-output-readonly', 'contract-historical', 'contract-historical-outputs', 'clr-nullable-contract', 'clr-nonnullable-contract'],
+    'standalone HTTP trigger endpoint and delivery': ['reference', 'trigger-paused', 'trigger-get-overview', 'trigger-get-request', 'trigger-get-response', 'trigger-delivery', 'trigger-post-overview', 'trigger-post-request', 'trigger-post-response', 'trigger-configuration'],
+    'workflow toolbar retains publication and draft status': ['reference', 'publish-confirmation', 'after-close', 'reopened', 'unsaved-draft'],
+    'executable activity bindings fit the inspector': ['reference', 'executable-activity-empty', 'executable-activity-inputs', 'executable-activity-expanded', 'executable-activity-identity'],
     'native child and compensation history navigation': ['reference', 'child-dispatch', 'child-journal', 'child-consumed-bookmark', 'child-settlement', 'child-cause', 'compensation-confirmed', 'compensation-recovery', 'compensation-journal'],
-    'durable timer history and bookmark resumption': ['reference', 'timer-waiting-journal', 'timer-active-bookmark', 'timer-dispatched', 'timer-cause', 'timer-consumed-bookmark'],
+    'durable timer history and bookmark resumption': ['reference', 'timer-waiting-summary', 'timer-waiting-journal', 'timer-active-bookmark', 'timer-dispatched', 'timer-dispatched-time', 'timer-cause', 'timer-consumed-bookmark'],
+    'cancel waiting runs from the run header and the Runs list': ['reference', 'run-cancel-header-menu', 'run-cancel-confirmation', 'run-cancelled', 'run-cancel-row-menu', 'runs-cancelled-filter', 'run-menu-cancel-focused', 'run-menu-focus-after-cancel-elsewhere'],
     'native BPMN workflow blocks preserve reviewed XML bindings': ['reference'] + [f'workflow-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
     'native BPMN reusable blocks preserve reviewed XML bindings': ['reference'] + [f'activity-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
     'native BPMN workflow blocks retain authoring boundaries': ['reference'] + [f'workflow-bpmn-{state}' for state in ('inspector-toolbar', 'empty-preview', 'empty-nested', 'empty-reloaded', 'empty-ungrouped', 'refused', 'captured-input', 'readonly')],
     'native BPMN reusable blocks retain authoring boundaries': ['reference'] + [f'activity-bpmn-{state}' for state in ('inspector-toolbar', 'empty-preview', 'empty-nested', 'empty-reloaded', 'empty-ungrouped', 'refused', 'readonly')] + ['activity-bpmn-stale'],
-    'activity validation explains and locates graph settings': ['reference', 'variable-blocker', 'variable-focused', 'output-blocker', 'output-focused', 'review-retained', 'review-summary', 'review-focus-return'],
+    'disable BPMN block commands without an available process version': ['reference', 'workflow-bpmn-unavailable', 'activity-bpmn-unavailable'],
+    'activity validation explains and locates graph settings': ['reference', 'variable-blocker', 'variable-focused', 'output-blocker', 'output-focused', 'output-diagnostic-return', 'review-retained', 'review-summary', 'review-focus-return', 'review-output-focused'],
     "native block validation errors and retry": ["reference", "block-validation-invalid", "block-validation-outage-control", "block-validation-retried", "block-validation-persisted"],
-    'set output assigns reusable activity output': ['reference', 'set-output-empty', 'set-output-declaration', 'set-output-expression', 'set-output-removed-target', 'set-output-readonly', 'set-output-reopened', 'set-output-connections', 'set-output-conflict-review', 'set-output-conflict-repaired', 'set-output-caller-result'],
+    'set output assigns reusable activity output': ['reference', 'set-output-input-default', 'set-output-empty', 'set-output-declaration', 'set-output-expression', 'set-output-removed-target', 'set-output-readonly', 'set-output-reopened', 'set-output-connections', 'set-output-conflict-review', 'set-output-conflict-repaired', 'set-output-caller-result'],
     'named blocks preserve declared expression results': ['reference'] + [f'workflow-sequence-{state}' for state in ('selection', 'preview', 'nested', 'reopened', 'created-empty', 'empty-ungrouped', 'ungrouped', 'readonly')],
     'named blocks promote to reusable activities': ['reference'] + [f'{host}-promotion-{state}' for host in ('workflow', 'activity') for state in (('review', 'created', 'published', 'replaced', 'undone', 'resume', 'refused') if host == 'workflow' else ('review', 'replaced', 'undone'))],
     'named blocks across graph authoring': ['reference'] + [f'{host}-{kind}-{state}' for host in ('workflow', 'activity') for kind in ('sequence', 'flowchart') for state in ('selection', 'preview', 'nested', 'reopened', 'created-empty', 'empty-ungrouped', 'ungrouped', 'readonly')] + ['workflow-flowchart-created-repeat', 'activity-flowchart-created-repeat', 'activity-flowchart-terminal-readonly', 'workflow-terminal-refusal'],
@@ -46,47 +53,62 @@ CAPTURES = {
     'settings tabs and preserved edits': ['reference', 'modules-studio', 'modules-server', 'modules-manifest', 'modules-diagnostics', 'feeds-studio', 'feeds-server', 'features-studio', 'features-server', 'features-error', 'theme-overview', 'theme-tokens', 'theme-mode-last', 'theme-assets', 'theme-preview', 'theme-edited', 'modules-unavailable-content', 'modules-overview-content', 'modules-manifest-content', 'modules-diagnostics-content', 'feeds-operations-content', 'feeds-retention-content', 'feeds-ledger-content', 'feeds-unavailable-content', 'features-studio-list-content', 'features-studio-inspector-content', 'features-server-list-content', 'features-server-inspector-content', 'theme-overview-content', 'theme-tokens-content', 'theme-mode-last-content', 'theme-preview-content', 'theme-preview-validation'],
     'structured logs readability and recovery': ['reference', 'readability-1440', 'readability-1280', 'readability-1024', 'readability-390', 'readability-wrap', 'readability-compact', 'readability-empty', 'readability-reset', 'readability-dock'],
     'structured logs table accessibility': ['reference', 'logs-page', 'logs-selected', 'logs-empty', 'logs-dock'],
-    'activity definition identity survives reopening': ['reference', 'activity-created', 'activity-reloaded', 'activity-reopened'] + [f'activity-tabs-{view}' for view in ('designer', 'inputs', 'outputs', 'outcomes', 'variables')],
+    'exact published activity Test Run shows committed results': ['reference', 'published-version-selection', 'published-run-inputs', 'published-run-result', 'published-run-rerun-details', 'published-run-inspection'],
+    'activity definition identity survives reopening': ['reference', 'activity-created', 'activity-reloaded', 'activity-reopened', 'input-invalid-name', 'input-empty-string-default', 'input-installed-hint', 'input-null-default', 'input-compact-list', 'input-reopened'] + [f'activity-tabs-{view}' for view in ('designer', 'inputs', 'outputs', 'outcomes', 'variables')],
+    'Switch MatchAny case activities survive authoring publication and execution': ['reference', 'mode-history', 'invalid-label', 'match-any-authored', 'match-any-reopened', 'match-first', 'no-match', 'default', 'read-only'],
     'tabbed Secrets authoring and metadata': ['reference', 'secret-section', 'first-invalid-field', 'storage-section', 'details-section', 'persisted-list', 'persisted-metadata', 'metadata-390', 'storage-390', 'configuration-reference', 'configuration-metadata'],
     'business decisions authoring and explanations': ['reference', 'decisions-list', 'decisions-search', 'decision-create', 'decision-table', 'decision-case-editor', 'decision-case-expectation', 'decision-cases', 'decision-regression', 'decision-published', 'decision-explanation', 'decision-clone', 'decision-conflict', 'decision-history', 'decisions-no-matches', 'decision-imported', 'decision-table-320', 'decision-table-320-scrolled', 'decision-picker', 'decision-picker-new-tab', 'decision-picker-saved-tab', 'decision-picker-selected-toast', 'decision-picker-returned', 'decision-saved-toast'],
     'feature filtering and settings dialogs': ['reference', 'features-server-no-matches', 'features-server-populated', 'features-studio-no-matches', 'features-studio-populated', 'feature-settings-dialog', 'feature-impact-dialog'],
     'collections and connection creation': ['reference', 'no-matches', 'connections-list', 'secret-create', 'secret-list', 'secret-detail', 'secret-duplicate', 'invalid-name', 'completed', 'library-initial', 'secret-created-toast', 'secret-dialog-over-toast', 'primary-action-with-toasts', 'toasts-above-expanded-dock', 'toasts-over-maximized-dock', 'notification-history'],
-    'grouped navigation and moved destinations': ['reference', 'groups', 'executables-list', 'tags-list', 'tags-create', 'tags-edit', 'library', 'workflow-authoring-settings', 'runtime-settings', 'diagnostic-views', 'search', 'features-navigation', 'completed', 'top-search', 'top-search-no-match', 'top-search-no-match-dismissed', 'top-search-query-edited', 'top-search-query-returned', 'top-search-tab-dismissed', 'top-search-shift-tab-dismissed', 'top-navigation', 'high-contrast'],
+    'grouped navigation and moved destinations': ['reference', 'groups', 'executables-list', 'tags-list', 'tags-create', 'tags-edit', 'library', 'workflow-authoring-settings', 'bookmarked-settings', 'diagnostic-views', 'search', 'features-navigation', 'completed', 'top-search', 'top-search-no-match', 'top-search-no-match-dismissed', 'top-search-query-edited', 'top-search-query-returned', 'top-search-tab-dismissed', 'top-search-shift-tab-dismissed', 'top-navigation', 'high-contrast'],
     'publication blockers explain how to correct agent settings': ['reference', 'blocked', 'instructions-focused', 'model-blocked', 'model-focused', 'completed'],
     'save template toast': ['reference', 'save-form', 'saved-toast', 'template-list', 'reopened-template'],
     'workflow template metadata defaults': ['reference', 'create-focused-description', 'template-defaults', 'template-edits', 'template-catalog-entry', 'template-persisted'],
+    'open the user task inbox and publish a reusable form': ['reference', 'task-inbox', 'form-authoring', 'published-form'],
     'user tasks inbox and response': ['reference', 'tasks-empty', 'tasks-list', 'task-detail', 'task-actions', 'task-history', 'task-forms', 'task-form-versions', 'task-form-editor', 'task-form-actions', 'completed', 'tasks-return', 'task-not-found', 'task-tab-return'],
     'executable designer parity': ['reference', 'definition-sequence', 'definition-frame', 'definition-frame-dock', 'definition-frame-retained', 'definition-frame-scroll-top', 'definition-frame-scroll-middle', 'definition-frame-dock-scroll-top', 'definition-frame-dock-scroll-middle', 'definition-frame-retained-scroll-top', 'definition-frame-retained-scroll-middle', 'executable-sequence', 'nested-sequence', 'draft-sequence', 'empty-sequence', 'compensation', 'flowchart', 'bpmn'],
     'Double activity output binds to text': ['reference', 'automatic-conversion', 'incompatible-conversion', 'recovered-conversion'],
+    'Object variable default starts as structured data': ['reference', 'object-default-invalid', 'object-default-json', 'object-default-reopened', 'object-input-default', 'object-default-run'],
     'choose data for activity outputs': ['reference', 'choose-data-entry', 'chooser-open', 'output-reference', 'not-selectable', 'replace-chooser', 'chooser-320', 'capability-control', 'capability-reference'],
-    'choose nested activity data': ['reference', 'customer-sources', 'customer-members', 'customer-reference', 'customer-code-reopened', 'customer-flowchart', 'customer-held', 'customer-loading', 'customer-retry', 'customer-320'],
-    'choose declared and scoped activity data': ['reference', 'source-groups', 'variable-literal', 'variable-empty', 'variable-reference', 'outer-variable-reference', 'declared-reference', 'unsupported-request', 'request-repaired', 'no-request-proposal', 'source-320'],
+    'choose nested activity data': ['reference', 'customer-sources', 'customer-members', 'customer-reference', 'customer-code-reopened', 'customer-flowchart', 'customer-sequence-run-list', 'customer-sequence-run', 'customer-flowchart-run-list', 'customer-flowchart-run', 'customer-held', 'customer-loading', 'customer-retry', 'customer-320'],
+    'choose declared and scoped activity data': ['reference', 'source-groups', 'variable-literal-refused', 'variable-literal', 'variable-reference', 'variable-refused', 'outer-variable-reference', 'outer-variable-refused', 'declared-reference', 'declared-refused', 'unsupported-request', 'request-repaired', 'no-request-proposal', 'source-320'],
     'repair scoped JavaScript references': ['reference', 'sum-binding-mode', 'sum-fix', 'sum-picker', 'write-line-fix', 'calculator-direct-repair', 'write-line-picker', 'write-line-result-warning', 'write-line-result-fixed', 'calculator-completed'],
-    'insert JavaScript activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-320'],
-    'insert Liquid activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-320'],
+    'insert JavaScript activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-run-list', 'expression-run', 'expression-320'],
+    'insert Liquid activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-run-list', 'expression-run', 'expression-320'],
+    'complete typed variable members in JavaScript': ['reference', 'typed-compact-completion', 'typed-member-applied', 'typed-member-hover', 'untyped-no-members', 'typed-expanded-completion', 'chooser-typed-variable', 'chooser-typed-variable-whole'],
+    'complete typed collection items in JavaScript': ['reference', 'collection-item-completion', 'collection-item-applied', 'collection-item-hover', 'collection-callback-completion', 'collection-callback-hover', 'collection-member-picker'],
+    'hide installed activities the kernel host cannot run': ['reference', 'installed-hidden-toolbox', 'installed-hidden-availability', 'installed-hidden-details'],
     'preserve expression data without optional modules': ['reference', 'missing-javascript', 'missing-javascript-reopened', 'missing-liquid', 'missing-liquid-reopened', 'missing-native-control', 'missing-320'],
     'agent authoring and navigation': ['reference', 'agents-list', 'agent-create', 'agent-designer', 'agent-model', 'advanced-settings', 'inputs', 'outputs', 'input-general', 'input-presentation', 'input-advanced', 'output-general', 'output-presentation', 'output-advanced', 'completed'],
-    # Supplementary journeys (Studio/tests/acceptance/supplements.spec.ts) run once per their own project.
-    'coarse pointer grouped navigation': ['touch-groups-open', 'touch-group-collapsed', 'touch-local-views', 'touch-settings-runtime', 'touch-top-group-open', 'touch-top-search', 'touch-search-no-match', 'touch-search-outside-dismissed', 'touch-keyboard-recovery'],
-    'restricted principal settings access': ['restricted-appearance', 'restricted-features-settings-denied', 'restricted-features-bookmark-denied', 'restricted-runtime-readonly', 'restricted-keyboard-recovery'],
+    # Supplementary journeys (studio/tests/acceptance/supplements.spec.ts) run once per their own project.
+    'coarse pointer grouped navigation': ['touch-groups-open', 'touch-group-collapsed', 'touch-local-views', 'touch-settings-section', 'touch-top-group-open', 'touch-top-search', 'touch-search-no-match', 'touch-search-outside-dismissed', 'touch-keyboard-recovery'],
+    'restricted principal settings access': ['restricted-appearance', 'restricted-features-settings-denied', 'restricted-features-bookmark-denied', 'restricted-no-runtime-diagnostics', 'restricted-keyboard-recovery'],
     'activity availability load failures and recovery': ['availability-loading', 'availability-settled', 'availability-abort-error', 'availability-abort-recovered', 'availability-client-500-error', 'availability-client-500-recovered'],
     'runtime-only API composition and combined return': ['runtime-workflows-default', 'runtime-design-view-unavailable', 'runtime-design-settings-unavailable', 'runtime-integrations-absent', 'combined-integrations-return'],
+    "run actions follow the caller's manage permission": ['manager-run-actions', 'manager-run-details', 'reader-run-list', 'reader-run-details'],
     'user task authoring and workflow result': ['reference', 'form-authoring', 'published-form', 'task-authoring', 'form-selection', 'json-output-definitions', 'renamed-output', 'removed-output', 'output-picker', 'frozen-task-form', 'run-outcomes-initial', 'run-outcomes', 'run-outcomes-readable', 'run-output-reached', 'workflow-result', 'task-fault-causes', 'task-fault-details', 'prefill-fault'],
+    'user task grouped inputs persist and reopen': ['reference', 'assignment-literal-preserved', 'assignment-expression', 'selected-form-version', 'reopened-grouped-inputs'],
     'compact runtime Inputs retain exact captured values and accessible technical details': ['reference', 'compact-values', 'technical-details', 'nested-values', 'details-closed', 'technical-details-320', 'compact-values-320'],
-    'native dashboard questions and sharing': ['reference', 'dashboard-native-reference', 'questions-empty', 'question-controls', 'question-validation', 'question-preview', 'question-drill', 'question-drill-values', 'question-saved', 'question-refreshed', 'question-editor-preview-appearance-1', 'question-editor-preview-appearance-2', 'question-saved-refresh-drill', 'question-saved-refresh-drill-values', 'question-history', 'question-copy', 'question-records', 'question-navigation-cancelled', 'question-retained-tab', 'question-navigation-confirmed', 'dashboard-layout', 'dashboard-reopened', 'dashboard-multi-tile', 'dashboards-collection-appearance-1', 'dashboards-collection-appearance-2', 'dashboard-and-dependency-dialogs-appearance-1-dashboard', 'dashboard-and-dependency-dialogs-appearance-1-share-review', 'dashboard-and-dependency-dialogs-appearance-1-copy-review', 'dashboard-and-dependency-dialogs-appearance-2-dashboard', 'dashboard-and-dependency-dialogs-appearance-2-share-review', 'dashboard-and-dependency-dialogs-appearance-2-copy-review', 'dashboard-refresh-cancelled', 'dashboard-refresh-retried', 'dashboard-tile-settings', 'dashboard-drill', 'dashboard-drill-values', 'dashboard-copy-dependency-review', 'dashboard-copy-independent-question', 'dashboard-copy', 'question-share', 'dashboard-share-dependency-review', 'dashboard-share', 'question-shared-search', 'shared-question', 'shared-dashboard', 'question-source-unavailable', 'question-repair-blank', 'question-repair-reopened', 'question-revoke', 'question-access-lost', 'dashboard-unavailable-tiles', 'question-new-reuse-confirmation', 'questions-collection-appearance-1', 'questions-collection-appearance-2', 'question-conflict', 'question-conflict-recovered'],
+    'native dashboard questions and sharing': ['reference', 'dashboard-native-reference', 'questions-empty', 'question-controls', 'question-validation', 'question-preview', 'question-drill', 'question-drill-values', 'question-saved', 'question-refreshed', 'question-editor-preview-appearance-1', 'question-editor-preview-appearance-2', 'question-saved-refresh-drill', 'question-saved-refresh-drill-values', 'question-history', 'question-history-time-zone-utc', 'question-copy', 'question-records', 'question-records-time-zone-utc', 'question-navigation-cancelled', 'question-retained-tab', 'question-navigation-confirmed', 'dashboard-layout', 'dashboard-reopened', 'dashboard-multi-tile', 'dashboards-collection-appearance-1', 'dashboards-collection-appearance-2', 'dashboard-and-dependency-dialogs-appearance-1-dashboard', 'dashboard-and-dependency-dialogs-appearance-1-share-review', 'dashboard-and-dependency-dialogs-appearance-1-copy-review', 'dashboard-and-dependency-dialogs-appearance-2-dashboard', 'dashboard-and-dependency-dialogs-appearance-2-share-review', 'dashboard-and-dependency-dialogs-appearance-2-copy-review', 'dashboard-refresh-cancelled', 'dashboard-refresh-retried', 'dashboard-tile-settings', 'dashboard-drill', 'dashboard-drill-values', 'dashboard-copy-dependency-review', 'dashboard-copy-independent-question', 'dashboard-copy', 'question-share', 'dashboard-share-dependency-review', 'dashboard-share', 'question-shared-search', 'shared-question', 'shared-dashboard', 'question-source-unavailable', 'question-repair-blank', 'question-repair-reopened', 'question-revoke', 'question-access-lost', 'dashboard-unavailable-tiles', 'question-new-reuse-confirmation', 'questions-collection-appearance-1', 'questions-collection-appearance-2', 'question-conflict', 'question-conflict-recovered'],
     'existing home widgets and layout defaults': ['reference', 'home-widgets', 'home-module-picker-1', 'home-module-picker-2', 'home-module-run-health', 'home-module-portfolio', 'home-module-settings', 'home-module-settings-reopened', 'home-layout-edit', 'home-layout-reopened', 'home-populated-appearance-1', 'home-populated-appearance-2', 'home-widget-picker', 'home-server-default', 'home-existing-aliases'],
     'execution navigation keeps keyboard focus and exact evidence': ['reference', 'standalone-exact', 'standalone-menu', 'completed-while-observation-paused', 'attached-first-boundary', 'retained-middle-occurrence', 'restored-exact-occurrence'],
     'timeline durable diagnostics and process restart': ['reference', 'diagnostics-approval-before-restart', 'diagnostics-approval-restored', 'diagnostics-approval-consumed', 'diagnostics-approval-consumed-action', 'diagnostics-approval-retained-after-restart', 'diagnostics-approval-retained-action', 'diagnostics-passive-expiry', 'diagnostics-passive-expiry-explanation', 'diagnostics-passive-expiry-journal', 'diagnostics-duplicate-delivery', 'diagnostics-single-consumption', 'diagnostics-single-consumption-action', 'diagnostics-history-stale', 'diagnostics-history-recovered'],
     'production history occurrence and approval qualification': ['reference', 'history-wait', 'history-completed', 'history-fault', 'history-retained-boundary'],
     'timeline selection retains its tab and exact occurrence': ['reference', 'timeline-populated', 'timeline-click', 'timeline-keyboard', 'activity-details', 'timeline-return'],
-    'recorded activity playback transport': ['reference', 'playback-transport-next', 'playback-transport-paused', 'playback-transport-diagram', 'playback-transport-activity', 'playback-transport-return', 'playback-transport-repeat-first', 'playback-transport-repeat-second', 'playback-transport-end', 'playback-transport-scoped', 'playback-transport-retry-source', 'playback-transport-retry'],
+    'recorded activity playback transport': ['reference', 'playback-time-zone-amsterdam', 'playback-time-zone-utc', 'playback-transport-next', 'playback-transport-paused', 'playback-transport-diagram', 'playback-transport-activity', 'playback-transport-return', 'playback-transport-repeat-first', 'playback-transport-repeat-second', 'playback-transport-end', 'playback-transport-scoped', 'playback-transport-retry-source', 'playback-transport-retry'],
     'recorded activity playback ordinal seeking': ['reference', 'playback-seek-older-repeat', 'playback-seek-pending', 'playback-seek-latest', 'playback-seek-failed', 'playback-seek-retried'],
     'recorded activity playback live bounds and waits': ['reference', 'playback-live-waiting', 'playback-live-frozen', 'playback-live-refreshed', 'playback-live-recorded-wait'],
     'recorded activity playback coverage and access': ['reference', 'playback-access-metadata-only', 'playback-access-pending', 'playback-access-revoked', 'playback-coverage-invalidated', 'playback-coverage-retained', 'playback-coverage-pin-unavailable', 'playback-coverage-disabled', 'playback-coverage-uncaptured', 'playback-coverage-unsupported'],
+    'variable lifecycle warnings and refusals': ['reference', 'lost-update-warning', 'fault-refusal', 'run-lost-update-badge', 'write-history-lost-updates', 'commit-journal', 'compare-refused', 'diagnostics-variable-writes'],
+    'variable rename updates script reads and lists the rest': ['reference', 'rename-notice', 'flagged-reference', 'validation-collapsed', 'validation-expanded', 'validation-input-focused'],
+    'script variable may-write analysis survives editing and reopening': ['reference', 'literal-writes', 'computed-writes', 'reopened-computed', 'no-writes', 'nearest-scope'],
+    'timezone preferences preserve run instants and date filters': ['reference', 'settings-browser', 'settings-amsterdam', 'settings-persisted', 'run-gap-error', 'run-winter', 'run-summer', 'run-fold', 'run-utc', 'run-busy', 'run-busy-created', 'run-result-amsterdam', 'run-mounted-zone-change', 'run-result', 'date-filters', 'reset-browser', 'invalid-zone-fallback'],
+    'workflow state native and imported authoring and inspection': ['reference', 'native-effects', 'known-effects', 'computed-effects', 'empty-effects', 'native-completed', 'current-state', 'current-outputs', 'accepted-timeline', 'cleared-state', 'imported-effects', 'imported-completed', 'faulted', 'faulted-incidents', 'cancelled', 'protected-state', 'protected'],
 }
 NATIVE_RESULT_CAPTURES = ('provenance', 'coverage-periods', 'series-1', 'series-2', 'series-3', 'exact-values', 'exact-values-end')
 CAPTURES['native dashboard questions and sharing'] += (
-    [f'question-preview-{section}' for section in NATIVE_RESULT_CAPTURES]
+    ['question-optional-provider-unavailable']
+    + [f'question-preview-{section}' for section in NATIVE_RESULT_CAPTURES]
     + [f'question-editor-preview-appearance-{appearance}-{section}' for appearance in (1, 2)
        for section in ('parameters', 'parameters-end', 'presentation', 'presentation-end', *NATIVE_RESULT_CAPTURES)]
     + [f'dashboard-and-dependency-dialogs-appearance-{appearance}-tile-{tile}-{section}'
@@ -113,8 +135,15 @@ MEMBER_JOURNEYS = {'choose nested activity data', 'choose declared and scoped ac
 EXPRESSION_JOURNEYS = {'insert JavaScript activity data', 'insert Liquid activity data'}
 MINIMAL_ONLY_JOURNEYS = {'preserve expression data without optional modules'}
 DATA_JOURNEYS = MEMBER_JOURNEYS | COPY_JOURNEYS | {'choose data for activity outputs'} | EXPRESSION_JOURNEYS | MINIMAL_ONLY_JOURNEYS
+# Journeys that need the fixture's proof variable types (a Customer type that admits lists).
+PROOF_TYPE_JOURNEYS = {'complete typed collection items in JavaScript'}
+# Journeys that need the fixture's installed activities and nothing else: the host hides the one it does not run.
+INSTALLED_ACTIVITY_JOURNEYS = {'hide installed activities the kernel host cannot run'}
 COMPOSITIONS = {'normal', 'minimal', 'default-off'}
 
+
+def journey_pattern(journeys):
+    return r'(?:^|\s)(?:' + '|'.join(re.escape(name) for name in sorted(journeys)) + ')$'
 
 def selected_journeys(journeys=None, composition='normal'):
     if composition != 'normal' and journeys is None:
@@ -124,6 +153,8 @@ def selected_journeys(journeys=None, composition='normal'):
     selected = NORMAL_JOURNEYS if journeys is None else {journeys} if isinstance(journeys, str) else set(journeys)
     if not selected or not selected <= JOURNEYS or composition not in COMPOSITIONS:
         raise ValueError('Unknown or empty journey/composition inventory')
+    if selected & CLASSIC_JOURNEYS:
+        raise ValueError('Run these journeys in the pinned classic Workbench checkout in docs/contributing/workbench-compatibility-tests.md')
     if composition != 'normal' and not selected <= DATA_JOURNEYS:
         raise ValueError('Minimal/default-off composition requires explicit activity-data journeys')
     if composition == 'normal' and selected & MINIMAL_ONLY_JOURNEYS or composition == 'minimal' and selected & EXPRESSION_JOURNEYS:
@@ -137,6 +168,8 @@ def selected_journeys(journeys=None, composition='normal'):
 
 def configure_activity_data(backend_shells, studio_shells, composition, journeys):
     """Configure private copies only; default-off observes the committed default without forcing a false flag."""
+    if journeys & (DATA_JOURNEYS | PROOF_TYPE_JOURNEYS | INSTALLED_ACTIVITY_JOURNEYS):
+        backend_shells['CShells']['Shells']['default']['Features'].setdefault('ActivityDataSelectionProofTypes', {})
     if not journeys & DATA_JOURNEYS:
         return
     backend = backend_shells['CShells']['Shells']['default']['Features']
@@ -150,8 +183,10 @@ def configure_activity_data(backend_shells, studio_shells, composition, journeys
         for key in ('JavaScriptExpressionEditorStudio', 'LiquidExpressionEditorStudio'):
             studio.pop(key, None)
 ADDITIONAL_ARTIFACTS = {
+    'nullability defaults and execution diagnostics': {'null-policies-proof.json'},
     'native child and compensation history navigation': {'native-history-owners-oracle.json'},
     'durable timer history and bookmark resumption': {'timer-history-oracle.json'},
+    'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
     'recorded activity playback transport': {'playback-transport-oracle.json'},
     'recorded activity playback ordinal seeking': {'playback-seeking-oracle.json'},
     'recorded activity playback live bounds and waits': {'playback-live-oracle.json'},
@@ -159,7 +194,13 @@ ADDITIONAL_ARTIFACTS = {
     'timeline durable diagnostics and process restart': {'timeline-diagnostics-oracle.json'},
     'production history occurrence and approval qualification': {'history-production-oracle.json'},
     'Double activity output binds to text': {'numeric-binding-proof.json'},
+    'Object variable default starts as structured data': {'object-variable-default-proof.json'},
     'set output assigns reusable activity output': {'set-output-proof.json'},
+    'user task grouped inputs persist and reopen': {'grouped-input-persistence.json'},
+    'exact published activity Test Run shows committed results': {'published-activity-test-proof.json'},
+    'complete typed variable members in JavaScript': {'activity-data-proof.json', 'typed-completion-proof.json'},
+    'complete typed collection items in JavaScript': {'activity-data-proof.json', 'typed-collection-proof.json'},
+    'hide installed activities the kernel host cannot run': {'activity-data-proof.json', 'installed-activity-catalog.json'},
     **{journey: {'activity-data-proof.json', 'activity-data-copy-proof.json'} for journey in COPY_JOURNEYS},
     **{journey: {'activity-data-proof.json'} for journey in DATA_JOURNEYS - COPY_JOURNEYS},
     **{journey: {'activity-data-proof.json', 'expression-data-proof.json'} for journey in EXPRESSION_JOURNEYS},
@@ -173,15 +214,41 @@ ADDITIONAL_ARTIFACTS = {
 # Structured receipts each supplementary journey must retain beside its screenshots, accessibility snapshots and trace.
 EVIDENCE = {
     'coarse pointer grouped navigation': ['touch-device.json', 'touch-evidence.json'],
-    'restricted principal settings access': ['restricted-session.json', 'restricted-capabilities.json', 'identity-capabilities.json', 'runtime-settings.json', 'restricted-network.json'],
+    'restricted principal settings access': ['restricted-session.json', 'restricted-capabilities.json', 'identity-capabilities.json', 'restricted-network.json'],
+    "run actions follow the caller's manage permission": [],
     'activity availability load failures and recovery': ['availability-requests.json', 'client-500-receipt.json'],
     'runtime-only API composition and combined return': ['subset-capabilities.json', 'subset-observation.json', 'combined-capabilities.json'],
 }
 JOURNEYS = set(CAPTURES)
-NORMAL_JOURNEYS = JOURNEYS - MINIMAL_ONLY_JOURNEYS
+CLASSIC_JOURNEYS = {
+    'business decisions authoring and explanations',
+    'compact runtime Inputs retain exact captured values and accessible technical details',
+    'durable timer history and bookmark resumption',
+    'executable designer parity',
+    'execution navigation keeps keyboard focus and exact evidence',
+    'existing home widgets and layout defaults',
+    'explicit authored activity names survive publication and execution',
+    'native BPMN reusable blocks preserve reviewed XML bindings',
+    # The stock kernel host offers no runnable BpmnProcess in release 1, so it cannot create a BPMN subprocess (#6706).
+    'native BPMN reusable blocks retain authoring boundaries',
+    'native BPMN workflow blocks preserve reviewed XML bindings',
+    'native BPMN workflow blocks retain authoring boundaries',
+    'native child and compensation history navigation',
+    'production history occurrence and approval qualification',
+    'recorded activity playback coverage and access',
+    'recorded activity playback live bounds and waits',
+    'recorded activity playback ordinal seeking',
+    'recorded activity playback transport',
+    'timeline durable diagnostics and process restart',
+    'timeline selection retains its tab and exact occurrence',
+    'user task authoring and workflow result',
+    'user tasks inbox and response',
+}
+NORMAL_JOURNEYS = JOURNEYS - MINIMAL_ONLY_JOURNEYS - CLASSIC_JOURNEYS
 SUPPLEMENT_PROJECTS = {
     'coarse pointer grouped navigation': TOUCH_PROJECTS,
     'restricted principal settings access': {'restricted-390-light'},
+    "run actions follow the caller's manage permission": {'run-actions-390-light'},
     'activity availability load failures and recovery': {'availability-390-light'},
     'runtime-only API composition and combined return': {'runtime-api-subset-1440-light'},
 }
@@ -196,7 +263,7 @@ SUBSET_COMPOSITIONS = {
     'runtime-api-subset': {
         'journeys': {'runtime-only API composition and combined return'},
         'remove': ['ActivitiesDesignApi', 'ActivitiesDispatchWorkflowDesign', 'ActivitiesGraphDesign', 'AgentApi', 'AgentDesign',
-                   'ConnectionsApi', 'SecretsApi', 'WorkflowsDashboard', 'WorkflowsDesignApi'],
+                   'ConnectionsApi', 'SecretsApi', 'WorkflowsDashboardRetained', 'WorkflowsDesignApi'],
     },
 }
 IDENTITY_SEED_FEATURE = 'FoundationIdentityAspNetCoreIdentityEntityFrameworkCore'
@@ -266,7 +333,7 @@ def stop_group(process, *, graceful_timeout=15):
         process.wait(timeout=10)
 
 
-def command(args, log, *, cwd=ROOT, env=None, pump=None):
+def command(args, log, *, cwd=ROOT, env=None):
     # Keep stage timing in the Actions log even if the outer job is interrupted.
     # Emit only the log basename: arguments/environment may contain private fixture values.
     started = time.monotonic()
@@ -274,14 +341,7 @@ def command(args, log, *, cwd=ROOT, env=None, pump=None):
     with log.open('w') as output:
         process = subprocess.Popen(args, cwd=cwd, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            while True:
-                if pump is not None:
-                    pump()
-                try:
-                    result = process.wait(timeout=.1 if pump is not None else None)
-                    break
-                except subprocess.TimeoutExpired:
-                    continue
+            result = process.wait()
             print(json.dumps({'event': 'ux-command-finished', 'log': log.name,
                               'exitCode': result, 'elapsedSeconds': round(time.monotonic() - started, 3)}), flush=True)
             if result:
@@ -302,19 +362,34 @@ def recorded_browser_contexts(path):
     return contexts
 
 
+def case_rows(report):
+    def walk(suites):
+        for suite in suites:
+            for spec in suite.get('specs', []):
+                for test in spec.get('tests', []):
+                    yield test.get('projectName'), spec.get('title'), test
+            yield from walk(suite.get('suites', []))
+    return walk(report.get('suites', []))
+
+
+def required_artifacts(title):
+    return ({'trace'} | ADDITIONAL_ARTIFACTS.get(title, set()) | set(EVIDENCE.get(title, []))
+            | {f'{capture}.{suffix}' for capture in CAPTURES[title] for suffix in ('png', 'aria.yml')})
+
+
+def is_artifact_file(item, artifacts):
+    if not item.get('path'):
+        return False
+    file = Path(item['path']).resolve()
+    return file.is_relative_to(artifacts.resolve()) and file.is_file() and file.stat().st_size > 0
+
+
 def verdict(report, artifacts, journeys=None, composition="normal"):
     """An exit code alone cannot certify that every intended journey actually ran."""
     journeys = selected_journeys(journeys, composition)
     if not journeys or not journeys <= JOURNEYS:
         raise ValueError("Unknown or empty journey inventory")
-    rows = []
-    def walk(suites):
-        for suite in suites:
-            for spec in suite.get('specs', []):
-                for test in spec.get('tests', []):
-                    rows.append((test.get('projectName'), spec.get('title'), test))
-            walk(suite.get('suites', []))
-    walk(report.get('suites', []))
+    rows = list(case_rows(report))
     expected = {(project, journey) for journey in journeys for project in JOURNEY_PROJECTS[journey]}
     actual = [(project, title) for project, title, _ in rows]
     if len(actual) != len(expected) or set(actual) != expected:
@@ -327,14 +402,13 @@ def verdict(report, artifacts, journeys=None, composition="normal"):
             raise ValueError(f'{project} / {title}: not a single successful execution')
         attachments = results[0].get('attachments', [])
         names = {item.get('name') for item in attachments}
-        required = {'trace'} | ADDITIONAL_ARTIFACTS.get(title, set()) | {f'{capture}.{suffix}' for capture in CAPTURES[title] for suffix in ('png', 'aria.yml')} | set(EVIDENCE.get(title, []))
+        required = required_artifacts(title)
         if not required <= names:
             raise ValueError(f'{project} / {title}: missing artifacts {sorted(required - names)}')
         for item in attachments:
             if not item.get('path') and item.get('name') not in required:
                 continue
-            file = Path(item.get('path', '')).resolve()
-            if not file.is_relative_to(artifacts.resolve()) or not file.is_file() or not file.stat().st_size:
+            if not is_artifact_file(item, artifacts):
                 raise ValueError(f'{project} / {title}: missing or unsafe artifact {item.get("name")}')
         if title in COPY_JOURNEYS:
             activity_copy_verdict(title, attachments, composition)
@@ -561,13 +635,20 @@ def activity_data_verdict(title, attachments, composition):
                                 item['producers'][0].get('status') != 'Completed' for item in runs):
             raise ValueError('Customer committed runtime/producer evidence incomplete')
     elif title == 'choose declared and scoped activity data':
-        expected = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['a.b', '']}}
+        # #6692: the kernel host cannot name a dotted or empty member, so the journey checks that Studio refuses one while
+        # authoring and binds ordinary members instead.
+        expected = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['customer', 'id']}}
                     for key, scope in [('inner-payload', 'root'), ('outer-payload', 'workflow')]]
-        expected += [{'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['a.b', '']}}] * 2
+        expected += [{'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['customer', 'id']}}] * 2
         if [item['binding'] for item in selections] != expected:
             raise ValueError('Scoped/declared canonical binding inventory incomplete')
-        if len(runs) != 3 or {item.get('committed') for item in runs} != {'inner-id', 'outer-id', 'declared-ui-id'}:
-            raise ValueError('Distinct scoped/declared committed runtime evidence incomplete')
+        # Owner decision (#6692 comment 7528305004, point 1): the kernel host refuses these at publish until #6684 is
+        # settled, so the journey records each refusal the author reads instead of a run.
+        refusals = proof.get('refusals', [])
+        if runs or [item.get('label') for item in refusals] != ['inner', 'outer', 'declared'] or \
+                any(not all(part in item.get('explanation', '') for part in ['was retained', "Node 'root'", 'declares its own variables', 'does not map yet'])
+                    for item in refusals):
+            raise ValueError('Scoped/declared publish refusal evidence incomplete')
     else:
         whole_runs = [json.loads(Path(path).read_text()) for name, path in files.items() if name and name.startswith('whole-output-runtime-')]
         if len(whole_runs) != 2 or any(item.get('committed') != '00:00:01' for item in whole_runs):
@@ -609,12 +690,12 @@ def expression_insertion_expectations(syntax, composition):
     types the same member access by hand, so the final expression and its runtime result match normal."""
     if composition == 'default-off':
         return [[], [], []], ['args.data', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
-                              'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.data3']
+                              'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload']
     paths = [['customerId'], [], ['a.b', '']]
     sources = ['args.data["customerId"]', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
-               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.data3["a.b"][""]'] if syntax == 'JavaScript' else [
+               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload["a.b"][""]'] if syntax == 'JavaScript' else [
                '{{ data["customerId"] }}', '{{ data["customerId"] | upcase }}-{{ data2 }}',
-               '{{ data["customerId"] | upcase }}-{{ data2 }}-{{ data3["a.b"][""] }}']
+               '{{ data["customerId"] | upcase }}-{{ data2 }}-{{ escapedPayload["a.b"][""] }}']
     return paths, sources
 
 
@@ -638,13 +719,13 @@ def validate_expression_data(native, proof, title, composition):
     if len(insertions) != 3 or len({item.get('definitionId') for item in insertions}) != 1:
         raise ValueError('Expression insertion inventory incomplete')
     for index, item in enumerate(insertions):
-        alias = ['data', 'data2', 'data3'][index]
+        alias = ['data', 'data2', 'escapedPayload'][index]
         before, after = item.get('before', {}), item.get('after', {})
         definition = after.get('value', {})
         if item.get('alias') != alias or item.get('path') != paths[index] or expression_parameter(item.get('parameter')) != expected_parameters[index] or \
                 after.get('expressionType') != syntax or definition.get('language') != syntax or definition.get('source') != sources[index] or \
                 definition.get('resultType', {}).get('alias') != 'String' or definition.get('resultType', {}).get('collectionKind', 'Single') != 'Single' or \
-                definition.get('capabilityProfile') != 'binding-pure-v1':
+                definition.get('capabilityProfile') != 'binding-readonly-v1':
             raise ValueError('Expression source/carrier differs from the installed adapter contract')
         parameters = definition.get('parameters', {})
         previous = before.get('value', {})
@@ -691,7 +772,7 @@ def validate_expression_preservation(native, proof):
         if item.get('before') != item.get('after') or item.get('noWritesOpeningOrCancelling') is not True or \
                 item.get('before', {}).get('expressionType') != item['syntax'] or definition.get('language') != item['syntax'] or \
                 definition.get('parameters') != {'manual': {'kind': 'WorkflowRequest', 'memberKey': 'suffix', 'path': None}} or \
-                definition.get('options') != {'preserve': True} or definition.get('metadata') != {'original': 'keep'} or definition.get('capabilityProfile') != 'binding-pure-v1' or \
+                definition.get('options') != {'preserve': True} or definition.get('metadata') != {'original': 'keep'} or definition.get('capabilityProfile') != 'binding-readonly-v1' or \
                 definition.get('futureCarrier') != {'opaque': ['keep', None, 7]} or argument != item.get('afterArgument') or argument.get('value') != item['before'] or \
                 argument.get('referenceKey') != 'text' or argument.get('autoEvaluate') is not False or conversion.get('mode') != 'profile' or \
                 conversion.get('profile') != {'id': 'partner.customer-json', 'version': '3'} or conversion.get('limits', {}).get('maxDepth') != 8 or conversion.get('options') != {'preserved': True}:
@@ -779,136 +860,18 @@ def host(directory, dll, url, ready_path, log, env, on_started=None):
             stop_group(process, graceful_timeout=45)
 
 
-class OwnedBackendRestart:
-    """Private file rendezvous, pumped ONLY by the runner's main thread.
-
-    The owned Node child can request one fixed operation. It cannot supply a PID,
-    command, path, URL or configuration. Nothing is exposed by the product host.
-    Every generation has an idempotently closed child stack and an append-only receipt.
-    """
-    def __init__(self, owned, item, output, env, processes, report, control):
-        self.owned, self.item, self.output, self.env = owned, item, output, env
-        self.processes, self.report, self.control = processes, report, control
-        control.mkdir(mode=0o700)
-        self.generation, self.completed = 0, {}
-        self.receipts = report.setdefault('backendRestarts', [])
-        self.identity = fingerprints(item['backend'])
-        self.start()
-        self.write('state.json', {'generation': self.generation})
-
-    def write(self, name, value):
-        temporary = self.control / (name + '.tmp')
-        temporary.write_text(json.dumps(value))
-        temporary.replace(self.control / name)
-
-    def start(self):
-        self.stack = self.owned.enter_context(ExitStack())
-        name = 'backend' if self.generation == 0 else f'backend-generation-{self.generation}'
-        # host() also records/cleans failed starts through the ordinary observer.
-        def record(process):
-            self.started = time.time_ns()
-            self.processes[name] = process
-            self.report['ownedPids'][name] = process.pid
-        self.process = self.stack.enter_context(host(self.item['backend'], 'Elsa.Workbench.dll',
-            self.item['backendUrl'], '/__qualification/ready', self.output / f'{name}.log', self.env, on_started=record))
-
-    def pump(self):
-        path = self.control / 'request.json'
-        if not path.exists():
-            return
-        if path.is_symlink() or path.stat().st_size > 512:
-            raise ValueError('Unsafe owned restart request')
-        data = json.loads(path.read_text())
-        path.unlink()
-        if set(data) != {'requestId', 'expectedGeneration'} or not re.fullmatch('[a-f0-9]{32}', str(data.get('requestId', ''))):
-            raise ValueError('Invalid owned restart request')
-        request_id = data['requestId']
-        if request_id in self.completed:
-            previous, result = self.completed[request_id]
-            if previous != data:
-                raise ValueError('Owned restart request ID reused with a different fence')
-            self.write('reply.json', result)
-            return
-        if type(data['expectedGeneration']) is not int or data['expectedGeneration'] != self.generation:
-            self.write('reply.json', {'requestId': request_id, 'error': 'stale-generation'})
-            return
-        if self.identity != fingerprints(self.item['backend']):
-            raise ValueError('Owned backend inputs changed before restart')
-        old, old_started = self.process, self.started
-        self.stack.close()  # callback drained once; outer cleanup cannot signal a recycled old PGID
-        if old.returncode != 0:
-            raise ValueError('Owned backend did not stop cleanly')
-        members = subprocess.check_output(['ps', '-axo', 'pgid=,stat='], text=True)
-        if any(len(parts := line.split()) == 2 and int(parts[0]) == old.pid and not parts[1].startswith('Z') for line in members.splitlines()):
-            raise ValueError('Retired owned backend group remains alive')
-        self.generation += 1
-        self.start()  # SAME content root, environment, binary, URL and stores; never prepare/configure
-        if self.process.pid == old.pid or self.identity != fingerprints(self.item['backend']):
-            raise ValueError('Owned restart did not preserve inputs in a distinct process')
-        result = {'requestId': request_id, 'generation': self.generation, 'beforePid': old.pid,
-            'afterPid': self.process.pid, 'beforeSpawnObservedNs': str(old_started), 'afterSpawnObservedNs': str(self.started),
-            'beforeExitCode': old.returncode, 'oldGroupGone': True, 'sameOwnedStoreRoot': True,
-            'sameBinaryAndConfiguration': True, 'readyOnSameUrl': True}
-        self.receipts.append(result)
-        self.completed[request_id] = (data, result)
-        self.write('state.json', {'generation': self.generation})
-        self.write('reply.json', result)
-
-
 def prepare_host(project, destination, *, configuration_directory=None):
-    output = project.parent / 'bin/Debug/net10.0'
+    copy_host(project.parent / 'bin/Debug/net10.0', destination, configuration_directory or project.parent)
+
+
+def copy_host(output, destination, configuration_directory):
     shutil.copytree(output, destination, ignore=shutil.ignore_patterns("*.db*", "*.sqlite*", "nuplane.lock.json", ".elsa", ".nuplane", "native-store", "packages", "appsettings*.json", "shells*.json"))
     # Older local outputs may contain stores. Never seed acceptance from them.
     for file in destination.rglob('*'):
         if file.is_file() and (file.suffix in {'.db', '.db-shm', '.db-wal'} or file.name == 'nuplane.lock.json'):
             file.unlink()
     for name in ['appsettings.json', 'shells.json']:
-        shutil.copy2((configuration_directory or project.parent) / name, destination / name)
-
-
-def playback_profiles(stack, data, backend_project, studio_project, output, env, owned_processes, owned_pids, profiles):
-    """Separate normal compositions, never a live switch of one host's capture singleton."""
-    for name in ('disabled', 'uncaptured', 'unsupported'):
-        directory = data / f'playback-{name}'
-        backend, studio = directory / 'workbench', directory / 'studio'
-        prepare_host(backend_project, backend)
-        prepare_host(studio_project, studio)
-        backend_url, studio_url = f'http://localhost:{free_port()}', f'http://localhost:{free_port()}'
-        settings = json.loads((backend / 'appsettings.json').read_text(encoding='utf-8-sig'))
-        shells = json.loads((backend / 'shells.json').read_text(encoding='utf-8-sig'))
-        settings['Cors']['AllowedOrigins'] = [studio_url]
-        features = shells['CShells']['Shells']['default']['Features']
-        features['FoundationIdentityAspNetCoreIdentity']['AllowedReturnUrlOrigins'] = [studio_url]
-        configure_dashboard_qualification(settings, shells)
-        removed = []
-        if name == 'disabled':
-            # Object-map child properties are feature settings, not FeatureEntryState switches.
-            features['WorkflowsRuntimeHistory'] = {'Enabled': False}
-        else:
-            removed.append('WorkflowsRuntimeHistory')
-            if name == 'unsupported':
-                # Keep coherent EF native execution/design/publishing. The conditional host's fixed
-                # post-composition feature omits the optional reader and its dependent write facets.
-                features['PlaybackQualificationWithoutHistory'] = {}
-            for feature in removed:
-                features.pop(feature, None)
-        (backend / 'appsettings.json').write_text(json.dumps(settings))
-        (backend / 'shells.json').write_text(json.dumps(shells))
-        studio_shells = json.loads((studio / 'shells.json').read_text(encoding='utf-8-sig'))
-        # Retain the actual private configuration before startup, including failed readiness.
-        profiles[name] = {'backendUrl': backend_url, 'studioUrl': studio_url, 'removedFeatures': removed,
-                          'captureSetting': False if name == 'disabled' else None,
-                          'historyReaderOmission': 'PlaybackQualificationWithoutHistory' if name == 'unsupported' else None,
-                          'features': {'backend': sorted(features), 'studio': sorted(studio_shells['CShells']['Shells']['Default']['Features'])},
-                          'binaryAndConfigHashes': {'backend': fingerprints(backend), 'studio': fingerprints(studio)}}
-        backend_process = stack.enter_context(host(backend, 'Elsa.Workbench.dll', backend_url, '/__qualification/ready', output / f'playback-{name}-backend.log', env))
-        owned_processes[f'playback-{name}-backend'] = backend_process
-        owned_pids[f'playback-{name}-backend'] = backend_process.pid
-        studio_process = stack.enter_context(host(studio, 'Elsa.Studio.Web.dll', studio_url, '/studio-runtime.js', output / f'playback-{name}-studio.log',
-                                 dict(env, Studio__BackendBaseUrl=backend_url)))
-        owned_processes[f'playback-{name}-studio'] = studio_process
-        owned_pids[f'playback-{name}-studio'] = studio_process.pid
-    return profiles
+        shutil.copy2(configuration_directory / name, destination / name)
 
 
 def compose_shells(shells, studio_url, remove=(), seed=None):
@@ -1073,62 +1036,89 @@ def copy_implementation_assets(source, normal, diagnostics):
     return owners
 
 
-def run(output, journey=None, studio_root=None, composition='normal'):
+def build_frontend(studio_product, output):
+    command(['pnpm', 'build'], output / 'frontend-build.log', cwd=studio_product)
+
+
+def build_studio(studio_product, output):
+    project = studio_product / 'src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj'
+    command(['dotnet', 'build', str(project), '-p:RestoreLockedMode=true', '-m:1', '-nr:false', '-v:q', '-nologo'],
+            output / 'studio-build.log')
+    return project
+
+
+def build_external_auth_studio(output):
+    # The owned external-auth producer separately checks clean source and hashes the actual build outputs.
+    output.mkdir(parents=True, exist_ok=False)
+    studio_product = ROOT / 'studio'
+    build_frontend(studio_product, output)
+    build_studio(studio_product, output)
+
+
+def run(output, journey=None, studio_root=None, composition='normal', *, shard=None):
     output.mkdir(parents=True, exist_ok=False)
     studio_root = (studio_root or ROOT).resolve()
+    studio_product = studio_root / 'studio'
+    legacy_product = studio_root / 'Studio'
+    if not studio_product.is_dir() and legacy_product.is_dir():
+        studio_product = legacy_product
     sha, dirty = source_state(ROOT)
     studio_sha, studio_dirty = source_state(studio_root)
     head = os.environ.get('UX_PR_HEAD_SHA', sha)
     selected = selected_journeys(journey, composition)
-    coverage_profiles = 'recorded activity playback coverage and access' in selected
     fixture_built = False
     owned_processes = {}
-    backend_project = ROOT / 'apps/Elsa.Workbench/Elsa.Workbench.csproj'
+    backend_project = ROOT / 'server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
     report = {'sourceSha': sha, 'headSha': head, 'dirty': bool(dirty),
               'kind': 'composed-source', 'studioSourceSha': studio_sha, 'studioDirty': bool(studio_dirty), 'startedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
               'status': 'failed', 'stage': 'build', 'visualApproval': 'requires independent review',
               'journeys': sorted(selected), 'composition': composition, 'ownedPids': {}}
+    if shard:
+        report['shard'] = shard.name
     try:
         if dirty or studio_dirty:
             raise ValueError('Commit source changes before acceptance; a dirty run cannot certify a revision')
         if not (supplies_pr_head(ROOT, sha, head) or supplies_pr_head(studio_root, studio_sha, head)):
             raise ValueError('The claimed PR head supplied neither observed source tree nor a verified CI merge parent')
-        studio_project = studio_root / 'Studio/src/apps/Elsa.Studio.Web/Elsa.Studio.Web.csproj'
         backend_command = ['dotnet', 'build', str(backend_project), '-p:RestoreLockedMode=true', '-p:ElsaDashboardQualification=true', '-m:1', '-nr:false', '-v:q', '-nologo']
-        if selected & DATA_JOURNEYS:
+        if selected & (DATA_JOURNEYS | PROOF_TYPE_JOURNEYS | INSTALLED_ACTIVITY_JOURNEYS):
             fixture = ROOT / 'e2e-tests/activity-data-selection/fixtures/fixture.targets'
             backend_command.append(f'-p:CustomAfterMicrosoftCommonTargets={fixture}')
             report['fixture'] = {str(file.relative_to(ROOT)): hashlib.sha256(file.read_bytes()).hexdigest()
                                  for file in (fixture, fixture.with_name('CustomerFixture.cs'))}
             fixture_built = True
+        step_state = 'workflow state native and imported authoring and inspection' in selected
+        if step_state:
+            backend_command.append('-p:ElsaStepStateAcceptanceProbe=true')
         command(backend_command, output / 'backend-build.log')
-        command(['pnpm', 'build'], output / 'frontend-build.log', cwd=studio_root / 'Studio')
-        workflow_module = studio_root / 'Studio/src/essentials/Elsa.Studio.Workflows'
+        build_frontend(studio_product, output)
+        workflow_module = studio_product / 'src/essentials/Elsa.Studio.Workflows'
         workflow_assets = fingerprints(workflow_module / 'wwwroot/studio/modules/workflows')
         report['workflowSourceAssets'] = workflow_assets
         copy_assets = {}
         if selected & COPY_JOURNEYS:
             diagnostics = output / 'copy-asset-diagnostics'
             command(['pnpm', '--filter', '@elsa-workflows/studio-workflows', 'exec', 'vite', 'build', '--sourcemap', 'hidden', '--outDir', str(diagnostics)],
-                    output / 'copy-asset-diagnostics.log', cwd=studio_root / 'Studio')
+                    output / 'copy-asset-diagnostics.log', cwd=studio_product)
             copy_assets = copy_implementation_assets(workflow_module / 'Client/src', workflow_module / 'wwwroot/studio/modules/workflows', diagnostics)
             report['copyImplementationAssets'] = copy_assets
-        report['stage'] = 'isolated-field-gallery'
-        gallery = output / 'outlined-gallery'
-        gallery_port = free_port()
-        command(['pnpm', 'exec', 'playwright', 'test', '--config', 'tests/browser/playwright.outlined-fields.config.ts'],
-                output / 'outlined-gallery.log', cwd=studio_root / 'Studio', env=dict(os.environ, OUTLINED_EVIDENCE=str(gallery), OUTLINED_PORT=str(gallery_port), DEBUG="vite:deps,vite:transform"))
-        gallery_report = json.loads((gallery / 'playwright.json').read_text())
-        gallery_url = gallery_report.get('config', {}).get('metadata', {}).get('outlinedBaseURL')
-        report['isolatedFieldGallery'] = {'executed': field_gallery_verdict(gallery_report, gallery, gallery_port),
-                                          'sourceSha': studio_sha, 'kind': 'isolated-shared-components', 'portOverrideConfirmed': gallery_url is not None}
-        # Older selected frontend revisions keep their own strict fixed-port config. Its
-        # successful renderer proof remains valid, but an ignored override is not an observed URL.
-        if gallery_url is not None:
-            report['isolatedFieldGallery']['url'] = gallery_url
-        report['stage'] = 'build'
+        run_gallery = (shard is not None and shard.gallery) or (shard is None and journey is None)
+        if run_gallery:
+            report['stage'] = 'isolated-field-gallery'
+            gallery = output / 'outlined-gallery'
+            gallery_port = free_port()
+            command(['pnpm', 'exec', 'playwright', 'test', '--config', 'tests/browser/playwright.outlined-fields.config.ts'],
+                    output / 'outlined-gallery.log', cwd=studio_product, env=dict(os.environ, OUTLINED_EVIDENCE=str(gallery), OUTLINED_PORT=str(gallery_port), DEBUG="vite:deps,vite:transform"))
+            gallery_report = json.loads((gallery / 'playwright.json').read_text())
+            gallery_url = gallery_report.get('config', {}).get('metadata', {}).get('outlinedBaseURL')
+            report['isolatedFieldGallery'] = {'executed': field_gallery_verdict(gallery_report, gallery, gallery_port),
+                                              'sourceSha': studio_sha, 'kind': 'isolated-shared-components', 'portOverrideConfirmed': gallery_url is not None}
+            # Older selected frontend revisions keep their own strict fixed-port config.
+            if gallery_url is not None:
+                report['isolatedFieldGallery']['url'] = gallery_url
+            report['stage'] = 'build'
 
-        command(['dotnet', 'build', str(studio_project), '-p:RestoreLockedMode=true', '-m:1', '-nr:false', '-v:q', '-nologo'], output / 'studio-build.log')
+        studio_project = build_studio(studio_product, output)
         with tempfile.TemporaryDirectory(prefix='elsa-ux-acceptance-') as temporary:
             data = Path(temporary)
             report['ownedRoot'] = str(data)
@@ -1144,12 +1134,21 @@ def run(output, journey=None, studio_root=None, composition='normal'):
 
             def configure_owned_host(item, seed=None):
                 write_overlay(backend_project, item['backend'], item['studioUrl'], item['removedFeatures'], seed)
+                if 'standalone HTTP trigger endpoint and delivery' in selected:
+                    shell_file = item['backend'] / 'shells.json'
+                    shell_config = json.loads(shell_file.read_text())
+                    shell_config['CShells']['Shells']['default']['Features']['KernelActivitiesHttp']['PublicBaseUrl'] = 'https://workflows.example.invalid/hooks'
+                    shell_file.write_text(json.dumps(shell_config))
                 # Activity-data modes belong only to the combined host. Never re-add Design to an API subset.
                 if item['name'] == 'combined':
                     backend_shells = json.loads((item['backend'] / 'shells.json').read_text(encoding='utf-8-sig'))
-                    if coverage_profiles or 'timeline durable diagnostics and process restart' in selected:
-                        # Only this disposable combined host changes; a genuine material READ must reach EF.
-                        backend_shells['CShells']['Shells']['default']['Features']['WorkflowsRuntimeEntityFrameworkCore']['CacheWorkflowExecutables'] = False
+                    if step_state:
+                        features = backend_shells['CShells']['Shells']['default']['Features']
+                        features['StepStateAcceptanceProbe'] = {}
+                        for name in ['ActivitiesDesignEntityFrameworkCore', 'WorkflowsDesignEntityFrameworkCore', 'Elsa3ImportActivitiesEntityFrameworkCore']:
+                            features[name] = {'ConnectionString': 'Data Source=step-state-design.db'}
+                        for name in ['Elsa3Mapping', 'Elsa3ImportJsonActivities', 'Elsa3ImportActivitiesPublishing']:
+                            features[name] = {}
                     studio_shells = json.loads((item['studio'] / 'shells.json').read_text(encoding='utf-8-sig'))
                     configure_activity_data(backend_shells, studio_shells, composition, selected)
                     (item['backend'] / 'shells.json').write_text(json.dumps(backend_shells))
@@ -1184,7 +1183,7 @@ def run(output, journey=None, studio_root=None, composition='normal'):
                 password = f'Ux-{secrets.token_urlsafe(18)}-9a'
                 seed = {'user': RESTRICTED_USER, 'password': password, 'role': RESTRICTED_SEED_ROLE}
                 configure_owned_host(combined, seed=seed)
-                with host(combined['backend'], 'Elsa.Workbench.dll', combined['backendUrl'], '/health/ready', output / 'backend-restricted-seed.log', env) as seed_process:
+                with host(combined['backend'], 'Elsa.Workbench.Host.dll', combined['backendUrl'], '/health/ready', output / 'backend-restricted-seed.log', env) as seed_process:
                     owned_processes['restrictedSeedBackend'] = seed_process
                     report['ownedPids']['restrictedSeedBackend'] = seed_process.pid
                 receipt = restrict_seeded_reader(combined['backend'])
@@ -1210,33 +1209,21 @@ def run(output, journey=None, studio_root=None, composition='normal'):
                 backend_env = dict(env, LANG='nl_NL.UTF-8', LC_ALL='nl_NL.UTF-8')
                 report['backendLocale'] = backend_env['LC_ALL']
             with ExitStack() as owned:
-                restart = None
                 for item in hosts:
                     prefix = '' if item['name'] == 'combined' else f"{item['name']}-"
-                    if item['name'] == 'combined' and 'timeline durable diagnostics and process restart' in selected:
-                        restart = OwnedBackendRestart(owned, item, output, backend_env, owned_processes, report, data / 'restart-control')
-                        browser_env['UX_RESTART_CONTROL_DIR'] = str(restart.control)
-                        backend_process = restart.process
-                    else:
-                        backend_process = owned.enter_context(host(item['backend'], 'Elsa.Workbench.dll', item['backendUrl'], '/__qualification/ready' if item['name'] == 'combined' else '/health/ready', output / f"{item['prefix']}backend.log", backend_env))
+                    backend_process = owned.enter_context(host(item['backend'], 'Elsa.Workbench.Host.dll', item['backendUrl'],
+                        '/__qualification/ready' if item['name'] == 'combined' else '/health/ready', output / f"{item['prefix']}backend.log", backend_env))
                     owned_processes[f'{prefix}backend'] = backend_process
                     report['ownedPids'][f'{prefix}backend'] = backend_process.pid
-                    studio_process = owned.enter_context(host(item['studio'], 'Elsa.Studio.Web.dll', item['studioUrl'], '/studio-runtime.js', output / f"{item['prefix']}studio.log",
+                    studio_process = owned.enter_context(host(item['studio'], 'Elsa.Studio.Workbench.Host.dll', item['studioUrl'], '/studio-runtime.js', output / f"{item['prefix']}studio.log",
                                              dict(env, Studio__BackendBaseUrl=item['backendUrl'])))
                     owned_processes[f'{prefix}studio'] = studio_process
                     report['ownedPids'][f'{prefix}studio'] = studio_process.pid
-                if coverage_profiles:
-                    profiles = {}
-                    report['playbackHostProfiles'] = profiles
-                    report['playbackPinReadPolicy'] = 'Owned default copy has executable cache disabled for an exact native READ fault'
-                    playback_profiles(owned, data, backend_project, studio_project, output, env, owned_processes, report['ownedPids'], profiles)
-                    browser_env['UX_PLAYBACK_PROFILES'] = json.dumps(profiles)
                 report['stage'] = 'journeys'
-                browser_command = ['pnpm', 'exec', 'playwright', 'test', '--config', 'tests/acceptance/playwright.config.ts']
-                if journey is not None:
-                    # Playwright greps project/file/title together; anchor the exact final title.
-                    browser_command.extend(['--grep', r'(?:^|\s)(?:' + '|'.join(re.escape(name) for name in sorted(selected)) + ')$'])
-                command(browser_command, output / 'journeys.log', cwd=studio_root / 'Studio', env=browser_env, pump=restart.pump if restart is not None else None)
+                # Playwright greps project/file/title together. Always run the exact current stock inventory.
+                browser_command = ['pnpm', 'exec', 'playwright', 'test', '--config', 'tests/acceptance/playwright.config.ts',
+                                   '--grep', journey_pattern(selected)]
+                command(browser_command, output / 'journeys.log', cwd=studio_product, env=browser_env)
                 report['executed'] = verdict(json.loads((output / 'playwright.json').read_text()), output, selected, composition)
         report['hostExitCodes'] = {key: process.returncode for key, process in owned_processes.items()}
         report['ownedRootRemoved'] = not data.exists()
@@ -1256,7 +1243,7 @@ def run(output, journey=None, studio_root=None, composition='normal'):
         if fixture_built:
             try:
                 command(['dotnet', 'build', str(backend_project), '-p:RestoreLockedMode=true', '-p:ElsaDashboardQualification=false', '-m:1', '-nr:false', '-v:q', '-nologo'], output / 'fixture-cleanup-build.log')
-                dll = backend_project.parent / 'bin/Debug/net10.0/Elsa.Workbench.dll'
+                dll = backend_project.parent / 'bin/Debug/net10.0/Elsa.Workbench.Host.dll'
                 markers = ('DashboardQualificationBootstrap', 'QualificationPrincipals', 'DashboardQualificationServiceExclusions', 'ActivityDataSelectionProof')
                 marker_absence = {marker: marker.encode() not in dll.read_bytes() and marker.encode('utf-16-le') not in dll.read_bytes() for marker in markers}
                 if not all(marker_absence.values()):
@@ -1280,10 +1267,24 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='New evidence directory outside disposable stores')
     parser.add_argument('--studio-root', type=Path, help='Optional clean committed Studio checkout; both frontend/backend revisions are recorded and fenced')
-    parser.add_argument('--journey', action='append', choices=sorted(JOURNEYS), help='Repeat for exact complete journeys across every project that owns them; default requires every normal journey')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--journey', action='append', choices=sorted(JOURNEYS), help='Repeat for exact complete journeys across every project that owns them; default requires every stock Workbench journey')
+    selection.add_argument('--ci-shard', help='Run one whole-journey group in the canonical nightly plan')
+    selection.add_argument('--external-auth-build', action='store_true', help='Build only the source Studio host for the separate owned managed sign-in job')
     parser.add_argument('--composition', choices=sorted(COMPOSITIONS), default='normal', help='Owned activity-data host composition; nonnormal modes require explicit journeys')
     args = parser.parse_args()
     def terminate(_signum, _frame):
         raise InterruptedError('Acceptance interrupted; owned hosts will be stopped')
     signal.signal(signal.SIGTERM, terminate)
-    run(args.output.resolve(), args.journey, args.studio_root, args.composition)
+    if (args.ci_shard or args.external_auth_build) and (args.studio_root or args.composition != 'normal'):
+        parser.error('Nightly qualification requires the current combined source checkout')
+    if args.external_auth_build:
+        build_external_auth_studio(args.output.resolve())
+    elif args.ci_shard:
+        from shards import current_plan
+        shard = next((group for group in current_plan() if group.name == args.ci_shard), None)
+        if shard is None:
+            parser.error('Unknown nightly shard')
+        run(args.output.resolve(), shard.journeys, shard=shard)
+    else:
+        run(args.output.resolve(), args.journey, args.studio_root, args.composition)

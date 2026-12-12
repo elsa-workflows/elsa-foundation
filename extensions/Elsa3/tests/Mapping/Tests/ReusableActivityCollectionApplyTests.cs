@@ -40,6 +40,29 @@ public sealed class ReusableActivityCollectionApplyTests
         Assert.Contains("\"True\"", subGraph, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_reusable_in_a_ForEach_body_imports_as_the_reusable_activity()
+    {
+        // #6309: the body node is rewritten to the reusable's activity version, not refused as an unmapped type.
+        var loop = Elsa3BuiltInConversionTests.Activity("loop", "Elsa.ForEach", ("items", Elsa3BuiltInConversionTests.Literal("[1]", "Object")));
+        loop.AdditionalProperties["body"] = ReusableActivityCollectionImportTests.Embed(ReusableActivityImportFixtures.Leaf("lookup-use", "acme.lookup"));
+        var collection = ReusableActivityImportFixtures.Collection(
+            ReusableActivityImportFixtures.Workflow("acme.lookup", "lookup-v1", 1, true, Elsa3FlowchartDiagnosticsTests.Write("looked-up")),
+            ReusableActivityImportFixtures.Workflow("acme.process-items", "process-v1", 1, false, Elsa3FlowchartDiagnosticsTests.Flowchart("caller-root", loop)));
+        var analyzer = new ReusableActivityCollectionAnalyzer();
+        var plan = await analyzer.AnalyzeAsync(collection);
+        var command = new ReusableActivityImportFixtures.CapturingCommand();
+        var importer = new ReusableActivityCollectionImporter(
+            analyzer, ReusableActivityImportFixtures.Materializer(Support.RealActivityCatalog.Create()), command, ReusableActivityImportFixtures.Validator());
+
+        await importer.ApplyAsync(new(plan.PlanId, collection, ["lookup-v1", "process-v1"]));
+
+        var mutation = Assert.IsType<ReusableActivityImportMutation>(command.Mutation);
+        var lookupVersionId = plan.Items.Single(x => x.SourceVersionId == "lookup-v1").ActivityDefinitionVersionId!;
+        var caller = mutation.Workflows.Single(x => x.Version.Id == "process-v1").Version.State;
+        Assert.Contains(lookupVersionId, System.Text.Json.JsonSerializer.Serialize(caller, Elsa.Serialization.Core.JsonBaseline.Options), StringComparison.Ordinal);
+    }
+
     private static Elsa3.Models.Elsa3WorkflowDefinition WithOutcomes(Elsa3.Models.Elsa3WorkflowDefinition definition, params string[] outcomes)
     {
         definition.Outcomes = outcomes;
@@ -47,7 +70,7 @@ public sealed class ReusableActivityCollectionApplyTests
     }
 
     [Fact]
-    public async Task Apply_materializes_dependency_closed_exact_rewrites_and_original_identity_wrappers()
+    public async Task Apply_materializes_dependency_closed_exact_rewrites_and_no_workflow_for_a_reusable()
     {
         var collection = ValidCollection();
         var analyzer = new ReusableActivityCollectionAnalyzer();
@@ -60,12 +83,12 @@ public sealed class ReusableActivityCollectionApplyTests
         Assert.False(result.NoOp);
         var mutation = Assert.IsType<ReusableActivityImportMutation>(command.Mutation);
         Assert.Equal(2, mutation.Activities.Count);
-        Assert.Equal(3, mutation.Workflows.Count);
+        // A reusable imports as its activity only: the consumer is the one workflow (2026-11-29, Joey).
+        Assert.Single(mutation.Workflows);
         var aItem = plan.Items.Single(x => x.SourceVersionId == "a-v1");
         var bItem = plan.Items.Single(x => x.SourceVersionId == "b-v1");
-        var aWrapper = mutation.Workflows.Single(x => x.Version.Id == "a-v1");
-        Assert.Equal("a", aWrapper.Definition.Id);
-        Assert.Equal(aItem.ActivityDefinitionVersionId, aWrapper.Version.State.RootActivity!.ActivityVersionId);
+        Assert.Null(aItem.WorkflowDefinitionId);
+        Assert.Null(aItem.WorkflowVersionId);
         var bGraph = mutation.Activities.Single(x => x.Version.Id == bItem.ActivityDefinitionVersionId);
         Assert.Contains(aItem.ActivityDefinitionVersionId!, bGraph.Version.GraphManifest.GetRawText(), StringComparison.Ordinal);
         var consumer = mutation.Workflows.Single(x => x.Version.Id == "consumer-v1");
@@ -126,7 +149,7 @@ public sealed class ReusableActivityCollectionApplyTests
 
         Assert.Equal(["valid-v1"], result.AppliedSourceVersionIds);
         Assert.Single(command.Mutation!.Activities);
-        Assert.Single(command.Mutation.Workflows);
+        Assert.Empty(command.Mutation.Workflows);
     }
 
     [Fact]
@@ -183,7 +206,7 @@ public sealed class ReusableActivityCollectionApplyTests
     private sealed class CapturingMaterializer : IReusableActivityImportMaterializer
     {
         public bool Called { get; private set; }
-        public ValueTask<ReusableActivityImportMutation> MaterializeAsync(ReusableActivityImportCollection collection, ReusableActivityImportPlan plan, IReadOnlyList<ReusableActivityImportItem> selection, CancellationToken cancellationToken = default)
+        public ValueTask<ReusableActivityImportMutation> MaterializeAsync(ReusableActivityImportCollection collection, ReusableActivityImportPlan plan, IReadOnlyList<ReusableActivityImportItem> selection, string? tenantId = null, CancellationToken cancellationToken = default)
         {
             Called = true;
             return ValueTask.FromResult(new ReusableActivityImportMutation(plan.PlanId, plan.CollectionId, selection.Select(x => x.SourceVersionId).ToArray(), [], []));

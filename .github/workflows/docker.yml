@@ -1,43 +1,33 @@
 name: Docker Images
 
-# Builds and pushes two Elsa 4 host images to Docker Hub:
+# Builds and pushes three Elsa 4 host images to Docker Hub:
 #   - elsaworkflows/elsa-workbench       — development and demo host
 #   - elsaworkflows/elsa-foundation-host — minimal Nuplane + CShells server host
+#   - elsaworkflows/elsa-essentials-host — the Essentials workflow profile built from Elsa Foundation
+# A manual profile build exports the SDK builder and the essentials, elsa3-import and core server profiles.
+# It requires explicit publication of the matching Foundation host by digest. A profile release also publishes
+# essentials and elsa3-import; core stays an Actions artifact.
+# A manual produce_core_pair dispatch builds the Core Server and Studio pair as Actions artifacts and pushes nothing.
 # The workbench is a development and demo host, not the shipped product; the
 # elsaworkflows/elsa-server name is reserved for the clean host once it exists.
 # The Elsa major version (4) is encoded in the image tags:
-#   - pushes to main produce latest + 4.0.0-preview.<run_number>
-# That tag is a build number and names no package version. The Elsa assemblies in both images
+#   - a standard manual publish from main produces latest + 4.0.0-preview.<run_number>
+# That tag is a build number and names no package version. The Elsa assemblies in every image
 # carry the versions the Packages workflow computes for the same commit (the versions job below).
-# Images are built only after a merge into main (once the Packages workflow completes for it) and on
-# manual dispatch for a commit on main (#2751). Pull requests build no image; until #2751 a PR that
-# changed a Dockerfile or another image input built both images without pushing. The cost is known:
-# a change that breaks an image build (a Dockerfile, Directory.Build.props, Directory.Packages.props,
-# the analyzers under essentials/build/Analyzers) is caught only by the post-merge build. #2087 is the
-# precedent: it added a root props file the Dockerfiles did not copy, and main stayed red for three
-# merges before anyone saw it.
+# Registry writers run only on a manual dispatch from main with an explicit publish option. A separate
+# manual Image Builder Core candidate builds from the selected workflow ref and does not publish.
 # Docker's maintained builder fans the platforms out to native x64 and ARM64
 # GitHub-hosted runners, then assembles the multi-platform manifest.
 #
-# MAIN BUILDS TAKE THE PACKAGES WORKFLOW'S OWN COMPUTATION (#2084, spec 150 FR-020). A push to
-# main used to make this workflow compute its own plan against publish-state's tip, racing the
-# Packages workflow's plan and write-back for the same commit: two independent reads of a record
-# one of them was about to change. Joining Packages' `publish-state` concurrency group does not fix
-# this - GitHub keeps only one PENDING run per group and cancels the older pending one, so a queued
-# image build could silently drop a queued publish run. Instead, a main build is triggered by
-# `workflow_run` once Packages completes. An admission job accepts only successful runs sourced
-# from push or workflow_dispatch; release completions stop before version resolution, and their
-# isolated concurrency group cannot cancel an admitted image build. The versions job then downloads
-# the exact run's `elsa-foundation-nuget-packages` artifact (uploaded by the pack job in packages.yml)
-# for `package-versions.props`, rather than planning again. Its Elsa package
-# versions are then exactly what Packages just computed (and, on a publish, exactly what it wrote to
-# the feed) for that commit - never a plan raced against the write-back.
+# MAIN BUILDS TAKE THE PACKAGES WORKFLOW'S OWN COMPUTATION (#2084, spec 150 FR-020). The versions job
+# selects the newest eligible successful push or manual Packages run for the exact main commit and
+# downloads its `elsa-foundation-nuget-packages` artifact for `package-versions.props`.
 #
 # docker/github-builder always builds the git context at the calling run's own commit (GITHUB_SHA),
-# which for `workflow_run` and `workflow_dispatch` is the ref's current tip, not an input the
+# which for `workflow_dispatch` is the selected ref's tip, not an input the
 # reusable workflow lets a caller override to an arbitrary historical commit. So the versions job
 # also refuses outright, rather than building silently against the wrong tree, if main has moved
-# past the commit the Packages run (or the dispatch input) named - see the "Refuse to build a commit
+# past the commit the dispatch input named - see the "Refuse to build a commit
 # main has moved past" step.
 #
 # POLICY DEPENDENCY: the job below calls a reusable workflow from another
@@ -57,33 +47,65 @@ name: Docker Images
 # applies to actions, not to reusable workflows.
 
 on:
-  workflow_run:
-    workflows: [Packages]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       commit:
         description: >-
-          Commit SHA on main to build. Uses the latest successful push or manual Packages run for that
-          commit and refuses if there is none. Also refuses if main has since moved past that
-          commit, because the builder can only build the branch's current tip (see the header
-          comment above).
+          Exact commit SHA at the selected ref. Standard builds require main and a successful Packages
+          run for that commit. The Image Builder Core candidate accepts any selected ref. The Core
+          pair accepts a main commit with a successful Packages run whose producer files match main.
         required: true
         type: string
+      publish:
+        description: >-
+          Publish the standard host images from main. With build_profiles, publish only the matching Foundation
+          base used to build the exported profiles.
+        required: false
+        type: boolean
+        default: false
+      build_profiles:
+        description: >-
+          Export the profile builder and the verified essentials, elsa3-import and core server profiles. Requires
+          publish or publish_profiles to provide the matching Foundation base by registry digest.
+        required: false
+        type: boolean
+        default: false
+      publish_profiles:
+        description: >-
+          Publish a matching Foundation host, profile builder and the verified essentials and elsa3-import
+          multi-platform profiles. Core is built and verified as an artifact only.
+        required: false
+        type: boolean
+        default: false
+      image_builder_core:
+        description: Verify a Core candidate with Nuplane Image Builder from this checkout.
+        required: false
+        type: boolean
+        default: false
+      produce_core_pair:
+        description: >-
+          Build the Core Server and Studio pair natively for this commit, which must be on main with a successful
+          Packages run. Artifacts only; pushes nothing. Select it by itself.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  # A noneligible completed workflow must not cancel an admitted build on the same branch.
-  group: docker-image-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || (github.event.workflow_run.event != 'push' && github.event.workflow_run.event != 'workflow_dispatch')) && format('ineligible-{0}', github.run_id) || github.ref }}
+  # Profile, artifact-only and non-publishing dispatches cannot cancel a standard publisher.
+  group: docker-image-${{ inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_core || inputs.produce_core_pair) && github.ref || format('manual-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
   admission:
-    name: Admit source event
+    name: Admit an explicit manual publication
+    # The two artifact-only modes skip admission, and with it every job that pushes an image.
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'elsa-workflows/elsa-foundation' &&
+      github.ref == 'refs/heads/main' && !(inputs.image_builder_core || inputs.produce_core_pair)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -94,14 +116,81 @@ jobs:
           ref: ${{ github.sha }}
       - id: admit
         env:
-          WORKFLOW_RUN_EVENT: ${{ github.event.workflow_run.event }}
-          WORKFLOW_RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          PUBLISH_IMAGES: ${{ inputs.publish }}
+          PUBLISH_PROFILES: ${{ inputs.publish_profiles }}
         run: python3 tools/contributor-checkpoints/workflow_guards.py docker-admission
+
+  # Core needs no settings/ directory or add-on feed, which Image Builder does not carry. Essentials needs both.
+  image-builder-core:
+    name: Verify Image Builder Core (${{ matrix.arch }})
+    if: github.event_name == 'workflow_dispatch' && inputs.image_builder_core && !inputs.produce_core_pair
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Check the requested build
+        env:
+          REQUESTED_COMMIT: ${{ inputs.commit }}
+          OTHER_MODES: ${{ inputs.publish || inputs.build_profiles || inputs.publish_profiles }}
+        run: |
+          if [[ "$REQUESTED_COMMIT" != "$GITHUB_SHA" || "$OTHER_MODES" == true ]]; then
+            echo "::error::Select the workflow ref's exact commit and use Image Builder Core by itself."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: docker/setup-docker-action@v5
+        with:
+          version: v28.5.2
+      - name: Build and verify an offline Core image
+        env:
+          ELSA_IMAGE_BUILDER_TARGET: linux/${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/profile-build" "$RUNNER_TEMP/profile-evidence"
+          python3 tools/docker-profiles/local-server-profile.py --profile core --image-builder --platform "$ELSA_IMAGE_BUILDER_TARGET" \
+            --output-root "$RUNNER_TEMP/profile-build" 2>&1 | tee "$RUNNER_TEMP/profile-evidence/build.log"
+          # shellcheck source=/dev/null
+          source "$RUNNER_TEMP"/profile-build/elsa-docker-profiles.*/demo.env
+          cp "$ELSA_PROFILE_DIR"/{recipe.json,recipe.lock.json,shells.json} "$RUNNER_TEMP/profile-evidence/"
+          python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant core --timeout 300 \
+            --log "$RUNNER_TEMP/profile-evidence/container.log" 2>&1 | tee "$RUNNER_TEMP/profile-evidence/smoke.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: image-builder-core-${{ matrix.arch }}
+          path: ${{ runner.temp }}/profile-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Artifact-only Core Server and Studio pair (#6619). The called workflow gets no secrets and pushes nothing.
+  core-pair:
+    name: Produce the Core pair as artifacts
+    if: github.event_name == 'workflow_dispatch' && inputs.produce_core_pair
+    uses: ./.github/workflows/core-pair-producer.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      commit: ${{ inputs.commit }}
+      exclusive: ${{ !(inputs.publish || inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_core) }}
 
   versions:
     name: Compute package versions
     needs: admission
-    # Both images are built with computed package versions (ADR 0067, spec 150, #2084, #2126), so each deps.json
+    # Every image is built with computed package versions (ADR 0067, spec 150, #2084, #2126), so each deps.json
     # records every Elsa package at the version the feed carries, and each production configuration declares its
     # Elsa shares host-provided: Nuplane then refuses a feed package that needs a newer one than the image carries.
     # The versions come from the Packages workflow run for the commit being built - never a plan this job computes
@@ -113,44 +202,39 @@ jobs:
     timeout-minutes: 15
     outputs:
       package-versions: ${{ steps.encode.outputs.package-versions }}
+      profiles: ${{ steps.profile-mode.outputs.profiles }}
+      profile-stage: ${{ steps.profile-mode.outputs.stage }}
+      # Retain this release identity when only failed downstream jobs are re-run.
+      profile-version: 4.0.0-preview.${{ github.run_number }}.${{ github.run_attempt }}
     steps:
       - name: Checkout workflow guards for manual run selection
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
 
-      # Find the Packages run to take the computation from, rather than planning again - the run that triggered this
-      # one, or for a manual dispatch, the newest successful push/manual Packages run for the requested commit.
+      # Use the newest successful push/manual Packages run for the requested commit without planning again.
       # Metadata-only release runs do not carry a computation artifact.
       - name: Resolve the Packages run to build from
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          PACKAGES_RUN_ID: ${{ github.event.workflow_run.id }}
-          PACKAGES_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           REQUESTED_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
-            run_id="$PACKAGES_RUN_ID"
-            commit="$PACKAGES_HEAD_SHA"
-          else
-            commit="$REQUESTED_COMMIT"
-            if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "::error title=Invalid commit SHA::Dispatch requires a full lowercase commit SHA on main."
-              exit 1
-            fi
-            push_runs=$(gh api "repos/$REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=push&head_sha=$commit&per_page=100" \
-              --jq '.workflow_runs')
-            manual_runs=$(gh api "repos/$REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=workflow_dispatch&head_sha=$commit&per_page=100" \
-              --jq '.workflow_runs')
-            runs=$(jq -cn --argjson push "$push_runs" --argjson manual "$manual_runs" '$push + $manual')
-            if ! run_id=$(REQUESTED_COMMIT="$commit" python3 tools/contributor-checkpoints/workflow_guards.py resolve-packages-run <<< "$runs"); then
-              echo "::error title=No successful Packages run::No successful Packages workflow run found on main for commit $commit. Push it and wait for Packages to succeed before dispatching an image build for it."
-              exit 1
-            fi
+          commit="$REQUESTED_COMMIT"
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error title=Invalid commit SHA::Dispatch requires a full lowercase commit SHA on main."
+            exit 1
+          fi
+          push_runs=$(gh api "repos/$REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=push&head_sha=$commit&per_page=100" \
+            --jq '.workflow_runs')
+          manual_runs=$(gh api "repos/$REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=workflow_dispatch&head_sha=$commit&per_page=100" \
+            --jq '.workflow_runs')
+          runs=$(jq -cn --argjson push "$push_runs" --argjson manual "$manual_runs" '$push + $manual')
+          if ! run_id=$(REQUESTED_COMMIT="$commit" python3 tools/contributor-checkpoints/workflow_guards.py resolve-packages-run <<< "$runs"); then
+            echo "::error title=No successful Packages run::No successful Packages workflow run found on main for commit $commit. Push it and wait for Packages to succeed before dispatching an image build for it."
+            exit 1
           fi
           if [[ ! "$commit" =~ ^[0-9a-f]{40}$ || ! "$run_id" =~ ^[0-9]+$ ]]; then
             echo "::error title=Invalid Packages run::The selected Packages run did not identify a full commit SHA and run id."
@@ -180,13 +264,34 @@ jobs:
         id: encode
         run: echo "package-versions=$(gzip -9n < "$RUNNER_TEMP/versions/package-versions.props" | base64 -w0)" >> "$GITHUB_OUTPUT"
 
+      - name: Select the server profile build and publication matrix
+        id: profile-mode
+        env:
+          RELEASE_ALL_PROFILES: ${{ inputs.build_profiles || inputs.publish_profiles }}
+        run: |
+          essentials='{"image":"elsa-server-essentials","destination":"elsaworkflows/elsa-essentials-host:profile-"}'
+          profiles='["essentials"]'
+          stage=$(jq -cn --argjson essentials "$essentials" '[$essentials]')
+          if [ "$RELEASE_ALL_PROFILES" = true ]; then
+            # Core is built, verified and exported, and never staged: it stays artifact-only.
+            profiles='["essentials","elsa3-import","core"]'
+            stage=$(jq -cn --argjson essentials "$essentials" '[
+              {"image":"elsa-profile-builder","destination":"elsaworkflows/elsa-foundation-host:builder-"},
+              {"image":"elsa-server-elsa3-import","destination":"elsaworkflows/elsa-foundation-host:elsa3-import-"},
+              $essentials
+            ]')
+          fi
+          echo "profiles=$profiles" >> "$GITHUB_OUTPUT"
+          echo "stage=$stage" >> "$GITHUB_OUTPUT"
+
   build-and-push:
     name: Build & push elsa-workbench
+    if: inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles)
     needs: versions
     # Pinned to an exact release, not the floating @v1. This workflow pins the
     # BuildKit and Buildx versions the build runs on, and a frontend older than
     # that BuildKit fails the build outright -- see the `# syntax=` pin in
-    # apps/Elsa.Workbench/Dockerfile. On the floating tag an upstream
+    # server/apps/Elsa.Workbench.Host/Dockerfile. On the floating tag an upstream
     # release moves BuildKit under us and breaks main with no change of ours;
     # pinned, that becomes a deliberate bump where both pins move together.
     uses: docker/github-builder/.github/workflows/build.yml@v1.16.0
@@ -198,7 +303,7 @@ jobs:
       sbom: true
       push: true
       context: .
-      file: apps/Elsa.Workbench/Dockerfile
+      file: server/apps/Elsa.Workbench.Host/Dockerfile
       # An empty value fails the build rather than falling back to a source build (see the Dockerfile).
       build-args: |
         ELSA_PACKAGE_VERSIONS=${{ needs.versions.outputs.package-versions }}
@@ -222,9 +327,10 @@ jobs:
   build-and-push-foundation-host:
     name: Build & push elsa-foundation-host
     needs: versions
+    if: inputs.publish == true || inputs.publish_profiles == true
     # Same pinned reusable builder as the workbench job above (see the pinning note there):
     # the BuildKit/Buildx versions must match the `# syntax=` pin in
-    # apps/Elsa.Foundation.Host/Dockerfile.
+    # server/apps/Elsa.Foundation.Host/Dockerfile.
     uses: docker/github-builder/.github/workflows/build.yml@v1.16.0
     permissions:
       contents: read
@@ -234,7 +340,7 @@ jobs:
       sbom: true
       push: true
       context: .
-      file: apps/Elsa.Foundation.Host/Dockerfile
+      file: server/apps/Elsa.Foundation.Host/Dockerfile
       # An empty value fails the build rather than falling back to a source build (see the Dockerfile).
       build-args: |
         ELSA_PACKAGE_VERSIONS=${{ needs.versions.outputs.package-versions }}
@@ -244,7 +350,7 @@ jobs:
       cache-scope: elsa-foundation-host
       meta-images: elsaworkflows/elsa-foundation-host
       meta-tags: |
-        type=sha
+        type=sha,enable=${{ !(inputs.build_profiles || inputs.publish_profiles) }}
         type=raw,value=4.0.0-preview.${{ github.run_number }}
       labels: |
         org.opencontainers.image.title=Elsa Foundation Host
@@ -278,7 +384,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$SIGNED" = true
-          python3 tools/ci/verify_image_evidence.py "docker.io/elsaworkflows/elsa-workbench@$DIGEST" --application Elsa.Workbench \
+          python3 tools/ci/verify_image_evidence.py "docker.io/elsaworkflows/elsa-workbench@$DIGEST" --application Elsa.Workbench.Host \
             --builder-run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - name: Log in for verified tag promotion
         uses: docker/login-action@v3
@@ -305,7 +411,7 @@ jobs:
     steps:
       - name: Record staged versioned image before verification
         run: |
-          echo "Staged $IMAGE at $DIGEST (sha-${GITHUB_SHA:0:7}, 4.0.0-preview.$GITHUB_RUN_NUMBER)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Staged $IMAGE at $DIGEST (4.0.0-preview.$GITHUB_RUN_NUMBER)." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -320,11 +426,13 @@ jobs:
           python3 tools/ci/verify_image_evidence.py "docker.io/elsaworkflows/elsa-foundation-host@$DIGEST" --application Elsa.Foundation.Host \
             --builder-run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - name: Log in for verified tag promotion
+        if: inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles)
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
       - name: Promote verified index to latest
+        if: inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles)
         env:
           SOURCE_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
@@ -332,3 +440,310 @@ jobs:
       - name: Report incomplete image publication
         if: failure()
         run: echo "Incomplete publication for $IMAGE@$DIGEST. Inspect the failed verification or promotion step and check latest by digest." >> "$GITHUB_STEP_SUMMARY"
+
+  profile-builder:
+    name: Build profile tooling (${{ matrix.arch }})
+    needs: [versions, build-and-push-foundation-host]
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      PLATFORM: linux/${{ matrix.arch }}
+      FOUNDATION_IMAGE: elsaworkflows/elsa-foundation-host@${{ needs.build-and-push-foundation-host.outputs.digest }}
+      PROFILE_BUILDER_IMAGE: elsa-profile-builder:4.0.0-preview.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the release-matched profile builder
+        shell: bash
+        env:
+          PACKAGE_VERSIONS: ${{ needs.versions.outputs.package-versions }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/versions"
+          printf '%s' "$PACKAGE_VERSIONS" | base64 -d | gunzip > "$RUNNER_TEMP/versions/package-versions.props"
+          docker build --platform "$PLATFORM" --build-arg FOUNDATION_IMAGE \
+            --build-context versions="$RUNNER_TEMP/versions" -f docker/profiles/builder.Dockerfile \
+            -t "$PROFILE_BUILDER_IMAGE" .
+      - name: Resolve one pair of release locks per profile
+        if: matrix.arch == 'amd64'
+        shell: bash
+        env:
+          SERVER_PROFILES: ${{ needs.versions.outputs.profiles }}
+        run: |
+          for profile in $(jq -r '.[]' <<< "$SERVER_PROFILES"); do
+            docker build --platform "$PLATFORM" --build-arg FOUNDATION_IMAGE --build-arg PROFILE_BUILDER_IMAGE \
+              --target locks --output "type=local,dest=$RUNNER_TEMP/locks/$profile" "docker/profiles/$profile"
+          done
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'amd64'
+        with:
+          name: elsa-profile-locks-${{ github.run_number }}
+          path: ${{ runner.temp }}/locks/
+          overwrite: true
+          retention-days: 7
+      - name: Export the native builder
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/builder"
+          docker save "$PROFILE_BUILDER_IMAGE" | gzip -1 > "$RUNNER_TEMP/builder/image.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elsa-profile-builder-${{ matrix.arch }}-${{ github.run_number }}
+          path: ${{ runner.temp }}/builder/
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  package-profiles:
+    name: Verify and export ${{ matrix.profile }} (${{ matrix.arch }})
+    needs: [versions, build-and-push-foundation-host, profile-builder]
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON(needs.versions.outputs.profiles) }}
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      PROFILE: ${{ matrix.profile }}
+      PLATFORM: linux/${{ matrix.arch }}
+      FOUNDATION_IMAGE: elsaworkflows/elsa-foundation-host@${{ needs.build-and-push-foundation-host.outputs.digest }}
+      PROFILE_BUILDER_IMAGE: elsa-profile-builder:4.0.0-preview.${{ github.run_number }}
+      IMAGE: elsa-server-${{ matrix.profile }}:4.0.0-preview.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: elsa-profile-builder-${{ matrix.arch }}-${{ github.run_number }}
+          path: ${{ runner.temp }}/builder
+      - uses: actions/download-artifact@v4
+        with:
+          name: elsa-profile-locks-${{ github.run_number }}
+          path: ${{ runner.temp }}/locks
+      - name: Build the locked profile and verify offline startup
+        run: |
+          docker load -i "$RUNNER_TEMP/builder/image.tar.gz"
+          cp "$RUNNER_TEMP/locks/$PROFILE/"*.lock.json "docker/profiles/$PROFILE/"
+          docker build --platform "$PLATFORM" --build-arg FOUNDATION_IMAGE --build-arg PROFILE_BUILDER_IMAGE \
+            -t "$IMAGE" "docker/profiles/$PROFILE"
+          python3 tools/docker-profiles/smoke.py "$IMAGE" --variant "$PROFILE" --timeout 300 > "$RUNNER_TEMP/profile-smoke.jsonl"
+          cat "$RUNNER_TEMP/profile-smoke.jsonl"
+      - name: Export the tested image and its build inputs
+        shell: bash
+        env:
+          PACKAGE_VERSIONS: ${{ needs.versions.outputs.package-versions }}
+        run: |
+          bundle="$RUNNER_TEMP/profile-image"
+          mkdir "$bundle"
+          image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+          cp "$RUNNER_TEMP/profile-smoke.jsonl" "$bundle/smoke.jsonl"
+          jq -se --arg id "$image_id" 'length > 0 and all(.[]; .imageId == $id)' "$bundle/smoke.jsonl" > /dev/null
+          docker save "$IMAGE" | gzip -1 > "$bundle/image.tar.gz"
+          archive_digest=$(sha256sum "$bundle/image.tar.gz" | cut -d ' ' -f 1)
+          cp "docker/profiles/$PROFILE/"{Dockerfile,packages.txt,packages.lock.json,nuplane.lock.json,shells.json} "$bundle/"
+          if [ "$PROFILE" = essentials ]; then
+            cp -r "docker/profiles/$PROFILE/"{settings,presets} "$bundle/"
+            cp "docker/profiles/$PROFILE/shells.Production.json" "$bundle/"
+          fi
+          printf '%s' "$PACKAGE_VERSIONS" | base64 -d | gunzip > "$bundle/package-versions.props"
+          builder_id=$(docker image inspect --format '{{.Id}}' "$PROFILE_BUILDER_IMAGE")
+          jq -n --arg profile "$PROFILE" --arg image "$IMAGE" --arg base "$FOUNDATION_IMAGE" \
+            --arg builder "$PROFILE_BUILDER_IMAGE" --arg builderId "$builder_id" \
+            --arg platform "$PLATFORM" --arg commit "$GITHUB_SHA" --arg imageId "$image_id" \
+            --arg archiveSha256 "$archive_digest" \
+            '{profile: $profile, image: $image, imageId: $imageId, archiveSha256: $archiveSha256, foundationImage: $base, builderImage: $builder, builderId: $builderId, platform: $platform, commit: $commit}' \
+            > "$bundle/build.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elsa-server-${{ matrix.profile }}-${{ matrix.arch }}-${{ github.run_number }}
+          path: ${{ runner.temp }}/profile-image/
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  stage-profile-images:
+    name: Stage tested ${{ matrix.image }} images
+    needs: [versions, package-profiles, build-and-push-foundation-host, verify-elsa-foundation-host]
+    if: inputs.publish_profiles == true || (inputs.publish == true && !inputs.build_profiles)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.versions.outputs.profile-stage) }}
+    env:
+      ARTIFACT: ${{ matrix.image }}
+      IMAGE: ${{ matrix.image }}:4.0.0-preview.${{ github.run_number }}
+      TARGET: ${{ matrix.destination }}${{ needs.versions.outputs.profile-version }}
+      VERSION: ${{ needs.versions.outputs.profile-version }}
+      RECORD_ESSENTIALS_RECEIPT: ${{ matrix.image == 'elsa-server-essentials' && !(inputs.build_profiles || inputs.publish_profiles) }}
+      FOUNDATION_IMAGE: elsaworkflows/elsa-foundation-host@${{ needs.build-and-push-foundation-host.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.image }}-amd64-${{ github.run_number }}
+          path: ${{ runner.temp }}/artifacts/amd64
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.image }}-arm64-${{ github.run_number }}
+          path: ${{ runner.temp }}/artifacts/arm64
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Push the tested native images under architecture-specific tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          foundation_label='org.opencontainers.image.base.name'
+          if [ "$ARTIFACT" = elsa-profile-builder ]; then foundation_label='io.elsaworkflows.profile.foundation-image'; fi
+          native_digests='{}'
+          for arch in amd64 arm64; do
+            bundle="$RUNNER_TEMP/artifacts/$arch"
+            archive="$bundle/image.tar.gz"
+            if [ "$ARTIFACT" != elsa-profile-builder ]; then
+              archive_digest=$(sha256sum "$archive" | cut -d ' ' -f 1)
+              image_id=$(jq -er --arg image "$IMAGE" --arg base "$FOUNDATION_IMAGE" --arg platform "linux/$arch" \
+                --arg commit "$GITHUB_SHA" --arg archiveSha256 "$archive_digest" '
+                select(.image == $image and .foundationImage == $base and .platform == $platform and
+                       .commit == $commit and .archiveSha256 == $archiveSha256) |
+                .imageId | select(test("^sha256:[0-9a-f]{64}$"))' "$bundle/build.json")
+              jq -se --arg id "$image_id" 'length > 0 and all(.[]; .imageId == $id)' "$bundle/smoke.jsonl" > /dev/null
+            fi
+            docker load -i "$archive"
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" = "linux/$arch"
+            test "$(docker image inspect "$IMAGE" | jq -r --arg label "$foundation_label" '.[0].Config.Labels[$label]')" = "$FOUNDATION_IMAGE"
+            loaded_id=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+            if [ "$ARTIFACT" != elsa-profile-builder ]; then
+              python3 tools/docker-profiles/archive_identity.py "$archive" "$IMAGE" "$image_id" "$loaded_id"
+            fi
+            staged_tag="$TARGET-$arch"
+            docker tag "$loaded_id" "$staged_tag"
+            if [ "$RECORD_ESSENTIALS_RECEIPT" = true ]; then
+              push_log="$RUNNER_TEMP/essentials-$arch-push.log"
+              docker push "$staged_tag" 2>&1 | tee "$push_log"
+              pushed_digest=$(awk '$2 == "digest:" {print $3}' "$push_log")
+              [[ "$pushed_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+              staged_digest=$(docker buildx imagetools inspect "$staged_tag" --format '{{json .Manifest}}' | jq -er .digest)
+              test "$staged_digest" = "$pushed_digest"
+              native_digests=$(jq -c --arg arch "$arch" --arg digest "$pushed_digest" '. + {($arch): $digest}' <<< "$native_digests")
+            else
+              docker push "$staged_tag"
+            fi
+            docker image rm "$IMAGE"
+          done
+          if [ "$RECORD_ESSENTIALS_RECEIPT" = true ]; then
+            mkdir -p "$RUNNER_TEMP/essentials-native-receipt"
+            jq -n --arg repository "${TARGET%:*}" --arg version "$VERSION" --arg commit "$GITHUB_SHA" \
+              --argjson nativeDigests "$native_digests" '{repository: $repository, version: $version, commit: $commit, nativeDigests: $nativeDigests}' \
+              > "$RUNNER_TEMP/essentials-native-receipt/staged.json"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: env.RECORD_ESSENTIALS_RECEIPT == 'true'
+        with:
+          name: elsa-essentials-native-receipt-${{ needs.versions.outputs.profile-version }}
+          path: ${{ runner.temp }}/essentials-native-receipt/staged.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish-profile-release:
+    name: Publish the matched profile release
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_profiles
+    needs: [versions, stage-profile-images, build-and-push-foundation-host]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      FOUNDATION: elsaworkflows/elsa-foundation-host
+      DIGEST: ${{ needs.build-and-push-foundation-host.outputs.digest }}
+      VERSION: ${{ needs.versions.outputs.profile-version }}
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Publish Foundation and its builder before exposing profile tags
+        shell: bash
+        run: |
+          docker buildx imagetools create -t "$FOUNDATION:$VERSION" "$FOUNDATION@$DIGEST"
+          actual=$(docker buildx imagetools inspect "$FOUNDATION:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          test "$actual" = "$DIGEST"
+          essentials="elsaworkflows/elsa-essentials-host:profile-$VERSION"
+          for target in "$FOUNDATION:builder-$VERSION" \
+            "$FOUNDATION:essentials-$VERSION" "$FOUNDATION:elsa3-import-$VERSION" \
+            "$essentials"; do
+            # The Foundation essentials tag joins the same tested native Essentials images, staged once.
+            source="$target"
+            if [ "$target" = "$FOUNDATION:essentials-$VERSION" ]; then source="$essentials"; fi
+            docker buildx imagetools create -t "$target" "$source-amd64" "$source-arm64"
+            manifest=$(docker buildx imagetools inspect "$target" --format '{{json .Manifest}}')
+            jq -e '([.manifests[].platform | select(.os=="linux") | .architecture] | sort) == ["amd64","arm64"]' <<< "$manifest"
+            printf '%s@%s\n' "$target" "$(jq -r .digest <<< "$manifest")" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+
+  build-and-push-essentials-host:
+    name: Publish the qualified Elsa Essentials profile to the existing tags
+    if: inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles)
+    needs: [versions, stage-profile-images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: elsaworkflows/elsa-essentials-host
+      VERSION: ${{ needs.versions.outputs.profile-version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: elsa-essentials-native-receipt-${{ needs.versions.outputs.profile-version }}
+          path: ${{ runner.temp }}/essentials-native-receipt
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Verify the native image pair and publish the existing release tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          native_digests=$(jq -ser --arg repository "$REPOSITORY" --arg version "$VERSION" --arg commit "$GITHUB_SHA" '
+            select(length == 1) | .[0] |
+            select(.repository == $repository and .version == $version and .commit == $commit) |
+            [.nativeDigests.amd64, .nativeDigests.arm64] |
+            select(all(.[]; type == "string" and test("^sha256:[0-9a-f]{64}$")) and .[0] != .[1]) | @tsv' \
+            "$RUNNER_TEMP/essentials-native-receipt/staged.json")
+          read -r amd64_digest arm64_digest <<< "$native_digests"
+          staged="$REPOSITORY:profile-$VERSION"
+          metadata="$RUNNER_TEMP/essentials-index.json"
+          docker buildx imagetools create --metadata-file "$metadata" -t "$staged" \
+            "$REPOSITORY@$amd64_digest" "$REPOSITORY@$arm64_digest"
+          digest=$(jq -er '."containerimage.descriptor".digest | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata")
+          manifest=$(docker buildx imagetools inspect "$staged" --format '{{json .Manifest}}')
+          test "$(jq -er .digest <<< "$manifest")" = "$digest"
+          jq -e '([.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest") | (.platform.os + "/" + .platform.architecture)] | sort) == ["linux/amd64","linux/arm64"]' <<< "$manifest"
+          source="$REPOSITORY@$digest"
+          docker buildx imagetools create \
+            -t "$REPOSITORY:4.0.0-preview.$GITHUB_RUN_NUMBER" \
+            -t "$REPOSITORY:sha-${GITHUB_SHA:0:7}" "$source"
+          previous=$(docker buildx imagetools inspect "$REPOSITORY:latest" --format '{{json .Manifest}}' | jq -er .digest)
+          current=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            printf 'Versioned Essentials image retained for %s. Main is %s.\n' "$GITHUB_SHA" "$current" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf 'Previous latest %s@%s\n' "$REPOSITORY" "$previous" >> "$GITHUB_STEP_SUMMARY"
+          docker buildx imagetools create -t "$REPOSITORY:latest" "$source"
+          actual=$(docker buildx imagetools inspect "$REPOSITORY:latest" --format '{{json .Manifest}}' | jq -er .digest)
+          test "$actual" = "$digest"
+          printf 'Published %s from %s\n' "$source" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,5 @@
 using Elsa.Tasks.Schedules;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Elsa3.Activities.Design.Import.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

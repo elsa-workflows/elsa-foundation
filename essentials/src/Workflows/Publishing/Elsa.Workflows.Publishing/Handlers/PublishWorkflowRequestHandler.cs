@@ -87,7 +87,8 @@ public sealed class PublishWorkflowRequestHandler(
         if (expressionValidation.State != ExpressionDraftValidationState.Valid)
             throw new ExpressionPublicationValidationException(expressionValidation);
         var now = timeProvider.GetUtcNow();
-        var executable = await CompileAsync(request.VersionId, request.TenantId, now, cancellationToken);
+        var conversionWarnings = new PublicationConversionWarnings();
+        var executable = await CompileAsync(request.VersionId, request.TenantId, now, cancellationToken, conversionWarnings);
         var identity = executable.Identity;
         var resolvedReview = request.PreflightToken is { } preflightToken
             ? await (snapshotReviews ?? throw new InvalidOperationException("Publication snapshot review services are not configured."))
@@ -132,20 +133,30 @@ public sealed class PublishWorkflowRequestHandler(
 
         var resolved = plan.ResolvedAction;
         var slot = plan.Slot;
+        IReadOnlyList<string> warnings = conversionWarnings.Items.Select(warning => warning.Message).ToArray();
+        var reference = await BuildSourceReferenceAsync(executable, publicationId, resolved.SlotName, request.TenantId, now, cancellationToken);
         if (slot is { ActiveActivationId: { } activePublicationId, Source: { } activeSource } &&
             activeSource.IsSameOwnerAs(PublicationActivator.Source))
         {
             var current = await publicationStore.FindAsync(activePublicationId, cancellationToken);
+            // Spec 1222 FR-024: a literal script read that now resolves to another declaration than the version being
+            // replaced is a warning.
+            if (current is not null && !StringComparer.Ordinal.Equals(current.ArtifactId, identity.ArtifactId))
+            {
+                warnings = warnings.Concat(ScriptReadShadowChanges.Find(await executableStore.FindAsync(current.ArtifactId, cancellationToken), executable)).ToArray();
+                foreach (var warning in warnings)
+                    logger?.LogWarning("Publish: {Warning}", warning);
+            }
+
             if (current is not null &&
                 StringComparer.Ordinal.Equals(current.ArtifactId, identity.ArtifactId) &&
                 plan.Result.Changes.All(change => change.Change == PublicationTriggerChangeKind.Retained))
             {
-                if (await AlreadyPublishedAsync(executable, current, resolved.SlotName, request.TenantId, cancellationToken) is { } answer)
-                    return answer;
+                if (await AlreadyPublishedAsync(executable, current, resolved.SlotName, request.TenantId, cancellationToken, reference) is { } answer)
+                    return answer with { Warnings = warnings.Count == 0 ? answer.Warnings : warnings };
             }
         }
 
-        var reference = await BuildSourceReferenceAsync(executable, publicationId, resolved.SlotName, request.TenantId, now, cancellationToken);
         var candidate = new PublicationRecord(
             publicationId,
             WorkflowActivationSlotIdentity.Create(identity.DefinitionId, resolved.SlotName),
@@ -173,14 +184,18 @@ public sealed class PublishWorkflowRequestHandler(
         if (!StringComparer.Ordinal.Equals(activation.Publication.PublicationId, publicationId))
         {
             var served = activation.Publication;
-            return await AlreadyPublishedAsync(executable, served, resolved.SlotName, request.TenantId, cancellationToken)
+            var existing = await AlreadyPublishedAsync(executable, served, resolved.SlotName, request.TenantId, cancellationToken)
                 ?? throw ActivationFailed(served.PublicationId, served.WorkflowDefinitionId, new PublicationFailure(
                     PublicationFailureCodes.PublicationActivationFailed,
                     $"Publication '{served.PublicationId}' already serves definition '{served.WorkflowDefinitionId}' slot '{resolved.SlotName}', " +
                     "but its source reference is gone. It is not reported as published."));
+            return existing with { Warnings = warnings.Count == 0 ? existing.Warnings : warnings };
         }
 
-        return PublishedWorkflowView.From(executable, reference, activation.Publication);
+        return PublishedWorkflowView.From(executable, reference, activation.Publication) with
+        {
+            Warnings = warnings.Count == 0 ? null : warnings
+        };
     }
 
     /// <summary>
@@ -193,12 +208,15 @@ public sealed class PublishWorkflowRequestHandler(
         PublicationRecord publication,
         string slotName,
         string? tenantId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        WorkflowExecutableSourceReference? candidateReference = null)
     {
         var reference = publication.SourceReferenceId is { } sourceReferenceId
             ? await sourceReferenceStore.FindAsync(sourceReferenceId, cancellationToken)
             : null;
-        return reference is { DeletedAt: null } && StringComparer.Ordinal.Equals(reference.TenantId, tenantId)
+        return reference is { DeletedAt: null } &&
+               StringComparer.Ordinal.Equals(reference.TenantId, tenantId) &&
+               (candidateReference is null || WorkflowExecutableSourceReferenceComparer.SameInspectionSidecars(reference, candidateReference))
             ? PublishedWorkflowView.From(
                 executable,
                 reference,
@@ -253,7 +271,8 @@ public sealed class PublishWorkflowRequestHandler(
         string versionId,
         string? tenantId,
         DateTimeOffset now,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        Elsa.Expressions.Core.Contracts.IExecutionWarningSink warnings) =>
         compiler.CompileAsync(
             new WorkflowExecutableCompileRequest(
                 versionId,
@@ -263,7 +282,7 @@ public sealed class PublishWorkflowRequestHandler(
                 ExpiresAt: null,
                 PublishedArtifactPrefix,
                 new Dictionary<string, string> { ["slice"] = "workflow-execution-vertical-slice" },
-                tenantId),
+                tenantId) { Warnings = warnings },
             cancellationToken);
 
     private static PublicationRequestIntent? RequestIntent(PublicationAction? action, string? slotName) =>
@@ -311,6 +330,12 @@ public sealed class PublishWorkflowRequestHandler(
                     placementSidecars?.GetPresentation(identity.DefinitionVersionId)));
     }
 
+    private sealed class PublicationConversionWarnings : Elsa.Expressions.Core.Contracts.IExecutionWarningSink
+    {
+        public List<Elsa.Expressions.Core.Models.ExecutionWarning> Items { get; } = [];
+        public void Report(Elsa.Expressions.Core.Models.ExecutionWarning warning) => Items.Add(warning);
+    }
+
 }
 
 public sealed class PublicationActivationException(PublicationFailure? failure)
@@ -324,4 +349,6 @@ public sealed class PublicationPreflightConflictException(IReadOnlyCollection<Pu
 {
     public IReadOnlyCollection<PublicationTriggerConflict> Conflicts { get; } = conflicts;
     public string Code => PublicationFailureCodes.TriggerConflict;
+
+
 }

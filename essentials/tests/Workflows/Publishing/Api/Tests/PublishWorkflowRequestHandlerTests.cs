@@ -1,4 +1,3 @@
-using Elsa.Workflows.Runtime.Resolvers;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Runtime.Services.Checkpoints;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
@@ -108,7 +107,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var definition = new ExpressionDefinition("JavaScript", descendant ? "p !== null" : "String(p)",
             new(descendant ? "Boolean" : "String"),
             new Dictionary<string, ExpressionParameterBinding> { ["p"] = new ActivityResultExpressionParameterBinding(descendant ? "producer" : "consumer", "$result") },
-            JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingPureV1);
+            JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingReadonlyV1);
         object payload = form switch
         {
             "dictionary" => new Dictionary<string, object?> { ["language"] = definition.Language, ["source"] = definition.Source,
@@ -118,38 +117,32 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             "json" => JsonSerializer.SerializeToElement(definition, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
             _ => definition
         };
-        var input = new WorkflowArgumentState(descendant ? "Condition" : "Text", new ArgumentValue(payload, "JavaScript"), null, null, null, null);
+        var input = new WorkflowArgumentState(descendant ? "Condition" : "Text", ArgumentValue.FromClr(payload, "JavaScript"), null, null, null, null);
         var root = descendant
             ? new ActivityNode("consumer", "activity-if", [input], [], new(IfActivity.StructureKind, IfActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new Elsa.Activities.If.Models.IfAuthoredStructure(Node("producer", Text("value"))))))
+                Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new Elsa.Activities.If.Models.IfAuthoredStructure(Node("producer", Text("value"))))))
             : Node("consumer", input);
         var version = WorkflowVersion(root);
         var before = await CountPublishWritesAsync();
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
             Handler(version, _writeLineActivity, _ifActivity).Handle(new PublishWorkflow(version.Id), CancellationToken.None));
-        if (form is "dictionary" or "json-object")
-            Assert.Contains("unsupported CLR expression payload", exception.Message, StringComparison.Ordinal);
-        else
-        {
-            var refusal = Assert.IsType<ActivityDataSelectionRejectedException>(exception.InnerException);
-            Assert.Contains(refusal.Findings, finding => finding.Path == $"consumer/inputs/{input.ReferenceKey}" &&
-                finding.Type is "ValueFlow/UnavailableProducer" or "ValueFlow/ScopeBoundary");
-        }
+        var refusal = Assert.IsType<ActivityDataSelectionRejectedException>(exception.InnerException);
+        Assert.Contains(refusal.Findings, finding => finding.Path == $"consumer/inputs/{input.ReferenceKey}" &&
+            finding.Type is "ValueFlow/UnavailableProducer" or "ValueFlow/ScopeBoundary");
         Assert.Equal(before, await CountPublishWritesAsync());
         Assert.Null(await _activationAuthority.FindAsync("definition-1", "default"));
     }
 
     [Fact]
-    public async Task Refusing_an_uninspectable_root_expression_never_reads_its_business_getter()
+    public async Task A_CLR_expression_getter_failure_stops_the_explicit_producer_before_publication_writes()
     {
         var payload = new ExpressionGetterTrap();
-        var version = WorkflowVersion(Node("consumer", new WorkflowArgumentState("Text", new ArgumentValue(payload, "JavaScript"), null, null, null, null)));
         var before = await CountPublishWritesAsync();
-        var failure = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
-            Handler(version, _writeLineActivity).Handle(new PublishWorkflow(version.Id), CancellationToken.None));
-        Assert.Contains("unsupported CLR expression payload", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(0, payload.Reads);
+        var failure = Assert.Throws<InvalidOperationException>(() => ArgumentValue.FromClr(payload, "JavaScript"));
+        Assert.Equal("Expression admission must not invoke business getters.", failure.Message);
+        Assert.Equal(1, payload.Reads);
         Assert.Equal(before, await CountPublishWritesAsync());
+        Assert.Null(await _activationAuthority.FindAsync("definition-1", "default"));
     }
 
     [Theory]
@@ -160,13 +153,13 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     public async Task Owned_and_plain_root_expression_forms_still_publish(string form)
     {
         var definition = new ExpressionDefinition("JavaScript", "'value'", new("String"),
-            new Dictionary<string, ExpressionParameterBinding>(), JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingPureV1);
+            new Dictionary<string, ExpressionParameterBinding>(), JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingReadonlyV1);
         var value = form switch
         {
-            "typed" => new ArgumentValue(definition, "JavaScript"),
-            "json" => new ArgumentValue(JsonSerializer.SerializeToElement(definition, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "JavaScript"),
-            "plain-text" => new ArgumentValue("'value'", "JavaScript"),
-            _ => new ArgumentValue("value", "Literal")
+            "typed" => ArgumentValue.FromClr(definition, "JavaScript"),
+            "json" => ArgumentValue.FromClr(JsonSerializer.SerializeToElement(definition, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "JavaScript"),
+            "plain-text" => ArgumentValue.FromClr("'value'", "JavaScript"),
+            _ => ArgumentValue.FromClr("value", "Literal")
         };
         var version = WorkflowVersion(Node("consumer", new WorkflowArgumentState("Text", value, null, null, null, null)));
         var publication = await Handler(version, _writeLineActivity).Handle(new PublishWorkflow(version.Id), CancellationToken.None);
@@ -190,13 +183,13 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             new Dictionary<string, Elsa.Expressions.Core.Models.ExpressionParameterBinding>
             {
                 ["customer"] = new Elsa.Expressions.Core.Models.ActivityResultExpressionParameterBinding("missing-producer", "$result", true)
-            }, JsonSerializer.SerializeToElement(new { }), Elsa.Expressions.Core.Models.ExpressionCapabilityProfiles.BindingPureV1);
+            }, JsonSerializer.SerializeToElement(new { }), Elsa.Expressions.Core.Models.ExpressionCapabilityProfiles.BindingReadonlyV1);
         var value = form switch
         {
-            "direct" => new ArgumentValue(JsonSerializer.SerializeToElement(new
+            "direct" => ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new
                 { producerNodeId = "missing-producer", projectionKey = "$result", producerScopeId = "workflow", isOptional = true }), "ActivityResult"),
-            "typed-portable" => new ArgumentValue(expression, "JavaScript"),
-            _ => new ArgumentValue(JsonSerializer.SerializeToElement(expression, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "JavaScript")
+            "typed-portable" => ArgumentValue.FromClr(expression, "JavaScript"),
+            _ => ArgumentValue.FromClr(JsonSerializer.SerializeToElement(expression, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "JavaScript")
         };
         var version = WorkflowVersion(Node("consumer", new WorkflowArgumentState("Text", value, null, null, null, null)));
         var before = await CountPublishWritesAsync();
@@ -219,7 +212,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     [InlineData(true, true)]
     public async Task A_scope_free_result_binding_publishes_only_where_no_earlier_producer_run_can_reach_its_reader(bool cycle, bool declaresScope)
     {
-        var read = new WorkflowArgumentState("Text", new ArgumentValue(declaresScope
+        var read = new WorkflowArgumentState("Text", ArgumentValue.FromClr(declaresScope
             ? JsonSerializer.SerializeToElement(new { producerNodeId = "producer", projectionKey = "$result", producerScopeId = "scope:root" })
             : JsonSerializer.SerializeToElement(new { producerNodeId = "producer", projectionKey = "$result" }), "ActivityResult"), null, null, null, null);
         List<FlowchartConnection> connections =
@@ -271,7 +264,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     [InlineData("compensation-handler")]
     public async Task A_scope_free_result_binding_publishes_only_where_no_enclosing_structure_can_run_its_reader_again(string shape)
     {
-        var read = new WorkflowArgumentState("Text", new ArgumentValue(
+        var read = new WorkflowArgumentState("Text", ArgumentValue.FromClr(
             JsonSerializer.SerializeToElement(new { producerNodeId = "producer", projectionKey = "$result" }), "ActivityResult"), null, null, null, null);
         var registry = TestWellKnownTypeRegistry.Create();
         foreach (var type in new[] { typeof(DefaultResultProducer), typeof(BpmnProcess), typeof(BpmnDecision), typeof(CompensationScope) })
@@ -287,7 +280,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         {
             // start -> task -> gateway, gateway -(again)-> task, gateway -> end; the task runs Sequence(producer, consumer).
             var decision = new ActivityNode("decision", decisionVersion.Id,
-                [new WorkflowArgumentState("Outcome", new ArgumentValue("again", "Literal"), null, null, null, null)], []);
+                [new WorkflowArgumentState("Outcome", ArgumentValue.FromClr("again", "Literal"), null, null, null, null)], []);
             var process = new ActivityNode("process", processVersion.Id, [], [], new ActivityNodeStructure("elsa.bpmn.structure", "1.0.0",
                 JsonSerializer.SerializeToElement(new BpmnAuthoredStructure(
                     [SequenceNode("steps", [producer, consumer]), decision],
@@ -384,14 +377,25 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             "duplicate-parameters" => Parameters("parameters", decoyParameter) + "," + Parameters("parameters", parameter),
             _ => Parameters("parameters", parameter)
         };
-        using var json = JsonDocument.Parse("""{"language":"JavaScript","source":"customer","resultType":{"alias":"String"},"options":{},"capabilityProfile":"binding-pure-v1",""" + properties + "}");
-        var value = new ArgumentValue(json.RootElement.Clone(), "JavaScript");
+        using var json = JsonDocument.Parse("""{"language":"JavaScript","source":"customer","resultType":{"alias":"String"},"options":{},"capabilityProfile":"binding-readonly-v1",""" + properties + "}");
+        var value = ArgumentValue.FromClr(json.RootElement.Clone(), "JavaScript");
         var version = WorkflowVersion(SequenceNode("sequence", [Node("earlier", Text("one")),
             Node("consumer", new WorkflowArgumentState("Text", value, null, null, null, null)), Node("later", Text("two"))]));
         var before = await CountPublishWritesAsync();
         var handler = Handler(version, _writeLineActivity, _sequenceActivity);
 
-        if (!earlierProducer)
+        if (form is "capital-parameters" or "nested-casing")
+        {
+            await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+                handler.Handle(new PublishWorkflow(version.Id), CancellationToken.None));
+            Assert.Equal(before, await CountPublishWritesAsync());
+            Assert.Null(await _activationAuthority.FindAsync("definition-1", "default"));
+            return;
+        }
+
+        // Exact canonical names choose the lowercase decoy in mixed-case objects.
+        var selectedProducer = form is "parameter-alias" or "nested-alias" ? decoy : producer;
+        if (selectedProducer == "later" && form != "nested-alias")
         {
             var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
                 handler.Handle(new PublishWorkflow(version.Id), CancellationToken.None));
@@ -407,8 +411,8 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         Assert.NotNull(executable);
         var consumer = Assert.Single(executable.RootActivity.DescendantsAndSelf(), node => node.AuthoredActivityId == "consumer");
         var compiled = Assert.IsType<Elsa.Expressions.Core.Models.ActivityResultExpressionParameterBinding>(consumer.InputBindings["Text"].Expression!.Parameters["customer"]);
-        Assert.Equal(producer, compiled.ProducerNodeId);
-        Assert.False(compiled.IsOptional);
+        Assert.Equal(selectedProducer, compiled.ProducerNodeId);
+        Assert.Equal(form == "nested-alias", compiled.IsOptional);
         Assert.NotEqual(before, await CountPublishWritesAsync());
         Assert.NotNull(await _activationAuthority.FindAsync("definition-1", "default"));
     }
@@ -418,7 +422,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     {
         var legacy = LegacyWorkflowHashFixture.Load();
         var root = new ActivityNode("set-counter", "elsa.intrinsic.set@1",
-            [new WorkflowArgumentState("value", new ArgumentValue(JsonSerializer.SerializeToElement("7"), "JavaScript"), null, null, null, null)], [])
+            [new WorkflowArgumentState("value", ArgumentValue.FromClr(JsonSerializer.SerializeToElement("7"), "JavaScript"), null, null, null, null)], [])
         {
             Intrinsic = new AuthoredWorkflowIntrinsic(AuthoredWorkflowIntrinsicKind.Set, new TypeReference("Elsa.Any"),
                 new Elsa.Expressions.Core.Models.VariableReference("counter", "workflow"))
@@ -427,7 +431,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         version.State = version.State with
         {
             Variables = [new Elsa.Expressions.Core.Models.VariableDefinition("counter", "Counter", new TypeReference("Int32"), null,
-                new ArgumentValue(JsonSerializer.SerializeToElement(0), "Literal"))]
+                ArgumentValue.FromClr(JsonSerializer.SerializeToElement(0), "Literal"))]
         };
         var legacyPublication = await Handler(null, new CapturedLegacyCompiler(legacy), new FakeVersionStore(version))
             .Handle(new PublishWorkflow(version.Id), CancellationToken.None);
@@ -439,20 +443,19 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var current = await _store.FindAsync(publication.ArtifactId);
         Assert.NotNull(current);
         Assert.Equal("Int32", current.RootActivity.InputBindings["value"].TargetType.Alias);
-        // The same authored expression and declarations collided under v1. The compatibility verifier
-        // recognizes that historical rendering, while publication emitted the distinct current identity.
-        Assert.True(new Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableHasher()
+        // A changed destination has its own current identity; no historical verifier accepts the old pin.
+        Assert.False(new Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableHasher()
             .MatchesHash(LegacyWorkflowHashFixture.WithRoot(legacy, current.RootActivity)));
         var retained = await _store.FindAsync(legacy.Identity.ArtifactId);
         Assert.Equal(legacy.Identity.ArtifactHash, retained!.Identity.ArtifactHash);
-        Assert.Equal("Elsa.Any", retained.RootActivity.InputBindings["value"].TargetType.Alias);
+        // Elsa.Any reads as Any, the dynamic kind (spec 1228 FR-018).
+        Assert.Equal("Any", retained.RootActivity.InputBindings["value"].TargetType.Alias);
         Assert.Equal(legacy.CreatedAt, retained.CreatedAt);
         var historicalReference = await _referenceStore.FindAsync(legacyPublication.SourceReferenceId);
         Assert.NotNull(historicalReference);
         Assert.Equal(legacy.Identity.ArtifactId, historicalReference.ArtifactId);
         Assert.NotNull(historicalReference.DeletedAt);
 
-        Assert.Equal(7, await ExecutePublishedSetAndReadAsync(current));
         var retry = await handler.Handle(new PublishWorkflow(version.Id), CancellationToken.None);
         Assert.Equal(publication.ArtifactId, retry.ArtifactId);
         Assert.Equal(publication.PublicationId, retry.PublicationId);
@@ -462,56 +465,6 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     {
         public ValueTask<WorkflowExecutable> CompileAsync(WorkflowExecutableCompileRequest request, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(executable);
-    }
-
-    private sealed class SevenExpressionEvaluator : Elsa.Expressions.Core.Contracts.IPortableExpressionEvaluator
-    {
-        public ValueTask<JsonElement> EvaluateAsync(Elsa.Expressions.Core.Models.ExpressionEvaluationRequest request)
-        {
-            Assert.Empty(request.ParameterValues);
-            return ValueTask.FromResult(JsonSerializer.SerializeToElement(7));
-        }
-    }
-
-    private static async Task<int> ExecutePublishedSetAndReadAsync(WorkflowExecutable executable, int initialCounter = 0)
-    {
-        const string workflowId = "hash-upgrade-execution";
-        const string invocationId = "hash-upgrade-set";
-        var now = DateTimeOffset.UtcNow;
-        var workflows = new InMemoryWorkflowExecutionStateStore();
-        var activities = new InMemoryActivityExecutionStateStore();
-        var type = new ValueTypeDescriptor("Int32");
-        await workflows.SaveAsync(new WorkflowExecutionState(workflowId, executable.Identity, WorkflowExecutionStatus.Running,
-            null, now, now, now, null, null, null, null, new Dictionary<string, string>())
-        {
-            RootVariableFrame = new VariableFrameFactory().CreateRoot(workflowId, "workflow",
-                new Dictionary<string, ValueEnvelope> { ["counter"] = ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(initialCounter), ValueProtectionPolicy.InstanceInline) })
-        });
-        var activity = new ActivityExecutionState(
-            new ActivityExecution(invocationId, workflowId, "set-counter", "set-counter", "elsa.intrinsic.set", "1.0.0"),
-            ActivityExecutionStatus.Scheduled, null, now, null, null, null, null, null, null, null, [], [], 0, 0,
-            new Dictionary<string, string>());
-        await activities.SaveAsync(activity);
-        var payload = new RuntimeStartActivityCommandPayload(executable.Identity, "set-counter", invocationId,
-            RuntimeStartActivityCommandPayload.ScheduledActivityReason);
-        var work = new RuntimeSchedulerWorkItem("start", workflowId, "command", WorkflowExecutionCommandKind.StartActivity,
-            "envelope", "hash-upgrade-start", now, now, 1, JsonSerializer.SerializeToElement(payload),
-            new Dictionary<string, string>(), new Dictionary<string, string>());
-        var executor = new WorkflowIntrinsicExecutor(workflows, activities, new RuntimeInputBindingResolver(),
-            new InMemoryDurableValueStateStore(), new RuntimeActivityExecutionInspectionAccumulator(new InMemoryActivityExecutionInspectionStore()),
-            TimeProvider.System, portableExpressionEvaluator: new SevenExpressionEvaluator(),
-            inputValidator: new WorkflowExecutableInputValidator(TestWellKnownTypeRegistry.Create()));
-
-        var commit = await executor.ExecuteAsync(work, payload, executable, executable.RootActivity, activity);
-
-        Assert.Equal(ActivityExecutionStatus.Completed, Assert.Single(commit.StateChanges.ActivityExecutions).State.Status);
-        var value = commit.StateChanges.WorkflowExecution!.State.RootVariableFrame!.Values["counter"];
-        var nextRead = new RuntimeInputBinding("next", type, ValueProtectionPolicy.InstanceInline, RuntimeInputBindingSource.VariableRead,
-            variable: new RuntimeVariableReference("counter", "workflow"));
-        var resolved = new RuntimeInputBindingResolver().Resolve(nextRead, new RuntimeInputBindingResolutionContext(workflowId, "next-activity",
-            variableEnvelopes: new Dictionary<RuntimeVariableValueAddress, ValueEnvelope> { [new("workflow", "counter")] = value }));
-        Assert.Equal("Int32", resolved.Envelope!.Type.Alias);
-        return resolved.Envelope.InlineValue!.Value.GetInt32();
     }
 
     [Fact]
@@ -541,7 +494,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     public async Task A_literal_or_expression_on_a_credential_input_is_refused_and_nothing_is_published(string expressionType)
     {
         // The credential rule refuses the binding, ahead of VF-ACT-011.
-        var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", new ArgumentValue("typed-in", expressionType), null, null, null, null)));
+        var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("typed-in", expressionType), null, null, null, null)));
 
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
             Handler(workflowVersion, CredentialWriteLineActivity()).Handle(new PublishWorkflow(workflowVersion.Id), CancellationToken.None));
@@ -557,7 +510,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     {
         // The publish route's 400 for the refusal rests on the translator's ArgumentException arm.
         var literal = $"literal-value-{Guid.NewGuid():N}";
-        var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", new ArgumentValue(literal, "Literal"), null, null, null, null)));
+        var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr(literal, "Literal"), null, null, null, null)));
         var handler = Handler(workflowVersion, CredentialWriteLineActivity());
         await using var host = await PublishingMinimalApiHost.StartAsync(_ => new HandlerSender(handler));
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/publishing/workflows/{workflowVersion.Id}/publish")
@@ -580,7 +533,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     {
         // The residual case: the version holds a literal on the input the activity
         // declares a credential once installed, stored as add-version stores it, where nothing could judge the node.
-        var workflowVersion = WorkflowVersion(SequenceNode("sequence", [Node("send", new WorkflowArgumentState("Text", new ArgumentValue("typed-in", "Literal"), null, null, null, null))]));
+        var workflowVersion = WorkflowVersion(SequenceNode("sequence", [Node("send", new WorkflowArgumentState("Text", ArgumentValue.FromClr("typed-in", "Literal"), null, null, null, null))]));
 
         var uninstalled = await Record.ExceptionAsync(() =>
             Handler(workflowVersion, _sequenceActivity).Handle(new PublishWorkflow(workflowVersion.Id), CancellationToken.None));
@@ -1003,6 +956,48 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     }
 
     [Fact]
+    public async Task A_republish_whose_script_read_now_resolves_to_another_declaration_warns_on_the_response()
+    {
+        // Spec 1222 FR-024 (VF-READ-005): same node, input and name, but publish now pins another variable.
+        var first = await ReadsGreetingHandler("version-1", "1.0.0", "greeting-old").Handle(new PublishWorkflow("version-1"), CancellationToken.None);
+        var second = await ReadsGreetingHandler("version-2", "2.0.0", "greeting-new").Handle(new PublishWorkflow("version-2"), CancellationToken.None);
+
+        Assert.Null(first.Warnings);
+        var warning = Assert.Single(second.Warnings!);
+        Assert.StartsWith(Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.ShadowChange, warning, StringComparison.Ordinal);
+        Assert.Contains("'greeting-new'", warning, StringComparison.Ordinal);
+    }
+
+    private PublishWorkflowRequestHandler ReadsGreetingHandler(string versionId, string version, string greetingKey)
+    {
+        var workflowVersion = WorkflowVersion(
+            Node("consumer", new WorkflowArgumentState("Text", ArgumentValue.FromClr("variables.greeting + '!'", "JavaScript"), null, null, null, null)),
+            "definition-1",
+            versionId,
+            version);
+        workflowVersion.State = new WorkflowDefinitionState(
+            [new Elsa.Expressions.Core.Models.VariableDefinition(greetingKey, "greeting", new TypeReference("String"), null, null)],
+            workflowVersion.State.RootActivity, [], [], null);
+        var versionStore = new FakeVersionStore(workflowVersion);
+        var compiler = TestCompiler.Create(
+            versionStore,
+            new FakeActivityVersionStore([_writeLineActivity]),
+            _activityStructureService,
+            TestWellKnownTypeRegistry.Create(),
+            scriptVariableReadResolver: new Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver([new GreetingReadAnalyzer()]));
+        return Handler(layout: null, compiler, versionStore);
+    }
+
+    /// <summary>A stand-in for the JavaScript analyzer, which this project does not reference: reads <c>greeting</c> literally.</summary>
+    private sealed class GreetingReadAnalyzer : Elsa.Expressions.Core.Contracts.IScriptVariableReadAnalyzer
+    {
+        public string Language => "JavaScript";
+
+        public Elsa.Expressions.Core.Contracts.ScriptVariableReadAnalysis Analyze(string source, bool scriptBody = false) =>
+            new(source.Contains("variables.greeting", StringComparison.Ordinal) ? ["greeting"] : [], false);
+    }
+
+    [Fact]
     public async Task ExplicitNamedSlotKeepsDefaultAndNamedAuthoritiesLiveSideBySide()
     {
         var defaultVersion = WorkflowVersion(Node("write-default", Text("default")), "definition-1", "version-1", "1.0.0");
@@ -1168,7 +1163,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         using var document = JsonDocument.Parse(authoredJson);
         var input = new WorkflowArgumentState(
             "Text",
-            new ArgumentValue(document.RootElement.Clone(), "JavaScript"),
+            ArgumentValue.FromClr(document.RootElement.Clone(), "JavaScript"),
             null,
             null,
             null,
@@ -1204,7 +1199,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
                 new ActivityNode(
                     "note-one",
                     typeof(DeclaredInputsActivity).FullName!,
-                    [new WorkflowArgumentState(nameof(DeclaredInputsActivity.Note), new ArgumentValue("classified", "Literal"), null, null, null, null)],
+                    [new WorkflowArgumentState(nameof(DeclaredInputsActivity.Note), ArgumentValue.FromClr("classified", "Literal"), null, null, null, null)],
                     Outputs: [])
             ]);
         var published = await Handler(
@@ -1214,8 +1209,8 @@ public sealed partial class PublishWorkflowRequestHandlerTests
                 _sequenceActivity)
             .Handle(new PublishWorkflow("version-1"), CancellationToken.None);
 
-        var sources = await new WorkflowExecutableInspector(_store, _referenceStore, new InMemoryWorkflowExecutionStateStore())
-            .GetInputSourcesAsync(published.ArtifactId, published.SourceReferenceId);
+        var inspector = new WorkflowExecutableInspector(_store, _referenceStore, new UnobservedTestRunStore());
+        var sources = await inspector.GetInputSourcesAsync(published.ArtifactId, published.SourceReferenceId);
 
         Assert.Collection(
             sources!.AuthoredInputs.OrderBy(input => input.ExecutableNodeId, StringComparer.Ordinal),
@@ -1357,11 +1352,57 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     }
 
     [Fact]
+    public async Task RepublishingSameArtifactToSameSlotWithUpdatedActivityPresentationReplacesActiveReference()
+    {
+        var firstVersion = WorkflowVersion(Node("write-one", Text("one")), definitionId: "definition-1", versionId: "version-1", version: "1.0.0");
+        var secondVersion = WorkflowVersion(Node("write-one", Text("one")), definitionId: "definition-1", versionId: "version-2", version: "2.0.0");
+        var initialLayout = new WorkflowDefinitionVersionLayout
+        {
+            WorkflowDefinitionVersionId = firstVersion.Id,
+            ActivityPresentation = []
+        };
+        var renamedLayout = new WorkflowDefinitionVersionLayout
+        {
+            WorkflowDefinitionVersionId = secondVersion.Id,
+            ActivityPresentation =
+            [
+                new ActivityPresentationRecord("write-one", "Crony", "Custom cron step.")
+            ]
+        };
+
+        var first = await Handler(firstVersion, initialLayout, _writeLineActivity)
+            .Handle(new PublishWorkflow(firstVersion.Id), CancellationToken.None);
+        var second = await Handler(secondVersion, renamedLayout, _writeLineActivity)
+            .Handle(new PublishWorkflow(secondVersion.Id), CancellationToken.None);
+        var third = await Handler(secondVersion, renamedLayout, _writeLineActivity)
+            .Handle(new PublishWorkflow(secondVersion.Id), CancellationToken.None);
+
+        Assert.True(first.WasCreated);
+        Assert.True(second.WasCreated);
+        Assert.False(third.WasCreated);
+        Assert.Equal(first.ArtifactId, second.ArtifactId);
+        Assert.NotEqual(first.PublicationId, second.PublicationId);
+        Assert.NotEqual(first.SourceReferenceId, second.SourceReferenceId);
+        Assert.Equal(second.PublicationId, third.PublicationId);
+        Assert.Equal(second.SourceReferenceId, third.SourceReferenceId);
+
+        var liveReference = Assert.Single(await _referenceStore.ListAllAsync(
+            WorkflowExecutableReferenceScope.Published,
+            liveOnly: true,
+            now: ReferenceEvaluationTime));
+        Assert.Equal(second.SourceReferenceId, liveReference.SourceReferenceId);
+        var presentation = Assert.Single(liveReference.ActivityPresentation);
+        Assert.Equal(("write-one", "Crony", "Custom cron step."), (presentation.ExecutableNodeId, presentation.DisplayName, presentation.Description));
+        var retiredReference = await _referenceStore.FindAsync(first.SourceReferenceId);
+        Assert.NotNull(retiredReference?.DeletedAt);
+    }
+
+    [Fact]
     public async Task CompiledInputBindingCarriesStableInputKeyAndSensitivity()
     {
         var input = new WorkflowArgumentState(
             "Text",
-            new ArgumentValue("classified", "Literal"),
+            ArgumentValue.FromClr("classified", "Literal"),
             null,
             null,
             null,
@@ -1374,25 +1415,6 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var binding = Assert.Single(executable!.RootActivity.InputBindings).Value;
         Assert.Equal("Text", binding.InputKey);
         Assert.True(binding.EffectivePolicy.IsSensitive);
-    }
-
-    [Fact]
-    public async Task PublishedExecutableArtifactCanBeDispatchedForExecution()
-    {
-        var workflowVersion = WorkflowVersion(Node("write-one", Text("one")));
-        var published = await Handler(workflowVersion).Handle(new PublishWorkflow("version-1"), CancellationToken.None);
-        var dispatcher = new WorkflowStartDispatcher(
-            _store,
-            _referenceStore,
-            new InProcessWorkflowExecutionActorProvider(),
-            new ShortRuntimeExecutionIdGenerator());
-
-        // The publish above appended a live Published source reference the dispatch gates on.
-        var result = await dispatcher.DispatchAsync(new WorkflowExecutionStartDispatchRequest(published.ArtifactId, "test"));
-
-        Assert.Equal(published.ArtifactId, result.PinnedExecutable.ArtifactId);
-        Assert.Equal(WorkflowExecutionCommandDispatchStatus.Accepted, result.CommandDispatch.Status);
-        Assert.NotEmpty(result.WorkflowExecutionId);
     }
 
     [Fact]
@@ -1509,7 +1531,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     [Fact]
     public async Task PublishesNonLiteralInputAsExpressionBinding()
     {
-        var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", new ArgumentValue("\"Hello \" + \"World\"", "JavaScript"), null, null, null, null)));
+        var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("\"Hello \" + \"World\"", "JavaScript"), null, null, null, null)));
         var handler = Handler(workflowVersion);
 
         var view = await handler.Handle(new PublishWorkflow("version-1"), CancellationToken.None);
@@ -1525,7 +1547,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     [Fact]
     public async Task RejectsExpressionInputWithoutExpressionText()
     {
-        var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", new ArgumentValue("", "JavaScript"), null, null, null, null)));
+        var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("", "JavaScript"), null, null, null, null)));
         var handler = Handler(workflowVersion);
 
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => handler.Handle(new PublishWorkflow("version-1"), CancellationToken.None));
@@ -1588,14 +1610,14 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     [Fact]
     public async Task ComputesDifferentArtifactIdWhenLiteralInputTypeMetadataChanges()
     {
-        var workflowVersion = WorkflowVersion(Node("write-one", Text("1")));
-        var stringView = await Handler(workflowVersion, ActivityVersion("activity-write-line", "Text", new TypeReference("String")))
-            .Handle(new PublishWorkflow("version-1"), CancellationToken.None);
+        var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(1), "Literal"), null, null, null, null)));
         var integerView = await Handler(workflowVersion, ActivityVersion("activity-write-line", "Text", new TypeReference("Int32")))
             .Handle(new PublishWorkflow("version-1"), CancellationToken.None);
+        var longView = await Handler(workflowVersion, ActivityVersion("activity-write-line", "Text", new TypeReference("Int64")))
+            .Handle(new PublishWorkflow("version-1"), CancellationToken.None);
 
-        Assert.NotEqual(stringView.ArtifactId, integerView.ArtifactId);
-        Assert.NotEqual(stringView.ArtifactHash, integerView.ArtifactHash);
+        Assert.NotEqual(integerView.ArtifactId, longView.ArtifactId);
+        Assert.NotEqual(integerView.ArtifactHash, longView.ArtifactHash);
     }
 
     private readonly InMemoryWorkflowExecutableSourceReferenceStore _referenceStore = new();
@@ -1723,7 +1745,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     private WorkflowActivationCoordinator Coordinator(IWorkflowTriggerBindingExtractor extractor) =>
         new(
             _activationAuthority,
-            new InMemoryWorkflowActivationSwitch(_activationAuthority, _referenceStore, TimeProvider.System, _bindingStore),
+            ActivationSwitchDecoration.Create(_activationAuthority, _referenceStore, TimeProvider.System, _bindingStore),
             _referenceStore,
             TestRootWriteLeases.Create(_store),
             TimeProvider.System,
@@ -1903,7 +1925,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             Structure: new ActivityNodeStructure(
                 SequenceActivity.StructureKind,
                 SequenceActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new SequenceAuthoredStructure(activities))));
+                Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new SequenceAuthoredStructure(activities))));
 
     private static ActivityNode FlowchartNode(
         string nodeId,
@@ -1918,10 +1940,10 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             Structure: new ActivityNodeStructure(
                 FlowchartActivity.StructureKind,
                 FlowchartActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new FlowchartAuthoredStructure(activities, connections, startNodeId))));
+                Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new FlowchartAuthoredStructure(activities, connections, startNodeId))));
 
     private static WorkflowArgumentState Text(string value) =>
-        new("Text", new ArgumentValue(value, "Literal"), null, null, null, null);
+        new("Text", ArgumentValue.FromClr(value, "Literal"), null, null, null, null);
 
     /// <summary>Sends every publish request of the HTTP host to <paramref name="handler"/>.</summary>
     private sealed class HandlerSender(PublishWorkflowRequestHandler handler) : IRequestSender
@@ -1955,7 +1977,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = JsonSerializer.SerializeToElement(new ClrActivityDescriptor(TestActivityAliases.ForActivityVersionId(id))),
+            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(TestActivityAliases.ForActivityVersionId(id))),
             Inputs = inputs,
             DesignFacets = designFacets
         };

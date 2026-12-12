@@ -1,0 +1,45 @@
+{
+  "CShells": {
+    "Shells": {
+      "Default": {
+        "Features": {
+          "ConsoleStream": {
+            "EndpointPrefix": "/_elsa/studio/diagnostics/console-logs",
+            "RecentCapacity": 2000,
+            "MaxRecentQuerySize": 2000,
+            "PreserveAnsi": true
+          },
+          "DashboardStudio": {},
+          "AttentionStudio": {},
+          "UserTasksStudio": {},
+          "FeatureManagement": {},
+          "JavaScriptExpressionEditorStudio": {},
+          "LiquidExpressionEditorStudio": {},
+          "OpenTelemetryStudio": {},
+          "SecretsStudio": {},
+          "AgentStudio": {},
+          "ConnectionsStudio": {},
+          "ExternalAuthenticationStudio": {},
+          "DecisionsStudio": {},
+          "EtlStudio": {},
+          "StructuredLogsStudio": {},
+          "StudioApi": {},
+          "ThemeManagement": {},
+          "ThemePicker": {},
+          "ThemeStoreCore": {},
+          "WeatherForecastSample": {},
+          "WeaverWorkflowsStudio": {},
+          "WorkflowsStudio": {},
+          "Elsa3ImportStudio": {},
+          "WorkflowsDashboardStudio": {},
+          "BackendsStudio": {}
+        },
+        "Configuration": {
+          "WebRouting": {
+            "Path": ""
+          }
+        }
+      }
+    }
+  }
+}

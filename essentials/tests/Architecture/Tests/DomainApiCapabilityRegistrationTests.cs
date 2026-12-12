@@ -22,8 +22,6 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Capabilities;
-using Elsa.Workflows.Runtime.Api;
-using Elsa.Workflows.Runtime.Api.Capabilities;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,7 +34,7 @@ public sealed class DomainApiCapabilityRegistrationTests
 {
     public static TheoryData<Type, ApiCapabilityDeclaration> DomainFeatures => new()
     {
-        { typeof(Elsa.Workflows.Dashboard.WorkflowsDashboardFeature), new("elsa.api.workflow-dashboard",1,[new("workflow-portfolio","_elsa/workflows/dashboard/definitions"),new("workflow-run-health","_elsa/workflows/dashboard/runs")],"WorkflowsDashboard") },
+        { typeof(Elsa.Workflows.Dashboard.WorkflowsDashboardRetainedFeature), new("elsa.api.workflow-dashboard",1,[new("workflow-portfolio","_elsa/workflows/dashboard/definitions"),new("workflow-run-health","_elsa/workflows/dashboard/runs")],"WorkflowsDashboardRetained") },
         { typeof(Elsa.Connections.Api.Features.ConnectionsApiFeature), new("elsa.api.connections",1,[new("connections","connections"),new("connection-picker","connections/picker")],"ConnectionsApi") },
         { typeof(Elsa.Secrets.Api.Features.SecretsApiFeature), new("elsa.api.secrets",1,[new("secrets","secrets"),new("secret-picker","secrets/picker")],"SecretsApi") },
         { typeof(Elsa.Attention.Api.AttentionApiFeature), new("elsa.api.attention",1,[new("attention-items","_elsa/attention/items")],"AttentionApi") },
@@ -53,8 +51,14 @@ public sealed class DomainApiCapabilityRegistrationTests
                 [new("expression-descriptors", "expressions/descriptors"), new("variable-types", "expressions/variable-types")],
                 "ExpressionsApi")
         },
-        { typeof(WorkflowsPublishingApiFeature), PublishingApiCapabilities.StaticDeclaration },
-        { typeof(WorkflowsRuntimeApiFeature), RuntimeApiCapabilities.StaticDeclaration }
+        {
+            typeof(WorkflowsPublishingApiFeature),
+            PublishingApiCapabilities.StaticDeclaration with
+            {
+                Links = PublishingApiCapabilities.StaticDeclaration.Links
+                    .Where(link => !link.Rel.Contains("test-run", StringComparison.Ordinal)).ToArray()
+            }
+        }
     };
 
     [Theory]
@@ -136,6 +140,26 @@ public sealed class DomainApiCapabilityRegistrationTests
         Assert.Equal(
             ["activity-input-options", "scoped-variable-analysis"],
             Assert.Single(complete).Links.Select(link => link.Rel).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Workflow_design_operational_source_advertises_the_rename_plan_only_when_a_planner_is_composed()
+    {
+        var planner = new StubRenamePlanner();
+
+        var declaration = Assert.Single(await new WorkflowDesignOperationalCapabilitySource(renamePlanner: planner).GetCapabilitiesAsync());
+
+        var link = Assert.Single(declaration.Links);
+        Assert.Equal("scoped-variable-rename-plan", link.Rel);
+        Assert.Equal("design/workflows/scoped-variables/rename-plan", link.Href);
+    }
+
+    private sealed class StubRenamePlanner : Elsa.Workflows.Design.Core.Contracts.IScriptVariableRenamePlanner
+    {
+        public ValueTask<Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan> PlanAsync(
+            Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState state, string scopeId, string referenceKey, string newName,
+            Func<Elsa.Workflows.Design.Core.Models.ActivityNode, CancellationToken, ValueTask<string?>>? scriptInputKeyOf = null,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     [Fact]
@@ -228,31 +252,6 @@ public sealed class DomainApiCapabilityRegistrationTests
         });
     }
 
-    [Fact]
-    public async Task Runtime_operational_source_contributes_diagnostics_only_when_a_store_is_composed()
-    {
-        Assert.Empty(await new RuntimeOperationalCapabilitySource().GetCapabilitiesAsync());
-
-        var available = await new RuntimeOperationalCapabilitySource(new StubDiagnosticsStore()).GetCapabilitiesAsync();
-
-        var link = Assert.Single(Assert.Single(available).Links);
-        Assert.Equal("runtime-diagnostics", link.Rel);
-        Assert.Equal("runtime/workflows/diagnostics/settings", link.Href);
-    }
-
-    [Fact]
-    public async Task Runtime_execution_browsing_is_advertised_only_for_a_supporting_provider()
-    {
-        Assert.Empty(await new RuntimeActivityExecutionBrowsingCapabilitySource().GetCapabilitiesAsync());
-        var store = new Elsa.Workflows.Runtime.Services.ActivityExecutions.InMemoryActivityExecutionInspectionStore();
-        var available = await new RuntimeActivityExecutionBrowsingCapabilitySource(store).GetCapabilitiesAsync();
-        Assert.Equal("activity-executions", Assert.Single(Assert.Single(available).Links).Rel);
-        var services = new ServiceCollection();
-        new WorkflowsRuntimeApiFeature().ConfigureServices(services);
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IApiCapabilitySource) &&
-            descriptor.ImplementationType == typeof(RuntimeActivityExecutionBrowsingCapabilitySource));
-    }
-
     private sealed class StubInputOptionsProvider : IActivityInputOptionsProvider
     {
         public string Key => "test";
@@ -276,11 +275,5 @@ public sealed class DomainApiCapabilityRegistrationTests
             StringComparer.Ordinal.Equals(expressionType, provider.ExpressionType) ? provider : null;
     }
 
-    private sealed class StubDiagnosticsStore : IRuntimeDiagnosticsSettingsStore
-    {
-        public Task<RuntimeDiagnosticsSettings?> LoadAsync(string scope, CancellationToken cancellationToken = default) =>
-            Task.FromResult<RuntimeDiagnosticsSettings?>(null);
-        public Task<RuntimeDiagnosticsSettings> SaveAsync(RuntimeDiagnosticsSettings settings, CancellationToken cancellationToken = default) =>
-            Task.FromResult(settings);
-    }
+
 }

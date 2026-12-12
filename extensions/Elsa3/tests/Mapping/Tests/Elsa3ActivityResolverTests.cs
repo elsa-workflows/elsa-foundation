@@ -11,7 +11,7 @@ namespace Elsa3.Mapping.Tests;
 
 public sealed class Elsa3ActivityResolverTests
 {
-    private const string WriteLineKey = "Elsa.Activities.Primitives.Activities.WriteLine";
+    private const string WriteLineKey = "Elsa.WriteLine";
 
     private static readonly IReadOnlyDictionary<string, Elsa3ActivityExactReplacement> NoReplacements =
         new Dictionary<string, Elsa3ActivityExactReplacement>(StringComparer.Ordinal);
@@ -104,14 +104,32 @@ public sealed class Elsa3ActivityResolverTests
         Assert.Equal(code, resolution.Failure!.Code);
     }
 
-    [Fact]
-    public async Task A_full_elsa4_type_key_resolves_verbatim()
+    /// <summary>A node without a type names no component to build: the unmapped refusal carries no ComponentName.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task An_untyped_node_is_unmapped_without_a_component_name(string? type)
     {
         var resolver = new Elsa3ActivityResolver(TestMap.WriteLine, RealActivityCatalog.Create());
 
-        var resolution = await resolver.ResolveAsync(Node(WriteLineKey), NoReplacements, default);
+        var resolution = await resolver.ResolveAsync(Node(type!), NoReplacements, default);
+
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.UnmappedType, resolution.Failure!.Code);
+        Assert.False(resolution.Failure.Metadata?.ContainsKey(Elsa3MigrationDiagnosticMetadataKeys.ComponentName) ?? false);
+    }
+
+    [Fact]
+    public async Task A_full_elsa4_type_key_resolves_verbatim()
+    {
+        const string customKey = "Acme.RegisteredWriter";
+        var catalog = RealActivityCatalog.Create().WithActivity(customKey);
+        var resolver = new Elsa3ActivityResolver(TestMap.WriteLine, catalog);
+
+        var resolution = await resolver.ResolveAsync(Node(customKey), NoReplacements, default);
 
         Assert.Equal(Elsa3ResolvedSource.Verbatim, resolution.Activity!.Source);
+        Assert.Equal(customKey, resolution.Activity.ActivityTypeKey);
         Assert.Null(resolution.Activity.Entry);
     }
 
@@ -145,8 +163,9 @@ public sealed class Elsa3ActivityResolverTests
 
     [Theory]
     [InlineData("Elsa.FlowSendHttpRequest", "ExpectedStatusCodes", "Unmatched status code")]
-    [InlineData("Elsa.RunJavaScript", "possibleOutcomes", "Unmatched")]
-    public async Task Outcomes_named_by_an_input_carry_their_rule(string type, string sourceInput, string unmatched)
+    // Spec 1208 FR-009, FR-012: RunJavaScript has no Unmatched outcome; Elsa 3 Done maps to Done.
+    [InlineData("Elsa.RunJavaScript", "possibleOutcomes", null)]
+    public async Task Outcomes_named_by_an_input_carry_their_rule(string type, string sourceInput, string? unmatched)
     {
         var resolver = new Elsa3ActivityResolver(new Elsa3BuiltInActivityMap(), RealActivityCatalog.Create());
 

@@ -33,7 +33,7 @@ dotnet test Extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFr
 6. **Reusable outputs (SC-006).**
    - The converted reusable workflow, given to `GraphActivityProvider.ValidateAsync` with its contract, validates
      clean, and its manifest maps `CustomOutput` to its synthesized variable.
-   - The direct-start wrapper exposes `CustomOutput`.
+   - The activity's contract declares `CustomOutput` (no wrapper since 2026-11-29; running an activity directly is #6325).
    - Compilation and the run-time check (a caller receives the value) wait for #2796, which publishes imported
      reusables.
 7. **Alias (US3).**

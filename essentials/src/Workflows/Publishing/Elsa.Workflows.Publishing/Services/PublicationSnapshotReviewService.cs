@@ -1,6 +1,9 @@
-using System.Buffers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Elsa.Activities.Design.Core.Models;
+using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -14,7 +17,6 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </summary>
 public sealed class PublicationSnapshotReviewService(TimeProvider timeProvider, IPublicationSnapshotReviewStore store)
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
     private const int CleanupBatchSize = 128;
 
@@ -24,15 +26,17 @@ public sealed class PublicationSnapshotReviewService(TimeProvider timeProvider, 
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(layout);
-        var snapshot = JsonSerializer.SerializeToElement(
+        var snapshot = JsonHashInput.ProjectOpaqueClr(
             new PublicationCandidateSnapshot(
                 state,
                 layout.OrderBy(record => record.NodeId, StringComparer.Ordinal).ToArray()),
-            SerializerOptions);
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
-            WriteCanonical(writer, snapshot);
-        return $"sha256:{Convert.ToHexStringLower(SHA256.HashData(buffer.WrittenSpan))}";
+            value => value switch
+            {
+                WorkflowDefinitionState authored => new { authored.Variables, authored.RootActivity, authored.Inputs, authored.Outputs, authored.StrategyOptions },
+                InputDefinition { DefaultValue: not null } input => new WorkflowInputWithDefault(input),
+                _ => null
+            });
+        return $"sha256:{JsonHashInput.Hash(snapshot)}";
     }
 
     public async ValueTask<PublicationSnapshotReviewIssued> IssueAsync(
@@ -128,49 +132,47 @@ public sealed class PublicationSnapshotReviewService(TimeProvider timeProvider, 
             throw PublicationSnapshotReviewException.Stale();
     }
 
-    private static void WriteCanonical(Utf8JsonWriter writer, JsonElement value)
-    {
-        switch (value.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in value.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
-                {
-                    writer.WritePropertyName(property.Name);
-                    WriteCanonical(writer, property.Value);
-                }
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in value.EnumerateArray())
-                    WriteCanonical(writer, item);
-                writer.WriteEndArray();
-                break;
-            case JsonValueKind.String:
-                writer.WriteStringValue(value.GetString());
-                break;
-            case JsonValueKind.Number:
-                writer.WriteRawValue(value.GetRawText(), skipInputValidation: true);
-                break;
-            case JsonValueKind.True:
-                writer.WriteBooleanValue(true);
-                break;
-            case JsonValueKind.False:
-                writer.WriteBooleanValue(false);
-                break;
-            case JsonValueKind.Null:
-            case JsonValueKind.Undefined:
-                writer.WriteNullValue();
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(value), value.ValueKind, "Unsupported JSON value kind.");
-        }
-    }
-
     private sealed record PublicationCandidateSnapshot(
         WorkflowDefinitionState State,
         IReadOnlyCollection<DesignMetadataRecord> Layout);
+
+    // The default converter preserves a present JSON null. Project the value as raw JSON and keep the
+    // rest of the input's ordinary hash shape. Inputs without a default stay on the ordinary path.
+    private sealed class WorkflowInputWithDefault(InputDefinition input)
+    {
+        public string ReferenceKey => input.ReferenceKey;
+        public string Name => input.Name;
+        public TypeReference Type => input.Type;
+        public string? StorageDriverType => input.StorageDriverType;
+        public string DisplayName => input.DisplayName;
+        public string? Category => input.Category;
+        public bool IsNullable => input.IsNullable;
+        public bool? IsBrowsable => input.IsBrowsable;
+        public bool? IsSerializable => input.IsSerializable;
+        public string? Description => input.Description;
+        public float Order => input.Order;
+        public string? UiHint => input.UiHint;
+        public JsonElement? PropertyInfo => input.PropertyInfo;
+        public JsonElement? UISpecifications => input.UISpecifications;
+        public bool IsRequired => input.IsRequired;
+        public JsonElement? DefaultValue => input.DefaultValue;
+        public string? DefaultSyntax => input.DefaultSyntax;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? IsSensitive => input.IsSensitive;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? IsCredential => input.IsCredential;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Tier => input.Tier;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ConnectionType => input.ConnectionType;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? VariableAccess => input.VariableAccess;
+    }
 }
 
 public sealed record PublicationSnapshotReviewIssued(string PreflightToken, string CandidateHash);

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 import re
@@ -130,7 +131,7 @@ def container_matrix(manifest: dict, keep: Keep = _all) -> dict:
 
 
 def build_proof_shard(manifest: dict) -> list[dict]:
-    """One PR shard cut to its quickest whole project. Every PR shard builds the whole solution. When a pull request
+    """One PR shard cut to its quickest whole project. A lone PR shard builds the whole solution. When a pull request
     keeps no PR-tier test but changes a solution project that neither Architecture guards nor Core-only builds, this
     shard keeps the solution build, and the compile-break check it gives (#543), in `Build & test`."""
     medians = {entry["project"]: entry.get("medianMinutes") for entry in manifest["projects"]}
@@ -167,6 +168,21 @@ def select(manifest: dict, tier: str, keep: Keep = _all, build_proof: bool = Fal
         return {"pr": pr, "integration": integration if switch else empty,
                 "container": containers if tier == "nightly" else empty}
     raise ManifestError(f"unknown tier `{tier}`")
+
+
+def build_roots_digest(projects: list[str]) -> str:
+    return hashlib.sha256(("\n".join(sorted(projects)) + "\n").encode()).hexdigest()
+
+
+def mark_focused_builds(manifest: dict, entries: list[dict]) -> None:
+    """Only use a root set previously qualified on an isolated runner. Keep one scheduled full compile."""
+    qualified = {shard["name"]: shard.get("qualifiedBuildRootsSha256") for shard in manifest["shards"]["pr"]}
+    focused = [entry for entry in entries if not entry["split"]
+               and build_roots_digest(entry["whole"]) == qualified[entry["shard"]]]
+    if len(focused) == len(entries):
+        focused = focused[1:]  # The first scheduled entry supplies the full compile when all are eligible.
+    for entry in focused:
+        entry["buildSelectedProjects"] = True
 
 
 def job_entry(manifest: dict, shard: str, projects: list[str]) -> dict:
@@ -227,6 +243,8 @@ def summary_table(matrices: dict[str, dict]) -> str:
             else:
                 groups = ", ".join(run["group"] for run in entry["split"])
                 lines.append(f"| {name} | {entry['shard']} | {len(entry['whole'])} | {groups} |")
+    if any(entry.get("wholeTestFilters") for entry in matrices["pr"]["include"]):
+        lines.extend(["", "The ETL test project runs except for the worker methods listed in #6604."])
     return "\n".join(lines) + "\n"
 
 
@@ -282,6 +300,34 @@ def affected_summary(decision: affected_tests.Decision | None, matrices: dict[st
     return "\n".join(lines) + "\n\n"
 
 
+# #6604: only these worker-process methods in this audited ETL tree are deferred.
+ETL_PROJECT = "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj"
+ETL_TREE = "fb0da42913e61e72e0199b16d2fab5ca0fd4c7f7"
+ETL_WORKER_METHODS = (
+    "Two_http_worker_processes_recover_each_durable_boundary",
+    "Two_http_worker_processes_retry_error_route_after_main_ack_without_early_dispatch_or_double_accounting",
+    "Two_http_worker_processes_honor_source_retry_after_before_capturing_the_page",
+    "Two_http_worker_processes_replay_a_lost_response_with_stable_body_and_effect",
+    "Continuous_worker_processes_resume_from_the_durable_cursor_after_a_kill",
+    "Continuous_worker_processes_killed_repeatedly_keep_a_bounded_window_and_every_record_once",
+)
+
+
+def defer_etl_worker_tests(entries: list[dict], base: str | None, head: str | None) -> None:
+    scheduled = [entry for entry in entries if ETL_PROJECT in entry["whole"]]
+    if not scheduled or not base or not head:
+        return
+    # Include both sides so changing *back* to the qualified tree also receives the full test run.
+    trees = subprocess.run(["git", "rev-parse", f"{base}:extensions/Etl", f"{head}:extensions/Etl"],
+                           capture_output=True, text=True)
+    if trees.returncode or trees.stdout.splitlines() != [ETL_TREE, ETL_TREE]:
+        return
+    test_filter = "&".join(f"FullyQualifiedName!=Elsa.Etl.Tests.EtlRuntimeJourneyTests.{name}"
+                           for name in ETL_WORKER_METHODS)
+    for entry in scheduled:
+        entry["wholeTestFilters"] = {ETL_PROJECT: test_filter}
+
+
 def run_select(args: argparse.Namespace, fetch: Callable[[str], object] = gh_fetch,
                decide: Callable[..., affected_tests.Decision] = affected_tests.compute) -> int:
     with open(args.manifest, encoding="utf-8") as handle:
@@ -306,6 +352,9 @@ def run_select(args: argparse.Namespace, fetch: Callable[[str], object] = gh_fet
                        and args.tier in ("pr", "push", "nightly"))
     if build_proof:
         matrices = select(manifest, args.tier, keep, build_proof=True)
+    if decision is not None and args.tier == "pr":
+        mark_focused_builds(manifest, matrices["pr"]["include"])
+        defer_etl_worker_tests(matrices["pr"]["include"], args.base, args.head)
     if args.github_output:
         with open(args.github_output, "a", encoding="utf-8") as output:
             for name, matrix in matrices.items():
@@ -328,6 +377,10 @@ DOCS_ANCHOR = "merging.md#ci-tiers"
 SKILLS = [".claude/skills/elsa-auto-review-merge/SKILL.md", ".claude/skills/elsa-quality-fix/SKILL.md",
           ".claude/skills/speckit-implement/SKILL.md", ".claude/skills/elsa-add-unit-tests/SKILL.md"]
 DISPATCH = "gh workflow run ci.yml --ref <branch> -f tier=full"
+# Spec 1251: the local affected-tests command, its documentation section, and what must point at it.
+LOCAL_COMMAND = "tools/ci/local_tests.py"
+LOCAL_ANCHOR = "merging.md#local-affected-tests"
+LOCAL_POINTERS = [".claude/skills/elsa-auto-review-merge/SKILL.md", "docs/skills/catalog.md"]
 
 
 def _jobs(text: str) -> dict[str, str]:
@@ -342,9 +395,10 @@ def _job_name(block: str) -> str:
     return match.group(1).strip().strip('"') if match else ""
 
 
-# Pull requests to main and to an initiative branch run the same jobs and the same tier selection
+# Only pull requests to main start CI by themselves (spec 1251). A pull request into an initiative branch carries the
+# local affected-tests summary instead, and CI is started by hand on the initiative branch
 # (docs/contributing/merging.md#ci-tiers); no other base joins without a change here.
-PR_BASES = ("main", "'initiative/**'")
+PR_BASES = ("main",)
 
 
 def _pr_bases(trigger: str) -> list[str]:
@@ -367,8 +421,8 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
     bases = _pr_bases(ci.split("\njobs:\n", 1)[0] + "\n")
     if sorted(bases) != sorted(PR_BASES):
         problems.append(f"{CI}: `pull_request.branches` must be exactly {', '.join(PR_BASES)} (found "
-                        f"{', '.join(bases) or 'none'}): pull requests to an initiative branch run the CI a pull request "
-                        f"to main runs")
+                        f"{', '.join(bases) or 'none'}): CI starts by itself only for main; an initiative branch is run "
+                        f"by hand")
     build = [block for block in _jobs(ci).values() if _job_name(block) == "Build & test" or "'Build & test'" in _job_name(block)]
     if len(build) != 1:
         problems.append(f"{CI}: expected exactly one job named `Build & test`, found {len(build)}")
@@ -451,6 +505,14 @@ def check_docs(read: Callable[[str], str | None]) -> list[str]:
         text = read(skill)
         if text is None or DOCS_ANCHOR not in text:
             problems.append(f"{skill}: no link to docs/contributing/{DOCS_ANCHOR}")
+    if "## Local affected tests" not in merging:
+        problems.append(f"{MERGING}: no `## Local affected tests` section")
+    elif LOCAL_COMMAND not in merging.split("## Local affected tests", 1)[1].split("\n## ", 1)[0]:
+        problems.append(f"{MERGING}#local-affected-tests does not mention `{LOCAL_COMMAND}`")
+    for pointer in LOCAL_POINTERS:
+        text = read(pointer) or ""
+        if LOCAL_COMMAND not in text or LOCAL_ANCHOR not in text:
+            problems.append(f"{pointer}: no `{LOCAL_COMMAND}` with a link to docs/contributing/{LOCAL_ANCHOR}")
     ci = read(CI) or ""
     if not re.search(r"^      tier:\n(?:        .*\n)*?        options: \[full, pr\]", ci, re.M):
         problems.append(f"{CI}: the workflow_dispatch input `tier` with options [full, pr] is what `{DISPATCH}` relies on")
@@ -561,7 +623,10 @@ def self_test() -> int:
         with tempfile.TemporaryDirectory() as scratch:
             manifest, output, summary = (os.path.join(scratch, name) for name in ("m.json", "out", "summary"))
             with open(manifest, "w", encoding="utf-8") as handle:
-                json.dump(_fixture(True), handle)
+                fixture = _fixture(True)
+                first = fixture["shards"]["pr"][0]
+                first["qualifiedBuildRootsSha256"] = build_roots_digest(first["units"])
+                json.dump(fixture, handle)
             calls: list[str] = []
             args = argparse.Namespace(manifest=manifest, tier=tier, base=None, head="h", event=event,
                                       github_output=output, summary=summary)
@@ -574,6 +639,25 @@ def self_test() -> int:
 
     known = {"t/A/A.Tests.csproj", "t/B/B.Tests.csproj", "t/C/C.Tests.csproj", "t/Big/Big.Tests.csproj",
              "t/Db/Db.Tests.csproj", "t/S/S.Tests.csproj"}
+    broad = affected_tests.Decision(True, "shared input")
+    outputs, _, _ = selected("pull_request", broad, "pr")
+    entries = json.loads(outputs["pr_matrix"])["include"]
+    check("the second scheduled shard can supply the full compile while the first builds its qualified roots",
+          entries[0].pop("buildSelectedProjects", False) and entries == select(_fixture(True), "pr")["pr"]["include"])
+    for event in ("push", "schedule", "merge_group", "workflow_dispatch"):
+        outputs, _, _ = selected(event, broad, "pr")
+        check(f"{event} keeps the original full builds", json.loads(outputs["pr_matrix"])["include"] == entries)
+    fixture = _fixture()
+    first, second = fixture["shards"]["pr"]
+    second["units"] = ["t/C/C.Tests.csproj"]
+    for shard in (first, second):
+        shard["qualifiedBuildRootsSha256"] = build_roots_digest(shard["units"])
+    for keep, expected in [(_all, [False, True]), (only("t/C/C.Tests.csproj"), [False]),
+                           (only("t/B/B.Tests.csproj", "t/C/C.Tests.csproj"), [False, True]), (only(), [])]:
+        entries = select(fixture, "pr", keep)["pr"]["include"]
+        mark_focused_builds(fixture, entries)
+        check("only exact root sets can focus and at least one selected shard always builds the solution",
+              [entry.get("buildSelectedProjects", False) for entry in entries] == expected)
     nothing = affected_tests.Decision(False, "affected projects only", {"src/X/X.csproj"}, {"src/X/X.csproj"},
                                       known=known)
     outputs, _, summary = selected("pull_request", nothing, "pr")
@@ -631,7 +715,7 @@ def self_test() -> int:
     check("job entry: keeps only test projects, with forward slashes",
           entry == {"shard": "core-only", "whole": ["t/A/A.Tests.csproj"], "split": []})
 
-    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\n      - 'initiative/**'\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
+    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
                "  generated-maps:\n    name: Generated maps\n"
                f"  generated-maps-fresh:\n    name: Generated maps fresh\n    {STUB_IF}\n    steps:\n      - run: echo stub\n"
                "  build-and-test:\n    name: Build & test\n"
@@ -647,8 +731,8 @@ def self_test() -> int:
     good_full = ("on:\n  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review]\njobs:\n  full-tier:\n"
                  f"    name: Full tier\n    {STUB_IF}\n    steps:\n      - run: echo stub\n")
     check("workflows: the real shape passes", not check_workflows(good_ci, good_full))
-    check("workflows: pull requests to an initiative branch must run CI",
-          bool(check_workflows(good_ci.replace("      - 'initiative/**'\n", ""), good_full)))
+    check("workflows: pull requests to an initiative branch must not start CI",
+          bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'initiative/**'\n", 1), good_full)))
     check("workflows: pull requests to main must run CI",
           bool(check_workflows(good_ci.replace("      - main\n", "", 1), good_full)))
     check("workflows: no other pull-request base joins unnoticed",
@@ -704,10 +788,14 @@ def self_test() -> int:
 
     docs = {
         MERGING: f"# Merging\n\n## CI tiers\n\nThe PR tier and the full tier, per {MANIFEST}. Open a draft, then "
-                 f"`gh pr ready <n>`. Run `{DISPATCH}`.\n\n## Review and merge\n",
+                 f"`gh pr ready <n>`. Run `{DISPATCH}`.\n\n## Local affected tests\n\nRun `python {LOCAL_COMMAND}`.\n\n"
+                 "## Review and merge\n",
         CI: "      tier:\n        description: Which tier\n        type: choice\n        options: [full, pr]\n",
         **{skill: f"See [CI tiers](../../../docs/contributing/{DOCS_ANCHOR})." for skill in SKILLS},
     }
+    local_pointer = f" Run `python {LOCAL_COMMAND}` ([local affected tests](docs/contributing/{LOCAL_ANCHOR}))."
+    for pointer in LOCAL_POINTERS:
+        docs[pointer] = docs.get(pointer, "") + local_pointer
     check("docs: the real shape passes", not check_docs(docs.get))
     check("docs: a missing skill link fails",
           bool(check_docs(lambda p: "no link" if p == SKILLS[1] else docs.get(p))))
@@ -716,6 +804,15 @@ def self_test() -> int:
     check("docs: a missing section fails", bool(check_docs(lambda p: "# Merging\n" if p == MERGING else docs.get(p))))
     check("docs: a section without the dispatch command fails",
           bool(check_docs(lambda p: docs[MERGING].replace(DISPATCH, "run it by hand") if p == MERGING else docs.get(p))))
+    for pointer in LOCAL_POINTERS:
+        check(f"docs: {pointer} without the local command fails",
+              bool(check_docs(lambda p, gone=pointer: docs[gone].replace(local_pointer, "") if p == gone else docs.get(p))))
+        check(f"docs: {pointer} naming the command without the link fails",
+              bool(check_docs(lambda p, gone=pointer: docs[gone].replace(LOCAL_ANCHOR, "merging.md") if p == gone else docs.get(p))))
+    check("docs: a missing local affected tests section fails",
+          bool(check_docs(lambda p: docs[MERGING].replace("## Local affected tests", "## Local runs") if p == MERGING else docs.get(p))))
+    check("docs: a local section that does not name the command fails",
+          bool(check_docs(lambda p: docs[MERGING].replace(LOCAL_COMMAND, "the script") if p == MERGING else docs.get(p))))
 
     for failure in failures:
         print(f"test_tiers self-test: {failure}", file=sys.stderr)

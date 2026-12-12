@@ -1,4 +1,8 @@
 <!--
+SYNC IMPACT REPORT — 6.5.0 -> 6.5.1 (2026-11-22)
+PATCH: re-pins framework v6.1.1, whose draft pattern catalog now lists ADR 0091's already accepted shared serialization baseline. No Elsa rule changes and no draft/provisional section is ratified. Authority: accepted ADR 0091 and approved spec 1207 implementation. Templates pin no catalog/version and need no change.
+-->
+<!--
 SYNC IMPACT REPORT — 6.4.0 -> 6.5.0 (2026-11-09)
 MINOR: admits optional Elsa.Weaver to §E2.1 (the Studio assistant: sessions, proposals, audit and provider modules, today the eight packages moved from Elsa.Agent.*) and fixes Elsa.Agent as the domain of user-defined agents (ADR 0094 amendment of 2026-11-09, issue #4027). §E6 R8 names both reservations and its exception list follows the moved Elsa.Weaver.Api. No other domain purpose, package boundary or framework pin changes.
 Authority: Sipke Schoorstra decided the roots, the clean break and the sequencing in the owning session on 2026-11-09 (https://github.com/elsa-workflows/elsa-foundation/issues/4027); the program lead records the admission under the standing delegated authority, as for Etl, Rules and Decisions.
@@ -54,7 +58,8 @@ Approval: Sipke Schoorstra, 2026-10-12 (#2578), on his authority alone; open to 
 -->
 # Elsa Workflow Engine Constitution
 
-**Version:** 6.5.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-11-09 | **Derives from:** [framework constitution](constitution-framework.md) **v6.1.0**
+
+**Version:** 6.5.1 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-11-22 | **Derives from:** [framework constitution](constitution-framework.md) **v6.1.1**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
@@ -62,7 +67,7 @@ Approval: Sipke Schoorstra, 2026-10-12 (#2578), on his authority alone; open to 
 
 ## Gate index
 
-The framework Gate index applies. Elsa-specific gates with an automated check (tests in `Essentials/tests/Architecture/Tests/`, or the generator check named); every other gate is on [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md).
+The framework Gate index applies. Elsa-specific gates with an automated check (tests in `essentials/tests/Architecture/Tests/`, or the generator check named); every other gate is on [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md).
 
 | § | Gate | Check |
 |---|---|---|
@@ -133,7 +138,7 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 
 ## §E5 Elsa packaging and versioning
 
-**framework §2.13 — Elsa specialization.** `Essentials/apps/Elsa.Workbench` is a development and demo host, not the product; it publishes as `elsaworkflows/elsa-workbench`. A clean product host is a product specification, and the `Elsa.Server` name and `elsaworkflows/elsa-server` image are reserved for it.
+**framework §2.13 — Elsa specialization.** `server/apps/Elsa.Workbench.Host` is a development and demo host, not the product; it publishes as `elsaworkflows/elsa-workbench`. A clean product host is a product specification, and the `Elsa.Server` name and `elsaworkflows/elsa-server` image are reserved for it.
 
 **One version line until GA** ([ADR 0080 D4](../../docs/adr/0080-elsa-4-simplification-decisions.md#d4--pre-ga-cleanup)): every package shares one version line until 4.0 GA; post-GA versioning is revisited once #2576 retires Line A. **Versions are computed, not authored:** no project hand-maintains `<Version>`, `VersionPrefix`, `VersionSuffix` or `PackageVersion`; `PackageVersioning.props` derives each package's version. **Dependency ranges on this repository's own packages carry an upper bound at the next major**. **Version magnitude** is to be enforced mechanically against the last released baseline: a bump smaller than the detected API delta fails (not yet built; ApiCompat is a separate issue). **Nuplane:** Strategy B per framework §3; a domain's `.Core` is not host-pinned, because a clean host carries no domains, and Nuplane promotes it to a shared assembly within that domain's subtree when the domain is installed, first- and third-party alike. Strategy A is not the default but not excluded. Small-project audit and reversibility notes: [elsa-worked-examples](../../docs/reference/elsa-worked-examples.md#elsa-packaging).
 

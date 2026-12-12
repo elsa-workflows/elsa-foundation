@@ -34,7 +34,9 @@ public sealed class TypedDelayContractTests
         Assert.Equal(Now.AddMinutes(2), timer.DueTime);
         Assert.Equal(registration.PayloadType, timer.PayloadType);
         Assert.Equal(Delay.TimerTriggerProviderId, timer.ProviderId);
-        Assert.Equal("timer:invocation-1", timer.Input!.Value.GetProperty("TimerId").GetString());
+        // The timer input is written with the trigger type's conversion contract (camelCase, exact match),
+        // the same contract the runtime reads the trigger payload with on resume.
+        Assert.Equal("timer:invocation-1", timer.Input!.Value.GetProperty("timerId").GetString());
     }
 
     [Fact]

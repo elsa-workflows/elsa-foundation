@@ -38,7 +38,7 @@ public sealed class Elsa3MigrationBoundaryTests
     }
 
     [Fact]
-    public void Elsa3MappingProject_DependsOnAuthoringAndDesignPersistenceButNotRuntimeOrProviderPersistence()
+    public void Elsa3MappingProject_SharesRuntimeCoreDefaultsButNotRuntimeImplementations()
     {
         var projectPath = Path.Combine(RepoRoot, "extensions", "Elsa3", "src", "Mapping", "Elsa3.Mapping.csproj");
         var references = XDocument.Load(projectPath)
@@ -49,13 +49,15 @@ public sealed class Elsa3MigrationBoundaryTests
             .Order(StringComparer.Ordinal)
             .ToArray();
         var forbidden = references
-            .Where(reference => reference.Contains(".Runtime", StringComparison.Ordinal))
+            .Where(reference => reference.Contains(".Runtime", StringComparison.Ordinal) && reference != "Elsa.Workflows.Runtime.Core")
             .ToArray();
 
         Assert.Contains("Elsa.Activities.Design.Persistence.Core", references);
         Assert.Contains("Elsa.Workflows.Design.Core", references);
         Assert.Contains("Elsa.Workflows.Design.Persistence.Core", references);
         Assert.Contains("Elsa3.Models", references);
+        // Spec 1232 T005 shares the domain default lookup, without a runtime implementation dependency.
+        Assert.Contains("Elsa.Workflows.Runtime.Core", references);
         Assert.Empty(forbidden);
     }
 
@@ -97,8 +99,10 @@ public sealed class Elsa3MigrationBoundaryTests
         Assert.Null(result.Value);
         Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(Elsa3MigrationDiagnosticCodes.LiveInstanceResumeUnsupported, diagnostic.Code);
-        Assert.Contains("cannot be resumed", diagnostic.Message);
-        Assert.Contains("Drain or complete", diagnostic.Guidance);
+        Assert.Equal("A running Elsa 3 workflow instance cannot continue in Elsa 4: Elsa 4 cannot resume from the state Elsa 3 saved for it.",
+            diagnostic.Message);
+        Assert.Equal("Let the running Elsa 3 instances finish in Elsa 3 before you switch over. An instance that has to continue in Elsa 4 " +
+            "needs a separate migration tool, one that starts it there as a new Elsa 4 workflow execution.", diagnostic.Guidance);
         Assert.Equal("workflow-instance.json", diagnostic.Metadata["SourceName"]);
     }
 
@@ -263,6 +267,8 @@ public sealed class Elsa3MigrationBoundaryTests
         services.AddSingleton<IWellKnownTypeRegistry>(new StubWellKnownTypeRegistry());
         services.AddSingleton<IActivityDefinitionLookup>(new ThrowingActivityDefinitionLookup());
         services.AddSingleton<IObjectConverter>(new ThrowingObjectConverter());
+        // The converter checks converted scripts with the JavaScript strategy (the feature depends on JavaScriptExpressions).
+        new Elsa.Expressions.JavaScript.JavaScriptFeature().ConfigureServices(services);
         new Elsa3.Mapping.Elsa3MappingFeature().ConfigureServices(services);
         var scope = services.BuildServiceProvider().CreateScope();
         var mapper = new Elsa3WorkflowDefinitionToWorkflowDefinitionVersion(

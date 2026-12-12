@@ -22,7 +22,8 @@ public sealed partial class ChildControlContractTests
         new SerializationFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         var serializer = provider.GetRequiredService<IPayloadSerializer>();
-        Assert.Equal(JsonIgnoreCondition.WhenWritingNull, serializer.GetOptions().DefaultIgnoreCondition);
+        // ADR 0091: the registered serializer writes every member, null included.
+        Assert.Equal(JsonIgnoreCondition.Never, serializer.GetOptions().DefaultIgnoreCondition);
         var batch = OmissionBatch(scenario);
 
         var text = serializer.Serialize(batch);

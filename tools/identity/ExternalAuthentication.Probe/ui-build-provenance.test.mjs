@@ -4,7 +4,7 @@ import { assertBuildReceipt } from "./ui-build-provenance.mjs";
 
 const identity = { sourceSha: "1".repeat(40), tree: "2".repeat(40) };
 const outputs = [
-  { file: "studio/bin/Elsa.Studio.Web.dll", sha256: "3".repeat(64) },
+  { file: "studio/bin/Elsa.Studio.Workbench.Host.dll", sha256: "3".repeat(64) },
   { file: "external-module/studio/modules/external-authentication/module.js", sha256: "4".repeat(64) }
 ];
 const executable = path => ({ path, realPath: path, sha256: "5".repeat(64) });
@@ -77,4 +77,15 @@ test("the standard producer admits the measured full run within a finite 80 minu
     assert.doesNotThrow(() => assertBuildReceipt(completed, "studio", identity, outputs, toolchain));
   }
   const beyond = receipt(); beyond.executions[0].timeoutMs = 80 * 60_000 + 1; refused(beyond);
+});
+
+test("the receipt binds the shard or dedicated external-auth build to the actual arguments", () => {
+  for (const [mode, args] of [["5", ["--ci-shard", "5"]], ["external-auth", ["--external-auth-build"]]]) {
+    const qualified = { ...receipt(), studioMode: mode };
+    qualified.commands[0].push(...args);
+    qualified.executions[0].argv.push(...args);
+    assert.doesNotThrow(() => assertBuildReceipt(qualified, "studio", identity, outputs, toolchain));
+    refused({ ...qualified, studioMode: mode === "5" ? "4" : null });
+  }
+  refused({ ...receipt(), studioMode: "invalid" });
 });
