@@ -148,12 +148,13 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
 
   const blank = (await createDraft("Blank graph default")).response;
   await authoringTabs.getByRole("tab", { name: "Variables", exact: true }).click();
+  const variablePanel = page.getByRole("tabpanel", { name: "Variables", exact: true });
   const savedBlank = page.waitForResponse(item => item.request().method() === "PUT" && item.url() === blank.url());
-  await page.getByRole("button", { name: "Add variable", exact: true }).click();
+  await variablePanel.getByRole("button", { name: "Add variable", exact: true }).click();
   const blankSave = await savedBlank;
   expect(blankSave.ok()).toBe(true);
   let blankDraft = await blankSave.json();
-  const storage = page.getByLabel("Variable storage driver", { exact: true });
+  const storage = variablePanel.getByLabel("Variable storage driver", { exact: true });
   await expect(storage).toBeEnabled();
   if (await storage.inputValue() !== "elsa.json") {
     const savedStorage = page.waitForResponse(item => item.request().method() === "PUT" && item.url() === blank.url());
