@@ -280,6 +280,15 @@ public class ActivityContext
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
 }
 
+/// <summary>A registered leaf whose module reads selected inputs from the committed JSON and uses the activation's scope.</summary>
+internal interface IScopedRegisteredLeaf
+{
+    bool ReadsInput(string key);
+
+    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, IServiceProvider services, string? admittedConnectionTenant,
+        CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// One run of a hosted activity: the host's key for it, its inputs by key, and where it runs. <see cref="Node"/> with
 /// <see cref="IterationPath"/> names this occurrence of the node however a replay numbers its frames, and
@@ -347,6 +356,9 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
 
+    // A module migration can preserve the discriminator of frames already committed by its Native implementation.
+    internal string? PersistedFrameType { get; init; }
+
     public string? PinnedVersion { get; init; }
 
     /// <summary>The outcomes the node's pinned contract declares; a completion on any other faults. Empty to allow any.</summary>
@@ -374,7 +386,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
         RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
-        Background == other.Background && SameSecrets(Secrets, other.Secrets);
+        Background == other.Background && PersistedFrameType == other.PersistedFrameType && SameSecrets(Secrets, other.Secrets);
 
     private static bool SameSecrets(IReadOnlyDictionary<string, NativeSecretReference>? left, IReadOnlyDictionary<string, NativeSecretReference>? right) =>
         (left?.Count ?? 0) == (right?.Count ?? 0) &&

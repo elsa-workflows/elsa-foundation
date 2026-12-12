@@ -20,7 +20,7 @@ namespace Elsa.Decisions.Workflows.Runtime.Activities;
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 [RefusesSecretBinding(nameof(Decision), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.EchoedToOutput)]
-public sealed class EvaluateDecision : Activity<DecisionEvaluation>, Native.IExactExecutableLeaf
+public sealed class EvaluateDecision : Activity<DecisionEvaluation>, Native.IScopedRegisteredLeaf
 {
     public const string ActivityType = "Elsa.EvaluateDecision";
 
@@ -36,12 +36,13 @@ public sealed class EvaluateDecision : Activity<DecisionEvaluation>, Native.IExa
     protected override ValueTask<ActivityTransition<DecisionEvaluation>> ExecuteAsync(ActivityExecutionContext context) =>
         throw new NotSupportedException("Evaluate Decision requires execution through the Actor Foundation workflow model.");
 
-    string Native.IExactExecutableLeaf.RawInputKey => nameof(Inputs);
+    bool Native.IScopedRegisteredLeaf.ReadsInput(string key) => key == nameof(Inputs);
 
-    async ValueTask<Native.Transition> Native.IExactExecutableLeaf.ExecuteAsync(Native.ExactWorkflowStart? start, string node, JsonNode? input,
-        IServiceProvider services, CancellationToken cancellationToken)
+    async ValueTask<Native.Transition> Native.IScopedRegisteredLeaf.ExecuteAsync(Native.NativeHostedCall call,
+        IServiceProvider services, string? admittedConnectionTenant, CancellationToken cancellationToken)
     {
-        if (start is null || services.GetService<Native.INativeDecisions>() is not { } evaluator)
+        var input = call.Inputs[nameof(Inputs)];
+        if (call.ExactStart is not { } start || services.GetService<Native.INativeDecisions>() is not { } evaluator)
             return Fault("decisions.authority-unavailable", "This decision requires an authenticated workflow start and an exact executable.");
         if (input is not (null or JsonObject))
             return Fault("decisions.inputs-invalid", "Decision inputs must be an object.");
@@ -50,7 +51,7 @@ public sealed class EvaluateDecision : Activity<DecisionEvaluation>, Native.IExa
             { AccessPolicy: PersistenceAccessPolicy.Ordinary, Scope.Value: var tenant } || tenant != start.Tenant)
             return Fault("decisions.invalid-pin", "The decision invocation belongs to another tenant.");
 
-        var result = await evaluator.EvaluateAsync(new(start.Artifact, start.ExecutableSelection, node,
+        var result = await evaluator.EvaluateAsync(new(start.Artifact, start.ExecutableSelection, call.Node,
             start.Tenant, start.SubjectId, Decision, (JsonObject?)input ?? [], OperationBudget), cancellationToken);
         if (result.Fault is { } fault)
             return new(Native.TransitionKind.Fault, Fault: fault);

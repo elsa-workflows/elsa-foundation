@@ -432,19 +432,19 @@ public sealed class MappingStructureTests
     }
 
     [Fact]
-    public void Send_http_request_content_goes_as_text_by_default()
+    public void Registered_http_mapping_preserves_authored_media_type_and_normalizes_the_connection()
     {
         var root = Sequence("root",
-            Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example/a", "Uri"), Literal("Content", "{\"raw\": 1}", "String"),
+            SendHttp("send", [Literal("Url", "https://partner.example/a", "Uri"), Literal("Content", "{\"raw\": 1}", "String"),
                 Literal("Connection", new { connection = "partner", type = "http" })]),
-            Node("typed", Types.SendHttpRequest, [Literal("Url", "https://partner.example/b", "Uri"), Literal("Content", "x", "String"), Literal("ContentType", "application/json", "String")]),
-            Node("empty", Types.SendHttpRequest, [Literal("Url", "https://partner.example/c", "Uri")]));
+            SendHttp("typed", [Literal("Url", "https://partner.example/b", "Uri"), Literal("Content", "x", "String"), Literal("ContentType", "application/json", "String")]),
+            SendHttp("empty", [Literal("Url", "https://partner.example/c", "Uri")]));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapRegisteredHttp(Executable(root));
 
-        Assert.Equal("text/plain", LiteralOf(workflow.Nodes["send"], "ContentType")!.GetValue<string>());
+        Assert.False(workflow.Nodes["send"].Inputs.ContainsKey("ContentType"));
         Assert.Equal("partner", LiteralOf(workflow.Nodes["send"], "Connection")!.GetValue<string>());
-        Assert.Equal("GET", LiteralOf(workflow.Nodes["send"], "Method")!.GetValue<string>());
+        Assert.False(workflow.Nodes["send"].Inputs.ContainsKey("Method"));
         Assert.Equal("application/json", LiteralOf(workflow.Nodes["typed"], "ContentType")!.GetValue<string>());
         Assert.False(workflow.Nodes["empty"].Inputs.ContainsKey("ContentType"));
     }
@@ -454,15 +454,15 @@ public sealed class MappingStructureTests
     {
         // Spec 1250: the body as text, parsed only by a capture that plans it, and each header's values as an array.
         var root = Sequence("root",
-            Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+            SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
                 captures: [Capture("ResponseBody", "order", JsonText()), Capture("ResponseHeaders", "headers")]),
-            Node("plain", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")], captures: [Capture("ResponseBody", "text")]),
+            SendHttp("plain", [Literal("Url", "https://partner.example", "Uri")], captures: [Capture("ResponseBody", "text")]),
             WriteLine("reader", ResultMember("text", "send", "ResponseHeaders", "Content-Type")));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-o", "order"), Variable("v-h", "headers"), Variable("v-t", "text")));
+        var workflow = MapRegisteredHttp(Executable(root, Variable("v-o", "order"), Variable("v-h", "headers"), Variable("v-t", "text")));
 
         var send = workflow.Nodes["send"];
-        Assert.True(LiteralOf(send, "DesignerResult")!.GetValue<bool>());
+        Assert.Equal(typeof(Native.RegisteredLeaf), send.Type);
         Assert.Equal("responseBody", send.Captures["order"]);
         Assert.Equal("responseHeaders", send.Captures["headers"]);
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Formatted = true }, Assert.Single(send.CaptureConversions, capture => capture.Key == "order").Value);
@@ -475,10 +475,10 @@ public sealed class MappingStructureTests
     public void A_variable_two_outputs_are_captured_into_takes_the_last_ones_value_as_it_is()
     {
         // Captures apply in output name order: StatusCode writes the variable last, and it is not JSON text to parse.
-        var root = Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+        var root = Sequence("root", SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
             captures: [Capture("ResponseBody", "seen", JsonText()), Capture("StatusCode", "seen")]));
 
-        var send = NativeExecutableMapper.Map(Executable(root, Variable("v-s", "seen"))).Nodes["send"];
+        var send = MapRegisteredHttp(Executable(root, Variable("v-s", "seen"))).Nodes["send"];
 
         Assert.Equal("statusCode", send.Captures["seen"]);
         Assert.Empty(send.CaptureConversions);

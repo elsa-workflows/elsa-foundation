@@ -107,12 +107,12 @@ public sealed class MappingDecisionBindingsTests
         return workflow;
     }
 
-    private sealed class RecordingDecision : Activities.Activity<JsonNode?>, IExactExecutableLeaf
+    private sealed class RecordingDecision : Activities.Activity<JsonNode?>, IScopedRegisteredLeaf
     {
         [Activities.ActivityInput] public string Decision { get; set; } = "";
         [Activities.ActivityInput] public Dictionary<string, int> Inputs { get; set; } = [];
         [Activities.ActivityInput] public int OperationBudget { get; set; }
-        public string RawInputKey => InputsKey;
+        public bool ReadsInput(string key) => key == InputsKey;
         public ExactWorkflowStart? Start { get; private set; }
         public string? Node { get; private set; }
         public JsonNode? RawInput { get; private set; }
@@ -120,15 +120,15 @@ public sealed class MappingDecisionBindingsTests
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
             throw new InvalidOperationException("The exact decision requires its admitted start.");
 
-        public ValueTask<Transition> ExecuteAsync(ExactWorkflowStart? start, string node, JsonNode? input, IServiceProvider services,
+        public ValueTask<Transition> ExecuteAsync(NativeHostedCall call, IServiceProvider services, string? admittedConnectionTenant,
             CancellationToken cancellationToken)
         {
-            Start = start;
-            Node = node;
-            RawInput = input;
-            return ValueTask.FromResult(start is null
+            Start = call.ExactStart;
+            Node = call.Node;
+            RawInput = call.Inputs[InputsKey];
+            return ValueTask.FromResult(Start is null
                 ? new Transition(TransitionKind.Fault, Fault: new ActivityFault("decisions.authority-unavailable", "No authenticated start."))
-                : new Transition(TransitionKind.Complete, input, "Done"));
+                : new Transition(TransitionKind.Complete, RawInput, "Done"));
         }
     }
 }

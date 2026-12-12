@@ -60,10 +60,15 @@ public sealed class ReadableResultsKernelTests
     public void A_read_maps_to_the_designer_shapes_path(string type, string projection, string? member, string path)
     {
         var read = member is null ? Result("text", "producer", projection) : ResultMember("text", "producer", projection, member.Split('/'));
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", Node("producer", type, Inputs(type)), WriteLine("reader", read))));
+        var producer = type == Types.SendHttpRequest ? SendHttp("producer", Inputs(type)) : Node("producer", type, Inputs(type));
+        var executable = Executable(Sequence("root", producer, WriteLine("reader", read)));
+        var workflow = type == Types.SendHttpRequest ? MapRegisteredHttp(executable) : NativeExecutableMapper.Map(executable);
 
         Assert.Equal(new Native.ResultBinding("producer", path), workflow.Nodes["reader"].Inputs["Text"]);
-        Assert.True(MappingStructureTests.LiteralOf(workflow.Nodes["producer"], "DesignerResult")!.GetValue<bool>());
+        if (type == Types.SendHttpRequest)
+            Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["producer"].Type);
+        else
+            Assert.True(MappingStructureTests.LiteralOf(workflow.Nodes["producer"], "DesignerResult")!.GetValue<bool>());
     }
 
     [Fact]
@@ -106,13 +111,12 @@ public sealed class ReadableResultsKernelTests
     [InlineData(true)]
     public async Task Send_http_request_reads_its_whole_result_as_the_designers(bool answered)
     {
-        var root = Sequence("root", [Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example/items/7", "Uri")]),
+        var root = Sequence("root", [SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri")]),
             .. Reads("send", "$result", "StatusCode", "ResponseBody")]);
-        var workflow = NativeExecutableMapper.Map(Executable(root));
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
-        {
-            Http = new Native.NativeHttpOptions { Client = new HttpClient(new Answers(answered)) }
-        });
+        var workflow = MapRegisteredHttp(Executable(root));
+        using var handler = new Answers(answered);
+        using var services = HttpServices(handler);
+        var model = HttpModel(workflow, services);
 
         var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
@@ -138,13 +142,12 @@ public sealed class ReadableResultsKernelTests
     [Fact]
     public async Task Send_http_request_that_times_out_reads_the_designers_no_response()
     {
-        var root = Sequence("root", [Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example/items/7", "Uri")]),
+        var root = Sequence("root", [SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri")]),
             .. Reads("send", "$result")]);
-        var workflow = NativeExecutableMapper.Map(Executable(root));
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
-        {
-            Http = new Native.NativeHttpOptions { Client = new HttpClient(new TimesOut()) }
-        });
+        var workflow = MapRegisteredHttp(Executable(root));
+        using var handler = new TimesOut();
+        using var services = HttpServices(handler);
+        var model = HttpModel(workflow, services);
 
         var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
@@ -155,13 +158,12 @@ public sealed class ReadableResultsKernelTests
     [Fact]
     public async Task Send_http_request_with_a_body_over_the_bound_reads_a_null_response_body()
     {
-        var root = Sequence("root", [Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example/items/7", "Uri")]),
+        var root = Sequence("root", [SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri")]),
             .. Reads("send", "$result")]);
-        var workflow = NativeExecutableMapper.Map(Executable(root));
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
-        {
-            Http = new Native.NativeHttpOptions { Client = new HttpClient(new Answers(true)), MaxResponseBytes = 1 }
-        });
+        var workflow = MapRegisteredHttp(Executable(root));
+        using var handler = new Answers(true, new string('a', Native.NativeHttpOptions.DefaultMaxResponseBytes + 1));
+        using var services = HttpServices(handler);
+        var model = HttpModel(workflow, services);
 
         var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
@@ -170,6 +172,42 @@ public sealed class ReadableResultsKernelTests
         Assert.True(whole.ContainsKey("responseBody"));
         Assert.Null(whole["responseBody"]);
         Assert.NotNull(whole["responseHeaders"]);
+    }
+
+    [Fact]
+    public async Task A_pending_native_send_job_resumes_with_the_registered_module()
+    {
+        const string url = "https://partner.example/items/7";
+        var root = Sequence("root", SendHttp("send", [Literal("Url", url, "Uri")]), SetOutput("read", "http", Result("value", "send", "$result")));
+        var registered = MapRegisteredHttp(Executable(root));
+        var oldSend = Native.Wf.Http("send", url, "old body", method: "PUT",
+            headers: Native.Binding.Literal(new JsonObject { ["X-Pending"] = "before-upgrade" }));
+        oldSend.Inputs["DesignerResult"] = true;
+        var old = new Native.Workflow(registered.Id, Native.Wf.Sequence("root", oldSend,
+            Native.Wf.SetOutput("read", "http", Native.Binding.Result("send"))), definition: registered.Definition)
+        {
+            ExecutableSelection = registered.ExecutableSelection
+        };
+
+        var pending = await NativeTurn.StartAsync(old);
+        Assert.Equal("Kernel.Native.SendHttpRequest", Assert.Single(pending.Native.Frames.Values, frame => frame.Node == "send").ActivityType);
+        var job = Assert.Single(pending.Jobs);
+        var arguments = JsonNode.Parse(job.Arguments!)!;
+        Assert.Equal("old body", (string?)arguments["Inputs"]?["Body"]);
+        using var handler = new PendingResponse();
+        using var services = HttpServices(handler);
+
+        var finished = await pending.FinishJobsAsync(HttpModel(registered, services));
+
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Equal(200, (int?)finished.Output?["http"]?["statusCode"]);
+        Assert.Equal("resumed", (string?)finished.Output?["http"]?["responseBody"]);
+        Assert.Equal("PUT", handler.Method);
+        Assert.Equal("old body", handler.Body);
+        Assert.Equal("text/plain", handler.MediaType);
+        Assert.Equal("before-upgrade", handler.PendingHeader);
+        Assert.Equal((string?)arguments["EffectKey"], handler.EffectKey);
+        Assert.NotEmpty(handler.EffectKey);
     }
 
     [Fact]
@@ -360,11 +398,30 @@ public sealed class ReadableResultsKernelTests
             throw new NotSupportedException();
     }
 
-    private sealed class Answers(bool answer) : HttpMessageHandler
+    private sealed class Answers(bool answer, string body = "ok") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer
-            ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") })
+            ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) })
             : throw new HttpRequestException("refused");
+    }
+
+    private sealed class PendingResponse : HttpMessageHandler
+    {
+        public string? Method { get; private set; }
+        public string? Body { get; private set; }
+        public string? PendingHeader { get; private set; }
+        public string? MediaType { get; private set; }
+        public string? EffectKey { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Method = request.Method.Method;
+            Body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            MediaType = request.Content.Headers.ContentType?.MediaType;
+            PendingHeader = request.Headers.GetValues("X-Pending").Single();
+            EffectKey = request.Headers.GetValues("Idempotency-Key").Single();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("resumed") };
+        }
     }
 
     private sealed class TimesOut : HttpMessageHandler

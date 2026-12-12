@@ -579,6 +579,8 @@ public static class NativeExecutableMapper
 
             return leaf with
             {
+                // Pending jobs already committed this discriminator. Their input snapshots are read by the HTTP module.
+                PersistedFrameType = source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 CreateActivity = registration is null ? null : registration.Create,
                 Secrets = CredentialSecrets(source, descriptor),
@@ -657,6 +659,7 @@ public static class NativeExecutableMapper
         }
 
         private const string DecisionActivity = "Elsa.EvaluateDecision";
+        private const string SendHttpRequestActivity = "Elsa.SendHttpRequest";
         private const string DecisionSelectionInput = "Decision";
 
         private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
@@ -1048,6 +1051,13 @@ public static class NativeExecutableMapper
                     // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
                     if (node.Hosted.Secrets?.ContainsKey(key) == true) continue;
                     if (consumed.Contains(key) || MapBinding(binding, id, key, scope) is not { } mapped) continue;
+                    if (source.ActivityType == SendHttpRequestActivity && key == "Connection")
+                    {
+                        if (mapped is not Native.LiteralBinding connection || NativeActivityShape.ConnectionName(connection.Value) is not { } name)
+                            throw NativeMappingRefusedException.Binding(id, key,
+                                "On this host this input takes a literal Connection reference. Select the Connection directly.");
+                        mapped = new Native.LiteralBinding(name);
+                    }
                     if (!node.Inputs.TryAdd(key, mapped))
                         throw NativeMappingRefusedException.Binding(id, key,
                             $"Two inputs of this activity are named '{key}' apart from case, which this host does not tell apart. Rename one of them.");

@@ -7,8 +7,8 @@ internal static class CatalogChecks
     {
         Console.WriteLine("activity catalog");
         var supported = NativeActivityCatalog.Supported;
-        check(supported.Count == 26 && supported.Values.Distinct().Count() == supported.Count,
-            $"26 declared activities map to their native implementations ({supported.Count})");
+        check(supported.Count == 25 && supported.Values.Distinct().Count() == supported.Count,
+            $"25 declared activities map to their native implementations ({supported.Count})");
         check(supported.All(entry => entry.Key == $"Elsa.{entry.Value.Name}" && typeof(ActivityBase).IsAssignableFrom(entry.Value)),
             "each native bridge uses the activity's declared key");
         check(NativeActivityCatalog.Resolve("Elsa.Switch", "sw") == typeof(Switch) &&
@@ -17,7 +17,8 @@ internal static class CatalogChecks
             "declared keys resolve to their native implementations");
         check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
               Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" } &&
-              Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" },
+              Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" } &&
+              Refusal("Elsa.SendHttpRequest", "send") is { Node: "send" },
             "CLR names and activities without a native implementation do not resolve through the bridge");
     }
 

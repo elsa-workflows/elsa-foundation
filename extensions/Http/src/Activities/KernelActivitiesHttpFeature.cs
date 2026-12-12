@@ -63,7 +63,7 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
                 ? "Select Kernel Activities HTTP on the shell to use HTTP Endpoint."
                 : null));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse), UseNativeTwin: true));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest), UseNativeTwin: true));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest)));
 
         services.AddElsaEndpoints();
         services.AddSingleton<KernelWorkflowHttpActivities>();
@@ -108,6 +108,10 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
             // replaced by one logger that writes the same request lines without any header.
             .RemoveAllLoggers()
             .AddLogger<HttpActivityClientLogger>();
+        services.AddHttpClient(SendHttpRequest.GuardedClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+            .ConfigureHttpClient(client => client.Timeout = System.Threading.Timeout.InfiniteTimeSpan)
+            .RemoveAllLoggers();
         services.TryAddSingleton<HttpActivityClientLogger>();
         services.TryAddScoped<IHttpConnectionApplicator, UnboundHttpConnectionApplicator>();
 

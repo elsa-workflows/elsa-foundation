@@ -17,12 +17,3 @@ public sealed record NativeDecisionResult(string Outcome, JsonNode? Value, Activ
 
 /// <summary>Attribution selected at admission for an exact, authenticated workflow start.</summary>
 internal sealed record ExactWorkflowStart(string Artifact, string ExecutableSelection, string Tenant, string SubjectId);
-
-/// <summary>A registered leaf whose owning module consumes one bound JSON value under an exact workflow start.</summary>
-internal interface IExactExecutableLeaf
-{
-    string RawInputKey { get; }
-
-    ValueTask<Transition> ExecuteAsync(ExactWorkflowStart? start, string node, JsonNode? input, IServiceProvider services,
-        CancellationToken cancellationToken);
-}

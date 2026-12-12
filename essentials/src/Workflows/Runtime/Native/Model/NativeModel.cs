@@ -682,7 +682,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// </summary>
     internal static string TypeKey(Node node) => node.Hosted is { } hosted
         // Existing registered jobs use this prefix in their saved frame.
-        ? (node.Type == typeof(RegisteredLeaf) ? "Kernel.Native.HostedActivity" : node.Type.FullName) + ":" + hosted.Activity
+        ? hosted.PersistedFrameType ?? (node.Type == typeof(RegisteredLeaf) ? "Kernel.Native.HostedActivity" : node.Type.FullName) + ":" + hosted.Activity
         : node.Type.FullName!;
 
     private bool EndOnSavedStateMismatch(Frame frame)

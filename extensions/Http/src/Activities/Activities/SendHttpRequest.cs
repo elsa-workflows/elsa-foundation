@@ -12,6 +12,7 @@ using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Microsoft.Extensions.Options;
+using Native = Kernel.Native;
 
 namespace Elsa.Activities.Http.Activities;
 
@@ -60,16 +61,17 @@ namespace Elsa.Activities.Http.Activities;
 // a code or the unmatched status code (the Done rule, spec 1208 FR-012a). Done is the no-codes success branch.
 // ResponseTooLarge is the kernel's: it ends there when the body is larger than the host allows (spec 1256).
 [Activity("Elsa.SendHttpRequest", Icon = "Send")]
+[Native.Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = GuardedDefaultTimeoutMilliseconds, TimeoutOutcome = HttpActivityOutcomes.Timeout)]
 [ActivityPalette(Description = "Sends an outbound HTTP request and captures the response.")]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(HttpActivityOutcomes.Failed)]
 [ActivityOutcome(HttpActivityOutcomes.Timeout)]
 [ActivityOutcome(HttpActivityOutcomes.ResponseTooLarge)]
 [ActivityValueOutcomes(nameof(ExpectedStatusCodes), UnmatchedOutcome = HttpActivityOutcomes.UnmatchedStatusCode)]
-public sealed class SendHttpRequest(
+public sealed partial class SendHttpRequest(
     IHttpClientFactory httpClientFactory,
     IOptions<HttpActivityOptions> httpActivityOptions,
-    IHttpConnectionApplicator connectionApplicator) : Activity<SendHttpRequestResult>
+    IHttpConnectionApplicator connectionApplicator) : Activity<SendHttpRequestResult>, Native.IScopedRegisteredLeaf
 {
     /// <summary>The absolute request URL. Required.</summary>
     [ActivityInput(Key = nameof(Url), Tier = InputTier.Essential)]

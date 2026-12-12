@@ -36,7 +36,6 @@ public static class NativeActivityCatalog
         ["Elsa.DispatchWorkflow"] = typeof(DispatchWorkflow),
         ["Elsa.HttpEndpoint"] = typeof(HttpEndpoint),
         ["Elsa.WriteHttpResponse"] = typeof(WriteHttpResponse),
-        ["Elsa.SendHttpRequest"] = typeof(SendHttpRequest),
         ["Elsa.Timer"] = typeof(Timer),
         ["Elsa.Cron"] = typeof(Cron),
     };

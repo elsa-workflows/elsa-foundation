@@ -206,17 +206,18 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             var properties = activity is Contracts.IActivity
                 ? RegisteredInputProperties.GetOrAdd(type, DiscoverRegistered)
                 : InputProperties.GetOrAdd(type, Discover);
-            // Checked on the type the host created, pinned or not, before any input is set or the activity runs.
+            var scoped = call.CreateActivity is not null ? activity as Native.IScopedRegisteredLeaf : null;
+            // Checked on the type the host created before hydration. A module that handles its own input JSON
+            // gets the admitted connection tenant and applies its own refusal.
             // Spec 1260: the same code and message a connection applicator refuses with for a closed admission.
-            if (!appliesConnections && BoundConnection(properties, call) is { } connection)
+            if (scoped is null && !appliesConnections && BoundConnection(properties, call) is { } connection)
                 return NotAdmitted(type, connection);
-            var exact = call.CreateActivity is not null ? activity as Native.IExactExecutableLeaf : null;
-            if (Hydrate(activity, properties, call, exact?.RawInputKey) is { } invalid) return invalid;
+            if (Hydrate(activity, properties, call, scoped) is { } invalid) return invalid;
             if (call.Secrets.Count > 0 &&
                 await SetSecretsAsync(activity, properties, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
                 return unresolved;
-            if (exact is not null)
-                return await exact.ExecuteAsync(call.ExactStart, call.Node, call.Inputs[exact.RawInputKey], services, cancellationToken);
+            if (scoped is not null)
+                return await scoped.ExecuteAsync(call, services, appliesConnections ? secretTenant : null, cancellationToken);
             if (activity is Contracts.IActivity registered)
                 return await RunRegisteredAsync(registered, call, cancellationToken);
             if (activity is not IActivity legacy)
@@ -377,14 +378,14 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
 
     private static Native.Transition? Hydrate(object activity, IReadOnlyDictionary<string, PropertyInfo> properties,
-        Native.NativeHostedCall call, string? rawInputKey)
+        Native.NativeHostedCall call, Native.IScopedRegisteredLeaf? scoped)
     {
         var type = activity.GetType();
         foreach (var (key, value) in call.Inputs)
         {
+            if (scoped?.ReadsInput(key) == true) continue;
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
-            if (key == rawInputKey) continue;
             var admitted = value;
             // Spec 1232 (#6794): a null for an input that does not accept null takes the type's default under DefaultOnNull,
             // where it has one, and otherwise faults the activity before it runs.

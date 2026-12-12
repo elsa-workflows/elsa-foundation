@@ -111,13 +111,11 @@ public sealed class ExplicitOutcomesKernelTests
                 startNodeId = "send",
                 connections = ports.Select((port, index) => new { source = new { nodeId = "send", port }, target = new { nodeId = $"on-{index}" } }).ToArray()
             }),
-            slots: [Slot("Flowchart.Activities", [Node("send", Types.SendHttpRequest, inputs), .. targets])]);
-        var workflow = NativeExecutableMapper.Map(Executable(root));
-
-        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions
-        {
-            Http = new NativeHttpOptions { Client = new HttpClient(new Answers(status)) }
-        });
+            slots: [Slot("Flowchart.Activities", [SendHttp("send", inputs), .. targets])]);
+        var workflow = MapRegisteredHttp(Executable(root));
+        using var handler = new Answers(status);
+        using var services = HttpServices(handler);
+        var model = HttpModel(workflow, services);
         var started = await NativeTurn.StartAsync(model, workflow);
         var turn = await started.FinishJobsAsync(model);
 

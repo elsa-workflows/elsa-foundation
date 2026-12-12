@@ -76,7 +76,7 @@ public sealed class SavedStateMismatchKernelTests
     {
         // Saved before frames recorded their type, so only the wait's kind tells: a job wait on what is now an event.
         var turn = await DeliverAfterChangeAsync(
-            Sequence("root", Node("call", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")]), WriteLine("after", Literal("text", "Sent."))),
+            Sequence("root", SendHttp("call", [Literal("Url", "https://partner.example", "Uri")]), WriteLine("after", Literal("text", "Sent."))),
             Sequence("root", Node("call", Types.Event, [Literal("EventName", "acme.partner.ready", "String")]), WriteLine("after", Literal("text", "Sent."))),
             SavedWithoutTypes);
 
@@ -178,7 +178,10 @@ public sealed class SavedStateMismatchKernelTests
 
     private static async Task<NativeTurn> DeliverAfterChangeAsync(ExecutableNode before, ExecutableNode after, Action<NativeState>? saved, params Contract.Message[] also)
     {
-        var original = NativeExecutableMapper.Map(Executable(before));
+        var executable = Executable(before);
+        var original = executable.Nodes.Any(node => node.ActivityType == Types.SendHttpRequest)
+            ? MapRegisteredHttp(executable)
+            : NativeExecutableMapper.Map(executable);
         var waiting = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(original), new NativeExecutionOptions()), original);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         saved?.Invoke(waiting.Native);

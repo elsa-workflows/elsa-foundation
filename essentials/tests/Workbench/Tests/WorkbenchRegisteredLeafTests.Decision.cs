@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Elsa.Workbench.Tests;
 
-public sealed class WorkbenchRegisteredDecisionTests
+public sealed partial class WorkbenchRegisteredLeafTests
 {
     [Fact]
     public async Task Published_registered_decision_keeps_its_frozen_version_after_restart()

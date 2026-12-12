@@ -337,10 +337,13 @@ public sealed class MappingRefusalTests
     {
         // #6694: a capture's conversion is applied when it is written. JSON into a registered type needs the host's type
         // registry, and formatted content is converted by a profile only, so both stay refused, by name.
-        var typed = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
-            captures: [Capture("ResponseBody", "order", JsonText("AcmeOrder"))])), Variable("v-o", "order"));
-        var formatted = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
-            captures: [Capture("ResponseBody", "status", Plan("String", "Any", ValueConversionOperation.CanonicalAny, ValueRepresentation.FormattedContent))])), Variable("v-s", "status"));
+        var typed = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(Executable(
+            Sequence("root", SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
+                captures: [Capture("ResponseBody", "order", JsonText("AcmeOrder"))])), Variable("v-o", "order"))));
+        var formatted = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(Executable(
+            Sequence("root", SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
+                captures: [Capture("ResponseBody", "status", Plan("String", "Any", ValueConversionOperation.CanonicalAny, ValueRepresentation.FormattedContent))])),
+            Variable("v-s", "status"))));
 
         AssertBinding(typed, "send", "ResponseBody");
         Assert.Contains("This host applies no elsa.json@1 conversion from String to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);

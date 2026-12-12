@@ -110,10 +110,14 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     }
 
     // Spec 1263: ADR 0101's background trait, which an installed activity declares on its class; null when it does not.
-    private static Contracts.BackgroundPlacement? ReadBackground(Type type) =>
-        type.GetCustomAttribute<Contracts.BackgroundAttribute>() is { } background
-            ? new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
-            : null;
+    private static Contracts.BackgroundPlacement? ReadBackground(Type type)
+    {
+        if (type.GetCustomAttribute<Contracts.BackgroundAttribute>() is { } background)
+            return new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome);
+        if (type.GetCustomAttribute<Kernel.Native.BackgroundAttribute>() is { } native)
+            return new(TimeoutInputKey(type, native.TimeoutInput), native.DefaultTimeoutMilliseconds, native.TimeoutOutcome);
+        return null;
+    }
 
     // TimeoutInput names the input's contract key, or the property that declares it (as nameof gives it): a property name
     // is read as that property's key, so the deadline reads the input the run binds.
