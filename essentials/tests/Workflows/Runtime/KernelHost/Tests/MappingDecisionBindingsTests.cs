@@ -1,6 +1,7 @@
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 using Xunit;
+using Activities = Elsa.Activities;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -26,11 +27,12 @@ public sealed class MappingDecisionBindingsTests
             Request(nameof(EvaluateDecision.Inputs), "PolicyInput"),
             RequestMember(nameof(EvaluateDecision.OperationBudget), "PolicyOptions", "budget")
         ], metadata: new Dictionary<string, string> { [key] = pin });
-        var model = NativeExecutableMapper.Map(Executable(decision), KernelHostCapabilities.All with { Decisions = true });
-
-        Assert.IsType<LiteralBinding>(model.Root.Inputs[nameof(EvaluateDecision.Decision)]);
-        Assert.Equal(verified, model.Root.Inputs.ContainsKey(nameof(EvaluateDecision.Inputs)));
-        Assert.Equal(verified, model.Root.Inputs.ContainsKey(nameof(EvaluateDecision.OperationBudget)));
+        foreach (var node in MapBoth(decision))
+        {
+            Assert.IsType<LiteralBinding>(node.Inputs[nameof(EvaluateDecision.Decision)]);
+            Assert.Equal(verified, node.Inputs.ContainsKey(nameof(EvaluateDecision.Inputs)));
+            Assert.Equal(verified, node.Inputs.ContainsKey(nameof(EvaluateDecision.OperationBudget)));
+        }
     }
 
     [Fact]
@@ -49,8 +51,22 @@ public sealed class MappingDecisionBindingsTests
             [ExecutableDecisionPinMetadata.BehavioralKey] = "{" + PinFields + "}"
         });
 
-        var model = NativeExecutableMapper.Map(Executable(decision), KernelHostCapabilities.All with { Decisions = true });
+        foreach (var node in MapBoth(decision))
+            Assert.Empty(node.Inputs);
+    }
 
-        Assert.Empty(model.Root.Inputs);
+    private static Node[] MapBoth(ExecutableNode decision)
+    {
+        var executable = Executable(decision);
+        var capabilities = KernelHostCapabilities.All with { Decisions = true };
+        var descriptor = new Activities.ActivityDescriptor(decision.ActivityType, decision.ActivityTypeVersion,
+            Activities.ActivityKind.Leaf, [], [], ["Done", "NoMatch", "Refused"], [], null, false,
+            Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Evaluate Decision"));
+        var registration = new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Publication cannot evaluate a decision."));
+        var registered = NativeExecutableMapper.Map(executable, capabilities, definition: null,
+            activityRegistry: new Activities.ActivityRegistry([registration])).Root;
+        Assert.NotNull(registered.Hosted);
+        return [NativeExecutableMapper.Map(executable, capabilities).Root, registered];
     }
 }

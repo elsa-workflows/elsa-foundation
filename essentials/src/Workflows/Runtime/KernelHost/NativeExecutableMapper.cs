@@ -466,7 +466,7 @@ public static class NativeExecutableMapper
         {
             var id = source.ExecutableNodeId;
             var type = _types[id];
-            if (type == typeof(Native.EvaluateDecision)) RequireDecisionBindings(source, scope);
+            if (source.ActivityType == DecisionActivity) RequireDecisionBindings(source, scope);
             if (type == typeof(Native.CreateUserTask)) RequireUserTaskBindings(source);
             var child = type == typeof(Native.DispatchWorkflow) ? ReadTestRunChild(source) : null;
             if (type == typeof(Native.DispatchWorkflow) && requireTestRunChildren &&
@@ -656,12 +656,14 @@ public static class NativeExecutableMapper
             };
         }
 
+        private const string DecisionActivity = "Elsa.EvaluateDecision";
+        private const string DecisionSelectionInput = "Decision";
+
         private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
         {
             var id = source.ExecutableNodeId;
-            if (source.ActivityType != Native.EvaluateDecision.ActivityType ||
-                ExecutableDecisionPinMetadata.Read(source.Metadata) is null ||
-                source.InputBindings.GetValueOrDefault(nameof(Native.EvaluateDecision.Decision)) is not
+            if (ExecutableDecisionPinMetadata.Read(source.Metadata) is null ||
+                source.InputBindings.GetValueOrDefault(DecisionSelectionInput) is not
                     { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.String })
                 throw NativeMappingRefusedException.Activity(id, "Evaluate Decision needs an exact published decision selection.");
 
@@ -673,6 +675,19 @@ public static class NativeExecutableMapper
                     throw NativeMappingRefusedException.Binding(id, binding.InputKey,
                         "Use a plain literal or an unprotected workflow input for Evaluate Decision.");
             }
+        }
+
+        // Older publications still restore. Their runner refuses unchecked input, and the engine never
+        // materializes or snapshots a protected value or an unverified workflow input.
+        private static IEnumerable<KeyValuePair<string, RuntimeInputBinding>> DecisionInputs(ExecutableNode source)
+        {
+            var verified = source.InputBindings.Values.Any(IsWorkflowRequest) &&
+                !source.InputBindings.Values.Any(RequiresProtectedValue) &&
+                source.InputBindings.GetValueOrDefault(DecisionSelectionInput)?.LiteralValue is
+                    { ValueKind: JsonValueKind.String } selector &&
+                ExecutableDecisionPinMetadata.HasVerifiedWorkflowInputs(source.Metadata, selector.GetString()!);
+            return source.InputBindings.Where(pair =>
+                !RequiresProtectedValue(pair.Value) && (verified || !IsWorkflowRequest(pair.Value)));
         }
 
         private static void RequireUserTaskBindings(ExecutableNode source)
@@ -1023,10 +1038,12 @@ public static class NativeExecutableMapper
         private void MapInputs(ExecutableNode source, Native.Node node, IReadOnlySet<string> consumed, Scope scope)
         {
             var id = source.ExecutableNodeId;
+            var bindings = (source.ActivityType == DecisionActivity ? DecisionInputs(source) : source.InputBindings)
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal);
             if (node.Hosted is not null)
             {
                 // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
-                foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                foreach (var (key, binding) in bindings)
                 {
                     // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
                     if (node.Hosted.Secrets?.ContainsKey(key) == true) continue;
@@ -1038,19 +1055,9 @@ public static class NativeExecutableMapper
                 return;
             }
             var shape = NativeActivityShape.For(node.Type);
-            var decision = node.Type == typeof(Native.EvaluateDecision);
-            var verifiedDecisionInputs = decision && source.InputBindings.Values.Any(IsWorkflowRequest) &&
-                !source.InputBindings.Values.Any(RequiresProtectedValue) &&
-                source.InputBindings.GetValueOrDefault(nameof(Native.EvaluateDecision.Decision))?.LiteralValue is
-                    { ValueKind: JsonValueKind.String } selector &&
-                ExecutableDecisionPinMetadata.HasVerifiedWorkflowInputs(source.Metadata, selector.GetString()!);
-            foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            foreach (var (key, binding) in bindings)
             {
                 if (consumed.Contains(key)) continue;
-                // An old publication can still be restored and republished. Its Decision runner refuses the
-                // invocation, and the Native model never hydrates these unchecked values or snapshots them.
-                if (decision && (RequiresProtectedValue(binding) || !verifiedDecisionInputs && IsWorkflowRequest(binding)))
-                    continue;
                 var mapped = MapBinding(binding, id, key, scope);
                 switch (shape.RuleFor(key))
                 {
