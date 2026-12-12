@@ -553,6 +553,8 @@ public sealed class ActivityTemplatePlacer(
                 ?? metadata.GetValueOrDefault(RuntimeMetadataKeys.ScriptResultInputKey);
             metadata = ScriptResultMetadata.Pin(scriptKey, inputBindings, metadata, _scriptOutcomeAnalyzer,
                 outputCaptures.ContainsKey("result"), current.Node.AuthoredActivityId).ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
+            if (frame.InClosedScope && isBoundary && frame.OccurrenceOverlay is not null)
+                PinOccurrenceScriptVariableAccess(scriptKey, inputBindings, metadata);
             var placedStructure = isBoundary && frame.OccurrenceOverlay is not null
                 ? frame.OccurrenceOverlay.Structure
                 : current.Node.Structure;
@@ -746,6 +748,23 @@ public sealed class ActivityTemplatePlacer(
             .ThenBy(x => x.ChildIndex)
             .Select(x => rebuilt[x.OccurrenceId!])
             .ToArray();
+    }
+
+    // Occurrence inputs replace the source template's bindings after authored bodies are analyzed. The placed body needs
+    // its own variable plan. Resolve names in the closed graph at run time, as for variable reads in occurrence inputs.
+    private void PinOccurrenceScriptVariableAccess(string? scriptKey, IReadOnlyDictionary<string, RuntimeInputBinding> inputs,
+        Dictionary<string, string> metadata)
+    {
+        metadata.Remove(RuntimeMetadataKeys.ScriptBodyReadPlan);
+        if (scriptKey is null ||
+            !inputs.TryGetValue(scriptKey, out var binding) || binding.LiteralValue is not { ValueKind: JsonValueKind.String } script ||
+            scriptVariableReadResolver?.Analyze("JavaScript", script.GetString()!, scriptBody: true) is not { } analysis ||
+            !analysis.ReadsVariables && analysis.MayWriteNames.Count == 0 && !analysis.HasComputedWrite)
+            return;
+
+        var plan = new ScriptBodyReadPlan(scriptKey, "JavaScript",
+            new Dictionary<string, VariableExpressionParameterBinding>(StringComparer.Ordinal), new VariableReadFallback([]));
+        metadata[RuntimeMetadataKeys.ScriptBodyReadPlan] = plan.Serialize();
     }
 
     /// <summary>Pins the occurrence's workflow-state effects; true when every access its literal script may make is indirect.</summary>
