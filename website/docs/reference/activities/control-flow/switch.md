@@ -18,11 +18,11 @@
 
 ### Set by the host
 
-The kernel's activity also reads these inputs. No input of the activity sets them.
+The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
 
 | Kernel input | Value |
 |---|---|
-| `Mode` | The Switch's mode: `MatchAny`, or no value for `MatchFirst` |
+| `Mode` | The mode of the Switch: `MatchAny`, or no value for `MatchFirst` |
 
 ## Outputs
 
@@ -32,13 +32,13 @@ None.
 
 - Default
 - Break
-- One outcome per entry of **Cases**, named after the case's label. With the mode `MatchAny`, every matching case's label.
+- One outcome for each entry of **Cases**, with the label of the case as its name. In the mode `MatchAny`, the activity ends on the label of each case that matches.
 
 ## Child activities
 
 | Slot | Holds |
 |---|---|
-| Cases | One activity for each entry you add |
+| Cases | One activity for each entry that you add |
 | Default | One activity |
 
 [All activities](../README.md)

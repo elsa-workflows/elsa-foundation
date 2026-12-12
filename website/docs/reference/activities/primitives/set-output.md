@@ -10,7 +10,7 @@ Assigns a value to an output of the enclosing reusable activity or workflow.
 | Version | 1 |
 | Package | Built in |
 | Can start a workflow | No |
-| Runs | Applied by the engine within the workflow's turn |
+| Runs | The host applies it within the workflow's turn |
 
 ## Inputs
 

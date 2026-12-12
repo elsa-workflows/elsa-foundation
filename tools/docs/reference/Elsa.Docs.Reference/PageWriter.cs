@@ -39,36 +39,40 @@ internal static partial class PageWriter
         text.AppendLine(Generated);
         text.AppendLine("# Reference");
         text.AppendLine();
-        text.AppendLine("The reference says what exists in Elsa 4 and what each part takes and gives. It does not say how to build a workflow: " +
-                        "for that, read the best practices. It is for workflow engineers who look up an activity while they build, " +
-                        "for platform teams who check what a host runs, and for AI assistants that derive skills from these pages.");
+        text.AppendLine("The reference says what exists in Elsa 4. For each activity, it says what the activity takes and what it gives back. " +
+                        "It does not say how to build a workflow. For that, read the best practices.");
+        text.AppendLine();
+        text.AppendLine("The reference has three kinds of readers. Workflow engineers read the facts of an activity while they draw a workflow. " +
+                        "Platform teams check what a host runs. AI assistants derive skills from these pages.");
         text.AppendLine();
         text.AppendLine("## What it holds");
         text.AppendLine();
-        text.AppendLine($"- [Activities](activities/README.md): every activity you can place in a workflow, {activities.Count} in all, by category. " +
-                        "Each page gives the type key, category, version, inputs, outputs, outcomes and whether the activity can start a workflow.");
+        text.AppendLine($"- [Activities](activities/README.md): each activity that you can place in a workflow, {activities.Count} in all, by category. " +
+                        "Each page gives the type key, the category, the version, the inputs, the outputs and the outcomes. " +
+                        "It also says if the activity can start a workflow.");
         text.AppendLine();
-        text.AppendLine("## How it is generated");
+        text.AppendLine("## Where the pages come from");
         text.AppendLine();
-        text.AppendLine("Every page is generated from the built Elsa assemblies by `tools/docs/reference`. The activity pages read the same metadata " +
-                        "that fills the activity list in Studio, so a page says what Studio shows. Do not edit the pages by hand: change the " +
-                        "activity in code and run the generator again.");
+        text.AppendLine("`tools/docs/reference` generates each page from the built Elsa assemblies. A page says what the workflow kernel does. " +
+                        "Where the kernel does not define a fact, the page uses the metadata that fills the toolbox in Studio.");
+        text.AppendLine();
+        text.AppendLine("Do not edit the pages by hand. Change the activity in code. Then run the generator again:");
         text.AppendLine();
         text.AppendLine("```");
         text.AppendLine("dotnet run --project tools/docs/reference/Elsa.Docs.Reference");
         text.AppendLine("```");
         text.AppendLine();
-        text.AppendLine("Add `-- --check` to see whether the pages are current without writing them. It exits with 1 when a page is out of date.");
+        text.AppendLine("To check the pages without writing them, add `-- --check`. The generator then exits with 1 when a page is out of date.");
         text.AppendLine();
-        text.AppendLine("## Reading a page");
+        text.AppendLine("## How to read a page");
         text.AppendLine();
-        text.AppendLine("- **Type key** is the name a workflow's JSON uses for the activity.");
-        text.AppendLine("- **Version** is the activity's own version when it declares one; otherwise the activity takes the version of its package.");
-        text.AppendLine("- **Default** is the value Studio fills in when you add the activity. An empty cell means the input has no default.");
-        text.AppendLine("- **Outcomes** are the named exits you connect in a flowchart. An activity that declares none ends with **Done**.");
-        text.AppendLine($"- {NotRunMarker} The default host runs workflows on the workflow kernel. Where it does not run an activity yet, the " +
-                        "marker is under the activity's name; where it does not run an input yet, the marker is on the input. Publishing a workflow " +
-                        "that uses such an activity, or sets such an input, on the default host fails and says what to change.");
+        text.AppendLine("- **Type key** is the name that the JSON of a workflow uses for the activity.");
+        text.AppendLine("- **Version** is the version that the activity declares. If the activity declares no version, it has the version of its package.");
+        text.AppendLine("- **Default when not set** is the value that the host uses when the workflow does not set the input. An empty cell means that the input has no default.");
+        text.AppendLine("- **Outcomes** are the named answers of the activity. You connect each outcome to the next step. An activity that declares no outcomes ends with **Done**.");
+        text.AppendLine($"- {NotRunMarker} The default host runs workflows on the workflow kernel. If the kernel does not run an activity yet, " +
+                        "the marker is under the name of the activity. If the kernel does not run an input yet, the marker is on the input. " +
+                        "The default host refuses to publish a workflow that uses such an activity or sets such an input. It says what to change.");
         return text.ToString();
     }
 
@@ -78,8 +82,8 @@ internal static partial class PageWriter
         text.AppendLine(Generated);
         text.AppendLine("# Activities");
         text.AppendLine();
-        text.AppendLine("Every activity you can place in a workflow, by category, as Studio groups them. " +
-                        "Activities that the default host does not run yet carry the marker " + NotRunMarker);
+        text.AppendLine("This page lists each activity that you can place in a workflow, in the categories of Studio. " +
+                        "An activity that the default host does not run yet has the marker " + NotRunMarker);
         foreach (var category in activities.GroupBy(activity => activity.Category))
         {
             text.AppendLine();
@@ -133,7 +137,7 @@ internal static partial class PageWriter
             var limit = timeoutInput is null
                 ? $"{timeout}"
                 : $"**{Cell(timeoutInput.DisplayName)}**, {timeout} when not set, at most {KernelRules.Duration((long)background.MaxTimeout.TotalMilliseconds)}";
-            var after = background.TimeoutOutcome is { } outcome ? $"; when it passes, the activity ends on **{outcome}**" : "; when it passes, the activity faults";
+            var after = background.TimeoutOutcome is { } outcome ? $". When the timeout passes, the activity ends on **{outcome}**" : ". When the timeout passes, the activity faults";
             text.AppendLine($"| Timeout | {limit}{after} |");
         }
 
@@ -156,7 +160,7 @@ internal static partial class PageWriter
             text.AppendLine();
             text.AppendLine("### Set by the host");
             text.AppendLine();
-            text.AppendLine("The kernel's activity also reads these inputs. No input of the activity sets them.");
+            text.AppendLine("The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.");
             text.AppendLine();
             text.AppendLine("| Kernel input | Value |");
             text.AppendLine("|---|---|");
@@ -199,7 +203,7 @@ internal static partial class PageWriter
             text.AppendLine("| Slot | Holds |");
             text.AppendLine("|---|---|");
             foreach (var slot in activity.Slots)
-                text.AppendLine($"| {Cell(slot.DisplayName)} | {(slot.PerEntry ? "One activity for each entry you add" : Holds(slot.Cardinality))} |");
+                text.AppendLine($"| {Cell(slot.DisplayName)} | {(slot.PerEntry ? "One activity for each entry that you add" : Holds(slot.Cardinality))} |");
         }
 
         text.AppendLine();
@@ -213,7 +217,7 @@ internal static partial class PageWriter
         if (!string.IsNullOrWhiteSpace(output.Description))
             parts.Add(Cell(output.Description));
         if (output.Members is { } members)
-            parts.Add("The default host reads only " + string.Join(", ", members.Select(member => $"`{member}`")) + " of it.");
+            parts.Add("On the default host, a workflow can read only " + string.Join(", ", members.Select(member => $"`{member}`")) + " of it.");
         if (output.Refused)
             parts.Add(NotRunMarker);
         return string.Join(" ", parts);
@@ -245,9 +249,9 @@ internal static partial class PageWriter
         if (input.Options.Count > 0)
             parts.Add("Options: " + string.Join(", ", input.Options.Select(option => option.Replace("|", "\\|", StringComparison.Ordinal))) + ".");
         if (input.IsCredential)
-            parts.Add("Takes a secret only.");
+            parts.Add("Takes only a secret.");
         else if (input.IsSensitive)
-            parts.Add("Sensitive: kept out of logs and inspection.");
+            parts.Add("Sensitive: the host keeps it out of logs and inspection.");
         if (input.IgnoredByKernel)
             parts.Add("The kernel ignores this input.");
         if (input.RefusedByDefaultHost)

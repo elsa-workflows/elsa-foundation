@@ -34,6 +34,6 @@
 
 ## Outcomes
 
-- One outcome per value of **Actions**, named after the value. **Unmatched** for any other value.
+- One outcome for each value of **Actions**, with the value as its name. **Unmatched** for each other value.
 
 [All activities](../README.md)

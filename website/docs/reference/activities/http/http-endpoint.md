@@ -30,7 +30,7 @@
 
 ### Set by the host
 
-The kernel's activity also reads these inputs. No input of the activity sets them.
+The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
 
 | Kernel input | Value |
 |---|---|

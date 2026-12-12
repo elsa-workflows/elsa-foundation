@@ -10,8 +10,8 @@ Sends an outbound HTTP request and captures the response.
 | Version | The version of its package |
 | Package | `Elsa.Activities.Http` |
 | Can start a workflow | No |
-| Runs | As a background job, so the workflow still takes a cancel or a timer meanwhile |
-| Timeout | **Timeout**, 60 seconds when not set, at most 1 day; when it passes, the activity ends on **Timeout** |
+| Runs | As a background job. Meanwhile, the run can still receive a cancel or a timer |
+| Timeout | **Timeout**, 60 seconds when not set, at most 1 day. When the timeout passes, the activity ends on **Timeout** |
 
 ## Inputs
 
@@ -28,7 +28,7 @@ Sends an outbound HTTP request and captures the response.
 
 ### Set by the host
 
-The kernel's activity also reads these inputs. No input of the activity sets them.
+The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
 
 | Kernel input | Value |
 |---|---|
@@ -50,6 +50,6 @@ Result type: Elsa.Activities.Http.Activities.SendHttpRequestResult.
 - Failed
 - Timeout
 - ResponseTooLarge
-- One outcome per value of **Expected Status Codes**, named after the value. **Unmatched status code** for any other value. When **Expected Status Codes** has values, **Done** is not used.
+- One outcome for each value of **Expected Status Codes**, with the value as its name. **Unmatched status code** for each other value. When **Expected Status Codes** has values, the activity does not use **Done**.
 
 [All activities](../README.md)

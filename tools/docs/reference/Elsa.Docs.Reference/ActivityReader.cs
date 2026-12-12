@@ -69,7 +69,7 @@ internal static class ActivityReader
     internal static readonly IReadOnlyDictionary<string, string> NotPlaceable = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["Elsa.Activities.Graph.Runtime.Activities.GraphActivity"] =
-            "The engine's runner for reusable activities. You place the reusable activity, which has no fixed page: its inputs, outputs and outcomes are the ones its author declares.",
+            "The host uses this activity to run reusable activities. You place the reusable activity itself. It has no fixed page, because its author declares its inputs, outputs and outcomes.",
     };
 
     public static IReadOnlyList<ActivityEntry> ReadAll()
@@ -262,7 +262,7 @@ internal static class ActivityReader
             descriptor.Description,
             "No",
             !runs,
-            runs ? "Applied by the engine within the workflow's turn" : "Not run by the default host",
+            runs ? "The host applies it within the workflow's turn" : "Not run by the default host",
             null,
             inputs,
             [],
@@ -296,20 +296,20 @@ internal static class ActivityReader
         if (payload.TryGetProperty("dynamicOutcomes", out var dynamic) && dynamic.ValueKind == JsonValueKind.Object &&
             ReadString(dynamic, "kind") == "labelPerCase")
         {
-            var note = $"One outcome per entry of **{slotName(ReadString(dynamic, "slot") ?? "")}**, named after the case's label.";
+            var note = $"One outcome for each entry of **{slotName(ReadString(dynamic, "slot") ?? "")}**, with the label of the case as its name.";
             if (ReadString(dynamic, "everyMatchMode") is { } mode)
-                note += $" With the mode `{mode}`, every matching case's label.";
+                note += $" In the mode `{mode}`, the activity ends on the label of each case that matches.";
             notes.Add(note);
         }
         else if (payload.TryGetProperty("dynamicOutcomes", out dynamic) && dynamic.ValueKind == JsonValueKind.Object)
         {
             var source = InputName(inputs, ReadString(dynamic, "source"));
             var unmatched = ReadString(dynamic, "unmatched");
-            var note = $"One outcome per value of {source}, named after the value.";
+            var note = $"One outcome for each value of {source}, with the value as its name.";
             if (unmatched is not null)
-                note += $" **{unmatched}** for any other value.";
+                note += $" **{unmatched}** for each other value.";
             if (dynamic.TryGetProperty("selectsOnEveryCompletion", out var every) && every.ValueKind == JsonValueKind.True && ports.Contains("Done"))
-                note += $" When {source} has values, **Done** is not used.";
+                note += $" When {source} has values, the activity does not use **Done**.";
             notes.Add(note);
         }
 
@@ -420,7 +420,7 @@ internal static class ActivityReader
         if (specifications is not { ValueKind: JsonValueKind.Object } ui)
             return [];
         if (TryGet(ui, "optionsProvider", out _))
-            return ["(supplied by the host when you edit the input)"];
+            return ["(the host supplies them when you edit the input)"];
         if (!TryGet(ui, "options", out var options) || options.ValueKind != JsonValueKind.Array)
             return [];
 

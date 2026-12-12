@@ -36,7 +36,7 @@ None.
 
 | Slot | Holds |
 |---|---|
-| Steps | One activity for each entry you add |
-| Compensations | One activity for each entry you add |
+| Steps | One activity for each entry that you add |
+| Compensations | One activity for each entry that you add |
 
 [All activities](../README.md)

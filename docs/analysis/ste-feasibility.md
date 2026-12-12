@@ -2,6 +2,22 @@
 
 Issue: #6804. Guide pull request: #6805. Status: exploration, not a decision.
 
+## Decision (2026-12-12)
+
+Apply the STE-based rules to the documentation that PR #6805 adds, as far as they go, and nothing more. No conformance claim, no checker in CI, and no change to the rest of the repository. The rules and the canonical word list are in the "Language" section of `tools/docs/best-practices/TEMPLATE.md`. `ste-feasibility-measure.py` stays here as an optional aid for writers.
+
+The reason is the question that matters: does it help people and agents understand the pages? Yes, for three reasons:
+
+- **One word for one meaning.** A reader and a model no longer guess whether "run", "call", "connection" or "process" means the same thing on two pages. This is the largest gain, and the word list gives it.
+- **One instruction per sentence, condition first.** A person can follow each step. A model can turn each sentence into one step of a skill without splitting it.
+- **Short, active sentences.** They say who does what: the host, Studio or the workflow engineer. The passive style hid the actor.
+
+The cost is a slightly longer and flatter text. The **Why** sections keep their reasons explicit, so the argument survives.
+
+Result on this branch, measured with `ste-feasibility-measure.py` over the 65 hand-written pages (best practices with the migration pages, Building and running, and the glossary): 1 sentence over the length limit, and it consists only of page-title links. The heuristic finds 48 passives, 4 sentences with several instructions and 5 phrasal verbs; most remaining hits are Studio names, quoted outcome names and page titles. The generated Reference pages use the rewritten generator strings. Two rules from the analysis changed in practice: a capability item may have up to three short sentences, and the common word wins over the STE word ("happen", "once").
+
+The analysis below led to this decision.
+
 ## Summary
 
 The Elsa 4 documentation is already close to Simplified Technical English (STE, ASD-STE100) in style: short sentences, one claim per sentence, imperatives in procedures. It is not close in vocabulary. STE allows only the words in its dictionary, each with one meaning, plus technical names and technical verbs that the project declares. The docs use their core terms (run, call, fault, check, set, publish) as both noun and verb. They also use British spelling, phrasal verbs and -ing forms.

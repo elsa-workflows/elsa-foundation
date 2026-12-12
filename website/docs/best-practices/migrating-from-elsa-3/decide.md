@@ -1,42 +1,42 @@
 # Migrating from Elsa 3: business decisions
 
-The Elsa 4 practice is on [Make a business decision](../decide.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.
+The Elsa 4 practice is on [Make a business decision](../decide.md). This page helps you find the Elsa 3 shapes that it replaces. It also helps you plan the change.
 
 ## Typical Elsa 3 shape
 
-Elsa 3 had decisions and switches and no decision tables. Rules with more than one input therefore moved out of the diagram into whatever was at hand:
+Elsa 3 had decisions and switches, but no decision tables. So teams moved rules with more than one input out of the diagram, into a place that was available:
 
 - a script that returns true or false;
 - a data transformation that produces a flag;
 - an external rules service or calculation engine that returns a numeric status;
 - a database procedure;
-- a settings object read in a script.
+- a settings object that a script reads.
 
 The diagram kept the routing: a decision or switch on the flag or the number.
 
 In one analysed setup of 220 definitions:
 
-- about 30 real business decisions were found. For most, the routing was visible in the diagram and the criteria were not;
-- the criteria sat in five different kinds of places, and nothing in a diagram said which one to open;
+- the analysis found about 30 real business decisions. For most of them, the diagram showed the routing but not the criteria;
+- the criteria were in five different kinds of places. Nothing in a diagram showed which place to open;
 - more than half of all decisions and switches in the diagrams tested a technical condition (success, status, empty), not business data;
-- a four-eyes rule lived in a script, and an early `return` in that script disabled it without any change to the diagram;
-- the same switch on product name appeared in six places, with the product spelled three ways;
+- a script contained a four-eyes rule. An early `return` in that script stopped the rule, and the diagram did not change;
+- the same switch on product name was in six places, with three spellings of the product;
 - one branch condition was 1,623 characters long.
 
 ## How to recognise it
 
 Search your export for:
 
-- Decisions and switches whose condition reads a flag or a number that a script, transformation or service produced just before.
+- Decisions and switches whose condition reads a flag or a number that a script, transformation or service produced directly before.
 - Scripts that end in `return true`, `return false` or a comparison.
-- Switches with numeric cases. List the numbers and what each means.
+- Switches with numeric cases. List the numbers and what each number means.
 - The same list of case values in more than one definition.
 - Conditions longer than one line.
 - Settings or feature flags read inside a condition.
 
-For each decision you find, record: the business question, the possible answers, where the criteria are, and who owns them. That list is worth having even before you migrate.
+For each decision that you find, record: the business question, the possible answers, where the criteria are, and who owns them. This list is useful also before you migrate.
 
-Separate the technical checks from the business decisions first. Most technical checks disappear with the practice on [Tell failure from rejection](../fail-and-reject.md), and what remains is the real list.
+First, separate the technical checks from the business decisions. Most technical checks go away with the practice on [Tell failure from rejection](../fail-and-reject.md). What remains is the real list.
 
 ## What it becomes in Elsa 4
 
@@ -50,24 +50,27 @@ Separate the technical checks from the business decisions first. Most technical 
 | Rule switched off by a flag in a script | A new version of the decision table |
 | Rules in settings | Rows in a decision table |
 
-Not every external rules service should become a table. A calculation engine stays an engine. What changes is how its answer enters the diagram: as named outcomes, not as a number.
+Not every external rules service must become a table. A calculation engine stays an engine. The change is how its answer comes into the diagram: as named outcomes, not as a number.
 
 ## What the converter does
 
-- FlowDecision converts to If. FlowSwitch and Switch convert to Switch; a mode given as an expression converts to match any with guarded conditions.
-- Scripts and transformations that produce flags convert as scripts and activities. The converter does not turn them into decision tables.
-- A script that reads configuration is refused unless the host registers the function (`ELS3-JS-HOST-FUNCTION-MISSING`).
-- Converting does not apply the practice.
+- The converter changes FlowDecision into If. It changes FlowSwitch and Switch into Switch. It changes a mode given as an expression into match any with guarded conditions.
+- The converter changes scripts and transformations that produce flags into scripts and activities. It does not change them into decision tables.
+- If the host does not register the function, the converter refuses a script that reads configuration (`ELS3-JS-HOST-FUNCTION-MISSING`).
+- The conversion does not apply the practice.
 
 ## Plan items
 
 | Item | Owner |
 |---|---|
 | List the business decisions: question, answers, where the criteria are, owner | Workflow engineer, with a domain expert |
-| Per decision choose the form: simple branch, decision table, or decision activity | Workflow engineer and the platform team |
-| Enable the Decisions module and give the owners access | Platform team |
-| Rebuild script and settings rules as tables, with test cases taken from known cases | Domain expert, with a workflow engineer |
+| For each decision, choose the form: simple branch, decision table, or decision activity | Workflow engineer and the platform team |
+| Enable the Decisions module. Give the owners access | Platform team |
+| Make tables from the rules in scripts and settings. Take the test cases from known cases | Domain expert, with a workflow engineer |
 | Build decision activities for engines and rules services, with named outcomes | Platform team |
-| Replace repeated switches by the shared table or activity | Workflow engineer |
+| Replace repeated switches with the shared table or activity | Workflow engineer |
 
-A sound order is: make the list, then move the decisions the business changes most often, because those gain most from being readable.
+A sound order is:
+
+1. Make the list.
+2. Move the decisions that the business changes most often. These decisions get the most value from a readable form.

@@ -14,14 +14,14 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Workflow Definition ID | `WorkflowDefinitionId` | String | Yes |  | Pick a workflow from the list, or give its definition id with an expression. With an expression: the workflow is chosen when this step runs. It can be any workflow published in this tenant, so check a value that comes from a request or from data. The version published at that moment runs; a workflow picked from the list keeps the version pinned when this workflow was published. Nothing is checked at publication: a value that names no published workflow faults the step. Options: (supplied by the host when you edit the input). |
+| Workflow Definition ID | `WorkflowDefinitionId` | String | Yes |  | Pick a workflow from the list, or give its definition id with an expression. With an expression: the workflow is chosen when this step runs. It can be any workflow published in this tenant, so check a value that comes from a request or from data. The version published at that moment runs; a workflow picked from the list keeps the version pinned when this workflow was published. Nothing is checked at publication: a value that names no published workflow faults the step. Options: (the host supplies them when you edit the input). |
 | Inputs | `Inputs` | Dictionary of System.Text.Json.JsonElement | No |  |  |
 | Wait For Completion | `WaitForCompletion` | Boolean | No | `false` |  |
 | Correlation ID | `CorrelationId` | String | No |  |  |
 
 ### Set by the host
 
-The kernel's activity also reads these inputs. No input of the activity sets them.
+The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
 
 | Kernel input | Value |
 |---|---|

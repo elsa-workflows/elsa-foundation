@@ -10,7 +10,7 @@ Assigns a value to a declared workflow variable, resolved to its nearest visible
 | Version | 1 |
 | Package | Built in |
 | Can start a workflow | No |
-| Runs | Applied by the engine within the workflow's turn |
+| Runs | The host applies it within the workflow's turn |
 
 ## Inputs
 

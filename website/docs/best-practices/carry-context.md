@@ -2,24 +2,24 @@
 
 ## Problem
 
-A process that runs through many steps needs to remember things: which request this is, which policy it is about, what was decided so far, what must be reported at the end.
+A process that goes through many steps must remember things. For example: which request this is, which policy it is about, what the process decided so far, and what it must report at the end.
 
-The usual answer is one "context" object. It is built at the start, passed into every sub-process and returned by every sub-process, and each step adds something to it. After a while it holds the request, the identifiers, the decisions, the errors and the progress. Every sub-process depends on all of it, and nobody knows which step reads which field. Two branches that each change a field overwrite each other.
+The usual answer is one "context" object. A step makes it at the start. Each sub-process gets it and returns it, and each step adds something to it. After some time, it contains the request, the identifiers, the decisions, the faults and the progress. Each sub-process depends on all of it. Nobody knows which step reads which field. Two parallel paths that each change a field write over the change of the other.
 
-## What you get without doing anything
+## What Elsa 4 does for you
 
-- Every run has an id. A run started with a [correlation id](../glossary.md#correlation-id) has it from the first step.
-- A workflow started by **Dispatch Workflow** takes over the correlation id of the run that started it, unless it is given another.
-- Every step can read the correlation id and the id of the run through a workflow instance parameter. Inside a [reusable activity](../glossary.md#reusable-activity) the same parameter reads the run that uses the activity.
-- The run history keeps which steps ran, in which order, with which results.
-- Every write to a variable is recorded with the step that made it. A write that overwrites a newer value is reported as a lost update.
-- The body of a reusable activity is a closed scope: it cannot read the variables of its caller.
+- Each run has an id. A run that starts with a [correlation id](../glossary.md#correlation-id) has it from the first step.
+- A workflow that **Dispatch Workflow** starts gets the correlation id of the run that started it. This is not so if the step gives it another correlation id.
+- Each step can read the correlation id and the id of the run through a workflow instance parameter. Inside a [reusable activity](../glossary.md#reusable-activity), the same parameter reads the run that uses the activity.
+- The run history keeps which steps ran, in which order, and with which results.
+- The host records each write to a variable, with the step that made it. If a write replaces a newer value, the host reports a lost update.
+- The body of a reusable activity is a closed scope. It cannot read the variables of its caller.
 
-Business state is not kept for you. Each fact the process needs later must be a variable that a step writes.
+The host does not keep the business facts for you. Each fact that the process needs later must be a variable that a step writes.
 
 ## Practice
 
-**Let the engine carry the identity of the run. Keep business state in typed variables. Give each sub-process only the values it needs and take back only what it produces.**
+**Let the host keep the identity of the run. Keep the business facts in typed variables. Give each sub-process only the values that it needs. Take back only what it produces.**
 
 For example, in an insurance company:
 
@@ -32,71 +32,71 @@ flowchart LR
 
 | Kind of context | Examples | Where it lives |
 |---|---|---|
-| Identity of the run | The correlation id, the id of the run | In the engine. Every step can read it; none has to pass it on |
-| Business state | Policy number, requested change, premium, decision | In typed variables of the workflow |
-| Progress and history | Which steps ran, with what result, when | In the run history; evidence in the system of record, see [Leave a business audit trail](audit-trail.md) |
+| Identity of the run | The correlation id, the id of the run | In the host. Each step can read it. No step must give it to the next |
+| Business facts | Policy number, requested change, premium, decision | In typed variables of the workflow |
+| Progress and history | Which steps ran, with what result, when | In the run history. The evidence is in the system of record. See [Leave a business audit trail](audit-trail.md) |
 
 ## Why
 
-- **A context object couples every step to every field.** A sub-process that receives it depends on all of it, and breaks when a field it never used changes.
-- **Nobody can tell who reads what.** With one object, the diagram does not show which step needs which value. With inputs and outputs, it does.
-- **Parallel branches overwrite each other.** Two branches that change different fields of one object each write the whole object.
-- **The engine already knows the identity and the history of the run.** Keeping them by hand duplicates them and lets the copy drift.
+- **A context object couples each step to each field.** A sub-process that gets the object depends on all of it. It breaks when a field changes that it never used.
+- **Nobody can see who reads what.** With one object, the diagram does not show which step needs which value. With inputs and outputs, the diagram shows it.
+- **Parallel paths write over each other.** Two paths change different fields of one object. Each path writes the full object.
+- **The host already knows the identity and the history of the run.** A copy that you keep by hand duplicates them, and the copy can become different.
 
 ## Rules
 
-1. **Do not pass the identity of the run as data.** The engine holds the correlation id and gives it to the workflows the run dispatches.
-2. **One variable per business fact, with a type.** For example, "Premium" is a variable of a money type. It is not a field in an object called "data".
-3. **A sub-process has inputs and outputs, not access to the caller's state.** What it needs is an input. What it produces is an output. See [Build a process from sub-processes](compose.md).
-4. **Do not keep a status object by hand.** What ran and how it ended is in the run history. What the business must be able to read later is written by a step made for that.
+1. **Do not give the identity of the run as data.** The host keeps the correlation id. It gives the correlation id to the workflows that the run dispatches.
+2. **Use one variable with a type for each business fact.** For example, "Premium" is a variable of a money type. It is not a field in an object with the name "data".
+3. **A sub-process has inputs and outputs, not access to the variables of the caller.** What it needs is an input. What it produces is an output. See [Build a process from sub-processes](compose.md).
+4. **Do not keep a status object by hand.** The run history shows what ran and how it ended. If the business must read something later, a step for that purpose writes it.
 5. **Keep large and sensitive values out of variables.** See [Handle large or sensitive values](payloads.md).
 
 ## In the workflow
 
-1. Set the correlation id once, at the start of the process. A run started with a correlation id has it from the first step. Otherwise use **Set Correlation Id** with the business key, before the first step that waits or dispatches.
-2. Where a step needs the correlation id or the id of the run, for example in a message to another system, read it through a workflow instance parameter. Do not copy it into a variable and do not pass it into sub-processes.
-3. Declare a variable for each business fact the process needs after the step that produces it. Give it the narrowest type that fits. Declare it on the workflow. A working value that only the steps inside a container use, such as a loop body, can be declared on that container.
-4. Capture a step's output into a variable only when a later step reads it. A value used by the next step alone can be bound from the step's result.
-5. For each reusable activity, bind each input to one value. Do not build an object to pass in, and do not pass a variable because "it might be needed".
-6. Take back outputs one by one, into the variables they belong to. Do not merge a returned object into a larger one with a script.
-7. In parallel branches, give each branch its own variable and combine the values after the branches.
-8. Keep large documents out of variables; see [Handle large or sensitive values](payloads.md).
+1. Set the correlation id once, at the start of the process. A run that starts with a correlation id has it from the first step. If the run has none, use **Set Correlation Id** with the business key. Put it before the first step that waits or dispatches.
+2. A step may need the correlation id or the id of the run. An example is a message to another system. Then read it through a workflow instance parameter. Do not copy it into a variable. Do not give it to sub-processes.
+3. Declare a variable for each business fact that the process needs after the step that produces it. Give it the narrowest type that fits. Declare it on the workflow. If only the steps inside a container use a working value, you can declare it on that container. A loop body is an example.
+4. Keep the output of a step in a variable only when a later step reads it. If only the next step uses a value, bind the value from the result of the step.
+5. For each reusable activity, bind each input to one value. Do not make an object to give to the activity. Do not give a variable because "it can be necessary".
+6. Take back the outputs one at a time, into the variables that they belong to. Do not use a script to merge a returned object into a larger one.
+7. In parallel paths, give each path its own variable. Combine the values after the paths.
+8. Keep large documents out of variables. See [Handle large or sensitive values](payloads.md).
 
 **In the body of a reusable activity:**
 
-1. Read the activity's own inputs and its own variables. Two uses of the same activity never share values.
-2. Declare the body's working values as variables of the activity.
+1. Read the inputs and the variables of the activity itself. Two uses of the same activity never share values.
+2. Declare the working values of the body as variables of the activity.
 3. Return results through the declared outputs.
-4. **Set Correlation Id** inside a reusable activity sets the correlation id of the run that uses the activity. Waits that started earlier keep the correlation id they had.
+4. **Set Correlation Id** inside a reusable activity sets the correlation id of the run that uses the activity. Waits that started earlier keep the correlation id that they had.
 
 ## Building blocks
 
 | Building block | Kind | You need it when |
 |---|---|---|
-| Named types for the business facts, such as a policy number, money and a period | Activity | Variables are typed "object" because the right type is not offered |
-| Activities that take business values as inputs and never a "context" | Activity | An activity has one input called "context", "data" or "request" |
-| A start request through the API that carries the caller's reference as the correlation id | Agreement | A script at the start of every workflow builds the correlation id |
+| Named types for the business facts, such as a policy number, money and a period | Activity | Variables have the type "object" because Studio does not offer the correct type |
+| Activities that take business values as inputs and never a "context" | Activity | An activity has one input with the name "context", "data" or "request" |
+| A start request through the API that contains the reference of the caller as the correlation id | Agreement | A script at the start of each workflow makes the correlation id |
 
 ## Elsa 4 capabilities used
 
-- **Correlation id**: set when the run starts or by **Set Correlation Id**; taken over by dispatched workflows unless they are given another; shown on the run, and a filter in the list of runs.
-- **Workflow instance parameters**: an expression declares a parameter that reads the run's correlation id (empty when the run has none) or the id of the run.
-- **Variables**: typed, declared on the workflow or on a container; inside a container the nearest declaration of a name is used.
+- **Correlation id**: the run gets it at the start or from **Set Correlation Id**. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
+- **Workflow instance parameters**: an expression declares a parameter that reads the correlation id or the id of the run. The correlation id is empty if the run has none.
+- **Variables**: typed values that you declare on the workflow or on a container. Inside a container, the host uses the nearest declaration of a name.
 - **Reusable activities as a closed scope**: a body reads its own inputs, variables and step results.
-- **Write history**: every write to a variable is recorded with the step that made it, and a write that overwrites a newer value is reported as a lost update.
+- **Write history**: the host records each write to a variable with the step that made it. It reports a lost update when a write replaces a newer value.
 - **Run history**: the steps that ran, their results and their order.
 
 ## Checks
 
-- [ ] No input or output of a reusable activity is a context object that the body only partly uses.
+- [ ] No input or output of a reusable activity is a context object that the body uses only in part.
 - [ ] No object is both an input and an output of most reusable activities in a process.
-- [ ] No correlation id or run id is stored in a variable.
-- [ ] No correlation id or run id is passed as an input.
+- [ ] No variable contains a correlation id or a run id.
+- [ ] No input gives a correlation id or a run id.
 - [ ] No script only returns the correlation id or the id of the run.
-- [ ] No script builds or splits a correlation id.
-- [ ] Every variable has a type more specific than a generic object, or its description says why.
-- [ ] Every variable is read by at least one step after the step that writes it.
-- [ ] No two parallel branches write the same variable.
-- [ ] No step exists only to update a status or progress value.
+- [ ] No script makes or splits a correlation id.
+- [ ] Each variable has a type more specific than a generic object, or its description says why.
+- [ ] At least one step reads each variable after the step that writes it.
+- [ ] No two parallel paths write the same variable.
+- [ ] No step exists only to change a status or progress value.
 - [ ] No script copies an object, changes one field and writes it back.
 - [ ] No script merges a returned object into a larger one.

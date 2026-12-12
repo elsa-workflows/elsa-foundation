@@ -1,54 +1,54 @@
 # Glossary
 
-The words this documentation uses for building and running workflows, in plain terms. The [best-practices guide](best-practices/README.md) and the technical pages use them in the same sense.
+This page explains, in plain words, the terms that this documentation uses to build and run workflows. The [best-practices guide](best-practices/README.md) and the technical pages use these terms with the same meaning.
 
 ## Activity
 
-A step in the toolbox that is built in code, such as **Send HTTP Request**, or "Get policy" at an insurer. It has typed inputs, a typed result and declared outcomes. The workflow engineer uses it; the platform team builds it. An activity has a version. A published workflow keeps using the newest installed version with the same major number.
+A kind of step in the toolbox, built in code. Examples are **Send HTTP Request**, or "Get policy" in an insurance company. An activity has typed inputs, a typed result and declared outcomes. The platform team builds it. The workflow engineer places it in a workflow as a step. An activity has a version. A published workflow uses the newest installed version with the same major number.
 
 ## Building block
 
-Anything a workflow needs that is not drawn in the workflow itself: an activity, a connection, a host function, a script library, a pick list, a permission, a setting. See [Extending the toolbox](best-practices/extending-the-toolbox.md).
+Anything that a workflow needs and that its diagram does not show. Examples are an activity, a connection, a host function, a script library, a pick list, a permission and a setting. See [Extending the toolbox](best-practices/extending-the-toolbox.md).
 
 ## Connection
 
-The address and credentials of another system, kept by the host under a name. A step selects the connection by name and never holds the address or the credentials itself.
+The named address and credentials of another system. The host keeps the connection. A step selects the connection by its name. The step never holds the address or the credentials.
 
 ## Correlation id
 
-A business key on a run, such as an order number, a case number or a policy number. It is set with **Set Correlation Id**, or passed to a run that another workflow starts. It finds the runs that belong to a case, and a waiting step can use it to match a message to the right run.
+A business key on a run, such as an order number, a case number or a policy number. **Set Correlation Id** sets it. A workflow can also give it to a run that the workflow dispatches. Use it to find the runs that belong to a case. A waiting step can use it to match a message to the correct run.
 
 ## Decision table
 
-A table of rules, kept apart from the workflow, that a domain expert can read and test. **Evaluate Decision** runs it. A published workflow keeps the version of the table it was published with.
+A table of rules that a domain expert can read and test. The table is separate from the workflow. **Evaluate Decision** runs it. A published workflow stays on the version of the table that it had when you published it.
 
 ## Default host
 
-The Elsa 4 server as it ships, on the workflow kernel. A page marks a capability *Not yet run by the default host* when the default host refuses a workflow that uses it.
+The host as it ships. It runs workflows on the workflow kernel. If the default host refuses a workflow that uses a capability, a page marks that capability *Not yet run by the default host*.
 
 ## Fault
 
-What a step reports when it did not work: a system did not answer, a value had the wrong type. A fault is not a business answer. The workflow's incident strategy decides what happens to the run. See [Tell failure from rejection](best-practices/fail-and-reject.md).
+The record that a step did not work, for example because a system did not answer or a value had the wrong type. "The step faults" has the same meaning. A fault is not a business answer. The incident strategy of the workflow decides what happens to the run. See [Tell failure from rejection](best-practices/fail-and-reject.md).
 
 ## Host function
 
-A named value or a small function that the platform team makes available to expressions under a namespace, such as a setting. It takes and returns plain data and is read when the step runs.
+A named value or a small function, such as a setting, that the platform team gives to expressions under a namespace. It takes and returns plain data. A step reads it when the step runs.
 
 ## Incident
 
-The record of a fault in a run: which step, what went wrong, and what was done about it. Operators see incidents on the run.
+The record of a fault on a run, for the operator. It tells which step faulted, what failed, and the action that followed. The operator sees incidents on the run.
 
 ## Incident strategy
 
-The setting on a workflow that decides what a fault does to the run: stop the run, or record the incident and carry on.
+The setting on a workflow that decides what a fault does to the run. The run stops, or the host records the incident and the run continues.
 
 ## Operation key
 
-A fixed key that the engine gives each step. It stays the same when the step runs again after a crash. An activity that writes to another system sends it along, so that the other system can ignore the repeat. The canvas does not show whether an activity uses it, so an activity that does says so in its description: "safe to repeat".
+The fixed key that the host gives each step. The key stays the same when the step runs again after the host stops unexpectedly. An activity that writes to another system sends the key with its call, so that the other system can ignore the repeat. The canvas does not show whether an activity uses the key. An activity that uses it says "safe to repeat" in its description.
 
 ## Outcome
 
-A named answer of a step, such as "Found" and "Not found", or "Approved" and "Rejected". Each outcome is a path in the diagram.
+A named answer of a step, such as "Found" and "Not found", or "Approved" and "Rejected". A path in the diagram leaves the step from each outcome.
 
 ## Persistence mode
 
@@ -56,24 +56,24 @@ The setting on a workflow that decides how often a run saves its state while it 
 
 ## Platform team
 
-The people who maintain an organisation's Elsa host and build its building blocks. Today they build them in .NET. An organisation can let workflow engineers build some building blocks too, through a reviewed pipeline.
+The people who maintain the Elsa host of an organisation and build its building blocks. Today they build them in .NET. An organisation can let workflow engineers build some building blocks too, through a pipeline with a review.
 
 ## Reusable activity
 
-A sub-process drawn in the designer and published with a business name and a version, so that other workflows use it as one step. A published workflow keeps the version it was published with.
+A sub-process drawn in the designer and published with a business name and a version. Other workflows use it as one step. A published workflow stays on the version that it had when you published it.
 
 ## Script library
 
-A file of shared functions that expressions call under a namespace. The host loads it. A change reaches every workflow that calls it from the next start of the host.
+A file of shared functions that expressions call under a namespace. The host loads the file. After a change, every workflow that calls the library gets the change at the next start of the host.
 
 ## Standalone trigger
 
-A way into a workflow that is configured apart from the diagram, such as an HTTP route or a schedule, with its own grants for who may start it.
+A way to start a run that you configure outside the diagram, such as an HTTP route or a schedule. It has its own grants for who can start the run.
 
 ## System of record
 
-The system that owns a business fact, such as the order system for an order, or the policy administration for an insurance policy. A workflow asks it and writes to it. The workflow is not the system of record itself.
+The system that owns a business fact, such as the order system for an order, or the policy administration for an insurance policy. A workflow reads from it and writes to it. The workflow is not the system of record.
 
 ## Workflow engineer
 
-The person who draws the workflow and owns its diagram. The best-practices guide is written for this reader.
+The person who draws the workflow and owns its diagram. The best-practices guide is for this reader.

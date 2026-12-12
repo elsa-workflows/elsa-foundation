@@ -10,7 +10,7 @@ Assigns the display name of the running workflow instance.
 | Version | 1 |
 | Package | Built in |
 | Can start a workflow | No |
-| Runs | Applied by the engine within the workflow's turn |
+| Runs | The host applies it within the workflow's turn |
 
 ## Inputs
 

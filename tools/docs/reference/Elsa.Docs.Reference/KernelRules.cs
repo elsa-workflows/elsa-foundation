@@ -277,9 +277,9 @@ internal sealed class KernelRules
     private static string Runs(Type native, Kernel.Native.BackgroundAttribute? background)
     {
         if (background is not null)
-            return "As a background job, so the workflow still takes a cancel or a timer meanwhile";
+            return "As a background job. Meanwhile, the run can still receive a cancel or a timer";
         if (native.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false))
-            return "Waits on a timer of the workflow";
+            return "Waits for a timer of the run";
         if (IsSubclassOfGeneric(native, typeof(Kernel.Native.StatefulActivity<,,>)))
             return "Waits until what it waits for arrives";
         if (typeof(Kernel.Native.CompositeActivity).IsAssignableFrom(native))
@@ -298,7 +298,7 @@ internal sealed class KernelRules
         var matchAny = native.GetField("MatchAny", BindingFlags.Public | BindingFlags.Static);
         if (caseSlot is null || matchAny is null)
             throw Missing("Kernel.Native.Switch.CaseSlot(string) and Switch.MatchAny, which the reference reads as: a Switch completes with the label of the case it runs");
-        return [$"One outcome per case, named after the case's label. With the mode `{matchAny.GetRawConstantValue()}`, every matching case's label."];
+        return [$"One outcome for each case, with the label of the case as its name. In the mode `{matchAny.GetRawConstantValue()}`, the activity ends on the label of each case that matches."];
     }
 
     // Kernel inputs the host fills from the definition's structure rather than from an authored input.
@@ -313,7 +313,7 @@ internal sealed class KernelRules
             throw Missing("Kernel.Native.Switch.ModeInput, MatchFirst and MatchAny, which the reference reads as: the host sets the Switch's mode from its structure");
         if (!string.Equals((string?)modeInput.GetRawConstantValue(), input, StringComparison.Ordinal))
             return null;
-        return $"The Switch's mode: `{matchAny.GetRawConstantValue()}`, or no value for `{matchFirst.GetRawConstantValue()}`";
+        return $"The mode of the Switch: `{matchAny.GetRawConstantValue()}`, or no value for `{matchFirst.GetRawConstantValue()}`";
     }
 
     private sealed record Absent(string Native, Func<Func<string, bool>, bool> Applies, JsonNode Value);

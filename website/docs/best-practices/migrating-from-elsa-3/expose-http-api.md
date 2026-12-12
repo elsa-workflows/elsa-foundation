@@ -1,29 +1,42 @@
 # Migrating from Elsa 3: HTTP endpoints
 
-The Elsa 4 practice is on [Offer a process over HTTP](../expose-http-api.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.
+The Elsa 4 practice is on [Offer a process over HTTP](../expose-http-api.md). This page helps you find the Elsa 3 shapes that it replaces. It also helps you plan the change.
 
 ## Typical Elsa 3 shape
 
-In Elsa 3 the HTTP Endpoint activity carried everything about the way in: the route, authorization with a named policy, a request timeout and size limits with their own outcomes. The workflow behind it did the rest by hand:
+In Elsa 3, the HTTP Endpoint activity held everything about the way in:
+
+- the route;
+- authorization with a named policy;
+- a request timeout;
+- size limits with their own outcomes.
+
+The workflow behind it did the rest by hand:
 
 1. Read the caller from the token.
-2. Fetch a schema and validate.
+2. Get a schema and validate.
 3. Call or dispatch the process.
-4. Write a response on every branch, each with a script that builds the headers and a script that builds the body.
+4. Write a response on every branch. Each response had a script that builds the headers and a script that builds the body.
 
-Three variants were common: a thin endpoint over an internal workflow, an endpoint that validates, dispatches and answers 202, and an endpoint workflow that holds the whole process. Scheduled jobs added a fourth: a Cron and an HTTP Endpoint joined in one diagram, so the job could also be started by hand.
+Three variants were common:
+
+- a thin endpoint in front of an internal workflow;
+- an endpoint that validates, dispatches and answers 202;
+- an endpoint workflow that holds the whole process.
+
+Scheduled jobs added a fourth variant: a Cron and an HTTP Endpoint joined in one diagram. With this variant, a person could also start the job by hand.
 
 In one analysed setup of 220 definitions:
 
 - 94 definitions had an HTTP endpoint, and 90 of those had authorization switched on;
-- 293 responses were written by hand in 81 definitions, and one header script was copied 81 times;
-- 41 of the 293 responses had a status that contradicted their body. Three answered 200 on a path that was labelled as a 500;
+- 81 definitions contained 293 hand-written responses. One header script had 81 copies;
+- 41 of the 293 responses had a status that was different from what their body said. Three answered 200 on a path labelled as a 500;
 - one endpoint workflow had 78 activities;
 - 8 definitions read the caller from the token with the same three steps;
-- two shapes of error body were in use;
-- 17 trigger definitions started batch jobs, 15 of them with a Cron, and the scheduled ones joined the Cron and an HTTP endpoint in one diagram;
-- one endpoint had authorization off and a policy filled in, so the policy did nothing;
-- five response-header scripts were stored as plain text and never ran.
+- the setup used two shapes of error body;
+- 17 trigger definitions started batch jobs, 15 of them with a Cron. The scheduled ones joined the Cron and an HTTP endpoint in one diagram;
+- one endpoint had authorization off and a policy name, so the policy did nothing;
+- the definitions contained five response-header scripts as plain text, which never ran.
 
 ## How to recognise it
 
@@ -32,38 +45,44 @@ Search your export for:
 - Definitions that contain an HTTP Endpoint. Count the activities and the responses in each.
 - Endpoints with authorization off, and endpoints with authorization on and no policy.
 - Definitions with two start triggers.
-- Responses whose status is a literal and whose body carries another status number.
+- Responses whose status is a literal and whose body contains another status number.
 - Responses with headers built by a script. Count the distinct scripts.
-- Endpoint definitions without a decision on business data and without a write: these are queries.
+- Endpoint definitions without a decision on business data and without a write. These are queries.
 - Steps that read a token directly after the endpoint.
-- Connections from the outcomes "Request too large", "File too large", "Invalid file extension" and "Invalid file MIME type".
+- Paths from the outcomes "Request too large", "File too large", "Invalid file extension" and "Invalid file MIME type".
 - File responses and file downloads.
 
-Sort the endpoints into three groups: starts a process, asks for a result that needs a process, asks for data only. The third group is the list for the plain API.
+Sort the endpoints into three groups:
+
+- starts a process;
+- asks for a result that needs a process;
+- asks for data only.
+
+The third group is the list for the plain API.
 
 ## What it becomes in Elsa 4
 
 | Elsa 3 | Elsa 4 |
 |---|---|
-| Authorization and policy on the endpoint activity | The same Authorize and Policy on HTTP Endpoint, with the policy a business permission; see [Control who may start, act, see and change](../control-access.md). Until the default host runs them, a standalone HTTP trigger with source access "Authenticated caller" |
-| Token-reading steps in the workflow | Gone; the host identifies the caller |
+| Authorization and policy on the endpoint activity | The same Authorize and Policy on HTTP Endpoint, with a business permission as the policy. See [Control who may start, act, see and change](../control-access.md). Until the default host runs them, a standalone HTTP trigger with source access "Authenticated caller" |
+| Steps in the workflow that read the token | Gone. The host identifies the caller |
 | Cron and endpoint joined in one diagram | A workflow with declared inputs and two standalone triggers |
-| Whole process in the endpoint workflow | A thin endpoint workflow, and the process as a reusable activity (answer when done) or a workflow of its own (accept and continue) |
-| Response per failing branch | The endpoint's fixed answers for failures |
-| Header script on every response | One answer shape, provided once |
-| Size and file outcomes on the endpoint | Refused before the workflow starts, with 413 or 415. The default host does not yet run the endpoint's own size limit and file checks; its host-wide body limit applies |
+| Whole process in the endpoint workflow | A thin endpoint workflow, and the process as a reusable activity (answer when done) or as a separate workflow (accept and continue) |
+| Response per failing branch | The fixed answers of the endpoint for failures |
+| Header script on every response | One answer shape, supplied once |
+| Size and file outcomes on the endpoint | Refused with 413 or 415 before the workflow starts. The default host does not yet run the size limit and file checks of the endpoint. Its host-wide body limit applies |
 | Endpoint workflow that only reads data | A plain API outside the engine |
 
 ## What the converter does
 
-- HTTP Endpoint converts. The path must be a literal. The response mode becomes "Wait for workflow response".
-- Authorize, Policy, the request timeout and the request size limit are carried over as they are. The Elsa 4 practice keeps them on the endpoint. The default host does not run them yet and refuses to publish an endpoint that has them set, so until it does, clear them and plan a standalone HTTP trigger before you publish.
-- A request size limit converts with a warning that an oversized request has no outcome (`ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME`). A connection from one of the four size and file outcomes is refused.
-- File limits are carried over. The default host does not check them yet. A limit above 1 MiB converts with a warning (`ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`).
-- Write HTTP Response converts: content becomes the body and response headers become headers. An object with a JSON content type that Elsa 3 did not match exactly converts with a warning (`ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT`). An object with a non-JSON or computed content type is refused (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`).
+- The converter changes HTTP Endpoint. The path must be a literal. The response mode becomes "Wait for workflow response".
+- The converter keeps Authorize, Policy, the request timeout and the request size limit as they are. The Elsa 4 practice keeps them on the endpoint. The default host does not run them yet. It refuses to publish an endpoint that has them set. So, until the default host runs them, clear them. Plan a standalone HTTP trigger before you publish.
+- The converter changes a request size limit and gives a warning: a request that is too large has no outcome (`ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME`). The converter refuses a path from one of the four size and file outcomes.
+- The converter keeps file limits. The default host does not check them yet. For a limit above 1 MiB, the converter gives a warning (`ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`).
+- The converter changes Write HTTP Response. The content becomes the body, and the response headers become headers. An object can have a JSON content type that Elsa 3 did not match exactly. The converter then gives a warning (`ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT`). The converter refuses an object with a content type that is not JSON, or with a computed content type (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`).
 - A file response and a file download have no counterpart (`ELS3-ACTIVITY-NO-COUNTERPART`).
-- A diagram with two start triggers is judged by the start rules of an Elsa 4 flowchart and can be refused (`ELS3-ACTIVITY-GRAPH-START-AMBIGUOUS`, `ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED`).
-- Responses with a contradicting status convert as they are. Converting does not apply the practice.
+- The converter checks a diagram with two start triggers against the start rules of an Elsa 4 flowchart. It can refuse the diagram (`ELS3-ACTIVITY-GRAPH-START-AMBIGUOUS`, `ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED`).
+- The converter keeps responses with a contradicting status as they are. The conversion does not apply the practice.
 
 ## Plan items
 
@@ -71,11 +90,15 @@ Sort the endpoints into three groups: starts a process, asks for a result that n
 |---|---|
 | Sort the endpoints: starts a process, needs a process to answer, data only | Workflow engineer, with an architect |
 | Build the plain API for the data-only endpoints | Platform team |
-| Decide how callers are authenticated and where finer rules live | Architect and the platform team |
-| Per scheduled job: remove the triggers from the diagram, declare inputs, create the triggers | Workflow engineer, with operations |
-| Agree one answer shape and provide it | Platform team and workflow engineer |
-| Per endpoint: move the process out, keep receive, validate, hand over, answer | Workflow engineer |
-| Correct every response whose status contradicts its body; remove responses for failures | Workflow engineer |
-| Replace file responses and downloads by an activity or the plain API | Platform team |
+| Decide how the host authenticates callers, and where the finer rules are | Architect and the platform team |
+| For each scheduled job: remove the triggers from the diagram, declare inputs, create the triggers | Workflow engineer, with the operator |
+| Agree one answer shape and supply it | Platform team and workflow engineer |
+| For each endpoint: move the process out. Keep receive, validate, give the work to the process, answer | Workflow engineer |
+| Correct every response whose status is different from what its body says. Remove responses for failures | Workflow engineer |
+| Replace file responses and downloads with an activity or the plain API | Platform team |
 
-A sound order is: authentication and triggers first, because converted endpoints do not publish without them; then the data-only endpoints; then the endpoint workflows, largest first.
+A sound order is:
+
+1. Authentication and triggers, because converted endpoints do not publish without them.
+2. The data-only endpoints.
+3. The endpoint workflows. Do the largest first.
