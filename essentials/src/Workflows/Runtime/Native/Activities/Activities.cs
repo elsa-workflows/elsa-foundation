@@ -176,23 +176,32 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
     /// <summary>Whether the result has the designer's shape, <c>{ value }</c> (spec 1257). The mapper sets it for every published node.</summary>
     [Input] public bool DesignerResult { get; set; }
 
-    protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
+        NativeScriptInvocation.RunAsync(Script, Arguments, PossibleOutcomes, context.Scripts, context.StepState,
+            context.UndefinedAsNull, DesignerResult, context.CancellationToken);
+}
+
+/// <summary>Evaluates the pinned script inputs with the engine and state already selected for this activation.</summary>
+internal static class NativeScriptInvocation
+{
+    internal static async ValueTask<Transition> RunAsync(JsonNode? scriptInput, JsonNode? arguments, JsonNode? possibleOutcomes,
+        INativeScripts? scripts, INativeStepState? stepState, bool undefinedAsNull, bool designerResult, CancellationToken cancellationToken)
     {
         string? script = null;
-        if (Script is not null && !(Script is JsonValue text && text.GetValueKind() == System.Text.Json.JsonValueKind.String && text.TryGetValue(out script)))
+        if (scriptInput is not null && !(scriptInput is JsonValue text && text.GetValueKind() == System.Text.Json.JsonValueKind.String && text.TryGetValue(out script)))
             return Fault("javascript.script.invalid", "RunJavaScript's script must be a string.");
-        if (PossibleOutcomes is not (null or JsonArray) || PossibleOutcomes is JsonArray names && names.Any(n => Name(n) is null))
+        if (possibleOutcomes is not (null or JsonArray) || possibleOutcomes is JsonArray names && names.Any(n => Name(n) is null))
             return Fault("javascript.outcomes.invalid", "RunJavaScript's possible outcomes must be a list of strings or numbers.");
         var evaluation = new NativeScriptResult(null);
         if (!string.IsNullOrWhiteSpace(script))
         {
             // As on the old core, the arguments matter only to a program that runs.
-            if (Arguments is not (null or JsonObject))
+            if (arguments is not (null or JsonObject))
                 return Fault("javascript.arguments.invalid", "RunJavaScript's arguments must be an object.");
-            if (context.Scripts is not { } scripts) return Fault("javascript.unavailable", "The host composes no script engine for RunJavaScript.");
-            try { evaluation = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.UndefinedAsNull, context.StepState, context.CancellationToken); }
+            if (scripts is null) return Fault("javascript.unavailable", "The host composes no script engine for RunJavaScript.");
+            try { evaluation = await scripts.EvaluateAsync(script, (JsonObject?)arguments ?? [], undefinedAsNull, stepState, cancellationToken); }
             // A cancelled turn is abandoned, whatever an engine throws for it (an engine's own cancellation need not be an OperationCanceledException).
-            catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (NativeScriptCompletionException invalid) { return Fault(invalid.Code, invalid.Message); }
             catch (Exception error)
             {
@@ -200,7 +209,7 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
                 return Fault("javascript.failed", message[..Math.Min(message.Length, 2048)]);
             }
         }
-        var result = DesignerResult ? DesignerResults.Script(evaluation) : Values.From(new RunJavaScriptResult(evaluation.Value));
+        var result = designerResult ? DesignerResults.Script(evaluation) : Values.From(new RunJavaScriptResult(evaluation.Value));
         switch (evaluation.Selection)
         {
             case NativeScriptSelection.Unspecified:
@@ -213,10 +222,10 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
                 // (FR-016), and so does Done beside another name, as on the default runtime. Every name selected is
                 // followed, as Elsa 3's setOutcomes fired every one.
                 foreach (var selected in evaluation.Outcomes)
-                    if (!(selected == "Done" || PossibleOutcomes is JsonArray declared && declared.Any(o => Name(o) == selected)))
-                        return Fault(InvalidSelectionCode, $"The script selected outcome '{selected}', which is not Done or one of this node's possible outcomes.");
+                    if (!(selected == "Done" || possibleOutcomes is JsonArray declared && declared.Any(o => Name(o) == selected)))
+                        return Fault(RunJavaScript.InvalidSelectionCode, $"The script selected outcome '{selected}', which is not Done or one of this node's possible outcomes.");
                 if (evaluation.Outcomes.Count > 1 && evaluation.Outcomes.Contains("Done"))
-                    return Fault(InvalidSelectionCode, $"The script selected Done together with other outcomes ({string.Join(", ", evaluation.Outcomes)}); Done stands alone.");
+                    return Fault(RunJavaScript.InvalidSelectionCode, $"The script selected Done together with other outcomes ({string.Join(", ", evaluation.Outcomes)}); Done stands alone.");
                 return Transition.Selecting(result, evaluation.Outcomes);
         }
     }
@@ -230,6 +239,8 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
             _ => null,
         }
         : null;
+
+    private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
 }
 
 /// <summary>A variable write is an engine intrinsic: the interpreter applies it, as Elsa 4's Set intrinsic.</summary>

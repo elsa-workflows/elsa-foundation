@@ -7,6 +7,7 @@ using Elsa.Activities.Scripting.Services;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Exceptions;
+using Native = Kernel.Native;
 
 namespace Elsa.Activities.Scripting.Activities;
 
@@ -57,7 +58,7 @@ namespace Elsa.Activities.Scripting.Activities;
 [ActivityValueOutcomes(RunJavaScript.PossibleOutcomesInputKey, UnmatchedOutcome = null, SelectsOnEveryCompletion = false)]
 [ActivityScriptOutcomes("script")]
 [Activity("Elsa.RunJavaScript")]
-public sealed class RunJavaScript(IJavaScriptScriptEvaluator evaluator) : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer
+public sealed partial class RunJavaScript(IJavaScriptScriptEvaluator evaluator) : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer, Native.IScopedRegisteredLeaf
 {
     /// <summary>
     /// The contract key of <see cref="PossibleOutcomes"/>. <c>ActivityValueOutcomes</c> resolves its source by

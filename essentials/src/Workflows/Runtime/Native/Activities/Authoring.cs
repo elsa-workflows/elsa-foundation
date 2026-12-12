@@ -300,6 +300,10 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 {
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal ExactWorkflowStart? ExactStart { get; init; }
+    // Private to the existing script integration. The model creates state from the node's pinned script plan.
+    internal INativeStepState? ScriptState { get; init; }
+    internal INativeScripts? ScriptEvaluator { get; init; }
+
 
     /// <summary>The activity version pinned by the executable, if it was admitted through the registry.</summary>
     public string? PinnedVersion { get; init; }
@@ -414,6 +418,8 @@ internal static class RegisteredLeaf
                 PinnedVersion = leaf.PinnedVersion,
                 CreateActivity = leaf.CreateActivity,
                 ExactStart = context.ExactStart,
+                ScriptState = context.StepState,
+                ScriptEvaluator = context.Scripts,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
                 ProtectedInputs = leaf.ProtectedInputs ?? [],

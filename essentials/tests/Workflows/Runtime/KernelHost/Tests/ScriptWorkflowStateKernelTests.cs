@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities.Scripting;
 using Elsa.Expressions;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
@@ -34,11 +36,47 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         new ExpressionsFeature().ConfigureServices(services);
         new JavaScriptFeature().ConfigureServices(services);
         new JintFeature().ConfigureServices(services);
+        new ActivitiesScriptingFeature().ConfigureServices(services);
         _provider = services.BuildServiceProvider();
         return Task.CompletedTask;
     }
 
     public async Task DisposeAsync() => await _provider.DisposeAsync();
+
+    [Theory]
+    [InlineData("return 42;", null)]
+    [InlineData("return complete(42, 'Audit');", new[] { "Audit" })]
+    [InlineData("return complete(42, ['Approved', 'Audit']);", new[] { "Approved", "Audit" })]
+    [InlineData("return complete(42, []);", new string[0])]
+    public async Task The_registered_module_returns_the_exact_ordered_selection(string source, string[]? selected)
+    {
+        var activitySource = new LegacyActivitySource(_provider.GetServices<RuntimeActivityRegistration>(), _provider);
+        var registration = Assert.Single(activitySource.Activities());
+        Assert.Null(LegacyActivitySource.BridgeFor(registration)!.NativeTwin);
+        var leaf = new Native.HostedActivityRef(registration.Descriptor.Type)
+        {
+            CreateActivity = registration.Create,
+            PinnedVersion = registration.Descriptor.Version,
+            Outcomes = ["Done", "Audit", "Approved"]
+        };
+        var invocation = new RegisteredLeafInvocation(null);
+        var context = new Native.ActivityContext(new Contract.ActorRef("inline-script"), "frame", "run", 0,
+            CancellationToken.None, "", "effect")
+        {
+            Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = (call, token) => invocation.RunInScopeAsync(_provider.CreateAsyncScope(), call, token, appliesConnections: false)
+        };
+
+        var completed = await Native.RegisteredLeaf.ExecuteAsync(leaf, new JsonObject
+        {
+            ["script"] = source, ["possibleOutcomes"] = new JsonArray("Approved", "Audit")
+        }, context);
+
+        Assert.Equal(Native.TransitionKind.Complete, completed.Kind);
+        Assert.Equal(selected is { Length: not 1 } ? selected : null, completed.Outcomes);
+        Assert.Equal(selected ?? ["Done"], completed.Selection);
+        Assert.Equal(42, (int?)completed.Result?["value"]);
+    }
 
     [Fact]
     public async Task A_script_that_updates_a_variable_is_read_by_a_later_step()
