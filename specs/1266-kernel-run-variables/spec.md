@@ -105,6 +105,15 @@ value, or says why the value is not shown.
   A published activity's Test Run runs the activity's body as its root, so it carries no variables field, as it carries
   no workflow outputs.
 
+### Known limits (accepted at architect confirmation, #6876)
+
+- The executable is read before the committed state. A migration in between that makes a variable's policy stricter
+  shows that variable's value to a sensitive-inspect reader for that window; a looser or unchanged policy fails safe.
+- Sensitivity is the declaration's: a sensitive source captured into a variable not declared sensitive, or a sensitive
+  field nested in a non-sensitive object, is shown to a sensitive-inspect reader, as for outputs.
+- The committed state is read for every reader, even one who sees every variable redacted; the values are dropped
+  before the view is built.
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
