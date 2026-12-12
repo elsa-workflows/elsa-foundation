@@ -11,6 +11,14 @@ public sealed class KernelFirstBurstGateTests
     private static bool Admits(Node root) => KernelPublishedRunDispatcher.IsOwnerFirstBurst(Wf.Workflow("gate", root));
 
     [Fact]
+    public void The_registered_trait_takes_precedence_over_the_native_type()
+    {
+        Assert.True(Admits(new Node("eligible", typeof(Inline)) { RegisteredFirstBurst = true }));
+        Assert.False(Admits(new Node("undeclared", typeof(WriteLine)) { RegisteredFirstBurst = false }));
+        Assert.False(Admits(new Node("background", typeof(SendHttpRequest)) { RegisteredFirstBurst = true }));
+    }
+
+    [Fact]
     public void Declared_activity_types_with_literal_inputs_are_admitted()
     {
         Assert.True(Admits(Wf.Sequence("root", Wf.WriteLine("one", "first"), Wf.WriteLine("two", "second"))));

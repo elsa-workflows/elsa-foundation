@@ -456,9 +456,11 @@ public static class NativeExecutableMapper
             if (type == typeof(Native.HostedActivity)) RequireHostedShape(source);
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             if (composite is not null) RequireCompositeShape(source, composite);
+            var descriptor = registrations?.GetValueOrDefault(id)?.Descriptor;
             var node = new Native.Node(id, type)
             {
                 TestRunChild = child,
+                RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,
                 Hosted = type == typeof(Native.HostedActivity) && HostedRef(source) is { } hosted
                     ? hosted with
                     {

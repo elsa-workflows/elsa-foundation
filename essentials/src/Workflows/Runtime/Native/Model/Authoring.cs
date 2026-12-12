@@ -152,6 +152,8 @@ public sealed record Connection(string Source, string Target, string Outcome = "
 /// <summary>One node of a definition: an activity type, its input bindings, its children and (for a flowchart) its connections.</summary>
 public sealed class Node(string id, Type type)
 {
+    private static readonly ConcurrentDictionary<Type, bool> NativeFirstBurstTypes = new();
+
     public string Id { get; } = id;
     public Type Type { get; } = type;
     public Dictionary<string, Binding> Inputs { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -198,6 +200,10 @@ public sealed class Node(string id, Type type)
     /// composite reads (spec 1265). Part of the node's recovery material.
     /// </summary>
     internal JsonNode? Structure { get; init; }
+    internal bool? RegisteredFirstBurst { get; init; }
+    internal bool CanRunBeforeRecord => !Background && (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
+        type.IsDefined(typeof(EffectFreeAttribute), inherit: false) ||
+        type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));
     internal bool External, Background;
 }
 

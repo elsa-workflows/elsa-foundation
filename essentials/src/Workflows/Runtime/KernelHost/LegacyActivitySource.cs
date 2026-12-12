@@ -79,6 +79,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
         var secretRefusals = type.GetCustomAttributes<RefusesSecretBindingAttribute>()
             .ToDictionary(refusal => refusal.InputKey, refusal => (Contracts.SecretBindingRefusalReason)refusal.Reason, StringComparer.Ordinal);
+        var twin = declaration.UseNativeTwin ? Kernel.Native.NativeActivityCatalog.Resolve(key, key) : null;
         var descriptor = new Contracts.ActivityDescriptor(key, version, kind,
             type.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(property => ReadInput(property, secretRefusals)).OfType<Contracts.ActivityInputDescriptor>().ToArray(),
             result?.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(ReadOutput).OfType<Contracts.ActivityOutputDescriptor>().ToArray() ?? [],
@@ -87,7 +88,9 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             trigger, type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe
                 ? Contracts.SideEffectProfile.ReplaySafe
                 : Contracts.SideEffectProfile.External,
-            false, false, ReadBackground(type), new(type.Name, Icon: activity.Icon)
+            twin?.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) == true,
+            twin?.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false) == true,
+            ReadBackground(type), new(type.Name, Icon: activity.Icon)
             {
                 IsDiscoverable = activity.IsDiscoverable,
                 Palette = palette is null ? null : new(palette.ContainerModes ?? [], palette.SlotIds ?? [],
@@ -99,7 +102,6 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        var twin = declaration.UseNativeTwin ? Kernel.Native.NativeActivityCatalog.Resolve(key, key) : null;
         var registration = new Contracts.ActivityRegistration(descriptor, scope => new LegacyImplementation((IActivity)create.Value(scope, null)),
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
             (twin is null ? InstalledActivities.Refusal(type) : null));

@@ -151,11 +151,10 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
 
     private const int FirstBurstNodes = 32;
     private const int FirstBurstLiteralLength = 4_096;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> FirstBurstTypes = new();
 
     /// <summary>
-    /// Whether the first burst may run on the local owner before the run is recorded. Every activity type declares
-    /// <see cref="Kernel.Native.EffectFreeAttribute"/> or <see cref="Kernel.Native.TimerWaitAttribute"/> and every
+    /// Whether the first burst may run on the local owner before the run is recorded. Every activity declares
+    /// the effect-free or timer-only trait, runs in the foreground, and every
     /// input is a short literal: the burst evaluates no expression, its only effect outside the workflow's state is a
     /// timer of its own, and it can run a second time on durable admission without a difference anyone outside can
     /// observe. It ends Finished, or it waits on a timer that commits with it. A burst that ends otherwise (a literal of
@@ -164,10 +163,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
     /// </summary>
     internal static bool IsOwnerFirstBurst(Workflow workflow) =>
         workflow.Nodes.Count is > 0 and <= FirstBurstNodes && workflow.Nodes.Values.All(node =>
-            FirstBurstTypes.GetOrAdd(node.Type, static type =>
-                type.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) ||
-                type.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false)) &&
-            node.Inputs.Values.All(IsShortLiteral));
+            node.CanRunBeforeRecord && node.Inputs.Values.All(IsShortLiteral));
 
     private static bool IsShortLiteral(Binding binding) => binding is LiteralBinding { Value: var literal } && literal switch
     {
