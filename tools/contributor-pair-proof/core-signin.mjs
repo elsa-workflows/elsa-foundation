@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 const { serverUrl, studioUrl, serverAddress, studioAddress, password } =
   JSON.parse(await readFile("/dev/stdin", "utf8"));
 const allowed = new Set([new URL(serverUrl).origin, new URL(studioUrl).origin]);
+const definitionListPaths = new Set(["/design/workflows/definitions", "/design/workflows/definitions/page"]);
 let browser;
 let context;
 let stage = "launch";
@@ -78,7 +79,7 @@ try {
     if (url.origin === new URL(serverUrl).origin && url.pathname === "/_elsa/identity/bootstrap") {
       bootstrap.push(response.status());
     }
-    if (url.origin === new URL(serverUrl).origin && url.pathname === "/design/workflows/definitions"
+    if (url.origin === new URL(serverUrl).origin && definitionListPaths.has(url.pathname)
         && response.request().method() === "GET") {
       definitionResponses.push(response.status());
     }
@@ -97,7 +98,7 @@ try {
   const definitionsResponse = page.waitForResponse(response => {
     const url = new URL(response.url());
     return url.origin === new URL(serverUrl).origin
-      && url.pathname === "/design/workflows/definitions"
+      && definitionListPaths.has(url.pathname)
       && response.request().method() === "GET" && response.status() === 200;
   }).then(response => ({ response }), error => ({ error }));
   stage = "login-submit";
@@ -122,7 +123,7 @@ try {
   assert.equal(await page.evaluate(() => window.isSecureContext), true);
   console.log(JSON.stringify({ result: "authenticated-workflow-definitions", bootstrapStatus: 200,
     loginFormSeen: true, sessionStatus: session.status, definitionsListStatus: listResponse.status(),
-    definitionsListPath: "/design/workflows/definitions", definitionsListItemCount: list.items.length,
+    definitionsListPath: new URL(listResponse.url()).pathname, definitionsListItemCount: list.items.length,
     studioOriginAfterLogin: true, secureContext: true }));
 } catch (error) {
   const kind = ["TimeoutError", "AssertionError", "Error"].includes(error?.name) ? error.name : "Error";

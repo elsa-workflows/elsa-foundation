@@ -288,6 +288,15 @@ class CorePairTests(unittest.TestCase):
             core_pair.pair(self.run, builds, self.directory / "pair", self.manifest_sha256)
         self.assertFalse((self.directory / "pair").exists())
 
+    def test_paired_signin_accepts_the_exact_paged_collection_route(self):
+        build = self.builds()[0]
+        entry = json.loads((build / "inventory.json").read_bytes())
+        path = build / "smoke/paired-signin.json"
+        receipt = json.loads(path.read_bytes())
+        receipt["browser"]["definitionsListPath"] = "/design/workflows/definitions/page"
+        write(path, receipt)
+        self.assertEqual(core_pair.check_paired_signin(build, entry), receipt)
+
     def test_pair_requires_identical_resolutions(self):
         for lock, contents in (("nuplane.lock.json", SERVER_LOCK), ("packages.lock.json", RESTORE_LOCK)):
             with self.subTest(lock=lock):
