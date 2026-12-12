@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Graph.Design;
+using Elsa.Activities.Graph.Design.Models;
 using Elsa.Activities.Graph.Design.Services;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -52,7 +53,35 @@ public sealed partial class GraphActivityProviderTests
     }
 
     [Theory]
-    [InlineData("variables", "activity.graph.variable.initial-value-invalid", "/variables/0/initialValue", "null")]
+    [InlineData("", false)]
+    [InlineData(",\"initialValue\":null", false)]
+    [InlineData(",\"initialValue\":{\"syntax\":\"Literal\",\"value\":null}", true)]
+    public void Variable_defaults_distinguish_absence_from_an_explicit_literal_null(string initialValueProperty, bool hasDefault)
+    {
+        var payload = ParseJson($$"""
+            {"rootActivity":{"nodeId":"body","activityVersionId":"exact-version","inputs":[],"outputs":[]},
+             "variables":[{"referenceKey":"local","name":"Local","type":{"alias":"String","collectionKind":"Single"},"storageDriverKey":"json"{{initialValueProperty}}}],
+             "outputMappings":[]}
+            """);
+
+        Assert.True(ActivityGraphManifest.TryParse(payload, out var manifest, out var errors));
+        Assert.Empty(errors);
+        var variable = Assert.Single(manifest!.Variables);
+        var canonicalVariable = manifest.ToCanonicalJsonElement().GetProperty("variables")[0];
+        Assert.Equal(hasDefault, canonicalVariable.TryGetProperty("initialValue", out var expression));
+
+        if (hasDefault)
+        {
+            Assert.NotNull(variable.InitialValue);
+            Assert.Equal("Literal", variable.InitialValue.Syntax);
+            Assert.Equal(JsonValueKind.Null, variable.InitialValue.Value.ValueKind);
+            Assert.Equal(JsonValueKind.Null, expression.GetProperty("value").ValueKind);
+        }
+        else
+            Assert.Null(variable.InitialValue);
+    }
+
+    [Theory]
     [InlineData("variables", "activity.graph.variable.initial-value-invalid", "/variables/0/initialValue", "{\"syntax\":null,\"value\":1}")]
     [InlineData("variables", "activity.graph.variable.initial-value-invalid", "/variables/0/initialValue", "{\"syntax\":\"Literal\"}")]
     [InlineData("outputMappings", "activity.graph.output.source-invalid", "/outputMappings/0/source", "null")]

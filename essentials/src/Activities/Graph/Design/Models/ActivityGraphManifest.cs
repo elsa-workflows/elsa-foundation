@@ -321,7 +321,7 @@ public sealed record ActivityGraphManifest(
         string pointer,
         ICollection<ActivityGraphManifestError> findings)
     {
-        if (!parent.TryGetProperty(propertyName, out _))
+        if (!parent.TryGetProperty(propertyName, out var expression) || expression.ValueKind == JsonValueKind.Null)
             return null;
 
         return ReadRequiredExpression(parent, propertyName, pointer, findings);
