@@ -21,7 +21,6 @@ internal static partial class Compiled
                 "Elsa.Delay" when !capabilities.Timers => KernelHostCapabilities.DelayUnavailable,
                 "Elsa.DispatchWorkflow" when !capabilities.Children => KernelHostCapabilities.DispatchUnavailable,
                 "Elsa.CreateUserTask" when !capabilities.UserTaskWaits => "This shell must serve Actor User Tasks to create a user task or form wait.",
-                "Elsa.EvaluateDecision" when !capabilities.Decisions => "Select Actor Decision Workflows on this shell to use Evaluate Decision.",
                 "Elsa.HttpEndpoint" when !capabilities.HttpEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
                 _ => null
             }), pair.Value, pair.Value));
