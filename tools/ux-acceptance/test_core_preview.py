@@ -113,6 +113,21 @@ class CorePreviewCompositionTests(unittest.TestCase):
                 self.assertEqual([(1, 3, 34, 1), (2, 2, 17, 0)], acceptance.shipped_markers('sqlite'))
                 self.assertEqual([(1, 3, 34, 1), (2, 1, 19, 0)], acceptance.shipped_markers('postgres'))
 
+    def test_assignment_capture_uses_the_current_provider_revisions(self):
+        declarations = self.marker_source("""
+            internal const RootCapabilities Shipped = ShippedBeforeAssignmentCapture | RootCapabilities.AssignmentCapture;
+            _ when db.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture => sqlite ? 40 : 37,
+        """).replace('MessageProtocol = 34', 'MessageProtocol = 40')
+        arm = '_ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,\n'
+        with patch.object(acceptance, "STORE_VERSIONS") as source:
+            source.read_text.return_value = declarations + arm
+            self.assertEqual([(1, 3, 40, 1), (2, 2, 41, 0)], acceptance.shipped_markers('sqlite'))
+            self.assertEqual([(1, 3, 40, 1), (2, 1, 38, 0)], acceptance.shipped_markers('postgres'))
+            for invalid in (declarations, declarations + arm + arm):
+                source.read_text.return_value = invalid
+                with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):
+                    acceptance.shipped_markers('sqlite')
+
     def test_sqlite_markers_refuse_an_unresolved_ambiguous_or_cyclic_alias(self):
         for declarations in (
             "",
