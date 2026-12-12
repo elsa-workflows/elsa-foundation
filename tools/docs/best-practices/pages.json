@@ -1,0 +1,533 @@
+{
+  "audit-trail": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "activity-is-a-technical-capability",
+      "pass-data-narrowly"
+    ],
+    "capabilities": [
+      "run-timeline",
+      "run-history",
+      "incidents",
+      "variable-write-history",
+      "user-task-history",
+      "evaluate-decision",
+      "log"
+    ],
+    "evidence": "field"
+  },
+  "call-a-system": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "activity-is-a-technical-capability",
+      "configuration-is-named",
+      "depend-on-contracts"
+    ],
+    "capabilities": [
+      "connections",
+      "secrets",
+      "send-http-request",
+      "connector-activity"
+    ],
+    "evidence": "field"
+  },
+  "caller-identity": {
+    "principles": [
+      "routing-and-criteria-together",
+      "pass-data-narrowly",
+      "configuration-is-named",
+      "failure-and-rejection-differ"
+    ],
+    "capabilities": [
+      "workflow-inputs",
+      "standalone-http-trigger",
+      "decisions",
+      "evaluate-decision",
+      "connections",
+      "outcomes"
+    ],
+    "evidence": "field"
+  },
+  "carry-context": {
+    "principles": [
+      "pass-data-narrowly",
+      "diagram-is-the-procedure"
+    ],
+    "capabilities": [
+      "correlation",
+      "workflow-instance-parameters",
+      "variables",
+      "variable-scopes",
+      "activity-definitions",
+      "run-history"
+    ],
+    "evidence": "field"
+  },
+  "change-a-running-process": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "configuration-is-named",
+      "depend-on-contracts"
+    ],
+    "capabilities": [
+      "workflow-versions",
+      "publish-unpublish-restore",
+      "pinned-versions",
+      "reusable-activity-versions",
+      "upgrade-plans",
+      "dispatch-target-pinning",
+      "decision-table-versions",
+      "definition-reconciliation",
+      "export"
+    ],
+    "evidence": "none"
+  },
+  "compose": {
+    "principles": [
+      "activity-is-a-technical-capability",
+      "diagram-is-the-procedure",
+      "pass-data-narrowly",
+      "depend-on-contracts"
+    ],
+    "capabilities": [
+      "activity-definitions",
+      "outcomes",
+      "complete",
+      "set-output",
+      "dispatch-workflow",
+      "activity-versions",
+      "upgrade-plans"
+    ],
+    "evidence": "field"
+  },
+  "configuration": {
+    "principles": [
+      "configuration-is-named",
+      "routing-and-criteria-together",
+      "diagram-is-the-procedure",
+      "depend-on-contracts"
+    ],
+    "capabilities": [
+      "host-functions",
+      "javascript-libraries",
+      "workflow-inputs",
+      "input-options",
+      "connections",
+      "standalone-triggers",
+      "decision-tables"
+    ],
+    "evidence": "field"
+  },
+  "control-access": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "configuration-is-named",
+      "routing-and-criteria-together"
+    ],
+    "capabilities": [
+      "http-endpoint-authorization",
+      "permission-policies",
+      "roles",
+      "permissions",
+      "claim-mapping",
+      "standalone-http-trigger",
+      "invocation-grants",
+      "user-tasks",
+      "run-inspection-tiers"
+    ],
+    "evidence": "field"
+  },
+  "deadlines": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "failure-and-rejection-differ"
+    ],
+    "capabilities": [
+      "delay",
+      "flowchart-paths",
+      "finish",
+      "send-http-request-timeout",
+      "event",
+      "http-endpoint-wait",
+      "create-user-task",
+      "user-task-inbox"
+    ],
+    "evidence": "none"
+  },
+  "decide": {
+    "principles": [
+      "routing-and-criteria-together",
+      "diagram-is-the-procedure",
+      "vary-by-data"
+    ],
+    "capabilities": [
+      "if",
+      "switch",
+      "decisions",
+      "evaluate-decision",
+      "outcomes",
+      "complete"
+    ],
+    "evidence": "field"
+  },
+  "expose-http-api": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "failure-and-rejection-differ",
+      "no-process-no-workflow"
+    ],
+    "capabilities": [
+      "http-endpoint",
+      "write-http-response",
+      "http-endpoint-fault-mapping",
+      "standalone-triggers",
+      "dispatch-workflow"
+    ],
+    "evidence": "field"
+  },
+  "fail-and-reject": {
+    "principles": [
+      "failure-and-rejection-differ",
+      "diagram-is-the-procedure"
+    ],
+    "capabilities": [
+      "outcomes",
+      "complete",
+      "fault",
+      "incident-strategies",
+      "incidents",
+      "compensation-scope",
+      "http-endpoint-fault-mapping"
+    ],
+    "evidence": "field"
+  },
+  "hand-off-between-domains": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "pass-data-narrowly",
+      "failure-and-rejection-differ",
+      "activity-is-a-technical-capability",
+      "depend-on-contracts"
+    ],
+    "capabilities": [
+      "dispatch-workflow",
+      "event",
+      "publish-event",
+      "correlation",
+      "connector-activity"
+    ],
+    "evidence": "field"
+  },
+  "keep-contracts-stable": {
+    "principles": [
+      "depend-on-contracts",
+      "configuration-is-named",
+      "activity-is-a-technical-capability"
+    ],
+    "capabilities": [
+      "workflow-versions",
+      "reusable-activity-versions",
+      "activity-versions",
+      "decision-table-versions",
+      "dispatch-target-pinning",
+      "upgrade-plans"
+    ],
+    "evidence": "field"
+  },
+  "long-running-process": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "pass-data-narrowly"
+    ],
+    "capabilities": [
+      "durable-runs",
+      "persistence-modes",
+      "pinned-versions",
+      "delay",
+      "incidents",
+      "run-history"
+    ],
+    "evidence": "none"
+  },
+  "measure-the-process": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "failure-and-rejection-differ",
+      "pass-data-narrowly"
+    ],
+    "capabilities": [
+      "run-status",
+      "runs-list",
+      "run-timeline",
+      "activity-inspection",
+      "workflow-run-health",
+      "dashboards-and-questions",
+      "user-task-history",
+      "correlation",
+      "log",
+      "telemetry-collection"
+    ],
+    "evidence": "none"
+  },
+  "notify-the-caller": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "failure-and-rejection-differ",
+      "activity-is-a-technical-capability"
+    ],
+    "capabilities": [
+      "dispatch-workflow",
+      "publish-event",
+      "event",
+      "connector-activity",
+      "compensation-scope",
+      "incidents",
+      "run-history"
+    ],
+    "evidence": "field"
+  },
+  "operate-and-recover": {
+    "principles": [
+      "failure-and-rejection-differ",
+      "diagram-is-the-procedure"
+    ],
+    "capabilities": [
+      "incident-strategies",
+      "incidents",
+      "run-statuses",
+      "run-filters",
+      "operator-actions",
+      "park-recovery",
+      "send-http-request-timeout",
+      "run-retention",
+      "runtime-permissions"
+    ],
+    "evidence": "field"
+  },
+  "parallel-work": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "pass-data-narrowly"
+    ],
+    "capabilities": [
+      "parallel",
+      "flowchart-paths",
+      "implicit-join",
+      "variable-write-order",
+      "variable-write-history",
+      "bulk-dispatch"
+    ],
+    "evidence": "none"
+  },
+  "payloads": {
+    "principles": [
+      "pass-data-narrowly",
+      "activity-is-a-technical-capability",
+      "configuration-is-named"
+    ],
+    "capabilities": [
+      "secrets",
+      "secret-binding",
+      "sensitive-inputs",
+      "store-activity",
+      "run-history",
+      "http-endpoint-limits"
+    ],
+    "evidence": "field"
+  },
+  "people-in-the-process": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "routing-and-criteria-together",
+      "pass-data-narrowly"
+    ],
+    "capabilities": [
+      "create-user-task",
+      "user-task-inbox",
+      "user-task-forms",
+      "outcomes",
+      "decisions"
+    ],
+    "evidence": "field"
+  },
+  "process-many-items": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "vary-by-data",
+      "no-process-no-workflow",
+      "pass-data-narrowly"
+    ],
+    "capabilities": [
+      "standalone-triggers",
+      "cron",
+      "timer",
+      "bulk-dispatch-workflows",
+      "dispatch-workflow",
+      "for-each",
+      "incident-strategies",
+      "start-idempotency-key"
+    ],
+    "evidence": "field"
+  },
+  "protect-an-entity": {
+    "principles": [
+      "failure-and-rejection-differ",
+      "activity-is-a-technical-capability"
+    ],
+    "capabilities": [
+      "compensation-scope",
+      "outcomes",
+      "start-idempotency-key"
+    ],
+    "evidence": "field"
+  },
+  "readable-diagram": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "routing-and-criteria-together",
+      "activity-is-a-technical-capability"
+    ],
+    "capabilities": [
+      "flowchart",
+      "step-names",
+      "if",
+      "switch",
+      "outcomes",
+      "complete",
+      "named-blocks",
+      "activity-definitions",
+      "folders"
+    ],
+    "evidence": "field"
+  },
+  "repeat-safely": {
+    "principles": [
+      "failure-and-rejection-differ",
+      "diagram-is-the-procedure",
+      "activity-is-a-technical-capability"
+    ],
+    "capabilities": [
+      "start-idempotency-key",
+      "set-correlation-id",
+      "operation-key",
+      "outcomes",
+      "standalone-triggers"
+    ],
+    "evidence": "field"
+  },
+  "scope-a-process": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "no-process-no-workflow",
+      "activity-is-a-technical-capability"
+    ],
+    "capabilities": [
+      "triggers",
+      "standalone-triggers",
+      "workflow-inputs",
+      "outcomes",
+      "create-user-task",
+      "evaluate-decision",
+      "dispatch-workflow",
+      "folders-and-tags"
+    ],
+    "evidence": "none"
+  },
+  "test-and-mock": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "configuration-is-named",
+      "no-process-no-workflow",
+      "activity-is-a-technical-capability"
+    ],
+    "capabilities": [
+      "test-run",
+      "test-http-request",
+      "runtime-api",
+      "decision-test-cases",
+      "connections",
+      "connector-harness",
+      "run-history",
+      "user-task-api"
+    ],
+    "evidence": "field"
+  },
+  "transform-data": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "activity-is-a-technical-capability",
+      "pass-data-narrowly",
+      "depend-on-contracts"
+    ],
+    "capabilities": [
+      "typed-inputs-and-outputs",
+      "expressions",
+      "mapping-activity",
+      "javascript-libraries",
+      "host-functions"
+    ],
+    "evidence": "field"
+  },
+  "undo-partial-work": {
+    "principles": [
+      "failure-and-rejection-differ",
+      "diagram-is-the-procedure"
+    ],
+    "capabilities": [
+      "compensation-scope",
+      "compensate",
+      "confirm",
+      "operation-key",
+      "incidents"
+    ],
+    "evidence": "field"
+  },
+  "validate-input": {
+    "principles": [
+      "failure-and-rejection-differ",
+      "activity-is-a-technical-capability",
+      "configuration-is-named"
+    ],
+    "capabilities": [
+      "validation-activity",
+      "outcomes",
+      "typed-inputs",
+      "write-http-response",
+      "input-options"
+    ],
+    "evidence": "field"
+  },
+  "vary-per-product": {
+    "principles": [
+      "vary-by-data",
+      "diagram-is-the-procedure",
+      "routing-and-criteria-together",
+      "configuration-is-named",
+      "depend-on-contracts"
+    ],
+    "capabilities": [
+      "decisions",
+      "evaluate-decision",
+      "activity-inputs",
+      "input-options",
+      "dispatch-workflow-computed-target",
+      "activity-definitions"
+    ],
+    "evidence": "field"
+  },
+  "wait-for-an-event": {
+    "principles": [
+      "diagram-is-the-procedure",
+      "activity-is-a-technical-capability"
+    ],
+    "capabilities": [
+      "event",
+      "publish-event",
+      "correlation",
+      "http-endpoint-wait",
+      "standalone-triggers",
+      "delay"
+    ],
+    "evidence": "none"
+  }
+}
