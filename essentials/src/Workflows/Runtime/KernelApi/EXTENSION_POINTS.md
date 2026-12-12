@@ -23,7 +23,8 @@ with the locked `Elsa.Workflows.Runtime.KernelHost.Tests.csproj`.
 ### `IWorkflowInstanceDetailsService` *(API contract — `Elsa.Workflows.Runtime.Api.Http`; kernel implementation here)*
 - **Kind:** Replacement (one details service serves a shell's runtime API).
 - **Implementation:** `KernelWorkflowInstanceDetailsService`, scoped. It reads the exact run through `KernelRuns`
-  and uses the runtime API's authorization and summary view.
+  and uses the runtime API's authorization and summary view. `KernelRunVariables` (internal) projects the run's current
+  workflow variables from its committed Native state (spec 1266).
 
 ### `IActivityExecutionBrowseSource` and `IActivityExecutionInspectionService` *(API contracts)*
 

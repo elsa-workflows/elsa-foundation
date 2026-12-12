@@ -132,18 +132,41 @@ class CorePairWorkflowTests(unittest.TestCase):
         checked = set(TOOL.findall(jobs["source"]))
         invoked = set(re.findall(rf"(?:python3 |/src/){TOOL.pattern}", self.producer))
         self.assertEqual(invoked, {SERVER_SMOKE, STUDIO_SMOKE} | {
-            f"tools/docker-profiles/{name}.py" for name in ("oci_layout", "core_package_run", "plan_core_pair", "core_pair")})
+            f"tools/docker-profiles/{name}.py" for name in
+            ("oci_layout", "core_package_run", "plan_core_pair", "core_pair", "core_pair_signin")})
         imported = set().union(*(local_imports(path) for path in invoked))
         self.assertIn("tools/docker-profiles/profile_acceptance.py", imported)
         self.assertEqual(imported, checked)
         self.assertIn(".github/workflows/core-pair-producer.yml", jobs["source"])
         self.assertIn('contents/$path?ref=$REQUESTED_COMMIT', jobs["source"])
+        for path in ("tools/contributor-pair-proof/core-signin.mjs",
+                     "tools/contributor-pair-proof/package.json",
+                     "tools/contributor-pair-proof/package-lock.json"):
+            self.assertIn(path, jobs["source"])
+
+    def test_exact_packages_artifact_is_resolver_input_and_manifest_provenance(self):
+        jobs = blocks(self.producer, "jobs", 2)
+        source = jobs["source"]
+        package = jobs["package-run"]
+        self.assertIn(".workflow_run.id == $run and .workflow_run.head_sha == $sha", source)
+        self.assertIn("Expected one current Packages artifact", source)
+        self.assertIn("artifact-ids: ${{ steps.select.outputs.packages_artifact_id }}", source)
+        for field in ("id", "sha256"):
+            self.assertIn(f"${{{{ needs.source.outputs.packages_artifact_{field} }}}}", package)
+        self.assertIn('actions/artifacts/$PACKAGES_ARTIFACT_ID/zip', package)
+        self.assertIn('target=/input/packages.zip,readonly"', package)
+        self.assertIn('--packages-archive /input/packages.zip --packages-archive-sha256 "$PACKAGES_ARTIFACT_SHA256"',
+                      package)
+        self.assertIn('--source-sha "$COMMIT" --output /out/server', package)
+        self.assertIn('--server-versions-artifact-id "$PACKAGES_ARTIFACT_ID"', package)
+        self.assertIn('--server-versions-artifact-sha256 "$PACKAGES_ARTIFACT_SHA256"', package)
 
     def test_core_job_smokes_both_loaded_images_offline_before_upload(self):
         core = blocks(self.producer, "jobs", 2)["core"]
         names = list(steps(core))
         smoke = names.index("Smoke both Core images offline")
-        self.assertEqual(names[smoke - 1], "Plan and build both Core images offline")
+        self.assertEqual(names[smoke - 1], "Install locked Playwright harness for paired sign-in")
+        self.assertEqual(names[smoke - 3], "Plan and build both Core images offline")
         self.assertTrue(names[smoke + 1].startswith("actions/upload-artifact@"))
         step = steps(core)["Smoke both Core images offline"]
         code = self.code(step)
@@ -163,6 +186,8 @@ class CorePairWorkflowTests(unittest.TestCase):
         # The Studio smoke compares the image with the build context plan_core_pair.py prepared for it.
         self.assertIn('--context "$RUNNER_TEMP/plan/studio"', code)
         self.assertIn('cp "$logs/studio/smoke.json" "$build/smoke/studio.json"', code)
+        self.assertIn('core_pair_signin.py --inventory "$build/inventory.json"', code)
+        self.assertIn('--output "$build/smoke/paired-signin.json"', code)
         self.assertIn('build="$RUNNER_TEMP/core-build"', code)
         self.assertIn('--output "$RUNNER_TEMP/core-build"', steps(core)["Plan and build both Core images offline"])
         self.assertIn('plan="$RUNNER_TEMP/plan"', steps(core)["Plan and build both Core images offline"])

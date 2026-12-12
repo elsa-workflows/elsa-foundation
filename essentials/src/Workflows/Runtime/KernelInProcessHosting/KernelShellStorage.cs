@@ -68,8 +68,6 @@ internal abstract class KernelShellStorage
     internal abstract bool TakesAuthoredStandaloneEvents { get; }
     internal virtual bool TakesUserTaskWaits => false;
     internal virtual bool TakesAssignmentCapture => false;
-    internal virtual ValueTask<CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(BoundScope scope, ActorRef actor, CancellationToken token) =>
-        throw new InvalidOperationException("This store does not support Actor user task waits.");
     internal abstract IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope);
     internal abstract bool TakesPreparedHttpWaits { get; }
     internal virtual bool TakesEventStarts => false;
@@ -195,6 +193,9 @@ internal abstract class KernelShellStorage
     private static KernelShellStorage Create(string provider, string? sqlitePath, string? postgresConnectionString, Profile profile,
         BoundScope? publisherScope = null, bool actorUserTaskWaits = false, bool upgradeActorStoreFormat = false)
     {
+        // Actor user task waits read the committed checkpoint of an ordinary root, which only the shipped format holds.
+        if (actorUserTaskWaits && profile != Profile.Shipped)
+            throw new InvalidOperationException("This store does not support Actor user task waits.");
         var node = $"foundation-kernel-{Environment.ProcessId}-{Guid.NewGuid():N}";
         return provider?.Trim().ToLowerInvariant() switch
         {
@@ -274,8 +275,6 @@ internal abstract class KernelShellStorage
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
         internal override bool TakesUserTaskWaits => actorUserTaskWaits;
         internal override bool TakesAssignmentCapture => profile == Profile.Shipped;
-        internal override ValueTask<CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(BoundScope scope, ActorRef actor, CancellationToken token) =>
-            Foundation.ReadUserTaskCheckpointAsync(scope, actor, token);
 
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
             Foundation.BindAuthoredStandaloneEvents(scope);
@@ -411,8 +410,6 @@ internal abstract class KernelShellStorage
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
         internal override bool TakesUserTaskWaits => _actorUserTaskWaits;
         internal override bool TakesAssignmentCapture => _profile == Profile.Shipped;
-        internal override ValueTask<CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(BoundScope scope, ActorRef actor, CancellationToken token) =>
-            PostgresPreviewHosting.ReadUserTaskCheckpointAsync(OpenDatabase, scope, actor, token);
 
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
             PostgresPreviewHosting.BindAuthoredStandaloneEvents(OpenDatabase, scope);

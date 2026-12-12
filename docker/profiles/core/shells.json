@@ -48,6 +48,11 @@
           "StandaloneEventTriggerAuthoring": false,
           "FoundationIdentityAbstractions": {},
           "FoundationIdentityApi": {},
+          "FoundationIdentityOpenIddict": {
+            "IsDevelopmentOrDemo": false,
+            "Issuer": "https://elsa-identity.local/",
+            "ConnectionString": "Data Source=/app/data/identity.db"
+          },
           "FoundationIdentityAspNetCoreIdentity": {
             "IsDefault": true
           },

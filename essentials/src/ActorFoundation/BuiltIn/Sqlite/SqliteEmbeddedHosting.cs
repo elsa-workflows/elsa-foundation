@@ -98,17 +98,6 @@ public static partial class SqliteEmbeddedHosting
         return changed;
     }
 
-    internal static async ValueTask<Contract.CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(string path, Contract.BoundScope scope,
-        Contract.ActorRef actor, RootPublicEventHost? publicEventHost, CancellationToken cancellationToken)
-    {
-        using var file = AcquireFile(path);
-        var store = new EfStore(() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            publicEventHost: publicEventHost), postgres: false);
-        return await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken) is { } checkpoint
-            ? new(checkpoint.State, (Contract.ActorStatus)checkpoint.Status, checkpoint.ParkAt is not null)
-            : null;
-    }
-
     // A fault or kill may leave work running. Its runtime lease remains held through process exit.
     private static readonly object FileGate = new();
     private static readonly Dictionary<string, ActiveFile> ActiveFiles = new(StringComparer.Ordinal);

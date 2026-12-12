@@ -49,6 +49,15 @@ public sealed class KernelRuns
             : null;
     }
 
+    /// <summary>
+    /// Reads this run's committed state in the host's tenant, for inspection (spec 1266); null when the foundation offers
+    /// no such read or holds no state for the run.
+    /// </summary>
+    internal async ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(ActorRef actor, CancellationToken cancellationToken = default) =>
+        await _reads(cancellationToken) is IActorCommittedStateReads state
+            ? await state.ReadCommittedStateAsync(Tenant, actor, cancellationToken)
+            : null;
+
     internal async ValueTask<bool> SupportsAssignmentCaptureAsync(CancellationToken token) =>
         await _reads(token) is IActorAssignmentCapture { SupportsAssignmentCapture: true };
 

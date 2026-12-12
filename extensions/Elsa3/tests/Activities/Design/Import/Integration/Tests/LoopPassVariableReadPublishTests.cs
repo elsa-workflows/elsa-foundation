@@ -12,7 +12,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class LoopPassVariableReadPublishTests(ITestOutputHelper output)
 {
-    [Fact(Skip = "#6664: the kernel host exposes no workflow variable values (RunState.Workflow.RootVariableFrame is null), so the variable 'seen' cannot be read. The run completes with one pass for each of the two items.")]
+    [Fact]
     public async Task A_per_pass_read_shadowing_a_workflow_variable_publishes_and_reads_each_item()
     {
         await using var host = await Elsa3ImportHost.StartAsync();

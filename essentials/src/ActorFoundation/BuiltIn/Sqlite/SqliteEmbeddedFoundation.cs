@@ -59,16 +59,6 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         finally { installation.Release(); }
     }
 
-    /// <summary>Reads the committed checkpoint of an exact ordinary Actor life for task reconciliation.</summary>
-    public ValueTask<Contract.CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-        CancellationToken cancellationToken)
-    {
-        if (scope.IsHostIsolated) return ValueTask.FromResult<Contract.CommittedActorCheckpoint?>(null);
-        if (qualificationFormat is not null)
-            throw new InvalidOperationException("This store does not support Actor user task waits.");
-        return SqliteEmbeddedHosting.ReadUserTaskCheckpointAsync(InstalledPath, scope, actor, publicEventHost, cancellationToken);
-    }
-
     internal static SqliteEmbeddedFoundation ForChildQualification(string databasePath, string node, string actorType) =>
         new(databasePath, node, actorType, StoreFormat.SqliteRootChildrenQualification);
 

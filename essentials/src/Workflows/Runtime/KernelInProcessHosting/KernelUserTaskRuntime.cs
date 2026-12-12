@@ -11,12 +11,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
-internal sealed class KernelUserTaskRuntime(KernelShellStorage storage, IServiceScopeFactory scopes, PersistenceScope persistence,
+internal sealed class KernelUserTaskRuntime(IServiceScopeFactory scopes, PersistenceScope persistence,
     BoundScope tenant, TimeProvider clock, ILogger<KernelUserTaskRuntime> logger) : IActorUserTaskRuntime, INativeUserTaskJobs
 {
     private const int PageSize = 25;
     private static readonly TimeSpan ScanDelay = TimeSpan.FromSeconds(1);
     private IIngress? _ingress;
+    private IActorCommittedStateReads? _reads;
 
     internal async Task RequireJournalAsync(CancellationToken cancellationToken)
     {
@@ -26,7 +27,12 @@ internal sealed class KernelUserTaskRuntime(KernelShellStorage storage, IService
         _ = scope.ServiceProvider.GetRequiredService<IUserTaskAccess>();
     }
 
-    internal void Bind(IIngress ingress) => Volatile.Write(ref _ingress, ingress);
+    internal void Bind(IIngress ingress, IActorReads reads)
+    {
+        Volatile.Write(ref _reads, reads as IActorCommittedStateReads ??
+            throw new InvalidOperationException("This store does not support Actor user task waits."));
+        Volatile.Write(ref _ingress, ingress);
+    }
 
     public bool Owns(UserTaskRecord task) => task.TenantId == tenant.Tenant &&
         task.ActorRecipient is { } recipient && recipient.ActorId == task.WorkflowExecutionId &&
@@ -37,7 +43,7 @@ internal sealed class KernelUserTaskRuntime(KernelShellStorage storage, IService
         NativeUserTaskRequest request, CancellationToken cancellationToken)
     {
         RequireTenant(tenantId);
-        var checkpoint = await storage.ReadUserTaskCheckpointAsync(tenant, recipient.Actor, cancellationToken);
+        var checkpoint = await ReadCheckpointAsync(recipient.Actor, cancellationToken);
         if (checkpoint is { Parked: true }) throw TemporarilyParked();
         if (checkpoint is not { Status: ActorStatus.Running } ||
             !NativeExecutionModel.InspectUserTask(checkpoint.State, recipient, nodeId).IsWaiting) return false;
@@ -81,7 +87,7 @@ internal sealed class KernelUserTaskRuntime(KernelShellStorage storage, IService
         CancellationToken cancellationToken)
     {
         RequireTenant(tenantId);
-        var checkpoint = await storage.ReadUserTaskCheckpointAsync(tenant, recipient.Actor, cancellationToken);
+        var checkpoint = await ReadCheckpointAsync(recipient.Actor, cancellationToken);
         if (checkpoint is { Parked: true }) throw TemporarilyParked();
         if (checkpoint is not { Status: ActorStatus.Running } ||
             NativeExecutionModel.InspectUserTask(checkpoint.State, recipient).AcceptedCompletionId != completionId)
@@ -164,7 +170,7 @@ internal sealed class KernelUserTaskRuntime(KernelShellStorage storage, IService
     {
         if (!Owns(task) || task.ActorRecipient is not { } owner || !NeedsWork(task)) return;
         var recipient = new NativeUserTaskRecipient(new ActorRef(owner.ActorId), owner.FrameId, owner.WaitId, task.Id);
-        var checkpoint = await storage.ReadUserTaskCheckpointAsync(tenant, recipient.Actor, cancellationToken);
+        var checkpoint = await ReadCheckpointAsync(recipient.Actor, cancellationToken);
         var proof = NativeExecutionModel.InspectUserTask(checkpoint?.State, recipient, task.ExecutableNodeId);
         if (task is { Status: UserTaskStatus.Completed, Decision: { } completed })
         {
@@ -201,6 +207,15 @@ internal sealed class KernelUserTaskRuntime(KernelShellStorage storage, IService
         var payload = JsonSerializer.Serialize(new NativeUserTaskAccepted(recipient, completionId));
         await ingress.SendAsync(tenant, new Target.Ref(recipient.Actor), $"{kind}/{recipient.TaskId}/{completionId}",
             kind, payload, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>The committed checkpoint of the task's ordinary Actor life, through the foundation's committed-state read
+    /// (spec 1266). An isolated scope holds no ordinary task waits.</summary>
+    private async ValueTask<CommittedActorCheckpoint?> ReadCheckpointAsync(ActorRef actor, CancellationToken cancellationToken)
+    {
+        if (tenant.IsHostIsolated) return null;
+        var reads = Volatile.Read(ref _reads) ?? throw new UserTaskException("unavailable", "The Actor task reads are unavailable.");
+        return await reads.ReadCommittedStateAsync(tenant, actor, cancellationToken);
     }
 
     private static bool NeedsWork(UserTaskRecord task) =>

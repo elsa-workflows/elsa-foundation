@@ -11,6 +11,7 @@ import type {
   WorkflowInput
 } from "../workflowTypes";
 import { readWorkflowInputs } from "../workflowReferenceAuthoring";
+import { rememberAcceptedPublishedRun } from "./acceptedPublishedRun";
 import { describeExecutableRunError, getExecutableReferenceStatus, readExecutableRunWorkflowExecutionId } from "./executableRunHelpers";
 import type { ExecutableRunState } from "./editorTypes";
 import { getNotifications } from "./notifications";
@@ -155,7 +156,10 @@ export function useExecutableWorkflowRun({ context, onDispatchStart, onStarted, 
     setRunningArtifactId(target.artifactId);
     onDispatchStart();
     try {
-      onStarted(target, await runExecutable(context, target.artifactId, inputs, target.sourceReferenceId));
+      const result = await runExecutable(context, target.artifactId, inputs, target.sourceReferenceId);
+      const workflowExecutionId = readExecutableRunWorkflowExecutionId(result);
+      if (workflowExecutionId) rememberAcceptedPublishedRun(context, workflowExecutionId);
+      onStarted(target, result);
     } catch (error) {
       onError(error, target.artifactId);
     } finally {
