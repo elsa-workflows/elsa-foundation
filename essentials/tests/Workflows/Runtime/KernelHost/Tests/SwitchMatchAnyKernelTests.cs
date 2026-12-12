@@ -11,8 +11,8 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// host (#6801). A Switch in <c>MatchAny</c> mode selects every matching case, or <c>Default</c> when none match; every
 /// matching case with a body runs it once, a matching empty case still selects its label, and <c>MatchFirst</c> (the
 /// default) keeps selecting the first match. The Switch sits in a Flowchart whose connections from each label set a
-/// workflow output, so the selection reads as the outputs the run committed: the kernel's timeline carries no outcome
-/// names (#6764), and an output per label cannot show the order of the selection, which the Switch keeps as the case order.
+/// workflow output. These cases verify routing through the committed outputs. The stock Workbench restart test also
+/// verifies the selected names in case order through run inspection (#6764).
 /// </summary>
 public sealed class SwitchMatchAnyKernelTests
 {

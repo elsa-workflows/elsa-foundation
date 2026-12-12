@@ -63,7 +63,7 @@ internal interface INativeTurn
     void CaptureAssignment(Contract.ActorAssignmentCapture assignment) { }
     void RecordFrameScheduled(string frame, int attempt) => Record($"a:{frame}:{attempt}");
     void RecordFrameStart(Frame frame) { }
-    void RecordFrameOutcome(NativeJournalKind kind, Frame frame) => Record($"{OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
+    void RecordFrameOutcome(NativeJournalKind kind, Frame frame, IReadOnlyList<string>? outcomeNames = null) => Record($"{OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
     /// <summary>An incident the frame's fault raised (#6727), open under ContinueWithIncidents and blocking under Fault.</summary>
     void RecordIncident(Frame frame, ActivityFault fault, bool open) => RecordFrameOutcome(NativeJournalKind.Incident, frame);
     /// <summary>A warning the frame's step raised (#6795). A turn without the structural journal keeps none.</summary>

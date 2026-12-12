@@ -14,6 +14,10 @@ internal enum NativeJournalKind
 // Model-owned object records have a distinct wire shape. CompositeContext.Record can contribute only strings.
 internal sealed record NativeStructuralJournal(int NativeStructure, NativeJournalKind Kind, long At, string? Frame, string? Node, string? Parent)
 {
+    /// <summary>The completed activity's selected names, in selection order. Null means no selection was recorded.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? OutcomeNames { get; init; }
+
     /// <summary>An incident's fault code; absent on every other kind.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Code { get; init; }

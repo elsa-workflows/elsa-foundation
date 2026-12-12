@@ -35,8 +35,16 @@ internal static class KernelHistoryJournal
 
         var commit = RuntimeHistoryIdentity.CreateId(run, Policy, revision.ToString(CultureInfo.InvariantCulture));
         var eventId = RuntimeHistoryIdentity.CreateId(commit, name, sequence.ToString(CultureInfo.InvariantCulture));
+        IReadOnlyDictionary<string, string>? metadata = null;
+        if (record is { Kind: NativeJournalKind.Completed, OutcomeNames: { } names })
+        {
+            // History metadata is bounded. Activity inspection reads the complete array from the journal.
+            var encoded = JsonSerializer.Serialize(names);
+            if (encoded.Length <= 2048) metadata = new Dictionary<string, string>(StringComparer.Ordinal)
+                { ["history.outcomeNames"] = encoded };
+        }
         return new(eventId, run, sequence, RuntimeHistoryEventCategory.ActivityLifecycle, name,
-            DateTimeOffset.FromUnixTimeMilliseconds(record.At), record.Frame, record.Node, commit)
+            DateTimeOffset.FromUnixTimeMilliseconds(record.At), record.Frame, record.Node, commit, metadata: metadata)
         {
             Authority = RuntimeHistoryAuthority.CommittedTransition,
             RecordedAt = DateTimeOffset.FromUnixTimeMilliseconds(recordedAt),

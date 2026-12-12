@@ -1077,6 +1077,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
+        // This step exits its boundary without selecting a local branch. The boundary records its resolved names.
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         var node = _wf.Nodes[boundary.Node];
         Guard(boundary, () => ((IExitBoundary)RestoreActivity(boundary, node)).OnExit(new CompositeContext(this, boundary, node), exit));
@@ -1143,7 +1144,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // The script's writes first and the captures last, so a capture of the same variable wins (ADR 0090 decision 6).
         foreach (var (variable, value) in scripted ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
-        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, outcomes ?? [outcome]);
         NotifyParent(frame, outcome, result, outcomes);
     }
 
@@ -1187,7 +1188,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Complete(frame, "Done", null);
             return;
         }
-        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);     // MUTATION: the parent hears of it, the frame and its branches live on
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, ["Done"]);     // MUTATION: the parent hears of it, the frame and its branches live on
         NotifyParent(frame, "Done", null);
     }
 

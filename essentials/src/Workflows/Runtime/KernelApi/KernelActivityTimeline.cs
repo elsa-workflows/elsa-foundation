@@ -107,7 +107,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             await result.SaveAsync(new ActivityExecutionInspectionProjection(
                 frame.Id, actor.Id, frame.Node, node?.AuthoredActivityId ?? frame.Node, node?.ActivityType ?? "", node?.ActivityTypeVersion ?? "",
                 frame.Status, null, frame.Sequence, frame.ScheduledAt, frame.StartedAt, frame.CompletedAt, null, null,
-                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, provenance, [], [], frame.Incidents ?? [], [], FrozenDictionary<string, string>.Empty)
+                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, provenance, frame.OutcomeNames ?? [], [], frame.Incidents ?? [], [], FrozenDictionary<string, string>.Empty)
             {
                 Warnings = frame.Warnings is { Count: > 0 } warnings ? warnings : null
             }, cancellationToken);
@@ -132,7 +132,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                     return false;
                 }
                 return record is { Frame: { } frame } &&
-                    ApplyFrame(record.Kind, frame, record.Node, record.Parent, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
+                    ApplyFrame(record.Kind, frame, record.Node, record.Parent, DateTimeOffset.FromUnixTimeMilliseconds(record.At), record.OutcomeNames);
             }
             if (typedRevision || json.RootElement.ValueKind != JsonValueKind.String ||
                 json.RootElement.GetString() is not { Length: > 2 } text || text[1] != ':')
@@ -204,7 +204,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             return frame;
         }
 
-        bool ApplyFrame(NativeJournalKind kind, string id, string? node, string? parent, DateTimeOffset time)
+        bool ApplyFrame(NativeJournalKind kind, string id, string? node, string? parent, DateTimeOffset time, IReadOnlyList<string>? outcomeNames = null)
         {
             if (kind == NativeJournalKind.Scheduled)
             {
@@ -236,7 +236,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 else frame = refused;
             if (frame.Node != node || frame.CompletedAt is not null)
                 return false;
-            frames[id] = frame with { Status = status, CompletedAt = time };
+            frames[id] = frame with { Status = status, CompletedAt = time, OutcomeNames = status == ActivityExecutionStatus.Completed ? outcomeNames : null };
             return activity is not null;
         }
     }
@@ -251,5 +251,5 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
 
     private sealed record JournalFrame(string Id, string Node, string? Parent, long Sequence, DateTimeOffset ScheduledAt, DateTimeOffset? StartedAt,
         ActivityExecutionStatus Status = ActivityExecutionStatus.Running, DateTimeOffset? CompletedAt = null,
-        IReadOnlyList<ActivityExecutionIncidentSummary>? Incidents = null, IReadOnlyList<ExecutionWarning>? Warnings = null);
+        IReadOnlyList<ActivityExecutionIncidentSummary>? Incidents = null, IReadOnlyList<ExecutionWarning>? Warnings = null, IReadOnlyList<string>? OutcomeNames = null);
 }

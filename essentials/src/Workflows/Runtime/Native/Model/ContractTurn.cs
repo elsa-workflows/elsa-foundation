@@ -83,9 +83,10 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
         if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Started, Now, frame.Id, frame.Node, frame.Parent));
         else Record($"b:{frame.Id}:{frame.Node}:{frame.Parent}");
     }
-    public void RecordFrameOutcome(NativeJournalKind kind, Frame frame)
+    public void RecordFrameOutcome(NativeJournalKind kind, Frame frame, IReadOnlyList<string>? outcomeNames = null)
     {
-        if (structuralJournal) turn.Record(NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent));
+        if (structuralJournal)
+            turn.Record(NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent) with { OutcomeNames = outcomeNames });
         else Record($"{INativeTurn.OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
     }
     public void RecordIncident(Frame frame, ActivityFault fault, bool open)
