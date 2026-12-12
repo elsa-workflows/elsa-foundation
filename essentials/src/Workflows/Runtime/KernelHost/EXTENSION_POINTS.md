@@ -124,3 +124,11 @@ The optional `IActorAssignmentCapture` provider contract supplies ordered metada
 payload read-back with a durable audit receipt, and independent erasure and expiry. The shipped
 SQLite and PostgreSQL profiles implement it. Kernel run inspection binds it to the shell's ordinary
 tenant. The retained API applies the existing resource permissions before calling it.
+
+## Committed state for inspection
+
+The optional `IActorCommittedStateReads` foundation read (spec 1266) returns one actor's committed state at its last
+commit. The shipped SQLite and PostgreSQL profiles implement it; an isolated scope reads only an isolated Test Run root
+and an ordinary scope only an ordinary root. `KernelRuns.ReadCommittedStateAsync` calls it when the host's reads
+offer it and returns nothing otherwise. Kernel run inspection uses it to show a run's current workflow variable values;
+the retained API applies the sensitive-inspect permission to them, as it does to outputs.
