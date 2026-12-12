@@ -3,7 +3,10 @@ using System.Text.Json.Nodes;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Services;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -25,11 +28,34 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// </summary>
 public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open, IExecutionWarningSink? warnings = null) : INativeExpressions
 {
+    private readonly Lazy<Task<IReadOnlySet<string>>> _languages = new(() => ReadLanguagesAsync(open));
+
+    internal bool SupportsLanguage(string language) =>
+        _languages.IsValueCreated && _languages.Value.IsCompletedSuccessfully && _languages.Value.Result.Contains(language);
+
+    internal Task LoadLanguagesAsync() => _languages.Value;
+
+    private static async Task<IReadOnlySet<string>> ReadLanguagesAsync(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open)
+    {
+        var languages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var (services, lifetime) = open();
+        await using (lifetime)
+        {
+            foreach (var handler in services.GetServices<IPortableExpressionHandler>())
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(handler.Language);
+                if (!languages.Add(handler.Language))
+                    throw new InvalidOperationException($"More than one portable expression handler is registered for language '{handler.Language}'.");
+            }
+        }
+        return languages;
+    }
+
     /// <inheritdoc />
     public INativeExpressionSession Open(CancellationToken cancellationToken)
     {
         var (services, lifetime) = open();
-        try { return new Session(services.GetRequiredService<IPortableExpressionEvaluator>(), lifetime, warnings, cancellationToken); }
+        try { return new Session(services.GetRequiredService<IPortableExpressionEvaluator>(), services, lifetime, warnings, cancellationToken); }
         catch
         {
             _ = lifetime.DisposeAsync().AsTask().ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
@@ -37,7 +63,8 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
         }
     }
 
-    private sealed class Session(IPortableExpressionEvaluator evaluator, IAsyncDisposable lifetime, IExecutionWarningSink? warnings, CancellationToken cancellationToken) : INativeExpressionSession
+    private sealed class Session(IPortableExpressionEvaluator evaluator, IServiceProvider services, IAsyncDisposable lifetime,
+        IExecutionWarningSink? warnings, CancellationToken cancellationToken) : INativeExpressionSession
     {
         private static readonly JsonElement NoOptions = JsonSerializer.SerializeToElement(new JsonObject());
         private static readonly JsonElement Null = JsonSerializer.SerializeToElement<object?>(null);
@@ -50,7 +77,9 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
             var definition = new ExpressionDefinition(
                 expression.Language,
                 expression.Text,
-                new TypeReference(resultType),
+                expression.BoundaryResultType is { } boundary
+                    ? boundary.Deserialize<ValueTypeDescriptor>(JsonBaseline.Options)!.ToTypeReference()
+                    : new TypeReference(resultType),
                 values.ToDictionary(p => p.Key, p => Binding(p.Key, p.Value), StringComparer.Ordinal),
                 expression.Options is { } options ? JsonSerializer.SerializeToElement(options) : NoOptions,
                 ExpressionCapabilityProfiles.BindingReadonlyV1);
@@ -78,7 +107,43 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                     expression.Warn?.Invoke(new NativeWarning(warning.Code, warning.Message, warning.Severity == ExecutionWarningSeverity.Information, warning.Details));
                 }
             }
+            if (expression.BoundaryResultType.HasValue)
+                result = ValidateBoundaryResult(result, definition.ResultType, expression.DefaultOnNull);
             return result.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : JsonNode.Parse(result.GetRawText());
+        }
+
+        private JsonElement ValidateBoundaryResult(JsonElement result, TypeReference target, bool defaultOnNull)
+        {
+            if (TypeAliasConvention.IsAny(target.Alias) && target.CollectionKind == CollectionKind.Single)
+                return result;
+
+            var registry = services.GetRequiredService<IWellKnownTypeRegistry>();
+            if (!registry.TryGetTypeOrDefault(target.Alias, out var elementType))
+                throw new NativeExpressionException($"The expression result type '{target.Alias}' is not registered.");
+
+            var type = TypeReferenceFactory.Close(elementType, target);
+            if (result.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            {
+                if (NullPolicyDefaults.AcceptsNull(target, registry, services.GetService<IVariableTypeDescriptorCatalog>()))
+                    return Null;
+                if (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(type, out var fallback))
+                    throw new NativeExpressionException($"The expression returned null for non-nullable type '{target.ToDisplayString()}'.");
+                warnings?.Report(new ExecutionWarning("VF-NULL-001",
+                    $"A reusable boundary expression used the default of '{target.ToDisplayString()}' because DefaultOnNull is enabled.",
+                    ExecutionWarningSeverity.Information));
+                return JsonSerializer.SerializeToElement(fallback, type, JsonBaseline.Options);
+            }
+
+            try
+            {
+                _ = JsonConversionContract.For(type).Read(result, type, diagnostic => warnings?.Report(
+                    ExecutionWarning.FromJsonConversion(diagnostic.Code, diagnostic.Path, diagnostic.TargetType, diagnostic.Converter, "graph")));
+                return result;
+            }
+            catch (JsonException)
+            {
+                throw new NativeExpressionException($"The expression result does not match declared type '{target.ToDisplayString()}'.");
+            }
         }
 
         public ValueTask DisposeAsync() => lifetime.DisposeAsync();

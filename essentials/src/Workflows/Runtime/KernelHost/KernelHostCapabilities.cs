@@ -40,6 +40,9 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// </summary>
     internal InstalledActivities? HostedActivities { get; init; }
 
+    /// <summary>The portable languages installed in this shell. Null permits reconstructing material without admission.</summary>
+    internal Func<string, bool>? SupportsExpressionLanguage { get; init; }
+
     /// <summary>
     /// These capabilities for a slot that is already published: without the installed-activity check, which ran
     /// when it was published. A shell restores its publications before its startup tasks fill the type registry the

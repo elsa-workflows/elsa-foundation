@@ -12,6 +12,7 @@ using Elsa.Activities.Http.Options;
 using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Events;
+using Elsa.Expressions;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Foundation.Identity.Core.Authorization;
@@ -450,7 +451,8 @@ public sealed partial class KernelStandalonePreparedStartTests
                 services.AddAuthentication(HttpAuth).AddScheme<AuthenticationSchemeOptions, StandaloneHttpAuthentication>(HttpAuth, _ => { });
                 services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string> { HttpAuth });
                 services.AddSingleton<IWellKnownTypeRegistry, KernelPublishedExecuteTests.FixtureTypes>();
-                services.AddSingleton<IPortableExpressionEvaluator>(expressions);
+                new ExpressionsFeature().ConfigureServices(services);
+                services.AddSingleton<IPortableExpressionHandler>(expressions);
                 new EventsFeature().ConfigureServices(services);
                 WorkflowPublicationDefaults.Add(services);
                 new RuntimeArtifactsEntityFrameworkCoreFeature
@@ -657,8 +659,9 @@ public sealed partial class KernelStandalonePreparedStartTests
         }
     }
 
-    private sealed class StandaloneHttpExpressions : IPortableExpressionEvaluator
+    private sealed class StandaloneHttpExpressions : IPortableExpressionHandler
     {
+        public string Language => "JavaScript";
         public volatile bool Available;
 
         public ValueTask<JsonElement> EvaluateAsync(ExpressionEvaluationRequest request) => Available

@@ -56,6 +56,8 @@ public sealed class KernelServing
 
     internal bool ProtectsHttpStarts { get; init; }
 
+    internal Func<Task>? PrepareExpressionAdmission { get; init; }
+
     public WorkflowRegistry Registry { get; } = new();
 
     public HttpRoutes Routes => _state.Routes;

@@ -8,6 +8,7 @@ using System.Text.Json;
 using CShells;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Api.AspNetCore;
+using Elsa.Expressions;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
@@ -363,7 +364,8 @@ public sealed partial class KernelPublishedExecuteTests
         builder.Services.AddSingleton<IPermissionResourceHandler, FixtureRunPolicy>();
         builder.Services.AddSingleton<IWellKnownTypeRegistry, FixtureTypes>();
         builder.Services.AddSingleton(new ShellSettings(new ShellId("default")));
-        builder.Services.AddSingleton<IPortableExpressionEvaluator>(new FixtureExpressions());
+        new ExpressionsFeature().ConfigureServices(builder.Services);
+        builder.Services.AddSingleton<IPortableExpressionHandler>(new FixtureExpressions());
         builder.Services.AddSingleton(new WorkflowHttpEndpointSettings("/fixture/workflows", TimeSpan.FromSeconds(3), 4096,
             (context, _, _) => { context.Response.StatusCode = 504; return ValueTask.CompletedTask; }));
         KernelRuntimeFixture.Add(builder.Services, "PostgreSql", runtime, cacheExecutables);

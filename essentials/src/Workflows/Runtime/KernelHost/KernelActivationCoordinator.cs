@@ -77,6 +77,8 @@ public sealed class KernelActivationCoordinator(
 
         if (!HasPublicationScope())
             return ScopeRefusal(command.Executable.Identity.DefinitionId, command.SlotName);
+        if (serving.PrepareExpressionAdmission is { } prepare)
+            await prepare().WaitAsync(cancellationToken);
         return await serving.RunAsync(() => ActivateCoreAsync(command, cancellationToken), cancellationToken);
     }
 

@@ -212,6 +212,175 @@ public sealed class MappedRunTests
         Assert.Equal("order-42", turn.Labels[Native.NativeLabels.CorrelationId]);
     }
 
+    [Theory]
+    [InlineData(false, 34)]
+    [InlineData(true, 12)]
+    public async Task Reusable_JavaScript_defaults_and_outputs_run_in_the_closed_boundary(bool supplyNull, int expected)
+    {
+        var executable = ReusableExpressions("JavaScript", "args.seed * 2",
+            "(args['computed-key'] ?? 0) + variables.local + (variables.outside === undefined ? 1 : 100)", supplyNull);
+        var services = ExpressionServices();
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+
+        var turn = await RunWithExpressions(executable, provider);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(expected, turn.Output!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_registered_test_language_runs_both_boundary_members_without_JavaScript()
+    {
+        var services = ExpressionServices();
+        services.AddScoped<IPortableExpressionHandler, BoundaryTestLanguage>();
+        await using var provider = services.BuildServiceProvider();
+        var executable = ReusableExpressions("boundary-test", "default", "output");
+
+        var turn = await RunWithExpressions(executable, provider);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(33, turn.Output!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task An_unused_default_does_not_require_its_language_to_be_installed()
+    {
+        var executable = ReusableExpressions("missing-default-language", "unused", "args['computed-key'] ?? 7",
+            supplyNull: true, outputLanguage: "JavaScript");
+        var services = ExpressionServices();
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+
+        var turn = await RunWithExpressions(executable, provider);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(7, turn.Output!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Duplicate_handler_registrations_fail_language_discovery()
+    {
+        var services = ExpressionServices();
+        services.AddScoped<IPortableExpressionHandler, BoundaryTestLanguage>();
+        services.AddScoped<IPortableExpressionHandler, BoundaryTestLanguage>();
+        await using var provider = services.BuildServiceProvider();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            RunWithExpressions(ReusableExpressions("boundary-test", "default", "output"), provider));
+
+        Assert.Contains("More than one portable expression handler is registered", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("boundary-test", "other", "sum")]
+    [InlineData("other", "boundary-test", "computed-key")]
+    public void A_missing_handler_refuses_publication_at_the_exact_boundary_member(string defaultLanguage, string outputLanguage, string member)
+    {
+        var executable = ReusableExpressions(defaultLanguage, "default", "output", outputLanguage: outputLanguage);
+        var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = language => language == "boundary-test" };
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable, capabilities));
+
+        Assert.Equal("calculator", refusal.Node);
+        Assert.Equal(member, refusal.Input);
+        Assert.Contains("no portable expression handler", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("invalid", "output", "input default 'computed-key'")]
+    [InlineData("default", "invalid", "output 'sum'")]
+    public async Task An_incompatible_boundary_result_faults_the_named_member(string defaultSource, string outputSource, string member)
+    {
+        var services = ExpressionServices();
+        services.AddScoped<IPortableExpressionHandler, BoundaryTestLanguage>();
+        await using var provider = services.BuildServiceProvider();
+
+        var turn = await RunWithExpressions(ReusableExpressions("boundary-test", defaultSource, outputSource), provider);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("expression.failed", turn.Output!["Code"]!.GetValue<string>());
+        Assert.Contains(member, turn.Output["Message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    private static ServiceCollection ExpressionServices()
+    {
+        var services = new ServiceCollection();
+        new ExpressionsFeature().ConfigureServices(services);
+        services.AddSingleton<IWellKnownTypeRegistry>(new NumberTypes());
+        return services;
+    }
+
+    private static async Task<NativeTurn> RunWithExpressions(WorkflowExecutable executable, IServiceProvider services)
+    {
+        var adapter = new PortableNativeExpressions(() =>
+        {
+            var scope = services.CreateAsyncScope();
+            return (scope.ServiceProvider, scope);
+        });
+        await adapter.LoadLanguagesAsync();
+        var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = adapter.SupportsLanguage };
+        return await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable, capabilities), new() { Expressions = adapter });
+    }
+
+    private static WorkflowExecutable ReusableExpressions(string language, string defaultSource, string outputSource, bool supplyNull = false,
+        string? outputLanguage = null)
+    {
+        var type = new { alias = "Int32" };
+        var descriptor = new
+        {
+            entryNodeId = "body",
+            inputs = new object[]
+            {
+                new { referenceKey = "seed-key", name = "seed", type },
+                new { referenceKey = "computed-key", name = "computed", type, @default = new { syntax = language, value = defaultSource } },
+            },
+            variables = new[]
+            {
+                new { referenceKey = "local-key", name = "local", type, initialValue = new { syntax = "Input", value = new { referenceKey = "seed-key" } } },
+            },
+            outputs = new[] { new { referenceKey = "sum", type } },
+            outputMappings = new[]
+            {
+                new { outputReferenceKey = "sum", source = new { syntax = outputLanguage ?? language, value = new { inputBinding = "referenceKey", source = outputSource } } },
+            },
+        };
+        var seed = Literal("seed-key", 11, "Int32");
+        var graph = Node("calculator", "Acme.Calculator", supplyNull ? [seed, Literal("computed-key", null, "Int32")] : [seed],
+            slots: [Slot("activity-graph", Sequence("body"))], captures: [Capture("sum", "result")],
+            descriptorType: "elsa.graph-activity", descriptor: descriptor);
+        return Executable(Sequence("root", graph, SetOutput("return", "total", VariableRead("value", "v-result"))),
+            Variable("v-result", "result"), Variable("v-outside", "outside", 99, "Int32"));
+    }
+
+    private sealed class BoundaryTestLanguage : IPortableExpressionHandler, IAsyncDisposable
+    {
+        public string Language => "Boundary-Test";
+
+        public async ValueTask DisposeAsync() => await Task.Yield();
+
+        public ValueTask<JsonElement> EvaluateAsync(ExpressionEvaluationRequest request)
+        {
+            Assert.Equal("Int32", request.Definition.ResultType.Alias);
+            Assert.True(request.Capabilities.IsBindingReadonly);
+            var args = request.ArgumentValues();
+            if (request.Definition.Source == "default")
+            {
+                Assert.Equal(["seed"], args.Keys);
+                Assert.Null(request.VariableReader);
+                return ValueTask.FromResult(JsonSerializer.SerializeToElement(args["seed"].GetInt32() * 2));
+            }
+            if (request.Definition.Source == "invalid")
+                return ValueTask.FromResult(JsonSerializer.SerializeToElement("not an integer"));
+
+            Assert.Equal(["local"], request.VariableReader!.CandidateNames);
+            Assert.Equal(ExpressionVariableReadOutcome.Missing, request.VariableReader.Read("outside").Outcome);
+            return ValueTask.FromResult(JsonSerializer.SerializeToElement(args["computed-key"].GetInt32() +
+                request.VariableReader.Read("local").Value.GetInt32()));
+        }
+    }
+
     [Fact]
     public async Task A_script_in_a_reusable_activitys_body_reads_the_variables_the_body_sees()
     {

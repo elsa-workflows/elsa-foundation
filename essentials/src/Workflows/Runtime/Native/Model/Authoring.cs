@@ -44,8 +44,8 @@ public sealed record InstanceBinding(InstanceField Field) : Binding;
 public enum InstanceField { Id, CorrelationId }
 
 /// <summary>
-/// An expression the host evaluates (owner decision of 25 November: JavaScript and Liquid, through the host's portable
-/// evaluator): its language, text, result type and options, and its parameters, each a binding resolved where the node
+/// An expression the host evaluates through its portable evaluator:
+/// its language, text, result type and options, and its parameters, each a binding resolved where the node
 /// runs. A variable the text names is a parameter; <see cref="VariableReads"/> lists the ones it may read by a name
 /// it computes.
 /// </summary>
@@ -58,6 +58,12 @@ public sealed record HostExpressionBinding(string Language, string Text, IReadOn
     /// parameters only.
     /// </summary>
     public IReadOnlyList<HostVariableRead>? VariableReads { get; init; }
+
+    /// <summary>The full type of a reusable default or output, as portable value metadata understood by the host.</summary>
+    public JsonElement? BoundaryResultType { get; init; }
+
+    /// <summary>Whether the host may substitute the type's default for a null boundary result.</summary>
+    public bool DefaultOnNull { get; init; }
 }
 
 public sealed record HostParameter(string Name, Binding Value);

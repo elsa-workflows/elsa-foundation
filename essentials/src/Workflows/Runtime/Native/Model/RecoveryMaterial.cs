@@ -61,6 +61,10 @@ internal static class NativeRecoveryMaterial
         // A refused read has no variable. Why it is refused is host wording, which may change without changing a run.
         if (h.VariableReads is { } reads)
             material["VariableReads"] = new JsonArray(reads.Select(r => (JsonNode?)new JsonObject { ["Name"] = r.Name, ["Variable"] = r.Variable }).ToArray());
+        if (h.BoundaryResultType is { } type)
+            material["BoundaryResultType"] = JsonNode.Parse(type.GetRawText());
+        if (h.DefaultOnNull)
+            material["DefaultOnNull"] = true;
         return material;
     }
 

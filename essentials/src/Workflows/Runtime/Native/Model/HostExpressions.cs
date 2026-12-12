@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Kernel.Native;
@@ -13,6 +14,9 @@ public sealed record HostExpression(string Language, string Text, string? Result
 
     /// <summary>The binding's <see cref="HostExpressionBinding.VariableReads"/>: what the expression may read by a computed name, or null.</summary>
     public IReadOnlyList<HostVariableRead>? VariableReads { get; init; }
+
+    public JsonElement? BoundaryResultType { get; init; }
+    public bool DefaultOnNull { get; init; }
 
     /// <summary>Records a warning on the execution of the step that evaluates the expression (#6795); null where none does.</summary>
     public Action<NativeWarning>? Warn { get; init; }
@@ -43,9 +47,14 @@ public interface INativeExpressionSession : IAsyncDisposable
 public sealed class NativeExpressionException(string message, Exception? inner = null) : Exception(message, inner)
 {
     public string? Input { get; init; }
+
     /// <summary>The fault code, where it is not a failed expression's: an input whose value did not convert.</summary>
     public string? Code { get; init; }
-    public NativeExpressionException For(string input) => new(Message, InnerException) { Input = input, Code = Code };
+    internal string MemberKind { get; init; } = "input";
+
+    public NativeExpressionException For(string input) => new(Message, InnerException) { Input = input, Code = Code, MemberKind = MemberKind };
+    internal NativeExpressionException ForBoundaryMember(string kind, string name) =>
+        new(Message, InnerException) { Input = name, Code = Code, MemberKind = kind };
 }
 
 /// <summary>
@@ -72,7 +81,10 @@ internal sealed partial class Burst
             var frame = scope switch { FrameScope owned => owned.Frame, CompositeReadScope owned => owned.Owner, _ => null };
             var expression = new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options)
             {
-                UndefinedAsNull = _wf.UndefinedAsNull, VariableReads = binding.VariableReads,
+                UndefinedAsNull = _wf.UndefinedAsNull,
+                VariableReads = binding.VariableReads,
+                BoundaryResultType = binding.BoundaryResultType,
+                DefaultOnNull = binding.DefaultOnNull,
                 Warn = frame is null ? null : warning => Warn(frame, warning)
             };
             return _expressions.Evaluate(expression, parameters, variables);
@@ -101,7 +113,7 @@ internal sealed partial class Burst
     }
 
     private static ActivityFault ExpressionFault(Frame frame, NativeExpressionException failed) =>
-        new(failed.Code ?? "expression.failed", failed.Input is { } input ? $"Node '{frame.Node}', input '{input}': {failed.Message}" : $"Node '{frame.Node}': {failed.Message}");
+        new(failed.Code ?? "expression.failed", failed.Input is { } input ? $"Node '{frame.Node}', {failed.MemberKind} '{input}': {failed.Message}" : $"Node '{frame.Node}': {failed.Message}");
 
     /// <summary>The variables visible to a frame, by name, innermost first: what a host expression reads as <c>variables</c>.</summary>
     internal VisibleValues VisibleVariables(Frame? frame) => new([.. VisibleSources(frame)], (name, value) => NoteRead(frame, Locate(frame, name).Location, value));

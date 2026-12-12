@@ -63,7 +63,14 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await switchKeys.press("Enter");
   await expect(replacement).toHaveValue("");
   await replacement.fill(stable);
-  await source.getByRole("button", { name: "Apply replacement", exact: true }).press("Enter");
+  const [replacementWrite] = await Promise.all([
+    page.waitForResponse(response => {
+      const request = response.request();
+      return request.method() === "PUT" && new URL(response.url()).pathname === draft;
+    }),
+    source.getByRole("button", { name: "Apply replacement", exact: true }).press("Enter")
+  ]);
+  expect(replacementWrite.ok(), "The stable-key replacement draft write succeeds").toBe(true);
   await expect(source.locator("[data-output-source]")).toBeFocused();
   await expect.poll(savedValue).toEqual({ source: stable, inputBinding: "referenceKey" });
   await source.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();

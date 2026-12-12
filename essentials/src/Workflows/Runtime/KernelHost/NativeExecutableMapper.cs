@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
@@ -69,7 +70,7 @@ public static class NativeExecutableMapper
         try
         {
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry);
-            var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren, registrations);
+            var mapping = new Mapping(executable, capabilities, scopedHttpTransport, requireTestRunChildren, registrations);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
             Native.Workflow workflow;
@@ -226,8 +227,8 @@ public static class NativeExecutableMapper
     /// </summary>
     private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables);
 
-    private sealed class Mapping(WorkflowExecutable executable, bool scopedHttpTransport, bool requireTestRunChildren,
-        IReadOnlyDictionary<string, Registration>? registrations)
+    private sealed class Mapping(WorkflowExecutable executable, KernelHostCapabilities capabilities, bool scopedHttpTransport,
+        bool requireTestRunChildren, IReadOnlyDictionary<string, Registration>? registrations)
     {
         private const string WorkflowScopeId = VariableReference.WorkflowScopeId;
         private const string LegacyGraphScopeId = "activity-graph";
@@ -820,20 +821,7 @@ public static class NativeExecutableMapper
             var variableNames = variables.ToDictionary(variable => variable.ReferenceKey, variable => variable.Name, StringComparer.Ordinal);
             var mappings = (descriptor.OutputMappings ?? []).ToDictionary(mapping => mapping.OutputReferenceKey, mapping => mapping.Source, StringComparer.Ordinal);
 
-            node.Graph = new Native.GraphBoundary
-            {
-                Inputs = [.. inputs.Select(input => new Native.GraphInput(input.ReferenceKey, required.Contains(input.ReferenceKey),
-                    input.Default is { } fallback ? GraphExpression(id, input.ReferenceKey, fallback, variableNames, outputs: false) : null))],
-                Variables = [.. variables.Select(variable => new Native.GraphVariable(variable.Name,
-                    variable.InitialValue is { } initial ? GraphExpression(id, variable.Name, initial, variableNames, outputs: false) : null))],
-                Outputs = [.. (descriptor.Outputs ?? []).Select(output => new Native.GraphOutput(output.ReferenceKey,
-                    mappings.TryGetValue(output.ReferenceKey, out var mapping) ? GraphExpression(id, output.ReferenceKey, mapping, variableNames, outputs: true) : null,
-                    requiredOutputs.Contains(output.ReferenceKey)))],
-                OutcomeMappings = (descriptor.OutcomeMappings ?? []).ToDictionary(m => m.SourceOutcomeName, m => m.BoundaryOutcomeName, StringComparer.Ordinal),
-                CompleteOutcomes = (descriptor.CompleteOutcomes ?? []).ToDictionary(m => m.ReferenceKey, m => m.BoundaryOutcomeName, StringComparer.Ordinal),
-            };
-
-            // The node's input bindings are read where the GraphActivity is placed, so in the enclosing scope.
+            // Supplied inputs are read where the GraphActivity is placed, in the enclosing scope.
             foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
                 if (!inputKeys.Contains(key))
@@ -841,14 +829,36 @@ public static class NativeExecutableMapper
                 if (MapBinding(binding, id, key, scope) is { } mapped) node.Inputs[key] = mapped;
             }
 
+            node.Graph = new Native.GraphBoundary
+            {
+                Inputs = [.. inputs.Select((input, index) => new Native.GraphInput(input.ReferenceKey, required.Contains(input.ReferenceKey),
+                    input.Default is { } fallback && (!node.Inputs.ContainsKey(input.ReferenceKey) || IsDirectGraphBinding(fallback.Syntax))
+                        ? GraphExpression(id, input.ReferenceKey, fallback, variableNames,
+                        outputs: false, input.Type, inputs.Take(index)) : null))],
+                Variables = [.. variables.Select(variable => new Native.GraphVariable(variable.Name,
+                    variable.InitialValue is { } initial ? GraphExpression(id, variable.Name, initial, variableNames, outputs: false) : null))],
+                Outputs = [.. (descriptor.Outputs ?? []).Select(output => new Native.GraphOutput(output.ReferenceKey,
+                    mappings.TryGetValue(output.ReferenceKey, out var mapping) ? GraphExpression(id, output.ReferenceKey, mapping, variableNames,
+                        outputs: true, output.Type, inputs) : null,
+                    requiredOutputs.Contains(output.ReferenceKey)))],
+                OutcomeMappings = (descriptor.OutcomeMappings ?? []).ToDictionary(m => m.SourceOutcomeName, m => m.BoundaryOutcomeName, StringComparer.Ordinal),
+                CompleteOutcomes = (descriptor.CompleteOutcomes ?? []).ToDictionary(m => m.ReferenceKey, m => m.BoundaryOutcomeName, StringComparer.Ordinal),
+            };
+
             // The body sees nothing outside its boundary, the loops around the GraphActivity included.
             var body = new Scope(new GraphScope(id, inputKeys, variableNames), []);
             node.Children.Add(MapNode(children.Take(entry), body));
         }
 
+        private static bool IsDirectGraphBinding(string syntax) =>
+            string.Equals(syntax, "Literal", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(syntax, "Object", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(syntax, "Input", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(syntax, "Variable", StringComparison.OrdinalIgnoreCase);
+
         // A boundary's defaults, initial values and output mappings are authored expressions: the descriptor pins their syntax and value.
-        private static Native.Binding GraphExpression(string node, string member, GraphExpressionPayload expression,
-            IReadOnlyDictionary<string, string> variables, bool outputs)
+        private Native.Binding GraphExpression(string node, string member, GraphExpressionPayload expression,
+            IReadOnlyDictionary<string, string> variables, bool outputs, JsonElement type = default, IEnumerable<GraphInputPayload>? inputs = null)
         {
             var syntax = expression.Syntax;
             if (string.Equals(syntax, "Literal", StringComparison.OrdinalIgnoreCase) || string.Equals(syntax, "Object", StringComparison.OrdinalIgnoreCase))
@@ -860,7 +870,46 @@ public static class NativeExecutableMapper
                 VariableReference.TryParse(expression.Value, out var reference) && reference is not null &&
                 (reference.IsWorkflowScope || reference.DeclaringScopeId == LegacyGraphScopeId) && variables.TryGetValue(reference.ReferenceKey, out var name))
                 return new Native.VariableBinding(name);
-            throw NativeMappingRefusedException.Binding(node, member, $"A {syntax} expression in a reusable activity's defaults or output mappings does not run on this host yet. Use a literal, an input or a variable.");
+            // These are boundary references rather than portable source. Variable initializers keep their existing binding forms.
+            if (inputs is null || string.Equals(syntax, "Input", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(syntax, "Variable", StringComparison.OrdinalIgnoreCase))
+                throw NativeMappingRefusedException.Binding(node, member, $"The reusable activity's {syntax} binding is unsupported or invalid here. Choose a valid binding for this member.");
+
+            var kind = outputs ? "output" : "input default";
+            EnsureExpressionLanguage(syntax, node, member, $"reusable {kind}");
+            if (!PortableExpressionSource.TryRead(expression.Value, allowReferenceKeys: outputs, out var source))
+                throw NativeMappingRefusedException.Binding(node, member, $"The reusable {kind} '{member}' requires valid portable expression source.");
+
+            ValueTypeDescriptor target;
+            try
+            {
+                target = type.ValueKind == JsonValueKind.Object
+                    ? type.Deserialize<ValueTypeDescriptor>(JsonBaseline.Options) ?? throw new JsonException()
+                    : throw new JsonException();
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException)
+            {
+                throw NativeMappingRefusedException.Binding(node, member, $"The reusable {kind} '{member}' requires a valid declared result type.");
+            }
+
+            var arguments = new List<Native.HostParameter>();
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var input in inputs)
+            {
+                var argumentName = source.UsesReferenceKeys ? input.ReferenceKey : input.Name ?? input.ReferenceKey;
+                if (string.IsNullOrWhiteSpace(argumentName) || !names.Add(argumentName))
+                    throw NativeMappingRefusedException.Binding(node, member, $"The reusable {kind} '{member}' has a blank or duplicate argument name.");
+                arguments.Add(new(argumentName, new Native.VariableBinding(input.ReferenceKey)));
+            }
+
+            return new Native.HostExpressionBinding(syntax, source.Text, arguments, target.Alias)
+            {
+                BoundaryResultType = type,
+                DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
+                VariableReads = outputs && variables.Count > 0
+                    ? variables.Values.Select(name => new Native.HostVariableRead(name, name)).ToArray()
+                    : null,
+            };
         }
 
         // ---- intrinsics ------------------------------------------------------------------------------------------
@@ -1155,8 +1204,7 @@ public static class NativeExecutableMapper
         private Native.HostExpressionBinding HostExpression(RuntimeInputBinding binding, string node, string input, Scope scope)
         {
             var expression = binding.Expression!;
-            if (!string.Equals(expression.Language, "JavaScript", StringComparison.OrdinalIgnoreCase) && !string.Equals(expression.Language, "Liquid", StringComparison.OrdinalIgnoreCase))
-                throw NativeMappingRefusedException.Binding(node, input, $"{expression.Language} expressions do not run on this host. Use JavaScript or Liquid.");
+            EnsureExpressionLanguage(expression.Language, node, input, "input");
             if (!StringComparer.Ordinal.Equals(expression.CapabilityProfile, ExpressionCapabilityProfiles.BindingReadonlyV1))
                 throw NativeMappingRefusedException.Binding(node, input, $"This host evaluates expressions under {ExpressionCapabilityProfiles.BindingReadonlyV1} only, not {expression.CapabilityProfile}. Use a binding expression.");
             var parameters = new List<Native.HostParameter>();
@@ -1185,6 +1233,12 @@ public static class NativeExecutableMapper
             {
                 VariableReads = VariableReads(expression.VariableReadFallback, scope),
             };
+        }
+
+        private void EnsureExpressionLanguage(string? language, string node, string member, string kind)
+        {
+            if (string.IsNullOrWhiteSpace(language) || capabilities.SupportsExpressionLanguage?.Invoke(language) == false)
+                throw NativeMappingRefusedException.Binding(node, member, $"The host has no portable expression handler for language '{language}' used by {kind} '{member}'.");
         }
 
         /// <summary>
@@ -1583,9 +1637,9 @@ public static class NativeExecutableMapper
         IReadOnlyList<string>? RequiredOutputReferenceKeys,
         IReadOnlyList<GraphOutcomeMappingPayload>? OutcomeMappings,
         IReadOnlyList<GraphCompleteOutcomePayload>? CompleteOutcomes);
-    private sealed record GraphInputPayload(string ReferenceKey, GraphExpressionPayload? Default);
+    private sealed record GraphInputPayload(string ReferenceKey, GraphExpressionPayload? Default, JsonElement Type, string? Name);
     private sealed record GraphVariablePayload(string ReferenceKey, string Name, GraphExpressionPayload? InitialValue);
-    private sealed record GraphOutputPayload(string ReferenceKey);
+    private sealed record GraphOutputPayload(string ReferenceKey, JsonElement Type);
     private sealed record GraphOutputMappingPayload(string OutputReferenceKey, GraphExpressionPayload Source);
     private sealed record GraphOutcomeMappingPayload(string SourceOutcomeName, string BoundaryOutcomeName);
     private sealed record GraphCompleteOutcomePayload(string ReferenceKey, string BoundaryOutcomeName);

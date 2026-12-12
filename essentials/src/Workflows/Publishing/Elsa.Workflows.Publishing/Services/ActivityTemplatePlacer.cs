@@ -929,7 +929,7 @@ public sealed class ActivityTemplatePlacer(
         else
         {
             foreach (var input in missing)
-                completed.Add(input.ReferenceKey, inputBindingCompiler.CompileUnboundPublishedBoundaryInput(templateRoot.AuthoredActivityId, input));
+                completed.Add(input.ReferenceKey, inputBindingCompiler.CompileUnboundPublishedBoundaryInput(templateRoot.AuthoredActivityId, input, templateRoot.Descriptor));
         }
         return completed;
     }
@@ -940,6 +940,15 @@ public sealed class ActivityTemplatePlacer(
     {
         var overlay = frame.OccurrenceOverlay!;
         var inputStates = RuntimeInputBindingCompiler.ReadOccurrenceInputStates(overlay.InputBindings);
+        HashSet<string>? deferred = null;
+        if (templateRoot.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.GraphActivity)
+        {
+            deferred = frame.Publication.Contract.Inputs.Where(input =>
+                RuntimeInputBindingCompiler.UsesReusableExpressionDefault(templateRoot.Descriptor, input))
+                .Select(input => input.ReferenceKey).ToHashSet(StringComparer.Ordinal);
+            inputStates = inputStates.Where(state => !deferred.Contains(state.ReferenceKey) || !RuntimeInputBindingCompiler.IsDefaultRequest(state.Value)).ToArray();
+            deferred.ExceptWith(inputStates.Select(state => state.ReferenceKey));
+        }
         if (frame.InClosedScope)
             inputStates = inputStates.Select(ToGraphInputRead).ToArray();
         var contract = templateRoot.ActivityContract;
@@ -955,7 +964,10 @@ public sealed class ActivityTemplatePlacer(
         // An occurrence inside a reusable activity is authored like any node, so the same secret refusals apply
         // to it against its template root's activity kind and type.
         inputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot, inputStates);
-        return MarkScriptReads(inputBindingCompiler.CompileAll(frame.OccurrenceId!, overlay.InputContracts ?? contract.Inputs.Values.ToArray(), inputStates));
+        IEnumerable<ActivityInputContract> inputContracts = overlay.InputContracts ?? contract.Inputs.Values.ToArray();
+        if (deferred is { Count: > 0 })
+            inputContracts = inputContracts.Where(input => !deferred.Contains(input.Key));
+        return MarkScriptReads(inputBindingCompiler.CompileAll(frame.OccurrenceId!, inputContracts, inputStates));
     }
 
     /// <summary>
