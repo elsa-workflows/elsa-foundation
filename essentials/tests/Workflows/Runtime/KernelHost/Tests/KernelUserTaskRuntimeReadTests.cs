@@ -39,11 +39,13 @@ public sealed class KernelUserTaskRuntimeReadTests
     public async Task AParkedCheckpointKeepsTheTaskPendingRecovery()
     {
         var runtime = Runtime(EmbeddedTenant.Bind(TenantId));
-        runtime.Bind(null!, new Reads(new CommittedActorCheckpoint(null, ActorStatus.Running, Parked: true)));
+        var reads = new Reads(new CommittedActorCheckpoint(null, ActorStatus.Running, Parked: true));
+        runtime.Bind(null!, reads);
 
         var error = await Assert.ThrowsAsync<UserTaskException>(async () =>
             await runtime.SettleAsync(TenantId, Recipient, "completion-1", CancellationToken.None));
         Assert.Equal("unavailable", error.Code);
+        Assert.Single(reads.StateReads);
     }
 
     [Fact]
