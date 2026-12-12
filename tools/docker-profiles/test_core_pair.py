@@ -135,6 +135,7 @@ class CorePairTests(unittest.TestCase):
             "browser": {"result": "authenticated-workflow-definitions", "bootstrapStatus": 200,
                         "sessionStatus": "authenticated", "definitionsListStatus": 200,
                         "definitionsListPath": "/design/workflows/definitions", "definitionsListItemCount": 0,
+                        "loadedListState": "empty",
                         "loginFormSeen": True,
                         "studioOriginAfterLogin": True},
         })
@@ -269,6 +270,7 @@ class CorePairTests(unittest.TestCase):
             ("source_sha", "c" * 40, "wrong source_sha"),
             ("studioAuthentication", "disabled", "wrong studioAuthentication"),
             ("browser.sessionStatus", "anonymous", "paired browser sign-in did not pass"),
+            ("browser.loadedListState", "rows", "paired browser sign-in did not pass"),
             ("browser.definitionsListPath", "/design/workflows/definitions/unrelated",
              "paired browser sign-in did not pass"),
             ("fixture.serverAllowedReturnUrlOrigin", "http://elsewhere", "fixture changed the auth contract"),

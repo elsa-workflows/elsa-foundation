@@ -193,6 +193,8 @@ def check_paired_signin(build, entry):
             or browser.get("definitionsListPath") not in (
                 "/design/workflows/definitions", "/design/workflows/definitions/page")
             or not isinstance(browser.get("definitionsListItemCount"), int)
+            or browser.get("loadedListState") not in ("empty", "rows")
+            or (browser.get("loadedListState") == "empty") != (browser.get("definitionsListItemCount") == 0)
             or browser.get("loginFormSeen") is not True
             or browser.get("studioOriginAfterLogin") is not True):
         raise ValueError(f"The {entry['platform']} paired browser sign-in did not pass")

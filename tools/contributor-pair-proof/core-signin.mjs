@@ -106,13 +106,22 @@ try {
   stage = "studio-return";
   await page.waitForURL(url => url.origin === new URL(studioUrl).origin);
   stage = "workflow-list";
-  await page.getByRole("heading", { name: /^(Workflow )?definitions$/i }).waitFor({ state: "visible" });
+  await page.getByRole("heading", { name: "Workflow definitions", exact: true }).waitFor({ state: "visible" });
   headingSeen = true;
   const listAttempt = await definitionsResponse;
   if (listAttempt.error) throw listAttempt.error;
   const listResponse = listAttempt.response;
   const list = await listResponse.json();
   assert(Array.isArray(list.items), "Definitions list returned no items array");
+  stage = "workflow-list-render";
+  const loadedListState = list.items.length === 0 ? "empty" : "rows";
+  if (loadedListState === "empty") {
+    await page.getByRole("heading", { name: "No active workflow definitions in All workflows", exact: true })
+      .waitFor({ state: "visible" });
+  } else {
+    const table = page.getByRole("region", { name: "Workflow definitions table", exact: true });
+    await table.locator('[aria-busy="false"]').waitFor({ state: "visible" });
+  }
   stage = "authenticated-session";
   const sessionResponse = await context.request.get(`${serverUrl}/_elsa/identity/session`);
   assert.equal(sessionResponse.status(), 200);
@@ -124,6 +133,7 @@ try {
   console.log(JSON.stringify({ result: "authenticated-workflow-definitions", bootstrapStatus: 200,
     loginFormSeen: true, sessionStatus: session.status, definitionsListStatus: listResponse.status(),
     definitionsListPath: new URL(listResponse.url()).pathname, definitionsListItemCount: list.items.length,
+    loadedListState,
     studioOriginAfterLogin: true, secureContext: true }));
 } catch (error) {
   const kind = ["TimeoutError", "AssertionError", "Error"].includes(error?.name) ? error.name : "Error";

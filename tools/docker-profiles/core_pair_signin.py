@@ -103,7 +103,7 @@ def prove(inventory, server, studio):
                 stage = failure.get("stage") if failure.get("stage") in (
                     "server-ready", "studio-ready", "loopback-relays", "launch", "studio-navigation",
                     "login-form", "login-submit", "studio-return",
-                    "workflow-list", "authenticated-session") else "unknown"
+                    "workflow-list", "workflow-list-render", "authenticated-session") else "unknown"
                 location = failure.get("location") if failure.get("location") in (
                     "/workflows/definitions", "/_elsa/identity/login", "other") else "unknown"
                 unable = failure.get("unableToSignIn") is True
