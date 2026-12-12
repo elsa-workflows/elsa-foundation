@@ -61,7 +61,7 @@ public sealed class LogOnKernelTests
         var workflow = NativeExecutableMapper.Map(Executable(root));
         var entries = new LogEntries();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(LogEntries.Runner(), LogEntries.Services(entries)) });
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(LogEntries.Runner(), LogEntries.Services(entries)).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal("went on", turn.Output!["after"]!.GetValue<string>());
@@ -69,7 +69,7 @@ public sealed class LogOnKernelTests
         Assert.Equal((LogLevel.Information, Log.DefaultCategory, "Acme order shipped"), (entry.Level, entry.Category, entry.Text));
     }
 
-    private sealed class Hook(InstalledActivities runner, IServiceProvider services) : Native.INativeHostedActivities
+    private sealed class Hook(RegisteredLeafInvocation runner, IServiceProvider services)
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
             runner.RunAsync(services, call, cancellationToken);

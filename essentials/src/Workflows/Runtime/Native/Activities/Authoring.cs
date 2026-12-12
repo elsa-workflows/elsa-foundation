@@ -276,19 +276,7 @@ public class ActivityContext
     internal INativeDecisions? Decisions { get; init; }
     internal NativeDecisionSource? ExactDecisionSource { get; init; }
 
-    /// <summary>The host's runner for <see cref="HostedActivity"/>: the .NET activities a host or module installs.</summary>
-    internal INativeHostedActivities? Hosted { get; init; }
-}
-
-/// <summary>
-/// The host's runner for the .NET activities a host or module installs. The model evaluates a hosted node's inputs and
-/// hands them over by the activity's own input keys; the host creates the activity, runs it once and answers with its
-/// transition: Complete with the result as JSON and the outcome, Fault, or Cancel. A hosted activity does not wait. An
-/// exception faults the activity, unless the token is cancelled, which abandons the turn.
-/// </summary>
-public interface INativeHostedActivities
-{
-    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken);
+    internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
 }
 
 /// <summary>
@@ -394,34 +382,30 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 }
 
 /// <summary>
-/// Runs a .NET activity the host installs (a node's <c>Hosted</c>) through <see cref="INativeHostedActivities"/>. Its
-/// inputs are the node's, by key, whatever they are named; its result is the JSON the host answers.
+/// Executes the bound leaf in the host's scope. The model owns input evaluation and checks the transition it receives.
 /// </summary>
-internal sealed class HostedActivity : ActivityBase, ILeaf
+internal static class RegisteredLeaf
 {
-    internal HostedActivityRef Ref { get; init; } = new("");
-    internal JsonObject Inputs { get; init; } = [];
-
-    async ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context)
+    internal static async ValueTask<Transition> ExecuteAsync(HostedActivityRef leaf, JsonObject inputs, ActivityContext context)
     {
-        var activity = Ref.Activity;
-        if (context.Hosted is not { } host)
+        var activity = leaf.Activity;
+        if (context.RunRegisteredLeaf is not { } runInScope)
             return Fault("hosted.unavailable", $"This host runs no installed .NET activities, so '{activity}' cannot run.");
         Transition transition;
         try
         {
-            transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
+            transition = await runInScope(new NativeHostedCall(activity, (JsonObject)inputs.DeepClone(), context.Instance.Id, context.FrameId,
                 context.NodeId, context.Attempt, context.EffectKey, context.IterationPath)
             {
-                PinnedVersion = Ref.PinnedVersion,
-                CreateActivity = Ref.CreateActivity,
+                PinnedVersion = leaf.PinnedVersion,
+                CreateActivity = leaf.CreateActivity,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
-                ProtectedInputs = Ref.ProtectedInputs ?? [],
+                ProtectedInputs = leaf.ProtectedInputs ?? [],
                 Warn = context.Warn,
                 // A background job's context carries the job's tenant, a turn's the instance's (spec 1263).
                 Tenant = context.Tenant ?? context.JobTenant,
-                Secrets = Ref.Secrets ?? new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal)
+                Secrets = leaf.Secrets ?? new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal)
             }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
@@ -441,12 +425,12 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)
             return Fault("hosted.transition-invalid", $"The host answered '{activity}' with a {transition.Kind} that names no fault.");
         if (transition.Kind != TransitionKind.Complete) return transition;
-        if (Ref.Outcomes.Count > 0 && transition.Selection.FirstOrDefault(outcome => !Ref.Outcomes.Contains(outcome, StringComparer.Ordinal)) is { } undeclared)
+        if (leaf.Outcomes.Count > 0 && transition.Selection.FirstOrDefault(outcome => !leaf.Outcomes.Contains(outcome, StringComparer.Ordinal)) is { } undeclared)
             return Fault("hosted.outcome-undeclared",
-                $"'{activity}' finished on outcome '{undeclared}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
-        if (Ref.ResultRequired && transition.Result is null)
+                $"'{activity}' finished on outcome '{undeclared}', which it does not declare. It declares: {string.Join(", ", leaf.Outcomes)}.");
+        if (leaf.ResultRequired && transition.Result is null)
             return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
-        if (Ref.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
+        if (leaf.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
             return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing}'.");
         return transition;
     }

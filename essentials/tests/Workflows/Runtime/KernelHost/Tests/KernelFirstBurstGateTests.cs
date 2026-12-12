@@ -16,7 +16,7 @@ public sealed class KernelFirstBurstGateTests
         Assert.True(Admits(new Node("eligible", typeof(Inline)) { RegisteredFirstBurst = true }));
         Assert.False(Admits(new Node("undeclared", typeof(WriteLine)) { RegisteredFirstBurst = false }));
         Assert.False(Admits(new Node("background", typeof(SendHttpRequest)) { RegisteredFirstBurst = true }));
-        Assert.False(Admits(new Node("external", typeof(HostedActivity))
+        Assert.False(Admits(new Node("external", typeof(RegisteredLeaf))
         {
             Hosted = new HostedActivityRef("Tests.External", External: true),
             RegisteredFirstBurst = true

@@ -129,8 +129,7 @@ public class NativeExecutionOptions
     public INativeDecisions? Decisions { get; init; }
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
-    /// <summary>The host's runner for the .NET activities it installs (<see cref="HostedActivity"/>); null where it runs none.</summary>
-    public INativeHostedActivities? HostedActivities { get; init; }
+    internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
     /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
     public INativeHostedComposites? HostedComposites { get; init; }
 
@@ -571,6 +570,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             return;
         }
         var pinned = frame.RecoveryInputs is { } saved ? (JsonObject)saved.DeepClone() : PinRecoveryInputs(frame, node, scope);
+        if (node.Type == typeof(RegisteredLeaf))
+        {
+            var inputs = pinned ?? Hydrator.Snapshot(node, b => Evaluate(b, scope));
+            turn.RecordFrameStart(frame);
+            RecordExternalAttempt(node, frame);
+            var context = Context(frame);
+            await ApplyAsync(frame, await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(node.Hosted!, inputs, context)));
+            return;
+        }
         var activity = CreateActivity(frame, node, pinned, scope);
         if (activity is null) return;
         turn.RecordFrameStart(frame);
@@ -597,17 +605,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             }
             case ILeaf leaf:
-                if (node.External)
-                {
-                    // The observed delivery history can flag a possible earlier turn; a false hint does not rule out a race.
-                    var again = turn.MayHaveRun();
-                    if (again && Durable) turn.Record($"m:{frame.Id}:{frame.Attempt}");
-                    turn.ExternalAttempt(frame.Id, node.Id, frame.Attempt, again);
-                }
+                RecordExternalAttempt(node, frame);
                 var leafContext = Context(frame);
                 await ApplyAsync(frame, await InvokeAuthored(frame, () => leaf.ExecuteAsync(leafContext)));
                 break;
         }
+    }
+
+    private void RecordExternalAttempt(Node node, Frame frame)
+    {
+        if (!node.External) return;
+        // The observed delivery history can flag a possible earlier turn; a false hint does not rule out a race.
+        var again = turn.MayHaveRun();
+        if (again && Durable) turn.Record($"m:{frame.Id}:{frame.Attempt}");
+        turn.ExternalAttempt(frame.Id, node.Id, frame.Attempt, again);
     }
 
     internal const string MaterialChangedFaultCode = "native.recovery-material-changed";
@@ -671,7 +682,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// runs. Moving a built-in activity to another namespace, or mapping its catalog alias to another type, therefore ends
     /// the in-flight frames of that node; acceptable before the first stable release (ADR 0101 decision 4).
     /// </summary>
-    internal static string TypeKey(Node node) => node.Hosted is { } hosted ? node.Type.FullName + ":" + hosted.Activity : node.Type.FullName!;
+    internal static string TypeKey(Node node) => node.Hosted is { } hosted
+        // Existing registered jobs use this prefix in their saved frame.
+        ? (node.Type == typeof(RegisteredLeaf) ? "Kernel.Native.HostedActivity" : node.Type.FullName) + ":" + hosted.Activity
+        : node.Type.FullName!;
 
     private bool EndOnSavedStateMismatch(Frame frame)
     {
@@ -757,7 +771,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,
             ConsoleOutput = options.ConsoleOutput,
-            Hosted = options.HostedActivities,
+            RunRegisteredLeaf = options.RunRegisteredLeaf,
             Tenant = turn.Tenant
         };
     }

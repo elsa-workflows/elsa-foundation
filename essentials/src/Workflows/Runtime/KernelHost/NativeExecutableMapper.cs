@@ -382,14 +382,14 @@ public static class NativeExecutableMapper
                     if (bridge.NativeTwin is { } twin)
                         return twin;
                     if (ClrAlias(node) is not null)
-                        return typeof(Native.HostedActivity);
+                        return typeof(Native.RegisteredLeaf);
                 }
                 else
                 {
                     if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Composite)
                         return typeof(Native.HostedComposite);
                     if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf)
-                        return typeof(Native.HostedActivity);
+                        return typeof(Native.RegisteredLeaf);
                 }
                 throw NativeMappingRefusedException.Registration(id,
                     $"This host does not run the implementation registered for {node.ActivityType} {registration.Descriptor.Version} yet.");
@@ -401,7 +401,7 @@ public static class NativeExecutableMapper
             catch (Native.NativeActivityUnsupportedException)
             {
                 if (HostedRef(node) is not null)
-                    return typeof(Native.HostedActivity);
+                    return typeof(Native.RegisteredLeaf);
 
                 throw NativeMappingRefusedException.Activity(id,
                     $"{node.ActivityType} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
@@ -409,7 +409,7 @@ public static class NativeExecutableMapper
         }
 
         // A .NET activity a host or module installs: a CLR node whose pinned contract names its type by an alias that is no
-        // built-in's. The host runs it (Native.HostedActivity); which aliases it runs is the host's to say where it maps
+        // built-in's. The host runs it (Native.RegisteredLeaf); which aliases it runs is the host's to say where it maps
         // (KernelHostCapabilities.HostedActivities).
         private static Native.HostedActivityRef? HostedRef(ExecutableNode node) =>
             ClrAlias(node) is { } alias
@@ -461,7 +461,7 @@ public static class NativeExecutableMapper
             if (composite is not null) RequireCompositeShape(source, composite);
             var registration = registrations?.GetValueOrDefault(id);
             var descriptor = registration?.Descriptor;
-            var leaf = type == typeof(Native.HostedActivity)
+            var leaf = type == typeof(Native.RegisteredLeaf)
                 ? LeafRef(source, registration)
                 : null;
             var node = new Native.Node(id, type)
@@ -577,7 +577,7 @@ public static class NativeExecutableMapper
             var id = source.ExecutableNodeId;
             if (source.ActivityContract?.Inputs.Values.Where(input => input.IsStructureInput).MinBy(input => input.Key, StringComparer.Ordinal) is { } structure)
                 throw NativeMappingRefusedException.Binding(id, structure.Key,
-                    $"This activity {InstalledActivities.Describe(InstalledActivityGap.StructureInput)} ('{structure.Key}') on the old activity contract, which has " +
+                    $"This activity {RegisteredLeafInvocation.Describe(InstalledActivityGap.StructureInput)} ('{structure.Key}') on the old activity contract, which has " +
                     "no callbacks for its children. Derive it from Elsa.Activities.CompositeActivity and register it with AddActivity to run it on this host.");
         }
 
@@ -1390,7 +1390,7 @@ public static class NativeExecutableMapper
         {
             if (!_types.TryGetValue(producer, out var type))
                 throw NativeMappingRefusedException.Binding(node, input, $"The result of '{producer}', which is not a node of this workflow, is read. Read the result of one of its activities.");
-            if (type == typeof(Native.HostedActivity) && executable.NodesById[producer].ActivityContract is { } activityContract)
+            if (type == typeof(Native.RegisteredLeaf) && executable.NodesById[producer].ActivityContract is { } activityContract)
             {
                 // The host answers an installed activity's result as its contract serializes it, so a projection reads at the
                 // contract's path, and the whole result at the root.
@@ -1403,7 +1403,7 @@ public static class NativeExecutableMapper
                 foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
                 return Join(path, segments) ?? "";
             }
-            if (type == typeof(Native.HostedComposite) || type == typeof(Native.HostedActivity))
+            if (type == typeof(Native.HostedComposite) || type == typeof(Native.RegisteredLeaf))
             {
                 // An installed composite's result is what it completes with, read at its registration's output paths.
                 var outputs = registrations![producer].Descriptor.Outputs;

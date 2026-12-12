@@ -104,7 +104,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
         var registration = new Contracts.ActivityRegistration(descriptor, scope => new LegacyImplementation((IActivity)create.Value(scope, null)),
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (twin is null ? InstalledActivities.Refusal(type) : null));
+            (twin is null ? RegisteredLeafInvocation.Refusal(type) : null));
         return Register(registration, type, twin);
     }
 
@@ -118,14 +118,14 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     // is read as that property's key, so the deadline reads the input the run binds.
     private static string? TimeoutInputKey(Type type, string? name) =>
         name is not null && type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public) is { } property &&
-        InstalledActivities.FindAttribute(property) is { } input
+        RegisteredLeafInvocation.FindAttribute(property) is { } input
             ? input.Key ?? property.Name
             : name;
 
     private static Contracts.ActivityInputDescriptor? ReadInput(PropertyInfo property,
         IReadOnlyDictionary<string, Contracts.SecretBindingRefusalReason> secretRefusals)
     {
-        if (InstalledActivities.FindAttribute(property) is not { } input)
+        if (RegisteredLeafInvocation.FindAttribute(property) is not { } input)
             return null;
 
         var type = TypeReferenceFactory.FromClrType(property.PropertyType, TypeAliasConvention.CanonicalAlias);

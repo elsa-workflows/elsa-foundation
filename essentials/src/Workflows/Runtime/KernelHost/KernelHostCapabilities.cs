@@ -38,7 +38,7 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// The installed .NET activities this shell runs, which refuse one it does not; null where mapping only reconstructs a
     /// workflow published before, whose installed activities were checked when it was published.
     /// </summary>
-    internal InstalledActivities? HostedActivities { get; init; }
+    internal RegisteredLeafInvocation? HostedActivities { get; init; }
 
     /// <summary>
     /// These capabilities for a slot that is already published: without the installed-activity check, which ran

@@ -25,7 +25,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// its member's name sets the input and the contract's result paths read the result. A shell that registers no types
 /// installs none.
 /// </summary>
-internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
+internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
 {
     private static readonly ConcurrentDictionary<PropertyInfo, JsonConversionContract> Conversions = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();

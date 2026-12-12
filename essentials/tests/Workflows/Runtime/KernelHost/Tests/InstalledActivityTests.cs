@@ -31,7 +31,7 @@ public sealed class InstalledActivityTests
         var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "cust-7", "String"))));
 
         var node = workflow.Nodes["producer"];
-        Assert.Equal(typeof(Native.HostedActivity), node.Type);
+        Assert.Equal(typeof(Native.RegisteredLeaf), node.Type);
         Assert.Equal(new Native.HostedActivityRef(Alias, External: true) { Outcomes = ["Done", "Found"] }, node.Hosted);
         Assert.Equal("cust-7", Assert.IsType<Native.LiteralBinding>(node.Inputs["customerId"]).Value!.GetValue<string>());
     }
@@ -96,13 +96,13 @@ public sealed class InstalledActivityTests
 
         var workflow = NativeExecutableMapper.Map(Executable(Installed("caller", extraInputs: [connection])));
 
-        Assert.Equal(typeof(Native.HostedActivity), workflow.Nodes["caller"].Type);
+        Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["caller"].Type);
     }
 
     [Fact]
     public async Task An_installed_activity_reads_its_connection_reference_and_resolves_it_itself()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(ConnectionInput))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
@@ -115,7 +115,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_run_the_host_applies_no_connections_to_refuses_a_bound_connection_before_the_activity_runs()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(ConnectionInput))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
@@ -131,7 +131,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_refused_bound_connection_says_the_run_is_not_admitted_and_what_the_author_can_do()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(ConnectionInput))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
@@ -154,7 +154,7 @@ public sealed class InstalledActivityTests
     [InlineData(true)]
     public async Task A_thrown_not_admitted_refusal_faults_the_step_with_its_code_and_message(bool revealed)
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(ThrowsClassified))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(ThrowsClassified))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
         var refusal = WorkflowConnectionAdmission.NotAdmittedMessage("The connection 'crm'");
@@ -174,7 +174,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_long_thrown_refusal_is_masked_before_it_is_cut()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(ThrowsClassified))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(ThrowsClassified))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
         // The fixture appends " " and the secret, so the secret starts four characters before the cut.
@@ -198,7 +198,7 @@ public sealed class InstalledActivityTests
     [InlineData(WorkflowConnectionAdmission.NotAdmittedCode, true)]
     public async Task Any_other_thrown_exception_is_left_to_the_hosted_boundary(string code, bool appliesConnections)
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(ThrowsClassified))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(ThrowsClassified))));
         var services = new ServiceCollection().BuildServiceProvider();
 
         var thrown = await Assert.ThrowsAsync<ClassifiedException>(() => runner.RunAsync(services,
@@ -210,7 +210,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_run_the_host_applies_no_connections_to_closes_its_scopes_admission_before_the_activity_runs()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(BuildsItsOwnReference))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(BuildsItsOwnReference))));
         var services = new ServiceCollection().AddScoped<WorkflowConnectionAdmission>().AddSingleton<ConnectionLog>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -260,7 +260,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_run_of_the_hosts_tenant_leaves_its_scopes_admission_open()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(BuildsItsOwnReference))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(BuildsItsOwnReference))));
         var services = new ServiceCollection().AddScoped<WorkflowConnectionAdmission>().AddSingleton<ConnectionLog>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -272,7 +272,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_connection_input_declared_on_a_base_property_is_refused_in_a_run_the_host_applies_no_connections_to()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(InheritsConnectionInput))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(InheritsConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
@@ -287,7 +287,7 @@ public sealed class InstalledActivityTests
     [InlineData(true)]
     public async Task A_run_the_host_applies_no_connections_to_runs_an_activity_whose_connection_is_not_bound(bool explicitNull)
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(ConnectionInput))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
         var inputs = explicitNull ? new JsonObject { ["connection"] = null } : [];
 
@@ -301,7 +301,7 @@ public sealed class InstalledActivityTests
     [InlineData("fault", "connection.refused")]
     public async Task What_an_installed_activity_revealed_from_a_secret_is_masked_in_its_fault_and_then_released(string mode, string code)
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(RevealsSecret))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(RevealsSecret))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -317,7 +317,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task What_an_installed_activity_revealed_is_masked_when_its_disposal_throws()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(LeaksOnDispose))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(LeaksOnDispose))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -335,7 +335,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task What_an_installed_activity_revealed_is_masked_when_its_run_scope_fails_to_dispose()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(UsesLeakyClient))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(UsesLeakyClient))));
         await using var services = new ServiceCollection()
             .AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>()
             .AddScoped<LeakyClient>()
@@ -358,7 +358,7 @@ public sealed class InstalledActivityTests
     [InlineData("throw")]
     public async Task A_replacement_mask_that_forgets_on_disposal_still_masks_the_outcome(string mode)
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(RevealsSecret))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(RevealsSecret))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, ForgetsOnDisposalMask>().BuildServiceProvider();
         var scope = services.CreateAsyncScope();
 
@@ -373,7 +373,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_completed_installed_activity_releases_what_it_revealed()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(RevealsSecret))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(RevealsSecret))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -386,7 +386,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public void A_host_refuses_an_installed_activity_it_does_not_know()
     {
-        var capabilities = KernelHostCapabilities.All with { HostedActivities = new InstalledActivities(new Registry()) };
+        var capabilities = KernelHostCapabilities.All with { HostedActivities = new RegisteredLeafInvocation(new Registry()) };
 
         var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Installed("producer")), capabilities));
 
@@ -397,7 +397,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public void A_host_refuses_an_installed_activity_that_waits()
     {
-        var capabilities = KernelHostCapabilities.All with { HostedActivities = new InstalledActivities(new Registry((Alias, typeof(WaitingActivity)))) };
+        var capabilities = KernelHostCapabilities.All with { HostedActivities = new RegisteredLeafInvocation(new Registry((Alias, typeof(WaitingActivity)))) };
 
         var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Installed("producer")), capabilities));
 
@@ -494,7 +494,7 @@ public sealed class InstalledActivityTests
         var workflow = NativeExecutableMapper.Map(Executable(root));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal("Customer from directory", turn.Output!["name"]!.GetValue<string>());
@@ -518,7 +518,7 @@ public sealed class InstalledActivityTests
         var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "throw", "String"))));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal("exception", turn.Output?["Code"]?.GetValue<string>());
@@ -537,7 +537,7 @@ public sealed class InstalledActivityTests
             outcomes: outcomes, resultRequired: resultRequired)));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(faultCode is null ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, turn.Status);
         if (faultCode is not null) Assert.Equal(faultCode, turn.Output?["Code"]?.GetValue<string>());
@@ -547,10 +547,10 @@ public sealed class InstalledActivityTests
     public async Task A_unit_activity_finishes_where_its_contract_requires_a_result()
     {
         var workflow = NativeExecutableMapper.Map(Executable(Installed("notify", alias: "Tests.Installed.Notify", outcomes: ["Done"], resultRequired: true)));
-        var runner = new InstalledActivities(new Registry(("Tests.Installed.Notify", typeof(Notify))));
+        var runner = new RegisteredLeafInvocation(new Registry(("Tests.Installed.Notify", typeof(Notify))));
         var services = new ServiceCollection().BuildServiceProvider();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
     }
@@ -561,7 +561,7 @@ public sealed class InstalledActivityTests
         var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "no-customer", "String"), projectionRequired: true)));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal("hosted.result-missing", turn.Output?["Code"]?.GetValue<string>());
@@ -570,7 +570,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public void The_legacy_host_reports_why_it_cannot_run_an_installed_activity()
     {
-        var installed = new InstalledActivities(new Registry((Alias, typeof(GetCustomer)),
+        var installed = new RegisteredLeafInvocation(new Registry((Alias, typeof(GetCustomer)),
             ("Tests.Waiting", typeof(WaitingActivity)), ("Tests.Credential", typeof(CredentialInput))));
 
         Assert.Contains("waits before it finishes", installed.Refusal("Tests.Waiting"), StringComparison.Ordinal);
@@ -581,7 +581,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task An_installed_activity_cancels_and_is_disposed_after_its_run()
     {
-        var runner = new InstalledActivities(new Registry(("Tests.Installed.Cancelling", typeof(Cancelling))));
+        var runner = new RegisteredLeafInvocation(new Registry(("Tests.Installed.Cancelling", typeof(Cancelling))));
         Cancelling.Disposed = 0;
 
         var transition = await runner.RunAsync(new ServiceCollection().BuildServiceProvider(), Call([]) with { Activity = "Tests.Installed.Cancelling" },
@@ -595,7 +595,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task The_occurrence_ids_an_installed_activity_sees_survive_a_replay()
     {
-        var runner = new InstalledActivities(new Registry((Alias, typeof(GetCustomer))));
+        var runner = new RegisteredLeafInvocation(new Registry((Alias, typeof(GetCustomer))));
         var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
 
         var first = await runner.RunAsync(services, Call([]) with { Frame = "f-1", IterationPath = "loop=2", Attempt = 1 }, CancellationToken.None);
@@ -617,7 +617,7 @@ public sealed class InstalledActivityTests
     [MemberData(nameof(InvalidHostAnswers))]
     public async Task A_host_answer_a_hosted_activity_cannot_give_faults_it(string code, Native.Transition answer)
     {
-        var transition = await Execute(new Answer(answer), CancellationToken.None);
+        var transition = await Execute(new Answer(answer).ExecuteAsync, CancellationToken.None);
 
         Assert.Equal((Native.TransitionKind.Fault, code), (transition.Kind, transition.Fault!.Code));
     }
@@ -628,23 +628,23 @@ public sealed class InstalledActivityTests
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Execute(new Throws(), cancelled.Token).AsTask());
-        Assert.Equal("exception", (await Execute(new Throws(), CancellationToken.None)).Fault!.Code);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Execute(new Throws().ExecuteAsync, cancelled.Token).AsTask());
+        Assert.Equal("exception", (await Execute(new Throws().ExecuteAsync, CancellationToken.None)).Fault!.Code);
     }
 
-    private static ValueTask<Native.Transition> Execute(Native.INativeHostedActivities host, CancellationToken token) =>
-        ((Native.ILeaf)new Native.HostedActivity { Ref = new(Alias) { Outcomes = ["Found"] } })
-        .ExecuteAsync(new Native.ActivityContext(new Kernel.Foundation.Contracts.ActorRef("instance-1"), "frame-1", "producer", 0, token, "", "effect-1")
+    private static ValueTask<Native.Transition> Execute(Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> host,
+        CancellationToken token) => Native.RegisteredLeaf.ExecuteAsync(new(Alias) { Outcomes = ["Found"] }, [],
+        new Native.ActivityContext(new Kernel.Foundation.Contracts.ActorRef("instance-1"), "frame-1", "producer", 0, token, "", "effect-1")
         {
-            Hosted = host
+            RunRegisteredLeaf = host
         });
 
-    private sealed class Answer(Native.Transition transition) : Native.INativeHostedActivities
+    private sealed class Answer(Native.Transition transition)
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) => new(transition);
     }
 
-    private sealed class Throws : Native.INativeHostedActivities
+    private sealed class Throws
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("The host is down.");
@@ -732,9 +732,9 @@ public sealed class InstalledActivityTests
     [Fact]
     public void A_hosted_node_must_name_its_installed_activity()
     {
-        Assert.Throws<Native.NativeDefinitionException>(() => new Native.Workflow("w", new Native.Node("n", typeof(Native.HostedActivity))));
+        Assert.Throws<Native.NativeDefinitionException>(() => new Native.Workflow("w", new Native.Node("n", typeof(Native.RegisteredLeaf))));
         Assert.Throws<Native.NativeDefinitionException>(() =>
-            new Native.Workflow("w", new Native.Node("n", typeof(Native.HostedActivity)) { Hosted = new(" ") }));
+            new Native.Workflow("w", new Native.Node("n", typeof(Native.RegisteredLeaf)) { Hosted = new(" ") }));
         Assert.Throws<Native.NativeDefinitionException>(() =>
             new Native.Workflow("w", new Native.Node("n", typeof(Native.WriteLine)) { Hosted = new(Alias) }));
     }
@@ -742,7 +742,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public void Recovery_material_names_the_installed_activity_of_a_hosted_node()
     {
-        Native.Workflow Of(string activity) => new("w", new Native.Node("n", typeof(Native.HostedActivity)) { Hosted = new(activity) });
+        Native.Workflow Of(string activity) => new("w", new Native.Node("n", typeof(Native.RegisteredLeaf)) { Hosted = new(activity) });
 
         var material = Native.NativeRecoveryMaterial.Describe(Of(Alias));
 
@@ -763,7 +763,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public void Installed_activities_the_legacy_runner_does_not_run_are_refused_with_the_need_named()
     {
-        var installed = new InstalledActivities(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
+        var installed = new RegisteredLeafInvocation(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
             ("Tests.Installed.Trigger", typeof(TriggerOnly)), ("Tests.Installed.Credential", typeof(CredentialInput)),
             ("Tests.Installed.Connection", typeof(ConnectionInput)), ("Tests.Installed.Structure", typeof(StructureActivity))));
 
@@ -778,7 +778,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task An_installed_activity_that_cannot_be_loaded_is_refused()
     {
-        var installed = new InstalledActivities(new Registry(("Tests.Installed.Unloadable", new Unloadable())));
+        var installed = new RegisteredLeafInvocation(new Registry(("Tests.Installed.Unloadable", new Unloadable())));
 
         const string refusal = "NeedsMissingDependency cannot be loaded on this host (Could not load file or assembly 'Missing.Dependency'). " +
             "Deploy what it needs, or remove the node.";
@@ -804,7 +804,7 @@ public sealed class InstalledActivityTests
         var workflow = NativeExecutableMapper.Map(WithUndefinedAsNull(Executable(root), undefinedAsNull));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal(seen, turn.Output!["name"]!.GetValue<string>());
@@ -814,14 +814,14 @@ public sealed class InstalledActivityTests
 
     private static IServiceProvider NoServices => new ServiceCollection().BuildServiceProvider();
 
-    private static InstalledActivities ShipRunner() => new(new Registry((ShipAlias, typeof(Ship))));
+    private static RegisteredLeafInvocation ShipRunner() => new(new Registry((ShipAlias, typeof(Ship))));
 
     private static Native.NativeHostedCall ShipCall(JsonObject inputs) => Call(inputs) with { Activity = ShipAlias };
 
-    private static (InstalledActivities Runner, IServiceProvider Services) Runner()
+    private static (RegisteredLeafInvocation Runner, IServiceProvider Services) Runner()
     {
         var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
-        return (new InstalledActivities(new Registry((Alias, typeof(GetCustomer)))), services);
+        return (new RegisteredLeafInvocation(new Registry((Alias, typeof(GetCustomer)))), services);
     }
 
     internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, SideEffectProfile sideEffects = SideEffectProfile.External,
@@ -842,7 +842,7 @@ public sealed class InstalledActivityTests
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), placement, activityContract: contract);
     }
 
-    private sealed class Hook(InstalledActivities runner, IServiceProvider services) : Native.INativeHostedActivities
+    private sealed class Hook(RegisteredLeafInvocation runner, IServiceProvider services)
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
             runner.RunAsync(services, call, cancellationToken);

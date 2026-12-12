@@ -220,9 +220,9 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync));
         // A singleton, as the shell's KernelServing that holds it in its capabilities is: it keeps no state of a run, and each
         // run takes its services from a scope of its own (KernelShellRuntime.ScopedInstalledActivities).
-        services.AddSingleton(sp => new InstalledActivities(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
+        services.AddSingleton(sp => new RegisteredLeafInvocation(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
         // #6396: an installed activity with a connection input resolves the connection through a service that registers the
-        // revealed credentials with the mask, under the activity's invocation; InstalledActivities masks fault text with it.
+        // revealed credentials with the mask, under the activity's invocation; RegisteredLeafInvocation masks fault text with it.
         // Scoped, so it holds only the values of the run whose scope it belongs to.
         services.TryAddScoped<IRuntimeSecretMask, Elsa.Workflows.Runtime.Services.Values.DefaultRuntimeSecretMask>();
         // #6396: the installed-activity runner closes it for a run of another tenant; connection applicators read it. A direct
@@ -244,7 +244,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     HttpEndpoints = httpSelection.IsSelected(sp),
                     UserTaskWaits = storage.TakesUserTaskWaits,
                     Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions)),
-                    HostedActivities = sp.GetRequiredService<InstalledActivities>()
+                    HostedActivities = sp.GetRequiredService<RegisteredLeafInvocation>()
                 },
                 publicationScope: persistenceScope)
             {

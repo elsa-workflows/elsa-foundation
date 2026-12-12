@@ -140,7 +140,7 @@ public sealed class KernelShellInstalledConnectionTests
             try
             {
                 var serving = host.GetRequiredService<KernelServing>();
-                var ping = new Node("ping", typeof(HostedActivity))
+                var ping = new Node("ping", typeof(RegisteredLeaf))
                 {
                     Hosted = new HostedActivityRef(Alias, External: true) { Outcomes = ["Done"] }
                 };

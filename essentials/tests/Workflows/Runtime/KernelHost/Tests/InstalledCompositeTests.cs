@@ -95,7 +95,7 @@ public sealed class InstalledCompositeTests
     {
         var calls = new List<Native.NativeHostedCall>();
         var root = Composite("repeat", Repeat, [Literal("Times", 3, "Int32")], [Slot("Body", InstalledActivityTests.Installed("call"))]);
-        var (model, workflow, _) = Model(Executable(root), new Recording(calls));
+        var (model, workflow, _) = Model(Executable(root), new Recording(calls).ExecuteAsync);
 
         var turn = await NativeTurn.StartAsync(model, workflow);
 
@@ -439,7 +439,7 @@ public sealed class InstalledCompositeTests
     [Fact]
     public void A_class_with_child_activities_on_the_old_contract_is_refused_with_the_way_to_run_it()
     {
-        var reason = InstalledActivities.Refusal(typeof(OldContractComposite));
+        var reason = RegisteredLeafInvocation.Refusal(typeof(OldContractComposite));
 
         Assert.NotNull(reason);
         Assert.Contains("Elsa.Activities.CompositeActivity", reason, StringComparison.Ordinal);
@@ -497,7 +497,7 @@ public sealed class InstalledCompositeTests
         NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: Registry());
 
     private static (Native.NativeExecutionModel Model, Native.Workflow Workflow, StringWriter Output) Model(WorkflowExecutable executable,
-        Native.INativeHostedActivities? hosted = null, Activities.IActivityRegistry? runner = null)
+        Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? hosted = null, Activities.IActivityRegistry? runner = null)
     {
         var workflow = Map(executable);
         var services = new ServiceCollection().AddSingleton(runner ?? Registry()).BuildServiceProvider();
@@ -505,7 +505,7 @@ public sealed class InstalledCompositeTests
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
         {
             ConsoleOutput = output,
-            HostedActivities = hosted,
+            RunRegisteredLeaf = hosted,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });
         return (model, workflow, output);
@@ -520,7 +520,7 @@ public sealed class InstalledCompositeTests
     private static string[] Lines(StringWriter output) =>
         output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
-    private sealed class Recording(List<Native.NativeHostedCall> calls) : Native.INativeHostedActivities
+    private sealed class Recording(List<Native.NativeHostedCall> calls)
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken)
         {
