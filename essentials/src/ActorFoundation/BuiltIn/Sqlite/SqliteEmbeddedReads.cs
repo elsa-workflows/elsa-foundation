@@ -46,8 +46,13 @@ public static partial class SqliteEmbeddedHosting
     private sealed class SqliteEmbeddedReads(string path, int pageSize, StoreFormat? qualificationFormat, bool supportsParkInbox,
         bool supportsSequencedJournal, bool supportsPlayback, bool supportsDescendantPlayback, bool supportsAssignmentCapture)
         : Contract.IActorReads, Contract.IActorTerminalOutputReads, Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
-          Contract.IActorRetentionReads, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads
+          Contract.IActorRetentionReads, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads,
+          Contract.IActorCommittedStateReads
     {
+        ValueTask<Contract.CommittedActorCheckpoint?> Contract.IActorCommittedStateReads.ReadCommittedStateAsync(Contract.BoundScope scope,
+            Contract.ActorRef actor, CancellationToken cancellationToken) =>
+            ReadAsync(reads => reads.ReadInspectedStateAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: true);
+
         public bool SupportsAssignmentCapture => supportsAssignmentCapture;
 
         public bool SupportsParkInbox => supportsParkInbox;
