@@ -173,15 +173,16 @@ public sealed class MappedRunTests
     }
 
     [Fact]
-    public void A_registry_only_callback_has_the_same_admission_refusal_as_its_catalog_registration()
+    public void A_registered_leaf_preserves_its_catalog_admission_refusal()
     {
+        const string unavailable = "Compose invoice processing to use this activity.";
         var descriptor = new Activities.ActivityDescriptor("Acme.Invoice", "1.0.0", Activities.ActivityKind.Leaf,
             [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
         var registration = new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Admission cannot invoke an activity."));
+            _ => throw new InvalidOperationException("Admission cannot invoke an activity."), unavailable);
         var registry = new KernelActivityRegistry([registration], []);
         var entry = Assert.Single(registry.All);
-        Assert.NotNull(entry.Unavailable);
+        Assert.Equal(unavailable, entry.Unavailable);
 
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(
             Executable(Node("invoice", "Acme.Invoice", descriptorType: Activities.ActivityRegistry.CatalogConsumer)),
