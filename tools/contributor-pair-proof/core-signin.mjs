@@ -12,9 +12,9 @@ let stage = "launch";
 let page;
 const bootstrap = [];
 const definitionResponses = [];
-const apiResponses = [];
-const failedRequests = [];
-const pageErrors = [];
+const capabilityStatuses = [];
+let failedRequestCount = 0;
+let pageErrorCount = 0;
 let headingSeen = false;
 const listeners = [];
 
@@ -67,10 +67,10 @@ try {
   });
   page = await context.newPage();
   page.setDefaultTimeout(45_000);
-  page.on("pageerror", error => pageErrors.push(error.name || "Error"));
+  page.on("pageerror", () => { pageErrorCount += 1; });
   page.on("requestfailed", request => {
     const url = new URL(request.url());
-    if (allowed.has(url.origin)) failedRequests.push(url.pathname);
+    if (allowed.has(url.origin)) failedRequestCount += 1;
   });
 
   page.on("response", response => {
@@ -78,14 +78,12 @@ try {
     if (url.origin === new URL(serverUrl).origin && url.pathname === "/_elsa/identity/bootstrap") {
       bootstrap.push(response.status());
     }
-    if (url.pathname.includes("/workflows/definitions") && response.request().method() === "GET") {
-      definitionResponses.push({ origin: url.origin === new URL(serverUrl).origin ? "server"
-        : url.origin === new URL(studioUrl).origin ? "studio" : "other",
-      path: url.pathname, status: response.status() });
+    if (url.origin === new URL(serverUrl).origin && url.pathname === "/design/workflows/definitions"
+        && response.request().method() === "GET") {
+      definitionResponses.push(response.status());
     }
-    if (url.origin === new URL(serverUrl).origin &&
-        (url.pathname === "/capabilities" || url.pathname.startsWith("/design/"))) {
-      apiResponses.push({ path: url.pathname, status: response.status() });
+    if (url.origin === new URL(serverUrl).origin && url.pathname === "/capabilities") {
+      capabilityStatuses.push(response.status());
     }
   });
 
@@ -99,7 +97,7 @@ try {
   const definitionsResponse = page.waitForResponse(response => {
     const url = new URL(response.url());
     return url.origin === new URL(serverUrl).origin
-      && url.pathname.startsWith("/design/workflows/definitions")
+      && url.pathname === "/design/workflows/definitions"
       && response.request().method() === "GET" && response.status() === 200;
   }).then(response => ({ response }), error => ({ error }));
   stage = "login-submit";
@@ -124,7 +122,7 @@ try {
   assert.equal(await page.evaluate(() => window.isSecureContext), true);
   console.log(JSON.stringify({ result: "authenticated-workflow-definitions", bootstrapStatus: 200,
     loginFormSeen: true, sessionStatus: session.status, definitionsListStatus: listResponse.status(),
-    definitionsListPath: new URL(listResponse.url()).pathname, definitionsListItemCount: list.items.length,
+    definitionsListPath: "/design/workflows/definitions", definitionsListItemCount: list.items.length,
     studioOriginAfterLogin: true, secureContext: true }));
 } catch (error) {
   const kind = ["TimeoutError", "AssertionError", "Error"].includes(error?.name) ? error.name : "Error";
@@ -133,10 +131,11 @@ try {
   const currentPath = page ? new URL(page.url()).pathname : "";
   const location = ["/workflows/definitions", "/_elsa/identity/login"].includes(currentPath)
     ? currentPath : "other";
-  const headings = page ? (await page.getByRole("heading").allTextContents().catch(() => []))
-    .map(value => value.trim().slice(0, 100)).slice(0, 8) : [];
-  const alerts = page ? (await page.getByRole("alert").allTextContents().catch(() => []))
-    .map(value => value.trim().slice(0, 140)).slice(0, 5) : [];
+  const modulesFailed = await page?.getByRole("heading", { name: "Studio modules could not load", exact: true })
+    .isVisible().catch(() => false) ?? false;
+  const tokenRequestFailed500 = await page?.getByRole("alert")
+    .getByText("AuthAdapterError: Access-token request failed with 500.", { exact: false })
+    .isVisible().catch(() => false) ?? false;
   const session = context ? await context.request.get(`${serverUrl}/_elsa/identity/session`)
     .then(async response => {
       const state = (await response.json()).status;
@@ -149,9 +148,9 @@ try {
       () => ({ code: 0, workflows: false })).catch(() => ({ code: 0, workflows: false }))
     : { code: 0, workflows: false };
   console.log(JSON.stringify({ result: "failed", stage, errorType: kind, unableToSignIn,
-    location, headingSeen, headings, alerts, session, modules, pageErrors: pageErrors.slice(0, 5),
-    apiResponses: apiResponses.slice(0, 20), failedRequests: failedRequests.slice(0, 10),
-    bootstrapStatuses: bootstrap, definitionResponses: definitionResponses.slice(0, 10) }));
+    location, headingSeen, modulesFailed, tokenRequestFailed500, session, modules,
+    pageErrorCount, capabilityStatuses: capabilityStatuses.slice(0, 10), failedRequestCount,
+    bootstrapStatuses: bootstrap, definitionStatuses: definitionResponses.slice(0, 10) }));
   process.exitCode = 1;
 } finally {
   try {

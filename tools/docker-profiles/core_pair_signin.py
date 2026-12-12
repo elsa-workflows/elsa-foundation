@@ -110,11 +110,25 @@ def prove(inventory, server, studio):
                 bootstrap = [status for status in failure.get("bootstrapStatuses", [])
                              if isinstance(status, int) and 100 <= status <= 599][:5]
                 heading = failure.get("headingSeen") is True
-                responses = [(entry.get("origin"), entry.get("path"), entry.get("status"))
-                             for entry in failure.get("definitionResponses", [])[:10]
-                             if isinstance(entry, dict)]
-                ui = {key: failure.get(key) for key in
-                      ("headings", "alerts", "session", "modules", "pageErrors", "apiResponses", "failedRequests")}
+                responses = [status for status in failure.get("definitionStatuses", [])[:10]
+                             if isinstance(status, int) and 100 <= status <= 599]
+                session = failure.get("session") if isinstance(failure.get("session"), dict) else {}
+                modules = failure.get("modules") if isinstance(failure.get("modules"), dict) else {}
+                state = session.get("state")
+                ui = {
+                    "modulesFailed": failure.get("modulesFailed") is True,
+                    "tokenRequestFailed500": failure.get("tokenRequestFailed500") is True,
+                    "sessionCode": session.get("code") if session.get("code") in (0, 200, 401) else 0,
+                    "sessionState": state if state in ("authenticated", "anonymous", "unknown", "other") else "unknown",
+                    "modulesCode": modules.get("code") if modules.get("code") in (0, 200) else 0,
+                    "workflowsModule": modules.get("workflows") is True,
+                    "pageErrorCount": min(max(failure.get("pageErrorCount", 0), 0), 100)
+                                      if isinstance(failure.get("pageErrorCount", 0), int) else 0,
+                    "capabilityStatuses": [status for status in failure.get("capabilityStatuses", [])[:10]
+                                           if isinstance(status, int) and 100 <= status <= 599],
+                    "failedRequestCount": min(max(failure.get("failedRequestCount", 0), 0), 100)
+                                          if isinstance(failure.get("failedRequestCount", 0), int) else 0,
+                }
             except (IndexError, json.JSONDecodeError):
                 stage = "unknown"
                 location, unable, bootstrap, heading, responses, ui = "unknown", False, [], False, [], {}

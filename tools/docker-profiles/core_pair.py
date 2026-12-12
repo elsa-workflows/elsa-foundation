@@ -190,7 +190,7 @@ def check_paired_signin(build, entry):
             or browser.get("bootstrapStatus") != 200
             or browser.get("sessionStatus") != "authenticated"
             or browser.get("definitionsListStatus") != 200
-            or not str(browser.get("definitionsListPath", "")).startswith("/design/workflows/definitions")
+            or browser.get("definitionsListPath") != "/design/workflows/definitions"
             or not isinstance(browser.get("definitionsListItemCount"), int)
             or browser.get("loginFormSeen") is not True
             or browser.get("studioOriginAfterLogin") is not True):
