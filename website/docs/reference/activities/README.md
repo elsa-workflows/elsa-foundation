@@ -7,16 +7,16 @@ Every activity you can place in a workflow, by category, as Studio groups them. 
 
 | Activity | Type key | Description |
 |---|---|---|
-| [BPMN Decision](bpmn/bpmn-decision.md) | `Elsa.BpmnDecision` | BPMN Decision is intended for a gateway in a BPMN Process. |
+| [BPMN Decision](bpmn/bpmn-decision.md) | `Elsa.BpmnDecision` | BPMN Decision is intended for a gateway in a BPMN Process. *Not yet run by the default host.* |
 | [BPMN Process](bpmn/bpmn-process.md) | `Elsa.BpmnProcess` | *Not yet run by the default host.* |
 
 ## Compensation
 
 | Activity | Type key | Description |
 |---|---|---|
-| [Compensate](compensation/compensate.md) | `Elsa.Compensate` | Compensate requires an enclosing Compensation Scope. |
+| [Compensate](compensation/compensate.md) | `Elsa.Compensate` | Compensate requires an enclosing Compensation Scope. *Not yet run by the default host.* |
 | [Compensation Scope](compensation/compensation-scope.md) | `Elsa.CompensationScope` | *Not yet run by the default host.* |
-| [Confirm](compensation/confirm.md) | `Elsa.Confirm` | Confirm requires an enclosing Compensation Scope. |
+| [Confirm](compensation/confirm.md) | `Elsa.Confirm` | Confirm requires an enclosing Compensation Scope. *Not yet run by the default host.* |
 
 ## Control Flow
 
@@ -69,7 +69,7 @@ Every activity you can place in a workflow, by category, as Studio groups them. 
 | [Inline](primitives/inline.md) | `Elsa.Inline` |  |
 | [Log](primitives/log.md) | `Elsa.Log` |  |
 | [Publish Event](primitives/publish-event.md) | `Elsa.PublishEvent` |  |
-| [Read Line](primitives/read-line.md) | `Elsa.ReadLine` |  |
+| [Read Line](primitives/read-line.md) | `Elsa.ReadLine` | *Not yet run by the default host.* |
 | [Set Correlation Id](primitives/set-correlation-id.md) | `Elsa.SetCorrelationId` | Assigns the correlation id of the running workflow instance. |
 | [Set Instance Name](primitives/set-instance-name.md) | `Elsa.SetInstanceName` | Assigns the display name of the running workflow instance. |
 | [Set Output](primitives/set-output.md) | `Elsa.SetOutput` | Assigns a value to an output of the enclosing reusable activity or workflow. |

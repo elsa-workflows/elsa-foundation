@@ -44,7 +44,9 @@ internal sealed record KernelActivity(
 /// <summary>
 /// Reads the workflow kernel's own definition of each activity: the Native activity classes the default host runs
 /// (<c>Kernel.Native.NativeActivityCatalog</c>), the host's mapping of authored inputs and results onto them
-/// (<c>NativeActivityShape</c>), and its check of installed .NET activities (<c>InstalledActivities.Refusal</c>).
+/// (<c>NativeActivityShape</c>), its check of installed .NET activities (<c>InstalledActivities.Refusal</c>), and the
+/// activities a module declares unavailable on the default host (<c>RuntimeActivityRegistration.Unavailable</c> or
+/// <c>Availability</c> against <c>KernelHostCapabilities.All</c>), read from each module feature's registrations.
 /// The shape table and the installed-activity check are internal to the kernel host, so they are read by reflection.
 /// When they move or change shape the generator fails and names what it could not find.
 /// </summary>
@@ -63,12 +65,14 @@ internal sealed class KernelRules
     private readonly MethodInfo _shapeFor;
     private readonly MethodInfo _ruleFor;
     private readonly MethodInfo _installedRefusal;
+    private readonly IReadOnlySet<Type> _declaredUnavailable;
 
-    private KernelRules(MethodInfo shapeFor, MethodInfo ruleFor, MethodInfo installedRefusal)
+    private KernelRules(MethodInfo shapeFor, MethodInfo ruleFor, MethodInfo installedRefusal, IReadOnlySet<Type> declaredUnavailable)
     {
         _shapeFor = shapeFor;
         _ruleFor = ruleFor;
         _installedRefusal = installedRefusal;
+        _declaredUnavailable = declaredUnavailable;
     }
 
     /// <summary>Every activity type key the kernel runs natively, and every engine step it applies.</summary>
@@ -86,7 +90,7 @@ internal sealed class KernelRules
         var ruleFor = shape.GetMethod("RuleFor", Any | BindingFlags.Instance, [typeof(string)]) ?? throw Missing($"{ShapeTypeName}.RuleFor(string)");
         var installed = assembly.GetType(InstalledTypeName) ?? throw Missing(InstalledTypeName);
         var refusal = installed.GetMethod("Refusal", Any | BindingFlags.Static, [typeof(Type)]) ?? throw Missing($"{InstalledTypeName}.Refusal(Type)");
-        return new KernelRules(shapeFor, ruleFor, refusal);
+        return new KernelRules(shapeFor, ruleFor, refusal, DeclaredUnavailable());
     }
 
     /// <summary>The kernel's definition of a CLR activity, by its type key and the keys of its authored inputs and outputs.</summary>
@@ -95,7 +99,7 @@ internal sealed class KernelRules
         if (Kernel.Native.NativeActivityCatalog.Supported.TryGetValue(key, out var native))
             return DescribeNative(native, inputs, outputs, hasResult);
 
-        var refused = Invoke(_installedRefusal, null, clrType) is string;
+        var refused = Invoke(_installedRefusal, null, clrType) is string || _declaredUnavailable.Contains(clrType);
         var defaults = refused ? new Dictionary<string, string?>() : InstalledDefaults(clrType, inputs);
         return new KernelActivity(
             InstalledKind,
@@ -226,6 +230,48 @@ internal sealed class KernelRules
             outcomes,
             OutcomeNotes(native),
             background is null ? null : new KernelBackground(timeoutKey, background.DefaultTimeoutMilliseconds, background.TimeoutOutcome, Kernel.Native.ActivityTimeouts.MaxTimeout));
+    }
+
+    /// <summary>
+    /// The activity types a module registers as unavailable on the default host. Each module feature in a loaded Elsa
+    /// assembly registers its services into an empty collection; a <see cref="Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration"/>
+    /// whose <c>Unavailable</c> gives a reason, or whose <c>Availability</c> gives one for the default host's capabilities,
+    /// marks its activity refused, as the kernel's publication check does.
+    /// </summary>
+    private static IReadOnlySet<Type> DeclaredUnavailable()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        foreach (var file in Directory.EnumerateFiles(AppContext.BaseDirectory, "Elsa.*.dll"))
+        {
+            Type[] types;
+            try { types = Assembly.LoadFrom(file).GetTypes(); }
+            catch (BadImageFormatException) { continue; }
+            catch (ReflectionTypeLoadException error) { types = error.Types.OfType<Type>().ToArray(); }
+
+            foreach (var type in types)
+            {
+                if (type is not { IsClass: true, IsAbstract: false } || type.ContainsGenericParameters || type.GetConstructor(Type.EmptyTypes) is null)
+                    continue;
+                if (!type.GetInterfaces().Any(contract => contract.Name == "IShellFeature"))
+                    continue;
+                var configure = type.GetMethod("ConfigureServices", BindingFlags.Public | BindingFlags.Instance, [typeof(Microsoft.Extensions.DependencyInjection.IServiceCollection)]);
+                if (configure is null)
+                    continue;
+                // A feature that needs more than an empty collection to register cannot declare a refusal this way.
+                try { configure.Invoke(Activator.CreateInstance(type), [services]); }
+                catch (TargetInvocationException) { }
+            }
+        }
+
+        using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(
+            new Microsoft.Extensions.DependencyInjection.ServiceCollection());
+        var capabilities = Elsa.Workflows.Runtime.KernelHost.KernelHostCapabilities.All;
+        return services
+            .Select(descriptor => descriptor.ImplementationInstance)
+            .OfType<Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration>()
+            .Where(registration => registration.Unavailable?.Invoke(provider) is not null || registration.Availability?.Invoke(capabilities) is not null)
+            .Select(registration => registration.ActivityType)
+            .ToHashSet();
     }
 
     private static string Runs(Type native, Kernel.Native.BackgroundAttribute? background)

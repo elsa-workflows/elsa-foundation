@@ -81,9 +81,17 @@ Each finding is a question for the code, not for the pages: keep the difference,
 catalog offers. The activity pages always state the kernel's behaviour. The generator writes this list; do not edit it.
 
 <!-- generated:findings:start -->
-5 findings on 4 activities. The pages state the kernel's behaviour.
+9 findings on 8 activities. The pages state the kernel's behaviour.
+
+**BPMN Decision** (`Elsa.BpmnDecision`)
+
+- Studio offers it, but the default host does not run it.
 
 **BPMN Process** (`Elsa.BpmnProcess`)
+
+- Studio offers it, but the default host does not run it.
+
+**Compensate** (`Elsa.Compensate`)
 
 - Studio offers it, but the default host does not run it.
 
@@ -91,10 +99,18 @@ catalog offers. The activity pages always state the kernel's behaviour. The gene
 
 - Studio offers it, but the default host does not run it.
 
+**Confirm** (`Elsa.Confirm`)
+
+- Studio offers it, but the default host does not run it.
+
 **Http Endpoint** (`Elsa.HttpEndpoint`)
 
 - Input **Authorize** (`Authorize`): Studio offers it, but the default host refuses a value on it.
 - Input **Policy** (`Policy`): Studio offers it, but the default host refuses a value on it.
+
+**Read Line** (`Elsa.ReadLine`)
+
+- Studio offers it, but the default host does not run it.
 
 **Bulk Dispatch Workflows** (`Elsa.BulkDispatchWorkflows`)
 
