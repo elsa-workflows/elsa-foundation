@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
@@ -82,7 +84,7 @@ public sealed class SendHttpRequest(
     [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential)]
     public string? Content { get; set; }
 
-    /// <summary>Content type (media type) for the request body. Defaults to <c>text/plain</c> when content is present.</summary>
+    /// <summary>Media type and optional charset for the request body. Defaults to <c>text/plain</c> with UTF-8.</summary>
     [ActivityInput(Key = nameof(ContentType), DefaultValue = "text/plain", DefaultSyntax = "Literal", Options = ["text/plain", "application/json"], Tier = InputTier.Optional)]
     public string? ContentType { get; set; }
 
@@ -200,9 +202,12 @@ public sealed class SendHttpRequest(
         if (Content is null)
             return;
 
-        var contentType = ContentType;
-        contentType = string.IsNullOrWhiteSpace(contentType) ? "text/plain" : contentType.Trim();
-        request.Content = new StringContent(Content, System.Text.Encoding.UTF8, contentType);
+        var mediaType = MediaTypeHeaderValue.Parse(string.IsNullOrWhiteSpace(ContentType) ? "text/plain" : ContentType.Trim());
+        var encoding = mediaType.CharSet is { Length: > 0 } charset ? Encoding.GetEncoding(charset.Trim('"')) : Encoding.UTF8;
+        mediaType.CharSet ??= encoding.WebName;
+        var content = new StringContent(Content, encoding);
+        content.Headers.ContentType = mediaType;
+        request.Content = content;
     }
 
     private string DetermineResponseOutcome(int status, bool isSuccess)

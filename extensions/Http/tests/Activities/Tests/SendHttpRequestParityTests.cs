@@ -71,6 +71,26 @@ public sealed class SendHttpRequestParityTests
     }
 
     [Fact]
+    public async Task A_declared_content_charset_encodes_the_body_and_is_sent_with_it()
+    {
+        byte[]? body = null;
+        string? charset = null;
+        await using var host = NewServices(StubTransport(request =>
+        {
+            var content = Assert.IsType<StringContent>(request.Content);
+            body = content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+            charset = content.Headers.ContentType?.CharSet;
+            return Respond(HttpStatusCode.OK, "ok");
+        }));
+
+        var completion = await SendAsync(host, content: "é", contentType: "text/plain; charset=iso-8859-1");
+
+        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
+        Assert.Equal(new byte[] { 0xe9 }, body);
+        Assert.Equal("iso-8859-1", charset);
+    }
+
+    [Fact]
     public async Task Null_content_sends_no_body()
     {
         await using var host = NewHost();
