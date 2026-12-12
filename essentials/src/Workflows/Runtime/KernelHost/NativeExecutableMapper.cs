@@ -434,13 +434,30 @@ public static class NativeExecutableMapper
                 contract.ContractVersion != node.ActivityTypeVersion ||
                 contract.DescriptorKind != kind || contract.Activation.DescriptorKind != kind ||
                 node.DescriptorPayload.ValueKind != JsonValueKind.Object ||
-                node.DescriptorPayload.EnumerateObject().Count() != 1 ||
                 !node.DescriptorPayload.TryGetProperty("typeAlias", out var value) ||
                 value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 } alias ||
-                alias != node.ActivityType || contract.Activation.Capability != alias || !JsonElement.DeepEquals(contract.DescriptorPayload, node.DescriptorPayload))
+                alias != node.ActivityType || contract.Activation.Capability != alias ||
+                !JsonElement.DeepEquals(contract.DescriptorPayload, node.DescriptorPayload) ||
+                !HasClrPayloadShape(node))
                 return null;
 
             return alias;
+        }
+
+        // A placed CLR activity carries the exact provenance stamped by ActivityTemplatePlacer, as well as its alias.
+        // Match every stamp field to the executable metadata and reject additional descriptor members.
+        private static bool HasClrPayloadShape(ExecutableNode node)
+        {
+            var count = node.DescriptorPayload.EnumerateObject().Count();
+            return count == 1 || count == 6 &&
+                Matches("definitionId") && Matches("definitionVersionId") && Matches("version", node.ActivityTypeVersion) &&
+                Matches("templateHash") && Matches("sourceReferenceId");
+
+            bool Matches(string property, string? expected = null) =>
+                node.Metadata.TryGetValue($"activity.{property}", out var stamp) &&
+                !string.IsNullOrWhiteSpace(stamp) && (expected is null || stamp == expected) &&
+                node.DescriptorPayload.TryGetProperty(property, out var value) &&
+                value.ValueKind == JsonValueKind.String && value.GetString() == stamp;
         }
 
         // ---- nodes -----------------------------------------------------------------------------------------------

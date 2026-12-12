@@ -172,6 +172,51 @@ public sealed class MappedRunTests
         Assert.Equal(Contract.ActorStatus.Finished, (await NativeTurn.StartAsync(workflow)).Status);
     }
 
+    [Theory]
+    [InlineData("definitionId", "activity-1", true)]
+    [InlineData("definitionId", "another-activity", false)]
+    [InlineData("unknown", "extra field", false)]
+    public void A_placed_CLR_leaf_requires_an_exact_descriptor_stamp(string field, string value, bool admitted)
+    {
+        const string activity = "Acme.Invoice";
+        const string version = "1.0.0";
+        var stamps = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["definitionId"] = "activity-1",
+            ["definitionVersionId"] = "version-1",
+            ["version"] = version,
+            ["templateHash"] = "template-1",
+            ["sourceReferenceId"] = "source-1"
+        };
+        var metadata = stamps.ToDictionary(stamp => $"activity.{stamp.Key}", stamp => stamp.Value, StringComparer.Ordinal);
+        stamps["typeAlias"] = activity;
+        stamps[field] = value;
+        var payload = JsonSerializer.SerializeToElement(stamps);
+        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, activity);
+        var contract = new ActivityContract(activity, version, activation.DescriptorKind, payload, [],
+            new(new("Object"), false, ActivityValuePolicy.Default, []), ["Done"], activation);
+        var node = new ExecutableNode("invoice", "invoice", activity, version,
+            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new Dictionary<string, RuntimeInputBinding>(), metadata, activityContract: contract);
+        var descriptor = new Activities.ActivityDescriptor(activity, version, Activities.ActivityKind.Leaf,
+            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
+        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer), nativeTwin: null);
+        var registry = new Activities.ActivityRegistry([registration]);
+
+        if (!admitted)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
+                NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry));
+            Assert.True(refusal.IsRegistrationRefusal);
+            return;
+        }
+
+        var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Root.Type);
+        Assert.Equal(activity, workflow.Root.Hosted!.Activity);
+    }
+
     [Fact]
     public void A_registered_leaf_preserves_its_catalog_admission_refusal()
     {
