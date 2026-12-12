@@ -123,6 +123,30 @@ class CorePairTests(unittest.TestCase):
         }
         for product, result in results.items():
             write(build / f"smoke/{product}.json", {key: value for key, value in result.items() if value is not None})
+        write(build / "smoke/paired-signin.json", {
+            "profile": "core", "platform": platform, "source_sha": SOURCE_SHA,
+            "package_run_id": RUN_ID, "package_manifest_sha256": self.manifest_sha256,
+            "serverImageId": images["server"]["config"], "studioImageId": images["studio"]["manifest"],
+            "network": "internal", "studioAuthentication": "enabled", "serverRestarted": True,
+            "tokenStore": "disposable-volume",
+            "fixture": {"environment": "Production", "serverUrl": "http://127.0.0.1:13000", "studioUrl": "http://127.0.0.1:14000",
+                        "serverCorsAllowedOrigin": "http://127.0.0.1:14000",
+                        "serverAllowedReturnUrlOrigin": "http://127.0.0.1:14000",
+                        "studioBackendBaseUrl": "http://127.0.0.1:13000",
+                        "seedIsDevelopmentOrDemo": False, "issuerIsDevelopmentOrDemo": False,
+                        "issuer": "https://elsa-identity.local/",
+                        "signingKey": "random-disposable-pkcs8-rsa2048",
+                        "encryptionKey": "separate-random-disposable", "studioAuthBypass": False},
+            "browser": {"result": "authenticated-workflow-definitions", "bootstrapStatus": 200,
+                        "tokenStatus": 200, "sessionStatus": "authenticated", "definitionsListStatus": 200,
+                        "definitionsListPath": "/design/workflows/definitions", "definitionsListItemCount": 0,
+                        "loadedListState": "empty",
+                        "loginFormSeen": True,
+                        "studioOriginAfterLogin": True, "secureContext": True},
+        })
+        receipt = json.loads((build / "smoke/paired-signin.json").read_bytes())
+        receipt["afterRestartBrowser"] = dict(receipt["browser"])
+        write(build / "smoke/paired-signin.json", receipt)
 
     def test_inventory_records_each_native_image(self):
         output = self.directory / "build"
@@ -197,10 +221,12 @@ class CorePairTests(unittest.TestCase):
         for build in builds:
             arch = json.loads((build / "inventory.json").read_bytes())["platform"].split("/")[1]
             self.assertEqual(sorted(path.name for path in (output / "provenance" / arch).iterdir()),
-                             ["server-smoke.json", "studio-smoke.json"])
+                             ["paired-signin.json", "server-smoke.json", "studio-smoke.json"])
             for product in REPOSITORIES:
                 self.assertEqual((output / "provenance" / arch / f"{product}-smoke.json").read_bytes(),
                                  (build / "smoke" / f"{product}.json").read_bytes())
+            self.assertEqual((output / "provenance" / arch / "paired-signin.json").read_bytes(),
+                             (build / "smoke/paired-signin.json").read_bytes())
 
     def test_pair_requires_core_smokes_of_the_inventoried_images(self):
         other = "sha256:" + "9" * 64
@@ -238,6 +264,52 @@ class CorePairTests(unittest.TestCase):
         with self.assertRaises(OSError):
             core_pair.pair(self.run, builds, self.directory / "pair", self.manifest_sha256)
         self.assertEqual(list(self.directory.glob(".core-pair-*")), [])
+
+    def test_paired_signin_requires_both_inventoried_images_and_normal_auth(self):
+        builds = self.builds()
+        build = builds[0]
+        entry = json.loads((build / "inventory.json").read_bytes())
+        path = build / "smoke/paired-signin.json"
+        original = json.loads(path.read_bytes())
+        cases = [
+            ("serverImageId", "sha256:" + "9" * 64, "wrong server image"),
+            ("studioImageId", "sha256:" + "9" * 64, "wrong studio image"),
+            ("platform", "linux/arm64", "wrong platform"),
+            ("source_sha", "c" * 40, "wrong source_sha"),
+            ("studioAuthentication", "disabled", "wrong studioAuthentication"),
+            ("browser.sessionStatus", "anonymous", "paired browser sign-in did not pass"),
+            ("afterRestartBrowser.tokenStatus", 500, "paired browser sign-in did not pass"),
+            ("browser.loadedListState", "rows", "paired browser sign-in did not pass"),
+            ("browser.definitionsListPath", "/design/workflows/definitions/unrelated",
+             "paired browser sign-in did not pass"),
+            ("fixture.serverAllowedReturnUrlOrigin", "http://elsewhere", "fixture changed the auth contract"),
+            ("fixture.signingKey", "missing", "fixture changed the auth contract"),
+            ("fixture.encryptionKey", "missing", "fixture changed the auth contract"),
+            ("serverRestarted", False, "did not prove a Server restart"),
+        ]
+        for field, value, message in cases:
+            with self.subTest(field=field):
+                changed = json.loads(json.dumps(original))
+                target = changed
+                parts = field.split(".")
+                for part in parts[:-1]:
+                    target = target[part]
+                target[parts[-1]] = value
+                write(path, changed)
+                self.assertFails(message, core_pair.check_paired_signin, build, entry)
+        path.unlink()
+        with self.assertRaises(OSError):
+            core_pair.pair(self.run, builds, self.directory / "pair", self.manifest_sha256)
+        self.assertFalse((self.directory / "pair").exists())
+
+    def test_paired_signin_accepts_the_exact_paged_collection_route(self):
+        build = self.builds()[0]
+        entry = json.loads((build / "inventory.json").read_bytes())
+        path = build / "smoke/paired-signin.json"
+        receipt = json.loads(path.read_bytes())
+        receipt["browser"]["definitionsListPath"] = "/design/workflows/definitions/page"
+        write(path, receipt)
+        self.assertEqual(core_pair.check_paired_signin(build, entry), receipt)
 
     def test_pair_requires_identical_resolutions(self):
         for lock, contents in (("nuplane.lock.json", SERVER_LOCK), ("packages.lock.json", RESTORE_LOCK)):

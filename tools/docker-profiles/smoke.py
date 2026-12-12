@@ -37,8 +37,8 @@ IDENTITY_SESSION_PATH = "/_elsa/identity/session"
 # The local sign-in provider id and kind the ASP.NET Core Identity feature advertises through bootstrap.
 LOCAL_IDENTITY_PROVIDER = "aspnetcore-identity"
 LOCAL_IDENTITY_KIND = "password"
-# The baked Core lock must carry the Identity API its matching Studio signs in through (#6619).
-CORE_REQUIRED_PACKAGES = ("elsa.foundation.identity.api",)
+# The baked Core lock must carry the Identity API and token issuer its matching Studio uses (#6619).
+CORE_REQUIRED_PACKAGES = ("elsa.foundation.identity.api", "elsa.foundation.identity.openiddict")
 COOKIE_DIRECTORY = "/tmp/elsa-profile-smoke"
 COOKIE_JAR = f"{COOKIE_DIRECTORY}/cookies"
 COOKIE_HEADER = f"{COOKIE_DIRECTORY}/cookie-header"
@@ -721,6 +721,15 @@ def verify_foundation_host_without_attention(image_id):
         raise RuntimeError("The Foundation host carries Elsa.Attention.Core")
 
 
+def disposable_signing_key():
+    """Return a fresh PKCS#8 RSA key for this private Core smoke fixture."""
+    generated = subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                               capture_output=True, check=True)
+    encoded = subprocess.run(["openssl", "pkcs8", "-topk8", "-nocrypt", "-outform", "DER"],
+                             input=generated.stdout, capture_output=True, check=True)
+    return base64.b64encode(encoded.stdout).decode("ascii")
+
+
 def verify_profile(args):
     providers = ("microsoft.entityframeworkcore.sqlite", "npgsql.entityframeworkcore.postgresql") if args.variant == ESSENTIALS else ()
     if args.variant == CORE:
@@ -736,6 +745,9 @@ def verify_profile(args):
             "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__IsDevelopmentOrDemo": "true",
         }
         settings["WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey"] = secrets.token_hex(32)
+        if args.variant == CORE:
+            settings["FoundationIdentityOpenIddict__SigningKey"] = disposable_signing_key()
+            settings["FoundationIdentityOpenIddict__EncryptionKey"] = secrets.token_hex(32)
         if args.variant == ESSENTIALS:
             settings["Secrets__EncryptionKey"] = secrets.token_hex(32)
         lines = [f"{SHELL_FEATURES}{name}={value}\n" for name, value in settings.items()]
@@ -744,6 +756,7 @@ def verify_profile(args):
             args.management_key = secrets.token_hex(32)
             lines.append(f"Elsa__ModuleManagement__ApiKey={args.management_key}\n")
         args.env_file.write_text("".join(lines))
+        args.env_file.chmod(0o600)
 
         if args.variant == CORE:
             verify_foundation_host_without_attention(args.image_id)
