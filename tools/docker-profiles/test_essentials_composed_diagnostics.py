@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -110,6 +110,32 @@ printf '%s\n' "Eager activation of shell 'default' failed (attempt 2); trying ag
                 self.assertEqual(evidence.capture_stopped_markers(directory), {"status": "invalid-marker"})
             finally:
                 connection.close()
+
+    def test_requires_exact_definitions_marker_for_each_shipped_format(self):
+        for expected_format, expected_definitions, wrong_definitions in (
+            (store.PRIOR, store.PRIOR_DEFINITIONS, store.CURRENT_DEFINITIONS),
+            (store.CURRENT, store.CURRENT_DEFINITIONS, store.PRIOR_DEFINITIONS),
+        ):
+            with self.subTest(format=expected_format), tempfile.TemporaryDirectory() as work:
+                directory = Path(work)
+                path = directory / store.KERNEL_DB
+                with closing(sqlite3.connect(path)) as connection, connection:
+                    connection.execute("CREATE TABLE KernelStoreVersions (Id, StoreSchema, MessageProtocol, JournalCodec)")
+                    connection.execute("CREATE TABLE Nodes (LeaseUntil)")
+                    connection.execute("INSERT INTO KernelStoreVersions VALUES (1, ?, ?, ?)", expected_format)
+                    connection.execute("INSERT INTO KernelStoreVersions VALUES (2, ?, ?, ?)", wrong_definitions)
+
+                with self.assertRaisesRegex(RuntimeError, "^Expected Actor definitions"):
+                    store.wait_for_no_owners(directory, expected_format, expected_definitions)
+
+                with closing(sqlite3.connect(path)) as connection, connection:
+                    connection.execute("UPDATE KernelStoreVersions SET StoreSchema = ?, MessageProtocol = ?, "
+                                       "JournalCodec = ? WHERE Id = 2", expected_definitions)
+
+                receipt = store.wait_for_no_owners(directory, expected_format, expected_definitions)
+                self.assertEqual(receipt["format"], expected_format)
+                self.assertEqual(receipt["definitions"], expected_definitions)
+                self.assertEqual(receipt["liveOwnerLeases"], 0)
 
     def test_captures_markers_between_verified_stop_and_removal_and_keeps_readiness_failure(self):
         actions = []
