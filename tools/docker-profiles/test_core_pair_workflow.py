@@ -144,6 +144,23 @@ class CorePairWorkflowTests(unittest.TestCase):
                      "tools/contributor-pair-proof/package-lock.json"):
             self.assertIn(path, jobs["source"])
 
+    def test_exact_packages_artifact_is_resolver_input_and_manifest_provenance(self):
+        jobs = blocks(self.producer, "jobs", 2)
+        source = jobs["source"]
+        package = jobs["package-run"]
+        self.assertIn(".workflow_run.id == $run and .workflow_run.head_sha == $sha", source)
+        self.assertIn("Expected one current Packages artifact", source)
+        self.assertIn("artifact-ids: ${{ steps.select.outputs.packages_artifact_id }}", source)
+        for field in ("id", "sha256"):
+            self.assertIn(f"${{{{ needs.source.outputs.packages_artifact_{field} }}}}", package)
+        self.assertIn('actions/artifacts/$PACKAGES_ARTIFACT_ID/zip', package)
+        self.assertIn('target=/input/packages.zip,readonly"', package)
+        self.assertIn('--packages-archive /input/packages.zip --packages-archive-sha256 "$PACKAGES_ARTIFACT_SHA256"',
+                      package)
+        self.assertIn('--source-sha "$COMMIT" --output /out/server', package)
+        self.assertIn('--server-versions-artifact-id "$PACKAGES_ARTIFACT_ID"', package)
+        self.assertIn('--server-versions-artifact-sha256 "$PACKAGES_ARTIFACT_SHA256"', package)
+
     def test_core_job_smokes_both_loaded_images_offline_before_upload(self):
         core = blocks(self.producer, "jobs", 2)["core"]
         names = list(steps(core))
