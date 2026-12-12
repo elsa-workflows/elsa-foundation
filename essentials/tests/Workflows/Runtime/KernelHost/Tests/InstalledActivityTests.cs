@@ -32,31 +32,13 @@ public sealed class InstalledActivityTests
     [InlineData("{\"MixedCase\":[false,7]}")]
     public async Task Registered_Inline_commits_its_required_result_including_explicit_null(string json)
     {
-        const string inline = "Elsa.Inline";
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var declaration = provider.GetServices<RuntimeActivityRegistration>()
-            .Single(candidate => candidate.ActivityType == typeof(Elsa.Activities.Primitives.Activities.Inline));
-        var source = new LegacyActivitySource([declaration], provider);
-        var registration = Assert.Single(source.Activities());
-        var registry = new KernelActivityRegistry(
-            FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => item.Descriptor.Type != inline), [source]);
         var value = JsonNode.Parse(json);
-        var type = new ValueTypeDescriptor("Any");
-        var descriptorType = typeof(ClrActivityDescriptor).FullName!;
-        var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = inline });
-        var contract = new ActivityContract(inline, registration.Descriptor.Version, descriptorType, descriptor,
-            [new("Expression", "Expression", type, isRequired: false, isNullable: true, hasDefault: false, null, ActivityValuePolicy.Default)],
-            new ActivityResultContract(type, isRequired: true, ActivityValuePolicy.Default, []), ["Done"],
-            new ActivityActivationRequirement(descriptorType, inline), SideEffectProfile.ReplaySafe);
-        var node = new ExecutableNode("inline", "inline", inline, registration.Descriptor.Version,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
-            new Dictionary<string, RuntimeInputBinding> { ["Expression"] = Literal("Expression", value, "Any") },
-            new Dictionary<string, string>(), activityContract: contract);
-        var root = Sequence("root", node, SetOutput("store", "observed", Result("Value", "inline", "$result")));
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
-        Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["inline"].Type);
+        var workflow = MapRegisteredPrimitive<Elsa.Activities.Primitives.Activities.Inline>(provider,
+            Literal("Expression", value, "Any"),
+            node => Sequence("root", node, SetOutput("store", "observed", Result("Value", node.ExecutableNodeId, "$result"))));
         using var scope = provider.CreateScope();
         var invoker = new RegisteredLeafInvocation(null);
 
@@ -68,6 +50,60 @@ public sealed class InstalledActivityTests
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.True(Assert.IsType<JsonObject>(turn.Output).TryGetPropertyValue("observed", out var observed));
         Assert.True(JsonNode.DeepEquals(value, observed));
+    }
+
+    [Theory]
+    [InlineData("[\"first\",2,true,null,\"last\"]", true)]
+    [InlineData("{\"not\":\"a list\"}", false)]
+    [InlineData("[\"first\",{\"not\":\"a line\"}]", false)]
+    public async Task Registered_WriteLines_preserves_scalar_coercion_and_invalid_list_faults(string json, bool valid)
+    {
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        var input = Literal("Lines", JsonNode.Parse(json));
+        if (valid)
+        {
+            var property = typeof(Elsa.Activities.Primitives.Activities.WriteLines).GetProperty("Lines")!;
+            var conversion = JsonConversionContract.For(property.PropertyType, property);
+            Assert.Equal(["first", "2", "true", "", "last"],
+                Assert.IsType<List<string>>(conversion.Read(input.LiteralValue!.Value, property.PropertyType)));
+        }
+
+        var workflow = MapRegisteredPrimitive<Elsa.Activities.Primitives.Activities.WriteLines>(provider, input, leaf => leaf);
+        using var scope = provider.CreateScope();
+        var invoker = new RegisteredLeafInvocation(null);
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        });
+
+        Assert.Equal(valid ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, turn.Status);
+        if (!valid)
+            Assert.Equal("writelines.lines.invalid", turn.SubStatus);
+    }
+
+    private static Native.Workflow MapRegisteredPrimitive<TActivity>(IServiceProvider services, RuntimeInputBinding input,
+        Func<ExecutableNode, ExecutableNode> arrange)
+    {
+        var declaration = services.GetServices<RuntimeActivityRegistration>().Single(candidate => candidate.ActivityType == typeof(TActivity));
+        var source = new LegacyActivitySource([declaration], services);
+        var registration = Assert.Single(source.Activities()).Descriptor;
+        var registry = new KernelActivityRegistry(
+            FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => item.Descriptor.Type != registration.Type), [source]);
+        var clrKind = typeof(ClrActivityDescriptor).FullName!;
+        var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = registration.Type });
+        var contract = new ActivityContract(registration.Type, registration.Version, clrKind, descriptor,
+            [new(input.InputKey, input.InputKey, input.TargetType, isRequired: false, isNullable: true, hasDefault: false, null, ActivityValuePolicy.Default)],
+            new ActivityResultContract(new ValueTypeDescriptor(registration.Result!.Type), isRequired: true, ActivityValuePolicy.Default, []), ["Done"],
+            new ActivityActivationRequirement(clrKind, registration.Type), SideEffectProfile.ReplaySafe);
+        var leaf = new ExecutableNode("leaf", "leaf", registration.Type, registration.Version,
+            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
+            new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input }, new Dictionary<string, string>(), activityContract: contract);
+        var workflow = NativeExecutableMapper.Map(Executable(arrange(leaf)), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["leaf"].Type);
+        return workflow;
     }
 
     [Fact]

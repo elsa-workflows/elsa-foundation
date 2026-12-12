@@ -408,6 +408,10 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                     : Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
                         .Read(JsonSerializer.SerializeToElement(admitted), property.PropertyType, report));
             }
+            catch (JsonException error) when (error is IRuntimeFaultClassification { FailureCode: { } code })
+            {
+                return Fault(code, isProtected ? $"{type.Name}'s protected input '{key}' could not be read." : error.Message);
+            }
             catch (Exception error) when (error is JsonException or NotSupportedException)
             {
                 return Fault("hosted.input-invalid", $"{type.Name}'s input '{key}' cannot be read as {property.PropertyType.Name}: {error.Message}");

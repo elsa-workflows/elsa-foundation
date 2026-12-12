@@ -36,7 +36,7 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Event), UseNativeTwin: true));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.PublishEvent), UseNativeTwin: true));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLine)));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLines), UseNativeTwin: true));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLines)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Log)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Fault)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Inline)));
