@@ -46,12 +46,46 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("keeps authoring available when the host does not expose Test Run operations", async ({ page }) => {
-  await page.goto("/?mode=activity-authoring&provider=agent&agent-workspace&no-test-run");
-  await expect(page.getByTestId("agent-editor")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Test Run", exact: true })).toHaveCount(0);
-  await expect(page.locator(".studio-split-button-primary")).toBeVisible();
-});
+for (const width of [360, 390, 1440]) for (const theme of ["light", "dark"]) {
+  test(`keeps Agent publication and more actions operable at ${width}px ${theme}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?mode=activity-authoring&provider=agent&agent-workspace&no-test-run&theme=${theme}`);
+    await expect(page.getByTestId("agent-editor")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Test Run", exact: true })).toHaveCount(0);
+    const toolbar = page.locator(".ad-authoring-toolbar-actions");
+    const review = toolbar.getByRole("button", { name: "Review & publish", exact: true });
+    const more = toolbar.getByRole("button", { name: "More activity actions", exact: true });
+    await expect(review).toBeVisible();
+    await expect(more).toBeVisible();
+    await toolbar.screenshot({ path: info.outputPath("agent-toolbar.png") });
+
+    const reviewBox = (await review.boundingBox())!;
+    const moreBox = (await more.boundingBox())!;
+    const overlap = reviewBox.x < moreBox.x + moreBox.width && moreBox.x < reviewBox.x + reviewBox.width &&
+      reviewBox.y < moreBox.y + moreBox.height && moreBox.y < reviewBox.y + reviewBox.height;
+    expect(overlap).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    const advanced = toolbar.getByText("Advanced", { exact: true });
+    await more.click();
+    await expect(advanced).toBeVisible();
+    await more.press("Escape");
+    await expect(advanced).toBeHidden();
+    await expect(more).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(advanced).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(advanced).toBeHidden();
+
+    await review.click();
+    const dialog = page.getByRole("dialog", { name: "Review & publish", exact: true });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Close publication review", exact: true }).click();
+    await expect(review).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+  });
+}
 
 for (const width of [390, 1440]) {
   test(`opens an Agent's current draft from its single collection row at ${width}px`, async ({ page }) => {

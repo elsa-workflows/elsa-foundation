@@ -202,6 +202,7 @@
   .ad-draft-editor .wf-editor-identity .studio-breadcrumb-current { display: block; overflow: hidden; text-overflow: ellipsis; }
   .ad-draft-editor .wf-editor-title > strong { min-height: 2lh; align-content: center; white-space: normal; overflow-wrap: anywhere; }
   .ad-draft-editor .ad-authoring-toolbar-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .ad-draft-editor-body.has-workspace-contribution .ad-authoring-toolbar-actions { display: flex; flex-wrap: wrap; }
   .ad-authoring-toolbar-actions > .wf-publish-actions { grid-column: 1 / -1; }
   .ad-authoring-toolbar-actions > button,
   .ad-authoring-more-actions > summary,
