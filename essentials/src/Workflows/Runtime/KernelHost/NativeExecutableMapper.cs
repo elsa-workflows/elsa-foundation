@@ -44,6 +44,9 @@ public static class NativeExecutableMapper
     public static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities) =>
         Map(executable, capabilities, definition: null);
 
+    /// <summary>The name the run's state keeps a workflow variable under: its declared name, or that name with a prefix when Native uses it itself (#6797).</summary>
+    internal static string NativeVariableName(string declaredName) => Mapping.NativeName(declaredName);
+
     internal static WorkflowExecutableIdentity? ReadMaterialSelection(string? token, string artifactId)
     {
         if (string.IsNullOrEmpty(token)) return null;
@@ -256,7 +259,7 @@ public static class NativeExecutableMapper
         /// and script read reaches the variable publication bound it to, by key and declaring scope. A name that starts
         /// with the prefix gets it too, so no two variables ever share a Native name.
         /// </summary>
-        private static string NativeName(string name) =>
+        internal static string NativeName(string name) =>
             ReservedNames.Contains(name, StringComparer.Ordinal) || name.StartsWith(OwnNamePrefix, StringComparison.Ordinal) ? OwnNamePrefix + name : name;
 
         private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);

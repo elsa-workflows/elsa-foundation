@@ -1880,6 +1880,32 @@ it("shows workflow outputs in run details while preserving payload format and re
   expect(outputs.textContent).toContain("Hidden by policy"); expect(outputs.textContent).not.toContain("must-never-render");
 });
 
+// Spec 1266: a kernel host has no variable lifecycle reads, but its run details carry each variable's current value.
+it("shows the current variable values in a Variables tab, with redacted, null and empty values told apart", async () => {
+  api.getWorkflowInstance.mockResolvedValue({ ...workflowDetails(), variables: [
+    { key: "total", name: "Total", value: 15, presence: "present", isRedacted: false },
+    { key: "note", name: "Note", value: null, presence: "null", isRedacted: false },
+    { key: "later", name: "Later", presence: "absent", isRedacted: false },
+    { key: "token", name: "Token", isRedacted: true, redactionReason: "The variable is sensitive." }
+  ] });
+  renderWorkbench("details");
+  const variablesTab = () => [...container.querySelectorAll<HTMLElement>("[aria-label='Run details tabs'] [role='tab']")]
+    .find(tab => tab.textContent === "Variables");
+  await vi.waitFor(() => expect(variablesTab()).toBeTruthy());
+  click(variablesTab());
+  await vi.waitFor(() => expect(container.querySelector("[aria-label='Current variable values']")).toBeTruthy());
+  const rows = [...container.querySelectorAll<HTMLElement>("[aria-label='Current variable values'] [role='listitem']")].map(row => row.textContent);
+  expect(rows).toEqual(["Total15", "Notenull", "LaterNo value", "TokenHidden: The variable is sensitive."]);
+});
+
+it("has no Variables tab when the host reads neither current values nor the variable lifecycle", async () => {
+  api.getWorkflowInstance.mockResolvedValue(workflowDetails());
+  renderWorkbench("details");
+  await vi.waitFor(() => expect(container.querySelector('[aria-label="Workflow outputs"]')).toBeTruthy());
+  await vi.waitFor(() => expect([...container.querySelectorAll("[aria-label='Run details tabs'] [role='tab']")].map(tab => tab.textContent))
+    .not.toContain("Variables"));
+});
+
 it.each([undefined, {}])("distinguishes unavailable workflow output evidence from no captured outputs (%s)", async outputs => {
   api.getWorkflowInstance.mockResolvedValue({ ...workflowDetails(), outputs });
   renderWorkbench("details");
