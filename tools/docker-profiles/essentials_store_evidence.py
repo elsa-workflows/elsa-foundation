@@ -12,7 +12,7 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from profile_acceptance import ProfileRequestError, execute
-from smoke import WRITE_LINE, docker, profile_activity, read_json, submit_lean_sequence
+from smoke import docker, profile_activity, read_json, submit_lean_sequence
 
 
 PRIOR = (3, 38, 1)
@@ -22,6 +22,9 @@ SQLITE_FILES = ("elsa-essentials.db", KERNEL_DB)
 EVENT = "Elsa.Activities.Primitives.Activities.Event"
 PUBLISH_EVENT = "Elsa.Activities.Primitives.Activities.PublishEvent"
 HISTORY_FIELDS = ("name", "executableNodeId", "activityExecutionId", "historyEventId", "physicalCommitId", "sequence")
+# The pinned predecessor was released before the activity catalog adopted short keys.
+PREDECESSOR_WRITE_LINE = "Elsa.Activities.Primitives.Activities.WriteLine"
+PREDECESSOR_SEQUENCE = "Elsa.Activities.Sequence.Activities.Sequence"
 TERMINAL_SUCCESS = ("Completed", "Finished")
 
 
@@ -116,8 +119,8 @@ def seal_manifest(manifest):
     return {"sha256": hashlib.sha256(payload).hexdigest(), "files": sum(len(item) == 3 for item in manifest)}
 
 
-def publish(container, name, activities):
-    definition, version = submit_lean_sequence(container, name, activities)
+def publish_predecessor(container, name, activities):
+    definition, version = submit_lean_sequence(container, name, activities, sequence_type=PREDECESSOR_SEQUENCE)
     publication = read_json(container, f"/publishing/workflows/{quote(version, safe='')}/publish", {})
     return {"definitionId": definition, "definitionVersionId": version, "artifactId": publication["artifactId"],
             "sourceReferenceId": publication["sourceReferenceId"]}
@@ -214,12 +217,12 @@ def prove_store_upgrade(start_server, receipt, *, work):
         "runtimeStimulus": "An ordinary saved Publish Event workflow, with no external services or start trigger configured",
     }
     with start_server("predecessor", original) as container:
-        fixture = publish(container, label, [
-            profile_activity(container, WRITE_LINE, "before", {"text": f"{label}-entered"}),
+        fixture = publish_predecessor(container, label, [
+            profile_activity(container, PREDECESSOR_WRITE_LINE, "before", {"text": f"{label}-entered"}),
             profile_activity(container, EVENT, "event-wait", {"EventName": event, "CanStartWorkflow": False}),
-            profile_activity(container, WRITE_LINE, "after", {"text": marker}),
+            profile_activity(container, PREDECESSOR_WRITE_LINE, "after", {"text": marker}),
         ])
-        producer = publish(container, f"{label}-publisher", [
+        producer = publish_predecessor(container, f"{label}-publisher", [
             profile_activity(container, PUBLISH_EVENT, "publish-event", {"EventName": event, "Payload": {"resumeFixture": True}}),
         ])
         run = read_json(container, f"/runtime/workflows/executables/{quote(fixture['artifactId'], safe='')}/execute", {
