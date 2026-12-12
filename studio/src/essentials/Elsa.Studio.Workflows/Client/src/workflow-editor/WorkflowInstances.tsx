@@ -111,6 +111,7 @@ import { RetainFlowViewport } from "../graph-authoring/RetainFlowViewport";
 import { VariableLifecyclePanel } from "../VariableLifecycleViews";
 import { supportsVariableLifecycleInspection, type VariableWriteFilter } from "../api/variableLifecycle";
 import { LostUpdateBadge } from "./VariableLifecycleEvidence";
+import { RunVariableValues } from "./RunVariableValues";
 import { ActivityPlaybackControls } from "./ActivityPlaybackControls";
 import { useActivityPlayback } from "./useActivityPlayback";
 import { ActivityPlaybackIdentityError, type PlaybackOccurrence } from "../api/activityPlayback";
@@ -3404,15 +3405,19 @@ function WorkflowInstanceInspector({
   const openActivityEvidence = (evidenceId: string) => {
     onSelectActivityExecution(evidenceId);
   };
+  // Spec 1266: the run's current variable values, on a host that reads them.
+  const currentVariables = Array.isArray(details?.variables) ? details.variables : null;
+  const variablesShown = lifecycleSupported !== false || currentVariables !== null;
   const tabs: WorkflowEditorPanelTab[] = [
     { id: "activity", title: "Activity", order: 1, icon: <ActivityIcon size={14} />, render: () => null },
     { id: "issues", title: incidentCount > 0 ? `Issues (${incidentCount})` : "Issues", order: 2, icon: <AlertCircle size={14} />, render: () => null },
-    ...(lifecycleSupported !== false ? [{ id: "variables", title: "Variables", order: 3, icon: <Variable size={14} />, render: () => null }] : []),
+    ...(variablesShown ? [{ id: "variables", title: "Variables", order: 3, icon: <Variable size={14} />, render: () => null }] : []),
     { id: "details", title: "Details", order: 4, icon: <SlidersHorizontal size={14} />, render: () => null }
   ];
   const lostUpdateWarningCount = details?.lostUpdateWarningCount ?? 0;
-  // A host without the variable lifecycle reads has no Variables tab: a request for it shows Activity.
-  const shownTab: InstanceInspectorTab = activeTab === "variables" && lifecycleSupported === false ? "activity" : activeTab;
+  // A host without the variable lifecycle reads, whose run details carry no current values, has no Variables tab: a
+  // request for it shows Activity.
+  const shownTab: InstanceInspectorTab = activeTab === "variables" && !variablesShown ? "activity" : activeTab;
   // T026: the run's lost-update count opens the write history filtered to lost updates.
   const openLostUpdates = () => {
     setLifecycleFilter(current => ({ filter: { outcome: "lostUpdateWarning" }, version: current.version + 1 }));
@@ -3502,14 +3507,18 @@ function WorkflowInstanceInspector({
                   focusInputKey={focusInputKey}
                   onSelectEvidence={openActivityEvidence}
                 />
-              ) : shownTab === "variables" && lifecycleSupported === null ? (
-                <div className="wf-empty">Loading variables...</div>
               ) : shownTab === "variables" ? (
-                <VariableLifecyclePanel
-                  key={`${summary.workflowExecutionId}:${lifecycleFilter.version}`}
-                  context={context}
-                  workflowExecutionId={summary.workflowExecutionId}
-                  initialFilter={lifecycleFilter.filter} />
+                <>
+                  {currentVariables ? <RunVariableValues variables={currentVariables} /> : null}
+                  {lifecycleSupported === null && !currentVariables ? <div className="wf-empty">Loading variables...</div> : null}
+                  {lifecycleSupported === true ? (
+                    <VariableLifecyclePanel
+                      key={`${summary.workflowExecutionId}:${lifecycleFilter.version}`}
+                      context={context}
+                      workflowExecutionId={summary.workflowExecutionId}
+                      initialFilter={lifecycleFilter.filter} />
+                  ) : null}
+                </>
               ) : shownTab === "issues" ? (
                 <>
                   <WorkflowIncidentList

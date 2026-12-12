@@ -48,6 +48,7 @@ using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa3.Activities.Design.Import.Contracts;
@@ -712,11 +713,40 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         if (run is null)
             return new([], null);
         var result = await run.BrowseAsync(new(workflowExecutionId, RuntimeStorePageRequest.MaximumLimit), null, CancellationToken.None);
+        var state = await WithRootVariablesAsync(run.State);
         if (result is null)
-            return new([], run.State);
+            return new([], state);
 
         Assert.Equal(result.Page.TotalCount, result.Page.Items.Count);
-        return new(result.Page.Items.Select(item => item.Execution).ToArray(), run.State);
+        return new(result.Page.Items.Select(item => item.Execution).ToArray(), state);
+    }
+
+    /// <summary>
+    /// The run with its root variable frame, as the instance details route reads it (spec 1266), once the run no longer
+    /// runs: the kernel keeps the current values in the run's committed state, not in the state the browse read returns.
+    /// A redacted variable is left out of the frame.
+    /// </summary>
+    private async Task<WorkflowExecutionState> WithRootVariablesAsync(WorkflowExecutionState state)
+    {
+        if (state.Status == WorkflowExecutionStatus.Running || state.RootVariableFrame is not null)
+            return state;
+        var details = await GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}");
+        if (details["variables"] is not JsonArray variables)
+            return state;
+        var type = new ValueTypeDescriptor("Object");
+        var values = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
+        foreach (var variable in variables.OfType<JsonObject>().Where(variable => variable["isRedacted"]?.GetValue<bool>() != true))
+            values[variable["key"]!.GetValue<string>()] = variable["presence"]?.GetValue<string>() switch
+            {
+                "present" => ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(variable["value"]), ValueProtectionPolicy.InstanceInline),
+                "null" => ValueEnvelope.Null(type, ValueProtectionPolicy.InstanceInline),
+                _ => ValueEnvelope.Absent(type, ValueProtectionPolicy.InstanceInline)
+            };
+        return state with
+        {
+            RootVariableFrame = new VariableFrameState($"{state.WorkflowExecutionId}:workflow", "workflow", state.WorkflowExecutionId,
+                parentFrameId: null, VariableFrameKind.Root, values)
+        };
     }
 
     /// <summary>

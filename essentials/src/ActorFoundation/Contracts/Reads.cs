@@ -93,6 +93,18 @@ public interface IActorTerminalOutputReads
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Optional read of an actor's committed state, under the host's bound scope, for the actor type that owns the state to
+/// project for inspection (spec 1266). It answers the state of the last commit, never an uncommitted one. An isolated
+/// scope reads only an isolated Test Run root; an ordinary scope reads only an ordinary root. Null denotes a missing,
+/// retired or unreadable actor.
+/// </summary>
+public interface IActorCommittedStateReads
+{
+    ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>Optional bounded access to the retained, actor-local sequence of committed journal entries.</summary>
 public interface IActorSequencedJournalReads
 {

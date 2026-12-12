@@ -18,6 +18,12 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
 - Run details authorize structure and sensitive values for the exact committed Actor run. The retained
   API admits an isolated Test Run only through its matching scope and Actor binding. Balanced runs
   report boundary-level inspection because one Actor turn can commit several activities.
+- Run details list each workflow variable's current value (`variables`, spec 1266): the value the run's last commit
+  holds, read from the committed Native state through the foundation's optional `IActorCommittedStateReads`, while the
+  run runs, is suspended or has ended. A reader without the sensitive-inspect permission sees each variable redacted, as
+  outputs are; a sensitive declaration is redacted for every reader. A run whose state or executable cannot be read
+  (a store read that timed out or failed transiently included), and a published activity's Test Run, carry no
+  `variables`.
 - Run details mark the activity timeline for separate loading in Studio. Browse and point inspection use the Native model's committed Full journal,
   including Flowchart runs. The timeline uses turn times and shows activity order and nesting. For runs already in
   progress when this evidence was introduced, the timeline begins with the first recorded frame start.
