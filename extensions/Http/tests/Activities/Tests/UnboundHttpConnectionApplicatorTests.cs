@@ -1,4 +1,5 @@
 using Elsa.Activities.Http.Connections;
+using Elsa.Activities.Runtime.Core.Models;
 using Xunit;
 using RuntimeActivityExecutionContext = Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext;
 
