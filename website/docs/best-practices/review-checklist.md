@@ -152,15 +152,15 @@ The list on [Draw a diagram people can read](readable-diagram.md) explains the d
 
 ### [Call another system](call-a-system.md)
 
-- [ ] No variable holds a credential, a token or a key.
-- [ ] No input, header or address holds a credential, a token or a key.
-- [ ] Every Send HTTP Request has a connection.
-- [ ] Every Send HTTP Request has a Timeout, or its step description says that the default of 60 seconds is meant.
-- [ ] Every Send HTTP Request has its Failed, Timeout and Unmatched status code outcomes connected.
-- [ ] No reusable activity exists only to wrap one call.
-- [ ] No script builds an address from configuration.
-- [ ] No Send HTTP Request with the same connection and address appears in more than one workflow.
-- [ ] No step after a call reads a field of the result to find out whether the call worked.
+- [ ] No variable contains a credential, a token or a key.
+- [ ] No input, header or address contains a credential, a token or a key.
+- [ ] Each Send HTTP Request has a connection.
+- [ ] Each Send HTTP Request has a Timeout, or its step description says that the default timeout of 60 seconds is correct.
+- [ ] On each Send HTTP Request, the Failed, Timeout and Unmatched status code outcomes go to a next step.
+- [ ] No reusable activity contains only one request and nothing more.
+- [ ] No script makes an address from configuration.
+- [ ] No two workflows contain a Send HTTP Request with the same connection and the same address.
+- [ ] No step after a request reads a field of the result to know if the request was successful.
 
 ### [Map data between shapes](transform-data.md)
 

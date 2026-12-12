@@ -127,11 +127,11 @@ The tables below are taken from the "Building blocks" section of every page. Eac
 
 | Building block | Kind | You need it when |
 |---|---|---|
-| "Get policy" and one activity per business operation on a system | Connector activity | The same Send HTTP Request, with the same settings, appears in more than one workflow, or a call needs more than an address and a body |
-| An activity in place of a reusable activity that wraps one call | Connector activity | A reusable activity has a fixed technical input and output, no business decision and many callers, and callers pass it the same constant every time, such as the name of the system |
-| Outcomes named after the business answers, and a fault when the system cannot be reached or answers outside its contract | Connector activity | A caller checks the content of the result to find out whether the call worked |
-| A named connection per system, for each environment | Connection | An address, a token or a key would otherwise be typed into a step, a header or a variable, or a script assembles an address or reads credentials |
-| Credentials in the secret store, referenced by the connection | Host setting | A credential is stored in a definition or in a run |
+| "Get policy" and one activity for each business operation on a system | Connector activity | The same Send HTTP Request, with the same settings, is in more than one workflow. Or a request needs more than an address and a body |
+| An activity that replaces a reusable activity with only one request | Connector activity | A reusable activity has a fixed technical input and output, no business decision and many callers. All callers give it the same constant, such as the name of the system |
+| Outcomes with the names of the business answers, and a fault when the system is not available or gives an answer outside its contract | Connector activity | A caller reads the content of the result to know if the request was successful |
+| A named connection for each system, in each environment | Connection | Without it, a person types an address, a token or a key into a step, a header or a variable. Or a script makes an address or reads credentials |
+| Credentials in the secret store, with a reference from the connection | Host setting | A definition or a run contains a credential |
 
 ### [Map data between shapes](../best-practices/transform-data.md)
 
