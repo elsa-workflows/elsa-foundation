@@ -53,8 +53,8 @@ internal static class ScriptChecks
     {
         yield return Workflow("script-values", Sequence("root",
                 Inline("inline", Expr("x * 2")).Capture("doubled"),
-                RunJavaScript("sum", "sum", Literal(new JsonObject { ["a"] = 3, ["b"] = 4 })).Capture("sum", "Value"),
-                RunJavaScript("blank", " ").Capture("blank", "Value"),
+                TestWf.Script("sum", "sum", Literal(new JsonObject { ["a"] = 3, ["b"] = 4 })).Capture("sum", "Value"),
+                TestWf.Script("blank", " ").Capture("blank", "Value"),
                 Set("out", "output", Expr("doubled + ' ' + sum + ' ' + blank")), Hold()),
             ("x", 3), ("doubled", null), ("sum", null), ("blank", "unset"), ("output", null));
 
@@ -64,14 +64,14 @@ internal static class ScriptChecks
         yield return Workflow("script-routes", Sequence("root",
                 Flowchart("flow",
                     [
-                        RunJavaScript("plain", "pick", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
+                        TestWf.Script("plain", "pick", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
                         Set("p", "first", "done"),
                         Set("wrong", "first", "approve"),
-                        RunJavaScript("choose", "choose", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
+                        TestWf.Script("choose", "choose", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
                         Set("c", "second", "approve"),
-                        RunJavaScript("number", "choose", Literal(new JsonObject { ["choice"] = "7" }), Literal(new JsonArray(7, "eight"))),
+                        TestWf.Script("number", "choose", Literal(new JsonObject { ["choice"] = "7" }), Literal(new JsonArray(7, "eight"))),
                         Set("n", "third", "7"),
-                        RunJavaScript("done", "choose", Literal(new JsonObject { ["choice"] = "Done" }), Literal(new JsonArray("approve"))),
+                        TestWf.Script("done", "choose", Literal(new JsonObject { ["choice"] = "Done" }), Literal(new JsonArray("approve"))),
                         Set("d", "fourth", "done"),
                     ],
                     [
@@ -86,7 +86,7 @@ internal static class ScriptChecks
         yield return Workflow("script-selects", Sequence("root",
                 Flowchart("several",
                     [
-                        RunJavaScript("both", "several", null, Literal(new JsonArray("approve", "reject"))),
+                        TestWf.Script("both", "several", null, Literal(new JsonArray("approve", "reject"))),
                         Set("a", "approved", "yes"),
                         Set("r", "rejected", "yes"),
                         Set("x", "done", "yes"),
@@ -94,7 +94,7 @@ internal static class ScriptChecks
                     [new("both", "a", "approve"), new("both", "r", "reject"), new("both", "x")]),
                 Flowchart("empty",
                     [
-                        RunJavaScript("none", "empty", null, Literal(new JsonArray("approve", "reject"))).Capture("noneRan", "Value"),
+                        TestWf.Script("none", "empty", null, Literal(new JsonArray("approve", "reject"))).Capture("noneRan", "Value"),
                         Set("nd", "noneDone", "yes"),
                         Set("na", "noneApproved", "yes"),
                     ],
@@ -108,7 +108,7 @@ internal static class ScriptChecks
                 Flowchart("gated",
                     [
                         Set("split", "started", "yes"),
-                        RunJavaScript("none", "empty", null, Literal(new JsonArray("approve"))),
+                        TestWf.Script("none", "empty", null, Literal(new JsonArray("approve"))),
                         Set("other", "otherRan", "yes"),
                         Set("j", "joined", "yes"),
                     ],
@@ -120,31 +120,31 @@ internal static class ScriptChecks
         // The program's copy of its arguments is its own.
         yield return Workflow("script-frozen", Sequence("root",
                 Set("args", "args", Literal(new JsonObject { ["a"] = 1 })),
-                RunJavaScript("touch", "touch", Var("args")),
+                TestWf.Script("touch", "touch", Var("args")),
                 Set("out", "output", Expr("'' + args.a")), Hold()),
             ("args", null), ("output", null));
 
         // The workflow's UndefinedAsNull policy (spec 1232) reaches the engine with each program.
         foreach (var policy in new[] { false, true })
         {
-            var root = Sequence("root", RunJavaScript("js", "policy").Capture("output", "Value"), Hold());
+            var root = Sequence("root", TestWf.Script("js", "policy").Capture("output", "Value"), Hold());
             yield return new Workflow($"script-policy-{policy}", root, new Dictionary<string, JsonNode?> { ["output"] = null }) { UndefinedAsNull = policy };
         }
 
-        yield return Workflow("script-throws", RunJavaScript("js", "throw"));
+        yield return Workflow("script-throws", TestWf.Script("js", "throw"));
         // The engine's own timeout, with the turn's token not cancelled, faults the activity.
-        yield return Workflow("script-timeout", RunJavaScript("js", "timeout"));
-        yield return Workflow("script-number", RunJavaScript("js", Binding.Literal(5)));
+        yield return Workflow("script-timeout", TestWf.Script("js", "timeout"));
+        yield return Workflow("script-number", TestWf.Script("js", Binding.Literal(5)));
         // A blank script reads no arguments, as the old core builds no request for one.
-        yield return Workflow("script-blank-arguments", Sequence("root", RunJavaScript("js", " ", Literal(new JsonArray(1))).Capture("v", "Value"), Set("o", "output", "ran"), Hold()), ("output", null));
-        yield return Workflow("script-arguments", RunJavaScript("js", "sum", Literal(new JsonArray(1, 2))));
-        yield return Workflow("script-outcomes", RunJavaScript("js", "sum", Literal(new JsonObject { ["a"] = 1, ["b"] = 2 }), Literal(new JsonArray(new JsonObject()))));
+        yield return Workflow("script-blank-arguments", Sequence("root", TestWf.Script("js", " ", Literal(new JsonArray(1))).Capture("v", "Value"), Set("o", "output", "ran"), Hold()), ("output", null));
+        yield return Workflow("script-arguments", TestWf.Script("js", "sum", Literal(new JsonArray(1, 2))));
+        yield return Workflow("script-outcomes", TestWf.Script("js", "sum", Literal(new JsonObject { ["a"] = 1, ["b"] = 2 }), Literal(new JsonArray(new JsonObject()))));
         Binding Possible() => Literal(new JsonArray("approve", "reject"));
         // A name outside Done and the possible outcomes, and an invalid completion value, fault as on the default runtime.
-        yield return Workflow("script-undeclared", RunJavaScript("js", "choose", Literal(new JsonObject { ["choice"] = "maybe" }), Possible()));
-        yield return Workflow("script-invalid", RunJavaScript("js", "invalid", null, Possible()));
+        yield return Workflow("script-undeclared", TestWf.Script("js", "choose", Literal(new JsonObject { ["choice"] = "maybe" }), Possible()));
+        yield return Workflow("script-invalid", TestWf.Script("js", "invalid", null, Possible()));
         // Done stands alone in a selection, as on the default runtime.
-        yield return Workflow("script-done-plus", RunJavaScript("js", "doneplus", null, Possible()));
+        yield return Workflow("script-done-plus", TestWf.Script("js", "doneplus", null, Possible()));
         foreach (var child in new[] { "script-throws", "script-timeout", "script-number", "script-arguments", "script-outcomes",
                      "script-undeclared", "script-invalid", "script-done-plus" })
             yield return Workflow("script-parent-" + child, Sequence("root", Dispatch("child", child, wait: true).Capture("result"), Hold()), ("result", null));

@@ -319,7 +319,7 @@ public sealed class MappingRefusalTests
 
         var node = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All).Nodes["script"];
 
-        Assert.Equal(typeof(Kernel.Native.RunJavaScript), node.Type);
+        Assert.Equal(typeof(Kernel.Native.RegisteredLeaf), node.Type);
         Assert.Equal(new Kernel.Native.HostVariableRead("total", "total"), Assert.Single(node.Script!.Variables));
     }
 

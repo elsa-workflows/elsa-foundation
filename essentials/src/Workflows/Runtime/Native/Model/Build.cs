@@ -112,14 +112,6 @@ public static class Wf
 
     public static Node Inline(string id, Binding expression) => Node<Inline>(id, ("Expression", expression));
 
-    public static Node RunJavaScript(string id, Binding script, Binding? arguments = null, Binding? possibleOutcomes = null)
-    {
-        var node = Node<RunJavaScript>(id, ("Script", script));
-        if (arguments is not null) node.Inputs["Arguments"] = arguments;
-        if (possibleOutcomes is not null) node.Inputs["PossibleOutcomes"] = possibleOutcomes;
-        return node;
-    }
-
     public static Node Timer(string id, string interval) => Node<Timer>(id, ("Interval", interval));
     public static Node Cron(string id, string expression) => Node<Cron>(id, ("Expression", expression));
 

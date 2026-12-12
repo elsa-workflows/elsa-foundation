@@ -63,7 +63,7 @@ public sealed class KernelFirstBurstGateTests
             Assert.False(type.IsDefined(typeof(TimerWaitAttribute), false), type.Name);
         // None of these is effect-free: loops, waits, output, scripts and anything that sends or calls out.
         foreach (var type in new[] { typeof(While), typeof(For), typeof(ForEach), typeof(Do), typeof(Delay), typeof(Event), typeof(Kernel.Native.Timer),
-            typeof(PublishEvent), typeof(DispatchWorkflow), typeof(RunJavaScript), typeof(SendEmail), typeof(CallService), typeof(HttpEndpoint),
+            typeof(PublishEvent), typeof(DispatchWorkflow), typeof(Elsa.Activities.Scripting.Activities.RunJavaScript), typeof(SendEmail), typeof(CallService), typeof(HttpEndpoint),
             typeof(WriteLines), typeof(If), typeof(Switch), typeof(Flowchart) })
             Assert.False(type.IsDefined(typeof(EffectFreeAttribute), false), type.Name);
     }

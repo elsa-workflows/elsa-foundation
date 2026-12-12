@@ -7,10 +7,15 @@ internal static partial class Compiled
 {
     public static void RegisterFixtureActivities(IServiceCollection services) =>
         services.AddSingleton<Activities.IActivityRegistry>(provider =>
-            FixtureActivityRegistry(provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All));
+        {
+            using var scope = provider.CreateScope();
+            var capabilities = provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All;
+            var scripts = ScriptSource(scope.ServiceProvider).Activities().ToArray();
+            return FixtureActivityRegistry(capabilities, additional: scripts);
+        });
 
     public static Activities.IActivityRegistry FixtureActivityRegistry(KernelHostCapabilities capabilities,
-        IEnumerable<Activities.IActivitySource>? sources = null)
+        IEnumerable<Activities.IActivitySource>? sources = null, IEnumerable<Activities.ActivityRegistration>? additional = null)
     {
         var registrations = Kernel.Native.NativeActivityCatalog.Supported.Select(pair => LegacyActivitySource.Register(new Activities.ActivityRegistration(
             new Activities.ActivityDescriptor(pair.Key, "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
@@ -24,6 +29,6 @@ internal static partial class Compiled
                 "Elsa.HttpEndpoint" when !capabilities.HttpEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
                 _ => null
             }), pair.Value, pair.Value));
-        return new Activities.ActivityRegistry(registrations, sources);
+        return new Activities.ActivityRegistry(registrations.Concat(additional ?? []), sources);
     }
 }

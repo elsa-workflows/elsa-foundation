@@ -12,6 +12,6 @@ public sealed partial class RunJavaScript
 
     ValueTask<Native.Transition> Native.IScopedRegisteredLeaf.ExecuteAsync(Native.NativeHostedCall call,
         IServiceProvider services, string? admittedConnectionTenant, CancellationToken cancellationToken) =>
-        Native.NativeScriptInvocation.RunAsync(call.Inputs[ScriptKey], call.Inputs[ArgumentsKey], call.Inputs[PossibleOutcomesInputKey],
-            call.ScriptEvaluator, call.ScriptState, call.UndefinedAsNull, designerResult: true, cancellationToken);
+        RegisteredScriptInvocation.RunAsync(call.Inputs[ScriptKey], call.Inputs[ArgumentsKey], call.Inputs[PossibleOutcomesInputKey],
+            call.ScriptEvaluator, call.ScriptState, call.UndefinedAsNull, cancellationToken);
 }

@@ -28,4 +28,12 @@ public static class TestWf
 {
     public static Node Post(string id, Binding url, Binding? body = null, string method = "POST") =>
         body is null ? Wf.Node<PostHttp>(id, ("Url", url), ("Method", method)) : Wf.Node<PostHttp>(id, ("Url", url), ("Method", method), ("Body", body));
+
+    public static Node Script(string id, Binding script, Binding? arguments = null, Binding? possibleOutcomes = null)
+    {
+        var node = Wf.Node<RunJavaScript>(id, ("Script", script));
+        if (arguments is not null) node.Inputs["Arguments"] = arguments;
+        if (possibleOutcomes is not null) node.Inputs["PossibleOutcomes"] = possibleOutcomes;
+        return node;
+    }
 }

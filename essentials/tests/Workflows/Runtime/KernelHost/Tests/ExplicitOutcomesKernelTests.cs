@@ -154,8 +154,9 @@ public sealed class ExplicitOutcomesKernelTests
     {
         var root = Node("decide", Types.RunJavaScript, [Literal("Script", "return complete(null, []);", "String")]);
 
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root)),
-            new NativeExecutionOptions { Scripts = new SelectsNothing() });
+        using var services = ScriptFixtureServices();
+        var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services),
+            new NativeExecutionOptions { Scripts = new SelectsNothing(), RunRegisteredLeaf = ScriptFixtureRunner(services) });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
     }

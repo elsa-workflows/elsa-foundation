@@ -144,7 +144,6 @@ internal sealed class NativeActivityShape
         // ExposeIndex passes by name: Native's ForEach hides currentIndex when it is off (spec 1256).
 
         Add(typeof(Native.Inline)).Results["$result"] = new("");
-        Designer(typeof(Native.RunJavaScript)).Results["result"] = new("value");
 
         var userTask = Add(typeof(Native.CreateUserTask));
         userTask.Results["$result"] = new("");

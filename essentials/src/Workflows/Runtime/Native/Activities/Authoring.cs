@@ -247,7 +247,7 @@ public class ActivityContext
     /// <summary>The host's outbound HTTP, for an activity that runs as a background job; null where the host composes none.</summary>
     public NativeHttpOptions? Http { get; internal init; }
 
-    /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
+    /// <summary>The host's script engine, for <c>RunJavaScript</c>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
 
     /// <summary>
@@ -261,7 +261,7 @@ public class ActivityContext
     /// </remarks>
     public INativeStepState? StepState { get; internal init; }
 
-    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
+    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <c>RunJavaScript</c> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
     /// <summary>The workflow's <see cref="Workflow.DefaultOnNull"/>, which a hosted activity's inputs are admitted under.</summary>
@@ -460,7 +460,7 @@ internal static class RegisteredLeaf
 }
 
 /// <summary>
-/// The host's script engine for <see cref="RunJavaScript"/>: it runs a program that sees its arguments as <c>args</c>, a
+/// The host's script engine for <c>RunJavaScript</c>: it runs a program that sees its arguments as <c>args</c>, a
 /// writable local copy (spec 1228), and returns the program's result and its outcome selection on separate channels
 /// (spec 1208 FR-007): only a returned <c>complete(result, outcomes)</c> selects, and any other returned value is the
 /// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does. It reads workflow

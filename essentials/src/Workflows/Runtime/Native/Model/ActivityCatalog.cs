@@ -28,7 +28,6 @@ public static class NativeActivityCatalog
         ["Elsa.WriteLines"] = typeof(WriteLines),
         ["Elsa.Fault"] = typeof(Fault),
         ["Elsa.Inline"] = typeof(Inline),
-        ["Elsa.RunJavaScript"] = typeof(RunJavaScript),
         ["Elsa.CreateUserTask"] = typeof(CreateUserTask),
         ["Elsa.Event"] = typeof(Event),
         ["Elsa.PublishEvent"] = typeof(PublishEvent),

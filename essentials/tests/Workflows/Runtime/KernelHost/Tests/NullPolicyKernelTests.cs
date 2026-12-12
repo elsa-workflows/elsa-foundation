@@ -161,11 +161,18 @@ public sealed class NullPolicyKernelTests
             new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new Kernel.Native.NativeExecutionOptions { UseStructuralJournal = true });
     }
 
-    private static Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false) =>
-        NativeTurn.StartAsync(NativeExecutableMapper.Map(WithValuePolicies(Executable(root,
+    private static async Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false)
+    {
+        using var services = ScriptFixtureServices();
+        var executable = WithValuePolicies(Executable(root,
             new RuntimeVariableDeclaration("retry-count", "RetryCount", new Elsa.Primitives.Models.ValueTypeDescriptor("Int32"), Durable, null),
             new RuntimeVariableDeclaration("customer-name", "CustomerName", new Elsa.Primitives.Models.ValueTypeDescriptor("String"), Durable, null)),
-            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new Kernel.Native.NativeExecutionOptions { Scripts = new NullScripts(), UseStructuralJournal = structuralJournal });
+            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull));
+        return await NativeTurn.StartAsync(MapRegisteredScript(executable, services), new Kernel.Native.NativeExecutionOptions
+        {
+            Scripts = new NullScripts(), RunRegisteredLeaf = ScriptFixtureRunner(services), UseStructuralJournal = structuralJournal
+        });
+    }
 
     // A script engine whose every script gives null, as `return null;` does.
     private sealed class NullScripts : Kernel.Native.INativeScripts

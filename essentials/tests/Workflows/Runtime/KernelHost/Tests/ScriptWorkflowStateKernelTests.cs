@@ -407,13 +407,14 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables)
     {
         var executable = Executable(root, variables);
-        var workflow = NativeExecutableMapper.Map(policies is null ? executable : WithValuePolicies(executable, policies));
+        var workflow = MapRegisteredScript(policies is null ? executable : WithValuePolicies(executable, policies), _provider);
         var options = MappedRunTests.GraphOutputOptions();
         options = new Native.NativeExecutionOptions
         {
             ValidateGraphOutput = options.ValidateGraphOutput,
             // The engine the kernel shell composes, so the step state is seen to reach the evaluator through it.
             Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = ScriptFixtureRunner(_provider),
         };
         return await NativeTurn.StartAsync(workflow, options);
     }

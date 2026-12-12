@@ -65,7 +65,7 @@ public sealed class ReadableResultsKernelTests
         var workflow = type == Types.SendHttpRequest ? MapRegisteredHttp(executable) : NativeExecutableMapper.Map(executable);
 
         Assert.Equal(new Native.ResultBinding("producer", path), workflow.Nodes["reader"].Inputs["Text"]);
-        if (type == Types.SendHttpRequest)
+        if (type is Types.SendHttpRequest or Types.RunJavaScript)
             Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["producer"].Type);
         else
             Assert.True(MappingStructureTests.LiteralOf(workflow.Nodes["producer"], "DesignerResult")!.GetValue<bool>());
@@ -231,7 +231,14 @@ public sealed class ReadableResultsKernelTests
         var root = Sequence("root", [Node("script", Types.RunJavaScript, Inputs(Types.RunJavaScript)), .. Reads("script", "$result", "result")]);
         var result = value is null ? null : JsonNode.Parse(value);
 
-        var output = await RunAsync(root, new Native.NativeExecutionOptions { Scripts = new Returns(result, returned: value is not null) });
+        using var services = ScriptFixtureServices();
+        var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services), new Native.NativeExecutionOptions
+        {
+            Scripts = new Returns(result, returned: value is not null),
+            RunRegisteredLeaf = ScriptFixtureRunner(services)
+        });
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        var output = turn.Output!.AsObject();
 
         var designer = Designer(new Elsa.Activities.Scripting.Activities.RunJavaScriptResult(value is null ? null : JsonDocument.Parse(value).RootElement));
         AssertJson(designer, output["$result"]);
