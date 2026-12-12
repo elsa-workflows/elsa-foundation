@@ -1,0 +1,75 @@
+name: Core native AMD64 evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact approved Core producer source SHA
+        required: true
+        type: string
+      producer_run_id:
+        description: Successful Docker Images run ID, attempt 1
+        required: true
+        type: string
+      core_pair_artifact_id:
+        description: Core pair Actions artifact ID
+        required: true
+        type: string
+      core_pair_archive_sha256:
+        description: Verified Core pair ZIP SHA-256, without prefix
+        required: true
+        type: string
+      core_package_run_artifact_id:
+        description: Matching Core package run Actions artifact ID
+        required: true
+        type: string
+      core_package_run_archive_sha256:
+        description: Verified package run ZIP SHA-256, without prefix
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: core-native-amd64-${{ inputs.source_sha }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'elsa-workflows/elsa-foundation' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.actor == 'sfmskywalker' && github.triggering_actor == 'sfmskywalker'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Verify the native runner and approved producer archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_SOURCE: ${{ inputs.source_sha }}
+          CORE_PRODUCER_RUN: ${{ inputs.producer_run_id }}
+          CORE_PAIR_ARTIFACT: ${{ inputs.core_pair_artifact_id }}
+          CORE_PAIR_SHA256: ${{ inputs.core_pair_archive_sha256 }}
+          CORE_PACKAGE_RUN_ARTIFACT: ${{ inputs.core_package_run_artifact_id }}
+          CORE_PACKAGE_RUN_SHA256: ${{ inputs.core_package_run_archive_sha256 }}
+        run: python3 tools/docker-profiles/core_amd64_evidence.py prepare
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: qualification-source
+          persist-credentials: false
+      - name: Verify the loaded images, readiness and stock catalog
+        run: python3 tools/docker-profiles/core_amd64_evidence.py qualify
+      - name: Retain the native test receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-amd64-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/core-amd64-evidence/
+          if-no-files-found: warn
+          retention-days: 14
