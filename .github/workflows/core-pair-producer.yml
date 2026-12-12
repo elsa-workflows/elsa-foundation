@@ -91,7 +91,10 @@ jobs:
           for path in .github/workflows/core-pair-producer.yml tools/docker-profiles/oci_layout.py \
               tools/docker-profiles/core_package_run.py tools/docker-profiles/core_pair.py \
               tools/docker-profiles/plan_core_pair.py tools/docker-profiles/smoke.py \
-              tools/docker-profiles/profile_acceptance.py studio/docker/profiles/essentials/smoke.py; do
+              tools/docker-profiles/profile_acceptance.py tools/docker-profiles/core_pair_signin.py \
+              tools/contributor-pair-proof/core-signin.mjs tools/contributor-pair-proof/package.json \
+              tools/contributor-pair-proof/package-lock.json \
+              studio/docker/profiles/essentials/smoke.py; do
             if [[ "$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$REQUESTED_COMMIT" --jq .sha || true)" != \
                   "$(git rev-parse "HEAD:$path")" ]]; then
               echo "::error::$path at $REQUESTED_COMMIT differs from main at $GITHUB_SHA. Dispatch a newer main commit."
@@ -421,6 +424,17 @@ jobs:
           python3 tools/docker-profiles/core_pair.py inventory --plan "$plan" --package-run "$run" \
             --platform "linux/$ARCH" --output "$RUNNER_TEMP/core-build"
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Install locked Playwright harness for paired sign-in
+        working-directory: tools/contributor-pair-proof
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          docker pull --platform "linux/$ARCH" \
+            mcr.microsoft.com/playwright@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
+
       # Both smokes run the loaded images with networking off. The pair job checks each result names the
       # inventoried image and records it in the core-pair artifact under provenance/<arch>/.
       - name: Smoke both Core images offline
@@ -450,6 +464,9 @@ jobs:
           python3 studio/docker/profiles/essentials/smoke.py "${images[studio]}" --profile core \
             --context "$RUNNER_TEMP/plan/studio" --output "$logs/studio"
           cp "$logs/studio/smoke.json" "$build/smoke/studio.json"
+          python3 tools/docker-profiles/core_pair_signin.py --inventory "$build/inventory.json" \
+            --server-image "${images[server]}" --studio-image "${images[studio]}" \
+            --output "$build/smoke/paired-signin.json"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
