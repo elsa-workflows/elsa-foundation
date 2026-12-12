@@ -90,9 +90,8 @@ module's availability reason for the pinned activity version.
   `HttpRoutes` and `NativeSchedules` built over it. A host passes `ServedWorkflow` as
   `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` over its executable store as
   `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
-- `KernelHostCapabilities` is a value the host gives its `KernelServing`, not a contract: what its foundation runs
-  (schedules, timers, child workflows, self-sends, whether its HTTP edge serves wait routes, and which installed .NET
-  activities it runs, through `RegisteredLeafInvocation`). The coordinator maps with it, so a node that needs more is refused
+- `KernelHostCapabilities` describes what the foundation runs, including schedules, timers, child workflows, self-sends,
+  and whether its HTTP edge serves wait routes. The coordinator maps with it, so a node that needs more is refused
   as `definition_unsupported`.
 - A registered leaf runs from the activity registry factory bound when its executable is mapped. The engine invokes
   the bound leaf within the shell scope ([mapping rules](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).

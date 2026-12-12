@@ -218,9 +218,8 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         }
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync));
-        // A singleton, as the shell's KernelServing that holds it in its capabilities is: it keeps no state of a run, and each
-        // run takes its services from a scope of its own (KernelShellRuntime.ScopedInstalledActivities).
-        services.AddSingleton(sp => new RegisteredLeafInvocation(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
+        // The mapper binds the registered factory. The invoker admits it within this activation's service scope.
+        services.AddSingleton(new RegisteredLeafInvocation(types: null));
         // #6396: an installed activity with a connection input resolves the connection through a service that registers the
         // revealed credentials with the mask, under the activity's invocation; RegisteredLeafInvocation masks fault text with it.
         // Scoped, so it holds only the values of the run whose scope it belongs to.
@@ -243,8 +242,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                 {
                     HttpEndpoints = httpSelection.IsSelected(sp),
                     UserTaskWaits = storage.TakesUserTaskWaits,
-                    Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions)),
-                    HostedActivities = sp.GetRequiredService<RegisteredLeafInvocation>()
+                    Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions))
                 },
                 publicationScope: persistenceScope)
             {
