@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.Hosting;
+using Elsa.ActorFoundation.TestSupport;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Elsa.Workflows.Runtime.KernelHosting;
@@ -14,6 +15,8 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// Architect finding N3 on #6876: the kernel's user-task runtime reads a run's committed checkpoint through the foundation's
 /// <see cref="IActorCommittedStateReads"/> (spec 1266), bound with the ingress when the shell opens its foundation.
 /// </summary>
+/// <remarks>The ordinary-tenant cases use contract scopes, which do not bind the process-wide Embedded tenant; the isolated
+/// case derives its scope from the suite's configured host tenant, as the kernel host tests bind it.</remarks>
 public sealed class KernelUserTaskRuntimeReadTests
 {
     private const string TenantId = "tenant-a";
@@ -23,7 +26,7 @@ public sealed class KernelUserTaskRuntimeReadTests
     [Fact]
     public async Task OpenReadsTheCommittedCheckpointInTheRuntimeTenant()
     {
-        var tenant = EmbeddedTenant.Bind(TenantId);
+        var tenant = ContractScopes.Bind(TenantId);
         var reads = new Reads(new CommittedActorCheckpoint(null, ActorStatus.Finished, Parked: false));
         var runtime = Runtime(tenant);
         runtime.Bind(null!, reads);
@@ -38,7 +41,7 @@ public sealed class KernelUserTaskRuntimeReadTests
     [Fact]
     public async Task AParkedCheckpointKeepsTheTaskPendingRecovery()
     {
-        var runtime = Runtime(EmbeddedTenant.Bind(TenantId));
+        var runtime = Runtime(ContractScopes.Bind(TenantId));
         var reads = new Reads(new CommittedActorCheckpoint(null, ActorStatus.Running, Parked: true));
         runtime.Bind(null!, reads);
 
@@ -52,7 +55,7 @@ public sealed class KernelUserTaskRuntimeReadTests
     public async Task AnIsolatedScopeReadsNoTaskCheckpoint()
     {
         var reads = new Reads(new CommittedActorCheckpoint(null, ActorStatus.Running, Parked: true));
-        var isolated = EmbeddedTenant.Isolate(EmbeddedTenant.Bind(TenantId), "workflow-test-run");
+        var isolated = EmbeddedTenant.Isolate(EmbeddedTenant.Bind(PersistenceScope.DefaultValue), "workflow-test-run");
         var runtime = Runtime(isolated);
         runtime.Bind(null!, reads);
 
@@ -63,7 +66,7 @@ public sealed class KernelUserTaskRuntimeReadTests
     [Fact]
     public async Task ReadsBeforeTheFoundationOpensAreUnavailable()
     {
-        var runtime = Runtime(EmbeddedTenant.Bind(TenantId));
+        var runtime = Runtime(ContractScopes.Bind(TenantId));
 
         var error = await Assert.ThrowsAsync<UserTaskException>(async () =>
             await runtime.OpenAsync(TenantId, Recipient, "review", Request, CancellationToken.None));
@@ -73,7 +76,7 @@ public sealed class KernelUserTaskRuntimeReadTests
     [Fact]
     public void AFoundationWithoutCommittedStateReadsRefusesUserTaskWaits()
     {
-        var runtime = Runtime(EmbeddedTenant.Bind(TenantId));
+        var runtime = Runtime(ContractScopes.Bind(TenantId));
 
         var error = Assert.Throws<InvalidOperationException>(() => runtime.Bind(null!, new PlainReads()));
         Assert.Equal("This store does not support Actor user task waits.", error.Message);
