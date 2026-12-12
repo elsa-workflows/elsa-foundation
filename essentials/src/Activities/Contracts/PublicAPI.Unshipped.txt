@@ -353,6 +353,8 @@ Elsa.Activities.ActivityTransition.Kind.get -> Elsa.Activities.ActivityTransitio
 Elsa.Activities.ActivityTransition.Kind.init -> void
 Elsa.Activities.ActivityTransition.Outcome.get -> string?
 Elsa.Activities.ActivityTransition.Outcome.init -> void
+Elsa.Activities.ActivityTransition.Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.ActivityTransition.Outcomes.init -> void
 Elsa.Activities.ActivityTransition.Result.get -> System.Text.Json.JsonElement?
 Elsa.Activities.ActivityTransition.Result.init -> void
 Elsa.Activities.ActivityTransition.State.get -> System.Text.Json.JsonElement?

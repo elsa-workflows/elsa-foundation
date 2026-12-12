@@ -258,13 +258,18 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             call.IterationPath, call.Attempt, call.EffectKey, cancellationToken));
         if (transition.Effects is { Count: > 0 } || transition.Waits is { Count: > 0 })
             return Fault("hosted.transition-invalid", $"'{call.Activity}' returned effects or waits from a leaf.");
+        if (transition.Kind == Contracts.ActivityTransitionKind.Complete)
+        {
+            var result = transition.Result is { } value ? JsonNode.Parse(value.GetRawText()) : null;
+            return transition.Outcomes is { } outcomes
+                ? Native.Transition.Selecting(result, outcomes)
+                : new(Native.TransitionKind.Complete, result, transition.Outcome ?? "Done");
+        }
         var fault = transition.Fault is { } failure
             ? new Native.ActivityFault(failure.Code, failure.Message) { Category = failure.Category, FaultType = failure.FaultType }
             : null;
         return transition.Kind switch
         {
-            Contracts.ActivityTransitionKind.Complete => new(Native.TransitionKind.Complete,
-                transition.Result is { } result ? JsonNode.Parse(result.GetRawText()) : null, transition.Outcome ?? "Done"),
             Contracts.ActivityTransitionKind.Fault => new(Native.TransitionKind.Fault, Fault: fault),
             Contracts.ActivityTransitionKind.Cancel => new(Native.TransitionKind.Cancel, Outcome: "Cancelled", Fault: fault),
             _ => Fault("hosted.suspend-unsupported", $"'{call.Activity}' did not finish when it ran.")

@@ -1,10 +1,15 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
+using Declared = Elsa.Activities;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -14,6 +19,79 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class ExplicitOutcomesKernelTests
 {
+    private const string RegisteredChoice = "Tests.RegisteredChoice";
+
+    [Theory]
+    [InlineData(false, "default", new[] { "Done" })]
+    [InlineData(false, "single", new[] { "Approved" })]
+    [InlineData(false, "ordered", new[] { "Audit", "Approved" })]
+    [InlineData(false, "none", new string[0])]
+    [InlineData(true, "ordered", new[] { "Audit", "Approved" })]
+    [InlineData(true, "none", new string[0])]
+    public async Task A_registered_leaf_preserves_its_outcome_selection(bool background, string shape, string[] expected)
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredChoiceActivity>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
+
+        var leaf = new ExecutableNode("choice", "choice", RegisteredChoice, "1.0.0",
+            new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, RuntimeActivityDescriptor.InitialSchemaVersion,
+                JsonSerializer.SerializeToElement(new { })),
+            new Dictionary<string, RuntimeInputBinding> { ["Shape"] = Literal("Shape", shape, "String") }, new Dictionary<string, string>(),
+            background ? ActivityExecutionPlacement.Background : ActivityExecutionPlacement.Inline);
+        string[] ports = ["Done", "Approved", "Audit"];
+        var targets = ports.Select(port => SetOutput(port, port, Literal("Value", true))).ToArray();
+        var root = Node("chart", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "choice",
+            connections = ports.Select(port => new { source = new { nodeId = "choice", port }, target = new { nodeId = port } })
+        }), slots: [Slot("Flowchart.Activities", [leaf, .. targets])]);
+        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var invoker = new RegisteredLeafInvocation(null);
+        var selections = new List<IReadOnlyList<string>>();
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions
+        {
+            RunRegisteredLeaf = async (call, token) =>
+            {
+                var transition = await invoker.RunAsync(scope.ServiceProvider, call, token);
+                selections.Add(transition.Selection);
+                return transition;
+            }
+        });
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+        if (background)
+        {
+            Assert.Single(turn.Jobs);
+            turn = await turn.FinishJobsAsync(model);
+        }
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(expected, Assert.Single(selections));
+        var routed = turn.Output?.AsObject().Select(member => member.Key) ?? [];
+        Assert.Equal(expected.Order(StringComparer.Ordinal), routed.Order(StringComparer.Ordinal));
+    }
+
+    [Declared.Activity(RegisteredChoice), Declared.Version("1.0.0")]
+    [Declared.ActivityOutcome("Done"), Declared.ActivityOutcome("Approved"), Declared.ActivityOutcome("Audit")]
+    public sealed class RegisteredChoiceActivity : Declared.Activity<bool>
+    {
+        [Declared.ActivityInput]
+        public string Shape { get; set; } = "";
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) => new(Shape switch
+        {
+            "default" => Complete(true) with { Outcome = null },
+            "single" => Complete(true, "Approved"),
+            "ordered" => Complete(true) with { Outcomes = ["Audit", "Approved"] },
+            "none" => Complete(true) with { Outcomes = [] },
+            _ => throw new InvalidOperationException("The choice test needs a known selection.")
+        });
+    }
+
     // Spec 1208 FR-012a (the Done rule), from the removed HttpDrives: with expected codes every response selects its code
     // or the catch-all, never Done; without them a success selects Done.
     [Theory]
