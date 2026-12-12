@@ -1517,14 +1517,11 @@ export function toWorkflowVariables(values: unknown[]): VariableDefinition[] {
 function fromVariableEditorRecords(values: unknown[]) {
   return values.map(value => {
     if (!isRecord(value)) return value;
-    const { storageDriverType, default: defaultValue, ...rest } = value;
-    const authoredDefault = isRecord(defaultValue)
-      ? { syntax: defaultValue.expressionType, value: defaultValue.value }
-      : null;
+    const { storageDriverType, default: defaultValue, initialValue: _initialValue, ...rest } = value;
     return {
       ...rest,
       storageDriverKey: typeof storageDriverType === "string" ? storageDriverType : "",
-      initialValue: authoredDefault
+      ...(isRecord(defaultValue) && { initialValue: { syntax: defaultValue.expressionType, value: defaultValue.value } })
     };
   });
 }
