@@ -69,6 +69,10 @@ public sealed record BackgroundArgs(string Workflow, string Node, string Frame, 
     /// <summary>The exact executable remembered when this job was issued, when the run selected one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExecutableSelection { get; init; }
+
+    /// <summary>The frame's committed attempt (a durable external node commits 1 before it runs); 0 when none was committed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Attempt { get; init; }
 }
 
 public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault, IReadOnlyList<string>? Outcomes = null);
@@ -551,7 +555,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var path = IterationPath(frame);
             var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target))), path, EffectKeyOf(frame, path))
             {
-                ExecutableSelection = executable?.ExecutableSelection
+                ExecutableSelection = executable?.ExecutableSelection,
+                Attempt = frame.Attempt
             };
             turn.RecordFrameStart(frame);
             var jobTimeout = node.JobTimeout ?? TimeoutInput(node, arguments.Inputs);
@@ -712,7 +717,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
             // A job whose deadline passed completes an activity that names a timeout outcome on it (SendHttpRequest's Timeout).
-            if (finished.Error == "timeout" && node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is [BackgroundAttribute { TimeoutOutcome: { } timedOut }])
+            if (finished.Error == "timeout" && BackgroundPlacement(node) is { TimeoutOutcome: { } timedOut })
                 await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
             else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
             else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r)
@@ -744,6 +749,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
         {
             Scripts = options.Scripts,
+            StepState = StepStateFor(frame),
             UndefinedAsNull = _wf.UndefinedAsNull,
             DefaultOnNull = _wf.DefaultOnNull,
             OnWarning = warning => Warn(frame, warning),
@@ -820,6 +826,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     private async ValueTask ApplyAsync(Frame frame, Transition t)
     {
+        // A script step's writes apply only with its completion (spec 1264): cancelled, it applies none. A script step never
+        // suspends, so its state is dropped on suspension too; ADR 0090 decision 6 would commit the changes up to a suspension,
+        // which a suspending step that uses a step state would have to do here.
+        if (t.Kind != TransitionKind.Complete) TakeStepState(frame);
         // Each child the transition starts, read off the host once: that answer both checks the start and makes it.
         var children = ChildTargets(frame, t, out var refused);
         if (refused is not null)
@@ -855,6 +865,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (t.Kind == TransitionKind.Complete && t.Effects?.OfType<ExitEffect>().FirstOrDefault() is { } exit)
         {
             foreach (var effect in t.Effects) if (effect is not ExitEffect) Do(frame, effect, children);
+            // An exit ends the workflow without completing the step: no script step exits, so a step state is dropped here.
+            TakeStepState(frame);
             Exit(frame, exit);
             return;
         }
@@ -1088,6 +1100,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             NotifyParent(frame, outcome, null, outcomes, faulted: true);
             return;
         }
+        // A script step's own writes (spec 1264), taken now so that a step that faults below drops them unapplied.
+        var script = TakeStepState(frame);
         // A capture's conversion is applied before anything is written, so a value that does not convert faults the
         // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
         // request that timed out) captures nothing to convert: null stays null.
@@ -1115,13 +1129,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             captured.Add((variable, written));
         }
+        // A script step's writes are checked with its captures, before anything is written (spec 1264, ADR 0090 decision 6).
+        List<(string Variable, JsonNode? Value)>? scripted = null;
+        if (script is not null && (scripted = CheckScriptWrites(frame, script)) is null) return;
         // Under Fault, a lost update refuses the whole step before any of its writes applies (spec 1221 FR-012, #6796).
-        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable))) return;
+        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable).Concat(scripted?.Select(write => write.Variable) ?? []))) return;
+        if (script is not null && !ApplyScriptState(frame, script)) return;
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
         DisposeLexicalScopes(frame.Id);
         if (result is not null) _s.Results[frame.Node] = result;
+        // The script's writes first and the captures last, so a capture of the same variable wins (ADR 0090 decision 6).
+        foreach (var (variable, value) in scripted ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         NotifyParent(frame, outcome, result, outcomes);
@@ -1175,18 +1195,25 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Record(string entry) => turn.Record(entry);
 
+    // A background node's placement: its class's BackgroundAttribute, or an installed activity's own (spec 1263); null inline.
+    private static NativeBackgroundPlacement? BackgroundPlacement(Node node) =>
+        node.Hosted?.Background ?? (node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is [BackgroundAttribute declared]
+            ? new NativeBackgroundPlacement(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome)
+            : null);
+
     // The job timeout a background activity takes from one of its inputs (BackgroundAttribute.TimeoutInput), else its default.
     private static TimeSpan? TimeoutInput(Node node, JsonObject inputs)
     {
-        if (node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is not [BackgroundAttribute { TimeoutInput: { } input } background]) return null;
-        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one takes the default
-        // (the activity faults on a refused one when its job runs).
-        return ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
+        if (BackgroundPlacement(node) is not { } background) return null;
+        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one, or no timeout
+        // input at all, takes the default (the activity faults on a refused one when its job runs).
+        return background.TimeoutInput is { } input && ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
             : background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
     }
 
     internal void Fail(Frame frame, ActivityFault fault)
     {
+        TakeStepState(frame);
         if (CaptureIntervention(frame, fault) || RaiseIncident(frame, fault)) return;
         CloseInbox(frame.Id, "faulted");
         _s.Frames.Remove(frame.Id);

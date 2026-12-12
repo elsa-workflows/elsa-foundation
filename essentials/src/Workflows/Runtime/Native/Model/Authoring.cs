@@ -68,6 +68,19 @@ public sealed record HostParameter(string Name, Binding Value);
 /// the node only when the script reads it.
 /// </summary>
 public sealed record HostVariableRead(string Name, string? Variable, string? Refusal = null);
+
+/// <summary>
+/// The workflow state a script node may use (#6792, spec 1264): the variables it may read and write, nearest scope first,
+/// each name once, with the Native variable that serves it or why this host refuses it; the names that are read-only to
+/// it (a loop's item and index); and whether it may use <c>workflowState</c> (outputs, correlation id, instance name).
+/// </summary>
+/// <remarks>Interim piece of ADR 0101 slice 3 (#6779): the mapper fills it from the node's pinned plans, naming no activity type.</remarks>
+public sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IReadOnlyList<string> ReadOnly, bool WorkflowState)
+{
+    /// <summary>Whether two accesses give a script the same state, for the recovery comparison.</summary>
+    public bool SameAs(ScriptAccess? other) => other is not null && WorkflowState == other.WorkflowState &&
+        Variables.SequenceEqual(other.Variables) && ReadOnly.SequenceEqual(other.ReadOnly, StringComparer.Ordinal);
+}
 public sealed record ResultBinding(string Node, string? Path) : Binding;
 public sealed record ExpressionBinding(string Text) : Binding;
 
@@ -168,6 +181,9 @@ public sealed class Node(string id, Type type)
     public string? Slot { get; set; }
     /// <summary>The time allowed for a background activity's job.</summary>
     public TimeSpan? JobTimeout { get; init; }
+    /// <summary>For a script node: the workflow state its script may use (#6792, spec 1264); null where it uses none.</summary>
+    /// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
+    public ScriptAccess? Script { get; set; }
     /// <summary>
     /// Strict read-modify-write (spec 1221 FR-012): a write built on a read another write has since changed faults the
     /// step, and none of its writes apply. Set by the activity type or by an engineer through the design API.
@@ -215,7 +231,8 @@ public sealed class Workflow
             if (node.Structure is not null && node.Type != typeof(HostedComposite))
                 throw new InvalidOperationException($"Node '{node.Id}' in '{id}' carries a compiled structure and is no installed composite.");
             node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true } && node.Type == typeof(HostedActivity);
-            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute));
+            // An installed activity runs in the background by its own placement (spec 1263); any other by its class.
+            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Type == typeof(HostedActivity) && node.Hosted?.Background is not null;
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
             if (node.Type == typeof(Switch)) Switch.Validate(node, id);
