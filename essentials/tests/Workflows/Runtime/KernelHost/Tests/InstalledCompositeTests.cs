@@ -426,13 +426,13 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
-    public void A_leaf_on_the_public_contract_stays_refused_and_unavailable()
+    public void A_leaf_on_the_public_contract_is_available_and_maps_its_pin()
     {
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => Map(Executable(Composite("leaf", Leaf))));
-
-        Assert.Contains("does not run the implementation registered", refused.Reason, StringComparison.Ordinal);
+        var workflow = Map(Executable(Composite("leaf", Leaf)));
+        Assert.Equal(Leaf, workflow.Root.Hosted!.Activity);
+        Assert.Equal("1.0.0", workflow.Root.Hosted.PinnedVersion);
         var registry = new KernelActivityRegistry(Registrations(), []);
-        Assert.NotNull(registry.Find(Leaf, "1.0.0")!.Unavailable);
+        Assert.Null(registry.Find(Leaf, "1.0.0")!.Unavailable);
         Assert.Null(registry.Find(InOrder, "1.0.0")!.Unavailable);
     }
 

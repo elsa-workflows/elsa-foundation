@@ -11,6 +11,7 @@ using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Contracts = Elsa.Activities;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
@@ -28,6 +29,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
 {
     private static readonly ConcurrentDictionary<PropertyInfo, JsonConversionContract> Conversions = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();
+    private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> RegisteredInputProperties = new();
     private static readonly ConcurrentDictionary<PropertyInfo, bool> AcceptsNull = new();
 
     /// <summary>Why this host does not run the installed activity registered under <paramref name="activity"/>, or null.</summary>
@@ -183,16 +185,18 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     private async ValueTask<Native.Transition> RunUnmaskedAsync(IServiceProvider services, Native.NativeHostedCall call, string invocation,
         bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask, CancellationToken cancellationToken)
     {
-        IActivity activity;
+        object activity;
         if (call.PinnedVersion is { } pin)
         {
-            var registry = services.GetService<Elsa.Activities.IActivityRegistry>();
+            var registry = services.GetService<Contracts.IActivityRegistry>();
             var registration = registry?.Find(call.Activity, pin);
-            if (registration is null || LegacyActivitySource.BridgeFor(registration) is not { NativeTwin: null })
+            if (registration is null || registration.Descriptor.Kind != Contracts.ActivityKind.Leaf ||
+                LegacyActivitySource.BridgeFor(registration) is { NativeTwin: not null })
                 return Fault("hosted.unavailable", $"Install a compatible registration for {call.Activity} at pinned version {pin}.");
             if (registration.Unavailable is { } unavailable)
                 return Fault("hosted.unavailable", unavailable);
-            activity = ((LegacyActivitySource.LegacyImplementation)registration.Create(services)).Activity;
+            var implementation = registration.Create(services);
+            activity = implementation is LegacyActivitySource.LegacyImplementation legacy ? legacy.Activity : implementation;
         }
         else
         {
@@ -203,14 +207,21 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         var type = activity.GetType();
         try
         {
+            var properties = activity is Contracts.IActivity
+                ? RegisteredInputProperties.GetOrAdd(type, DiscoverRegistered)
+                : InputProperties.GetOrAdd(type, Discover);
             // Checked on the type the host created, pinned or not, before any input is set or the activity runs.
             // Spec 1260: the same code and message a connection applicator refuses with for a closed admission.
-            if (!appliesConnections && BoundConnection(type, call) is { } connection)
+            if (!appliesConnections && BoundConnection(properties, call) is { } connection)
                 return NotAdmitted(type, connection);
-            if (Hydrate(activity, type, call) is { } invalid) return invalid;
+            if (Hydrate(activity, properties, call) is { } invalid) return invalid;
             if (call.Secrets.Count > 0 &&
-                await SetSecretsAsync(activity, type, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
+                await SetSecretsAsync(activity, properties, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
                 return unresolved;
+            if (activity is Contracts.IActivity registered)
+                return await RunRegisteredAsync(registered, call, cancellationToken);
+            if (activity is not IActivity legacy)
+                return Fault("hosted.unavailable", $"'{call.Activity}' did not create an activity leaf.");
             var context = new ActivityExecutionContext(call.Instance, invocation,
                 $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
                 cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null)
@@ -218,7 +229,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 // Spec 1232: an activity that evaluates a script itself passes the workflow's policy on.
                 UndefinedAsNull = call.UndefinedAsNull,
             };
-            return await activity.ExecuteAsync(context) switch
+            return await legacy.ExecuteAsync(context) switch
             {
                 // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no
                 // kernel form yet, so it faults here instead of quietly taking one branch.
@@ -243,6 +254,26 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         }
     }
 
+    private static async ValueTask<Native.Transition> RunRegisteredAsync(Contracts.IActivity activity, Native.NativeHostedCall call,
+        CancellationToken cancellationToken)
+    {
+        var transition = await activity.ExecuteAsync(new Contracts.ActivityExecutionContext(call.Instance, call.Node,
+            call.IterationPath, call.Attempt, call.EffectKey, cancellationToken));
+        if (transition.Effects is { Count: > 0 } || transition.Waits is { Count: > 0 })
+            return Fault("hosted.transition-invalid", $"'{call.Activity}' returned effects or waits from a leaf.");
+        var fault = transition.Fault is { } failure
+            ? new Native.ActivityFault(failure.Code, failure.Message) { Category = failure.Category, FaultType = failure.FaultType }
+            : null;
+        return transition.Kind switch
+        {
+            Contracts.ActivityTransitionKind.Complete => new(Native.TransitionKind.Complete,
+                transition.Result is { } result ? JsonNode.Parse(result.GetRawText()) : null, transition.Outcome ?? "Done"),
+            Contracts.ActivityTransitionKind.Fault => new(Native.TransitionKind.Fault, Fault: fault),
+            Contracts.ActivityTransitionKind.Cancel => new(Native.TransitionKind.Cancel, Outcome: "Cancelled", Fault: fault),
+            _ => Fault("hosted.suspend-unsupported", $"'{call.Activity}' did not finish when it ran.")
+        };
+    }
+
     /// <summary>A credential input takes a secret, and the host composes no secret resolver or no secret mask (spec 1263).</summary>
     public const string SecretUnavailableCode = "hosted.secret-unavailable";
 
@@ -255,14 +286,17 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     // Spec 1263: each credential input bound to a secret gets the secret's current value, resolved now, under the tenant whose
     // secrets this run may read (the one whose connections it gets), and registered with the mask before it is set, so the
     // fault this host records is masked. A message names the input and a code, never a value or the store's error text.
-    private static async ValueTask<Native.Transition?> SetSecretsAsync(IActivity activity, Type type, Native.NativeHostedCall call,
+    private static async ValueTask<Native.Transition?> SetSecretsAsync(object activity, IReadOnlyDictionary<string, PropertyInfo> properties, Native.NativeHostedCall call,
         IServiceProvider services, IRuntimeSecretMask? mask, string invocation, string? tenant, CancellationToken cancellationToken)
     {
-        var properties = InputProperties.GetOrAdd(type, Discover);
+        var type = activity.GetType();
         var secrets = call.Secrets.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
         // Every key is checked before any secret is resolved, so a stale key costs no store call.
         foreach (var (key, _) in secrets)
-            if (!properties.TryGetValue(key, out var candidate) || FindAttribute(candidate)?.IsCredential != true)
+            if (!properties.TryGetValue(key, out var candidate) ||
+                (activity is Contracts.IActivity
+                    ? candidate.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.IsCredential != true
+                    : FindAttribute(candidate)?.IsCredential != true))
                 return Fault("hosted.input-unknown", $"{type.Name} has no credential input '{key}'. Republish the workflow against the installed activity.");
         foreach (var (key, reference) in secrets)
         {
@@ -295,13 +329,11 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     }
 
     // The key of the first connection input of type the call binds to a value, or null.
-    private static string? BoundConnection(Type type, Native.NativeHostedCall call)
-    {
-        var properties = InputProperties.GetOrAdd(type, Discover);
-        return call.Inputs.Where(input => input.Value is not null)
-            .Select(input => input.Key)
-            .FirstOrDefault(key => properties.TryGetValue(key, out var property) && Attribute.IsDefined(property, typeof(ActivityConnectionAttribute), inherit: true));
-    }
+    private static string? BoundConnection(IReadOnlyDictionary<string, PropertyInfo> properties, Native.NativeHostedCall call) =>
+        call.Inputs.Where(input => input.Value is not null).Select(input => input.Key)
+            .FirstOrDefault(key => properties.TryGetValue(key, out var property) &&
+                (Attribute.IsDefined(property, typeof(ActivityConnectionAttribute), inherit: true) ||
+                 Attribute.IsDefined(property, typeof(Contracts.ActivityConnectionAttribute), inherit: true)));
 
     /// <summary>The fault of an installed activity whose connection input is bound in a run the host applies no connections to.</summary>
     private static Native.Transition NotAdmitted(Type type, string input) =>
@@ -336,9 +368,9 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     private static JsonNode? Result(IActivityCompletionTransition done) =>
         done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
 
-    private static Native.Transition? Hydrate(IActivity activity, Type type, Native.NativeHostedCall call)
+    private static Native.Transition? Hydrate(object activity, IReadOnlyDictionary<string, PropertyInfo> properties, Native.NativeHostedCall call)
     {
-        var properties = InputProperties.GetOrAdd(type, Discover);
+        var type = activity.GetType();
         foreach (var (key, value) in call.Inputs)
         {
             if (!properties.TryGetValue(key, out var property))
@@ -394,6 +426,13 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         }
         return inputs;
     }
+
+    private static IReadOnlyDictionary<string, PropertyInfo> DiscoverRegistered(Type type) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.SetMethod is { IsPublic: true })
+            .Select(property => (Property: property, Attribute: property.GetCustomAttribute<Contracts.ActivityInputAttribute>()))
+            .Where(input => input.Attribute is not null)
+            .ToDictionary(input => input.Attribute!.Key ?? input.Property.Name, input => input.Property, StringComparer.Ordinal);
 
     // As the input hydrator before the kernel read it: a nullable value type, or a reference type whose setter is not
     // annotated non-null. A NullabilityInfoContext is not thread-safe, so each property gets its own.

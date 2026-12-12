@@ -24,6 +24,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class InstalledCredentialAndBackgroundTests
 {
     private const string Alias = InstalledActivityTests.Alias;
+    private const string RegisteredAlias = "Tests.RegisteredPartner";
     private const string SecretName = "payments.api-key";
     // Generated per run, as RuntimeSecretMaskTests does, so no literal in the source looks like a secret.
     private static readonly string SecretValue = $"canary{Guid.NewGuid():N}";
@@ -32,6 +33,84 @@ public sealed class InstalledCredentialAndBackgroundTests
     private static readonly Native.NativeSecretReference Reference = new(SecretName);
 
     // ---- mapping -------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(false, "completed")]
+    [InlineData(true, "timed out")]
+    public async Task A_registered_leaf_honors_credential_and_background_placement(bool timesOut, string expected)
+    {
+        var resolver = new FakeResolver();
+        var log = new SecretLog();
+        var services = new ServiceCollection()
+            .AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log)
+            .AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredPartner>(services);
+        services.AddSingleton<Declared.IActivityRegistry>(provider =>
+            new KernelActivityRegistry(provider.GetServices<Declared.ActivityRegistration>(), []));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
+
+        var connection = new ConnectionReference("partner", "http");
+        var leaf = Node("partner", RegisteredAlias,
+            [SecretRead("apiKey"), Literal("connection", connection)],
+            descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var root = Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "partner",
+            connections = new[]
+            {
+                new { source = new { nodeId = "partner", port = "Done" }, target = new { nodeId = "success" } },
+                new { source = new { nodeId = "partner", port = "TimedOut" }, target = new { nodeId = "timeout" } }
+            }
+        }), slots: [Slot("Flowchart.Activities", leaf, WriteLine("success", Literal("text", "completed")),
+            WriteLine("timeout", Literal("text", "timed out")))]);
+        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        using var output = new StringWriter();
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
+        {
+            ConsoleOutput = output,
+            HostedActivities = new Hook(new InstalledActivities(null), scope.ServiceProvider)
+        });
+
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var (key, arguments) = Assert.Single(first.Jobs);
+        Assert.Equal(NativeTurn.DefaultNow + 5_000, Assert.Single(first.Native.Waits).Value.Job!.Deadline);
+        Assert.DoesNotContain(SecretName, arguments, StringComparison.Ordinal);
+        Assert.Empty(resolver.Requests);
+
+        var done = timesOut
+            ? await first.DeliverAsync(model, new Contract.Message("timeout", Contract.Kinds.JobFinished,
+                JsonSerializer.Serialize(new Contract.JobFinished(key, null, "timeout"))))
+            : await first.FinishJobsAsync(model);
+
+        Assert.Equal(Contract.ActorStatus.Finished, done.Status);
+        Assert.Equal(expected, output.ToString().Trim());
+        Assert.Equal(timesOut ? null : SecretValue, log.Seen);
+        Assert.Equal(timesOut ? null : connection, log.Connection);
+        Assert.Equal(timesOut ? [] : [(Tenant, SecretName)], resolver.Requests);
+    }
+
+    [Declared.Activity(RegisteredAlias), Declared.Version("1.0.0")]
+    [Declared.ActivityOutcome("Done"), Declared.ActivityOutcome("TimedOut")]
+    [Declared.Background(DefaultTimeoutMilliseconds = 5_000, TimeoutOutcome = "TimedOut")]
+    public sealed class RegisteredPartner(SecretLog log) : Declared.Activity<string>
+    {
+        [Declared.ActivityInput(Key = "apiKey", IsCredential = true)]
+        public string? ApiKey { get; set; }
+
+        [Declared.ActivityInput(Key = "connection")]
+        [Declared.ActivityConnection(ConnectionType = "http")]
+        public ConnectionReference? Connection { get; set; }
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
+        {
+            log.Seen = ApiKey;
+            log.Connection = Connection;
+            return ValueTask.FromResult(Complete("received"));
+        }
+    }
 
     [Fact]
     public void A_credential_input_bound_to_a_secret_maps_to_a_reference_and_to_no_input()
@@ -513,6 +592,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public sealed class SecretLog
     {
         public string? Seen { get; set; }
+        public ConnectionReference? Connection { get; set; }
     }
 
     private sealed class FakeResolver : IRuntimeSecretResolver

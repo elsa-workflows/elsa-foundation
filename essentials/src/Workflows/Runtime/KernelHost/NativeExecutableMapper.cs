@@ -384,9 +384,13 @@ public static class NativeExecutableMapper
                     if (ClrAlias(node) is not null)
                         return typeof(Native.HostedActivity);
                 }
-                // A composite on the public contract runs through the engine's installed-composite node (spec 1265).
-                else if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Composite)
-                    return typeof(Native.HostedComposite);
+                else
+                {
+                    if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Composite)
+                        return typeof(Native.HostedComposite);
+                    if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf)
+                        return typeof(Native.HostedActivity);
+                }
                 throw NativeMappingRefusedException.Registration(id,
                     $"This host does not run the implementation registered for {node.ActivityType} {registration.Descriptor.Version} yet.");
             }
@@ -453,23 +457,18 @@ public static class NativeExecutableMapper
                     { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.True }))
                 throw NativeMappingRefusedException.Activity(id,
                     "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
-            if (type == typeof(Native.HostedActivity)) RequireHostedShape(source);
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             if (composite is not null) RequireCompositeShape(source, composite);
-            var descriptor = registrations?.GetValueOrDefault(id)?.Descriptor;
+            var registration = registrations?.GetValueOrDefault(id);
+            var descriptor = registration?.Descriptor;
+            var leaf = type == typeof(Native.HostedActivity)
+                ? LeafRef(source, registration)
+                : null;
             var node = new Native.Node(id, type)
             {
                 TestRunChild = child,
                 RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,
-                Hosted = type == typeof(Native.HostedActivity) && HostedRef(source) is { } hosted
-                    ? hosted with
-                    {
-                        PinnedVersion = registrations is null ? null : source.ActivityTypeVersion,
-                        Secrets = CredentialSecrets(source),
-                        Background = BackgroundPlacement(source, registrations?[id])
-                    }
-                    : composite is not null ? CompositeRef(source, composite)
-                    : null,
+                Hosted = leaf ?? (composite is null ? null : CompositeRef(source, composite)),
                 Structure = composite is not null && source.Structure is { } structure ? ToNode(structure.Payload) : null,
                 FaultsOnLostUpdate = source.Metadata.GetValueOrDefault(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateMode) == Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateModeFault
             };
@@ -541,13 +540,41 @@ public static class NativeExecutableMapper
             return new Native.ScriptAccess(variables, readOnly, workflowState);
         }
 
+        private static Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration)
+        {
+            RequireHostedShape(source);
+            var descriptor = registration is not null && LegacyActivitySource.BridgeFor(registration) is null
+                ? registration.Descriptor
+                : null;
+            if (descriptor is not null && source.Structure is not null)
+                throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
+            var leaf = descriptor is not null
+                ? new Native.HostedActivityRef(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
+                {
+                    Outcomes = [.. ResolveOutcomes(source, descriptor).Order(StringComparer.Ordinal)],
+                    ResultRequired = source.ActivityContract?.Result.IsRequired == true,
+                    RequiredPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
+                        .OrderBy(output => output.Key, StringComparer.Ordinal).Select(output => output.Path is null or "$" ? "" : output.Path)],
+                    ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
+                        .Order(StringComparer.Ordinal).ToArray()
+                }
+                : HostedRef(source)!;
+
+            return leaf with
+            {
+                PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
+                Secrets = CredentialSecrets(source, descriptor),
+                Background = BackgroundPlacement(source, registration)
+            };
+        }
+
         // This host runs installed activities that run once and finish, inline or in the background, with credential inputs
         // (spec 1263). A structure input on the old activity contract is refused here, naming the node: an installed
         // composite runs through Elsa.Activities.CompositeActivity (spec 1265). The host refuses a type that waits where it maps.
         private static void RequireHostedShape(ExecutableNode source)
         {
             var id = source.ExecutableNodeId;
-            if (source.ActivityContract!.Inputs.Values.Where(input => input.IsStructureInput).MinBy(input => input.Key, StringComparer.Ordinal) is { } structure)
+            if (source.ActivityContract?.Inputs.Values.Where(input => input.IsStructureInput).MinBy(input => input.Key, StringComparer.Ordinal) is { } structure)
                 throw NativeMappingRefusedException.Binding(id, structure.Key,
                     $"This activity {InstalledActivities.Describe(InstalledActivityGap.StructureInput)} ('{structure.Key}') on the old activity contract, which has " +
                     "no callbacks for its children. Derive it from Elsa.Activities.CompositeActivity and register it with AddActivity to run it on this host.");
@@ -556,11 +583,12 @@ public static class NativeExecutableMapper
         // Spec 1263: a secret bound to a credential input of an installed activity stays a reference on the node, and the host
         // resolves it each time the activity runs. Null when no credential input is bound to a secret. A secret bound to any
         // other input reaches MapSource, which refuses it.
-        private static IReadOnlyDictionary<string, Native.NativeSecretReference>? CredentialSecrets(ExecutableNode source)
+        private static IReadOnlyDictionary<string, Native.NativeSecretReference>? CredentialSecrets(ExecutableNode source, Elsa.Activities.ActivityDescriptor? descriptor)
         {
             var secrets = source.InputBindings
                 .Where(pair => pair.Value is { Source: RuntimeInputBindingSource.SecretRead, Secret: not null } &&
-                    source.ActivityContract!.Inputs.TryGetValue(pair.Key, out var input) && input.IsCredential)
+                    (descriptor?.Inputs.FirstOrDefault(input => input.Key == pair.Key)?.IsCredential ??
+                     (source.ActivityContract?.Inputs.GetValueOrDefault(pair.Key)?.IsCredential == true)))
                 .ToDictionary(pair => pair.Key, pair => new Native.NativeSecretReference(pair.Value.Secret!.Name, pair.Value.Secret.TypeName, pair.Value.Secret.Scope),
                     StringComparer.Ordinal);
             return secrets.Count == 0 ? null : secrets;
@@ -1361,11 +1389,11 @@ public static class NativeExecutableMapper
         {
             if (!_types.TryGetValue(producer, out var type))
                 throw NativeMappingRefusedException.Binding(node, input, $"The result of '{producer}', which is not a node of this workflow, is read. Read the result of one of its activities.");
-            if (type == typeof(Native.HostedActivity))
+            if (type == typeof(Native.HostedActivity) && executable.NodesById[producer].ActivityContract is { } activityContract)
             {
                 // The host answers an installed activity's result as its contract serializes it, so a projection reads at the
                 // contract's path, and the whole result at the root.
-                var projections = executable.NodesById[producer].ActivityContract!.Result.Projections;
+                var projections = activityContract.Result.Projections;
                 // "$" is the result itself, as the contract's projector and the CLR shape read it.
                 var path = projection == WholeResult ? ""
                     : projections.TryGetValue(projection, out var declared) ? declared.Path == "$" ? "" : declared.Path
@@ -1374,7 +1402,7 @@ public static class NativeExecutableMapper
                 foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
                 return Join(path, segments) ?? "";
             }
-            if (type == typeof(Native.HostedComposite))
+            if (type == typeof(Native.HostedComposite) || type == typeof(Native.HostedActivity))
             {
                 // An installed composite's result is what it completes with, read at its registration's output paths.
                 var outputs = registrations![producer].Descriptor.Outputs;
