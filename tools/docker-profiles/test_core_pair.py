@@ -127,18 +127,26 @@ class CorePairTests(unittest.TestCase):
             "profile": "core", "platform": platform, "source_sha": SOURCE_SHA,
             "package_run_id": RUN_ID, "package_manifest_sha256": self.manifest_sha256,
             "serverImageId": images["server"]["config"], "studioImageId": images["studio"]["manifest"],
-            "network": "internal", "studioAuthentication": "enabled",
-            "fixture": {"serverUrl": "http://127.0.0.1:13000", "studioUrl": "http://127.0.0.1:14000",
+            "network": "internal", "studioAuthentication": "enabled", "serverRestarted": True,
+            "tokenStore": "disposable-volume",
+            "fixture": {"environment": "Production", "serverUrl": "http://127.0.0.1:13000", "studioUrl": "http://127.0.0.1:14000",
                         "serverCorsAllowedOrigin": "http://127.0.0.1:14000",
                         "serverAllowedReturnUrlOrigin": "http://127.0.0.1:14000",
-                        "studioBackendBaseUrl": "http://127.0.0.1:13000", "studioAuthBypass": False},
+                        "studioBackendBaseUrl": "http://127.0.0.1:13000",
+                        "seedIsDevelopmentOrDemo": False, "issuerIsDevelopmentOrDemo": False,
+                        "issuer": "https://elsa-identity.local/",
+                        "signingKey": "random-disposable-pkcs8-rsa2048",
+                        "encryptionKey": "separate-random-disposable", "studioAuthBypass": False},
             "browser": {"result": "authenticated-workflow-definitions", "bootstrapStatus": 200,
-                        "sessionStatus": "authenticated", "definitionsListStatus": 200,
+                        "tokenStatus": 200, "sessionStatus": "authenticated", "definitionsListStatus": 200,
                         "definitionsListPath": "/design/workflows/definitions", "definitionsListItemCount": 0,
                         "loadedListState": "empty",
                         "loginFormSeen": True,
-                        "studioOriginAfterLogin": True},
+                        "studioOriginAfterLogin": True, "secureContext": True},
         })
+        receipt = json.loads((build / "smoke/paired-signin.json").read_bytes())
+        receipt["afterRestartBrowser"] = dict(receipt["browser"])
+        write(build / "smoke/paired-signin.json", receipt)
 
     def test_inventory_records_each_native_image(self):
         output = self.directory / "build"
@@ -270,10 +278,14 @@ class CorePairTests(unittest.TestCase):
             ("source_sha", "c" * 40, "wrong source_sha"),
             ("studioAuthentication", "disabled", "wrong studioAuthentication"),
             ("browser.sessionStatus", "anonymous", "paired browser sign-in did not pass"),
+            ("afterRestartBrowser.tokenStatus", 500, "paired browser sign-in did not pass"),
             ("browser.loadedListState", "rows", "paired browser sign-in did not pass"),
             ("browser.definitionsListPath", "/design/workflows/definitions/unrelated",
              "paired browser sign-in did not pass"),
             ("fixture.serverAllowedReturnUrlOrigin", "http://elsewhere", "fixture changed the auth contract"),
+            ("fixture.signingKey", "missing", "fixture changed the auth contract"),
+            ("fixture.encryptionKey", "missing", "fixture changed the auth contract"),
+            ("serverRestarted", False, "did not prove a Server restart"),
         ]
         for field, value, message in cases:
             with self.subTest(field=field):

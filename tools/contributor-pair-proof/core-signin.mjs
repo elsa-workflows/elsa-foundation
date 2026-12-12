@@ -12,6 +12,7 @@ let context;
 let stage = "launch";
 let page;
 const bootstrap = [];
+const tokenStatuses = [];
 const definitionResponses = [];
 const capabilityStatuses = [];
 let failedRequestCount = 0;
@@ -48,6 +49,13 @@ async function relay(origin, address) {
   listeners.push(listener);
 }
 
+async function browserSession() {
+  return page.evaluate(async url => {
+    const response = await fetch(`${url}/_elsa/identity/session`, { credentials: "include", cache: "no-store" });
+    return { code: response.status, state: (await response.json()).status };
+  }, serverUrl);
+}
+
 try {
   stage = "server-ready";
   await waitReady(serverAddress, "/health/ready", value => value.status === "ready");
@@ -78,6 +86,9 @@ try {
     const url = new URL(response.url());
     if (url.origin === new URL(serverUrl).origin && url.pathname === "/_elsa/identity/bootstrap") {
       bootstrap.push(response.status());
+    }
+    if (url.origin === new URL(serverUrl).origin && url.pathname === "/_elsa/identity/token") {
+      tokenStatuses.push(response.status());
     }
     if (url.origin === new URL(serverUrl).origin && definitionListPaths.has(url.pathname)
         && response.request().method() === "GET") {
@@ -123,15 +134,15 @@ try {
     await table.locator('[aria-busy="false"]').waitFor({ state: "visible" });
   }
   stage = "authenticated-session";
-  const sessionResponse = await context.request.get(`${serverUrl}/_elsa/identity/session`);
-  assert.equal(sessionResponse.status(), 200);
-  const session = await sessionResponse.json();
-  assert.equal(session.status, "authenticated");
+  const session = await browserSession();
+  assert.equal(session.code, 200);
+  assert.equal(session.state, "authenticated");
   assert(bootstrap.includes(200), `Studio did not receive a successful identity bootstrap: ${bootstrap}`);
+  assert(tokenStatuses.includes(200), "Studio did not receive a successful access token");
   assert.equal(new URL(page.url()).origin, new URL(studioUrl).origin);
   assert.equal(await page.evaluate(() => window.isSecureContext), true);
-  console.log(JSON.stringify({ result: "authenticated-workflow-definitions", bootstrapStatus: 200,
-    loginFormSeen: true, sessionStatus: session.status, definitionsListStatus: listResponse.status(),
+  console.log(JSON.stringify({ result: "authenticated-workflow-definitions", bootstrapStatus: 200, tokenStatus: 200,
+    loginFormSeen: true, sessionStatus: session.state, definitionsListStatus: listResponse.status(),
     definitionsListPath: new URL(listResponse.url()).pathname, definitionsListItemCount: list.items.length,
     loadedListState,
     studioOriginAfterLogin: true, secureContext: true }));
@@ -147,11 +158,9 @@ try {
   const tokenRequestFailed500 = await page?.getByRole("alert")
     .getByText("AuthAdapterError: Access-token request failed with 500.", { exact: false })
     .isVisible().catch(() => false) ?? false;
-  const session = context ? await context.request.get(`${serverUrl}/_elsa/identity/session`)
-    .then(async response => {
-      const state = (await response.json()).status;
-      return { code: response.status(), state: ["authenticated", "anonymous"].includes(state) ? state : "other" };
-    })
+  const session = page ? await browserSession()
+    .then(value => ({ code: value.code,
+      state: ["authenticated", "anonymous"].includes(value.state) ? value.state : "other" }))
     .catch(() => ({ code: 0, state: "unknown" })) : { code: 0, state: "unknown" };
   const modules = context ? await context.request.get(`${studioUrl}/_elsa/studio/modules`)
     .then(async response => ({ code: response.status(),
@@ -161,7 +170,8 @@ try {
   console.log(JSON.stringify({ result: "failed", stage, errorType: kind, unableToSignIn,
     location, headingSeen, modulesFailed, tokenRequestFailed500, session, modules,
     pageErrorCount, capabilityStatuses: capabilityStatuses.slice(0, 10), failedRequestCount,
-    bootstrapStatuses: bootstrap, definitionStatuses: definitionResponses.slice(0, 10) }));
+    bootstrapStatuses: bootstrap, tokenStatuses: tokenStatuses.slice(0, 10),
+    definitionStatuses: definitionResponses.slice(0, 10) }));
   process.exitCode = 1;
 } finally {
   try {

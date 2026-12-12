@@ -129,9 +129,10 @@ class CoreServerSmokeTests(unittest.TestCase):
                 self.assertRefused(f"offers User Task or Forms activities: ['{type_key}']",
                                    addable=self.addable | {type_key})
 
-    def test_core_must_serve_the_identity_api_its_studio_signs_in_through(self):
-        """The Core Server lock names the Identity API, whose absence made Studio's bootstrap request return 404 (#6619)."""
-        self.assertEqual(smoke.CORE_REQUIRED_PACKAGES, ("elsa.foundation.identity.api",))
+    def test_core_must_serve_the_identity_api_and_token_issuer(self):
+        """The paired Studio needs both bootstrap and a cookie-to-bearer token exchange (#6619)."""
+        self.assertEqual(smoke.CORE_REQUIRED_PACKAGES,
+                         ("elsa.foundation.identity.api", "elsa.foundation.identity.openiddict"))
         lock = {"generatedAt": "2026-12-10T00:00:00Z", "packages": [
             {"id": "Elsa.Foundation.Identity", "version": "1", "feed": "profile-packages"}]}
 
@@ -143,10 +144,11 @@ class CoreServerSmokeTests(unittest.TestCase):
             return mock.patch.object(smoke, "read_image_file", side_effect=lambda image, path: json.dumps(
                 document if path.endswith("lock.json") else manifest))
 
-        with baked("Elsa.Foundation.Identity.Api"):
+        with baked("Elsa.Foundation.Identity.Api", "Elsa.Foundation.Identity.OpenIddict"):
             self.assertEqual(smoke.verify_manifest("sha256:core", "/m.json", "/nuplane.lock.json",
-                                                   smoke.CORE_REQUIRED_PACKAGES), 2)
-        with baked(), self.assertRaisesRegex(RuntimeError, r"omits required provider archives: \['elsa.foundation.identity.api'\]"):
+                                                   smoke.CORE_REQUIRED_PACKAGES), 3)
+        with baked("Elsa.Foundation.Identity.Api"), self.assertRaisesRegex(
+                RuntimeError, r"omits required provider archives: \['elsa.foundation.identity.openiddict'\]"):
             smoke.verify_manifest("sha256:core", "/m.json", "/nuplane.lock.json", smoke.CORE_REQUIRED_PACKAGES)
 
     def test_uncounted_incidents_are_not_incidents(self):
@@ -169,6 +171,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         """The Core variant runs one smoke whose run_workflow also searches the full definition catalog."""
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.object(smoke, "verify_pinned_packages", return_value=7) as pinned, \
+                mock.patch.object(smoke, "disposable_signing_key", return_value="private-test-key") as signing, \
                 mock.patch.object(smoke, "smoke") as run, \
                 mock.patch.object(smoke, "verify_foundation_host_without_attention") as foundation, \
                 mock.patch.object(smoke.tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(temporary)):
@@ -176,8 +179,13 @@ class CoreServerSmokeTests(unittest.TestCase):
                              omit_activity=[], expect_trigger=[], omit_trigger=[])
             smoke.verify_profile(args)
             environment = Path(temporary, "smoke.env").read_text()
+            self.assertEqual(Path(temporary, "smoke.env").stat().st_mode & 0o777, 0o600)
         pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False,
-                                       required_packages=("elsa.foundation.identity.api",))
+                                       required_packages=("elsa.foundation.identity.api", "elsa.foundation.identity.openiddict"))
+        signing.assert_called_once_with()
+        self.assertIn(f"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__SigningKey=private-test-key", environment)
+        self.assertRegex(environment, rf"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__EncryptionKey=[0-9a-f]{{64}}")
+        self.assertNotIn("FoundationIdentityOpenIddict__EncryptionKey=private-test-key", environment)
         foundation.assert_called_once_with("sha256:image")
         run.assert_called_once_with(args)
         self.assertEqual(args.pinned_package_count, 7)
