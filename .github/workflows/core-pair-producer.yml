@@ -7,7 +7,8 @@ name: Core pair producer
 #   foundations   builds the Server and Studio Foundation images natively on AMD64 and ARM64 as OCI archives
 #   package-run   joins each Foundation pair into one OCI index, which pins it by digest, and writes the package-run
 #                 manifest: the versions, the complete offline Server feed that the real profile assembler resolves
-#                 in the digest-pinned builder, and the Studio Core packages packed from the same commit
+#                 in the digest-pinned builder using the selected Packages archive, and the Studio Core packages
+#                 packed from the same commit
 #   core          builds Core Server and Core Studio natively from that manifest with plan_core_pair.py. Package
 #                 restores and the Core image stages run with networking off, and both Foundations come from the
 #                 local OCI layouts. Only the profile builder stage installs python3 from the network. It then
@@ -50,6 +51,8 @@ jobs:
     outputs:
       commit: ${{ steps.select.outputs.commit }}
       packages_run_id: ${{ steps.select.outputs.packages_run_id }}
+      packages_artifact_id: ${{ steps.select.outputs.packages_artifact_id }}
+      packages_artifact_sha256: ${{ steps.select.outputs.packages_artifact_sha256 }}
       package_versions: ${{ steps.versions.outputs.package_versions }}
       run_key: ${{ steps.select.outputs.run_key }}
       sdk_image: ${{ steps.dotnet.outputs.sdk }}
@@ -110,9 +113,18 @@ jobs:
             echo "::error::No successful Packages run on main for $REQUESTED_COMMIT."
             exit 1
           fi
+          artifact=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" |
+            jq -cer --arg sha "$REQUESTED_COMMIT" --argjson run "$run_id" '
+              [.[].artifacts[] | select(.name == "elsa-foundation-nuget-packages" and .expired == false)]
+              | if length == 1 then .[0] else error("Expected one current Packages artifact") end
+              | if .workflow_run.id == $run and .workflow_run.head_sha == $sha
+                   and (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$"))
+                then . else error("Packages artifact does not match the selected run, commit and digest requirements") end')
           {
             echo "commit=$REQUESTED_COMMIT"
             echo "packages_run_id=$run_id"
+            echo "packages_artifact_id=$(jq -er .id <<< "$artifact")"
+            echo "packages_artifact_sha256=$(jq -er '.digest | sub("^sha256:"; "")' <<< "$artifact")"
             # Names this attempt's package run and artifacts. A re-run of failed jobs keeps it; a full re-run gets a new one.
             echo "run_key=$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
             # The Studio packages are packed in this run and published nowhere.
@@ -132,7 +144,8 @@ jobs:
       - name: Download the Packages run's computation
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: elsa-foundation-nuget-packages
+          artifact-ids: ${{ steps.select.outputs.packages_artifact_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/versions
           github-token: ${{ github.token }}
           run-id: ${{ steps.select.outputs.packages_run_id }}
@@ -245,6 +258,8 @@ jobs:
     env:
       COMMIT: ${{ needs.source.outputs.commit }}
       PACKAGES_RUN_ID: ${{ needs.source.outputs.packages_run_id }}
+      PACKAGES_ARTIFACT_ID: ${{ needs.source.outputs.packages_artifact_id }}
+      PACKAGES_ARTIFACT_SHA256: ${{ needs.source.outputs.packages_artifact_sha256 }}
       PACKAGE_VERSIONS: ${{ needs.source.outputs.package_versions }}
       RUN_KEY: ${{ needs.source.outputs.run_key }}
       STUDIO_VERSION: ${{ needs.source.outputs.studio_version }}
@@ -287,9 +302,12 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Resolve the complete offline Server feed in the pinned profile builder
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/versions" "$RUNNER_TEMP/resolved"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PACKAGES_ARTIFACT_ID/zip" > "$RUNNER_TEMP/selected-packages.zip"
           printf '%s' "$PACKAGE_VERSIONS" | base64 -d | gunzip > "$RUNNER_TEMP/versions/package-versions.props"
           context="$RUNNER_TEMP/resolver"
           dockerfile=$(python3 tools/docker-profiles/core_package_run.py resolver-context --commit "$COMMIT" \
@@ -301,9 +319,12 @@ jobs:
             --build-context "versions=$RUNNER_TEMP/versions" -f "$dockerfile" "$context"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/src,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/selected-packages.zip,target=/input/packages.zip,readonly" \
             --mount "type=bind,source=$RUNNER_TEMP/resolved,target=/out" \
             --entrypoint python3 core-pair-resolver:local \
-            /src/tools/docker-profiles/core_package_run.py resolve-feed --profile /src/docker/profiles/core --output /out/server
+            /src/tools/docker-profiles/core_package_run.py resolve-feed --profile /src/docker/profiles/core \
+            --packages-archive /input/packages.zip --packages-archive-sha256 "$PACKAGES_ARTIFACT_SHA256" \
+            --source-sha "$COMMIT" --output /out/server
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
@@ -341,7 +362,8 @@ jobs:
             --studio-version "$STUDIO_VERSION" --server-foundation "$SERVER_FOUNDATION" \
             --studio-foundation "$STUDIO_FOUNDATION" --server-builder-sdk "$SDK_IMAGE" \
             --foundation-runtime-base "$ASPNET_IMAGE" \
-            --server-versions-run-id "$PACKAGES_RUN_ID" --versions "$RUNNER_TEMP/versions/package-versions.props" \
+            --server-versions-run-id "$PACKAGES_RUN_ID" --server-versions-artifact-id "$PACKAGES_ARTIFACT_ID" \
+            --server-versions-artifact-sha256 "$PACKAGES_ARTIFACT_SHA256" --versions "$RUNNER_TEMP/versions/package-versions.props" \
             --resolved "$RUNNER_TEMP/resolved/server" --studio-packages "$RUNNER_TEMP/studio-packages" --output "$run")
           mv "$RUNNER_TEMP/layouts" "$run/foundations"
           for arch in amd64 arm64; do
@@ -357,6 +379,7 @@ jobs:
             echo "- .NET SDK (Foundation builds and Server builder): \`$SDK_IMAGE\`"
             echo "- ASP.NET runtime (both Foundations): \`$ASPNET_IMAGE\`"
             echo "- Packages run for the versions: $PACKAGES_RUN_ID"
+            echo "- Packages archive: $PACKAGES_ARTIFACT_ID (SHA-256 \`$PACKAGES_ARTIFACT_SHA256\`)"
             echo "- Offline Server feed: $(jq '.packages | length' "$run/feed.json") packages"
           } >> "$GITHUB_STEP_SUMMARY"
 
