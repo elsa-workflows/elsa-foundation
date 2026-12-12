@@ -15,30 +15,14 @@ public sealed record NativeDecisionInvocation(string Artifact, string Executable
 /// <summary>The decision result and its authored outcome, or an execution refusal.</summary>
 public sealed record NativeDecisionResult(string Outcome, JsonNode? Value, ActivityFault? Fault = null);
 
-/// <summary>Evaluates frozen decision material through the shell's current permission and evaluator services.</summary>
-public sealed class EvaluateDecision : Activity<JsonNode?>
+/// <summary>Attribution selected at admission for an exact, authenticated workflow start.</summary>
+internal sealed record ExactWorkflowStart(string Artifact, string ExecutableSelection, string Tenant, string SubjectId);
+
+/// <summary>A registered leaf whose owning module consumes one bound JSON value under an exact workflow start.</summary>
+internal interface IExactExecutableLeaf
 {
-    public const string ActivityType = "Elsa.EvaluateDecision";
+    string RawInputKey { get; }
 
-    [Input] public string Decision { get; set; } = "";
-    [Input] public JsonNode? Inputs { get; set; }
-    [Input] public int OperationBudget { get; set; } = 1_000_000;
-
-    protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
-    {
-        if (context.Decisions is not { } decisions || context.ExactDecisionSource is not { } source)
-            return Fault("decisions.authority-unavailable", "This decision requires an authenticated workflow start and an exact executable.");
-        if (Inputs is not (null or JsonObject))
-            return Fault("decisions.inputs-invalid", "Decision inputs must be an object.");
-
-        var result = await decisions.EvaluateAsync(new(source.Artifact, source.ExecutableSelection, context.NodeId,
-            source.Tenant, source.SubjectId, Decision, (JsonObject?)Inputs ?? [], OperationBudget), context.CancellationToken);
-        if (result.Fault is { } fault)
-            return new(TransitionKind.Fault, Fault: fault);
-        return result.Outcome == "Cancelled"
-            ? Cancel("Decision evaluation was cancelled.")
-            : Complete(result.Value, result.Outcome);
-    }
+    ValueTask<Transition> ExecuteAsync(ExactWorkflowStart? start, string node, JsonNode? input, IServiceProvider services,
+        CancellationToken cancellationToken);
 }
-
-internal sealed record NativeDecisionSource(string Artifact, string ExecutableSelection, string Tenant, string SubjectId);

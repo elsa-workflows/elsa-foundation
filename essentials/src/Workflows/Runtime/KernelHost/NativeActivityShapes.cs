@@ -147,7 +147,6 @@ internal sealed class NativeActivityShape
 
         Add(typeof(Native.Inline)).Results["$result"] = new("");
         Designer(typeof(Native.RunJavaScript)).Results["result"] = new("value");
-        Add(typeof(Native.EvaluateDecision)).Results["$result"] = new("");
 
         var userTask = Add(typeof(Native.CreateUserTask));
         userTask.Results["$result"] = new("");

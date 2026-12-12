@@ -20,7 +20,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public string? Tenant => turn.Instance.Tenant;
     public bool CapturesPublishedAssignments =>
         State.Mode != Modes.Ephemeral && turn.Instance is { ExecutableSelection: not null, TestScopeId: null };
-    public NativeDecisionSource? ExactDecisionSource =>
+    public ExactWorkflowStart? ExactStart =>
         turn.Instance is { Subject: { } subject, ExecutableSelection: { } selection } instance
             ? new(instance.Workflow, selection, subject.Tenant, subject.SubjectId)
             : null;

@@ -210,10 +210,13 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             // Spec 1260: the same code and message a connection applicator refuses with for a closed admission.
             if (!appliesConnections && BoundConnection(properties, call) is { } connection)
                 return NotAdmitted(type, connection);
-            if (Hydrate(activity, properties, call) is { } invalid) return invalid;
+            var exact = call.CreateActivity is not null ? activity as Native.IExactExecutableLeaf : null;
+            if (Hydrate(activity, properties, call, exact?.RawInputKey) is { } invalid) return invalid;
             if (call.Secrets.Count > 0 &&
                 await SetSecretsAsync(activity, properties, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
                 return unresolved;
+            if (exact is not null)
+                return await exact.ExecuteAsync(call.ExactStart, call.Node, call.Inputs[exact.RawInputKey], services, cancellationToken);
             if (activity is Contracts.IActivity registered)
                 return await RunRegisteredAsync(registered, call, cancellationToken);
             if (activity is not IActivity legacy)
@@ -373,13 +376,15 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
     private static JsonNode? Result(IActivityCompletionTransition done) =>
         done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
 
-    private static Native.Transition? Hydrate(object activity, IReadOnlyDictionary<string, PropertyInfo> properties, Native.NativeHostedCall call)
+    private static Native.Transition? Hydrate(object activity, IReadOnlyDictionary<string, PropertyInfo> properties,
+        Native.NativeHostedCall call, string? rawInputKey)
     {
         var type = activity.GetType();
         foreach (var (key, value) in call.Inputs)
         {
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
+            if (key == rawInputKey) continue;
             var admitted = value;
             // Spec 1232 (#6794): a null for an input that does not accept null takes the type's default under DefaultOnNull,
             // where it has one, and otherwise faults the activity before it runs.

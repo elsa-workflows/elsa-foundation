@@ -275,8 +275,7 @@ public class ActivityContext
     /// </summary>
     public void Warn(NativeWarning warning) => OnWarning?.Invoke(warning);
 
-    internal INativeDecisions? Decisions { get; init; }
-    internal NativeDecisionSource? ExactDecisionSource { get; init; }
+    internal ExactWorkflowStart? ExactStart { get; init; }
 
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
 }
@@ -291,6 +290,7 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     string IterationPath = "")
 {
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal ExactWorkflowStart? ExactStart { get; init; }
 
     /// <summary>The activity version pinned by the executable, if it was admitted through the registry.</summary>
     public string? PinnedVersion { get; init; }
@@ -401,6 +401,7 @@ internal static class RegisteredLeaf
             {
                 PinnedVersion = leaf.PinnedVersion,
                 CreateActivity = leaf.CreateActivity,
+                ExactStart = context.ExactStart,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
                 ProtectedInputs = leaf.ProtectedInputs ?? [],

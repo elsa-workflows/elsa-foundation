@@ -139,7 +139,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             Scripts = new ScopedScripts(scopes),
-            Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
             RunRegisteredLeaf = RunRegisteredLeafAsync,
             HostedComposites = new InstalledComposites(scopes),
             UserTaskJobs = userTasks,
@@ -615,18 +614,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }
     }
 
-    private sealed class ScopedDecisions(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeDecisions
-    {
-        public async ValueTask<NativeDecisionResult> EvaluateAsync(NativeDecisionInvocation invocation, CancellationToken cancellationToken)
-        {
-            if (!string.Equals(invocation.Tenant, persistenceScope.Value, StringComparison.Ordinal))
-                return new("Refused", null, new("decisions.invalid-pin", "The decision invocation belongs to another tenant."));
-            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            return await scope.ServiceProvider.GetRequiredService<INativeDecisions>().EvaluateAsync(invocation, cancellationToken);
-        }
-    }
-
-    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does. Its
+    // An installed activity gets its services from a scope of the shell's partition, one per activation. Its
     // connections and its credentials' secrets are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
     // under the shell's own Test Run namespace (#6396, spec 1261), as ApplyHttpConnectionAsync applies them to a protected job.
     private async ValueTask<Transition> RunRegisteredLeafAsync(NativeHostedCall call, CancellationToken cancellationToken)

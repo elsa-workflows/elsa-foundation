@@ -1,7 +1,12 @@
 using System.ComponentModel;
+using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Decisions.Core;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Native = Kernel.Native;
 
 namespace Elsa.Decisions.Workflows.Runtime.Activities;
 
@@ -15,9 +20,9 @@ namespace Elsa.Decisions.Workflows.Runtime.Activities;
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 [RefusesSecretBinding(nameof(Decision), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.EchoedToOutput)]
-public sealed class EvaluateDecision : Activity<DecisionEvaluation>
+public sealed class EvaluateDecision : Activity<DecisionEvaluation>, Native.IExactExecutableLeaf
 {
-    public const string ActivityType = Kernel.Native.EvaluateDecision.ActivityType;
+    public const string ActivityType = "Elsa.EvaluateDecision";
 
     [ActivityInput(UIHint = "decision-version"), Required]
     public string Decision { get; set; } = string.Empty;
@@ -30,4 +35,32 @@ public sealed class EvaluateDecision : Activity<DecisionEvaluation>
 
     protected override ValueTask<ActivityTransition<DecisionEvaluation>> ExecuteAsync(ActivityExecutionContext context) =>
         throw new NotSupportedException("Evaluate Decision requires execution through the Actor Foundation workflow model.");
+
+    string Native.IExactExecutableLeaf.RawInputKey => nameof(Inputs);
+
+    async ValueTask<Native.Transition> Native.IExactExecutableLeaf.ExecuteAsync(Native.ExactWorkflowStart? start, string node, JsonNode? input,
+        IServiceProvider services, CancellationToken cancellationToken)
+    {
+        if (start is null || services.GetService<Native.INativeDecisions>() is not { } evaluator)
+            return Fault("decisions.authority-unavailable", "This decision requires an authenticated workflow start and an exact executable.");
+        if (input is not (null or JsonObject))
+            return Fault("decisions.inputs-invalid", "Decision inputs must be an object.");
+        // Refuse the wrong partition before dispatch, including when a shell supplies its own evaluator.
+        if (services.GetService<IPersistenceAccessContextAccessor>()?.Current is not
+            { AccessPolicy: PersistenceAccessPolicy.Ordinary, Scope.Value: var tenant } || tenant != start.Tenant)
+            return Fault("decisions.invalid-pin", "The decision invocation belongs to another tenant.");
+
+        var result = await evaluator.EvaluateAsync(new(start.Artifact, start.ExecutableSelection, node,
+            start.Tenant, start.SubjectId, Decision, (JsonObject?)input ?? [], OperationBudget), cancellationToken);
+        if (result.Fault is { } fault)
+            return new(Native.TransitionKind.Fault, Fault: fault);
+        return result.Outcome == "Cancelled"
+            ? new(Native.TransitionKind.Cancel, Outcome: "Cancelled",
+                Fault: new Native.ActivityFault("cancelled", "Decision evaluation was cancelled."))
+            : new(Native.TransitionKind.Complete, result.Value?.DeepClone(), result.Outcome)
+                { HasExplicitNullResult = result.Value is null };
+    }
+
+    private static Native.Transition Fault(string code, string message) =>
+        new(Native.TransitionKind.Fault, Fault: new Native.ActivityFault(code, message));
 }

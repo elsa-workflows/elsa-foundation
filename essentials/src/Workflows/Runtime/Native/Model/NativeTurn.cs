@@ -33,7 +33,7 @@ internal interface INativeTurn
     /// <summary>The tenant the foundation admitted this instance under, when the turn has one (#6396).</summary>
     string? Tenant => null;
     bool CapturesPublishedAssignments => false;
-    NativeDecisionSource? ExactDecisionSource => null;
+    ExactWorkflowStart? ExactStart => null;
     long Now { get; }
     NativeState State { get; }
     object? Ambient { get; }

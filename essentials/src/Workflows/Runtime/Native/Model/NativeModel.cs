@@ -125,8 +125,6 @@ public class NativeExecutionOptions
     public TextWriter? ConsoleOutput { get; init; }
     /// <summary>The host's script engine for RunJavaScript; without it a script faults.</summary>
     public INativeScripts? Scripts { get; init; }
-    /// <summary>The shell's optional evaluator of exactly pinned authored decisions.</summary>
-    public INativeDecisions? Decisions { get; init; }
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
@@ -767,9 +765,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             UndefinedAsNull = _wf.UndefinedAsNull,
             DefaultOnNull = _wf.DefaultOnNull,
             OnWarning = warning => Warn(frame, warning),
-            Decisions = options.Decisions,
-            ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
-                ? turn.ExactDecisionSource : null,
+            ExactStart = _wf.Nodes[frame.Node].Hosted is not null ? turn.ExactStart : null,
             ConsoleOutput = options.ConsoleOutput,
             RunRegisteredLeaf = options.RunRegisteredLeaf,
             Tenant = turn.Tenant
