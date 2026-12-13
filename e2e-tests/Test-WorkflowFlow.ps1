@@ -3,7 +3,9 @@
     Single-activity workflow: login -> submit (definition + version) -> publish -> execute -> observe.
 .DESCRIPTION
     Simplest end-to-end backend flow. Builds a one-node WriteLine workflow, runs it, and prints
-    the resulting instance (status + activity executions). Requires the server running from source:
+    the resulting instance (status + activity executions). Pass ServerOutputPath to verify the exact
+    WriteLine output from an owned host. The platform source harness also runs FaultControl and expects
+    the same verdict to reject it. Requires the server running from source:
         dotnet run --project server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
 .EXAMPLE
     pwsh ./e2e-tests/Test-WorkflowFlow.ps1
@@ -14,22 +16,25 @@ param(
     [string] $BaseUrl  = "http://localhost:5095",
     [string] $Username = "admin",
     [string] $Password = "Password123!",
-    [string] $Message  = "Hello World from the single-activity flow!"
+    [string] $Message  = "Hello World from the single-activity flow!",
+    [string] $ServerOutputPath,
+    [switch] $FaultControl
 )
 . "$PSScriptRoot/_ElsaCommon.ps1"
 . "$PSScriptRoot/_WorkflowSmokeActivityEvidence.ps1"
 . "$PSScriptRoot/_WorkflowFlowVerdict.ps1"
 
-Write-Host "== Single WriteLine workflow ==  -> $BaseUrl" -ForegroundColor Cyan
+$activityType = if ($FaultControl) { 'Elsa.Fault' } else { 'Elsa.WriteLine' }
+$inputKey = if ($FaultControl) { 'message' } else { 'text' }
+Write-Host "== Single $activityType workflow ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
 
-$writeLine = Invoke-Step "resolve WriteLine" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
-
-$root = New-ActivityNode -NodeId "write-root" -VersionId $writeLine -Inputs @(
-    (New-LiteralInput -ReferenceKey "text" -Value $Message)   # WriteLine's input key is lowercase 'text'
+$version = Invoke-Step "resolve $activityType" { Get-ActivityVersionId -Ctx $ctx -TypeKey $activityType }
+$root = New-ActivityNode -NodeId 'write-root' -VersionId $version -Inputs @(
+    (New-LiteralInput -ReferenceKey $inputKey -Value $Message)
 )
 
-$def = Invoke-Step "submit"  { Submit-Workflow -Ctx $ctx -Name "SingleWriteLine-$(Get-Date -Format HHmmss)-$(Get-Random -Max 9999)" -Description "single WriteLine" -RootActivity $root }
+$def = Invoke-Step "submit"  { Submit-Workflow -Ctx $ctx -Name "$activityType-$(Get-Date -Format HHmmss)-$(Get-Random -Max 9999)" -Description "single $activityType" -RootActivity $root }
 Write-Host ("[submit]  definition={0} version={1}" -f $def.definition.id, $def.version.id)
 
 $pub = Invoke-Step "publish" { Publish-WorkflowVersion -Ctx $ctx -VersionId $def.version.id }
@@ -41,9 +46,22 @@ Write-Host ("[execute] execution={0} dispatch={1}" -f $run.workflowExecutionId, 
 Write-Host "[observe] instance detail:"
 $inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId -AwaitAdmission
 Show-WorkflowInstance -Instance $inst
-$deferred = Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $inst -ExecutionId $run.workflowExecutionId -Publication $pub -ExpectedCount 1
-Assert-WorkflowFlowResult -Instance $inst -DeferredActivities $deferred
+$deferred = if ($inst.instance.status -ceq 'Completed') {
+    Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $inst -ExecutionId $run.workflowExecutionId -Publication $pub -ExpectedCount 1
+}
+$outputEvidence = @{}
+if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
+    $stdout = Get-Content -LiteralPath $ServerOutputPath -Raw
+    $outputEvidence = @{
+        OutputLines = if ($null -eq $stdout) { @() } else { @([regex]::Split($stdout, "`r`n|`n|`r")) }
+        ExpectedMessage = $Message
+    }
+}
+Assert-WorkflowFlowResult -Instance $inst -DeferredActivities $deferred @outputEvidence
 
-Write-Host ""
-Write-Host "SUCCESS - workflow completed. Look for this line in the SERVER console:" -ForegroundColor Green
-Write-Host ("  $Message")
+if ($outputEvidence.Count -gt 0) {
+    Write-Host "[server stdout] observed exact WriteLine message: $Message"
+} else {
+    Write-Host "Workflow and activity completed. Verify the exact line in the server console:"
+    Write-Host "  $Message"
+}

@@ -21,7 +21,9 @@ function Assert-WorkflowFlowResult {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][AllowNull()] $Instance,
-        [AllowNull()][object[]] $DeferredActivities
+        [AllowNull()][object[]] $DeferredActivities,
+        [AllowEmptyCollection()][string[]] $OutputLines,
+        [AllowEmptyString()][string] $ExpectedMessage
     )
 
     $workflow = Get-WorkflowFlowRequiredProperty -Object $Instance -Name 'instance'
@@ -31,15 +33,17 @@ function Assert-WorkflowFlowResult {
     }
 
     $reportedIncidentCount = Get-WorkflowFlowRequiredProperty -Object $workflow -Name 'incidentCount'
-    $numericType = [Type]::GetTypeCode($reportedIncidentCount.GetType())
-    if ($reportedIncidentCount -is [bool] -or $numericType -notin @(
-            [TypeCode]::SByte, [TypeCode]::Byte, [TypeCode]::Int16, [TypeCode]::UInt16,
-            [TypeCode]::Int32, [TypeCode]::UInt32, [TypeCode]::Int64, [TypeCode]::UInt64,
-            [TypeCode]::Single, [TypeCode]::Double, [TypeCode]::Decimal)) {
-        throw "Expected a numeric reported incident count; got '$reportedIncidentCount'."
-    }
-    if ([decimal]$reportedIncidentCount -ne 0) {
-        throw "Expected reported incident count 0; got '$reportedIncidentCount'."
+    if ($null -ne $reportedIncidentCount) {
+        $numericType = [Type]::GetTypeCode($reportedIncidentCount.GetType())
+        if ($reportedIncidentCount -is [bool] -or $numericType -notin @(
+                [TypeCode]::SByte, [TypeCode]::Byte, [TypeCode]::Int16, [TypeCode]::UInt16,
+                [TypeCode]::Int32, [TypeCode]::UInt32, [TypeCode]::Int64, [TypeCode]::UInt64,
+                [TypeCode]::Single, [TypeCode]::Double, [TypeCode]::Decimal)) {
+            throw "Expected a numeric reported incident count; got '$reportedIncidentCount'."
+        }
+        if ([decimal]$reportedIncidentCount -ne 0) {
+            throw "Expected reported incident count 0; got '$reportedIncidentCount'."
+        }
     }
 
     $activitiesValue = Get-WorkflowFlowRequiredProperty -Object $Instance -Name 'activities'
@@ -79,4 +83,10 @@ function Assert-WorkflowFlowResult {
     if ($incidents.Count -ne 0) {
         throw "Expected zero returned incidents; got $($incidents.Count)."
     }
+
+    if ($PSBoundParameters.ContainsKey('ExpectedMessage') -and $OutputLines -cnotcontains $ExpectedMessage) {
+        throw 'The exact WriteLine output was not found as a complete line in owned server stdout.'
+    }
+    $incidentEvidence = if ($null -eq $reportedIncidentCount) { 'unavailable' } else { '0 (measured)' }
+    Write-Host "[workflow verdict] incident count: $incidentEvidence"
 }

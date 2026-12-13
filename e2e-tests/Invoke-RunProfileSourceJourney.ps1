@@ -334,7 +334,11 @@ function Invoke-WorkflowSmoke {
     $arguments = @('-NoProfile')
     if ($runProfileIsWindows) { $arguments += @('-ExecutionPolicy', 'Bypass') }
     $arguments += @('-File', $scriptPath, '-BaseUrl', $baseUrl)
-    if ($UseSequence) { $arguments += @('-Lines', 'Contributor exercise') }
+    if ($UseSequence) {
+        $arguments += @('-Lines', 'Contributor exercise')
+    } else {
+        $arguments += @('-ServerOutputPath', $serverOutputLog)
+    }
     Write-Host ("[smoke] {0} {1}" -f $childPowerShell, ($arguments -join ' '))
     $savedErrorActionPreference = $ErrorActionPreference
     try {
@@ -456,7 +460,7 @@ try {
             if ($sequenceEvidenceLines.Count -ne 1) { throw 'The Sequence smoke did not emit exactly one sanitized strict-verdict evidence line.' }
             Write-Host $sequenceEvidenceLines[0]
         } else {
-            Write-Host '[smoke] exit code 0; the strict workflow verdict requires one completed write-root WriteLine and zero reported/returned incidents.'
+            Write-Host '[smoke] exit code 0; the strict workflow verdict requires one completed write-root WriteLine, exact stdout and an empty incident collection, with zero measured incidents where available.'
         }
 
         if (-not (Test-Path -LiteralPath $serverOutputLog -PathType Leaf)) { throw 'The owned dotnet run stdout log was not created.' }
