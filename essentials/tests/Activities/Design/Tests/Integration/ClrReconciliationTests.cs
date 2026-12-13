@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Reconciliation.Clr;
@@ -8,10 +10,12 @@ using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Reconciliation.Options;
 using Elsa.Activities.Design.Tests.ClrFixture;
+using Elsa.Activities.Http.Activities;
 using Elsa.Primitives.Models;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
+using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
 
 namespace Elsa.Activities.Design.Tests.Integration;
 
@@ -71,6 +75,76 @@ public sealed class ClrReconciliationTests
         var versioned = store.Definitions.Single(d => d.ActivityTypeKey == typeof(VersionedFixtureActivity).FullName);
         var versionsForVersioned = store.Versions.Where(v => v.DefinitionId == versioned.Id).Select(v => v.Version).OrderBy(v => v).ToList();
         Assert.Equal(new List<string> { "3.0.0", "4.0.0" }, versionsForVersioned);
+    }
+
+    [Fact]
+    public async Task Switch_case_outcomes_append_a_version_beside_the_old_catalog_row()
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(SwitchActivity).Assembly);
+        var source = FolderSource(folder.Path);
+        var current = Assert.Single(await source.Read(CancellationToken.None), model => model.ActivityTypeKey == "Elsa.Switch");
+        var outcomes = Assert.Single(current.DesignFacets, facet => facet.Kind == "elsa.outcomes");
+        var oldPayload = Assert.IsType<JsonObject>(JsonNode.Parse(outcomes.Payload.GetRawText()));
+        Assert.True(oldPayload.Remove("dynamicOutcomes"));
+
+        var historical = current with
+        {
+            Version = "4.1.0",
+            DesignFacets = current.DesignFacets.Select(facet => facet == outcomes
+                ? new ActivityDesignFacet(facet.Kind, facet.SchemaVersion, JsonSerializer.SerializeToElement(oldPayload))
+                : facet).ToArray()
+        };
+
+        await AssertRetainsHistoricalVersion(source, historical, current, "4.2.0");
+    }
+
+    [Fact]
+    public async Task Http_endpoint_defaults_append_a_version_beside_the_old_catalog_row()
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(HttpEndpoint).Assembly);
+        var source = FolderSource(folder.Path);
+        var current = Assert.Single(await source.Read(CancellationToken.None), model => model.ActivityTypeKey == "Elsa.HttpEndpoint");
+        var methods = Assert.Single(current.Inputs, input => input.ReferenceKey == nameof(HttpEndpoint.SupportedMethods));
+        var canStart = Assert.Single(current.Inputs, input => input.ReferenceKey == nameof(HttpEndpoint.CanStartWorkflow));
+        Assert.Equal("GET", methods.DefaultValue!.Value[0].GetString());
+        Assert.False(canStart.DefaultValue!.Value.GetBoolean());
+
+        var historical = current with
+        {
+            Version = "1.2.0",
+            Inputs = current.Inputs.Select(input => input == methods || input == canStart
+                ? input with { DefaultValue = null, DefaultSyntax = null }
+                : input).ToArray()
+        };
+
+        await AssertRetainsHistoricalVersion(source, historical, current, "1.3.0");
+    }
+
+    private static async Task AssertRetainsHistoricalVersion(
+        IActivityReconciliationSource source,
+        ActivityVersionReconciliationModel historical,
+        ActivityVersionReconciliationModel current,
+        string newVersion)
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        var legacySource = new InMemoryReconcilerHarness.InMemorySource(source.SourceId, source.SourceKind, historical);
+        await InMemoryReconcilerHarness.BuildReconciler(store, legacySource).Reconcile(CancellationToken.None);
+        var retained = Assert.Single(store.Versions);
+        var oldHash = retained.Hash;
+
+        var currentSource = new InMemoryReconcilerHarness.InMemorySource(source.SourceId, source.SourceKind, current);
+        var reconciler = InMemoryReconcilerHarness.BuildReconciler(store, currentSource);
+        await reconciler.Reconcile(CancellationToken.None);
+        await reconciler.Reconcile(CancellationToken.None);
+
+        Assert.Single(store.Definitions);
+        Assert.Equal(2, store.Versions.Count);
+        Assert.Same(retained, Assert.Single(store.Versions, version => version.Version == historical.Version));
+        Assert.Equal(oldHash, retained.Hash);
+        var added = Assert.Single(store.Versions, version => version.Version == newVersion);
+        Assert.Equal(retained.DefinitionId, added.DefinitionId);
+        Assert.Equal(retained.SourceId, added.SourceId);
+        Assert.NotEqual(oldHash, added.Hash);
     }
 
     [Fact]
