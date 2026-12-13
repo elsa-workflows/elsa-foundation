@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\..\..\essentials\src\Primitives\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\..\..\essentials\src\Serialization\Core\Elsa.Serialization.Core.csproj" />
     <ProjectReference Include="..\..\..\..\essentials\src\Workflows\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Workflows\Runtime\Native\Activities\Elsa.Workflows.Runtime.Native.Activities.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities.Scripting;
 using Elsa.Expressions;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
@@ -34,11 +36,102 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         new ExpressionsFeature().ConfigureServices(services);
         new JavaScriptFeature().ConfigureServices(services);
         new JintFeature().ConfigureServices(services);
+        new ActivitiesScriptingFeature().ConfigureServices(services);
         _provider = services.BuildServiceProvider();
         return Task.CompletedTask;
     }
 
     public async Task DisposeAsync() => await _provider.DisposeAsync();
+
+    [Theory]
+    [InlineData("return 42;", null)]
+    [InlineData("return complete(42, 'Audit');", new[] { "Audit" })]
+    [InlineData("return complete(42, ['Approved', 'Audit']);", new[] { "Approved", "Audit" })]
+    [InlineData("return complete(42, []);", new string[0])]
+    public async Task The_registered_module_returns_the_exact_ordered_selection(string source, string[]? selected)
+    {
+        var completed = await RunRegisteredScriptAsync(new JsonObject
+        {
+            ["script"] = source, ["possibleOutcomes"] = new JsonArray("Approved", "Audit")
+        });
+
+        Assert.Equal(Native.TransitionKind.Complete, completed.Kind);
+        Assert.Equal(selected is { Length: not 1 } ? selected : null, completed.Outcomes);
+        Assert.Equal(selected ?? ["Done"], completed.Selection);
+        Assert.Equal(42, (int?)completed.Result?["value"]);
+    }
+
+    [Theory]
+    [InlineData("null", "5", "null", null, false)]
+    [InlineData("\"return null;\"", "null", "null", null, true)]
+    [InlineData("\"return undefined;\"", "null", "null", null, false)]
+    [InlineData("5", "null", "null", "javascript.script.invalid", false)]
+    [InlineData("\"return 1;\"", "5", "null", "javascript.arguments.invalid", false)]
+    [InlineData("null", "5", "[true]", "javascript.outcomes.invalid", false)]
+    public async Task The_registered_module_preserves_typed_input_refusals_and_null_result_presence(
+        string script, string args, string outcomes, string? fault, bool returned)
+    {
+        var result = await RunRegisteredScriptAsync(new JsonObject
+        {
+            ["script"] = JsonNode.Parse(script), ["arguments"] = JsonNode.Parse(args), ["possibleOutcomes"] = JsonNode.Parse(outcomes)
+        });
+
+        Assert.Equal(fault, result.Fault?.Code);
+        if (fault is null)
+        {
+            Assert.Equal(Native.TransitionKind.Complete, result.Kind);
+            Assert.Equal(returned, result.Result!.AsObject().ContainsKey("value"));
+            Assert.Null(result.Result["value"]);
+        }
+    }
+
+    [Fact]
+    public async Task The_registered_module_preserves_a_numeric_outcome_as_its_authored_name()
+    {
+        var result = await RunRegisteredScriptAsync(new JsonObject
+        {
+            ["script"] = "return complete(42, '7');", ["possibleOutcomes"] = new JsonArray(7)
+        });
+        Assert.True(result.Kind == Native.TransitionKind.Complete, result.Fault?.Message);
+        Assert.Equal(["7"], result.Selection);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("null")]
+    [InlineData("{}")]
+    public async Task Omitted_and_null_script_arguments_both_supply_an_empty_argument_object(string? arguments)
+    {
+        var inputs = new JsonObject { ["script"] = "return Object.keys(args).length;" };
+        if (arguments is not null) inputs["arguments"] = JsonNode.Parse(arguments);
+        var result = await RunRegisteredScriptAsync(inputs);
+
+        Assert.True(result.Kind == Native.TransitionKind.Complete, result.Fault?.Message);
+        Assert.Equal(0, (int?)result.Result?["value"]);
+    }
+
+    private async Task<Native.Transition> RunRegisteredScriptAsync(JsonObject inputs)
+    {
+        var activitySource = new LegacyActivitySource(_provider.GetServices<RuntimeActivityRegistration>(), _provider);
+        var registration = Assert.Single(activitySource.Activities());
+        Assert.Null(LegacyActivitySource.BridgeFor(registration)!.NativeTwin);
+        var leaf = new Native.HostedActivityRef(registration.Descriptor.Type)
+        {
+            CreateActivity = registration.Create,
+            UsesScripts = true,
+            PinnedVersion = registration.Descriptor.Version,
+            Outcomes = ["Done", "Audit", "Approved", "7"]
+        };
+        var invocation = new RegisteredLeafInvocation(null);
+        var context = new Native.ActivityContext(new Contract.ActorRef("inline-script"), "frame", "run", 0,
+            CancellationToken.None, "", "effect")
+        {
+            Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = (call, token) => invocation.RunInScopeAsync(_provider.CreateAsyncScope(), call, token, appliesConnections: false)
+        };
+
+        return await Native.RegisteredLeaf.ExecuteAsync(leaf, inputs, context);
+    }
 
     [Fact]
     public async Task A_script_that_updates_a_variable_is_read_by_a_later_step()
@@ -218,7 +311,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_refused_instance_name_puts_the_scripts_correlation_id_back()
+    public async Task A_refused_instance_name_leaves_both_labels_unchanged()
     {
         NativeTurn.RefusedLabel.Value = Native.NativeLabels.InstanceName;
         try
@@ -227,12 +320,40 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
 
             Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
             Assert.Equal("workflow.label.refused", (string?)turn.Output!["Code"]);
-            Assert.Null(turn.Labels.GetValueOrDefault(Native.NativeLabels.CorrelationId));
+            Assert.Empty(turn.Labels);
+            Assert.Empty(turn.ScalarLabelWrites);
         }
         finally
         {
             NativeTurn.RefusedLabel.Value = null;
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_adapter_without_atomic_labels_rejects_the_pair_before_any_scalar_write(bool correlationFirst)
+    {
+        const string correlation = "workflowState.setCorrelationId('order-7');";
+        const string name = "workflowState.setInstanceName('Order 7');";
+        var script = (correlationFirst ? correlation + name : name + correlation) + "workflowState.setOutput('Result', 42);";
+        var turn = await RunWithAdapterAsync(Sequence("root", Script("state", script)), null, false);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("workflow.label.refused", (string?)turn.Output!["Code"]);
+        Assert.Empty(turn.ScalarLabelWrites);
+        Assert.Empty(turn.Labels);
+        Assert.False(turn.Native.Variables.ContainsKey("output"));
+
+        var correlationOnly = await RunWithAdapterAsync(Sequence("root", Script("state", correlation)), null, false);
+        Assert.Equal(Contract.ActorStatus.Finished, correlationOnly.Status);
+        Assert.Equal(Native.NativeLabels.CorrelationId, Assert.Single(correlationOnly.ScalarLabelWrites));
+        Assert.Equal("order-7", correlationOnly.Labels[Native.NativeLabels.CorrelationId]);
+
+        var nameOnly = await RunWithAdapterAsync(Sequence("root", Script("state", name)), null, false);
+        Assert.Equal(Contract.ActorStatus.Finished, nameOnly.Status);
+        Assert.Equal(Native.NativeLabels.InstanceName, Assert.Single(nameOnly.ScalarLabelWrites));
+        Assert.Equal("Order 7", nameOnly.Labels[Native.NativeLabels.InstanceName]);
     }
 
     [Fact]
@@ -365,18 +486,23 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     private Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables) =>
         RunAsync(root, null, variables);
 
-    private async Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, WorkflowValuePolicies? policies,
-        params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables)
+    private Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, WorkflowValuePolicies? policies,
+        params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables) =>
+        RunWithAdapterAsync(root, policies, true, variables);
+
+    private async Task<NativeTurn> RunWithAdapterAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, WorkflowValuePolicies? policies,
+        bool supportsLabelPair, params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables)
     {
         var executable = Executable(root, variables);
-        var workflow = NativeExecutableMapper.Map(policies is null ? executable : WithValuePolicies(executable, policies));
+        var workflow = MapRegisteredScript(policies is null ? executable : WithValuePolicies(executable, policies), _provider);
         var options = MappedRunTests.GraphOutputOptions();
-        options = new Native.NativeExecutionOptions
+        options = new FixtureNativeOptions
         {
             ValidateGraphOutput = options.ValidateGraphOutput,
             // The engine the kernel shell composes, so the step state is seen to reach the evaluator through it.
             Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = ScriptFixtureRunner(_provider),
         };
-        return await NativeTurn.StartAsync(workflow, options);
+        return await NativeTurn.StartAsync(workflow, options, supportsLabelPair: supportsLabelPair);
     }
 }

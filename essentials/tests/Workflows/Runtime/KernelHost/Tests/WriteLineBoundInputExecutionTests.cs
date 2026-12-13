@@ -13,7 +13,7 @@ public sealed class WriteLineBoundInputExecutionTests
         var workflow = NativeExecutableMapper.Map(Compiled.Executable(line));
         using var writer = new StringWriter();
 
-        var turn = await NativeTurn.StartAsync(workflow, new NativeExecutionOptions { ConsoleOutput = writer });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { ConsoleOutput = writer });
         var output = writer.ToString();
 
         Assert.Equal(ActorStatus.Finished, turn.Status);

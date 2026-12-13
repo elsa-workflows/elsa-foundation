@@ -119,15 +119,15 @@ internal static class PostgresShippedFormatChecks
             // Answers its caller from the start's own turn, then runs a job.
             .Add(Wf.Workflow("answer-then-fetch", Wf.Sequence("main",
                 Wf.Respond("accepted", "accepted", 202),
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 Wf.Set("fetched", "outcome", Binding.Result("send", "StatusCode")))))
-            .Add(Records("stuck", Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromMilliseconds(400))))
+            .Add(Records("stuck", TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromMilliseconds(400))))
             .Add(Wf.Workflow("delayed", Wf.Sequence("main", Wf.Delay("pause", 300L), Wf.Set("after", "outcome", "delayed"))))
             .Add(Wf.Workflow("long-fetch", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)), Wf.WriteLine("after", "after"))))
+                TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)), TestWf.WriteLine("after", "after"))))
             .Add(Wf.Workflow("waits", Wf.Sequence("main",
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                Wf.WriteLine("approved", "approved"))));
+                TestWf.WriteLine("approved", "approved"))));
         var partner = new Partner();
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry,
             new NativeExecutionOptions { Http = new NativeHttpOptions { Client = new HttpClient(partner) } })]);

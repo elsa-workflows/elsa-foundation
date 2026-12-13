@@ -3,6 +3,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Native/Elsa.Workflows.Runtime.Statecharts.Native.csproj" />
   </ItemGroup>
 </Project>

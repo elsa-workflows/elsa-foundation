@@ -3,6 +3,7 @@ using Elsa.Activities.Http.Models;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Xunit;
+using RuntimeActivity = Elsa.Activities.Runtime.Core.Contracts.IActivity;
 using static Elsa.Activities.Http.Tests.HttpResponseInstructionFixture;
 
 namespace Elsa.Activities.Http.Tests;
@@ -44,7 +45,7 @@ public sealed class WriteHttpResponseExecutionTests
 
     private static async Task<HttpResponseInstruction> ExecuteAsync(WriteHttpResponse activity)
     {
-        var transition = await ((IActivity)activity).ExecuteAsync(
+        var transition = await ((RuntimeActivity)activity).ExecuteAsync(
             new("wf-1", "invocation-1", "attempt-1", "node-write-response", CancellationToken.None));
         return Assert.IsAssignableFrom<IActivityCompletionTransition<HttpResponseInstruction>>(transition).Result;
     }

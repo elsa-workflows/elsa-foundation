@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Runtime.Core.Models;
+using RuntimeActivity = Elsa.Activities.Runtime.Core.Contracts.IActivity;
 using Elsa.Activities.Testing;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
@@ -68,6 +70,46 @@ public sealed class SendHttpRequestParityTests
         var request = Assert.Single(_requests);
         Assert.Equal("", request.Body);
         Assert.Equal("application/json", request.MediaType);
+    }
+
+    [Fact]
+    public async Task A_declared_content_charset_encodes_the_body_and_is_sent_with_it()
+    {
+        byte[]? body = null;
+        string? charset = null;
+        await using var host = NewServices(StubTransport(request =>
+        {
+            var content = Assert.IsType<StringContent>(request.Content);
+            body = content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+            charset = content.Headers.ContentType?.CharSet;
+            return Respond(HttpStatusCode.OK, "ok");
+        }));
+
+        var completion = await SendAsync(host, content: "é", contentType: "text/plain; charset=iso-8859-1");
+
+        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
+        Assert.Equal(new byte[] { 0xe9 }, body);
+        Assert.Equal("iso-8859-1", charset);
+    }
+
+    [Theory]
+    [InlineData("text/plain; charset=not-a-real-charset", "Use a charset this host encodes.")]
+    [InlineData("malformed type", "Use a valid media type.")]
+    public async Task Invalid_content_type_faults_without_sending(string contentType, string message)
+    {
+        await using var host = NewHost();
+        var activity = ActivatorUtilities.CreateInstance<SendHttpRequest>(host);
+        activity.Url = new Uri("https://example.test/resource");
+        activity.Content = "body";
+        activity.ContentType = contentType;
+
+        var transition = await ((RuntimeActivity)activity).ExecuteAsync(
+            new("wfexec-http", "actexec-http", "attempt-http", "node-send-http", CancellationToken.None));
+
+        var fault = Assert.IsAssignableFrom<IActivityFaultTransition>(transition);
+        Assert.Equal("http.request.invalid", fault.Fault.Code);
+        Assert.Contains(message, fault.Fault.Message, StringComparison.Ordinal);
+        Assert.Empty(_requests);
     }
 
     [Fact]

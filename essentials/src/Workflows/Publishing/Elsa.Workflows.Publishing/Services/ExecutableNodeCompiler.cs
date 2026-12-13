@@ -217,6 +217,11 @@ public sealed class ExecutableNodeCompiler(
             : activityVersion.ExecutionType.ToString();
         EnsureDeclaredStructureHasHandler(activity, activityVersion, catalogActivityType);
         var structure = CompileStructure(activity);
+        var registeredState = DeclaresRegisteredWorkflowState(descriptor);
+        if (registeredState && (activityVersion.ExecutionType is ActivityExecutionType.Trigger or ActivityExecutionType.Job || structure is not null ||
+            childSlots.Count > 0 || activity.ExecutionPlacement == ActivityExecutionPlacement.Background ||
+            descriptor.Payload.TryGetProperty("background", out var background) && background.ValueKind == JsonValueKind.Object))
+            throw new ArgumentException($"VF-STATE-002: Node '{activity.NodeId}' must be an inline leaf to access workflow state.");
         var activityContract = clrActivityType is null
             ? null
             : BuildActivityContract(activity with { Inputs = projectedInputs.States }, activityVersion, projectedInputs.Definitions,
@@ -260,13 +265,17 @@ public sealed class ExecutableNodeCompiler(
                     workflowVariables,
                     bodyWritePlan,
                     clrActivityType is not null && VariableReferenceTypes.DeclaresAccessesUndeclaredVariables(clrActivityType),
-                    declaresState),
+                    declaresState || registeredState),
                 bodyReadPlan), _scriptOutcomeAnalyzer, outputCaptures.ContainsKey("result"), activity.NodeId),
             childSlots: childSlots,
             structure: structure,
             activityContract: activityContract,
             executionPlacement: activity.ExecutionPlacement);
     }
+
+    internal static bool DeclaresRegisteredWorkflowState(RuntimeActivityDescriptor descriptor) =>
+        descriptor.ConsumerKey == "elsa.activity-registry" && descriptor.Payload.ValueKind == JsonValueKind.Object &&
+        descriptor.Payload.TryGetProperty("accessesWorkflowState", out var state) && state.ValueKind == JsonValueKind.True;
 
     /// <summary>
     /// Pins the script reads of the inputs a workflow authors on a placed reusable activity (spec 1222): they are compiled

@@ -451,13 +451,13 @@ public sealed class KernelCoordinatorTests
     {
         using var host = new Host(capabilities: KernelHostCapabilities.All with
         {
-            HostedActivities = new InstalledActivities(new InstalledActivityTests.Registry((InstalledActivityTests.Alias, typeof(InstalledActivityTests.GetCustomer))))
+            HostedActivities = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((InstalledActivityTests.Alias, typeof(InstalledActivityTests.GetCustomer))))
         }, installed: [new(typeof(InstalledActivityTests.GetCustomer))]);
         var custom = ExecutableOf("custom@1", "custom", InstalledActivityTests.Installed("producer"));
         Assert.Equal(WorkflowActivationOutcome.Activated, (await host.ActivateAsync(custom, "custom-1")).Outcome);
 
         // Publications are restored before the shell's startup tasks fill its type registry.
-        host.Restart(KernelHostCapabilities.All with { HostedActivities = new InstalledActivities(new InstalledActivityTests.Registry()) });
+        host.Restart(KernelHostCapabilities.All with { HostedActivities = new RegisteredLeafInvocation(new InstalledActivityTests.Registry()) });
         var restored = Assert.Single(await host.Coordinator.ServeActiveSlotsAsync());
         var refused = await host.ActivateAsync(ExecutableOf("other@1", "other", InstalledActivityTests.Installed("producer", version: "2.0.0")), "other-1");
 
@@ -620,7 +620,7 @@ public sealed class KernelCoordinatorTests
 
         Assert.Equal("orders@2", host.Serving.ServedWorkflow("orders").Workflow);
         Assert.Null(host.Serving.ServedWorkflow("unknown").Workflow);
-        var options = new Native.NativeExecutionOptions { ServedWorkflow = host.Serving.ServedWorkflow };
+        var options = new FixtureNativeOptions { ServedWorkflow = host.Serving.ServedWorkflow };
         Assert.Equal("orders@2", options.ServedWorkflow!("orders").Workflow);
     }
 
@@ -877,7 +877,7 @@ public sealed class KernelCoordinatorTests
         SetOutput("done", "Result", Literal("value", text, "String"))));
 
     /// <summary>The Native model of a host over its serving state, loading what its registry lacks from the host's executable store.</summary>
-    private static Native.NativeExecutionModel ModelOf(Host host) => new(host.Serving.Registry, new Native.NativeExecutionOptions
+    private static Native.NativeExecutionModel ModelOf(Host host) => new(host.Serving.Registry, new FixtureNativeOptions
     {
         ResolveWorkflow = (workflow, token) => NativeExecutableMapper.MapStoredAsync(host.Executables, workflow, token),
     });
