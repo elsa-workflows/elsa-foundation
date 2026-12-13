@@ -52,7 +52,7 @@ public sealed class ExplicitOutcomesKernelTests
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation(null);
         var selections = new List<IReadOnlyList<string>>();
-        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             RunRegisteredLeaf = async (call, token) =>
             {
@@ -156,7 +156,7 @@ public sealed class ExplicitOutcomesKernelTests
 
         using var services = ScriptFixtureServices();
         var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services),
-            new NativeExecutionOptions { Scripts = new SelectsNothing(), RunRegisteredLeaf = ScriptFixtureRunner(services) });
+            new FixtureNativeOptions { Scripts = new SelectsNothing(), RunRegisteredLeaf = ScriptFixtureRunner(services) });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
     }

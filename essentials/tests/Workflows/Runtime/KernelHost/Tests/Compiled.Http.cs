@@ -20,7 +20,7 @@ internal static partial class Compiled
     internal static Native.NativeExecutionModel HttpModel(Native.Workflow workflow, IServiceProvider services)
     {
         var runner = new RegisteredLeafInvocation(null);
-        return new(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
+        return new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             RunRegisteredLeaf = (call, token) => runner.RunAsync(services, call, token)
         });

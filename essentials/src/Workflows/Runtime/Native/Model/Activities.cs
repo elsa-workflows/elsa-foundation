@@ -58,7 +58,7 @@ public sealed class If : CompositeActivity
 
     // A branch that ends on Break ends the If on Break, so that the nearest loop hears of it (the old core's #299).
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
-        context.Complete(child.Outcome == Break.Outcome ? Break.Outcome : child.Tag!);
+        context.Complete(child.Outcome == FlowchartOutcomes.Break ? FlowchartOutcomes.Break : child.Tag!);
 }
 
 /// <summary>
@@ -138,7 +138,7 @@ public sealed class Switch : CompositeActivity
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
-        if (child.Outcome == Break.Outcome) { context.Complete(Break.Outcome); return; }     // also cancels the branches still running
+        if (child.Outcome == FlowchartOutcomes.Break) { context.Complete(FlowchartOutcomes.Break); return; }     // also cancels the branches still running
         if (context.ReadState<SwitchState>() is { } state)
         {
             // Several selected branches: the Switch completes once, when the last of them has, with every selected label.
@@ -396,7 +396,7 @@ public sealed class For : CompositeActivity
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         if (child.Faulted || context.DescendantFaulted) { context.CompleteFaulted(); return; }     // no further pass after a fault in the body (ADR 0101 decision 3)
-        if (child.Outcome == Break.Outcome) { context.Complete(); return; }
+        if (child.Outcome == FlowchartOutcomes.Break) { context.Complete(); return; }
         var range = context.GetState<ForState>();
         Next(context, range, (long)range.Index + range.Step);
     }
@@ -428,7 +428,7 @@ public sealed class Do : CompositeActivity
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         if (child.Faulted || context.DescendantFaulted) { context.CompleteFaulted(); return; }     // no further pass after a fault in the body (ADR 0101 decision 3)
-        if (child.Outcome == Break.Outcome || !Condition) { context.Complete(); return; }
+        if (child.Outcome == FlowchartOutcomes.Break || !Condition) { context.Complete(); return; }
         Next(context, context.GetState<WhileState>());
     }
 

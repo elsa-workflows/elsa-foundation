@@ -61,7 +61,7 @@ public sealed class LogOnKernelTests
         var workflow = NativeExecutableMapper.Map(Executable(root));
         var entries = new LogEntries();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(LogEntries.Runner(), LogEntries.Services(entries)).ExecuteAsync });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(LogEntries.Runner(), LogEntries.Services(entries)).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal("went on", turn.Output!["after"]!.GetValue<string>());

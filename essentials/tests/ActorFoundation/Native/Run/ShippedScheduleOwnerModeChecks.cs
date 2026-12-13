@@ -46,7 +46,7 @@ internal static class ShippedScheduleOwnerModeChecks
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ToString());
         }
 
-        var workflow = Wf.Workflow("ordinary-root", Wf.WriteLine("step", "ordinary root finished"));
+        var workflow = Wf.Workflow("ordinary-root", TestWf.WriteLine("step", "ordinary root finished"));
         var primary = new WorkflowActorType([new NativeExecutionModel(new WorkflowRegistry().Add(workflow))]);
         var schedule = new ScheduleActor(null, new AcceptsOffers());
         var start = WorkflowActorType.Start(NativeExecutionModel.Start(workflow));

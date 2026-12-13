@@ -66,7 +66,7 @@ public sealed class InstalledCredentialAndBackgroundTests
             WriteLine("timeout", Literal("text", "timed out")))]);
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         using var output = new StringWriter();
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             ConsoleOutput = output,
             RunRegisteredLeaf = new Hook(new RegisteredLeafInvocation(null), scope.ServiceProvider).ExecuteAsync
@@ -353,7 +353,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         var workflow = NativeExecutableMapper.Map(Executable(InstalledActivityTests.Installed("producer", SecretRead("apiKey"),
             placement: ActivityExecutionPlacement.Background, extraInputs: [Credential()], alias: Alias)));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+            new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         var first = await NativeTurn.StartAsync(model, workflow);
 
@@ -378,7 +378,7 @@ public sealed class InstalledCredentialAndBackgroundTests
             placement: ActivityExecutionPlacement.Background, extraInputs: [Credential(), Mode()], alias: Alias)), KernelHostCapabilities.All);
         workflow.Nodes["producer"].Inputs["mode"] = Native.Binding.Literal("fault");
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+            new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         var done = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
@@ -394,7 +394,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         var node = HostedBackground(timeout);
 
-        var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new Native.NativeExecutionOptions());
+        var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new FixtureNativeOptions());
 
         Assert.Equal(deadline, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
     }
@@ -407,7 +407,7 @@ public sealed class InstalledCredentialAndBackgroundTests
             Hosted = new Native.HostedActivityRef(Alias) { Background = new(DefaultTimeoutMilliseconds: 3_000, TimeoutOutcome: "TimedOut") }
         };
 
-        var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new Native.NativeExecutionOptions());
+        var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new FixtureNativeOptions());
 
         Assert.Equal(NativeTurn.DefaultNow + 3_000, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
     }
@@ -417,9 +417,9 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         var output = new StringWriter();
         var workflow = Native.Wf.Workflow("background", Native.Wf.Flowchart("flow",
-            [HostedBackground(timeout: null), Native.Wf.WriteLine("late", "timed out"), Native.Wf.WriteLine("ok", "done")],
+            [HostedBackground(timeout: null), Native.TestWf.WriteLine("late", "timed out"), Native.TestWf.WriteLine("ok", "done")],
             [new Native.Connection("partner", "late", "TimedOut"), new Native.Connection("partner", "ok", "Done")]));
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions { ConsoleOutput = output });
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions { ConsoleOutput = output });
         var first = await NativeTurn.StartAsync(model, workflow);
         var key = Assert.Single(first.Jobs).Key;
 
@@ -468,7 +468,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         var mapped = NativeExecutableMapper.Map(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
         var workflow = new Native.Workflow(mapped.Id, mapped.Root, mapped.Variables, mapped.Definition) { DefaultOnNull = true, UndefinedAsNull = true };
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new Native.NativeExecutionOptions { RunRegisteredLeaf = new Recording(seen).ExecuteAsync });
+            new FixtureNativeOptions { RunRegisteredLeaf = new Recording(seen).ExecuteAsync });
         var first = await NativeTurn.StartAsync(model, workflow);
         var (key, arguments) = Assert.Single(first.Jobs);
 
@@ -488,7 +488,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         var seen = new List<Native.NativeHostedCall>();
         var workflow = NativeExecutableMapper.Map(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new Native.NativeExecutionOptions { RunRegisteredLeaf = new Recording(seen).ExecuteAsync });
+            new FixtureNativeOptions { RunRegisteredLeaf = new Recording(seen).ExecuteAsync });
         var first = await NativeTurn.StartAsync(model, workflow);
         var (key, arguments) = Assert.Single(first.Jobs);
         var committed = JsonSerializer.Serialize(JsonSerializer.Deserialize<Native.BackgroundArgs>(arguments!)! with { Attempt = 1 });
@@ -506,7 +506,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         var node = HostedBackground(timeout: null);
         node.Inputs["timeout"] = Native.Binding.Literal("P1000000000D");
 
-        var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new Native.NativeExecutionOptions());
+        var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new FixtureNativeOptions());
 
         Assert.Equal(NativeTurn.DefaultNow + 5_000, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
     }

@@ -314,7 +314,7 @@ public sealed class InstalledCompositeTests
     {
         var workflow = Map(Executable(Composite("runner", InOrder, slots: [Slot("Steps", WriteLine("first", Literal("text", "first")))])));
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions());
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions());
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal("hosted.unavailable", turn.SubStatus);
@@ -502,7 +502,7 @@ public sealed class InstalledCompositeTests
         var workflow = Map(executable);
         var services = new ServiceCollection().AddSingleton(runner ?? Registry()).BuildServiceProvider();
         var output = new StringWriter();
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             ConsoleOutput = output,
             RunRegisteredLeaf = hosted,

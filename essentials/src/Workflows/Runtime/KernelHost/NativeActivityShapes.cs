@@ -113,8 +113,7 @@ internal sealed class NativeActivityShape
         foreach (var type in new[]
                  {
                      typeof(Native.Sequence), typeof(Native.If), typeof(Native.Switch), typeof(Native.For), typeof(Native.While),
-                     typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Break), typeof(Native.Flowchart),
-                     typeof(Native.WriteLine), typeof(Native.WriteLines), typeof(Native.Fault),
+                     typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Flowchart),
                  })
             Add(type);
 
@@ -142,8 +141,6 @@ internal sealed class NativeActivityShape
         var forEach = Add(typeof(Native.ForEach));
         forEach.Rules["Collection"] = new InputRule.Pass("Items");
         // ExposeIndex passes by name: Native's ForEach hides currentIndex when it is off (spec 1256).
-
-        Add(typeof(Native.Inline)).Results["$result"] = new("");
 
         var userTask = Add(typeof(Native.CreateUserTask));
         userTask.Results["$result"] = new("");

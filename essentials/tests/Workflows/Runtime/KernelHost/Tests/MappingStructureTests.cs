@@ -39,8 +39,8 @@ public sealed class MappingStructureTests
 
         Assert.Equal(typeof(Native.Sequence), workflow.Root.Type);
         Assert.Equal(["b", "c", "a"], workflow.Root.Children.Select(child => child.Id));
-        Assert.Equal(typeof(Native.WriteLine), workflow.Nodes["a"].Type);
-        Assert.Equal("a", Assert.IsType<Native.LiteralBinding>(workflow.Nodes["a"].Inputs["Text"]).Value!.GetValue<string>());
+        Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["a"].Type);
+        Assert.Equal("a", Assert.IsType<Native.LiteralBinding>(workflow.Nodes["a"].Inputs["text"]).Value!.GetValue<string>());
     }
 
     [Fact]
@@ -346,7 +346,7 @@ public sealed class MappingStructureTests
         Assert.Equal("Output", workflow.Nodes["dispatch"].Captures["credit"]);
         Assert.Equal("Status", workflow.Nodes["dispatch"].Captures["status"]);
         Assert.Equal("ChildWorkflowExecutionId", workflow.Nodes["dispatch"].Captures["child"]);
-        Assert.Equal(new Native.ResultBinding("dispatch", "Output.Decision"), workflow.Nodes["reader"].Inputs["Text"]);
+        Assert.Equal(new Native.ResultBinding("dispatch", "Output.Decision"), workflow.Nodes["reader"].Inputs["text"]);
     }
 
     [Fact]
@@ -413,8 +413,8 @@ public sealed class MappingStructureTests
 
         var workflow = NativeExecutableMapper.Map(Executable(root));
 
-        Assert.Equal(new Native.VariableBinding("index"), workflow.Nodes["outer-index"].Inputs["Text"]);
-        Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["inner-item"].Inputs["Text"]);
+        Assert.Equal(new Native.VariableBinding("index"), workflow.Nodes["outer-index"].Inputs["text"]);
+        Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["inner-item"].Inputs["text"]);
     }
 
     [Theory]
@@ -428,7 +428,7 @@ public sealed class MappingStructureTests
 
         var workflow = NativeExecutableMapper.Map(Executable(root));
 
-        Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["read"].Inputs["Text"]);
+        Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["read"].Inputs["text"]);
     }
 
     [Fact]
@@ -468,7 +468,7 @@ public sealed class MappingStructureTests
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Formatted = true }, Assert.Single(send.CaptureConversions, capture => capture.Key == "order").Value);
         Assert.Equal("responseBody", workflow.Nodes["plain"].Captures["text"]);
         Assert.Empty(workflow.Nodes["plain"].CaptureConversions);
-        Assert.Equal(new Native.ResultBinding("send", "responseHeaders.Content-Type"), workflow.Nodes["reader"].Inputs["Text"]);
+        Assert.Equal(new Native.ResultBinding("send", "responseHeaders.Content-Type"), workflow.Nodes["reader"].Inputs["text"]);
     }
 
     [Fact]
@@ -496,7 +496,7 @@ public sealed class MappingStructureTests
         var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-last", "last")));
 
         Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["item"].Inputs["Value"]);
-        Assert.Equal(new Native.VariableBinding("index"), workflow.Nodes["pass"].Inputs["Text"]);
+        Assert.Equal(new Native.VariableBinding("index"), workflow.Nodes["pass"].Inputs["text"]);
     }
 
     internal static JsonNode? LiteralOf(Native.Node node, string input) => ((Native.LiteralBinding)node.Inputs[input]).Value;

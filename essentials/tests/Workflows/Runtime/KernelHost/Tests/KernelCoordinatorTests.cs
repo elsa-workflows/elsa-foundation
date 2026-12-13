@@ -620,7 +620,7 @@ public sealed class KernelCoordinatorTests
 
         Assert.Equal("orders@2", host.Serving.ServedWorkflow("orders").Workflow);
         Assert.Null(host.Serving.ServedWorkflow("unknown").Workflow);
-        var options = new Native.NativeExecutionOptions { ServedWorkflow = host.Serving.ServedWorkflow };
+        var options = new FixtureNativeOptions { ServedWorkflow = host.Serving.ServedWorkflow };
         Assert.Equal("orders@2", options.ServedWorkflow!("orders").Workflow);
     }
 
@@ -877,7 +877,7 @@ public sealed class KernelCoordinatorTests
         SetOutput("done", "Result", Literal("value", text, "String"))));
 
     /// <summary>The Native model of a host over its serving state, loading what its registry lacks from the host's executable store.</summary>
-    private static Native.NativeExecutionModel ModelOf(Host host) => new(host.Serving.Registry, new Native.NativeExecutionOptions
+    private static Native.NativeExecutionModel ModelOf(Host host) => new(host.Serving.Registry, new FixtureNativeOptions
     {
         ResolveWorkflow = (workflow, token) => NativeExecutableMapper.MapStoredAsync(host.Executables, workflow, token),
     });

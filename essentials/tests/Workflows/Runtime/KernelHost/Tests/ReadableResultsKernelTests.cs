@@ -64,7 +64,7 @@ public sealed class ReadableResultsKernelTests
         var executable = Executable(Sequence("root", producer, WriteLine("reader", read)));
         var workflow = type == Types.SendHttpRequest ? MapRegisteredHttp(executable) : NativeExecutableMapper.Map(executable);
 
-        Assert.Equal(new Native.ResultBinding("producer", path), workflow.Nodes["reader"].Inputs["Text"]);
+        Assert.Equal(new Native.ResultBinding("producer", path), workflow.Nodes["reader"].Inputs["text"]);
         if (type is Types.SendHttpRequest or Types.RunJavaScript)
             Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["producer"].Type);
         else
@@ -232,7 +232,7 @@ public sealed class ReadableResultsKernelTests
         var result = value is null ? null : JsonNode.Parse(value);
 
         using var services = ScriptFixtureServices();
-        var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services), new Native.NativeExecutionOptions
+        var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services), new FixtureNativeOptions
         {
             Scripts = new Returns(result, returned: value is not null),
             RunRegisteredLeaf = ScriptFixtureRunner(services)

@@ -25,7 +25,7 @@ internal sealed class NativeTurn : Models.ITurn
     }
 
     public static Task<NativeTurn> StartAsync(Workflow workflow, NativeExecutionOptions? options = null, JsonObject? input = null) =>
-        StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options), workflow, input);
+        StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options ?? new FixtureNativeOptions()), workflow, input);
 
     /// <summary>A start of <paramref name="workflow"/> on <paramref name="model"/>, whose registry holds it.</summary>
     public static async Task<NativeTurn> StartAsync(NativeExecutionModel model, Workflow workflow, JsonObject? input = null,

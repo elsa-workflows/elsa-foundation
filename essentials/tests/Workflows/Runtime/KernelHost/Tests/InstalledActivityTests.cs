@@ -42,7 +42,7 @@ public sealed class InstalledActivityTests
         using var scope = provider.CreateScope();
         var invoker = new RegisteredLeafInvocation(null);
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
         {
             RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
         });
@@ -74,7 +74,7 @@ public sealed class InstalledActivityTests
         using var scope = provider.CreateScope();
         var invoker = new RegisteredLeafInvocation(null);
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
         {
             RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
         });
@@ -575,7 +575,7 @@ public sealed class InstalledActivityTests
         var workflow = NativeExecutableMapper.Map(Executable(root));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal("Customer from directory", turn.Output!["name"]!.GetValue<string>());
@@ -599,7 +599,7 @@ public sealed class InstalledActivityTests
         var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "throw", "String"))));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal("exception", turn.Output?["Code"]?.GetValue<string>());
@@ -618,7 +618,7 @@ public sealed class InstalledActivityTests
             outcomes: outcomes, resultRequired: resultRequired)));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(faultCode is null ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, turn.Status);
         if (faultCode is not null) Assert.Equal(faultCode, turn.Output?["Code"]?.GetValue<string>());
@@ -631,7 +631,7 @@ public sealed class InstalledActivityTests
         var runner = new RegisteredLeafInvocation(new Registry(("Tests.Installed.Notify", typeof(Notify))));
         var services = new ServiceCollection().BuildServiceProvider();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
     }
@@ -642,7 +642,7 @@ public sealed class InstalledActivityTests
         var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "no-customer", "String"), projectionRequired: true)));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal("hosted.result-missing", turn.Output?["Code"]?.GetValue<string>());
@@ -832,13 +832,13 @@ public sealed class InstalledActivityTests
     }
 
     [Theory]
-    [InlineData("Elsa.WriteLine", true)]
+    [InlineData("Elsa.WriteLine", false)]
     [InlineData("Elsa.Activities.Primitives.Activities.WriteLine", false)]
     [InlineData("Elsa.HttpEndpoint", true)]
     [InlineData("Elsa.SetVariable", true)]
     [InlineData("Elsa.CompensationScope", false)]
     [InlineData(Alias, false)]
-    public void Built_in_keys_are_never_installed_activities(string key, bool builtIn) =>
+    public void Only_the_remaining_native_keys_resolve_in_the_native_catalog(string key, bool builtIn) =>
         Assert.Equal(builtIn, Native.NativeActivityCatalog.IsBuiltIn(key));
 
     [Fact]
@@ -870,7 +870,7 @@ public sealed class InstalledActivityTests
         Assert.Equal(("hosted.unavailable", refusal), (transition.Fault!.Code, transition.Fault.Message));
     }
 
-    private static Native.Binding? Read(Native.Workflow workflow, string node) => workflow.Nodes[node].Inputs["Text"];
+    private static Native.Binding? Read(Native.Workflow workflow, string node) => workflow.Nodes[node].Inputs["text"];
 
     private static Native.NativeHostedCall Call(JsonObject inputs) => new(Alias, inputs, "instance-1", "frame-1", "producer", 0, "effect-1");
 
@@ -885,7 +885,7 @@ public sealed class InstalledActivityTests
         var workflow = NativeExecutableMapper.Map(WithUndefinedAsNull(Executable(root), undefinedAsNull));
         var (runner, services) = Runner();
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal(seen, turn.Output!["name"]!.GetValue<string>());

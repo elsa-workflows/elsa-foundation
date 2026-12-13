@@ -210,6 +210,7 @@ public sealed class KernelShellManagedScheduleTests
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
             KernelRuntimeFixture.Add(services, provider, runtime);
             new WorkflowsRuntimeKernelHostingFeature().ConfigureServices(services, storage);
+            Compiled.RegisterFixtureActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }

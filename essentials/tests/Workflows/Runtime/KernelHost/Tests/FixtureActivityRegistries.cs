@@ -29,6 +29,6 @@ internal static partial class Compiled
                 "Elsa.HttpEndpoint" when !capabilities.HttpEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
                 _ => null
             }), pair.Value, pair.Value));
-        return new Activities.ActivityRegistry(registrations.Concat(additional ?? []), sources);
+        return new Activities.ActivityRegistry(registrations.Concat(PrimitiveRegistrations.Values).Concat(additional ?? []), sources);
     }
 }

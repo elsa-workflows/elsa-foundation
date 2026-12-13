@@ -1260,6 +1260,20 @@
           "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
         }
       },
+      "Kernel.Native.Legacy": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
+          "Kernel.Workflows": "[1.0.0, )"
+        }
+      },
+      "Kernel.Workflows": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
+          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
+        }
+      },
       "Acornima": {
         "type": "CentralTransitive",
         "requested": "[1.6.1, )",

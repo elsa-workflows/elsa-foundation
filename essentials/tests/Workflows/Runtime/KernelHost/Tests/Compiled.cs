@@ -31,6 +31,9 @@ internal static partial class Compiled
         public const string Flowchart = "Elsa.Flowchart";
         public const string Complete = "Elsa.Complete";
         public const string WriteLine = "Elsa.WriteLine";
+        public const string WriteLines = "Elsa.WriteLines";
+        public const string Break = "Elsa.Break";
+        public const string Inline = "Elsa.Inline";
         public const string Event = "Elsa.Event";
         public const string Fault = "Elsa.Fault";
         public const string Delay = "Elsa.Delay";
@@ -84,9 +87,37 @@ internal static partial class Compiled
         if (type == Types.RunJavaScript && descriptor is null && descriptorType == WellKnownRuntimeActivityConsumers.ClrActivity)
             return ScriptNode(id, version, inputs ?? [], captures ?? [], metadata);
 
+        if (descriptor is null && descriptorType == WellKnownRuntimeActivityConsumers.ClrActivity &&
+            type is Types.WriteLine or Types.WriteLines or Types.Fault or Types.Break or Types.Inline)
+            return PrimitiveNode(id, type, version, inputs ?? [], captures ?? [], metadata);
+
         return new(id, id, type, version, descriptorType, JsonSerializer.SerializeToElement(descriptor ?? new { }),
             (inputs ?? []).ToDictionary(input => input.InputKey, StringComparer.Ordinal),
             metadata, slots, structure, outputCaptures: (captures ?? []).ToDictionary(capture => capture.OutputName, StringComparer.Ordinal));
+    }
+
+    private static ExecutableNode PrimitiveNode(string id, string type, string version, RuntimeInputBinding[] inputs,
+        RuntimeOutputCapture[] captures, IReadOnlyDictionary<string, string> metadata)
+    {
+        var kind = typeof(ClrActivityDescriptor).FullName!;
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = type });
+        var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default, []);
+        string[] outcomes = type == Types.Break ? ["Break"] : ["Done"];
+        var contract = new ActivityContract(type, version, kind, payload, [], result, outcomes,
+            new ActivityActivationRequirement(kind, type), SideEffectProfile.ReplaySafe);
+        return new ExecutableNode(id, id, type, version,
+            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            inputs.Select(input => Rekey(input, (type, input.InputKey) switch
+            {
+                (Types.WriteLine, "Text") => "text",
+                (Types.Fault, "Code") => "code",
+                (Types.Fault, "Message") => "message",
+                (Types.Fault, "Category") => "category",
+                (Types.Fault, "FaultType") => "faultType",
+                _ => input.InputKey
+            })).ToDictionary(input => input.InputKey, StringComparer.Ordinal),
+            captures.ToDictionary(capture => capture.OutputName, StringComparer.Ordinal),
+            metadata, activityContract: contract);
     }
 
     private static ExecutableNode ScriptNode(string id, string version, RuntimeInputBinding[] inputs,

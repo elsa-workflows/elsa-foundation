@@ -159,7 +159,7 @@ public sealed class IncidentStrategyKernelTests
                 Node("warehouse", Types.Event, [Literal("EventName", "acme.warehouse.ready", "String")]),
                 WriteLine("line-2", Literal("text", "Order line 2 imported."))])]);
         var workflow = NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root), IncidentStrategyBuiltIns.ContinueWithIncidentsReference));
-        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions());
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
 
         var waiting = await NativeTurn.StartAsync(model, workflow);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);

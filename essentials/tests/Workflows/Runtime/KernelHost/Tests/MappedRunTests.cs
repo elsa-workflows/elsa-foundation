@@ -28,15 +28,15 @@ public sealed class MappedRunTests
     {
         const string key = "Elsa.WriteLine";
         var descriptor = new Activities.ActivityDescriptor(key, "1.4.0", Activities.ActivityKind.Leaf,
-            [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Write Line"));
+            [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Write Line"));
         var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("The native bridge still executes this activity.")), typeof(Native.WriteLine), typeof(Native.WriteLine));
+            PrimitiveRegistrations[key].Create), typeof(Elsa.Activities.Primitives.Activities.WriteLine), nativeTwin: null);
         var registry = new Activities.ActivityRegistry([registration]);
 
         var earlier = Executable(Node("line", key, [Literal("text", "earlier minor")], version: "1.2.0"));
         var workflow = NativeExecutableMapper.Map(earlier, KernelHostCapabilities.All, null, activityRegistry: registry);
         using var output = new StringWriter();
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { ConsoleOutput = output });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { ConsoleOutput = output });
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal("earlier minor" + Environment.NewLine, output.ToString());
 
@@ -373,12 +373,12 @@ public sealed class MappedRunTests
     public async Task Console_activities_write_to_their_own_model_output()
     {
         var workflow = Native.Wf.Workflow("console", Native.Wf.Sequence("root",
-            Native.Wf.WriteLine("line", "first"), Native.Wf.WriteLines("lines", Native.Binding.Literal(new[] { "second", "third" }))));
+            Native.TestWf.WriteLine("line", "first"), Native.TestWf.WriteLines("lines", Native.Binding.Literal(new[] { "second", "third" }))));
         using var first = new StringWriter();
         using var second = new StringWriter();
 
-        await Task.WhenAll(NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { ConsoleOutput = first }),
-            NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { ConsoleOutput = second }));
+        await Task.WhenAll(NativeTurn.StartAsync(workflow, new FixtureNativeOptions { ConsoleOutput = first }),
+            NativeTurn.StartAsync(workflow, new FixtureNativeOptions { ConsoleOutput = second }));
 
         var expected = string.Join(Environment.NewLine, ["first", "second", "third", ""]);
         Assert.Equal(expected, first.ToString());
@@ -441,7 +441,7 @@ public sealed class MappedRunTests
         var child = Native.Wf.Workflow("child", Native.Wf.Sequence("empty"));
         var registry = new Native.WorkflowRegistry().Add(replacement);
         var loads = new List<string>();
-        var model = new Native.NativeExecutionModel(registry, new Native.NativeExecutionOptions
+        var model = new Native.NativeExecutionModel(registry, new FixtureNativeOptions
         {
             ResolveWorkflow = (id, _) =>
             {
@@ -470,10 +470,10 @@ public sealed class MappedRunTests
     [Fact]
     public async Task A_same_id_resolver_result_cannot_run_a_different_selected_executable()
     {
-        var selected = new Native.Workflow("artifact", Native.Wf.WriteLine("out", "selected")) { ExecutableSelection = "selected" };
-        var replacement = new Native.Workflow(selected.Id, Native.Wf.WriteLine("out", "different")) { ExecutableSelection = "different" };
+        var selected = new Native.Workflow("artifact", Native.TestWf.WriteLine("out", "selected")) { ExecutableSelection = "selected" };
+        var replacement = new Native.Workflow(selected.Id, Native.TestWf.WriteLine("out", "different")) { ExecutableSelection = "different" };
         var registry = new Native.WorkflowRegistry();
-        var model = new Native.NativeExecutionModel(registry, new Native.NativeExecutionOptions
+        var model = new Native.NativeExecutionModel(registry, new FixtureNativeOptions
         {
             ResolveWorkflow = (_, _) => ValueTask.FromResult<Native.Workflow?>(replacement)
         });
@@ -495,7 +495,7 @@ public sealed class MappedRunTests
         Assert.Equal(selected.ExecutableSelection, args.ExecutableSelection);
         var job = new BackgroundJob(first.Instance.Ref, recipe.Key, recipe.Arguments);
         var registry = new Native.WorkflowRegistry().Add(replacement);
-        var model = new Native.NativeExecutionModel(registry, new Native.NativeExecutionOptions
+        var model = new Native.NativeExecutionModel(registry, new FixtureNativeOptions
         {
             ResolveWorkflow = (_, _) => ValueTask.FromResult<Native.Workflow?>(selected)
         });
@@ -540,7 +540,7 @@ public sealed class MappedRunTests
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait, "Boolean")])));
         // A publish lands between any two reads: a second read would see version 5.
         var reads = 0;
-        var served = new Native.NativeExecutionOptions
+        var served = new FixtureNativeOptions
         {
             ServedWorkflow = id => id == "invoicing" ? Native.ServedDefinition.By(++reads == 1 ? "invoicing-artifact-4" : "invoicing-artifact-5") : Native.ServedDefinition.None,
         };
@@ -567,7 +567,7 @@ public sealed class MappedRunTests
         var replacement = new Native.Workflow(selected.Id, new Native.Node("replacement", typeof(Native.WriteLine)), definition: selected.Definition)
             { ExecutableSelection = "different material" };
         var registry = new Native.WorkflowRegistry().Add(parent).Add(selected);
-        var model = new Native.NativeExecutionModel(registry, new Native.NativeExecutionOptions
+        var model = new Native.NativeExecutionModel(registry, new FixtureNativeOptions
         {
             ServedWorkflow = _ =>
             {
@@ -589,7 +589,7 @@ public sealed class MappedRunTests
         var workflow = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait, "Boolean")])));
         var resolves = new List<string>();
-        var publishing = new Native.NativeExecutionOptions
+        var publishing = new FixtureNativeOptions
         {
             ServedWorkflow = _ => Native.ServedDefinition.None,
             // A stored artifact of that id exists: the Dispatch still does not reach it.
@@ -617,7 +617,7 @@ public sealed class MappedRunTests
         var workflow = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait, "Boolean")])));
 
-        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { ServedWorkflow = _ => Native.ServedDefinition.SeveralServe });
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { ServedWorkflow = _ => Native.ServedDefinition.SeveralServe });
 
         Assert.Empty(turn.Children);
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
@@ -632,7 +632,7 @@ public sealed class MappedRunTests
             [Literal("WorkflowDefinitionId", "helper", "String"), Literal("WaitForCompletion", true, "Boolean")])));
         var helper = NativeExecutableMapper.Map(ExecutableOf("helper", "helper", WriteLine("w", Literal("text", "help"))));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow).Add(helper),
-            new Native.NativeExecutionOptions { ServedWorkflow = _ => Native.ServedDefinition.None });
+            new FixtureNativeOptions { ServedWorkflow = _ => Native.ServedDefinition.None });
 
         var turn = await NativeTurn.StartAsync(model, workflow);
 

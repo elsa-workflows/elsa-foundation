@@ -409,7 +409,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         var executable = Executable(root, variables);
         var workflow = MapRegisteredScript(policies is null ? executable : WithValuePolicies(executable, policies), _provider);
         var options = MappedRunTests.GraphOutputOptions();
-        options = new Native.NativeExecutionOptions
+        options = new FixtureNativeOptions
         {
             ValidateGraphOutput = options.ValidateGraphOutput,
             // The engine the kernel shell composes, so the step state is seen to reach the evaluator through it.

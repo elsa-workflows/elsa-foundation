@@ -124,10 +124,10 @@ internal static class PostgresShippedFormatChecks
             .Add(Records("stuck", Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromMilliseconds(400))))
             .Add(Wf.Workflow("delayed", Wf.Sequence("main", Wf.Delay("pause", 300L), Wf.Set("after", "outcome", "delayed"))))
             .Add(Wf.Workflow("long-fetch", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)), Wf.WriteLine("after", "after"))))
+                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)), TestWf.WriteLine("after", "after"))))
             .Add(Wf.Workflow("waits", Wf.Sequence("main",
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                Wf.WriteLine("approved", "approved"))));
+                TestWf.WriteLine("approved", "approved"))));
         var partner = new Partner();
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry,
             new NativeExecutionOptions { Http = new NativeHttpOptions { Client = new HttpClient(partner) } })]);

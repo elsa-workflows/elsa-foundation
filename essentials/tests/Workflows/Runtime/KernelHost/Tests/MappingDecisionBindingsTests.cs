@@ -75,7 +75,7 @@ public sealed class MappingDecisionBindingsTests
         Assert.Null(leaf);
         await using var services = new ServiceCollection().BuildServiceProvider();
         var invoker = new RegisteredLeafInvocation(null);
-        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             RunRegisteredLeaf = (call, cancellationToken) => invoker.RunAsync(services, call, cancellationToken)
         });

@@ -17,13 +17,13 @@ internal static class QualifiedInlineRootCoreChecks
         var options = new WorkerOptions { Monotonic = () => now, Partitions = 2, MaxBatch = 2 };
         var key = new byte[32];
         var self = new FoundationSelfIssuer(seed => FoundationSelfSend.Handle(key, seed), SupportsTimers: true);
-        var pure = Wf.Workflow("inline-finish", Wf.WriteLine("write", "selected body"));
+        var pure = Wf.Workflow("inline-finish", TestWf.WriteLine("write", "selected body"));
         pure = new Workflow(pure.Id, pure.Root) { ExecutableSelection = "exact-material" };
-        var alternate = Wf.Workflow(pure.Id, Wf.WriteLine("write", "wrong registry body"));
+        var alternate = Wf.Workflow(pure.Id, TestWf.WriteLine("write", "wrong registry body"));
         alternate = new Workflow(alternate.Id, alternate.Root) { ExecutableSelection = pure.ExecutableSelection };
-        var waiting = Wf.Workflow("inline-wait", Wf.Sequence("sequence", Wf.WriteLine("write", "waiting once"), Wf.Event("event", "finish")));
+        var waiting = Wf.Workflow("inline-wait", Wf.Sequence("sequence", TestWf.WriteLine("write", "waiting once"), Wf.Event("event", "finish")));
         waiting = new Workflow(waiting.Id, waiting.Root) { ExecutableSelection = "exact-wait-material" };
-        var shortWait = Wf.Workflow("inline-short", Wf.Sequence("sequence", Wf.Delay("delay", 100), Wf.WriteLine("write", "short wait finished")));
+        var shortWait = Wf.Workflow("inline-short", Wf.Sequence("sequence", Wf.Delay("delay", 100), TestWf.WriteLine("write", "short wait finished")));
         shortWait = new Workflow(shortWait.Id, shortWait.Root) { ExecutableSelection = "exact-short-wait" };
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(alternate).Add(waiting).Add(shortWait));
         var actor = new WorkflowActorType([model]);

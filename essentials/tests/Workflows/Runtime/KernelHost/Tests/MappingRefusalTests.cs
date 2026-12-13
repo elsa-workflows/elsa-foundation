@@ -260,11 +260,20 @@ public sealed class MappingRefusalTests
     {
         AssertBinding(Refused(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", "admins", "String")]))),
             "in", "Policy");
-        AssertBinding(Refused(Sequence("root", WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String")))), "w", "color");
         AssertBinding(Refused(Sequence("root", Node("delay", Types.Delay, [VariableRead("Duration", "v-d")])), Variable("v-d", "d")), "delay", "Duration");
 
         // A null policy is what Native does.
         NativeExecutableMapper.Map(Executable(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", null, "String")]))));
+    }
+
+    [Fact]
+    public async Task An_unknown_registered_primitive_input_faults_before_execution()
+    {
+        var node = WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String"));
+        var run = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(node)));
+
+        Assert.Equal(Kernel.Foundation.Contracts.ActorStatus.Faulted, run.Status);
+        Assert.Equal("hosted.input-unknown", run.SubStatus);
     }
 
     [Fact]
@@ -492,7 +501,7 @@ public sealed class MappingRefusalTests
 
         // The inner loop's own item maps.
         var workflow = NativeExecutableMapper.Map(Executable(NestedForEach(VariableRead("text", "currentItem", scope: "inner"))));
-        Assert.Equal(new Kernel.Native.VariableBinding("currentItem"), workflow.Nodes["reader"].Inputs["Text"]);
+        Assert.Equal(new Kernel.Native.VariableBinding("currentItem"), workflow.Nodes["reader"].Inputs["text"]);
     }
 
     [Fact]
