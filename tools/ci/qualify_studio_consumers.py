@@ -24,6 +24,12 @@ from artifacts import Artifacts, CUSTOM_ID, identity
 from journeys import require_package_update
 
 
+REQUIRED_REFERENCE_WEB_DLLS = {
+    "Elsa.Studio.Hosting", "Elsa.Studio.Api", "Elsa.Studio.Core", "Elsa.Studio.Hosting.Themes",
+    "Elsa.Studio.Hosting.Nuplane", "Elsa.Studio.ConsoleStream", "Elsa.Modularity.Core", "Elsa.Modularity.Nuplane",
+}
+
+
 def check(condition, message):
     if not condition:
         raise RuntimeError(message)
@@ -31,6 +37,23 @@ def check(condition, message):
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def verify_reference_web_dlls(web, packages, report):
+    comparisons = report["referenceWebDllComparisons"] = {}
+    for name, row in packages.items():
+        dll = web / (name + ".dll")
+        if not dll.exists():
+            continue  # Reference distribution owns its selected modules, including omitted samples.
+        with zipfile.ZipFile(row["path"]) as archive:
+            candidate = hashlib.sha256(archive.read("lib/net10.0/" + name + ".dll")).hexdigest()
+        comparisons[name] = {"candidateArchiveMemberSha256": candidate, "publishedDllSha256": sha(dll)}
+
+    for name, hashes in comparisons.items():
+        check(hashes["candidateArchiveMemberSha256"] == hashes["publishedDllSha256"],
+              "Reference Web does not match candidate DLL: " + name)
+    check(REQUIRED_REFERENCE_WEB_DLLS <= comparisons.keys(), "Reference Web is not the actual combined distribution")
+    report["referenceWebCandidateDllHashes"] = {name: hashes["publishedDllSha256"] for name, hashes in comparisons.items()}
 
 
 def result_gate(code, data, tool_hash, stage="complete", error=None):
@@ -98,6 +121,37 @@ def self_test():
         pass
     else:
         raise AssertionError("Exit0 was accepted as a failed control")
+    with tempfile.TemporaryDirectory(prefix="studio-reference-web-self-test-") as directory:
+        web = Path(directory)
+        packages, expected_hashes = {}, {}
+        for name in sorted(REQUIRED_REFERENCE_WEB_DLLS):
+            content = name.encode()
+            archive = web / (name + ".nupkg")
+            with zipfile.ZipFile(archive, "w") as package:
+                package.writestr("lib/net10.0/" + name + ".dll", content)
+            (web / (name + ".dll")).write_bytes(content)
+            packages[name] = {"path": archive}
+            expected_hashes[name] = hashlib.sha256(content).hexdigest()
+
+        report = {}
+        verify_reference_web_dlls(web, packages, report)
+        check(report["referenceWebCandidateDllHashes"] == expected_hashes, "Reference Web success hashes changed")
+        expected_comparisons = {name: {"candidateArchiveMemberSha256": digest, "publishedDllSha256": digest}
+                                for name, digest in expected_hashes.items()}
+        check(report["referenceWebDllComparisons"] == expected_comparisons, "Matching Reference Web evidence differs")
+
+        first = next(iter(packages))
+        different = b"a different published DLL"
+        (web / (first + ".dll")).write_bytes(different)
+        expected_comparisons[first]["publishedDllSha256"] = hashlib.sha256(different).hexdigest()
+        report = {}
+        try:
+            verify_reference_web_dlls(web, packages, report)
+        except RuntimeError as error:
+            check(str(error) == "Reference Web does not match candidate DLL: " + first, "Reference Web failed for another reason")
+        else:
+            raise AssertionError("A mismatched Reference Web DLL was accepted")
+        check(report == {"referenceWebDllComparisons": expected_comparisons}, "Mismatch omitted a Reference Web hash")
     print("Studio consumer aggregation guard self-test passed.")
 
 
@@ -180,16 +234,8 @@ class Qualification:
         shutil.copytree(web, self.web)
         dependencies = json.loads((self.web / "Elsa.Studio.Workbench.Host.deps.json").read_text())["libraries"]
         check("Elsa.Studio.Workbench.Host/" + self.version in dependencies, "Reference Web has a different build stamp")
-        matched = {}
-        for name, row in self.packages.items():
-            dll = self.web / (name + ".dll")
-            if not dll.exists():
-                continue  # Reference distribution owns its selected modules, including omitted samples.
-            with zipfile.ZipFile(row["path"]) as archive:
-                check(hashlib.sha256(archive.read("lib/net10.0/" + name + ".dll")).hexdigest() == sha(dll), "Reference Web does not match candidate DLL: " + name)
-            matched[name] = sha(dll)
-        check({"Elsa.Studio.Hosting", "Elsa.Studio.Api", "Elsa.Studio.Core", "Elsa.Studio.Hosting.Themes", "Elsa.Studio.Hosting.Nuplane", "Elsa.Studio.ConsoleStream", "Elsa.Modularity.Core", "Elsa.Modularity.Nuplane"} <= set(matched), "Reference Web is not the actual combined distribution")
-        self.report.update(version=self.version, packages=self.packages, referenceWebCandidateDllHashes=matched)
+        self.report.update(version=self.version, packages=self.packages)
+        verify_reference_web_dlls(self.web, self.packages, self.report)
         self.save()
 
     def bound_packages(self, data, omitted_api=False):
@@ -381,7 +427,7 @@ if __name__ == "__main__":
     parser.add_argument("--reference-web", type=Path, help="Matching actual published reference distribution")
     parser.add_argument("--expected-producer-commit", help="CI producer/tool commit required by all supplied archive metadata")
     parser.add_argument("--version", default="4.0.0-studio-ci-qualification", help="Local snapshot candidate version")
-    parser.add_argument("--self-test", action="store_true", help="Exercise precise child-result rejection without running consumers")
+    parser.add_argument("--self-test", action="store_true", help="Exercise qualification guards without running consumers")
     args = parser.parse_args()
     if args.self_test:
         self_test()

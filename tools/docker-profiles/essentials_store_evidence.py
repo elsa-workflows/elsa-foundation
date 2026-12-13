@@ -12,16 +12,21 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from profile_acceptance import ProfileRequestError, execute
-from smoke import WRITE_LINE, docker, profile_activity, read_json, submit_lean_sequence
+from smoke import docker, profile_activity, read_json, submit_lean_sequence
 
 
 PRIOR = (3, 38, 1)
 CURRENT = (3, 39, 1)
+PRIOR_DEFINITIONS = (2, 40, 0)
+CURRENT_DEFINITIONS = (2, 40, 24)
 KERNEL_DB = "elsa-kernel.db"
 SQLITE_FILES = ("elsa-essentials.db", KERNEL_DB)
 EVENT = "Elsa.Activities.Primitives.Activities.Event"
 PUBLISH_EVENT = "Elsa.Activities.Primitives.Activities.PublishEvent"
 HISTORY_FIELDS = ("name", "executableNodeId", "activityExecutionId", "historyEventId", "physicalCommitId", "sequence")
+# The pinned predecessor was released before the activity catalog adopted short keys.
+PREDECESSOR_WRITE_LINE = "Elsa.Activities.Primitives.Activities.WriteLine"
+PREDECESSOR_SEQUENCE = "Elsa.Activities.Sequence.Activities.Sequence"
 TERMINAL_SUCCESS = ("Completed", "Finished")
 
 
@@ -64,15 +69,16 @@ def read_stopped_store_markers(data):
         return read_actor_store_markers(connection)
 
 
-def wait_for_no_owners(data, expected, definitions=None):
+def wait_for_no_owners(data, expected_format, expected_definitions):
     started = time.monotonic()
     require((data / KERNEL_DB).is_file(), "The Actor fixture database is missing")
     with open_stopped_actor_database(data) as connection:
         markers = read_actor_store_markers(connection)
         actual_format, actual_definitions = markers["format"], markers["definitions"]
         require(actual_format is not None and actual_definitions is not None, "Expected both shipped Actor marker rows")
-        require(actual_format == expected, f"Expected Actor format {expected}, observed {actual_format}")
-        require(definitions is None or actual_definitions == definitions, "Actor store definitions marker changed")
+        require(actual_format == expected_format, f"Expected Actor format {expected_format}, observed {actual_format}")
+        require(actual_definitions == expected_definitions,
+                f"Expected Actor definitions {expected_definitions}, observed {actual_definitions}")
         while time.monotonic() - started < 120:
             live, = connection.execute('''
                 SELECT COUNT(*) FROM "Nodes"
@@ -116,8 +122,8 @@ def seal_manifest(manifest):
     return {"sha256": hashlib.sha256(payload).hexdigest(), "files": sum(len(item) == 3 for item in manifest)}
 
 
-def publish(container, name, activities):
-    definition, version = submit_lean_sequence(container, name, activities)
+def publish_predecessor(container, name, activities):
+    definition, version = submit_lean_sequence(container, name, activities, sequence_type=PREDECESSOR_SEQUENCE)
     publication = read_json(container, f"/publishing/workflows/{quote(version, safe='')}/publish", {})
     return {"definitionId": definition, "definitionVersionId": version, "artifactId": publication["artifactId"],
             "sourceReferenceId": publication["sourceReferenceId"]}
@@ -210,16 +216,16 @@ def prove_store_upgrade(start_server, receipt, *, work):
     receipt["hostMode"] = "Development with the images' default ephemeral identity token stores"
     receipt["fixtureProvenance"] = {
         "predecessorDurability": "ef70e5acd7fa8b07cfad4a6c0ca9a229a039f20a:e2e-tests/durability/_DurabilityCommon.ps1",
-        "candidateStoreFormat": "46a5109b854abee2ffae3a4701edc726bb38035b:essentials/tests/ActorFoundation/Native/Run/UserTaskWaitFormatChecks.cs",
+        "candidateStoreFormat": "0b9f17566babe074e2ea7b3619d3cb7911b1f601:essentials/tests/ActorFoundation/Native/Run/UserTaskWaitFormatChecks.cs",
         "runtimeStimulus": "An ordinary saved Publish Event workflow, with no external services or start trigger configured",
     }
     with start_server("predecessor", original) as container:
-        fixture = publish(container, label, [
-            profile_activity(container, WRITE_LINE, "before", {"text": f"{label}-entered"}),
+        fixture = publish_predecessor(container, label, [
+            profile_activity(container, PREDECESSOR_WRITE_LINE, "before", {"text": f"{label}-entered"}),
             profile_activity(container, EVENT, "event-wait", {"EventName": event, "CanStartWorkflow": False}),
-            profile_activity(container, WRITE_LINE, "after", {"text": marker}),
+            profile_activity(container, PREDECESSOR_WRITE_LINE, "after", {"text": marker}),
         ])
-        producer = publish(container, f"{label}-publisher", [
+        producer = publish_predecessor(container, f"{label}-publisher", [
             profile_activity(container, PUBLISH_EVENT, "publish-event", {"EventName": event, "Payload": {"resumeFixture": True}}),
         ])
         run = read_json(container, f"/runtime/workflows/executables/{quote(fixture['artifactId'], safe='')}/execute", {
@@ -230,8 +236,7 @@ def prove_store_upgrade(start_server, receipt, *, work):
         require(marker not in docker("logs", container).splitlines(), "The predecessor ran past the wait before the cut")
         receipt.update({"fixture": fixture, "publisherFixture": producer, "before": before})
 
-    receipt["predecessorStore"] = wait_for_no_owners(original, PRIOR)
-    definitions = receipt["predecessorStore"]["definitions"]
+    receipt["predecessorStore"] = wait_for_no_owners(original, PRIOR, PRIOR_DEFINITIONS)
     manifest = data_manifest(original)
     receipt["originalSnapshot"] = seal_manifest(manifest)
     copy_snapshot(original, upgraded, manifest)
@@ -244,18 +249,18 @@ def prove_store_upgrade(start_server, receipt, *, work):
         receipt["upgrade"]["oneTimeStartup"] = require_same_wait(before, inspect_run(container, fixture))
     if not startup_diagnostics:
         del receipt["upgrade"]["startupDiagnostics"]
-    receipt["upgrade"]["storeAfterOneTimeStartup"] = wait_for_no_owners(upgraded, CURRENT, definitions)
+    receipt["upgrade"]["storeAfterOneTimeStartup"] = wait_for_no_owners(upgraded, CURRENT, CURRENT_DEFINITIONS)
 
     with start_server("server", upgraded) as container:
         receipt["upgrade"]["ordinaryRestartWithoutUpgradeSetting"] = require_same_wait(before, inspect_run(container, fixture))
         receipt["upgrade"].update(resume_wait(container, fixture, before, producer, marker))
-    receipt["upgrade"]["storeAfterResumption"] = wait_for_no_owners(upgraded, CURRENT, definitions)
+    receipt["upgrade"]["storeAfterResumption"] = wait_for_no_owners(upgraded, CURRENT, CURRENT_DEFINITIONS)
 
     receipt["rollback"] = {}
     with start_server("predecessor", rolled_back) as container:
         receipt["rollback"]["restoredFromPreUpgradeSnapshot"] = require_same_wait(before, inspect_run(container, fixture))
         receipt["rollback"].update(resume_wait(container, fixture, before, producer, marker))
-    receipt["rollback"]["storeAfterResumption"] = wait_for_no_owners(rolled_back, PRIOR, definitions)
+    receipt["rollback"]["storeAfterResumption"] = wait_for_no_owners(rolled_back, PRIOR, PRIOR_DEFINITIONS)
 
     require(data_manifest(original) == manifest, "The original stopped store was modified during upgrade or rollback")
     receipt["originalSnapshotUnchanged"] = True
