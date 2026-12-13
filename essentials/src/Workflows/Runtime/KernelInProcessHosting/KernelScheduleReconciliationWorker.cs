@@ -290,8 +290,9 @@ internal sealed class KernelScheduleReconciliationWorker
         token.ThrowIfCancellationRequested();
         using var attempt = Limit(token);
         try { await apply(attempt.Token); }
-        catch (Exception error) when (!token.IsCancellationRequested)
+        catch (Exception error)
         {
+            token.ThrowIfCancellationRequested();
             _logger.LogWarning(error, "Kernel schedule {Operation} failed for {Identity} in tenant {Tenant}. It will retry on a later scan.",
                 operation, identity, _actors.Tenant);
         }
