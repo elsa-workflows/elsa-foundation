@@ -43,14 +43,22 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   const source = async () => expressionSource((await s.stored(created))?.value);
   const list = () => page.locator(".cm-tooltip-autocomplete");
   const options = () => list().getByRole("option");
-  async function complete(prefix: string) {
-    presses.push({ prefix, presses: 1 });
+  function matchesExpressionRequest(response: Response, operation: "completions" | "validate", source: string, contextRevision?: string) {
+    const request = response.request();
+    if (request.method() !== "POST" || response.url() !== `${process.env.ELSA_WORKBENCH_URL}/design/workflows/expression-tooling/${operation}`) return false;
+    const body = request.postDataJSON();
+    return body.workflowDraftId === created.draftId && body.nodeId === "consumer" && body.propertyKey === "text" &&
+      body.source === source && (contextRevision === undefined || body.contextRevision === contextRevision);
+  }
+  async function complete(source: string, contextRevision?: string) {
+    presses.push({ prefix: source, presses: 1 });
+    const pressedAt = Date.now();
     const [response] = await Promise.all([
-      page.waitForResponse(response => isTooling(response) && response.url().endsWith("/completions") &&
-        JSON.stringify(response.request().postDataJSON()).includes(prefix), { timeout: 10_000 }),
+      page.waitForResponse(response => matchesExpressionRequest(response, "completions", source, contextRevision) &&
+        response.request().timing().startTime >= pressedAt, { timeout: 10_000 }),
       page.keyboard.press("Control+Space")
     ]);
-    expect(response.ok(), `Completion for ${prefix} after one Ctrl+Space press`).toBe(true);
+    expect(response.ok(), `Completion for ${source} after one Ctrl+Space press`).toBe(true);
   }
   async function expectConnectionMembers() {
     await expect(list()).toBeVisible();
@@ -211,11 +219,19 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
     page.keyboard.insertText(" + variables.plain.")
   ]);
   expect(plainSave.ok(), "Studio saved the untyped variable expression").toBe(true);
-  expect(await source()).toBe(plainSource);
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
-  // Dismiss the automatic completion from typing before testing the explicit shortcut.
-  await page.keyboard.press("Escape");
-  await complete("variables.plain.");
+  const acknowledgedAt = Date.now();
+  // Autosave refreshes the editor's context. Wait for validation of this source in the refreshed context
+  // before requesting a separate keyboard completion.
+  const [plainValidation] = await Promise.all([
+    page.waitForResponse(response => matchesExpressionRequest(response, "validate", plainSource) &&
+      response.request().timing().startTime >= acknowledgedAt, { timeout: 10_000 }),
+    (async () => {
+      expect(await source()).toBe(plainSource);
+      await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    })()
+  ]);
+  expect(plainValidation.ok(), "The saved expression has a refreshed editor context").toBe(true);
+  await complete(plainSource, plainValidation.request().postDataJSON().contextRevision);
   await expect(page.getByRole("status").filter({ hasText: /^No suggestions$/ })).toBeVisible();
   await expect(list()).toHaveCount(0);
   await capture(page, info, "untyped-no-members");
@@ -230,7 +246,6 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   const expandedSource = "variables.conn.connection + variables.plain. + variables.conn.";
   await expect.poll(source).toBe(expandedSource);
   await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
-  await page.keyboard.press("Escape");
   await complete(expandedSource);
   await expectConnectionMembers();
   await expect(expanded.locator(".js-expression-expanded .studio-code-editor")).toHaveCSS("outline-style", "solid");
