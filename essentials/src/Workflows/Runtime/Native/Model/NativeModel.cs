@@ -896,12 +896,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         switch (t.Kind)
         {
             case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes); break;
-            case TransitionKind.Cancel when _wf.Nodes[frame.Node].Type == typeof(RegisteredLeaf):
-                // A returned cancellation ends the run without offering a completion outcome to the parent.
-                // Inline leaves and delivered background results may no longer be in Frames.
-                CancelFrame(frame);
-                CancelWorkflow();
-                break;
             case TransitionKind.Cancel: Complete(frame, "Cancelled", null); break;
             case TransitionKind.Fault: Fail(frame, t.Fault!); break;
             case TransitionKind.Suspend:
@@ -1287,24 +1281,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Cancel(string frame)
     {
-        if (_s.Frames.TryGetValue(frame, out var active)) CancelFrame(active);
-        _s.Agenda.RemoveAll(w => !w.Resume && w.Frame == frame);
-    }
-
-    private void CancelFrame(Frame frame)
-    {
-        var id = frame.Id;
-        _s.Frames.Remove(id);
-        CloseInbox(id, "cancelled");
-        foreach (var (waitId, wait) in _s.Waits.Where(w => w.Value.Frame == id).ToList())
+        if (_s.Frames.Remove(frame, out var f))
         {
-            _s.Waits.Remove(waitId);
-            Unregister(waitId, wait, cancel: true);
+            CloseInbox(frame, "cancelled");
+            foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Frame == frame).ToList())
+            {
+                _s.Waits.Remove(id);
+                Unregister(id, wait, cancel: true);
+            }
+            CancelChildren(frame);
+            DisposeLexicalScopes(frame);
+            // A frame that ended in an incident (#6727) keeps its faulted outcome.
+            if (f.Incident is null) turn.RecordFrameOutcome(NativeJournalKind.Cancelled, f);
         }
-        CancelChildren(id);
-        DisposeLexicalScopes(id);
-        // A frame that ended in an incident (#6727) keeps its faulted outcome.
-        if (frame.Incident is null) turn.RecordFrameOutcome(NativeJournalKind.Cancelled, frame);
+        _s.Agenda.RemoveAll(w => !w.Resume && w.Frame == frame);
     }
 
     private void CancelChildren(string frame)
