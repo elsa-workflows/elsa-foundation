@@ -164,6 +164,30 @@ class StudioDockerPublishTests(unittest.TestCase):
         self.assertEqual(1, workflow.count("attestations: write"))
         self.assertEqual(1, workflow.count("id-token: write"))
 
+    def test_publish_verification_requires_a_digest_even_if_the_matrix_receipt_is_empty(self):
+        workflow = (REPO_ROOT / ".github/workflows/studio-docker.yml").read_text()
+        verify = workflow.split("\n  verify-inventories:\n")[1].split("\n  attest-index:\n")[0]
+        self.assertIn("if: ${{ !cancelled() && inputs.publish == true && needs.build.result != 'skipped' }}", verify)
+        first_step = verify.split("    steps:\n")[1].split("      - uses: actions/checkout")[0]
+        self.assertIn("ESSENTIALS_RECEIPT: ${{ needs.build.outputs.essentials }}", first_step)
+        script = dedent(first_step.split("        run: |\n")[1])
+        digest = "sha256:" + "a" * 64
+        valid = json.dumps({"digest": digest})
+        for receipt in ("", "{}", "bad json", "null", '{"digest":null}', '{"digest":""}',
+                        json.dumps({"digest": digest + "\n"}), valid):
+            with self.subTest(receipt=receipt), tempfile.TemporaryDirectory() as tmp:
+                env_file = Path(tmp) / "env"
+                env_file.touch()
+                result = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
+                                        env={**os.environ, "ESSENTIALS_RECEIPT": receipt, "GITHUB_ENV": str(env_file)})
+                if receipt == valid:
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual(f"DIGEST={digest}\n", env_file.read_text())
+                else:
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn("requires a qualified sha256 digest", result.stdout)
+                    self.assertEqual("", env_file.read_text())
+
     def test_preview_floor_reads_all_pages_and_ignores_non_preview_tags(self) -> None:
         first = FakeResponse({
             "results": [
