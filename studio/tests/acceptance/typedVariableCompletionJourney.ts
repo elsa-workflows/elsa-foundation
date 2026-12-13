@@ -230,6 +230,7 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   const expandedSource = "variables.conn.connection + variables.plain. + variables.conn.";
   await expect.poll(source).toBe(expandedSource);
   await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await page.keyboard.press("Escape");
   await complete(expandedSource);
   await expectConnectionMembers();
   await expect(expanded.locator(".js-expression-expanded .studio-code-editor")).toHaveCSS("outline-style", "solid");
