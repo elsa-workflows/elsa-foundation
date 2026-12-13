@@ -112,12 +112,15 @@ jobs:
         flavor: [essentials, workbench, foundation]
     concurrency:
       # Build-only qualification cannot displace a publisher.
+      # Essentials stages only a run-unique Bake tag here. Its ordinary tags use the publisher queue after signing.
       # Each flavor has its own writer queue: a queue holds one running and one pending job, so three flavors in
       # one queue would cancel a pending publisher.
-      group: studio-docker-${{ matrix.flavor }}-${{ inputs.publish == true && 'publisher' || format('validation-{0}', github.run_id) }}
+      group: studio-docker-${{ matrix.flavor }}-${{ inputs.publish == true && (matrix.flavor == 'essentials' && 'staging' || 'publisher') || format('validation-{0}', github.run_id) }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      essentials: ${{ matrix.flavor == 'essentials' && steps.essentials.outputs.receipt || '' }}
     environment:
       name: ${{ inputs.publish == true && 'studio-publish' || 'studio-validation' }}
     steps:
@@ -429,6 +432,8 @@ jobs:
           targets: profile
           push: ${{ inputs.publish == true }}
           load: ${{ inputs.publish != true }}
+          sbom: ${{ inputs.publish == true && 'true' || '' }}
+          provenance: ${{ inputs.publish == true && 'mode=min,version=v1' || '' }}
           set: |
             profile.labels.org.opencontainers.image.title=${{ steps.flavor.outputs.title }}
             profile.labels.org.opencontainers.image.description=${{ steps.flavor.outputs.description }}
@@ -475,39 +480,26 @@ jobs:
           path: ${{ env.STUDIO_PROFILE_ROOT }}/evidence/
           retention-days: 7
 
-      - name: Apply ordinary Essentials tags to the qualified staging index
+      - name: Pass the qualified Essentials index to verification
+        id: essentials
         if: matrix.flavor == 'essentials' && inputs.publish == true
         env:
-          IMAGE_DIGEST: ${{ steps.profile_qualification.outputs.digest }}
-          IMAGE_TAGS: ${{ steps.manifest.outputs.image_tags }}
-          STUDIO_IMAGE: ${{ steps.flavor.outputs.image }}
+          DIGEST: ${{ steps.profile_qualification.outputs.digest }}
+          SOURCE: ${{ steps.source.outputs.sha }}
+          BRANCH: ${{ steps.source.outputs.head_branch }}
+          VERSION: ${{ steps.manifest.outputs.studio_version }}
         run: |
-          set -euo pipefail
-          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          tags=()
-          while IFS= read -r tag; do
-            [[ "$tag" == "$STUDIO_IMAGE:"* && "$tag" != "$STUDIO_IMAGE:latest" ]]
-            tags+=(--tag "$tag")
-          done <<< "$IMAGE_TAGS"
-          docker buildx imagetools create "${tags[@]}" "$STUDIO_IMAGE@$IMAGE_DIGEST"
+          echo "receipt=$(jq -cn '{digest:env.DIGEST,source:env.SOURCE,branch:env.BRANCH,version:env.VERSION}')" >> "$GITHUB_OUTPUT"
+          echo "Qualified $STUDIO_PROFILE_TAG at $DIGEST." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Promote the verified main digest to latest
-        if: inputs.publish == true && steps.source.outputs.head_branch == 'main'
+      - name: Promote the published Studio flavor to latest
+        if: matrix.flavor != 'essentials' && inputs.publish == true && steps.source.outputs.head_branch == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
-          IMAGE_DIGEST: ${{ steps.profile_qualification.outputs.digest || steps.build.outputs.digest }}
-          STUDIO_FLAVOR: ${{ matrix.flavor }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
           STUDIO_IMAGE: ${{ steps.flavor.outputs.image }}
         run: |
           set -euo pipefail
-          read_latest_digest() {
-            docker buildx imagetools inspect "$STUDIO_IMAGE:latest" --format '{{json .Manifest}}' |
-              jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))'
-          }
-          if [[ "$STUDIO_FLAVOR" == "essentials" ]]; then
-            previous_digest=$(read_latest_digest)
-            printf 'Previous %s latest digest: %s.\n' "$STUDIO_IMAGE" "$previous_digest" >> "$GITHUB_STEP_SUMMARY"
-          fi
           MAIN_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
           SOURCE_SHA=$(git rev-parse HEAD)
           export MAIN_SHA SOURCE_SHA
@@ -519,13 +511,135 @@ jobs:
           fi
           if [[ "$current_status" != 0 ]]; then exit "$current_status"; fi
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          [[ "$STUDIO_IMAGE" =~ ^elsaworkflows/elsa-studio(-workbench|-foundation)?$ ]]
+          [[ "$STUDIO_IMAGE" =~ ^elsaworkflows/elsa-studio-(workbench|foundation)$ ]]
           docker buildx imagetools create --tag "$STUDIO_IMAGE:latest" "$STUDIO_IMAGE@$IMAGE_DIGEST"
-          if [[ "$STUDIO_FLAVOR" == "essentials" ]]; then
-            published_digest=$(read_latest_digest)
-            if [[ "$published_digest" != "$IMAGE_DIGEST" ]]; then
-              echo "::error::$STUDIO_IMAGE latest resolves to $published_digest, expected the tested $IMAGE_DIGEST."
-              exit 1
-            fi
-          fi
           echo "Published $STUDIO_IMAGE latest from $SOURCE_SHA ($IMAGE_DIGEST)." >> "$GITHUB_STEP_SUMMARY"
+
+  verify-inventories:
+    name: Read back the staged Studio inventories
+    needs: build
+    if: ${{ !cancelled() && inputs.publish == true && needs.build.outputs.essentials != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      DIGEST: ${{ fromJSON(needs.build.outputs.essentials).digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install pinned image evidence tools
+        run: bash tools/ci/install_image_evidence_tools.sh
+      - name: Read back the Studio platform SBOMs and provenance
+        run: |
+          python3 tools/ci/verify_image_evidence.py "docker.io/elsaworkflows/elsa-studio@$DIGEST" --application Elsa.Studio.Foundation.Host \
+            --builder-run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report incomplete image verification
+        if: failure()
+        run: printf 'Inventory verification incomplete for %s\n' "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  attest-index:
+    name: Attest the published Studio index
+    needs: [build, verify-inventories]
+    if: ${{ !cancelled() && inputs.publish == true && needs.verify-inventories.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Sign the verified index digest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: docker.io/elsaworkflows/elsa-studio
+          subject-digest: ${{ fromJSON(needs.build.outputs.essentials).digest }}
+          create-storage-record: false
+      - name: Verify the public index attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ fromJSON(needs.build.outputs.essentials).digest }}
+        run: |
+          gh attestation verify "oci://docker.io/elsaworkflows/elsa-studio@$DIGEST" \
+            --repo "$GITHUB_REPOSITORY" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/studio-docker.yml"
+      - name: Report incomplete Studio signature
+        if: failure()
+        env:
+          DIGEST: ${{ fromJSON(needs.build.outputs.essentials).digest }}
+        run: printf 'Studio signature verification incomplete for %s\n' "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  promote-aliases:
+    name: Apply verified Studio Essentials tags
+    needs: [build, attest-index]
+    if: ${{ !cancelled() && inputs.publish == true && needs.attest-index.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: studio-publish
+    concurrency:
+      group: studio-docker-essentials-publisher
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      IMAGE: elsaworkflows/elsa-studio
+      DIGEST: ${{ fromJSON(needs.build.outputs.essentials).digest }}
+      SOURCE_SHA: ${{ fromJSON(needs.build.outputs.essentials).source }}
+      SOURCE_BRANCH: ${{ fromJSON(needs.build.outputs.essentials).branch }}
+      VERSION: ${{ fromJSON(needs.build.outputs.essentials).version }}
+      PREVIEW_IMAGE_TAG: ${{ inputs.preview_image_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Log in for verified Essentials tag promotion
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Apply ordinary Essentials tags to the qualified staging index
+        if: inputs.publish == true
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          # Recheck the repository floor inside its ordinary writer queue.
+          python3 tools/ci/studio_image_tags.py --qualified-essentials-tags > "$RUNNER_TEMP/essentials-tags"
+          while IFS= read -r tag; do
+            docker buildx imagetools create --tag "$tag" "$IMAGE@$DIGEST"
+            actual=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$tag" | jq -er .digest)
+            [[ "$actual" == "$DIGEST" ]]
+          done < "$RUNNER_TEMP/essentials-tags"
+
+      - name: Promote the verified main digest to latest
+        if: inputs.publish == true && env.SOURCE_BRANCH == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE:latest" | jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))')
+          echo "Previous $IMAGE latest digest: $previous." >> "$GITHUB_STEP_SUMMARY"
+          bash tools/ci/promote_verified_image.sh
+
+      - name: Install pinned tools for stable tag enumeration
+        if: env.SOURCE_BRANCH != 'main' && !contains(env.VERSION, '-')
+        run: bash tools/ci/install_image_evidence_tools.sh
+
+      - name: Promote eligible stable aliases
+        if: inputs.publish == true && env.SOURCE_BRANCH != 'main' && !contains(env.VERSION, '-')
+        run: |
+          set -euo pipefail
+          # The registry's tag listing also includes versions staged by earlier attempts.
+          oras repo tags "docker.io/$IMAGE" > "$RUNNER_TEMP/studio-tag-names"
+          PYTHONPATH=tools/ci python3 - "$VERSION" "$RUNNER_TEMP/studio-tag-names" <<'PY' > "$RUNNER_TEMP/studio-aliases"
+          import sys
+          from pathlib import Path
+          from studio_docker_publish import eligible_stable_aliases
+          for alias in eligible_stable_aliases(sys.argv[1], set(Path(sys.argv[2]).read_text().splitlines())):
+              print(alias)
+          PY
+          while IFS= read -r alias; do
+            docker buildx imagetools create --tag "$IMAGE:$alias" "$IMAGE@$DIGEST"
+            observed=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE:$alias" | jq -er .digest)
+            [[ "$observed" == "$DIGEST" ]]
+          done < "$RUNNER_TEMP/studio-aliases"
