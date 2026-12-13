@@ -47,9 +47,7 @@ Write-Host ("[publish] artifact={0}" -f $pub.artifactId)
 
 $outputStart = ''
 if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
-    $stdoutBefore = [string](Get-Content -LiteralPath $ServerOutputPath -Raw)
-    $lastTerminator = [Math]::Max($stdoutBefore.LastIndexOf([char]13), $stdoutBefore.LastIndexOf([char]10))
-    $outputStart = $stdoutBefore.Substring(0, $lastTerminator + 1)
+    $outputStart = [string](Get-Content -LiteralPath $ServerOutputPath -Raw)
 }
 
 $run = Invoke-Step "execute" { Invoke-Artifact -Ctx $ctx -ArtifactId $pub.artifactId -SourceReferenceId $pub.sourceReferenceId }
@@ -66,8 +64,21 @@ if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
     if (-not $stdout.StartsWith($outputStart, [StringComparison]::Ordinal)) {
         throw 'Owned server stdout changed before the captured Sequence output.'
     }
+    $newOutput = $stdout.Substring($outputStart.Length)
+    if ($outputStart.Length -gt 0) {
+        $lastCharacter = $outputStart[$outputStart.Length - 1]
+        if ($lastCharacter -ne [char]13 -and $lastCharacter -ne [char]10) {
+            # Output that began before dispatch cannot witness a WriteLine in this run.
+            $firstTerminator = [regex]::Match($newOutput, '\r\n|\n|\r')
+            $newOutput = if ($firstTerminator.Success) {
+                $newOutput.Substring($firstTerminator.Index + $firstTerminator.Length)
+            } else { '' }
+        } elseif ($lastCharacter -eq [char]13 -and $newOutput.StartsWith("`n", [StringComparison]::Ordinal)) {
+            $newOutput = $newOutput.Substring(1)
+        }
+    }
     $outputEvidence = @{
-        ServerOutput = $stdout.Substring($outputStart.Length)
+        ServerOutput = $newOutput
         ExpectedOutputLines = @($Lines | ForEach-Object { "$ExpectedOutputPrefix$_" })
     }
 }

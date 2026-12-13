@@ -92,7 +92,9 @@ function Assert-DeferredSequenceEvidence {
             if ($evidenceCase -eq 'partial') { return @{ totalCount = 2; items = @(@{ execution = $rows[1]; position = 2 }) } }
             $overlap = $rows[1].Clone()
             if ($evidenceCase -eq 'disagreement') { $overlap.status = 'Faulted' }
-            return @{ totalCount = 2; items = @(@{ execution = $rows[0]; position = 1 }, @{ execution = $overlap; position = 2 }) }
+            $items = @(@{ execution = $rows[0]; position = 1 }, @{ execution = $overlap; position = 2 })
+            if ($evidenceCase -eq 'duplicate') { $items += @{ execution = $overlap; position = 2 } }
+            return @{ totalCount = 2; items = $items }
         }
         throw "Unexpected evidence request '$Uri'."
     }
@@ -119,12 +121,13 @@ function Assert-DeferredSequenceEvidence {
     }
     if (-not $aggregateRejected) { throw 'Deferred rows accepted a disagreeing measured activity count.' }
 
-    foreach ($case in @('partial', 'disagreement', 'foreign')) {
+    foreach ($case in @('partial', 'disagreement', 'duplicate', 'foreign')) {
         $evidenceCase = $case
         if ($case -eq 'foreign') { $rows[0].workflowExecutionId = 'foreign-run' }
         $expectedFailure = switch ($case) {
             'partial' { 'Expected exactly 2 deferred activity executions' }
             'disagreement' { 'Deferred activity pages disagree' }
+            'duplicate' { 'A deferred activity page repeats a position' }
             'foreign' { 'foreign execution' }
         }
         try {
@@ -193,7 +196,7 @@ $cases = @(
 )
 foreach ($case in $cases) { Assert-SequenceRejected -Name $case.Name -Mutate $case.Mutate }
 
-$passed = 10 + $cases.Count + $outputCases.Count
+$passed = 11 + $cases.Count + $outputCases.Count
 if (-not $SkipMutationProof) {
     $mutationRoot = Join-Path ([IO.Path]::GetTempPath()) "elsa-sequence-verdict-$([guid]::NewGuid().ToString('N'))"
     New-Item -Path $mutationRoot -ItemType Directory -Force | Out-Null
@@ -218,7 +221,13 @@ function Publish-WorkflowVersion { param($Ctx, $VersionId) return @{ artifactId 
 function Invoke-Artifact {
     param($Ctx, $ArtifactId, $SourceReferenceId)
     $log = Join-Path $PSScriptRoot 'server.out.log'
-    if (Test-Path -LiteralPath $log) { Add-Content -LiteralPath $log -Value 'fixture' }
+    if (Test-Path -LiteralPath $log) {
+        if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'finish-only')) {
+            [IO.File]::AppendAllText($log, [Environment]::NewLine)
+        } else {
+            Add-Content -LiteralPath $log -Value 'fixture'
+        }
+    }
     return @{ workflowExecutionId = 'fixture-execution'; commandDispatchStatus = 'Dispatched' }
 }
 function Wait-WorkflowInstance { param($Ctx, $ExecutionId) return (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'result.json') -Raw | ConvertFrom-Json) }
@@ -230,6 +239,16 @@ function Show-WorkflowInstance { param($Instance) }
         Set-Content -LiteralPath $stdoutPath -Value 'output before execution'
         $validExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments @('-Lines', 'fixture', '-ServerOutputPath', $stdoutPath)
         if ($validExitCode -ne 0) { throw "Canonical Sequence smoke rejected a valid fixture: $(Get-Content -LiteralPath $smokeLog -Raw)" }
+
+        Set-Content -LiteralPath $stdoutPath -Value 'fixture' -NoNewline
+        New-Item -Path (Join-Path $mutationRoot 'finish-only') -ItemType File | Out-Null
+        $staleOutputExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments @('-Lines', 'fixture', '-ServerOutputPath', $stdoutPath)
+        $staleOutput = Get-Content -LiteralPath $smokeLog -Raw
+        if ($staleOutputExitCode -eq 0 -or $staleOutput -notlike '*complete ordered WriteLine lines*') {
+            throw "Canonical Sequence smoke accepted output started before the execution: $staleOutput"
+        }
+        Write-Host '  WIRING: rejects a pre-existing unterminated expected line completed during execution'
+        $passed++
 
         $invalidResult = New-ValidSequenceResult -LineCount 1
         $invalidResult.instance.status = 'Faulted'

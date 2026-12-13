@@ -31,6 +31,7 @@ function Get-DeferredWorkflowSmokeActivities {
             throw "Expected a deferred activity page for $ExpectedCount executions; got total '$($page.totalCount)'."
         }
         $countBeforePage = $ids.Count
+        $pagePositions = [System.Collections.Generic.HashSet[int]]::new()
         foreach ($entry in $page.items) {
             $row = $entry.execution
             $position = $entry.position
@@ -39,6 +40,9 @@ function Get-DeferredWorkflowSmokeActivities {
                 $row.activityExecutionId -isnot [string] -or
                 [string]::IsNullOrWhiteSpace($row.activityExecutionId)) {
                 throw 'Deferred activity results contain a missing, duplicated or foreign execution.'
+            }
+            if (-not $pagePositions.Add([int]$position)) {
+                throw 'A deferred activity page repeats a position.'
             }
             $index = $position - 1
             if ($null -ne $activities[$index]) {
