@@ -211,7 +211,7 @@ try {
         $faultExitCode = $LASTEXITCODE
         $faultOutput = Get-Content -LiteralPath $faultLog -Raw
         $faultRejection = "Expected workflow status 'Completed'; got 'Faulted'."
-        if ($faultExitCode -eq 0 -or $faultOutput -notmatch [regex]::Escape($faultRejection)) {
+        if ($faultExitCode -eq 0 -or $faultOutput.IndexOf($faultRejection, [StringComparison]::Ordinal) -lt 0) {
             throw "The source-smoke verdict did not reject the Faulted control as expected (exit $faultExitCode). See $faultLog."
         }
         Get-Content -LiteralPath $faultLog | ForEach-Object { Write-Host $_ }

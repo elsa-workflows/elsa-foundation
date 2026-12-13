@@ -49,12 +49,13 @@ function Assert-Rejected {
     param(
         [Parameter(Mandatory)][string] $Name,
         [Parameter(Mandatory)][scriptblock] $Mutate,
-        [AllowEmptyCollection()][string[]] $OutputLines = @($expectedMessage)
+        [AllowEmptyString()][string] $ServerOutput = "$expectedMessage`n",
+        [AllowEmptyString()][string] $MessageToMatch = $expectedMessage
     )
     $result = New-ValidWorkflowResult
     & $Mutate $result
     try {
-        Assert-WorkflowFlowResult -Instance $result -ExpectedMessage $expectedMessage -OutputLines $OutputLines
+        Assert-WorkflowFlowResult -Instance $result -ExpectedMessage $MessageToMatch -ServerOutput $ServerOutput
     } catch {
         Write-Host "  REJECT $Name"
         return
@@ -63,15 +64,16 @@ function Assert-Rejected {
 }
 
 Write-Host '== Single WriteLine workflow verdict =='
-Assert-WorkflowFlowResult -Instance (New-ValidWorkflowResult) -ExpectedMessage $expectedMessage -OutputLines @($expectedMessage)
+Assert-WorkflowFlowResult -Instance (New-ValidWorkflowResult) -ExpectedMessage $expectedMessage -ServerOutput "$expectedMessage`n"
 Write-Host '  ACCEPT completed WriteLine with exact output and measured zero incidents'
 
 $jsonResult = '{"instance":{"status":"Completed","incidentCount":null},"activities":[{"executableNodeId":"write-root","activityType":"Elsa.WriteLine","status":"Completed"}],"incidents":[]}' | ConvertFrom-Json
-Assert-WorkflowFlowResult -Instance $jsonResult -ExpectedMessage $expectedMessage -OutputLines @($expectedMessage)
+Assert-WorkflowFlowResult -Instance $jsonResult -ExpectedMessage $expectedMessage -ServerOutput "$expectedMessage`n"
 Write-Host '  ACCEPT completed WriteLine with exact output and unavailable incident count'
 
 $cases = @(
     @{ Name = 'non-completed instance status'; Mutate = { param($r) $r.instance.status = 'Finished' } },
+    @{ Name = 'array workflow status'; Mutate = { param($r) $r.instance.status = @('Faulted') } },
     @{ Name = 'faulted instance despite matching output'; Mutate = { param($r) $r.instance.status = 'Faulted'; $r.instance.incidentCount = $null } },
     @{ Name = 'missing returned activity'; Mutate = { param($r) $r.activities = @() } },
     @{ Name = 'additional returned activity'; Mutate = { param($r) $r.activities += @{ executableNodeId = 'other'; activityType = 'WriteLine'; status = 'Completed' } } },
@@ -91,9 +93,15 @@ foreach ($case in $cases) {
     Assert-Rejected -Name $case.Name -Mutate $case.Mutate
 }
 
-Assert-Rejected -Name 'missing stdout line' -Mutate {} -OutputLines @()
-Assert-Rejected -Name 'stdout message only appears inside a line' -Mutate {} -OutputLines @("log: $expectedMessage")
-$passed = $cases.Count + 4
+Assert-Rejected -Name 'missing stdout line' -Mutate {} -ServerOutput ''
+Assert-Rejected -Name 'stdout message only appears inside a line' -Mutate {} -ServerOutput "log: $expectedMessage`n"
+Assert-Rejected -Name 'stdout message is an unfinished line' -Mutate {} -ServerOutput $expectedMessage
+$softHyphen = [char]0x00ad
+Assert-Rejected -Name 'linguistically equivalent stdout differs from the exact line' -Mutate {} -ServerOutput "$softHyphen$expectedMessage`n"
+Assert-Rejected -Name 'CRLF separator is not a blank output line' -Mutate {} -ServerOutput "startup`r`n" -MessageToMatch ''
+Assert-WorkflowFlowResult -Instance (New-ValidWorkflowResult) -ExpectedMessage '' -ServerOutput "startup`r`n`r`n"
+Write-Host '  ACCEPT a real blank output line when explicitly expected'
+$passed = $cases.Count + 8
 if (-not $SkipMutationProof) {
     $mutationRoot = Join-Path ([IO.Path]::GetTempPath()) "elsa-workflow-verdict-mutation-$([guid]::NewGuid().ToString('N'))"
     New-Item -Path $mutationRoot -ItemType Directory -Force | Out-Null
@@ -101,7 +109,7 @@ if (-not $SkipMutationProof) {
     $mutantLog = Join-Path $mutationRoot 'mutant-test.log'
     @'
 function Assert-WorkflowFlowResult {
-    param([AllowNull()] $Instance, $ExpectedMessage, $OutputLines)
+    param([AllowNull()] $Instance, $ExpectedMessage, $ServerOutput)
 }
 '@ | Set-Content -LiteralPath $mutantPath
 
@@ -146,10 +154,12 @@ function Show-WorkflowInstance { }
         if ($validExitCode -ne 0) { throw "Canonical smoke rejected a valid boundary fixture: $(Get-Content -LiteralPath $smokeLog -Raw)" }
         $invalidResult = New-ValidWorkflowResult
         $invalidResult.instance.status = 'Faulted'
+        $invalidResult.activities[0].activityType = 'Elsa.Fault'
+        $invalidResult.activities[0].status = 'Faulted'
         $invalidResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
         $invalidExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments ($arguments + '-FaultControl')
         $invalidOutput = Get-Content -LiteralPath $smokeLog -Raw
-        if ($invalidExitCode -eq 0 -or $invalidOutput -notlike "*Expected workflow status 'Completed'; got 'Faulted'.*") {
+        if ($invalidExitCode -eq 0 -or $invalidOutput.IndexOf("Expected workflow status 'Completed'; got 'Faulted'.", [StringComparison]::Ordinal) -lt 0) {
             throw "Canonical smoke failed to reject invalid status through its child exit: $invalidOutput"
         }
         Write-Host '  WIRING: canonical smoke accepts valid fixture and exits nonzero for invalid status'

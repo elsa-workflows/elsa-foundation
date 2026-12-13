@@ -22,13 +22,14 @@ function Assert-WorkflowFlowResult {
     param(
         [Parameter(Mandatory)][AllowNull()] $Instance,
         [AllowNull()][object[]] $DeferredActivities,
-        [AllowEmptyCollection()][string[]] $OutputLines,
+        [AllowEmptyString()][string] $ServerOutput,
         [AllowEmptyString()][string] $ExpectedMessage
     )
 
     $workflow = Get-WorkflowFlowRequiredProperty -Object $Instance -Name 'instance'
     $status = Get-WorkflowFlowRequiredProperty -Object $workflow -Name 'status'
-    if ($status -isnot [string] -or $status -cne 'Completed') {
+    if ($status -isnot [string]) { throw 'Expected a string workflow status.' }
+    if ($status -cne 'Completed') {
         throw "Expected workflow status 'Completed'; got '$status'."
     }
 
@@ -84,8 +85,11 @@ function Assert-WorkflowFlowResult {
         throw "Expected zero returned incidents; got $($incidents.Count)."
     }
 
-    if ($PSBoundParameters.ContainsKey('ExpectedMessage') -and $OutputLines -cnotcontains $ExpectedMessage) {
-        throw 'The exact WriteLine output was not found as a complete line in owned server stdout.'
+    if ($PSBoundParameters.ContainsKey('ExpectedMessage')) {
+        $linePattern = '(?:\A|(?<=\n)|(?<=\r)(?!\n))' + [regex]::Escape($ExpectedMessage) + '(?=[\r\n])'
+        if ($ServerOutput -cnotmatch $linePattern) {
+            throw 'The exact WriteLine output was not found as a complete line in owned server stdout.'
+        }
     }
     $incidentEvidence = if ($null -eq $reportedIncidentCount) { 'unavailable' } else { '0 (measured)' }
     Write-Host "[workflow verdict] incident count: $incidentEvidence"

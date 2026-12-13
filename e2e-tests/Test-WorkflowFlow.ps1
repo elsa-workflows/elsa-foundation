@@ -46,14 +46,24 @@ Write-Host ("[execute] execution={0} dispatch={1}" -f $run.workflowExecutionId, 
 Write-Host "[observe] instance detail:"
 $inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId -AwaitAdmission
 Show-WorkflowInstance -Instance $inst
-$deferred = if ($inst.instance.status -ceq 'Completed') {
+$faultedControl = $FaultControl -and $inst.instance.status -is [string] -and $inst.instance.status -ceq 'Faulted'
+$deferred = if ($inst.instance.status -ceq 'Completed' -or $faultedControl) {
     Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $inst -ExecutionId $run.workflowExecutionId -Publication $pub -ExpectedCount 1
+}
+if ($faultedControl) {
+    $faultActivities = @(if ($null -ne $deferred) { $deferred } else { $inst.activities })
+    $faultActivity = $faultActivities[0]
+    if ($faultActivities.Count -ne 1 -or $faultActivity.executableNodeId -isnot [string] -or
+        $faultActivity.executableNodeId -cne 'write-root' -or $faultActivity.activityType -isnot [string] -or
+        $faultActivity.activityType -cnotmatch '(?:^|\.)Fault$' -or $faultActivity.status -isnot [string] -or
+        $faultActivity.status -cne 'Faulted') {
+        throw 'The fault control did not record the deliberately faulted activity.'
+    }
 }
 $outputEvidence = @{}
 if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
-    $stdout = Get-Content -LiteralPath $ServerOutputPath -Raw
     $outputEvidence = @{
-        OutputLines = if ($null -eq $stdout) { @() } else { @([regex]::Split($stdout, "`r`n|`n|`r")) }
+        ServerOutput = [string](Get-Content -LiteralPath $ServerOutputPath -Raw)
         ExpectedMessage = $Message
     }
 }
