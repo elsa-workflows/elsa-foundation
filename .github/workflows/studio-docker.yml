@@ -518,13 +518,21 @@ jobs:
   verify-inventories:
     name: Read back the staged Studio inventories
     needs: build
-    if: ${{ !cancelled() && inputs.publish == true && needs.build.outputs.essentials != '' }}
+    if: ${{ !cancelled() && inputs.publish == true && needs.build.result != 'skipped' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    env:
-      DIGEST: ${{ fromJSON(needs.build.outputs.essentials).digest }}
     steps:
+      - name: Require the qualified Essentials digest
+        env:
+          ESSENTIALS_RECEIPT: ${{ needs.build.outputs.essentials }}
+        run: |
+          if ! digest=$(jq -ern --argjson receipt "$ESSENTIALS_RECEIPT" \
+            '$receipt.digest | strings | select(test("\\Asha256:[0-9a-f]{64}\\z"))' 2>/dev/null); then
+            echo "::error::Studio Essentials publication requires a qualified sha256 digest from the build matrix."
+            exit 1
+          fi
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
