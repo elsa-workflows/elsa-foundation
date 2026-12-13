@@ -232,6 +232,8 @@ public sealed partial class Frame
     public JsonNode? State { get; set; }
     public Dictionary<string, JsonNode?>? Scope { get; set; }
     public int Attempt { get; set; }
+    [JsonIgnore]
+    internal NativeWorkflowStateChanges CommittedWorkflowState { get; set; }
     [JsonIgnore] internal Dictionary<string, JsonNode?>? LiveScope;   // only under NativeFlaw.ScopeInMemory
 }
 

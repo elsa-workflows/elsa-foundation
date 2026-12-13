@@ -85,7 +85,14 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     }
     public void RecordFrameOutcome(NativeJournalKind kind, Frame frame)
     {
-        if (structuralJournal) turn.Record(NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent));
+        if (structuralJournal)
+        {
+            var entry = NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent);
+            if (kind == NativeJournalKind.Completed && frame.CommittedWorkflowState != NativeWorkflowStateChanges.None)
+                entry = entry with { WorkflowStateReceipt = JsonSerializer.SerializeToElement(
+                    new NativeWorkflowStateReceipt(frame.Attempt, frame.CommittedWorkflowState)) };
+            turn.Record(entry);
+        }
         else Record($"{INativeTurn.OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
     }
     public void RecordIncident(Frame frame, ActivityFault fault, bool open)

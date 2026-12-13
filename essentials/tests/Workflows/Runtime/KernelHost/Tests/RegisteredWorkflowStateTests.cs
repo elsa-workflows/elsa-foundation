@@ -31,6 +31,17 @@ public sealed class RegisteredWorkflowStateTests
         Assert.Equal(42, (int?)turn.Native.Variables["output"]?["Count"]);
         Assert.Equal("Ready", turn.Labels[Native.NativeLabels.InstanceName]);
         Assert.Equal("order-42", turn.Labels[Native.NativeLabels.CorrelationId]);
+        var recordedWrite = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object &&
+            entry.TryGetProperty("WorkflowStateReceipt", out _));
+        Assert.True(Native.NativeStructuralJournal.Read(recordedWrite, out var completion));
+        Assert.Equal(("write", Native.NativeJournalKind.Completed), (completion!.Node, completion.Kind));
+        var attempt = workflow.Nodes["write"].External ? 1 : 0;
+        Assert.Equal(new Native.NativeWorkflowStateReceipt(attempt, Native.NativeWorkflowStateChanges.Outputs |
+            Native.NativeWorkflowStateChanges.CorrelationId | Native.NativeWorkflowStateChanges.InstanceName),
+            Native.NativeWorkflowStateReceipt.Read(completion.WorkflowStateReceipt));
+        Assert.DoesNotContain("Count", recordedWrite.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("order-42", recordedWrite.GetRawText(), StringComparison.Ordinal);
+
 
         using var freshServices = Services();
         var freshModel = Model(workflow, freshServices);
@@ -90,6 +101,8 @@ public sealed class RegisteredWorkflowStateTests
         Assert.Empty(turn.Labels);
         Assert.False(turn.Native.Variables.ContainsKey("output"));
         Assert.Empty(turn.Native.Results);
+        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object &&
+            entry.TryGetProperty("WorkflowStateReceipt", out _));
         if (mode == "disposed-json")
             Assert.Equal("A workflow output requires a usable JSON value, which may be explicit null.", (string?)turn.Output?["Message"]);
     }
@@ -198,6 +211,7 @@ public sealed class RegisteredWorkflowStateTests
         var runner = new RegisteredLeafInvocation(null);
         return new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
+            UseStructuralJournal = true,
             RunRegisteredLeaf = (call, token) => runner.RunInScopeAsync(services.CreateAsyncScope(), call, token, appliesConnections: false)
         });
     }

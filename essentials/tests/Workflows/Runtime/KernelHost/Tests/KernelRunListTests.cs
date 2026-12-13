@@ -613,6 +613,59 @@ public sealed class KernelRunListTests
         Assert.All(timeline.Page.Items, item => Assert.Equal(ActivityExecutionStatus.Completed, item.Execution.Status));
     }
 
+    [Fact]
+    public async Task Workflow_state_receipts_follow_each_loop_occurrence_and_exclude_graph_local_and_legacy_rows()
+    {
+        var graph = Native.Wf.GraphActivity("graph", new()
+        {
+            Outputs = [new("local", Required: true)]
+        }, Native.Wf.SetOutput("graph-write", "local", Native.Binding.Literal(21)));
+        var loop = Native.Wf.For("loop", Native.Binding.Literal(0), Native.Binding.Literal(2),
+            Native.Wf.SetOutput("workflow-write", "workflow", Native.Binding.Literal(42)));
+        var workflow = new Native.Workflow("receipt-occurrences", Native.Wf.Sequence("root", graph, loop));
+        var typed = await NativeTurn.StartAsync(workflow, new() { UseStructuralJournal = true });
+        Assert.Equal(Kernel.Foundation.Contracts.ActorStatus.Finished, typed.Status);
+        Assert.Equal(21, (int?)typed.Native.Results["graph"]?["local"]);
+        Assert.Equal(42, (int?)typed.Output?["workflow"]);
+
+        const string oldStart = """{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"old","Node":"old-node"}""";
+        const string oldEnd = """{"NativeStructure":1,"Kind":3,"At":1200,"Frame":"old","Node":"old-node"}""";
+        const string invalidStart = """{"NativeStructure":1,"Kind":2,"At":1300,"Frame":"invalid","Node":"invalid-node"}""";
+        const string invalidEnd = """{"NativeStructure":1,"Kind":3,"At":1400,"Frame":"invalid","Node":"invalid-node","WorkflowStateReceipt":{"Attempt":0,"Kinds":128}}""";
+        var reads = new Reads(Views)
+        {
+            Journal = new Dictionary<string, JournalEntry[]>
+            {
+                ["run-1"] = [.. typed.Recorded.Select(entry => new JournalEntry(1, entry.GetRawText())),
+                    new(2, oldStart), new(2, oldEnd), new(3, invalidStart), new(3, invalidEnd)]
+            }
+        };
+        using var shell = Shell(reads, HostTenant, new InspectionAccess(structure: true, values: false));
+        using var scope = shell.CreateScope();
+        var browse = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
+        var run = (await browse.FindWorkflowAsync("run-1", CancellationToken.None))!;
+        var timeline = (await run.BrowseAsync(new("run-1", 20), null, CancellationToken.None))!;
+        var activities = timeline.Page.Items.Select(item => item.Execution).ToArray();
+        var writes = activities.Where(activity => activity.ExecutableNodeId == "workflow-write").ToArray();
+        Assert.Equal(2, writes.Length);
+        Assert.Equal(2, writes.Select(activity => activity.ActivityExecutionId).Distinct(StringComparer.Ordinal).Count());
+        foreach (var write in writes)
+        {
+            Assert.Equal(["outputs"], StepWorkflowStateEffects.Read(write.Metadata));
+            var receipt = Assert.Single(StepWorkflowStateEffects.ReadReceipts(write.Metadata));
+            Assert.Equal(write.ActivityExecutionId + ":attempt:0", receipt.AttemptId);
+            Assert.Equal("Completion", receipt.Transition);
+        }
+
+        foreach (var node in new[] { "graph-write", "old-node", "invalid-node" })
+        {
+            var activity = Assert.Single(activities, item => item.ExecutableNodeId == node);
+            Assert.Equal(ActivityExecutionStatus.Completed, activity.Status);
+            Assert.Empty(StepWorkflowStateEffects.Read(activity.Metadata));
+            Assert.Empty(StepWorkflowStateEffects.ReadReceipts(activity.Metadata));
+        }
+    }
+
     [Theory]
     [InlineData("""{"NativeStructure":2}""")]
     [InlineData("""{"NativeStructure":1,"Kind":2,"At":1000,"Frame":42,"Node":"branch"}""")]

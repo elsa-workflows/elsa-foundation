@@ -209,6 +209,8 @@ internal sealed partial class Burst
             appliedCorrelation |= label == NativeLabels.CorrelationId;
         }
         foreach (var (name, value) in state.Outputs) ApplyOutput(frame, name, value);
+        if (state.CorrelationIdWrite.Set) frame.CommittedWorkflowState |= NativeWorkflowStateChanges.CorrelationId;
+        if (state.InstanceNameWrite.Set) frame.CommittedWorkflowState |= NativeWorkflowStateChanges.InstanceName;
         return true;
     }
 

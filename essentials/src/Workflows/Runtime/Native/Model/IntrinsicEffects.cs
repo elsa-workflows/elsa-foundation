@@ -82,6 +82,7 @@ internal sealed partial class Burst
         var fields = (JsonObject?)_s.Variables.GetValueOrDefault("output") ?? new JsonObject();
         fields[name] = value?.DeepClone();
         _s.Variables["output"] = fields;
+        frame.CommittedWorkflowState |= NativeWorkflowStateChanges.Outputs;
     }
 
     private void Label(Frame frame, string label, JsonNode? value)
@@ -97,6 +98,9 @@ internal sealed partial class Burst
             Fail(frame, refused);
             return;
         }
+        frame.CommittedWorkflowState |= label == NativeLabels.CorrelationId
+            ? NativeWorkflowStateChanges.CorrelationId
+            : NativeWorkflowStateChanges.InstanceName;
         Complete(frame, "Done", null);
     }
 
