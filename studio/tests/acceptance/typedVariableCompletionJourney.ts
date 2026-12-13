@@ -39,7 +39,8 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   await s.select();
   await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
 
-  const source = async () => { const stored = (await s.stored(created))?.value; return typeof stored === "string" ? stored : (stored as { source: string }).source; };
+  const expressionSource = (value: unknown) => typeof value === "string" ? value : (value as { source: string } | null | undefined)?.source;
+  const source = async () => expressionSource((await s.stored(created))?.value);
   const list = () => page.locator(".cm-tooltip-autocomplete");
   const options = () => list().getByRole("option");
   async function complete(prefix: string) {
@@ -199,8 +200,18 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
 
   // An Object variable has no declared members, so the explicit request lists nothing.
   await compact.press("ControlOrMeta+End");
-  await page.keyboard.insertText(" + variables.plain.");
-  await expect.poll(source).toBe("variables.conn.connection + variables.plain.");
+  const plainSource = "variables.conn.connection + variables.plain.";
+  const [plainSave] = await Promise.all([
+    page.waitForResponse(response => {
+      const request = response.request();
+      if (request.method() !== "PUT" || response.url() !== `${process.env.ELSA_WORKBENCH_URL}/design/workflows/drafts/${created.draftId}`) return false;
+      const binding = s.binding(request.postDataJSON());
+      return binding?.expressionType === "JavaScript" && expressionSource(binding.value) === plainSource;
+    }, { timeout: 30_000 }),
+    page.keyboard.insertText(" + variables.plain.")
+  ]);
+  expect(plainSave.ok(), "Studio saved the untyped variable expression").toBe(true);
+  expect(await source()).toBe(plainSource);
   await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
   await complete("variables.plain.");
   await expect(page.getByRole("status").filter({ hasText: /^No suggestions$/ })).toBeVisible();
