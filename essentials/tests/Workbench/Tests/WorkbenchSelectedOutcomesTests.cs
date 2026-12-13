@@ -17,10 +17,10 @@ public sealed class WorkbenchSelectedOutcomesTests
         using var client = new HttpClient(new HttpClientHandler { UseCookies = true }) { BaseAddress = host.Client.BaseAddress };
         await SignInAsync(client, token);
 
-        var sequence = await VersionAsync("Elsa.Sequence");
-        var @switch = await VersionAsync("Elsa.Switch");
-        var line = await VersionAsync("Elsa.WriteLine");
-        var endpoint = await VersionAsync("Elsa.HttpEndpoint");
+        var sequence = await VersionAsync(client, "Elsa.Sequence", token);
+        var @switch = await VersionAsync(client, "Elsa.Switch", token);
+        var line = await VersionAsync(client, "Elsa.WriteLine", token);
+        var endpoint = await VersionAsync(client, "Elsa.HttpEndpoint", token);
         var cases = new[]
         {
             new { caseId = "notify", match = "Notify", condition = Literal("condition", true), activity = (object?)null },
@@ -100,13 +100,74 @@ public sealed class WorkbenchSelectedOutcomesTests
             Assert.Equal(expected, JsonSerializer.Deserialize<string[]>((string)committed!["metadata"]!["history.outcomeNames"]!));
             return id;
         }
+    }
 
-        async Task<string> VersionAsync(string type)
+    [Fact]
+    public async Task An_explicitly_empty_script_selection_has_no_outcomes_or_Done_successor()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var token = deadline.Token;
+        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Development);
+        using var client = new HttpClient(new HttpClientHandler { UseCookies = true }) { BaseAddress = host.Client.BaseAddress };
+        await SignInAsync(client, token);
+
+        var script = Node("choose-nothing", await VersionAsync(client, "Elsa.RunJavaScript", token),
+            [Literal("script", "return complete(null, []);")]);
+        var successor = Node("done-branch", await VersionAsync(client, "Elsa.WriteLine", token),
+            [Literal("text", "This branch requires Done.")]);
+        var rootActivity = Node("flowchart", await VersionAsync(client, "Elsa.Flowchart", token), [], new
         {
-            var page = await client.GetFromJsonAsync<JsonNode>($"/design/activities/definitions?search={Uri.EscapeDataString(type)}", token);
-            var activity = Assert.Single(page!["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == type);
-            return (string)activity!["definition"]!["headVersionId"]!;
+            kind = "elsa.flowchart.structure",
+            schemaVersion = "1.0.0",
+            payload = new
+            {
+                startNodeId = "choose-nothing",
+                activities = new[] { script, successor },
+                connections = new[] { new { id = "done", source = new { nodeId = "choose-nothing", port = "Done" }, target = new { nodeId = "done-branch" } } },
+                nodeMetadata = new { }, connectionMetadata = new { }
+            }
+        });
+        var submitted = await PostAsync(client, "/design/workflows/definitions/submit",
+            new { name = "Explicit empty outcome", state = new { inputs = Array.Empty<object>(), outputs = Array.Empty<object>(), variables = Array.Empty<object>(), rootActivity } }, token);
+        var published = await PostAsync(client, $"/publishing/workflows/{(string)submitted["version"]!["id"]!}/publish", new { }, token);
+        var started = await PostAsync(client, $"/runtime/workflows/executables/{(string)published["artifactId"]!}/execute",
+            new { sourceReferenceId = (string)published["sourceReferenceId"]! }, token);
+        var run = $"/runtime/workflows/instances/{(string)started["workflowExecutionId"]!}";
+        while (true)
+        {
+            using var response = await client.GetAsync(run, token);
+            if (response.StatusCode != HttpStatusCode.NotFound)
+            {
+                response.EnsureSuccessStatusCode();
+                var instance = await response.Content.ReadFromJsonAsync<JsonNode>(token);
+                var status = (string?)instance?["instance"]?["status"];
+                if (status == "Completed") break;
+                Assert.Equal("Running", status);
+            }
+            await Task.Delay(100, token);
         }
+
+        var activities = run + "/activity-executions";
+        var page = await client.GetFromJsonAsync<JsonNode>(activities, token);
+        var rows = page!["items"]!.AsArray().Select(item => item!["execution"]!).ToArray();
+        Assert.DoesNotContain(rows, row => (string?)row["authoredActivityId"] == "done-branch");
+        var chosen = Assert.Single(rows, row => (string?)row["authoredActivityId"] == "choose-nothing");
+        Assert.Equal("Completed", (string?)chosen["status"]);
+        Assert.Empty(chosen["outcomeNames"]!.AsArray());
+        var id = (string)chosen["activityExecutionId"]!;
+        var detail = await client.GetFromJsonAsync<JsonNode>($"{activities}/{Uri.EscapeDataString(id)}", token);
+        Assert.Equal(id, (string?)detail!["activityExecutionId"]);
+        Assert.Empty(detail["outcomeNames"]!.AsArray());
+        var history = await client.GetFromJsonAsync<JsonNode>($"{run}/history?name=ActivityCompleted&limit=100", token);
+        var committed = Assert.Single(history!["items"]!.AsArray(), item => (string?)item?["activityExecutionId"] == id);
+        Assert.Equal("[]", (string?)committed!["metadata"]!["history.outcomeNames"]);
+    }
+
+    private static async Task<string> VersionAsync(HttpClient client, string type, CancellationToken token)
+    {
+        var page = await client.GetFromJsonAsync<JsonNode>($"/design/activities/definitions?search={Uri.EscapeDataString(type)}", token);
+        var activity = Assert.Single(page!["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == type);
+        return (string)activity!["definition"]!["headVersionId"]!;
     }
 
     private static object Node(string nodeId, string activityVersionId, object[] inputs, object? structure = null) =>

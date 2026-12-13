@@ -2,9 +2,12 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.ActorFoundation.Hosting;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Kernel.Foundation.Sqlite;
 using Kernel.Native;
+using Kernel.WorkflowActor;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -37,11 +40,7 @@ public sealed class ExplicitOutcomesKernelTests
         var registry = new KernelActivityRegistry(
             [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
 
-        var leaf = new ExecutableNode("choice", "choice", RegisteredChoice, "1.0.0",
-            new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, RuntimeActivityDescriptor.InitialSchemaVersion,
-                JsonSerializer.SerializeToElement(new { })),
-            new Dictionary<string, RuntimeInputBinding> { ["Shape"] = Literal("Shape", shape, "String") }, new Dictionary<string, string>(),
-            background ? ActivityExecutionPlacement.Background : ActivityExecutionPlacement.Inline);
+        var leaf = Choice(shape, background);
         string[] ports = ["Done", "Approved", "Audit"];
         var targets = ports.Select(port => SetOutput(port, port, Literal("Value", true))).ToArray();
         var root = Node("chart", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
@@ -74,6 +73,80 @@ public sealed class ExplicitOutcomesKernelTests
         var routed = turn.Output?.AsObject().Select(member => member.Key) ?? [];
         Assert.Equal(expected.Order(StringComparer.Ordinal), routed.Order(StringComparer.Ordinal));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Shipped_sqlite_records_selected_outcomes_independently_of_assignment_capture(bool capture)
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredChoiceActivity>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
+        var variable = new RuntimeVariableDeclaration("capture-key", "captureProbe", new("Int32"), Durable) { CaptureAssignments = true };
+        var root = Sequence("root", Set("assign", variable.VariableKey, Literal("value", 42, "Int32")), Choice("ordered"));
+        var workflow = NativeExecutableMapper.Map(Executable(root, variable), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var invoker = new RegisteredLeafInvocation(null);
+        var options = new FixtureNativeOptions
+        {
+            UseStructuralJournal = true,
+            AssignmentCapture = capture ? new(64, 60_000, (_, _, shape) => shape == JsonValueKind.Number) : null,
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        };
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options);
+        var tenant = EmbeddedTenant.Bind("default");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        var directory = Directory.CreateTempSubdirectory("elsa-outcome-capture-");
+        try
+        {
+            var foundation = new SqliteEmbeddedFoundation(Path.Combine(directory.FullName, "actor.db"), "outcome-capture", WorkflowActor.ActorType);
+            await foundation.InstallShippedAsync(token);
+            await using var owner = foundation.CreateHostedService(new WorkflowActor([model]), reason => throw new InvalidOperationException(reason));
+            await owner.StartAsync(token);
+            var reads = foundation.CreateReads();
+            var runtime = new WorkflowRuntime(await foundation.OpenIngressAsync(token), reads);
+            var started = await runtime.StartAsync(tenant, "start", NativeExecutionModel.Start(workflow), cancellationToken: token);
+            var actor = Assert.IsType<Contract.ActorRef>(started.Actor);
+            while (await reads.GetAsync(tenant, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
+            {
+                Assert.Null(owner.LastError);
+                await Task.Delay(20, token);
+            }
+
+            await owner.StopAsync(token);
+            var cold = foundation.CreateReads();
+            var journal = Assert.IsAssignableFrom<Contract.IActorSequencedJournalReads>(cold);
+            var page = Assert.IsType<Contract.ActorSequencedJournalPage>(await journal.ReadSequencedJournalAsync(tenant, actor, 0, null, 100, token));
+            var completion = Assert.Single(page.Items.Select(entry => entry.Entry is { } json ? JsonNode.Parse(json) as JsonObject : null),
+                entry => entry?["Node"]?.GetValue<string>() == "choice" && entry["Kind"]?.GetValue<int>() == (int)NativeJournalKind.Completed);
+            Assert.Equal(new[] { "Audit", "Approved" }, completion!["OutcomeNames"]!.Deserialize<string[]>());
+
+            var assignments = Assert.IsAssignableFrom<Contract.IActorAssignmentCapture>(cold);
+            Assert.True(assignments.SupportsAssignmentCapture);
+            var retained = await assignments.ListAssignmentsAsync(tenant, actor, 0, 0, 10, token);
+            if (capture)
+            {
+                var assignment = Assert.Single(retained);
+                Assert.Equal(variable.VariableKey, assignment.Declaration);
+                var payload = Assert.IsType<Contract.ActorAssignmentPayload>(await assignments.ReadAssignmentAsync(
+                    tenant, actor, assignment.Revision, assignment.Ordinal, "capture-fixture", "outcome-check", token));
+                Assert.Equal(42, JsonSerializer.Deserialize<int>(payload.Payload!));
+            }
+            else
+                Assert.Empty(retained);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private static ExecutableNode Choice(string shape, bool background = false) =>
+        new("choice", "choice", RegisteredChoice, "1.0.0",
+            new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, RuntimeActivityDescriptor.InitialSchemaVersion,
+                JsonSerializer.SerializeToElement(new { })),
+            new Dictionary<string, RuntimeInputBinding> { ["Shape"] = Literal("Shape", shape, "String") }, new Dictionary<string, string>(),
+            background ? ActivityExecutionPlacement.Background : ActivityExecutionPlacement.Inline);
 
     [Declared.Activity(RegisteredChoice), Declared.Version("1.0.0")]
     [Declared.ActivityOutcome("Done"), Declared.ActivityOutcome("Approved"), Declared.ActivityOutcome("Audit")]

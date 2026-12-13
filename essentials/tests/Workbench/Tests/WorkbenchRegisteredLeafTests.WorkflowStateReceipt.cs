@@ -82,6 +82,7 @@ public sealed partial class WorkbenchRegisteredLeafTests
             var timeline = await SendAsync(inspectionClient, HttpMethod.Get, activityPath);
             var activities = timeline["items"]!.AsArray().Select(row => Assert.IsType<JsonObject>(row!["execution"])).ToArray();
             Assert.Single(activities, row => (string?)row["authoredActivityId"] == "seed");
+            var history = await SendAsync(inspectionClient, HttpMethod.Get, $"/runtime/workflows/instances/{id}/history?name=ActivityCompleted&limit=50");
             var receipts = new JsonObject();
             foreach (var activity in activities)
             {
@@ -109,6 +110,19 @@ public sealed partial class WorkbenchRegisteredLeafTests
                     Assert.Equal("Completion", (string?)receipt["transition"]);
                     Assert.StartsWith(activityId + ":attempt:", (string)receipt["attemptId"]!, StringComparison.Ordinal);
                     Assert.Equal(expected, receipt["kinds"]!.AsArray().Select(kind => (string)kind!));
+                    if (node == "seed")
+                    {
+                        Assert.Equal("Done", (string?)Assert.Single(activity["outcomeNames"]!.AsArray()));
+                        Assert.True(JsonNode.DeepEquals(activity["outcomeNames"], detail["outcomeNames"]));
+                        var completion = Assert.Single(history["items"]!.AsArray(),
+                            entry => (string?)entry?["activityExecutionId"] == activityId);
+                        Assert.Equal(id, (string?)completion!["workflowExecutionId"]);
+                        Assert.Equal("seed", (string?)completion["executableNodeId"]);
+                        Assert.Equal("CommittedTransition", (string?)completion["authority"]);
+                        Assert.Equal(receipt["acceptedAt"]!.GetValue<DateTimeOffset>(), completion["occurredAt"]!.GetValue<DateTimeOffset>());
+                        var outcomes = JsonNode.Parse((string)completion["metadata"]!["history.outcomeNames"]!)!.AsArray();
+                        Assert.Equal("Done", (string?)Assert.Single(outcomes));
+                    }
                 }
                 receipts.Add(activityId, detailReceipts.DeepClone());
             }

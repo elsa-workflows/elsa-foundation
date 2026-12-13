@@ -92,6 +92,9 @@ and publication provenance. For per-activity evidence, read
 `GET /runtime/workflows/instances/{workflowExecutionId}/history?name=ActivityCompleted` and follow
 the continuation cursor when present. The retained Runtime API projects those entries from the
 actor's committed journal. A completed step appears with its commit identity and sequence.
+When a completion records selected outcomes, history includes their ordered JSON array in
+`metadata["history.outcomeNames"]` if the encoded array is at most 2,048 characters. An explicitly
+empty selection appears as `[]`. Read the activity execution details for the full recorded array.
 
 The published release smoke starts a workflow through the API, checks the executable and publication,
 waits for completion, then finds the committed `ActivityCompleted` and matching console output.

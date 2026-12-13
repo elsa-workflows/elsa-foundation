@@ -33,4 +33,21 @@ public sealed class NativeStructuralJournalOutcomeTests
         Assert.Empty(record!.OutcomeNames!);
         Assert.Equal("[]", KernelHistoryJournal.Project("run", 2, 1, 1, entry.GetRawText(), 1000)!.Metadata["history.outcomeNames"]);
     }
+
+    [Theory]
+    [InlineData(2044, true)]
+    [InlineData(2045, false)]
+    public void History_bounds_the_encoded_outcome_metadata_without_losing_the_journal_record(int nameLength, bool included)
+    {
+        string[] names = [new string('n', nameLength)];
+        var entry = JsonSerializer.SerializeToElement(
+            NativeStructuralJournal.Create(NativeJournalKind.Completed, 1000, "f1", "switch", "f0") with { OutcomeNames = names });
+
+        Assert.True(NativeStructuralJournal.Read(entry, out var record));
+        Assert.Equal(names, record!.OutcomeNames);
+
+        var metadata = KernelHistoryJournal.Project("run", 2, 1, 1, entry.GetRawText(), 1000)!.Metadata;
+        Assert.Equal(included, metadata.TryGetValue("history.outcomeNames", out var encoded));
+        if (included) Assert.Equal(JsonSerializer.Serialize(names), encoded);
+    }
 }
