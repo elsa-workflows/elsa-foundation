@@ -104,12 +104,16 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        var activate = declaration.Create ?? (scope => (IActivity)create.Value(scope, null));
         var registration = new Contracts.ActivityRegistration(descriptor,
-            scope => new LegacyImplementation(activate(scope)),
+            scope => new LegacyImplementation(Activate(scope)),
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
             (twin is null ? RegisteredLeafInvocation.Refusal(type) : null));
         return Register(registration, type, twin);
+
+        // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.
+        IActivity Activate(IServiceProvider scope) =>
+            scope is IKeyedServiceProvider keyed && keyed.GetKeyedService(typeof(IActivity), type) is IActivity activity
+                ? activity : (IActivity)create.Value(scope, null);
     }
 
     // Spec 1263: ADR 0101's background trait, which an installed activity declares on its class; null when it does not.

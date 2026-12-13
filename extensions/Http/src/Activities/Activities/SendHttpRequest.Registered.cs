@@ -33,6 +33,7 @@ public sealed partial class SendHttpRequest
 
     // Use standard invocation input hydration while retaining the committed JSON shape for the transport guard.
     // The extra bindings are only for previously queued Core jobs. The catalog still describes SendHttpRequest.
+    [Activity(IsDiscoverable = false)]
     private sealed class GuardedInvocation(SendHttpRequest activity, WorkflowConnectionAdmission? admission,
         IWorkflowExecutionPartitionAccessor? partition) : Activity<SendHttpRequestResult>
     {

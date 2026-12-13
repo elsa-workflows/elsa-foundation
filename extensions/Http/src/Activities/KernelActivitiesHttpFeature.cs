@@ -1,5 +1,6 @@
 using CShells.AspNetCore.Features;
 using CShells.Features;
+using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Capabilities;
@@ -63,7 +64,8 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
                 ? "Select Kernel Activities HTTP on the shell to use HTTP Endpoint."
                 : null));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse), UseNativeTwin: true));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest)) { Create = SendHttpRequest.CreateGuardedInvocation });
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest)));
+        services.AddKeyedTransient<IActivity>(typeof(SendHttpRequest), static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
 
         services.AddElsaEndpoints();
         services.AddSingleton<KernelWorkflowHttpActivities>();
