@@ -96,6 +96,20 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Equal(["7"], result.Selection);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("null")]
+    [InlineData("{}")]
+    public async Task Omitted_and_null_script_arguments_both_supply_an_empty_argument_object(string? arguments)
+    {
+        var inputs = new JsonObject { ["script"] = "return Object.keys(args).length;" };
+        if (arguments is not null) inputs["arguments"] = JsonNode.Parse(arguments);
+        var result = await RunRegisteredScriptAsync(inputs);
+
+        Assert.True(result.Kind == Native.TransitionKind.Complete, result.Fault?.Message);
+        Assert.Equal(0, (int?)result.Result?["value"]);
+    }
+
     private async Task<Native.Transition> RunRegisteredScriptAsync(JsonObject inputs)
     {
         var activitySource = new LegacyActivitySource(_provider.GetServices<RuntimeActivityRegistration>(), _provider);

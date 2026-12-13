@@ -10,7 +10,6 @@
     <ProjectReference Include="..\..\Primitives\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\Expressions\JavaScript\Core\Elsa.Expressions.JavaScript.Core.csproj" />
     <ProjectReference Include="..\..\Workflows\Runtime\Native\Activities\Elsa.Workflows.Runtime.Native.Activities.csproj" />
-    <ProjectReference Include="..\..\Workflows\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
   </ItemGroup>
 
 </Project>

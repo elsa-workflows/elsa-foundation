@@ -90,6 +90,7 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>, IStepVariable
 
     /// <summary>The complete explicit argument object exposed to the program as read-only <c>args</c>.</summary>
     [ActivityInput(Key = "arguments", DefaultValue = "{}")]
+    [JsonConverter(typeof(RegisteredScriptArgumentsConverter))]
     public JsonElement Arguments { get; set; } = JsonSerializer.SerializeToElement(new { });
 
     /// <summary>

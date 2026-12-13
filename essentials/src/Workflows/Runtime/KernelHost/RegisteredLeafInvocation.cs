@@ -418,8 +418,8 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
             var admitted = value;
-            // JSON null is a value of JsonElement. For a nullable element, the unbound CLR slot remains distinct.
-            if (admitted is null && (property.PropertyType == typeof(JsonElement) || property.PropertyType == typeof(JsonElement?)))
+            // A nullable JSON element distinguishes an unbound CLR slot from a bound JSON null.
+            if (admitted is null && property.PropertyType == typeof(JsonElement?))
             {
                 property.SetValue(activity, ExplicitJsonNull);
                 continue;
@@ -465,6 +465,10 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             catch (JsonException error) when (error is IRuntimeFaultClassification { FailureCode: { } code })
             {
                 return Fault(code, isProtected ? $"{type.Name}'s protected input '{key}' could not be read." : error.Message);
+            }
+            catch (JsonConversionException error) when (property.IsDefined(typeof(JsonConverterAttribute), inherit: true))
+            {
+                return Fault(error.Code, isProtected ? $"{type.Name}'s protected input '{key}' could not be read." : error.Message);
             }
             catch (Exception error) when (error is JsonException or NotSupportedException)
             {
