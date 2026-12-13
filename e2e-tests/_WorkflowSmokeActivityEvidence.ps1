@@ -35,13 +35,18 @@ function Get-DeferredWorkflowSmokeActivities {
             $row = $entry.execution
             $position = $entry.position
             if (($position -isnot [int] -and $position -isnot [long]) -or $position -lt 1 -or $position -gt $ExpectedCount -or
-                $row.workflowExecutionId -cne $ExecutionId -or $row.activityExecutionId -isnot [string] -or
+                $row.workflowExecutionId -isnot [string] -or $row.workflowExecutionId -cne $ExecutionId -or
+                $row.activityExecutionId -isnot [string] -or
                 [string]::IsNullOrWhiteSpace($row.activityExecutionId)) {
                 throw 'Deferred activity results contain a missing, duplicated or foreign execution.'
             }
             $index = $position - 1
             if ($null -ne $activities[$index]) {
-                if ($activities[$index].activityExecutionId -cne $row.activityExecutionId) {
+                $previous = $activities[$index]
+                if ($previous.activityExecutionId -cne $row.activityExecutionId -or
+                    -not [object]::Equals($previous.executableNodeId, $row.executableNodeId) -or
+                    -not [object]::Equals($previous.activityType, $row.activityType) -or
+                    -not [object]::Equals($previous.status, $row.status)) {
                     throw 'Deferred activity pages disagree on the execution at one position.'
                 }
                 continue

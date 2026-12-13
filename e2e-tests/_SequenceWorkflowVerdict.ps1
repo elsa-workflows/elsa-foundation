@@ -19,10 +19,17 @@ function Get-SequenceWorkflowRequiredProperty {
 }
 
 function Get-SequenceWorkflowCount {
-    param([Parameter(Mandatory)] $Instance, [Parameter(Mandatory)][string] $Name)
+    param(
+        [Parameter(Mandatory)] $Instance,
+        [Parameter(Mandatory)][string] $Name,
+        [switch] $AllowUnavailable
+    )
 
     $value = Get-SequenceWorkflowRequiredProperty -Object $Instance -Name $Name
-    if ($null -eq $value) { throw "Expected a numeric '$Name'; got null." }
+    if ($null -eq $value) {
+        if ($AllowUnavailable) { return }
+        throw "Expected a numeric '$Name'; got null."
+    }
     $type = [Type]::GetTypeCode($value.GetType())
     if ($type -notin @(
             [TypeCode]::SByte, [TypeCode]::Byte, [TypeCode]::Int16, [TypeCode]::UInt16,
@@ -30,7 +37,7 @@ function Get-SequenceWorkflowCount {
             [TypeCode]::Single, [TypeCode]::Double, [TypeCode]::Decimal)) {
         throw "Expected a numeric '$Name'; got '$value'."
     }
-    return [decimal]$value
+    return $value
 }
 
 function Assert-SequenceWorkflowResult {
@@ -38,7 +45,9 @@ function Assert-SequenceWorkflowResult {
     param(
         [Parameter(Mandatory)][AllowNull()] $Instance,
         [Parameter(Mandatory)][int] $ExpectedLineCount,
-        [AllowNull()][object[]] $DeferredActivities
+        [AllowNull()][object[]] $DeferredActivities,
+        [AllowEmptyCollection()][AllowEmptyString()][string[]] $ExpectedOutputLines,
+        [AllowEmptyString()][string] $ServerOutput
     )
     if ($ExpectedLineCount -lt 0) { throw 'Expected Sequence child count cannot be negative.' }
 
@@ -49,32 +58,36 @@ function Assert-SequenceWorkflowResult {
     }
 
     $expectedActivityCount = $ExpectedLineCount + 1
-    $reportedActivityCount = Get-SequenceWorkflowCount -Instance $workflow -Name 'activityCount'
-    if ($null -eq $DeferredActivities -and $reportedActivityCount -ne $expectedActivityCount) {
-        throw "Expected reported activity count $expectedActivityCount; got '$reportedActivityCount'."
-    }
-
-    $reportedIncidentCount = Get-SequenceWorkflowCount -Instance $workflow -Name 'incidentCount'
-    if ([decimal]$reportedIncidentCount -ne 0) {
-        throw "Expected reported incident count 0; got '$reportedIncidentCount'."
-    }
-
+    $hasDeferredEvidence = $null -ne $DeferredActivities
     $activitiesValue = Get-SequenceWorkflowRequiredProperty -Object $Instance -Name 'activities'
-    if ($null -ne $DeferredActivities) {
+    if ($hasDeferredEvidence) {
         if ($Instance.activitiesDeferred -isnot [bool] -or -not $Instance.activitiesDeferred) {
             throw 'Separate activity evidence requires a deferred instance response.'
         }
+        if ($activitiesValue -isnot [array] -or $activitiesValue.Count -ne 0) {
+            throw 'The deferred instance returned unexpected inline activity rows.'
+        }
         $activitiesValue = $DeferredActivities
+    } elseif ($Instance.activitiesDeferred -eq $true) {
+        throw 'A deferred instance requires complete separate activity evidence.'
     }
-    if ($null -eq $activitiesValue -or $activitiesValue -is [string]) {
+
+    $reportedActivityCount = Get-SequenceWorkflowCount -Instance $workflow -Name 'activityCount' -AllowUnavailable:$hasDeferredEvidence
+    if ($null -ne $reportedActivityCount -and $reportedActivityCount -ne $expectedActivityCount) {
+        throw "Expected reported activity count $expectedActivityCount; got '$reportedActivityCount'."
+    }
+
+    $reportedIncidentCount = Get-SequenceWorkflowCount -Instance $workflow -Name 'incidentCount' -AllowUnavailable:$hasDeferredEvidence
+    if ($null -ne $reportedIncidentCount -and $reportedIncidentCount -ne 0) {
+        throw "Expected reported incident count 0; got '$reportedIncidentCount'."
+    }
+
+    if ($activitiesValue -isnot [array]) {
         throw 'Expected a returned Sequence activity collection; the collection is missing or invalid.'
     }
     $activities = @($activitiesValue)
     if ($activities.Count -ne $expectedActivityCount) {
         throw "Expected exactly $expectedActivityCount returned activities; got $($activities.Count)."
-    }
-    if ($null -eq $DeferredActivities -and $reportedActivityCount -ne $activities.Count) {
-        throw "Reported activity count $reportedActivityCount does not match the $($activities.Count) returned activities."
     }
 
     $activityRows = @()
@@ -116,11 +129,34 @@ function Assert-SequenceWorkflowResult {
     }
 
     $incidentsValue = Get-SequenceWorkflowRequiredProperty -Object $Instance -Name 'incidents'
-    if ($null -eq $incidentsValue -or $incidentsValue -is [string]) {
+    if ($incidentsValue -isnot [array]) {
         throw 'Expected a returned incident collection; the collection is missing or invalid.'
     }
     $incidents = @($incidentsValue)
     if ($incidents.Count -ne 0) {
         throw "Expected zero returned incidents; got $($incidents.Count)."
+    }
+
+    if ($PSBoundParameters.ContainsKey('ExpectedOutputLines')) {
+        if ($ExpectedOutputLines.Count -ne $ExpectedLineCount) {
+            throw "Expected exactly $ExpectedLineCount authored output lines."
+        }
+        $expectedText = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($line in $ExpectedOutputLines) { [void]$expectedText.Add($line) }
+        $stdoutLines = [regex]::Split($ServerOutput, '\r\n|\n|\r')
+        $next = 0
+        # The final split entry has no terminator. It is an incomplete line or the fragment after the last terminator.
+        for ($index = 0; $index -lt $stdoutLines.Count - 1; $index++) {
+            $line = $stdoutLines[$index]
+            if (-not $expectedText.Contains($line)) { continue }
+            if ($next -ge $ExpectedOutputLines.Count -or
+                -not [string]::Equals($line, $ExpectedOutputLines[$next], [StringComparison]::Ordinal)) {
+                throw 'Sequence stdout contained a duplicate or out-of-order expected WriteLine line.'
+            }
+            $next++
+        }
+        if ($next -ne $ExpectedOutputLines.Count) {
+            throw "Expected $($ExpectedOutputLines.Count) complete ordered WriteLine lines in owned stdout; found $next."
+        }
     }
 }
