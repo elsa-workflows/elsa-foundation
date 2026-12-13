@@ -177,6 +177,29 @@ public sealed class ReadableResultsKernelTests
         Assert.Equal("hosted.result-missing", turn.SubStatus);
     }
 
+    [Theory]
+    [InlineData("Method")]
+    [InlineData("ContentType")]
+    [InlineData("Connection")]
+    public async Task A_saved_http_job_refuses_malformed_text_inputs_before_sending(string input)
+    {
+        const string url = "https://partner.example/items/7";
+        var workflow = MapRegisteredHttp(Executable(SendHttp("send", [Literal("Url", url, "Uri")])));
+        var call = new Native.NativeHostedCall(Types.SendHttpRequest, new JsonObject { ["Url"] = url, [input] = 42 },
+            "run", "f1", "send", 0, "effect")
+        {
+            CreateActivity = workflow.Nodes["send"].Hosted!.CreateActivity
+        };
+        using var handler = new Answers(true);
+        using var services = HttpServices(handler);
+
+        var transition = await new RegisteredLeafInvocation(null).RunAsync(services, call, CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal("http.request.invalid", transition.Fault?.Code);
+        Assert.Equal(0, handler.Requests);
+    }
+
     [Fact]
     public async Task Send_http_request_with_a_body_over_the_bound_reads_a_null_response_body()
     {
@@ -429,9 +452,14 @@ public sealed class ReadableResultsKernelTests
 
     private sealed class Answers(bool answer, string body = "ok") : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer
-            ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) })
-            : throw new HttpRequestException("refused");
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            return answer ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) })
+                : throw new HttpRequestException("refused");
+        }
     }
 
     private sealed class PendingResponse : HttpMessageHandler

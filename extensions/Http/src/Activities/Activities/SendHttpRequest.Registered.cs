@@ -80,6 +80,9 @@ public sealed partial class SendHttpRequest
             return RefuseNull(nameof(Url));
         if (inputs.ContainsKey(nameof(Method)) && inputs[nameof(Method)] is null)
             return RefuseNull(nameof(Method));
+        foreach (var input in new[] { nameof(Method), nameof(ContentType), nameof(Connection) })
+            if (inputs[input] is { } value && Text(value) is null)
+                return InvalidRequest(input, "Use a text value.");
         if (!Native.ActivityTimeouts.TryParse(inputs[nameof(Timeout)], Native.ActivityTimeouts.MaxTimeout, out var timeout))
             return InvalidRequest(nameof(Timeout), "Use milliseconds or a time span of at most a day.");
         if (!TryStatusCodes(inputs[nameof(ExpectedStatusCodes)], out var expected))
