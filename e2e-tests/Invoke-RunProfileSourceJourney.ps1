@@ -3,7 +3,8 @@
     Replay the documented dotnet run launch profile and a strict WriteLine smoke on a hosted runner.
 .DESCRIPTION
     Owns the dotnet run process tree launched from the repository root. It uses the fixed HTTP profile
-    port, leaves pre-existing listeners alone, and retains startup/smoke diagnostics when a step fails.
+    port by default, leaves pre-existing listeners alone, and retains startup/smoke diagnostics when a step fails.
+    Pass BaseUrl to use a separate loopback HTTP address for an isolated rehearsal.
     -InvalidCommandControl propagates a deliberately invalid project invocation's exit code to its caller.
     -SequenceSmoke preserves the ordinary smoke default and runs the strict one-child Sequence source-edit sample.
 #>
@@ -11,12 +12,12 @@
 param(
     [switch] $InvalidCommandControl,
     [switch] $SequenceSmoke,
-    [string] $DiagnosticsOutputName = 'diagnostics_path'
+    [string] $DiagnosticsOutputName = 'diagnostics_path',
+    [string] $BaseUrl = 'http://localhost:5095'
 )
 
 $ErrorActionPreference = 'Stop'
-$baseUrl = 'http://localhost:5095'
-$port = 5095
+$overrideBaseUrl = $PSBoundParameters.ContainsKey('BaseUrl')
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $runProfileIsWindows = $env:OS -eq 'Windows_NT'
 $diagnosticsRoot = $null
@@ -30,6 +31,13 @@ $failureControlExitCode = $null
 if ($InvalidCommandControl -and $SequenceSmoke) { throw 'The invalid-command control and Sequence smoke are mutually exclusive.' }
 
 . "$PSScriptRoot/_ServerLifecycle.ps1"
+$baseUrl = $BaseUrl.TrimEnd('/')
+$port = Get-ElsaServerPort -BaseUrl $baseUrl
+$address = [Uri]$baseUrl
+if (-not $address.IsLoopback -or $address.Scheme -cne 'http' -or
+    $address.AbsolutePath -cne '/' -or $address.Query -or $address.Fragment -or $address.UserInfo) {
+    throw 'The run-profile harness requires a loopback HTTP origin.'
+}
 
 function Add-RunProfileSummary {
     param([Parameter(Mandatory)][string[]] $Lines)
@@ -108,9 +116,13 @@ function New-RunProfileProcessSnapshot {
     param([Parameter(Mandatory)][int] $ProcessId)
     $process = [Diagnostics.Process]::GetProcessById($ProcessId)
     try {
+        $startTime = $process.StartTime
+        if ($null -eq $startTime) {
+            throw [InvalidOperationException]::new("Could not read the start time of process $ProcessId.")
+        }
         return [pscustomobject]@{
             Id = $process.Id
-            StartTimeTicks = $process.StartTime.ToUniversalTime().Ticks
+            StartTimeTicks = $startTime.ToUniversalTime().Ticks
         }
     } finally {
         $process.Dispose()
@@ -131,8 +143,9 @@ function Get-RunProfileProcessForSnapshot {
             $process.Dispose()
             return $null
         }
-        $startTimeTicks = $process.StartTime.ToUniversalTime().Ticks
-        if ($startTimeTicks -ne [long]$Snapshot.StartTimeTicks) {
+        # The process can exit after HasExited and before StartTime is read.
+        $startTime = $process.StartTime
+        if ($null -eq $startTime -or $startTime.ToUniversalTime().Ticks -ne [long]$Snapshot.StartTimeTicks) {
             $process.Dispose()
             return $null
         }
@@ -172,7 +185,10 @@ function Start-RunProfileProcess {
         [Parameter(Mandatory)][string] $ErrorLog
     )
     $arguments = @('run', '--no-build', '--project', $ProjectPath)
-    if ($LaunchProfile) { $arguments += @('--launch-profile', $LaunchProfile) }
+    if ($LaunchProfile) {
+        $arguments += @('--launch-profile', $LaunchProfile)
+        if ($overrideBaseUrl) { $arguments += @('--', '--urls', $baseUrl) }
+    }
     $displayCommand = "dotnet $($arguments -join ' ')"
     Write-Host "[launch] $displayCommand"
     $start = @{
@@ -334,7 +350,8 @@ function Invoke-WorkflowSmoke {
     $arguments = @('-NoProfile')
     if ($runProfileIsWindows) { $arguments += @('-ExecutionPolicy', 'Bypass') }
     $arguments += @('-File', $scriptPath, '-BaseUrl', $baseUrl)
-    if ($UseSequence) { $arguments += @('-Lines', 'Contributor exercise') }
+    $arguments += @('-ServerOutputPath', $serverOutputLog)
+    if ($UseSequence) { $arguments += @('-Lines', 'Contributor exercise', '-ExpectedOutputPrefix', 'Onboarding: ') }
     Write-Host ("[smoke] {0} {1}" -f $childPowerShell, ($arguments -join ' '))
     $savedErrorActionPreference = $ErrorActionPreference
     try {
@@ -451,19 +468,30 @@ try {
         $smokeExitCode = Invoke-WorkflowSmoke -SmokeLog $smokeLog -UseSequence:$SequenceSmoke
         if ($smokeExitCode -ne 0) { throw "The canonical workflow smoke exited with code $smokeExitCode; logs are retained in $diagnosticsRoot." }
         if ($SequenceSmoke) {
-            Write-Host '[smoke] exit code 0; the strict Sequence verdict requires the completed sequence-root and line-0 records, consistent activity counts, and zero reported/returned incidents.'
+            Write-Host '[smoke] exit code 0; the strict Sequence verdict requires the exact completed activity rows, ordered stdout and consistent measured counts.'
             $sequenceEvidenceLines = @(Get-Content -LiteralPath $smokeLog | Where-Object { $_ -match '^\[sequence verdict\]' })
             if ($sequenceEvidenceLines.Count -ne 1) { throw 'The Sequence smoke did not emit exactly one sanitized strict-verdict evidence line.' }
-            Write-Host $sequenceEvidenceLines[0]
+            $sequenceEvidence = $sequenceEvidenceLines[0]
+            Write-Host $sequenceEvidence
         } else {
-            Write-Host '[smoke] exit code 0; the strict workflow verdict requires one completed write-root WriteLine and zero reported/returned incidents.'
+            $smokeLines = @(Get-Content -LiteralPath $smokeLog)
+            $workflowEvidenceLines = @($smokeLines | Where-Object {
+                $_ -cmatch '^\[workflow verdict\] incident count: (unavailable|0 \(measured\))$'
+            })
+            if ($workflowEvidenceLines.Count -ne 1) { throw 'The WriteLine smoke did not emit exactly one incident availability line.' }
+            $activityEvidenceLines = @($smokeLines | Where-Object {
+                $_ -ceq '[workflow verdict] activity incident count: 0 (measured)'
+            })
+            if ($activityEvidenceLines.Count -gt 1 -or
+                ($workflowEvidenceLines[0].EndsWith('unavailable', [StringComparison]::Ordinal) -and $activityEvidenceLines.Count -ne 1)) {
+                throw 'The WriteLine smoke did not emit the expected activity incident measurement.'
+            }
+            $verdictLines = @($workflowEvidenceLines) + @($activityEvidenceLines)
+            $workflowIncidentEvidence = ($verdictLines -creplace '^\[workflow verdict\] ', '') -join ', '
+            foreach ($line in $verdictLines) { Write-Host $line }
         }
 
-        if (-not (Test-Path -LiteralPath $serverOutputLog -PathType Leaf)) { throw 'The owned dotnet run stdout log was not created.' }
-        $serverOutput = Get-Content -LiteralPath $serverOutputLog -Raw
-        $serverLines = if ($null -eq $serverOutput) { @() } else { @([regex]::Split($serverOutput, "`r`n|`n|`r")) }
         $expectedOutput = if ($SequenceSmoke) { 'Onboarding: Contributor exercise' } else { 'Hello World from the single-activity flow!' }
-        if ($serverLines -cnotcontains $expectedOutput) { throw 'The exact WriteLine text was not found as a complete line in the owned dotnet run stdout log.' }
         Write-Host "[server stdout] exact WriteLine line observed: $expectedOutput"
     }
 } catch {
@@ -524,8 +552,8 @@ if ($InvalidCommandControl) {
 
 Add-RunProfileSummary -Lines @(
     '### Documented run-profile journey: PASSED',
-    '- Replayed `dotnet run --no-build --project server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http` from the repository root on the fixed documented port 5095.',
-    $(if ($SequenceSmoke) { '- A bounded curl readiness request reported `ready`; the canonical one-child Sequence smoke exited 0 with strict root/child/activity-count/zero-incident verdicts and the exact server stdout line.' } else { '- A bounded curl readiness request reported `ready`; the canonical REST smoke exited 0 with the strict one-WriteLine/zero-incident verdict and exact stdout line.' }),
+    "- Replayed the documented HTTP launch profile on port $port.",
+    $(if ($SequenceSmoke) { "- A bounded curl readiness request reported ``ready``. The canonical one-child Sequence smoke verified the complete activity records, measured counts where available, and exact ordered stdout. $sequenceEvidence" } else { "- A bounded curl readiness request reported ``ready``. The canonical REST smoke verified one completed WriteLine, exact stdout and an empty incident collection ($workflowIncidentEvidence)." }),
     '- The wrapper stopped only the recorded dotnet run process tree, verified recorded process exit and port release, and removed only its temporary diagnostics directory.',
     '- This is automated command replay on a hosted runner, not a fresh bare-OS installation, an interactive Ctrl+C session, or a human newcomer trial.'
 )

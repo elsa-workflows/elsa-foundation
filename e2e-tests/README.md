@@ -54,10 +54,14 @@ secrets. Hosted images still include SDK library packs, so this is not a fresh b
 
 The platform harness launches the already-built Workbench DLL from an isolated content root, then runs
 `Test-WorkflowFlow.ps1` as a child process with the documented Windows PowerShell 5.1 or Linux `pwsh`
-invocation. The smoke requires status `Completed`, exactly one completed `write-root` `WriteLine`, and both
-a reported incident count and returned incident collection of zero. The harness confirms the exact
-WriteLine text in its owned server stdout, stops only its owned PID, verifies that process exited and the
-port was released, then removes only its content root. Failure logs are retained for upload.
+invocation. The verdict requires status `Completed`, exactly one completed `write-root` `WriteLine`, and
+the exact WriteLine text as a complete line appended to owned server stdout after dispatch. The
+instance must match the execution and published source. The verdict requires an empty incident
+collection and zero whenever the run-level count is measured. When the kernel defers activity
+inspection, the verdict reads the complete activity page, checks its measured incident count and
+reports an unmeasured run-level count as unavailable. The harness also publishes and executes a
+deliberate Fault and requires the same verdict to reject its `Faulted` status. It stops only its owned PID, verifies that process exited and the port was released,
+then removes only its content root. Failure logs are retained for upload.
 
 This hosted path uses CI-owned locked restore and process control around the same project/test targets; it
 does not literally replay the contributor guide's ordinary build command or `dotnet run` / Ctrl+C sequence.
@@ -240,8 +244,10 @@ pwsh ./e2e-tests/Test-HttpWorkflow.ps1 -Method GET
 
 Each prints step-by-step progress and the resulting instance (status + per-activity executions). The
 single-WriteLine `Test-WorkflowFlow.ps1` smoke exits unsuccessfully unless its one returned `write-root`
-WriteLine activity and workflow both completed with zero reported and returned incidents. On an HTTP
-failure, it prints the failing step, status and ProblemDetails body.
+WriteLine activity and workflow both completed, the incident collection is empty, and any measured
+incident count is zero. Pass `-ServerOutputPath` to require the exact WriteLine output in the host log.
+Without a log path, check the exact line in the server console. On an HTTP failure, the script prints
+the failing step, status and ProblemDetails body.
 
 ## Contract notes baked into the scripts (learned by testing)
 
