@@ -460,7 +460,12 @@ try {
             if ($sequenceEvidenceLines.Count -ne 1) { throw 'The Sequence smoke did not emit exactly one sanitized strict-verdict evidence line.' }
             Write-Host $sequenceEvidenceLines[0]
         } else {
-            Write-Host '[smoke] exit code 0; the strict workflow verdict requires one completed write-root WriteLine, exact stdout and an empty incident collection, with zero measured incidents where available.'
+            $workflowEvidenceLines = @(Get-Content -LiteralPath $smokeLog | Where-Object {
+                $_ -cmatch '^\[workflow verdict\] incident count: (unavailable|0 \(measured\))$'
+            })
+            if ($workflowEvidenceLines.Count -ne 1) { throw 'The WriteLine smoke did not emit exactly one incident availability line.' }
+            $workflowIncidentEvidence = $workflowEvidenceLines[0] -creplace '^\[workflow verdict\] ', ''
+            Write-Host $workflowEvidenceLines[0]
         }
 
         if (-not (Test-Path -LiteralPath $serverOutputLog -PathType Leaf)) { throw 'The owned dotnet run stdout log was not created.' }
@@ -529,7 +534,7 @@ if ($InvalidCommandControl) {
 Add-RunProfileSummary -Lines @(
     '### Documented run-profile journey: PASSED',
     '- Replayed `dotnet run --no-build --project server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http` from the repository root on the fixed documented port 5095.',
-    $(if ($SequenceSmoke) { '- A bounded curl readiness request reported `ready`; the canonical one-child Sequence smoke exited 0 with strict root/child/activity-count/zero-incident verdicts and the exact server stdout line.' } else { '- A bounded curl readiness request reported `ready`; the canonical REST smoke exited 0 with the strict one-WriteLine/zero-incident verdict and exact stdout line.' }),
+    $(if ($SequenceSmoke) { '- A bounded curl readiness request reported `ready`; the canonical one-child Sequence smoke exited 0 with strict root/child/activity-count/zero-incident verdicts and the exact server stdout line.' } else { "- A bounded curl readiness request reported ``ready``. The canonical REST smoke verified one completed WriteLine, exact stdout and an empty incident collection ($workflowIncidentEvidence)." }),
     '- The wrapper stopped only the recorded dotnet run process tree, verified recorded process exit and port release, and removed only its temporary diagnostics directory.',
     '- This is automated command replay on a hosted runner, not a fresh bare-OS installation, an interactive Ctrl+C session, or a human newcomer trial.'
 )
