@@ -308,8 +308,8 @@ def profile_activity(container, type_key, node_id, inputs=None, structure=None):
             "outputs": [], "structure": structure}
 
 
-def submit_lean_sequence(container, name, activities):
-    root = profile_activity(container, "Elsa.Sequence", "root",
+def submit_lean_sequence(container, name, activities, *, sequence_type="Elsa.Sequence"):
+    root = profile_activity(container, sequence_type, "root",
                             structure={"kind": "elsa.sequence.structure", "schemaVersion": "1.0.0",
                                        "payload": {"activities": activities}})
     draft = read_json(container, "/design/workflows/definitions/submit", {
