@@ -1200,6 +1200,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
           "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
         },
@@ -1542,6 +1547,11 @@
           "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Native.Activities",
+          "path": "essentials/src/Workflows/Runtime/Native/Activities/Elsa.Workflows.Runtime.Native.Activities.csproj"
         },
         {
           "type": "external",
@@ -17836,6 +17846,11 @@
         },
         {
           "type": "internal",
+          "id": "Kernel.Native.Legacy",
+          "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Connections.Workflows",
           "path": "extensions/Connections/src/Workflows/Elsa.Connections.Workflows.csproj"
         },
@@ -18467,6 +18482,11 @@
       "package_id": null,
       "line": null,
       "edges": [
+        {
+          "type": "internal",
+          "id": "Kernel.Native.Legacy",
+          "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
+        },
         {
           "type": "internal",
           "id": "Kernel.Statecharts.Native",
@@ -26277,6 +26297,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Runtime.Core",
           "path": "essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Native.Activities",
+          "path": "essentials/src/Workflows/Runtime/Native/Activities/Elsa.Workflows.Runtime.Native.Activities.csproj"
         },
         {
           "type": "internal",
