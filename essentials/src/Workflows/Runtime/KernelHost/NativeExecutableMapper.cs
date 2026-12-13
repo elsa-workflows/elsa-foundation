@@ -601,6 +601,9 @@ public static class NativeExecutableMapper
                 PersistedFrameType = source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 CreateActivity = registration is null ? null : registration.Create,
+                UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey) ||
+                    registration is not null && LegacyActivitySource.BridgeFor(registration)?.ActivityType.IsDefined(
+                        typeof(Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute), inherit: true) == true,
                 Secrets = CredentialSecrets(source, descriptor),
                 Background = BackgroundPlacement(source, registration)
             };

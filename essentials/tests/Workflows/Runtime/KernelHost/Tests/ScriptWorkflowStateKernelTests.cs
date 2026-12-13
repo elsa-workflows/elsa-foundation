@@ -50,14 +50,63 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     [InlineData("return complete(42, []);", new string[0])]
     public async Task The_registered_module_returns_the_exact_ordered_selection(string source, string[]? selected)
     {
+        var completed = await RunRegisteredScriptAsync(new JsonObject
+        {
+            ["script"] = source, ["possibleOutcomes"] = new JsonArray("Approved", "Audit")
+        });
+
+        Assert.Equal(Native.TransitionKind.Complete, completed.Kind);
+        Assert.Equal(selected is { Length: not 1 } ? selected : null, completed.Outcomes);
+        Assert.Equal(selected ?? ["Done"], completed.Selection);
+        Assert.Equal(42, (int?)completed.Result?["value"]);
+    }
+
+    [Theory]
+    [InlineData("null", "5", "null", null, false)]
+    [InlineData("\"return null;\"", "null", "null", null, true)]
+    [InlineData("\"return undefined;\"", "null", "null", null, false)]
+    [InlineData("5", "null", "null", "javascript.script.invalid", false)]
+    [InlineData("\"return 1;\"", "5", "null", "javascript.arguments.invalid", false)]
+    [InlineData("null", "5", "[true]", "javascript.outcomes.invalid", false)]
+    public async Task The_registered_module_preserves_typed_input_refusals_and_null_result_presence(
+        string script, string args, string outcomes, string? fault, bool returned)
+    {
+        var result = await RunRegisteredScriptAsync(new JsonObject
+        {
+            ["script"] = JsonNode.Parse(script), ["arguments"] = JsonNode.Parse(args), ["possibleOutcomes"] = JsonNode.Parse(outcomes)
+        });
+
+        Assert.Equal(fault, result.Fault?.Code);
+        if (fault is null)
+        {
+            Assert.Equal(Native.TransitionKind.Complete, result.Kind);
+            Assert.Equal(returned, result.Result!.AsObject().ContainsKey("value"));
+            Assert.Null(result.Result["value"]);
+        }
+    }
+
+    [Fact]
+    public async Task The_registered_module_preserves_a_numeric_outcome_as_its_authored_name()
+    {
+        var result = await RunRegisteredScriptAsync(new JsonObject
+        {
+            ["script"] = "return complete(42, '7');", ["possibleOutcomes"] = new JsonArray(7)
+        });
+        Assert.True(result.Kind == Native.TransitionKind.Complete, result.Fault?.Message);
+        Assert.Equal(["7"], result.Selection);
+    }
+
+    private async Task<Native.Transition> RunRegisteredScriptAsync(JsonObject inputs)
+    {
         var activitySource = new LegacyActivitySource(_provider.GetServices<RuntimeActivityRegistration>(), _provider);
         var registration = Assert.Single(activitySource.Activities());
         Assert.Null(LegacyActivitySource.BridgeFor(registration)!.NativeTwin);
         var leaf = new Native.HostedActivityRef(registration.Descriptor.Type)
         {
             CreateActivity = registration.Create,
+            UsesScripts = true,
             PinnedVersion = registration.Descriptor.Version,
-            Outcomes = ["Done", "Audit", "Approved"]
+            Outcomes = ["Done", "Audit", "Approved", "7"]
         };
         var invocation = new RegisteredLeafInvocation(null);
         var context = new Native.ActivityContext(new Contract.ActorRef("inline-script"), "frame", "run", 0,
@@ -67,15 +116,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
             RunRegisteredLeaf = (call, token) => invocation.RunInScopeAsync(_provider.CreateAsyncScope(), call, token, appliesConnections: false)
         };
 
-        var completed = await Native.RegisteredLeaf.ExecuteAsync(leaf, new JsonObject
-        {
-            ["script"] = source, ["possibleOutcomes"] = new JsonArray("Approved", "Audit")
-        }, context);
-
-        Assert.Equal(Native.TransitionKind.Complete, completed.Kind);
-        Assert.Equal(selected is { Length: not 1 } ? selected : null, completed.Outcomes);
-        Assert.Equal(selected ?? ["Done"], completed.Selection);
-        Assert.Equal(42, (int?)completed.Result?["value"]);
+        return await Native.RegisteredLeaf.ExecuteAsync(leaf, inputs, context);
     }
 
     [Fact]

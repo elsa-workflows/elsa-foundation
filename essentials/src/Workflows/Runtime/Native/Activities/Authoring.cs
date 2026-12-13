@@ -303,6 +303,7 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     // Private to the existing script integration. The model creates state from the node's pinned script plan.
     internal INativeStepState? ScriptState { get; init; }
     internal INativeStepState? ActivationWorkflowState { get; init; }
+    internal bool UsesScripts { get; init; }
     internal INativeScripts? ScriptEvaluator { get; init; }
 
 
@@ -364,6 +365,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal bool AccessesWorkflowState { get; init; }
+    internal bool UsesScripts { get; init; }
 
     // A module migration can preserve the discriminator of frames already committed by its Native implementation.
     internal string? PersistedFrameType { get; init; }
@@ -429,6 +431,7 @@ internal static class RegisteredLeaf
                 ExactStart = context.ExactStart,
                 ScriptState = leaf.AccessesWorkflowState ? null : context.StepState,
                 ActivationWorkflowState = leaf.AccessesWorkflowState ? context.StepState : null,
+                UsesScripts = leaf.UsesScripts,
                 ScriptEvaluator = context.Scripts,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,

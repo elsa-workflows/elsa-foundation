@@ -7,6 +7,7 @@ using Elsa.Activities.Scripting.Services;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Exceptions;
+using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
 namespace Elsa.Activities.Scripting.Activities;
@@ -58,8 +59,20 @@ namespace Elsa.Activities.Scripting.Activities;
 [ActivityValueOutcomes(RunJavaScript.PossibleOutcomesInputKey, UnmatchedOutcome = null, SelectsOnEveryCompletion = false)]
 [ActivityScriptOutcomes("script")]
 [Activity("Elsa.RunJavaScript")]
-public sealed partial class RunJavaScript(IJavaScriptScriptEvaluator evaluator) : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer, Native.IScopedRegisteredLeaf
+public sealed class RunJavaScript : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer
 {
+    private readonly IJavaScriptScriptEvaluator _evaluator;
+    private readonly Native.INativeScripts? _invocationEvaluator;
+
+    public RunJavaScript(IJavaScriptScriptEvaluator evaluator) : this(evaluator, null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public RunJavaScript(IJavaScriptScriptEvaluator evaluator, Native.INativeScripts? invocationEvaluator = null)
+    {
+        _evaluator = evaluator;
+        _invocationEvaluator = invocationEvaluator;
+    }
+
     /// <summary>
     /// The contract key of <see cref="PossibleOutcomes"/>. <c>ActivityValueOutcomes</c> resolves its source by
     /// contract key (that is how the publish compiler looks up the authored binding), not by property name, so the
@@ -72,6 +85,7 @@ public sealed partial class RunJavaScript(IJavaScriptScriptEvaluator evaluator) 
 
     /// <summary>The JavaScript program to execute.</summary>
     [ActivityInput(Key = "script")]
+    [JsonConverter(typeof(RegisteredScriptTextConverter))]
     public required string Script { get; set; }
 
     /// <summary>The complete explicit argument object exposed to the program as read-only <c>args</c>.</summary>
@@ -83,10 +97,14 @@ public sealed partial class RunJavaScript(IJavaScriptScriptEvaluator evaluator) 
     /// outcome port on this node, next to <c>Done</c>.
     /// </summary>
     [ActivityInput(Key = PossibleOutcomesInputKey)]
+    [JsonConverter(typeof(RegisteredScriptOutcomesConverter))]
     public ICollection<string>? PossibleOutcomes { get; set; }
 
     protected override async ValueTask<ActivityTransition<RunJavaScriptResult>> ExecuteAsync(ActivityExecutionContext context)
     {
+        if (_invocationEvaluator is not null)
+            return await RegisteredScriptInvocation.RunAsync(Script, Arguments, PossibleOutcomes, _invocationEvaluator,
+                context.UndefinedAsNull, context.CancellationToken);
         if (string.IsNullOrWhiteSpace(Script))
             return ActivityTransition.Complete(new RunJavaScriptResult(null));
 
@@ -112,7 +130,7 @@ public sealed partial class RunJavaScript(IJavaScriptScriptEvaluator evaluator) 
         JavaScriptScriptEvaluationResult evaluation;
         try
         {
-            evaluation = await evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(
+            evaluation = await _evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(
                 Script,
                 Arguments,
                 context.CancellationToken)

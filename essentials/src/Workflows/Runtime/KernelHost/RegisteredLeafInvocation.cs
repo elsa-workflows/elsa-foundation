@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
@@ -190,7 +191,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             return await RunActivityAsync(services, null, call, invocation, appliesConnections, secretTenant, mask, cancellationToken);
         if (call.ProtectedInputs.Count > 0 || call.Secrets.Count > 0)
             return Fault(WorkflowStateActivation.RefusedCode, "This invocation cannot use workflow state with protected inputs.");
-        using var state = new WorkflowStateActivation(services, invocationState);
+        using var state = new WorkflowStateActivation(invocationState);
         try
         {
             var transition = await RunActivityAsync(services, state, call, invocation, appliesConnections, secretTenant, mask, cancellationToken);
@@ -205,10 +206,11 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         }
     }
 
-    private async ValueTask<Native.Transition> RunActivityAsync(IServiceProvider services, WorkflowStateActivation? activation,
+    private async ValueTask<Native.Transition> RunActivityAsync(IServiceProvider services, WorkflowStateActivation? state,
         Native.NativeHostedCall call, string invocation, bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask,
         CancellationToken cancellationToken)
     {
+        using var activation = state is not null || call.UsesScripts ? new RegisteredActivationServices(services, state, call) : null;
         object activity;
         if (call.CreateActivity is { } create)
         {
@@ -253,9 +255,12 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 // Spec 1232: an activity that evaluates a script itself passes the workflow's policy on.
                 UndefinedAsNull = call.UndefinedAsNull,
             };
-            if (activation is not null) context = context.WithWorkflowState(activation);
+            if (state is not null) context = context.WithWorkflowState(state);
             return await legacy.ExecuteAsync(context) switch
             {
+                IActivityCompletionTransition done when call.UsesScripts => done.Selection.IsUnspecified
+                    ? new Native.Transition(Native.TransitionKind.Complete, Result(done))
+                    : Native.Transition.Selecting(Result(done), done.Selection.ResolveNames()),
                 // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no
                 // kernel form yet, so it faults here instead of quietly taking one branch.
                 IActivityCompletionTransition { Selection: var selection } done => selection.ResolveNames() is [var outcome]
@@ -413,20 +418,15 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
             var admitted = value;
-            // Spec 1232 (#6794): a null for an input that does not accept null takes the type's default under DefaultOnNull,
-            // where it has one, and otherwise faults the activity before it runs.
-            if (admitted is null && !AcceptsNull.GetOrAdd(property, AcceptsNullValue))
+            // JSON null is a value of JsonElement. For a nullable element, the unbound CLR slot remains distinct.
+            if (admitted is null && (property.PropertyType == typeof(JsonElement) || property.PropertyType == typeof(JsonElement?)))
             {
-                if (!call.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out var typeDefault))
-                    return Fault(Native.NullContract.RefusedCode, $"{Native.NullContract.RefusedCode}: {type.Name}'s input '{key}' does not accept null.");
-                admitted = JsonSerializer.SerializeToNode(typeDefault, property.PropertyType);
-                call.Warn?.Invoke(new Native.NativeWarning(Native.NullContract.DefaultedCode,
-                    $"{type.Name}'s input '{key}' used its type default because DefaultOnNull is enabled.", Information: true));
+                property.SetValue(activity, ExplicitJsonNull);
+                continue;
             }
-            // A nullable JSON element has two distinct states: CLR null for an unbound value and a JSON null value for a bound null.
-            if (admitted is null)
+            if (admitted is null && AcceptsNull.GetOrAdd(property, AcceptsNullValue))
             {
-                property.SetValue(activity, property.PropertyType == typeof(JsonElement?) ? ExplicitJsonNull : null);
+                property.SetValue(activity, null);
                 continue;
             }
             // Spec 1207 FR-012 (#6795): a JSON member the input's type does not match is a warning on the step, naming the
@@ -440,10 +440,27 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             };
             try
             {
+                var conversion = Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input));
+                // Spec 1232 (#6794): a null for an input that does not accept null takes the type's default under DefaultOnNull,
+                // where it has one, and otherwise faults the activity before it runs.
+                if (admitted is null)
+                {
+                    // A member converter may give JSON null a concrete meaning while its CLR property stays non-nullable.
+                    if (property.IsDefined(typeof(JsonConverterAttribute), inherit: true) &&
+                        conversion.Read(ExplicitJsonNull, property.PropertyType, report) is { } convertedNull)
+                    {
+                        property.SetValue(activity, convertedNull);
+                        continue;
+                    }
+                    if (!call.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out var typeDefault))
+                        return Fault(Native.NullContract.RefusedCode, $"{Native.NullContract.RefusedCode}: {type.Name}'s input '{key}' does not accept null.");
+                    admitted = JsonSerializer.SerializeToNode(typeDefault, property.PropertyType);
+                    call.Warn?.Invoke(new Native.NativeWarning(Native.NullContract.DefaultedCode,
+                        $"{type.Name}'s input '{key}' used its type default because DefaultOnNull is enabled.", Information: true));
+                }
                 // Publishing keeps the authored value, so an enum arrives as the member name the catalog records and Studio
                 // offers. The input's own contract reads that, and a conversion or converter the property declares.
-                property.SetValue(activity, Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
-                    .Read(JsonSerializer.SerializeToElement(admitted), property.PropertyType, report));
+                property.SetValue(activity, admitted is null ? null : conversion.Read(JsonSerializer.SerializeToElement(admitted), property.PropertyType, report));
             }
             catch (JsonException error) when (error is IRuntimeFaultClassification { FailureCode: { } code })
             {
