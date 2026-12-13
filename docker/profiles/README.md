@@ -156,6 +156,15 @@ This example expects a TLS certificate in `elsa.pfx` readable by the container u
 | `FoundationIdentityOpenIddict__EncryptionKey` | Separate persistent encryption secret. Keep it stable across nodes and restarts; do not reuse the RSA signing key. |
 | `WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey` | Persistent signing key with at least 32 UTF-8 bytes for Core, Essentials and Elsa 3 import. |
 
+When Core Studio uses a separate origin, set `Studio__BackendBaseUrl` on Studio to the Server's browser-facing URL, such as `https://api.example.test:8443`. If users open Studio at `https://studio.example.test:9443`, add both settings to the Core Server's `elsa.env`:
+
+```dotenv
+Cors__AllowedOrigins__0=https://studio.example.test:9443
+CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__0=https://studio.example.test:9443
+```
+
+The CORS setting allows API calls from Studio's browser origin. The identity setting allows sign-in to return the browser to Studio. Use the exact scheme, hostname and port shown in the browser, with no path or trailing slash.
+
 Core persists Actor runs in `/app/data/elsa-kernel.db`, alongside the separate control-plane database.
 Earlier releases published a smaller recipe under `elsaworkflows/elsa-foundation-host:essentials-<version>`. That tag
 now carries Essentials. To move such a deployment, stop new workflow ingress and settle pending work with the earlier
