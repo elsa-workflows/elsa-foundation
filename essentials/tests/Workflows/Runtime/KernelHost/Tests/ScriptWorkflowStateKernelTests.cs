@@ -311,7 +311,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_refused_instance_name_puts_the_scripts_correlation_id_back()
+    public async Task A_refused_instance_name_leaves_both_labels_unchanged()
     {
         NativeTurn.RefusedLabel.Value = Native.NativeLabels.InstanceName;
         try
@@ -320,12 +320,40 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
 
             Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
             Assert.Equal("workflow.label.refused", (string?)turn.Output!["Code"]);
-            Assert.Null(turn.Labels.GetValueOrDefault(Native.NativeLabels.CorrelationId));
+            Assert.Empty(turn.Labels);
+            Assert.Empty(turn.ScalarLabelWrites);
         }
         finally
         {
             NativeTurn.RefusedLabel.Value = null;
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_adapter_without_atomic_labels_rejects_the_pair_before_any_scalar_write(bool correlationFirst)
+    {
+        const string correlation = "workflowState.setCorrelationId('order-7');";
+        const string name = "workflowState.setInstanceName('Order 7');";
+        var script = (correlationFirst ? correlation + name : name + correlation) + "workflowState.setOutput('Result', 42);";
+        var turn = await RunWithAdapterAsync(Sequence("root", Script("state", script)), null, false);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("workflow.label.refused", (string?)turn.Output!["Code"]);
+        Assert.Empty(turn.ScalarLabelWrites);
+        Assert.Empty(turn.Labels);
+        Assert.False(turn.Native.Variables.ContainsKey("output"));
+
+        var correlationOnly = await RunWithAdapterAsync(Sequence("root", Script("state", correlation)), null, false);
+        Assert.Equal(Contract.ActorStatus.Finished, correlationOnly.Status);
+        Assert.Equal(Native.NativeLabels.CorrelationId, Assert.Single(correlationOnly.ScalarLabelWrites));
+        Assert.Equal("order-7", correlationOnly.Labels[Native.NativeLabels.CorrelationId]);
+
+        var nameOnly = await RunWithAdapterAsync(Sequence("root", Script("state", name)), null, false);
+        Assert.Equal(Contract.ActorStatus.Finished, nameOnly.Status);
+        Assert.Equal(Native.NativeLabels.InstanceName, Assert.Single(nameOnly.ScalarLabelWrites));
+        Assert.Equal("Order 7", nameOnly.Labels[Native.NativeLabels.InstanceName]);
     }
 
     [Fact]
@@ -458,8 +486,12 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     private Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables) =>
         RunAsync(root, null, variables);
 
-    private async Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, WorkflowValuePolicies? policies,
-        params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables)
+    private Task<NativeTurn> RunAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, WorkflowValuePolicies? policies,
+        params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables) =>
+        RunWithAdapterAsync(root, policies, true, variables);
+
+    private async Task<NativeTurn> RunWithAdapterAsync(Elsa.Workflows.Runtime.Core.Models.ExecutableNode root, WorkflowValuePolicies? policies,
+        bool supportsLabelPair, params Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration[] variables)
     {
         var executable = Executable(root, variables);
         var workflow = MapRegisteredScript(policies is null ? executable : WithValuePolicies(executable, policies), _provider);
@@ -471,6 +503,6 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
             Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = ScriptFixtureRunner(_provider),
         };
-        return await NativeTurn.StartAsync(workflow, options);
+        return await NativeTurn.StartAsync(workflow, options, supportsLabelPair: supportsLabelPair);
     }
 }

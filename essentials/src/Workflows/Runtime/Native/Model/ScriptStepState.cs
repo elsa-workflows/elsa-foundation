@@ -193,24 +193,23 @@ internal sealed partial class Burst
     /// <summary>Applies a checked script step's outputs and labels; its variable writes are applied with the captures.</summary>
     private bool ApplyScriptState(Frame frame, ScriptStepState state)
     {
-        // The correlation id goes first: the engine knows its earlier value, so a refused instance name (the turn's
-        // label limit, which a caller's own start labels can fill) puts it back, and a faulted step applies nothing.
-        var correlation = _s.CorrelationId;
-        var appliedCorrelation = false;
-        foreach (var (label, (set, value)) in ScriptLabels(state))
+        var (setCorrelation, correlation) = state.CorrelationIdWrite;
+        var (setName, instanceName) = state.InstanceNameWrite;
+        var refusal = (setCorrelation, setName) switch
         {
-            if (!set) continue;
-            if (ApplyLabel(frame, label, value) is { } refused)
-            {
-                if (appliedCorrelation) ApplyLabel(frame, NativeLabels.CorrelationId, correlation);
-                Fail(frame, refused);
-                return false;
-            }
-            appliedCorrelation |= label == NativeLabels.CorrelationId;
+            (true, true) => ApplyLabelPair(correlation, instanceName),
+            (true, false) => ApplyLabel(NativeLabels.CorrelationId, correlation),
+            (false, true) => ApplyLabel(NativeLabels.InstanceName, instanceName),
+            _ => null
+        };
+        if (refusal is not null)
+        {
+            Fail(frame, refusal);
+            return false;
         }
         foreach (var (name, value) in state.Outputs) ApplyOutput(frame, name, value);
-        if (state.CorrelationIdWrite.Set) frame.CommittedWorkflowState |= NativeWorkflowStateChanges.CorrelationId;
-        if (state.InstanceNameWrite.Set) frame.CommittedWorkflowState |= NativeWorkflowStateChanges.InstanceName;
+        if (setCorrelation) frame.CommittedWorkflowState |= NativeWorkflowStateChanges.CorrelationId;
+        if (setName) frame.CommittedWorkflowState |= NativeWorkflowStateChanges.InstanceName;
         return true;
     }
 

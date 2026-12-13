@@ -16,6 +16,7 @@ internal sealed class NativeTurn : Models.ITurn
 {
     private int _sent;
     private IReadOnlyDictionary<string, string?>? PriorLabels { get; init; }
+    private bool SupportsLabelPair { get; init; } = true;
 
     private NativeTurn(Models.InstanceInfo instance, IReadOnlyList<Contract.Message> inbox, object state, int sent = 0)
     {
@@ -25,13 +26,15 @@ internal sealed class NativeTurn : Models.ITurn
         _sent = sent;
     }
 
-    public static Task<NativeTurn> StartAsync(Workflow workflow, NativeExecutionOptions? options = null, JsonObject? input = null) =>
-        StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options ?? new FixtureNativeOptions()), workflow, input);
+    public static Task<NativeTurn> StartAsync(Workflow workflow, NativeExecutionOptions? options = null, JsonObject? input = null,
+        bool supportsLabelPair = true) =>
+        StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options ?? new FixtureNativeOptions()), workflow, input,
+            supportsLabelPair: supportsLabelPair);
 
     /// <summary>A start of <paramref name="workflow"/> on <paramref name="model"/>, whose registry holds it.</summary>
     public static async Task<NativeTurn> StartAsync(NativeExecutionModel model, Workflow workflow, JsonObject? input = null,
         string mode = Modes.Balanced, string? triggerNode = null, JsonNode? trigger = null,
-        Models.WorkflowExecutionSubject? subject = null)
+        Models.WorkflowExecutionSubject? subject = null, bool supportsLabelPair = true)
     {
         var start = NativeExecutionModel.Start(workflow.Id, mode, input, triggerNode, trigger, workflow.Definition)
             with { ExecutableSelection = workflow.ExecutableSelection };
@@ -40,7 +43,8 @@ internal sealed class NativeTurn : Models.ITurn
             ExecutableSelection = start.ExecutableSelection,
             Subject = subject
         };
-        var turn = new NativeTurn(instance, [new Contract.Message("start-1", Contract.Kinds.Start, start.Input)], model.CreateState(start));
+        var turn = new NativeTurn(instance, [new Contract.Message("start-1", Contract.Kinds.Start, start.Input)], model.CreateState(start))
+            { SupportsLabelPair = supportsLabelPair };
         await model.TurnAsync(turn, CancellationToken.None);
         return turn;
     }
@@ -50,7 +54,7 @@ internal sealed class NativeTurn : Models.ITurn
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
         var next = new NativeTurn(Instance, [.. Sent.Where(message => message.Target == Instance.Ref).Select(message => message.Message)],
-            JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { PriorLabels = priorLabels };
+            JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { PriorLabels = priorLabels, SupportsLabelPair = SupportsLabelPair };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
@@ -63,7 +67,7 @@ internal sealed class NativeTurn : Models.ITurn
     public async Task<NativeTurn> DeliverAtAsync(NativeExecutionModel model, long now, params Contract.Message[] messages)
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
-        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { Now = now };
+        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { Now = now, SupportsLabelPair = SupportsLabelPair };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
@@ -159,10 +163,29 @@ internal sealed class NativeTurn : Models.ITurn
     /// <summary>A label this turn refuses to set, as a real turn does past its label limit; null refuses none.</summary>
     public static readonly AsyncLocal<string?> RefusedLabel = new();
 
+    public List<string> ScalarLabelWrites { get; } = [];
+
     public void SetLabel(string name, string? value)
     {
-        if (StringComparer.Ordinal.Equals(RefusedLabel.Value, name)) throw new ArgumentException($"Label '{name}' is over this turn's limit.");
+        ScalarLabelWrites.Add(name);
+        CheckLabel(name);
         Labels[name] = value;
+    }
+
+    public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName)
+    {
+        if (!SupportsLabelPair) return false;
+        CheckLabel(NativeLabels.CorrelationId);
+        CheckLabel(NativeLabels.InstanceName);
+        Labels[NativeLabels.CorrelationId] = correlationId;
+        Labels[NativeLabels.InstanceName] = instanceName;
+        return true;
+    }
+
+    private static void CheckLabel(string name)
+    {
+        if (StringComparer.Ordinal.Equals(RefusedLabel.Value, name))
+            throw new ArgumentException($"Label '{name}' is over this turn's limit.");
     }
 
     public void SetStatus(Contract.ActorStatus status, string? subStatus = null, object? output = null)

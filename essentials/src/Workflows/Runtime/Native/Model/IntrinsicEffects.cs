@@ -93,7 +93,7 @@ internal sealed partial class Burst
             Fail(frame, new ActivityFault("workflow.label.invalid", $"'{frame.Node}' sets {label} to a value that is not a string."));
             return;
         }
-        if (ApplyLabel(frame, label, text) is { } refused)
+        if (ApplyLabel(label, text) is { } refused)
         {
             Fail(frame, refused);
             return;
@@ -114,9 +114,9 @@ internal sealed partial class Burst
             : null;
 
     /// <summary>Sets a label; a blank value clears it, as the old core reads a blank correlation id or name as none.</summary>
-    private ActivityFault? ApplyLabel(Frame frame, string label, string? text)
+    private ActivityFault? ApplyLabel(string label, string? text)
     {
-        var normalized = string.IsNullOrWhiteSpace(text) ? null : text;
+        var normalized = NormalizeLabel(text);
         try { turn.SetLabel(label, normalized); }
         catch (Exception refused) when (refused is ArgumentException or NotSupportedException)
         {
@@ -126,6 +126,26 @@ internal sealed partial class Burst
         if (label == NativeLabels.InstanceName) _s.InstanceName = normalized;
         return null;
     }
+
+    private ActivityFault? ApplyLabelPair(string? correlationId, string? instanceName)
+    {
+        correlationId = NormalizeLabel(correlationId);
+        instanceName = NormalizeLabel(instanceName);
+        try
+        {
+            if (!turn.TrySetCorrelationAndInstanceName(correlationId, instanceName))
+                return new ActivityFault("workflow.label.refused", "This host cannot set the correlation ID and instance name atomically in one activity.");
+        }
+        catch (Exception refused) when (refused is ArgumentException or NotSupportedException)
+        {
+            return new ActivityFault("workflow.label.refused", refused.Message);
+        }
+        _s.CorrelationId = correlationId;
+        _s.InstanceName = instanceName;
+        return null;
+    }
+
+    private static string? NormalizeLabel(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 
     /// <summary>The nearest GraphActivity whose body this frame is in.</summary>
     private Frame? Boundary(Frame frame)

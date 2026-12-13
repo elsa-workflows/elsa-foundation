@@ -79,6 +79,7 @@ internal interface INativeTurn
     void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output);
     /// <summary>One of the instance's own labels (Set Correlation Id, Set Instance Name); null removes it.</summary>
     void SetLabel(string name, string? value);
+    bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) => false;
     bool TryReadInstanceName(out string? value)
     {
         value = null;

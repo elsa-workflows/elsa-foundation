@@ -37,6 +37,11 @@ public interface ITurn
     /// </summary>
     void SetLabel(string name, string? value);
 
+    /// <summary>Atomically sets this workflow's correlation ID and instance name. A null removes the corresponding label.</summary>
+    /// <returns>False when the turn cannot write the pair atomically. Neither label changes in that case.</returns>
+    /// <exception cref="ArgumentException">The pair violates a label limit. Neither label changes.</exception>
+    bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) => false;
+
     /// <summary>Reads this workflow instance's effective name from the current actor turn.</summary>
     /// <returns>True when the turn supplies that view, including when the name is absent or was cleared.</returns>
     bool TryReadInstanceName(out string? value)
