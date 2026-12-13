@@ -272,15 +272,17 @@ function Show-WorkflowInstance { }
 
         [void]$faultRow.Remove('workflowExecutionId')
         $invalidResult.activities = @($faultRow)
-        $faultRow.startedAt = $null
-        $invalidResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
-        $refusedExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments ($arguments + '-FaultControl')
-        $refusedOutput = Get-Content -LiteralPath $smokeLog -Raw
-        if ($refusedExitCode -eq 0 -or $refusedExitCode -eq $WorkflowSmokeFaultControlExitCode -or $refusedOutput -notlike '*record the deliberately faulted activity*') {
-            throw "Canonical smoke treated a pre-start refusal as the deliberate Fault: $refusedOutput"
+        foreach ($invalidStart in @($null, 'not a date', '2026-02-31T00:00:00Z')) {
+            $faultRow.startedAt = $invalidStart
+            $invalidResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
+            $refusedExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments ($arguments + '-FaultControl')
+            $refusedOutput = Get-Content -LiteralPath $smokeLog -Raw
+            if ($refusedExitCode -eq 0 -or $refusedExitCode -eq $WorkflowSmokeFaultControlExitCode -or $refusedOutput -notlike '*record the deliberately faulted activity*') {
+                throw "Canonical smoke treated a missing or invalid start as the deliberate Fault: $refusedOutput"
+            }
+            Write-Host "  WIRING: rejects a Faulted activity with invalid start '$invalidStart'"
+            $passed++
         }
-        Write-Host '  WIRING: rejects a Faulted activity with no recorded start'
-        $passed++
 
         $faultRow.startedAt = '2026-01-01T00:00:00Z'
         $invalidResult.instance.status = "Faulted'. unrelated"

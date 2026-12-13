@@ -65,8 +65,11 @@ if ($faultedControl) {
     $type = Get-WorkflowSmokeRequiredProperty -Object $faultActivity -Name 'activityType'
     $status = Get-WorkflowSmokeRequiredProperty -Object $faultActivity -Name 'status'
     $startedAt = Get-WorkflowSmokeRequiredProperty -Object $faultActivity -Name 'startedAt'
+    $parsedStart = [DateTimeOffset]::MinValue
     $hasStart = $startedAt -is [datetime] -or $startedAt -is [datetimeoffset] -or
-        ($startedAt -is [string] -and -not [string]::IsNullOrWhiteSpace($startedAt))
+        ($startedAt -is [string] -and $startedAt -cmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|[+-]\d{2}:\d{2})\z' -and
+            [DateTimeOffset]::TryParse($startedAt, [Globalization.CultureInfo]::InvariantCulture,
+                [Globalization.DateTimeStyles]::None, [ref]$parsedStart))
     if ($node -isnot [string] -or -not [string]::Equals($node, 'write-root', [StringComparison]::Ordinal) -or
         $type -isnot [string] -or $type -cnotmatch '(?:^|\.)Fault\z' -or
         $status -isnot [string] -or -not [string]::Equals($status, 'Faulted', [StringComparison]::Ordinal) -or -not $hasStart) {
