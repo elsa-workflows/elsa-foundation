@@ -421,6 +421,9 @@ try {
     stage = "open the Events timeline for the completed run";
     await page.goto(`${runUrl}?view=timeline`);
     await visible(page.getByRole("heading", { name: `Run · ${workflow}`, exact: true }));
+    // The maximized panel used for output capture can remain open after navigation.
+    const restoreDetails = button("Restore run details panel");
+    if (await restoreDetails.isVisible()) await restoreDetails.click();
     await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
     const timeline = page.getByRole("region", { name: "Run timeline", exact: true });
     const rows = timeline.getByRole("list", { name: "Run history events", exact: true });
