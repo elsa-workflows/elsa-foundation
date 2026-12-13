@@ -104,13 +104,13 @@ internal sealed class ScriptStepState : INativeStepState
         }
     }
 
-    /// <summary>The name this step set; the engine does not read the instance's name back, so null until the step sets one.</summary>
+    /// <summary>The instance name, including this step's pending assignment.</summary>
     public string? InstanceName
     {
         get
         {
             RequireWorkflowState();
-            return _instanceName.Value;
+            return _instanceName.Set ? _instanceName.Value : _burst.InstanceName;
         }
         set
         {
@@ -132,11 +132,19 @@ internal sealed partial class Burst
 
     /// <summary>The correlation id the instance has now.</summary>
     internal string? CorrelationId => _s.CorrelationId;
+    internal string? InstanceName => _s.InstanceName;
 
     /// <summary>A new step state for a script node's frame (spec 1264); null for any other node.</summary>
     private ScriptStepState? StepStateFor(Frame frame)
     {
-        if (_wf.Nodes[frame.Node].Script is not { } access) return null;
+        var node = _wf.Nodes[frame.Node];
+        var access = node.Script;
+        if (node.Hosted?.AccessesWorkflowState == true)
+        {
+            if (_s.Mode == Modes.Ephemeral || node.Background || Boundary(frame) is not null) return null;
+            access = new ScriptAccess([], [], WorkflowState: true);
+        }
+        if (access is null) return null;
         var state = new ScriptStepState(this, frame, access);
         (_stepStates ??= new(StringComparer.Ordinal))[frame.Id] = state;
         return state;

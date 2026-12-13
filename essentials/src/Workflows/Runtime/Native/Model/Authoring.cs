@@ -201,7 +201,7 @@ public sealed class Node(string id, Type type)
     /// </summary>
     internal JsonNode? Structure { get; init; }
     internal bool? RegisteredFirstBurst { get; init; }
-    internal bool CanRunBeforeRecord => !Background && !External && Hosted?.Secrets is not { Count: > 0 } &&
+    internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
         (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
             type.IsDefined(typeof(EffectFreeAttribute), inherit: false) ||
             type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));

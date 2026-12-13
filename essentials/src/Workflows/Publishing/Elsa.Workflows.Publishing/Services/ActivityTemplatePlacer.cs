@@ -562,6 +562,9 @@ public sealed class ActivityTemplatePlacer(
             // indirect (a run-time member key, the constructor member, Object as a value) is placed; the capability it
             // is given there refuses every read and write of outputs and identity. A structural node keeps the full refusal.
             var structural = placedStructure is not null || childSlots.Any(slot => slot.Activities.Count > 0);
+            if ((frame.InClosedScope || closedScopeId is not null || structural || current.Node.ExecutionPlacement == ActivityExecutionPlacement.Background) &&
+                ExecutableNodeCompiler.DeclaresRegisteredWorkflowState(current.Node.Descriptor))
+                throw Rejected(current.Node.AuthoredActivityId, "VF-STATE-002", "Workflow outputs and identity require an inline leaf outside a closed reusable graph.");
             if ((frame.InClosedScope || closedScopeId is not null || structural) &&
                 activityContract?.AccessesWorkflowState == true &&
                 (!metadata.TryGetValue("accessesWorkflowState", out var access) || access != "false") &&

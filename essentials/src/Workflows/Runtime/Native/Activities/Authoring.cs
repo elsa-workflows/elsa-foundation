@@ -302,6 +302,7 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     internal ExactWorkflowStart? ExactStart { get; init; }
     // Private to the existing script integration. The model creates state from the node's pinned script plan.
     internal INativeStepState? ScriptState { get; init; }
+    internal INativeStepState? ActivationWorkflowState { get; init; }
     internal INativeScripts? ScriptEvaluator { get; init; }
 
 
@@ -362,6 +363,7 @@ internal sealed record RequiredResultPath(string Path, bool IsNullable);
 internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal bool AccessesWorkflowState { get; init; }
 
     // A module migration can preserve the discriminator of frames already committed by its Native implementation.
     internal string? PersistedFrameType { get; init; }
@@ -414,6 +416,8 @@ internal static class RegisteredLeaf
         var activity = leaf.Activity;
         if (context.RunRegisteredLeaf is not { } runInScope)
             return Fault("hosted.unavailable", $"This host runs no installed .NET activities, so '{activity}' cannot run.");
+        if (leaf.AccessesWorkflowState && context.StepState is null)
+            return Fault("workflow.state.refused", "Workflow state requires a recorded inline invocation outside a closed reusable graph.");
         Transition transition;
         try
         {
@@ -423,7 +427,8 @@ internal static class RegisteredLeaf
                 PinnedVersion = leaf.PinnedVersion,
                 CreateActivity = leaf.CreateActivity,
                 ExactStart = context.ExactStart,
-                ScriptState = context.StepState,
+                ScriptState = leaf.AccessesWorkflowState ? null : context.StepState,
+                ActivationWorkflowState = leaf.AccessesWorkflowState ? context.StepState : null,
                 ScriptEvaluator = context.Scripts,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,

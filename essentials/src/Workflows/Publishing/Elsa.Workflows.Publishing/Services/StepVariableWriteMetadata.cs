@@ -57,7 +57,7 @@ internal static class StepVariableWriteMetadata
         // [AccessesUndeclaredVariables] itself may write any visible variable from its C# code too (FR-028).
         if (explicitlyMarked || (scriptBody is not null ? scriptBody.HasComputedWrite : contract?.AccessesUndeclaredVariables == true))
             metadata[RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true";
-        if (contract?.AccessesWorkflowState == true)
+        if (explicitlyAccessesState || contract?.AccessesWorkflowState == true)
         {
             var effects = scriptBody?.WorkflowState;
             // A native declaration also covers C# behavior outside its optional analyzed script.

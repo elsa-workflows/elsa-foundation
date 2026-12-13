@@ -186,10 +186,31 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
     private async ValueTask<Native.Transition> RunUnmaskedAsync(IServiceProvider services, Native.NativeHostedCall call, string invocation,
         bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask, CancellationToken cancellationToken)
     {
+        if (call.ActivationWorkflowState is not null && (call.ProtectedInputs.Count > 0 || call.Secrets.Count > 0))
+            return Fault(WorkflowStateActivation.RefusedCode, "This invocation cannot use workflow state with protected inputs.");
+        using var state = new WorkflowStateActivation(services, call.ActivationWorkflowState);
+        try
+        {
+            var transition = await RunActivityAsync(services, state, call, invocation, appliesConnections, secretTenant, mask, cancellationToken);
+            if (state.Refusal is { } refusal) return Fault(WorkflowStateActivation.RefusedCode, refusal);
+            if (call.ActivationWorkflowState is not null && mask?.HasRegistrations(invocation) == true)
+                return Fault(WorkflowStateActivation.RefusedCode, "This invocation cannot commit workflow state after reading a protected value.");
+            return transition;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested && state.Refusal is not null)
+        {
+            return Fault(WorkflowStateActivation.RefusedCode, state.Refusal!);
+        }
+    }
+
+    private async ValueTask<Native.Transition> RunActivityAsync(IServiceProvider services, WorkflowStateActivation activationServices,
+        Native.NativeHostedCall call, string invocation, bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask,
+        CancellationToken cancellationToken)
+    {
         object activity;
         if (call.CreateActivity is { } create)
         {
-            var implementation = create(services);
+            var implementation = create(activationServices);
             activity = implementation is LegacyActivitySource.LegacyImplementation legacy ? legacy.Activity : implementation;
         }
         else
@@ -230,6 +251,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 // Spec 1232: an activity that evaluates a script itself passes the workflow's policy on.
                 UndefinedAsNull = call.UndefinedAsNull,
             };
+            if (call.ActivationWorkflowState is not null) context = context.WithWorkflowState(activationServices);
             return await legacy.ExecuteAsync(context) switch
             {
                 // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no
@@ -248,6 +270,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         }
         finally
         {
+            activationServices.Dispose();
             switch (activity)
             {
                 case IAsyncDisposable disposable: await disposable.DisposeAsync(); break;

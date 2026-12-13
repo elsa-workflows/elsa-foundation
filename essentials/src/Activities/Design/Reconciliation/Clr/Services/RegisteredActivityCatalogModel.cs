@@ -87,6 +87,8 @@ internal static class RegisteredActivityCatalogModel
             yield return Facet("elsa.activity-palette", SchemaVersion, palette);
         if (ActivityIconName.ToFacet(descriptor.Presentation.Icon) is { } icon)
             yield return icon;
+        if (descriptor.AccessesWorkflowState)
+            yield return Facet(WorkflowStateDesignFacet.Kind, WorkflowStateDesignFacet.SchemaVersion, new { declared = true });
 
         var ports = descriptor.Outcomes.Select(name => new { name, type = "outcome" }).ToArray();
         if (descriptor.ValueOutcomes is { } values)

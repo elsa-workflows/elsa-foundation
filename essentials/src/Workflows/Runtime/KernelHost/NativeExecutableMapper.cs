@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
@@ -482,6 +483,21 @@ public static class NativeExecutableMapper
             var leaf = type == typeof(Native.RegisteredLeaf)
                 ? LeafRef(source, registration)
                 : null;
+            var workflowState = source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
+                source.DescriptorPayload.ValueKind == JsonValueKind.Object &&
+                source.DescriptorPayload.TryGetProperty("accessesWorkflowState", out var state) && state.ValueKind == JsonValueKind.True;
+            // The legacy adapter retains the already-published CLR capability. Script consumers carry body-specific plans.
+            workflowState |= source.ActivityContract?.AccessesWorkflowState == true && descriptor?.AccessesWorkflowState == true &&
+                registration is not null && LegacyActivitySource.BridgeFor(registration) is not null;
+            if (workflowState)
+            {
+                if (leaf is null || descriptor is not { AccessesWorkflowState: true, Kind: Elsa.Activities.ActivityKind.Leaf, IsTrigger: false })
+                    throw NativeMappingRefusedException.Registration(id, "Install an inline leaf registration that preserves its pinned workflow-state declaration.");
+                if (leaf.Background is not null || source.Structure is not null || scope.Graph is not null ||
+                    source.Metadata.GetValueOrDefault(RuntimeMetadataKeys.ActivityExecutionScope) == RuntimeMetadataKeys.ActivityExecutionScopeClosed)
+                    throw NativeMappingRefusedException.Activity(id, "Workflow state requires an inline leaf outside a closed reusable graph.");
+                leaf = leaf with { AccessesWorkflowState = true };
+            }
             var node = new Native.Node(id, type)
             {
                 TestRunChild = child,

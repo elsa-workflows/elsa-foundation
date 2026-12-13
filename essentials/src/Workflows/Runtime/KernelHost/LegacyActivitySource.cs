@@ -99,7 +99,8 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             })
         {
             Result = result is null ? null : ReadResult(result),
-            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome)
+            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome),
+            AccessesWorkflowState = AccessesWorkflowStateAttribute.IsDeclaredBy(type)
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));

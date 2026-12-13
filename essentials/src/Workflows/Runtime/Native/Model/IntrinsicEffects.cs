@@ -119,6 +119,7 @@ internal sealed partial class Burst
             return new ActivityFault("workflow.label.refused", refused.Message);
         }
         if (label == NativeLabels.CorrelationId) _s.CorrelationId = normalized;
+        if (label == NativeLabels.InstanceName) _s.InstanceName = normalized;
         return null;
     }
 
