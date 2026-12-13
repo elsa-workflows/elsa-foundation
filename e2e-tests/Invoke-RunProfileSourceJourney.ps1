@@ -116,9 +116,13 @@ function New-RunProfileProcessSnapshot {
     param([Parameter(Mandatory)][int] $ProcessId)
     $process = [Diagnostics.Process]::GetProcessById($ProcessId)
     try {
+        $startTime = $process.StartTime
+        if ($null -eq $startTime) {
+            throw [InvalidOperationException]::new("Could not read the start time of process $ProcessId.")
+        }
         return [pscustomobject]@{
             Id = $process.Id
-            StartTimeTicks = $process.StartTime.ToUniversalTime().Ticks
+            StartTimeTicks = $startTime.ToUniversalTime().Ticks
         }
     } finally {
         $process.Dispose()
