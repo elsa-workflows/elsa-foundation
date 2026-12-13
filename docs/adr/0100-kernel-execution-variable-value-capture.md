@@ -87,3 +87,9 @@ masking, strip-before-capture, and host-registered drivers to separate work.
 
 - [ADR 0056 — Execution evidence value capture is explicit and lean](0056-execution-evidence-value-capture-is-explicit-and-lean.md) describes session-scoped QA evidence.
 - [ADR 0099 — Clean-slate execution kernel](0099-clean-slate-execution-kernel.md) describes the runtime and checkpoint boundaries.
+- [Spec 1266](../../specs/1266-kernel-run-variables/spec.md) (architect-confirmed on
+  [#6876](https://github.com/elsa-workflows/elsa-foundation/pull/6876)) decides *current*-value inspection, which this
+  ADR leaves out. D1: a run's current variable values are shown under the sensitive-inspect permission, the rule for
+  workflow outputs, with no audit record per read; the audited payload path above stays for history. D2: a variable
+  whose declared policy hides its value (`ValueProtectionPolicy.HidesValue`) is redacted for every reader. A variable
+  captured as history is therefore readable unaudited as its last value, and its history only through the audited path.

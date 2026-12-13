@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest import mock
+import xml.etree.ElementTree as ET
 import zipfile
 
 import core_package_run
@@ -28,6 +29,8 @@ PINS = {
     "server_builder_sdk": "mcr.microsoft.com/dotnet/sdk@sha256:" + "3" * 64,
     "foundation_runtime_base": "mcr.microsoft.com/dotnet/aspnet@sha256:" + "4" * 64,
     "server_versions_run_id": "456",
+    "server_versions_artifact_id": "789",
+    "server_versions_artifact_sha256": "5" * 64,
 }
 
 # A module that is the real assembler with its process runner, tool directory and Foundation files replaced.
@@ -40,6 +43,7 @@ TOOL_DIRECTORY = _Path({tool!r})
 FOUNDATION_DIRECTORY = TOOL_DIRECTORY / "foundation"
 RESTORE = _json.loads(_Path({restore!r}).read_text(encoding="utf-8"))
 COMMANDS = []
+CONFIGS = []
 
 
 def foundation_hashes():
@@ -48,6 +52,7 @@ def foundation_hashes():
 
 def run(command, **kwargs):
     COMMANDS.append(command)
+    CONFIGS.append(_Path(command[command.index("--configfile") + 1]).read_bytes())
     project = _Path(command[2])
     packages = _Path(command[command.index("--packages") + 1])
     lock = _Path(command[command.index("--lock-file-path") + 1])
@@ -73,11 +78,11 @@ def run(command, **kwargs):
 '''
 
 
-def nupkg(package_id, version):
+def nupkg(package_id, version, commit=""):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr(f"{package_id}.nuspec", f"<package><metadata><id>{package_id}</id>"
-                         f"<version>{version}</version></metadata></package>")
+                         f'<version>{version}</version><repository commit="{commit}"/></metadata></package>')
     return buffer.getvalue()
 
 
@@ -125,6 +130,80 @@ class CorePackageRunTests(unittest.TestCase):
         return {identity: nupkg(*identity.split("/"))
                 for identity in ("Elsa.Root/4.0.0-test.1", "Third.Party/2.0.0", "Dep.Transitive/1.2.3",
                                  "Host.Shared/3.0.0")}
+
+    def packages_artifact(self, module, archives, *, affected=("Elsa.Root",), commit=SOURCE_SHA, props=None):
+        output = module.parent / "packages.zip"
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr("computation.json", json.dumps({
+                "commit": commit, "affected": list(affected),
+                "packages": [{"package_id": name, "path": "src/Elsa.Root.csproj"} for name in affected],
+            }))
+            archive.writestr("package-versions.props", (module.parent / "tool/package-versions.props").read_bytes()
+                             if props is None else props)
+            for name, content in archives.items():
+                archive.writestr(f"nuget/{name}.nupkg", content)
+        return output
+
+    def test_resolve_feed_uses_exact_artifact_mapping_and_rejects_replaced_bytes(self):
+        archives = self.archives()
+        identity = "Elsa.Root/4.0.0-test.1"
+        exact = nupkg("Elsa.Root", "4.0.0-test.1", SOURCE_SHA)
+        archives[identity] = exact
+        module, profile = self.assembler(archives)
+        config = module.parent / "tool/NuGet.config"
+        tree = ET.parse(config)
+        upstream = tree.find("packageSourceMapping/packageSource[@key='Elsa 4 Preview']")
+        ET.SubElement(upstream, "package", pattern="ELSA.ROOT")
+        tree.write(config)
+        artifact = self.packages_artifact(module, {"Elsa.Root.4.0.0-test.1": exact})
+        output = self.directory / "resolved"
+        assembler = core_package_run.load_assembler(module)
+        with mock.patch.object(core_package_run, "load_assembler", return_value=assembler):
+            core_package_run.resolve_feed(module, profile, output, artifact,
+                                          core_package_run.sha256(artifact), SOURCE_SHA)
+        [contents] = assembler.CONFIGS
+        mappings = ET.fromstring(contents).find("packageSourceMapping")
+        local = mappings.find("packageSource[@key='Selected Packages artifact']")
+        self.assertEqual([entry.get("pattern") for entry in local], ["elsa.root"])
+        upstream = mappings.find("packageSource[@key='Elsa 4 Preview']")
+        patterns = {entry.get("pattern") for entry in upstream}
+        self.assertIn("Elsa.*", patterns)
+        self.assertNotIn("ELSA.ROOT", patterns)
+        self.assertIsNotNone(mappings.find("packageSource[@key='nuget.org']/package[@pattern='*']"))
+        self.assertEqual((output / "feed/elsa.root.4.0.0-test.1.nupkg").read_bytes(), exact)
+
+        archives[identity] = nupkg("Elsa.Root", "4.0.0-test.1")
+        module, profile = self.assembler(archives, name="replaced")
+        refused = self.directory / "refused"
+        self.assertFails("differs from the selected Packages archive", core_package_run.resolve_feed, module,
+                         profile, refused, artifact, core_package_run.sha256(artifact), SOURCE_SHA)
+        self.assertFalse(refused.exists())
+
+    def test_selected_package_validates_computed_alias_and_package_identity(self):
+        module, _ = self.assembler(self.archives())
+        assembler = core_package_run.load_assembler(module)
+        name, version = "tool-alias", "4.0.0-test.1"
+        exact = nupkg(name, version, SOURCE_SHA)
+        archive_name = f"{name}.{version}"
+        archive = self.packages_artifact(module, {archive_name: exact}, affected=(name,))
+        self.assertFails("pinned SHA-256", core_package_run.stage_packages, assembler, archive, "0" * 64,
+                         SOURCE_SHA, self.directory / "bad-digest")
+        supplied = core_package_run.stage_packages(assembler, archive, core_package_run.sha256(archive),
+                                                  SOURCE_SHA, self.directory / "alias")
+        self.assertEqual(supplied, {name: (version, hashlib.sha256(exact).hexdigest())})
+        cases = [
+            ({archive_name: exact}, {"commit": "b" * 40}, "resolver source and version pins"),
+            ({archive_name: exact}, {"props": b"different"}, "resolver source and version pins"),
+            ({archive_name: nupkg(name, version)}, {}, "computed package identity and source"),
+            ({archive_name: nupkg(name, "4.0.0", SOURCE_SHA)}, {}, "computed package identity and source"),
+            ({archive_name: exact, archive_name.upper(): exact}, {}, "archive repeats"),
+            ({}, {}, "differ from the affected set"),
+        ]
+        for index, (archives, options, message) in enumerate(cases):
+            with self.subTest(message=message):
+                archive = self.packages_artifact(module, archives, affected=(name,), **options)
+                self.assertFails(message, core_package_run.stage_packages, assembler, archive,
+                                 core_package_run.sha256(archive), SOURCE_SHA, self.directory / f"bad-{index}")
 
     def test_resolve_feed_keeps_every_restored_archive_and_the_online_locks(self):
         archives = self.archives()
@@ -329,6 +408,7 @@ class CorePackageRunTests(unittest.TestCase):
             ({"server_builder_sdk": "mcr.microsoft.com/dotnet/sdk:10.0"}, "server_builder_sdk must be pinned"),
             ({"foundation_runtime_base": "mcr.microsoft.com/dotnet/aspnet:10.0"},
              "foundation_runtime_base must be pinned"),
+            ({"server_versions_artifact_sha256": "unpinned"}, "artifact must be pinned"),
             ({"studio_version": "4.0.0-core.8"}, "Studio packages must be exactly"),
         ]
         for change, message in cases:

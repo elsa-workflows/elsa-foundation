@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactFlowInstance } from "@xyflow/react";
 import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { rememberAcceptedPublishedRun, resetAcceptedPublishedRuns } from "../workflow-editor/acceptedPublishedRun";
 import { getIncidentRootCause, WorkflowInstanceDetailsWorkbench } from "../workflow-editor/WorkflowInstances";
 import type { ActivityExecutionBrowsePage } from "../api/runtime";
 import type {
@@ -27,6 +28,7 @@ const api = vi.hoisted(() => ({
   getExecutableInputSources: vi.fn(),
   getWorkflowInstance: vi.fn(),
   listWorkflowInstances: vi.fn(),
+  runExecutable: vi.fn(),
   supportsActivityExecutionInspection: vi.fn(),
   supportsActivityExecutionBrowsing: vi.fn(),
   browseActivityExecutions: vi.fn(),
@@ -193,7 +195,9 @@ afterEach(() => {
   HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
   window.localStorage.clear();
   window.history.replaceState(null, "", "/");
+  resetAcceptedPublishedRuns();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.resetAllMocks();
 });
 
@@ -1617,12 +1621,13 @@ function renderWorkbench(
   initialInspectorTab: "issues" | "details" | "timeline" | "activity" = "issues",
   initialActivityExecutionId: string | null = null,
   initialView: "diagram" | "timeline" = "diagram",
-  initialHistorySearch = ""
+  initialHistorySearch = "",
+  options?: { context?: StudioEndpointContext; workflowExecutionId?: string }
 ) {
   flushSync(() => root.render(<WorkflowInstanceDetailsWorkbench
-    context={{} as StudioEndpointContext}
+    context={options?.context ?? ({} as StudioEndpointContext)}
     ai={{ promptActions: { list: () => [] } } as unknown as StudioWeaverRegistry}
-    workflowExecutionId="run-1"
+    workflowExecutionId={options?.workflowExecutionId ?? "run-1"}
     initialActivityExecutionId={initialActivityExecutionId}
     initialHistoryLocation={{ ...readRunHistoryLocation(initialHistorySearch), view: initialView }}
     initialInspectorTab={initialInspectorTab}
@@ -1878,6 +1883,32 @@ it("shows workflow outputs in run details while preserving payload format and re
   expect(outputs.textContent).toContain("ReviewData"); expect(outputs.textContent).toContain("Note");
   expect(outputs.textContent).toContain('"kind": "object"'); expect(outputs.textContent).toContain("Raw payload");
   expect(outputs.textContent).toContain("Hidden by policy"); expect(outputs.textContent).not.toContain("must-never-render");
+});
+
+// Spec 1266: a kernel host has no variable lifecycle reads, but its run details carry each variable's current value.
+it("shows the current variable values in a Variables tab, with redacted, null and empty values told apart", async () => {
+  api.getWorkflowInstance.mockResolvedValue({ ...workflowDetails(), variables: [
+    { key: "total", name: "Total", value: 15, presence: "present", isRedacted: false },
+    { key: "note", name: "Note", value: null, presence: "null", isRedacted: false },
+    { key: "later", name: "Later", presence: "absent", isRedacted: false },
+    { key: "token", name: "Token", isRedacted: true, redactionReason: "The variable is sensitive." }
+  ] });
+  renderWorkbench("details");
+  const variablesTab = () => [...container.querySelectorAll<HTMLElement>("[aria-label='Run details tabs'] [role='tab']")]
+    .find(tab => tab.textContent === "Variables");
+  await vi.waitFor(() => expect(variablesTab()).toBeTruthy());
+  click(variablesTab());
+  await vi.waitFor(() => expect(container.querySelector("[aria-label='Current variable values']")).toBeTruthy());
+  const rows = [...container.querySelectorAll<HTMLElement>("[aria-label='Current variable values'] [role='listitem']")].map(row => row.textContent);
+  expect(rows).toEqual(["Total15", "Notenull", "LaterNo value", "TokenHidden: The variable is sensitive."]);
+});
+
+it("has no Variables tab when the host reads neither current values nor the variable lifecycle", async () => {
+  api.getWorkflowInstance.mockResolvedValue(workflowDetails());
+  renderWorkbench("details");
+  await vi.waitFor(() => expect(container.querySelector('[aria-label="Workflow outputs"]')).toBeTruthy());
+  await vi.waitFor(() => expect([...container.querySelectorAll("[aria-label='Run details tabs'] [role='tab']")].map(tab => tab.textContent))
+    .not.toContain("Variables"));
 });
 
 it.each([undefined, {}])("distinguishes unavailable workflow output evidence from no captured outputs (%s)", async outputs => {
@@ -2401,7 +2432,10 @@ it.each([false, true])("restores the exact later resume event without playback a
   const row = container.querySelector<HTMLButtonElement>('[data-history-event-id="later-resume"]')!;
   click(row);
   await vi.waitFor(() => expect(row.getAttribute("aria-pressed")).toBe("true"));
-  click(buttonByText(container, "Inspect owning execution →")); await showActivityData();
+  const inspectOwner = () => buttonByText(container, "Inspect owning execution →");
+  await vi.waitFor(() => expect(inspectOwner()?.disabled).toBe(false));
+  click(inspectOwner());
+  await showActivityData();
   await vi.waitFor(() => expect(container.querySelector(".wf-activity-execution-details")?.textContent).toContain(owner.activityExecutionId));
   const priorReads = historyApi.getWorkflowHistoryEvent.mock.calls.length;
   if (transient) historyApi.getWorkflowHistoryEvent.mockRejectedValueOnce(Object.assign(new Error("Temporary exact-event read failure"), { status: 503 }));
@@ -3160,4 +3194,111 @@ it("does not flash Child executions or loading execution browsers above the insp
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(inspector.querySelector(".wf-execution-children")).toBeNull();
   expect(inspector.querySelector(".wf-execution-browser")).toBeNull();
+});
+
+describe("just-accepted published Open Run (#6884)", () => {
+  function httpError(status: number, message: string) {
+    return Object.assign(new Error(message), { status });
+  }
+
+  it("shows a pending starting state through 404s then opens the run without a second execute", async () => {
+    const context = {} as StudioEndpointContext;
+    let reads = 0;
+    api.getWorkflowInstance.mockImplementation(async () => {
+      reads += 1;
+      if (reads <= 2) throw httpError(404, "Request failed with 404");
+      return workflowDetails({ incidents: [], activities: [activityExecution()] });
+    });
+    rememberAcceptedPublishedRun(context, "run-1");
+    renderWorkbench("issues", null, "diagram", "", { context });
+    await vi.waitFor(() => expect(container.textContent).toContain("Starting run"));
+    expect(container.textContent).toContain("This run was accepted. Studio will open it when it becomes available.");
+    expect(container.textContent).not.toContain("Something went wrong");
+    expect(container.textContent).not.toContain("Run run-1 was not found.");
+    expect(container.querySelector(".wf-instance-detail-workbench")).toBeNull();
+    expect(api.runExecutable).not.toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(container.querySelector(".wf-instance-detail-workbench")).toBeTruthy(), { timeout: 10_000 });
+    expect(container.textContent).not.toContain("Starting run");
+    expect(container.textContent).not.toContain("Something went wrong");
+    expect(api.runExecutable).not.toHaveBeenCalled();
+    expect(reads).toBeGreaterThanOrEqual(3);
+  }, 15_000);
+
+  it("keeps a true missing read on a run that was not just accepted", async () => {
+    api.getWorkflowInstance.mockRejectedValue(httpError(404, "Request failed with 404"));
+    renderWorkbench();
+    await vi.waitFor(() => expect(container.textContent).toContain("Run run-1 was not found."));
+    expect(container.textContent).toContain("Something went wrong");
+    expect(container.textContent).not.toContain("Starting run");
+  });
+
+  it("shows the missing state after the pending window expires on a still-absent accepted run", async () => {
+    const context = {} as StudioEndpointContext;
+    const startedAt = Date.now();
+    const dateNow = vi.spyOn(Date, "now").mockReturnValue(startedAt);
+    try {
+      const firstRead = deferred<WorkflowInstanceDetails>();
+      api.getWorkflowInstance.mockImplementationOnce(() => firstRead.promise);
+      api.getWorkflowInstance.mockRejectedValue(httpError(404, "Request failed with 404"));
+      rememberAcceptedPublishedRun(context, "run-1");
+      renderWorkbench("issues", null, "diagram", "", { context });
+      await vi.waitFor(() => expect(container.textContent).toContain("Starting run"));
+      dateNow.mockReturnValue(startedAt + 10_001);
+      firstRead.reject(httpError(404, "Request failed with 404"));
+      await vi.waitFor(() => expect(container.textContent).toContain("Run run-1 was not found."));
+      expect(container.textContent).toContain("Something went wrong");
+      expect(container.textContent).not.toContain("Starting run");
+    } finally {
+      dateNow.mockRestore();
+    }
+  });
+
+  it("shows the missing state for a later 404 after the accepted run was confirmed", async () => {
+    const context = {} as StudioEndpointContext;
+    api.getWorkflowInstance.mockResolvedValueOnce(workflowDetails({ incidents: [] }));
+    rememberAcceptedPublishedRun(context, "run-1");
+    renderWorkbench("issues", null, "diagram", "", { context });
+    await vi.waitFor(() => expect(container.querySelector(".wf-instance-detail-workbench")).toBeTruthy());
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    api.getWorkflowInstance.mockRejectedValue(httpError(404, "Request failed with 404"));
+    renderWorkbench("issues", null, "diagram", "", { context });
+    await vi.waitFor(() => expect(container.textContent).toContain("Run run-1 was not found."));
+    expect(container.textContent).not.toContain("Starting run");
+  });
+
+  it.each([401, 403] as const)("shows the existing denied state immediately for a just-accepted run (%s)", async status => {
+    const context = {} as StudioEndpointContext;
+    api.getWorkflowInstance.mockRejectedValue(httpError(status, status === 401 ? "Unauthorized" : "Forbidden"));
+    rememberAcceptedPublishedRun(context, "run-1");
+    renderWorkbench("issues", null, "diagram", "", { context });
+    await vi.waitFor(() => expect(container.textContent).toContain("Something went wrong"));
+    expect(container.textContent).toContain("Live runtime state is unavailable on this host.");
+    expect(container.textContent).not.toContain("Starting run");
+    expect(container.textContent).not.toContain("Run run-1 was not found.");
+  });
+
+  it("does not transfer pending state when the backend changes", async () => {
+    const acceptedBackend = {} as StudioEndpointContext;
+    const otherBackend = {} as StudioEndpointContext;
+    api.getWorkflowInstance.mockRejectedValue(httpError(404, "Request failed with 404"));
+    rememberAcceptedPublishedRun(acceptedBackend, "run-1");
+    renderWorkbench("issues", null, "diagram", "", { context: otherBackend });
+    await vi.waitFor(() => expect(container.textContent).toContain("Run run-1 was not found."));
+    expect(container.textContent).not.toContain("Starting run");
+  });
+
+  it("does not transfer pending state to another run after leaving the page", async () => {
+    const context = {} as StudioEndpointContext;
+    api.getWorkflowInstance.mockRejectedValue(httpError(404, "Request failed with 404"));
+    rememberAcceptedPublishedRun(context, "run-1");
+    renderWorkbench("issues", null, "diagram", "", { context, workflowExecutionId: "run-1" });
+    await vi.waitFor(() => expect(container.textContent).toContain("Starting run"));
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    renderWorkbench("issues", null, "diagram", "", { context, workflowExecutionId: "run-other" });
+    await vi.waitFor(() => expect(container.textContent).toContain("Run run-other was not found."));
+    expect(container.textContent).not.toContain("Starting run");
+  });
 });

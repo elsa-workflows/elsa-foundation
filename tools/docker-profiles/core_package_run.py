@@ -5,7 +5,8 @@ One package job runs these commands in order:
 
   resolver-context  export the source's profile builder with the digest-pinned SDK
   resolve-feed      inside that builder: run the real profile assembler online and
-                    keep every package its restore used, as the offline Server feed
+                    keep every package its restore used, including the selected
+                    same-source Packages archives, as the offline Server feed
   pack-studio       pack the Studio Core packages from the same source
   manifest          copy the versions, feed and Studio packages beside manifest.json,
                     which pins each file by SHA-256 and both Foundations by digest
@@ -22,7 +23,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
@@ -66,9 +67,10 @@ def load_assembler(path):
     return module
 
 
-def collect_feed(assets, packages, feed):
+def collect_feed(assets, packages, feed, supplied=None):
     """Copy every package archive the restore graph used, checked against NuGet's own SHA-512."""
     feed.mkdir(parents=True)
+    supplied = supplied or {}
     collected = []
     for identity, library in sorted(assets["libraries"].items(), key=lambda item: item[0].casefold()):
         if library.get("type") != "package":
@@ -87,13 +89,106 @@ def collect_feed(assets, packages, feed):
         if target.exists():
             raise ValueError(f"Two restore libraries map to {name}")
         shutil.copyfile(archive, target)
-        collected.append({"id": package_id, "version": version, "sha256": sha256(target)})
+        digest = sha256(target)
+        expected = supplied.get(package_id.casefold())
+        if expected is not None and (version.casefold(), digest) != expected:
+            raise ValueError(f"{identity} differs from the selected Packages archive")
+        collected.append({"id": package_id, "version": version, "sha256": digest})
     if not collected:
         raise ValueError("The profile restore used no packages")
     return collected
 
 
-def resolve_feed(assembler_path, profile, output):
+def stage_packages(assembler, archive_path, digest, source, feed):
+    """Verify the selected Packages archive and stage its affected packages as a flat feed."""
+    if not SOURCE_SHA.fullmatch(source) or not plan_core_pair.SHA256.fullmatch(digest):
+        raise ValueError("Use a full source SHA and a SHA-256 for the selected Packages archive")
+    if sha256(archive_path) != digest:
+        raise ValueError("The selected Packages archive does not match its pinned SHA-256")
+    props = assembler.TOOL_DIRECTORY / "package-versions.props"
+    versions = assembler.read_versions(props)
+    feed.mkdir()
+    supplied = {}
+    with zipfile.ZipFile(archive_path) as artifact:
+        names = artifact.namelist()
+        if names.count("computation.json") != 1 or names.count("package-versions.props") != 1:
+            raise ValueError("The selected Packages archive must contain one computation and version file")
+        computation = json.loads(artifact.read("computation.json"))
+        if computation["commit"] != source or artifact.read("package-versions.props") != props.read_bytes():
+            raise ValueError("The selected Packages archive does not match the resolver source and version pins")
+        affected = computation["affected"]
+        if not isinstance(affected, list) or any(
+                not isinstance(item, str) or not re.fullmatch(assembler.PACKAGE_ID, item) for item in affected):
+            raise ValueError("The selected Packages archive has an invalid affected package list")
+        planned = {item.casefold() for item in affected}
+        if len(planned) != len(affected):
+            raise ValueError("The selected Packages archive repeats an affected package identity")
+        # A published ID can differ from its project name, which keys the computed props.
+        pins = {}
+        for record in computation["packages"]:
+            key = record["package_id"].casefold()
+            if key not in planned:
+                continue
+            project = PurePosixPath(record["path"]).stem
+            version = versions.get(project.casefold())
+            if key in pins or version is None:
+                raise ValueError(f"No unique computed version for {record['package_id']}")
+            pins[key] = version[1].casefold()
+        if pins.keys() != planned:
+            raise ValueError("The selected Packages computation does not pin every affected package")
+        for entry in artifact.infolist():
+            name = PurePosixPath(entry.filename)
+            if name.parent != PurePosixPath("nuget") or name.suffix.casefold() != ".nupkg":
+                continue
+            package = feed / name.name.casefold()
+            if package.exists():
+                raise ValueError(f"The selected Packages archive repeats {name.name}")
+            with artifact.open(entry) as contents, package.open("xb") as target:
+                shutil.copyfileobj(contents, target)
+            with zipfile.ZipFile(package) as nupkg:
+                specs = [item for item in nupkg.namelist() if "/" not in item and item.casefold().endswith(".nuspec")]
+                if len(specs) != 1:
+                    raise ValueError(f"{name} must contain one root nuspec")
+                metadata = ET.fromstring(nupkg.read(specs[0])).find("{*}metadata")
+            if metadata is None:
+                raise ValueError(f"{name} lacks nuspec metadata")
+            package_id = metadata.findtext("{*}id") or ""
+            version = metadata.findtext("{*}version") or ""
+            repository = metadata.find("{*}repository")
+            key = package_id.casefold()
+            if (not re.fullmatch(assembler.PACKAGE_ID, package_id)
+                    or version.casefold() != pins.get(key)
+                    or name.name.casefold() != f"{package_id}.{version}.nupkg".casefold()
+                    or repository is None or repository.get("commit") != source):
+                raise ValueError(f"{name} does not match its computed package identity and source")
+            if key in supplied:
+                raise ValueError(f"The selected Packages archive repeats {package_id}")
+            supplied[key] = (version.casefold(), sha256(package))
+    if supplied.keys() != planned:
+        raise ValueError("The selected Packages archives differ from the affected set: "
+                         f"missing {sorted(planned - supplied.keys())}, unexpected {sorted(supplied.keys() - planned)}")
+    return supplied
+
+
+def package_source_config(assembler, config, feed, supplied):
+    configuration = ET.parse(assembler.default_nuget_config(config))
+    sources = configuration.find("packageSources")
+    mappings = configuration.find("packageSourceMapping")
+    # Exact mappings take precedence over upstream patterns. Remove any competing exact mappings.
+    for upstream in mappings:
+        for package in list(upstream):
+            if package.get("pattern", "").casefold() in supplied:
+                upstream.remove(package)
+    key = "Selected Packages artifact"
+    ET.SubElement(sources, "add", key=key, value=str(feed))
+    local = ET.SubElement(mappings, "packageSource", key=key)
+    for package_id in sorted(supplied):
+        ET.SubElement(local, "package", pattern=package_id)
+    configuration.write(config, encoding="utf-8", xml_declaration=True)
+    return config
+
+
+def resolve_feed(assembler_path, profile, output, packages_archive=None, archive_sha256=None, source_sha=None):
     """Run the assembler's own online assemble and keep its restore folder."""
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
@@ -102,6 +197,13 @@ def resolve_feed(assembler_path, profile, output):
         work = Path(temporary)
         restore = work / "restore"
         restore.mkdir()
+        supplied = {}
+        config = None
+        if packages_archive is not None:
+            feed = work / "selected-packages"
+            supplied = stage_packages(assembler, packages_archive, archive_sha256, source_sha, feed)
+            if supplied:
+                config = package_source_config(assembler, restore / "NuGet.config", feed, supplied)
 
         @contextlib.contextmanager
         def kept_directory(**_):
@@ -111,7 +213,7 @@ def resolve_feed(assembler_path, profile, output):
         assembler.tempfile = types.SimpleNamespace(TemporaryDirectory=kept_directory)
         arguments = argparse.Namespace(output=work / "assembled", allow_add_ons=False, appsettings_directory=None,
                                        locked=False, packs_directory=assembler.TOOL_DIRECTORY / "packs",
-                                       nuget_config=None)
+                                       nuget_config=config)
         previous = Path.cwd()
         os.chdir(profile)
         try:
@@ -120,7 +222,7 @@ def resolve_feed(assembler_path, profile, output):
             os.chdir(previous)
         assets = json.loads((restore / "obj" / "project.assets.json").read_text(encoding="utf-8"))
         stage = work / "resolved"
-        packages = collect_feed(assets, restore / "packages", stage / "feed")
+        packages = collect_feed(assets, restore / "packages", stage / "feed", supplied)
         (stage / "locks").mkdir()
         for lock in LOCKS:
             shutil.copyfile(work / "assembled" / lock, stage / "locks" / lock)
@@ -175,6 +277,9 @@ def write_manifest(output, pins, versions, resolved, studio_packages, studio_pro
         raise ValueError("Invalid package run ID")
     if not VERSION.fullmatch(pins["studio_version"]):
         raise ValueError(f"Use an exact Studio version: {pins['studio_version']}")
+    if (not re.fullmatch(r"[1-9][0-9]*", pins["server_versions_artifact_id"])
+            or not plan_core_pair.SHA256.fullmatch(pins["server_versions_artifact_sha256"])):
+        raise ValueError("The selected Packages artifact must be pinned by its ID and SHA-256")
     for key in ("server_foundation", "studio_foundation", "server_builder_sdk", "foundation_runtime_base"):
         if not plan_core_pair.IMAGE.fullmatch(pins[key]):
             raise ValueError(f"{key} must be pinned by digest")
@@ -219,13 +324,17 @@ def main():
     command = commands.add_parser("resolve-feed")
     command.add_argument("--assembler", type=Path, default=Path("/opt/elsa-profile/elsa-profile"))
     command.add_argument("--profile", type=Path, required=True, help="directory holding the profile's packages.txt")
+    command.add_argument("--packages-archive", type=Path, required=True)
+    command.add_argument("--packages-archive-sha256", required=True)
+    command.add_argument("--source-sha", required=True)
     command.add_argument("--output", type=Path, required=True)
     command = commands.add_parser("pack-studio")
     command.add_argument("--version", required=True)
     command.add_argument("--output", type=Path, required=True)
     command = commands.add_parser("manifest")
     for option in ("source-sha", "package-run-id", "studio-version", "server-foundation", "studio-foundation",
-                   "server-builder-sdk", "foundation-runtime-base", "server-versions-run-id"):
+                   "server-builder-sdk", "foundation-runtime-base", "server-versions-run-id",
+                   "server-versions-artifact-id", "server-versions-artifact-sha256"):
         command.add_argument(f"--{option}", required=True)
     command.add_argument("--versions", type=Path, required=True)
     command.add_argument("--resolved", type=Path, required=True, help="the resolve-feed output directory")
@@ -236,13 +345,16 @@ def main():
         if args.command == "resolver-context":
             print(resolver_context(args.commit, args.sdk_image, args.output))
         elif args.command == "resolve-feed":
-            print(f"Collected {len(resolve_feed(args.assembler, args.profile, args.output))} Server packages")
+            packages = resolve_feed(args.assembler, args.profile, args.output,
+                                    args.packages_archive, args.packages_archive_sha256, args.source_sha)
+            print(f"Collected {len(packages)} Server packages")
         elif args.command == "pack-studio":
             pack_studio(STUDIO_PROFILE, args.version, args.output)
         else:
             pins = {key: getattr(args, key) for key in (
                 "source_sha", "package_run_id", "studio_version", "server_foundation", "studio_foundation",
-                "server_builder_sdk", "foundation_runtime_base", "server_versions_run_id")}
+                "server_builder_sdk", "foundation_runtime_base", "server_versions_run_id",
+                "server_versions_artifact_id", "server_versions_artifact_sha256")}
             print(write_manifest(args.output, pins, args.versions, args.resolved, args.studio_packages))
     except (OSError, ValueError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile,
             subprocess.CalledProcessError) as error:

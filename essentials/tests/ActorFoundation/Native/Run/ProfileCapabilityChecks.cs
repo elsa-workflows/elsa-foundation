@@ -107,7 +107,7 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.PublicEventStarts | RootCapabilities.PublicEventHost | RootCapabilities.PagedPublicEvents |
                 RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns |
                 RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery |
-                RootCapabilities.UserTaskWaits)
+                RootCapabilities.UserTaskWaits | RootCapabilities.AssignmentCapture)
         ];
         // The true accessors of each profile, taken from the pre-refactor subclass chains (UsesRootTimers is new),
         // so that a property bound to the wrong capability fails even when the capability set is right.
@@ -136,7 +136,7 @@ internal static class ProfileCapabilityChecks
             ["root-park-recovery"] = ["RequiresPinnedRootNamespace", "SupportsRootWorkflowHistory", "UsesRootOperatorProtocol", "UsesRootParkArrivals", "UsesRootParkInspection", "UsesRootParkOpening", "UsesRootParkRecovery"],
             ["root-shipped"] = ["RequiresPinnedRootNamespace", "SupportsCorePreview", "SupportsRootWorkflowHistory",
                 "UsesAuthoredStandaloneEvents", "UsesPreparedWaitDelivery", "UsesRetainedRootResponse",
-                "UsesRootAttachedTestRuns", "UsesRootAuthoredEvents", "UsesRootChildren", "UsesRootComposedParkRecovery",
+                "UsesRootAssignmentCapture", "UsesRootAttachedTestRuns", "UsesRootAuthoredEvents", "UsesRootChildren", "UsesRootComposedParkRecovery",
                 "UsesRootDirectTestRuns", "UsesRootDueBacklog", "UsesRootEphemeralTestRuns", "UsesRootEventStartReceipts", "UsesRootEventStartScan", "UsesRootEventStarts",
                 "UsesRootHeldEphemeralHttpTestRuns", "UsesRootInlinePromotion", "UsesRootJobProtocol", "UsesRootKeyedStarts", "UsesRootLiveEventWaits",
                 "UsesRootOperatorProtocol", "UsesRootOperatorReplies", "UsesRootPagedPublicEvents", "UsesRootParkArrivals", "UsesRootParkInspection", "UsesRootParkOpening",
@@ -272,14 +272,14 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.PublicEventStarts | RootCapabilities.PublicEventHost | RootCapabilities.PagedPublicEvents |
                 RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns |
                 RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery |
-                RootCapabilities.UserTaskWaits) &&
+                RootCapabilities.UserTaskWaits | RootCapabilities.AssignmentCapture) &&
             sharedSqlite.Capabilities == sharedPostgres.Capabilities &&
             sharedPostgres.UsesRootEphemeralTestRuns && sharedSqlite.UsesRootEphemeralTestRuns &&
             sharedPostgres.UsesRootAttachedTestRuns && sharedSqlite.UsesRootAttachedTestRuns &&
             sharedPostgres.UsesRootHeldEphemeralHttpTestRuns && sharedSqlite.UsesRootHeldEphemeralHttpTestRuns &&
             sharedPostgres.AllowsDisabledAuthoredStandaloneEvents && sharedSqlite.AllowsDisabledAuthoredStandaloneEvents &&
-            StoreDefinitionsRevision.Seed(sharedPostgres) is { StoreSchema: 1, MessageProtocol: 37 } && DefinitionsCodec(sharedPostgres) &&
-            StoreDefinitionsRevision.Seed(sharedSqlite) is { StoreSchema: 2, MessageProtocol: 40 } && DefinitionsCodec(sharedSqlite),
+            StoreDefinitionsRevision.Seed(sharedPostgres) is { StoreSchema: 1, MessageProtocol: 38 } && DefinitionsCodec(sharedPostgres) &&
+            StoreDefinitionsRevision.Seed(sharedSqlite) is { StoreSchema: 2, MessageProtocol: 41 } && DefinitionsCodec(sharedSqlite),
             "the shared shipped format carries protected standalone sources with optional publisher authority and distinct provider definitions");
         // Root reads (#6350): PostgreSQL and the SQLite root runtime have statements; every other store is refused before any SQL.
         using var readSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions());
@@ -562,11 +562,16 @@ internal static class ProfileCapabilityChecks
             "private paged Events carry an independent protocol and exact physical dispatch definitions");
         mapped |= pagedPostgres.Capabilities;
         using var previousShipped = KernelDb.ForPostgresRootShippedBeforeUserTasks(options);
+        using var beforeCapture = KernelDb.ForPostgresRootShippedBeforeAssignmentCapture(options, new("fixture", ProtectsStarts: false));
         Check(previousShipped.RequiredFormat == StoreFormat.RootShippedBeforeUserTasks &&
             !RootProfiles.Formats.ContainsKey(previousShipped.RequiredFormat) &&
-            sharedPostgres.Capabilities == (previousShipped.Capabilities | RootCapabilities.UserTaskWaits) &&
+            beforeCapture.Capabilities == (previousShipped.Capabilities | RootCapabilities.UserTaskWaits),
+            "protocol 39 adds user task waits to the earlier upgrade format");
+        Check(beforeCapture.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture &&
+            !RootProfiles.Formats.ContainsKey(beforeCapture.RequiredFormat) &&
+            sharedPostgres.Capabilities == (beforeCapture.Capabilities | RootCapabilities.AssignmentCapture) &&
             RootProfiles.MissingPrerequisites(sharedPostgres.Capabilities) == RootCapabilities.None,
-            "Actor user task waits extend the one shared shipped protocol and retain the earlier format only for upgrade");
+            "assignment capture extends the shared shipped protocol and retains protocol 39 only for upgrade");
         foreach (var capability in Enum.GetValues<RootCapabilities>().Where(c => c != RootCapabilities.None))
             Check(mapped.HasFlag(capability), $"capability {capability} is carried by at least one format");
         // S3 r2: every shipped set is closed under the prerequisite map, and each prerequisite is one that every shipped
@@ -623,6 +628,7 @@ internal static class ProfileCapabilityChecks
             [RootCapabilities.ScheduleSettlement] = RootCapabilities.ScheduleInventory | RootCapabilities.JobProtocol,
             [RootCapabilities.ScheduleControls] = RootCapabilities.ScheduleInventory | RootCapabilities.TimedJobSettlement,
             [RootCapabilities.ScheduleLineage] = RootCapabilities.ScheduleSettlement | RootCapabilities.Children | RootCapabilities.Retirement,
+            [RootCapabilities.AssignmentCapture] = RootCapabilities.SequencedJournal | RootCapabilities.Retention,
             [RootCapabilities.InlinePromotion] = RootCapabilities.PreparedStarts | RootCapabilities.SequencedJournal
         };
         Check(RootProfiles.Prerequisites.Count == expectedEdges.Count &&

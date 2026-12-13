@@ -122,6 +122,49 @@ public sealed record WorkflowInstanceDetailsView(
     /// <summary>The activity timeline loads separately through the activity browse operation.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ActivitiesDeferred { get; init; }
+
+    /// <summary>
+    /// Spec 1266: the current value of each workflow variable, as the run's last commit holds it, ordered by name.
+    /// Absent when the host does not read current values or cannot read them for this run; never an empty stand-in.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorkflowVariableView>? Variables { get; init; }
+}
+
+/// <summary>
+/// A workflow variable's current value on the instance details view (spec 1266). <see cref="Presence"/> is
+/// <c>present</c>, <c>null</c> (it holds JSON <c>null</c>) or <c>absent</c> (it holds nothing). A redacted variable
+/// carries its key, name and <see cref="RedactionReason"/>, never its value or presence.
+/// </summary>
+public sealed record WorkflowVariableView(
+    string Key,
+    string Name,
+    JsonElement? Value,
+    string? Presence,
+    bool IsRedacted,
+    string? RedactionReason)
+{
+    public const string Present = "present";
+    public const string Null = "null";
+    public const string Absent = "absent";
+
+    /// <summary>
+    /// The view of one variable for a reader: redacted without the sensitive-inspect permission (the outputs' rule), and
+    /// redacted for every reader when its declared policy hides its value (<see cref="ValueProtectionPolicy.HidesValue"/>).
+    /// </summary>
+    public static WorkflowVariableView From(string key, string name, ValueEnvelope value, bool canInspectSensitiveValues)
+    {
+        if (value.Policy.HidesValue() || value.Presence == ValuePresence.Withheld)
+            return new(key, name, null, null, true, "The variable is sensitive.");
+        if (!canInspectSensitiveValues)
+            return new(key, name, null, null, true, "Caller is not authorized to inspect sensitive values.");
+        return value.Presence switch
+        {
+            ValuePresence.Present => new(key, name, value.InlineValue, Present, false, null),
+            ValuePresence.ExplicitNull => new(key, name, null, Null, false, null),
+            _ => new(key, name, null, Absent, false, null)
+        };
+    }
 }
 
 /// <summary>

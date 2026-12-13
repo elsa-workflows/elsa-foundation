@@ -63,20 +63,6 @@ public static partial class PostgresPreviewHosting
         return changed;
     }
 
-    /// <summary>Reads the committed checkpoint of an exact ordinary Actor life for task reconciliation.</summary>
-    public static async ValueTask<Contract.CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(Func<KernelDb> open, Contract.BoundScope scope,
-        Contract.ActorRef actor, CancellationToken cancellationToken)
-    {
-        if (scope.IsHostIsolated) return null;
-        await using var db = open();
-        if (db.RequiredFormat != StoreFormat.RootShipped)
-            throw new InvalidOperationException("This store does not support Actor user task waits.");
-        var store = new EfStore(open, postgres: true);
-        return await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken) is { } checkpoint
-            ? new(checkpoint.State, (Contract.ActorStatus)checkpoint.Status, checkpoint.ParkAt is not null)
-            : null;
-    }
-
     /// <summary>Selects the dedicated preview format for qualifying indexed playback.</summary>
     public static KernelDb CreatePlaybackQualificationContext(DbContextOptions<KernelDb> options) =>
         KernelDb.ForPostgresRootPlaybackQualification(options);

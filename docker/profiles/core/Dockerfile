@@ -24,5 +24,6 @@ LABEL org.opencontainers.image.base.name="${FOUNDATION_IMAGE}"
 RUN --mount=type=bind,from=prepare,source=/out/foundation-base.sha256,target=/tmp/foundation-base.sha256 \
     sha256sum -c /tmp/foundation-base.sha256 && mkdir -p /app/data
 ENV ConnectionStrings__Elsa="Data Source=/app/data/elsa.db"
+ENV Elsa__Authentication__Enabled=true Elsa__Identity__OpenIddict__EntityFrameworkCore__Enabled=true
 COPY --from=prepare /out/app/ /app/
 COPY shells.json /app/shells.json

@@ -62,6 +62,17 @@ internal static partial class SqliteHostLifetimeChecks
                 running.Id == pending && running.FoundationDispatchHeader?.Reference == first.Id,
                 "one batched SQLite load restores exact Parked and Running roots in distinct request order");
 
+            // Spec 1266: the inspection read of an ordinary root's committed state, under the host's bound scope.
+            var committed = (Contract.IActorCommittedStateReads)reads;
+            Require(await committed.ReadCommittedStateAsync(tenant, first, token) is { Status: Contract.ActorStatus.Running, Parked: false } &&
+                await committed.ReadCommittedStateAsync(tenant, parked, token) is { Status: Contract.ActorStatus.Faulted, Parked: true },
+                "the committed-state read returns an ordinary root's status and Park");
+            Require(await committed.ReadCommittedStateAsync(tenant, hidden, token) is null &&
+                await committed.ReadCommittedStateAsync(other, first, token) is null &&
+                await committed.ReadCommittedStateAsync(EmbeddedTenant.Isolate(tenant, "test-run"), first, token) is null &&
+                await committed.ReadCommittedStateAsync(tenant, new Contract.ActorRef("missing"), token) is null,
+                "the committed-state read answers only the scope's own ordinary roots");
+
             var unrestricted = new Contract.ActorQuery(Type: ActorReadsKind);
             var page = await reads.ListAsync(tenant, unrestricted, cancellationToken: token);
             Require(page is { Items.Count: 1, Next: not null, AsOf: > 0 }, "the list returns its first bounded page with the SQLite snapshot clock");

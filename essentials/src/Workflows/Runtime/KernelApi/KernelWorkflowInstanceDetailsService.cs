@@ -14,7 +14,8 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 internal sealed class KernelWorkflowInstanceDetailsService(
     KernelRunReader runs,
     IActivityInspectionContextAsync authorization,
-    KernelRunManagementAccess management) : IWorkflowInstanceDetailsService
+    KernelRunManagementAccess management,
+    KernelRunVariables variables) : IWorkflowInstanceDetailsService
 {
     // A kernel turn commits one durable boundary and can execute several activities within it.
     private static readonly RuntimePersistenceModeProjection Balanced = RuntimePersistenceModeProjection.For(PersistenceMode.Balanced);
@@ -41,8 +42,22 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             mode.PersistenceMode,
             mode.InspectionGranularity,
             Permissions: new WorkflowInstancePermissionsView(canManage, canInspectSensitive))
-            { ActivitiesDeferred = KernelActivityTimeline.Supports(run.Header) };
+            {
+                ActivitiesDeferred = KernelActivityTimeline.Supports(run.Header),
+                Variables = ProjectVariables(run, await variables.ReadAsync(run, cancellationToken), canInspectSensitive)
+            };
     }
+
+    // Spec 1266: each declared workflow variable, by name, under the reader's rule.
+    private static IReadOnlyList<WorkflowVariableView>? ProjectVariables(KernelRunReader.Run run, VariableFrameState? frame, bool canInspectSensitive) =>
+        frame is null || run.Executable is not { } executable
+            ? null
+            : executable.WorkflowVariables
+                .OrderBy(declaration => declaration.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(declaration => declaration.Name, StringComparer.Ordinal)
+                .Select(declaration => WorkflowVariableView.From(declaration.VariableKey, declaration.Name,
+                    frame.Values[declaration.VariableKey], canInspectSensitive))
+                .ToArray();
 
     private static IReadOnlyDictionary<string, WorkflowOutputView> ProjectOutputs(ActorTerminalOutput? output, bool canInspectSensitive)
     {

@@ -116,7 +116,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         if (userTasks is not null) await userTasks.RequireJournalAsync(token);
         await storage.InstallAsync(token, storage.TakesPreparedStarts ? _protection!.ProtectHeldStartAsync : null);
         _foundation = await storage.OpenAsync(token);
-        userTasks?.Bind(_foundation.Ingress);
+        userTasks?.Bind(_foundation.Ingress, _foundation.Reads);
         _schedules = await CreateScheduleWorkerAsync(token);
         if (_protection is not null) await _protection.RequireAsync(token);
         await ServePublicationsAsync(token);

@@ -541,10 +541,7 @@
         }
       },
       "elsa.cli.worker": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Serialization.Core": "[4.0.0-dev, )"
-        }
+        "type": "Project"
       },
       "elsa.cluster.core": {
         "type": "Project",

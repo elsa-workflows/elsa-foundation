@@ -170,6 +170,54 @@ def check_smokes(build, entry):
     return results
 
 
+def check_paired_signin(build, entry):
+    """Require normal browser sign-in with both children from this native inventory."""
+    result = read_json(build / SMOKE / "paired-signin.json")
+    expected = {"profile": "core", "platform": entry["platform"],
+                "source_sha": entry["source_sha"], "package_run_id": entry["package_run_id"],
+                "package_manifest_sha256": entry["package_manifest_sha256"],
+                "network": "internal", "studioAuthentication": "enabled"}
+    for key, value in expected.items():
+        if result.get(key) != value:
+            raise ValueError(f"The {entry['platform']} paired sign-in receipt has wrong {key}")
+    for product in PRODUCTS:
+        image = entry["images"][product]
+        observed = result.get(f"{product}ImageId")
+        if observed not in (image["manifest"], image["config"]):
+            raise ValueError(f"The {entry['platform']} paired sign-in tested the wrong {product} image")
+    for phase in ("browser", "afterRestartBrowser"):
+        browser = result.get(phase) or {}
+        if (browser.get("result") != "authenticated-workflow-definitions"
+                or browser.get("bootstrapStatus") != 200
+                or browser.get("tokenStatus") != 200
+                or browser.get("sessionStatus") != "authenticated"
+                or browser.get("definitionsListStatus") != 200
+                or browser.get("definitionsListPath") not in (
+                    "/design/workflows/definitions", "/design/workflows/definitions/page")
+                or not isinstance(browser.get("definitionsListItemCount"), int)
+                or browser.get("loadedListState") not in ("empty", "rows")
+                or (browser.get("loadedListState") == "empty") != (browser.get("definitionsListItemCount") == 0)
+                or browser.get("loginFormSeen") is not True
+                or browser.get("studioOriginAfterLogin") is not True
+                or browser.get("secureContext") is not True):
+            raise ValueError(f"The {entry['platform']} paired browser sign-in did not pass in {phase}")
+    if result.get("serverRestarted") is not True or result.get("tokenStore") != "disposable-volume":
+        raise ValueError(f"The {entry['platform']} paired browser did not prove a Server restart on the same store")
+    fixture = result.get("fixture") or {}
+    if (fixture.get("environment") != "Production"
+            or fixture.get("seedIsDevelopmentOrDemo") is not False
+            or fixture.get("issuerIsDevelopmentOrDemo") is not False
+            or fixture.get("issuer") != "https://elsa-identity.local/"
+            or fixture.get("serverCorsAllowedOrigin") != fixture.get("studioUrl")
+            or fixture.get("serverAllowedReturnUrlOrigin") != fixture.get("studioUrl")
+            or fixture.get("studioBackendBaseUrl") != fixture.get("serverUrl")
+            or fixture.get("signingKey") != "random-disposable-pkcs8-rsa2048"
+            or fixture.get("encryptionKey") != "separate-random-disposable"
+            or fixture.get("studioAuthBypass") is not False):
+        raise ValueError(f"The {entry['platform']} paired sign-in fixture changed the auth contract")
+    return result
+
+
 def same_bytes(paths, description):
     contents = {path.read_bytes() for path in paths}
     if len(contents) != 1:
@@ -210,6 +258,7 @@ def join(run, builds, output, manifest_sha256):
     check_studio_lock(run, pin, read_json(builds[0] / "studio-nuplane.lock.json"))
     for build, entry in zip(builds, inventories):
         check_smokes(build, entry)
+        check_paired_signin(build, entry)
     foundations = foundation_children(run, pin)
     output.mkdir(parents=True)
     for build, entry in zip(builds, inventories):
@@ -217,6 +266,7 @@ def join(run, builds, output, manifest_sha256):
         target.mkdir(parents=True)
         for product in PRODUCTS:
             shutil.copyfile(build / SMOKE / f"{product}.json", target / f"{product}-smoke.json")
+        shutil.copyfile(build / SMOKE / "paired-signin.json", target / "paired-signin.json")
     products = {}
     for product in PRODUCTS:
         layout = output / f"core-{product}"

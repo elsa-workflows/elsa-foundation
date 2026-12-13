@@ -211,7 +211,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton(storage);
         if (storage.TakesUserTaskWaits)
         {
-            services.AddSingleton(sp => new KernelUserTaskRuntime(storage, sp.GetRequiredService<IServiceScopeFactory>(),
+            services.AddSingleton(sp => new KernelUserTaskRuntime(sp.GetRequiredService<IServiceScopeFactory>(),
                 persistenceScope, tenant, sp.GetService<TimeProvider>() ?? TimeProvider.System,
                 sp.GetRequiredService<ILogger<KernelUserTaskRuntime>>()));
             services.AddSingleton<IActorUserTaskRuntime>(sp => sp.GetRequiredService<KernelUserTaskRuntime>());

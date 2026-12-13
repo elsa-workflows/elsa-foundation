@@ -81,6 +81,12 @@ import type { RunHistorySelection, RuntimeHistoryEvent } from "../runtimeHistory
 import { buildBpmnCanvas, type BpmnNodeData } from "../bpmn/bpmnAdapter";
 import { CopyValueButton } from "./executableShared";
 import { getDialogs } from "./dialogs";
+import {
+  confirmAcceptedPublishedRun,
+  isHttpStatus,
+  isPendingAcceptedPublishedRun,
+  peekAcceptedPublishedRun
+} from "./acceptedPublishedRun";
 import { isTerminalExecution, readObservedExecution, useExecutionObservation, type ExecutionObservationStatus } from "./useExecutionObservation";
 import type { WorkflowWeaverController } from "../workflowWeaver";
 import { useWorkflowInspectionContext } from "./useWorkflowInspectionContext";
@@ -111,6 +117,7 @@ import { RetainFlowViewport } from "../graph-authoring/RetainFlowViewport";
 import { VariableLifecyclePanel } from "../VariableLifecycleViews";
 import { supportsVariableLifecycleInspection, type VariableWriteFilter } from "../api/variableLifecycle";
 import { LostUpdateBadge } from "./VariableLifecycleEvidence";
+import { RunVariableValues } from "./RunVariableValues";
 import { ActivityPlaybackControls } from "./ActivityPlaybackControls";
 import { useActivityPlayback } from "./useActivityPlayback";
 import { ActivityPlaybackIdentityError, type PlaybackOccurrence } from "../api/activityPlayback";
@@ -964,7 +971,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   onRunTitleChange?(title: string): void;
 }) {
 
-  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [state, setState] = useState<"loading" | "pending" | "ready" | "failed">("loading");
   const [error, setError] = useState("");
   const [loadedData, setData] = useState<WorkflowInstanceWorkbenchData | null>(null);
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
@@ -1008,9 +1015,19 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   const observation = useExecutionObservation<WorkflowInstanceDetails>({ context, identity: JSON.stringify(["instance", workflowExecutionId]), enabled: !!workflowExecutionId,
     read: async scope => {
       const pinned = observedArtifact.current?.identity === scope.identity ? observedArtifact.current.artifactId : undefined;
-      const details = await readObservedExecution(context, workflowExecutionId, pinned, scope.signal);
-      if (scope.isCurrent()) observedArtifact.current = { identity: scope.identity, artifactId: details.instance.artifactId };
-      return { value: details, terminal: isTerminalExecution(details.instance.status) };
+      const pending = peekAcceptedPublishedRun(context, workflowExecutionId);
+      try {
+        const details = await readObservedExecution(context, workflowExecutionId, pinned, scope.signal);
+        if (scope.isCurrent()) {
+          observedArtifact.current = { identity: scope.identity, artifactId: details.instance.artifactId };
+          confirmAcceptedPublishedRun(context, workflowExecutionId);
+        }
+        return { value: details, terminal: isTerminalExecution(details.instance.status) };
+      } catch (error) {
+        // An accepted published Run can return 404 until the first Actor commit is visible.
+        if (!isHttpStatus(error, 404) || !pending || pending.confirmed || Date.now() >= pending.deadline) throw error;
+        return { value: null, terminal: false };
+      }
     }
   });
   const browserContext = observation.identity;
@@ -1073,6 +1090,8 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     ? data
     : null;
   const hasLoadedData = loadedData !== null;
+  const awaitingAcceptedRun = !hasLoadedData && !observation.error && !observation.value
+    && isPendingAcceptedPublishedRun(context, workflowExecutionId);
   const evidenceRevision = loadGeneration.current + observation.revision;
   const historyResourceRefreshKey = JSON.stringify([loadGeneration.current, data?.details.instance.updatedAt, data?.details.instance.status]);
   const observationIsCurrent = observation.isCurrent;
@@ -1380,6 +1399,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     const details = observation.value;
     if (!details) {
       if (!hasLoadedData && observation.error) { setError(formatWorkflowRunLoadError(new Error(observation.error), workflowExecutionId)); setState("failed"); }
+      else if (!hasLoadedData && isPendingAcceptedPublishedRun(context, workflowExecutionId)) { setError(""); setState("pending"); }
       if (!workflowExecutionId) { setError("No workflow execution id was provided."); setState("failed"); }
       return;
     }
@@ -1401,7 +1421,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       ? { ...current, details } : current);
     setBrowserEvidence(current => current.context === browserContext ? { ...current, items: current.items
       .map(item => details.activities.find(fresh => fresh.activityExecutionId === item.activityExecutionId) ?? item) } : current);
-  }, [browserContext, hasLoadedData, load, metadataRevision, observation.error, observation.revision, observation.value, workflowExecutionId]);
+  }, [browserContext, context, hasLoadedData, load, metadataRevision, observation.error, observation.revision, observation.value, workflowExecutionId]);
 
   const openDefinitionDesigner = (requestedDefinitionId?: string) => {
     const definitionId = requestedDefinitionId ?? data?.details.instance.definitionId;
@@ -2380,7 +2400,13 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       {state === "ready" && data && playbackOpen ? <ActivityPlaybackControls playback={playback}
         scopeLabel={historyLocation.filters.activityExecutionId ? `Selected execution${historyLocation.filters.includeDescendants ? " and descendants" : " only"}` : "Entire run"}
         labelFor={labelForPlayback} /> : null}
-      {state === "loading" ? <div className="wf-empty">Loading workflow run...</div> : null}
+      {awaitingAcceptedRun ? (
+        <StudioResultState
+          icon={<Loader2 size={18} className="wf-canvas-status-spinner" aria-hidden />}
+          title="Starting run"
+          description="This run was accepted. Studio will open it when it becomes available."
+        />
+      ) : state === "loading" || state === "pending" ? <div className="wf-empty">Loading workflow run...</div> : null}
       {state === "failed" ? <StudioResultState tone="danger" icon={<AlertCircle size={18} aria-hidden />} title="Something went wrong" description={error || "Please try again, or check that the Elsa server is reachable."} /> : null}
       {currentData && currentData.activityCatalogAccess !== "allowed" ? (
         <p className="wf-instance-note" role="status">
@@ -3404,15 +3430,19 @@ function WorkflowInstanceInspector({
   const openActivityEvidence = (evidenceId: string) => {
     onSelectActivityExecution(evidenceId);
   };
+  // Spec 1266: the run's current variable values, on a host that reads them.
+  const currentVariables = Array.isArray(details?.variables) ? details.variables : null;
+  const variablesShown = lifecycleSupported !== false || currentVariables !== null;
   const tabs: WorkflowEditorPanelTab[] = [
     { id: "activity", title: "Activity", order: 1, icon: <ActivityIcon size={14} />, render: () => null },
     { id: "issues", title: incidentCount > 0 ? `Issues (${incidentCount})` : "Issues", order: 2, icon: <AlertCircle size={14} />, render: () => null },
-    ...(lifecycleSupported !== false ? [{ id: "variables", title: "Variables", order: 3, icon: <Variable size={14} />, render: () => null }] : []),
+    ...(variablesShown ? [{ id: "variables", title: "Variables", order: 3, icon: <Variable size={14} />, render: () => null }] : []),
     { id: "details", title: "Details", order: 4, icon: <SlidersHorizontal size={14} />, render: () => null }
   ];
   const lostUpdateWarningCount = details?.lostUpdateWarningCount ?? 0;
-  // A host without the variable lifecycle reads has no Variables tab: a request for it shows Activity.
-  const shownTab: InstanceInspectorTab = activeTab === "variables" && lifecycleSupported === false ? "activity" : activeTab;
+  // A host without the variable lifecycle reads, whose run details carry no current values, has no Variables tab: a
+  // request for it shows Activity.
+  const shownTab: InstanceInspectorTab = activeTab === "variables" && !variablesShown ? "activity" : activeTab;
   // T026: the run's lost-update count opens the write history filtered to lost updates.
   const openLostUpdates = () => {
     setLifecycleFilter(current => ({ filter: { outcome: "lostUpdateWarning" }, version: current.version + 1 }));
@@ -3502,14 +3532,18 @@ function WorkflowInstanceInspector({
                   focusInputKey={focusInputKey}
                   onSelectEvidence={openActivityEvidence}
                 />
-              ) : shownTab === "variables" && lifecycleSupported === null ? (
-                <div className="wf-empty">Loading variables...</div>
               ) : shownTab === "variables" ? (
-                <VariableLifecyclePanel
-                  key={`${summary.workflowExecutionId}:${lifecycleFilter.version}`}
-                  context={context}
-                  workflowExecutionId={summary.workflowExecutionId}
-                  initialFilter={lifecycleFilter.filter} />
+                <>
+                  {currentVariables ? <RunVariableValues variables={currentVariables} /> : null}
+                  {lifecycleSupported === null && !currentVariables ? <div className="wf-empty">Loading variables...</div> : null}
+                  {lifecycleSupported === true ? (
+                    <VariableLifecyclePanel
+                      key={`${summary.workflowExecutionId}:${lifecycleFilter.version}`}
+                      context={context}
+                      workflowExecutionId={summary.workflowExecutionId}
+                      initialFilter={lifecycleFilter.filter} />
+                  ) : null}
+                </>
               ) : shownTab === "issues" ? (
                 <>
                   <WorkflowIncidentList

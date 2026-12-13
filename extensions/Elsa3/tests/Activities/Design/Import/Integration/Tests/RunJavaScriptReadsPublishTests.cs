@@ -31,7 +31,7 @@ public sealed class RunJavaScriptReadsPublishTests(ITestOutputHelper output)
         Assert.Equal("\"hello\"", Variable(run, "reply"));
     }
 
-    [Fact(Skip = "#6664: the kernel host exposes no workflow variable values (RunState.Workflow.RootVariableFrame is null), so the variable 'reply' cannot be read.")]
+    [Fact]
     public async Task An_imported_script_that_reads_an_input_publishes_and_runs()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
