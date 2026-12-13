@@ -25,12 +25,20 @@ public sealed class EvaluateDecision(
 {
     public const string ActivityType = "Elsa.EvaluateDecision";
 
+    private Dictionary<string, DecisionValue> _inputs = new(StringComparer.Ordinal);
+
     [ActivityInput(UIHint = "decision-version"), Required]
     public string Decision { get; set; } = string.Empty;
 
     [ActivityInput(DefaultValue = "{}", DefaultSyntax = "Object")]
     [JsonConverter(typeof(InputsJsonConverter))]
-    public Dictionary<string, DecisionValue> Inputs { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, DecisionValue> Inputs
+    {
+        get => _inputs is BoundInputs bound
+            ? _inputs = bound.Json?.Deserialize<Dictionary<string, DecisionValue>>(JsonBaseline.Options) ?? new(StringComparer.Ordinal)
+            : _inputs;
+        set => _inputs = value;
+    }
 
     [ActivityInput(DefaultValue = "1000000", DefaultSyntax = "Literal")]
     public int OperationBudget { get; set; } = 1_000_000;
@@ -41,7 +49,8 @@ public sealed class EvaluateDecision(
             return ActivityTransition.Fault<DecisionEvaluation>(new("decisions.authority-unavailable",
                 "This decision requires an authenticated workflow start and an exact executable."));
 
-        var input = Inputs is BoundInputs bound ? bound.Json : JsonSerializer.SerializeToNode(Inputs, JsonBaseline.Options);
+        // The workflow binder sets the input without reading the CLR view. The runner decodes typed values after authorization.
+        var input = _inputs is BoundInputs bound ? bound.Json : JsonSerializer.SerializeToNode(_inputs, JsonBaseline.Options);
         if (input is not (null or JsonObject))
             return ActivityTransition.Fault<DecisionEvaluation>(new("decisions.inputs-invalid", "Decision inputs must be an object."));
         var result = await evaluator.EvaluateAsync(Decision, (JsonObject?)input, OperationBudget, context.CancellationToken);
@@ -75,23 +84,8 @@ public sealed class EvaluateDecision(
 
         public override bool HandleNull => true;
 
-        public override Dictionary<string, DecisionValue> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            var json = JsonNode.Parse(ref reader);
-            var bound = new BoundInputs(json);
-            if (json is not JsonObject) return bound;
-            try
-            {
-                foreach (var (key, value) in json.Deserialize<Dictionary<string, DecisionValue>>(JsonBaseline.Options)!)
-                    bound.Add(key, value);
-            }
-            catch (JsonException)
-            {
-                // Leave refusal to the authorized evaluator, which validates the preserved JSON.
-            }
-
-            return bound;
-        }
+        public override Dictionary<string, DecisionValue> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new BoundInputs(JsonNode.Parse(ref reader));
 
         public override void Write(Utf8JsonWriter writer, Dictionary<string, DecisionValue> value, JsonSerializerOptions options)
         {
