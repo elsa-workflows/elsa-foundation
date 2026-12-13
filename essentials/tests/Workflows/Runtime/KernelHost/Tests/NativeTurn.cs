@@ -148,9 +148,11 @@ internal sealed class NativeTurn : Models.ITurn
     public List<(string Key, string? Payload)> Published { get; } = [];
     public void Record(object entry) => Recorded.Add(JsonSerializer.SerializeToElement(entry));
     public void Rebind(string workflow) { }
-    public bool TryReadLabel(string name, out string? value)
+    public bool TryReadInstanceName(out string? value)
     {
-        value = Labels.TryGetValue(name, out var updated) ? updated : PriorLabels?.GetValueOrDefault(name);
+        value = Labels.TryGetValue(NativeLabels.InstanceName, out var updated)
+            ? updated
+            : PriorLabels?.GetValueOrDefault(NativeLabels.InstanceName);
         return PriorLabels is not null;
     }
 

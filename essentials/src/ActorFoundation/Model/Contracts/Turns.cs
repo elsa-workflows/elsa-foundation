@@ -37,9 +37,9 @@ public interface ITurn
     /// </summary>
     void SetLabel(string name, string? value);
 
-    /// <summary>Reads one of this instance's model labels from the effective label view of this turn.</summary>
-    /// <returns>True when the turn supplies that view, including when a label is absent or was cleared.</returns>
-    bool TryReadLabel(string name, out string? value)
+    /// <summary>Reads this workflow instance's effective name from the current actor turn.</summary>
+    /// <returns>True when the turn supplies that view, including when the name is absent or was cleared.</returns>
+    bool TryReadInstanceName(out string? value)
     {
         value = null;
         return false;
