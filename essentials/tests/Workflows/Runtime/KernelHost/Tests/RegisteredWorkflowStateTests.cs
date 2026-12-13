@@ -63,6 +63,64 @@ public sealed class RegisteredWorkflowStateTests
     }
 
     [Fact]
+    public async Task Returned_cancellation_records_the_step_and_stops_the_sequence_without_writes()
+    {
+        using var services = Services();
+        var root = Sequence("sequence", Leaf("cancel", "cancel"), SetOutput("sibling", "Continued", Literal("value", true)));
+        var workflow = Map(root, services);
+        var turn = await NativeTurn.StartAsync(Model(workflow, services), workflow);
+
+        Assert.Equal(Contract.ActorStatus.Cancelled, turn.Status);
+        Assert.Empty(turn.Labels);
+        Assert.Empty(turn.Native.Results);
+        Assert.False(turn.Native.Variables.ContainsKey("output"));
+        Assert.Empty(turn.Native.Frames);
+        Assert.Empty(turn.Native.Agenda);
+        var records = turn.Recorded.Select(entry => entry.GetString()!).ToArray();
+        Assert.Single(records, entry => entry.StartsWith("x:", StringComparison.Ordinal) && entry.EndsWith(":cancel", StringComparison.Ordinal));
+        Assert.DoesNotContain(records, entry => entry.StartsWith("c:", StringComparison.Ordinal) && entry.EndsWith(":cancel", StringComparison.Ordinal));
+        Assert.DoesNotContain(records, entry => entry.EndsWith(":sibling", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Completion_with_a_named_cancelled_outcome_follows_its_flowchart_route()
+    {
+        using var services = Services();
+        var root = Node("chart", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "choose",
+            connections = new[] { new { source = new { nodeId = "choose", port = "Cancelled" }, target = new { nodeId = "route" } } }
+        }), slots: [Slot("Flowchart.Activities", Leaf("choose", "named-cancelled"),
+            SetOutput("route", "Continued", Literal("value", true)))]);
+        var workflow = Map(root, services);
+        var turn = await NativeTurn.StartAsync(Model(workflow, services), workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(42, (int?)turn.Native.Results["choose"]);
+        Assert.Equal(42, (int?)turn.Output?["Count"]);
+        Assert.True((bool?)turn.Output?["Continued"]);
+    }
+
+    [Fact]
+    public async Task A_waited_childs_cancellation_completes_dispatch_and_routes_the_parent()
+    {
+        var child = Native.Wf.Workflow("child", Native.Wf.Sequence("empty"));
+        var parent = Native.Wf.Workflow("parent", Native.Wf.Flowchart("chart",
+            [Native.Wf.Dispatch("dispatch", child.Id, wait: true), Native.Wf.SetOutput("route", "Selected", "Cancelled")],
+            [new Native.Connection("dispatch", "route", "Cancelled")]));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(child).Add(parent), new FixtureNativeOptions());
+        var pending = await NativeTurn.StartAsync(model, parent);
+        var wait = Assert.Single(pending.Native.Waits).Value;
+        Assert.Equal("child", wait.Kind);
+        var outcome = new Contract.ChildFinished(new Contract.ActorRef(wait.Key), Contract.ActorStatus.Cancelled, Output: null, Final: true);
+        var completed = await pending.DeliverAsync(model, new Contract.Message("child-finished", Contract.Kinds.ChildFinished, JsonSerializer.Serialize(outcome)));
+
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        Assert.Equal("Cancelled", (string?)completed.Output?["Selected"]);
+        Assert.Equal("Cancelled", (string?)completed.Native.Results["dispatch"]?["Status"]);
+    }
+
+    [Fact]
     public async Task Absence_from_the_executable_or_registry_cannot_grant_state()
     {
         using var services = Services();
@@ -174,7 +232,7 @@ public sealed class RegisteredWorkflowStateTests
         Node(id, type, type == Undeclared ? [] : [Literal("Mode", mode, "String")], descriptorType: Activity.ActivityRegistry.CatalogConsumer,
             descriptor: new { accessesWorkflowState = declared });
 
-    [Activity.Activity(Probe, AccessesWorkflowState = true), Activity.Version("1.0.0"), Activity.ActivityOutcome("Done"),
+    [Activity.Activity(Probe, AccessesWorkflowState = true), Activity.Version("1.0.0"), Activity.ActivityOutcome("Done"), Activity.ActivityOutcome("Cancelled"),
      Activity.EffectFree, Activity.ActivitySideEffectProfile(Activity.SideEffectProfile.ReplaySafe)]
     public sealed class StateProbe(Activity.IActivityWorkflowState state) : Activity.Activity<int>
     {
@@ -208,6 +266,8 @@ public sealed class RegisteredWorkflowStateTests
             {
                 "fault" => Fault("probe.failed", "The probe failed."),
                 "invalid-outcome" => Complete(42, "Unlisted"),
+                "cancel" => Cancel("The probe cancelled."),
+                "named-cancelled" => Complete(42, "Cancelled"),
                 _ => Complete(42)
             });
         }
