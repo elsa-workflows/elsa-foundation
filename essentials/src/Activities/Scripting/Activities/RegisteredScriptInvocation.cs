@@ -39,7 +39,7 @@ internal static class RegisteredScriptInvocation
         switch (evaluation.Selection)
         {
             case NativeScriptSelection.Unspecified:
-                return DesignerResults.Complete(result);
+                return new(TransitionKind.Complete, result);
             case NativeScriptSelection.Empty:
                 // An explicitly empty selection completes and follows no connection (spec 1208 FR-007).
                 return Transition.Selecting(result, []);
@@ -66,5 +66,5 @@ internal static class RegisteredScriptInvocation
         }
         : null;
 
-    private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
+    private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new Kernel.Native.ActivityFault(code, message));
 }
