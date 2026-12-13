@@ -132,7 +132,8 @@ internal sealed partial class Burst
 
     /// <summary>The correlation id the instance has now.</summary>
     internal string? CorrelationId => _s.CorrelationId;
-    internal string? InstanceName => _s.InstanceName;
+    // The actor label already held the name before model checkpoints recorded it. A known missing label is a clear.
+    internal string? InstanceName => turn.TryReadLabel(NativeLabels.InstanceName, out var value) ? value : _s.InstanceName;
 
     /// <summary>A new step state for a script node's frame (spec 1264); null for any other node.</summary>
     private ScriptStepState? StepStateFor(Frame frame)

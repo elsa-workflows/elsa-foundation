@@ -410,6 +410,12 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         public Dictionary<string, string> Labels { get; } = turn.Header.Labels.Where(p => !ActorLabel(p.Key)).ToDictionary(StringComparer.Ordinal);
         public bool LabelsChanged { get; private set; }
 
+        public bool TryReadLabel(string name, out string? value)
+        {
+            value = Labels.GetValueOrDefault(name);
+            return true;
+        }
+
         public void SetLabel(string name, string? value)
         {
             if (string.IsNullOrEmpty(name) || ActorLabel(name))

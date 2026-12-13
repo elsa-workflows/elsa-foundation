@@ -15,6 +15,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 internal sealed class NativeTurn : Models.ITurn
 {
     private int _sent;
+    private IReadOnlyDictionary<string, string?>? PriorLabels { get; init; }
 
     private NativeTurn(Models.InstanceInfo instance, IReadOnlyList<Contract.Message> inbox, object state, int sent = 0)
     {
@@ -45,11 +46,11 @@ internal sealed class NativeTurn : Models.ITurn
     }
 
     /// <summary>The instance's next turn on <paramref name="model"/>, which may be another host's after a restart: its inbox the messages this turn sent the instance.</summary>
-    public async Task<NativeTurn> ResumeAsync(NativeExecutionModel model)
+    public async Task<NativeTurn> ResumeAsync(NativeExecutionModel model, IReadOnlyDictionary<string, string?>? priorLabels = null)
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
         var next = new NativeTurn(Instance, [.. Sent.Where(message => message.Target == Instance.Ref).Select(message => message.Message)],
-            JsonSerializer.Deserialize<NativeState>(stored)!, _sent);
+            JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { PriorLabels = priorLabels };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
@@ -147,6 +148,12 @@ internal sealed class NativeTurn : Models.ITurn
     public List<(string Key, string? Payload)> Published { get; } = [];
     public void Record(object entry) => Recorded.Add(JsonSerializer.SerializeToElement(entry));
     public void Rebind(string workflow) { }
+    public bool TryReadLabel(string name, out string? value)
+    {
+        value = Labels.TryGetValue(name, out var updated) ? updated : PriorLabels?.GetValueOrDefault(name);
+        return PriorLabels is not null;
+    }
+
     /// <summary>A label this turn refuses to set, as a real turn does past its label limit; null refuses none.</summary>
     public static readonly AsyncLocal<string?> RefusedLabel = new();
 

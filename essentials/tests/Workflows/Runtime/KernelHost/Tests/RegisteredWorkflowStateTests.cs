@@ -44,6 +44,38 @@ public sealed class RegisteredWorkflowStateTests
     }
 
     [Theory]
+    [InlineData("Named by the old actor")]
+    [InlineData(null)]
+    public async Task A_resumed_older_checkpoint_reads_the_actor_name_and_replays_its_pending_assignment_and_clear(string? name)
+    {
+        using var services = Services();
+        var workflow = Map(Sequence("sequence", Leaf("change", "change-name"), Leaf("read", "read-name")), services);
+        var model = Model(workflow, services);
+        var saved = await NativeTurn.StartAsync(model, workflow, mode: Native.Modes.Durable);
+        Assert.DoesNotContain("InstanceName", JsonSerializer.Serialize(saved.Native), StringComparison.Ordinal);
+        var header = new Dictionary<string, string?>();
+        if (name is not null) header[Native.NativeLabels.InstanceName] = name;
+
+        var first = await saved.ResumeAsync(model, header);
+        var replay = await saved.ResumeAsync(model, header);
+        var output = first.Native.Variables["output"]!.AsObject();
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(output, replay.Native.Variables["output"]));
+        Assert.True(output.ContainsKey("PriorName"));
+        Assert.Equal(name, (string?)output["PriorName"]);
+        Assert.Equal("Pending", (string?)output["PendingName"]);
+        Assert.True(output.ContainsKey("ClearedName"));
+        Assert.Null(output["ClearedName"]);
+        Assert.Null(first.Labels[Native.NativeLabels.InstanceName]);
+
+        // A cleared actor label stays authoritative even if a model checkpoint has a stale copy.
+        first.Native.InstanceName = "Stale checkpoint name";
+        var after = await first.ResumeAsync(model, new Dictionary<string, string?>());
+        var afterOutput = after.Native.Variables["output"]!.AsObject();
+        Assert.True(afterOutput.ContainsKey("AfterClear"));
+        Assert.Null(afterOutput["AfterClear"]);
+    }
+
+    [Theory]
     [InlineData("fault", "probe.failed")]
     [InlineData("refusal", "workflow.state.refused")]
     [InlineData("disposed-json", "workflow.state.refused")]
@@ -182,6 +214,20 @@ public sealed class RegisteredWorkflowStateTests
 
         protected override ValueTask<Activity.ActivityTransition> ExecuteAsync(Activity.ActivityExecutionContext context)
         {
+            if (Mode == "change-name")
+            {
+                state.SetOutput("PriorName", JsonSerializer.SerializeToElement(state.InstanceName));
+                state.InstanceName = "Pending";
+                state.SetOutput("PendingName", JsonSerializer.SerializeToElement(state.InstanceName));
+                state.InstanceName = null;
+                state.SetOutput("ClearedName", JsonSerializer.SerializeToElement(state.InstanceName));
+                return ValueTask.FromResult(Complete(1));
+            }
+            if (Mode == "read-name")
+            {
+                state.SetOutput("AfterClear", JsonSerializer.SerializeToElement(state.InstanceName));
+                return ValueTask.FromResult(Complete(2));
+            }
             if (Mode == "read")
             {
                 Assert.Equal("order-42", state.CorrelationId);

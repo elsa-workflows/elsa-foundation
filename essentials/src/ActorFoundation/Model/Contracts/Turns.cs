@@ -36,5 +36,14 @@ public interface ITurn
     /// its own names, or a name or value longer than the foundation allows (ArgumentException).
     /// </summary>
     void SetLabel(string name, string? value);
+
+    /// <summary>Reads one of this instance's model labels from the effective label view of this turn.</summary>
+    /// <returns>True when the turn supplies that view, including when a label is absent or was cleared.</returns>
+    bool TryReadLabel(string name, out string? value)
+    {
+        value = null;
+        return false;
+    }
+
     void SetStatus(ActorStatus status, string? subStatus = null, object? output = null);
 }
