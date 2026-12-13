@@ -84,7 +84,8 @@ public sealed class DockerWorkflowTests
         Assert.Equal(["versions"], Needs("build-and-push-foundation-host"));
         Assert.Equal(["build-and-push-foundation-host", "versions"], Needs("profile-builder"));
         Assert.Equal(["build-and-push-foundation-host", "profile-builder", "versions"], Needs("package-profiles"));
-        Assert.Equal(["build-and-push-foundation-host", "package-profiles", "versions"], Needs("stage-profile-images"));
+        Assert.Equal(["build-and-push-foundation-host"], Needs("verify-elsa-foundation-host"));
+        Assert.Equal(["build-and-push-foundation-host", "package-profiles", "verify-elsa-foundation-host", "versions"], Needs("stage-profile-images"));
         Assert.Equal(["build-and-push-foundation-host", "stage-profile-images", "versions"], Needs("publish-profile-release"));
         Assert.Equal(["stage-profile-images", "versions"], Needs("build-and-push-essentials-host"));
 
@@ -115,9 +116,18 @@ public sealed class DockerWorkflowTests
         var foundationTags = (string)Map(Jobs["build-and-push-foundation-host"], "with")["meta-tags"];
         Assert.Equal([
             "type=raw,value=4.0.0-preview.${{ github.run_number }}",
-            "type=raw,value=latest,enable=${{ !(inputs.build_profiles || inputs.publish_profiles) }}",
             "type=sha,enable=${{ !(inputs.build_profiles || inputs.publish_profiles) }}"
         ], foundationTags.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
+
+        var verificationJob = Jobs["verify-elsa-foundation-host"];
+        Assert.Equal("${{ needs.build-and-push-foundation-host.outputs.digest }}", Map(verificationJob, "env")["DIGEST"]);
+        var verification = ((List<object>)verificationJob["steps"]).Cast<Dictionary<object, object>>().ToList();
+        var verify = verification.Single(step => step.TryGetValue("name", out var name) && Equals(name, "Verify signed builder output and per-platform inventories"));
+        var promote = verification.Single(step => step.TryGetValue("run", out var script) && Equals(script, "bash tools/ci/promote_verified_image.sh"));
+        Assert.True(verification.IndexOf(verify) < verification.IndexOf(promote));
+        Assert.False(verify.ContainsKey("if"));
+        Assert.Contains("tools/ci/verify_image_evidence.py", (string)verify["run"], StringComparison.Ordinal);
+        Assert.Equal("inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles)", promote["if"]);
 
         var publish = StepScript("publish-profile-release", "Publish Foundation and its builder before exposing profile tags");
         Assert.DoesNotContain(":latest", publish, StringComparison.Ordinal);
