@@ -28,4 +28,34 @@ public static class TestWf
 {
     public static Node Post(string id, Binding url, Binding? body = null, string method = "POST") =>
         body is null ? Wf.Node<PostHttp>(id, ("Url", url), ("Method", method)) : Wf.Node<PostHttp>(id, ("Url", url), ("Method", method), ("Body", body));
+
+    public static Node Http(string id, Binding url, Binding? body = null, string method = "POST", Binding? headers = null, int[]? expectedStatusCodes = null,
+        TimeSpan? timeout = null, string? connection = null)
+    {
+        var node = Wf.Node<SendHttpRequest>(id, ("Url", url), ("Method", method));
+        if (body is not null) node.Inputs["Body"] = body;
+        if (headers is not null) node.Inputs["Headers"] = headers;
+        if (expectedStatusCodes is not null) node.Inputs["ExpectedStatusCodes"] = Binding.Literal(expectedStatusCodes);
+        if (timeout is { } t) node.Inputs["Timeout"] = Binding.Literal(t.TotalMilliseconds);
+        if (connection is not null) node.Inputs["Connection"] = connection;
+        return node;
+    }
+
+    public static Node Break(string id) => Wf.Node<Break>(id);
+    public static Node WriteLines(string id, Binding lines) => Wf.Node<WriteLines>(id, ("Lines", lines));
+
+    public static Node Fault(string id, Binding? code = null, Binding? message = null, Binding? category = null, Binding? faultType = null)
+    {
+        var node = Wf.Node<Fault>(id);
+        if (code is not null) node.Inputs["Code"] = code;
+        if (message is not null) node.Inputs["Message"] = message;
+        if (category is not null) node.Inputs["Category"] = category;
+        if (faultType is not null) node.Inputs["FaultType"] = faultType;
+        return node;
+    }
+
+    /// <summary>A GraphActivity with its body, its declaration and its inputs bound by name.</summary>
+    public static Node WriteLine(string id, Binding text) => Wf.Node<WriteLine>(id, ("Text", text));
+
+    public static Node Inline(string id, Binding expression) => Wf.Node<Inline>(id, ("Expression", expression));
 }

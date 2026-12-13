@@ -242,6 +242,21 @@ def read_preview_floor(image: str, opener: Callable[..., Any] | None = None) -> 
     return max(known) if known else None
 
 
+def eligible_stable_aliases(version: str, names: set[str]) -> list[str]:
+    pattern = r"4\.[0-9]+\.[0-9]+"
+    if not re.fullmatch(pattern, version) or version not in names:
+        raise ValueError("The exact stable Studio tag must be present on Docker Hub.")
+    release = tuple(map(int, version.split(".")))
+    published = [tuple(map(int, name.split("."))) for name in names if re.fullmatch(pattern, name)]
+    major, minor, _ = version.split(".")
+    aliases = []
+    if release == max(other for other in published if other[:2] == release[:2]):
+        aliases.append(f"{major}.{minor}")
+    if release == max(published):
+        aliases.append(major)
+    return aliases
+
+
 def next_preview_version(floor: int | None) -> str:
     """Allocate the first preview number when absent, otherwise advance the observed floor."""
     if floor is not None and (type(floor) is not int or floor < 0):

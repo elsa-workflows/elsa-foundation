@@ -261,7 +261,7 @@ public sealed class ConversionTests
 
         var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-n", "n")));
 
-        Assert.All(new[] { "same", "nullable" }, node => Assert.Equal(new Native.VariableBinding("n"), workflow.Nodes[node].Inputs["Text"]));
+        Assert.All(new[] { "same", "nullable" }, node => Assert.Equal(new Native.VariableBinding("n"), workflow.Nodes[node].Inputs["text"]));
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public sealed class ConversionTests
     {
         var limits = new ValueConversionLimits(8, 20, 512);
         Native.Conversion Mapped(ValueConversionPlan plan) =>
-            Assert.IsType<Native.ConvertedBinding>(NativeExecutableMapper.Map(Executable(Reading(VariableRead("text", "v-n", plan: plan)), Variable("v-n", "n"))).Nodes["reader"].Inputs["Text"]).Conversion;
+            Assert.IsType<Native.ConvertedBinding>(NativeExecutableMapper.Map(Executable(Reading(VariableRead("text", "v-n", plan: plan)), Variable("v-n", "n"))).Nodes["reader"].Inputs["text"]).Conversion;
 
         Assert.Equal(new Native.Conversion(Native.ConversionKind.NumberToText), Mapped(NumericToString()));
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Number), Mapped(NumericWidening()));
@@ -297,7 +297,7 @@ public sealed class ConversionTests
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.Map(Executable(Reading(VariableRead("text", "v-n", plan: Plan("Double", "String", ValueConversionOperation.NumericToString, limits: new(257, 20, 512)))), Variable("v-n", "n"))));
 
-        Assert.Equal(256, Assert.IsType<Native.ConvertedBinding>(deepest.Nodes["reader"].Inputs["Text"]).Conversion.MaxDepth);
+        Assert.Equal(256, Assert.IsType<Native.ConvertedBinding>(deepest.Nodes["reader"].Inputs["text"]).Conversion.MaxDepth);
         Assert.Equal((NativeMappingRefusedException.BindingUnsupported, "reader", "text"), (refused.Code, refused.Node, refused.Input));
         Assert.Contains("This host applies no NumericToString conversion from Double to String: it pins a depth of 257, and this host converts values up to 256 levels deep. Remove the conversion, or read a value of the input's type.",
             refused.Message, StringComparison.Ordinal);
@@ -309,7 +309,7 @@ public sealed class ConversionTests
         var workflow = NativeExecutableMapper.Map(Executable(Reading(Literal("text", 10.50, "String", NumericToString()))));
         var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Reading(Literal("text", "ten", "String", NumericToString())))));
 
-        Assert.Equal("10.5", MappingStructureTests.LiteralOf(workflow.Nodes["reader"], "Text")!.GetValue<string>());
+        Assert.Equal("10.5", MappingStructureTests.LiteralOf(workflow.Nodes["reader"], "text")!.GetValue<string>());
         Assert.Equal((NativeMappingRefusedException.BindingUnsupported, "reader", "text"), (refused.Code, refused.Node, refused.Input));
         Assert.Contains("The literal does not convert: numeric text formatting requires a finite Double. Type a value of the input's type.", refused.Message, StringComparison.Ordinal);
     }

@@ -38,6 +38,10 @@ internal sealed record NativeStructuralJournal(int NativeStructure, NativeJourna
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, string>? Details { get; init; }
 
+    // A malformed optional receipt cannot invalidate an otherwise readable lifecycle record.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? WorkflowStateReceipt { get; init; }
+
     private const int Version = 1;
 
     internal static NativeStructuralJournal Create(NativeJournalKind kind, long at, string? frame = null, string? node = null,

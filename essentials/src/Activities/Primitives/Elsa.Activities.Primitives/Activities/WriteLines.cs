@@ -1,5 +1,8 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -26,6 +29,7 @@ public sealed class WriteLines : Activity<ActivityUnit>
 {
     /// <summary>The lines to write. Each element is written on its own line in order.</summary>
     [ActivityInput(Key = nameof(Lines))]
+    [JsonConverter(typeof(WriteLinesInputConverter))]
     public List<string>? Lines { get; set; }
 
     /// <summary>Writes each hydrated line in order, if any, and completes with a unit result.</summary>
@@ -38,5 +42,42 @@ public sealed class WriteLines : Activity<ActivityUnit>
         }
 
         return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+    }
+}
+
+internal sealed class WriteLinesInputConverter : JsonConverter<List<string>>
+{
+    public override List<string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidLines();
+
+        var lines = new List<string>(document.RootElement.GetArrayLength());
+        foreach (var value in document.RootElement.EnumerateArray())
+        {
+            lines.Add(value.ValueKind switch
+            {
+                JsonValueKind.Null => "",
+                JsonValueKind.String => value.GetString()!,
+                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => value.GetRawText(),
+                _ => throw new InvalidLines()
+            });
+        }
+        return lines;
+    }
+
+    public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (var line in value)
+            writer.WriteStringValue(line);
+        writer.WriteEndArray();
+    }
+
+    private sealed class InvalidLines() : JsonException("WriteLines takes a list of strings, numbers or Booleans."), IRuntimeFaultClassification
+    {
+        public bool IsRetryable => false;
+        public string FailureCode => "writelines.lines.invalid";
     }
 }

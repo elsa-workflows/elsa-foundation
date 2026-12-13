@@ -31,6 +31,9 @@ internal static partial class Compiled
         public const string Flowchart = "Elsa.Flowchart";
         public const string Complete = "Elsa.Complete";
         public const string WriteLine = "Elsa.WriteLine";
+        public const string WriteLines = "Elsa.WriteLines";
+        public const string Break = "Elsa.Break";
+        public const string Inline = "Elsa.Inline";
         public const string Event = "Elsa.Event";
         public const string Fault = "Elsa.Fault";
         public const string Delay = "Elsa.Delay";
@@ -78,11 +81,70 @@ internal static partial class Compiled
 
     public static ExecutableNode Node(string id, string type, RuntimeInputBinding[]? inputs = null, ExecutableActivityStructure? structure = null,
         ExecutableChildSlot[]? slots = null, RuntimeOutputCapture[]? captures = null, string descriptorType = WellKnownRuntimeActivityConsumers.ClrActivity,
-        object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null, string version = "1.0.0") =>
-        new(id, id, type, version, descriptorType, JsonSerializer.SerializeToElement(descriptor ?? new { }),
+        object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null, string version = "1.0.0")
+    {
+        metadata ??= displayName is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["displayName"] = displayName };
+        if (type == Types.RunJavaScript && descriptor is null && descriptorType == WellKnownRuntimeActivityConsumers.ClrActivity)
+            return ScriptNode(id, version, inputs ?? [], captures ?? [], metadata);
+
+        if (descriptor is null && descriptorType == WellKnownRuntimeActivityConsumers.ClrActivity &&
+            type is Types.WriteLine or Types.WriteLines or Types.Fault or Types.Break or Types.Inline)
+            return PrimitiveNode(id, type, version, inputs ?? [], captures ?? [], metadata);
+
+        return new(id, id, type, version, descriptorType, JsonSerializer.SerializeToElement(descriptor ?? new { }),
             (inputs ?? []).ToDictionary(input => input.InputKey, StringComparer.Ordinal),
-            metadata ?? (displayName is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["displayName"] = displayName }), slots, structure,
-            outputCaptures: (captures ?? []).ToDictionary(capture => capture.OutputName, StringComparer.Ordinal));
+            metadata, slots, structure, outputCaptures: (captures ?? []).ToDictionary(capture => capture.OutputName, StringComparer.Ordinal));
+    }
+
+    private static ExecutableNode PrimitiveNode(string id, string type, string version, RuntimeInputBinding[] inputs,
+        RuntimeOutputCapture[] captures, IReadOnlyDictionary<string, string> metadata)
+    {
+        var kind = typeof(ClrActivityDescriptor).FullName!;
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = type });
+        var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default, []);
+        string[] outcomes = type == Types.Break ? ["Break"] : ["Done"];
+        var contract = new ActivityContract(type, version, kind, payload, [], result, outcomes,
+            new ActivityActivationRequirement(kind, type), SideEffectProfile.ReplaySafe);
+        return new ExecutableNode(id, id, type, version,
+            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            inputs.Select(input => Rekey(input, (type, input.InputKey) switch
+            {
+                (Types.WriteLine, "Text") => "text",
+                (Types.Fault, "Code") => "code",
+                (Types.Fault, "Message") => "message",
+                (Types.Fault, "Category") => "category",
+                (Types.Fault, "FaultType") => "faultType",
+                _ => input.InputKey
+            })).ToDictionary(input => input.InputKey, StringComparer.Ordinal),
+            captures.ToDictionary(capture => capture.OutputName, StringComparer.Ordinal),
+            metadata, activityContract: contract);
+    }
+
+    private static ExecutableNode ScriptNode(string id, string version, RuntimeInputBinding[] inputs,
+        RuntimeOutputCapture[] captures, IReadOnlyDictionary<string, string> metadata)
+    {
+        const string key = Types.RunJavaScript;
+        var kind = typeof(ClrActivityDescriptor).FullName!;
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
+        var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default,
+            [new("result", "value", new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default)]);
+        var outcomes = inputs.FirstOrDefault(input => input.InputKey.Equals("possibleOutcomes", StringComparison.OrdinalIgnoreCase))?.LiteralValue is
+            { ValueKind: JsonValueKind.Array } declared
+            ? declared.EnumerateArray().Select(value => value.GetString()!).Prepend("Done").ToArray()
+            : ["Done"];
+        var contract = new ActivityContract(key, version, kind, payload, [], result, outcomes, new ActivityActivationRequirement(kind, key));
+        return new ExecutableNode(id, id, key, version,
+            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            inputs.Select(input => Rekey(input, input.InputKey switch
+            {
+                "Script" => "script",
+                "Arguments" => "arguments",
+                "PossibleOutcomes" => "possibleOutcomes",
+                _ => input.InputKey
+            })).ToDictionary(input => input.InputKey, StringComparer.Ordinal),
+            captures.ToDictionary(capture => capture.OutputName, StringComparer.Ordinal),
+            metadata, activityContract: contract);
+    }
 
     public static ExecutableNode Intrinsic(string id, WorkflowIntrinsicKind kind, RuntimeVariableReference? variable, params RuntimeInputBinding[] inputs) =>
         new(id, id, $"elsa.intrinsic.{kind.ToString().ToLowerInvariant()}", "1.0.0", WellKnownRuntimeActivityConsumers.Intrinsic,

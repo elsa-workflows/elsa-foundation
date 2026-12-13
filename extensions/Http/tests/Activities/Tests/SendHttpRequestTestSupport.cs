@@ -6,6 +6,7 @@ using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using RuntimeActivity = Elsa.Activities.Runtime.Core.Contracts.IActivity;
 
 namespace Elsa.Activities.Http.Tests;
 
@@ -52,7 +53,7 @@ internal static class SendHttpRequestTestSupport
         activity.RequestHeaders = requestHeaders;
         activity.Content = content;
         activity.ContentType = contentType;
-        var transition = await ((IActivity)activity).ExecuteAsync(
+        var transition = await ((RuntimeActivity)activity).ExecuteAsync(
             new("wfexec-http", "actexec-http", "attempt-http", "node-send-http", CancellationToken.None));
         return Assert.IsAssignableFrom<IActivityCompletionTransition<SendHttpRequestResult>>(transition);
     }

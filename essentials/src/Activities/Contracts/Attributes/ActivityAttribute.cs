@@ -28,6 +28,9 @@ public sealed class ActivityAttribute(string type) : Attribute
     /// </summary>
     public bool IsDiscoverable { get; init; } = true;
 
+    /// <summary>Opts an inline leaf into constructor-injected access to the running workflow's state.</summary>
+    public bool AccessesWorkflowState { get; init; }
+
     /// <summary>The designer icon name. See the type remarks for the accepted forms.</summary>
     public string? Icon { get; init; }
 }

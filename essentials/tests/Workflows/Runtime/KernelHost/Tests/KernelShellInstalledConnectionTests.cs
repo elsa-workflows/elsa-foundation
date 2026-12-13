@@ -13,7 +13,6 @@ using Elsa.Connections.Workflows.Features;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Secrets.Extensions;
-using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
@@ -105,7 +104,6 @@ public sealed class KernelShellInstalledConnectionTests
             hosting.ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
             Compiled.RegisterFixtureActivities(services);
-            services.AddSingleton<IWellKnownTypeRegistry>(new InstalledActivityTests.Registry((Alias, typeof(ConnectorPing))));
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             hosting.PostConfigureServices(services);
             await using var host = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -140,9 +138,16 @@ public sealed class KernelShellInstalledConnectionTests
             try
             {
                 var serving = host.GetRequiredService<KernelServing>();
-                var ping = new Node("ping", typeof(HostedActivity))
+                await using var catalog = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant);
+                var registration = new LegacyActivitySource([new(typeof(ConnectorPing))], catalog.ServiceProvider).Activities().Single();
+                var ping = new Node("ping", typeof(RegisteredLeaf))
                 {
-                    Hosted = new HostedActivityRef(Alias, External: true) { Outcomes = ["Done"] }
+                    Hosted = new HostedActivityRef(Alias, External: true)
+                    {
+                        Outcomes = ["Done"],
+                        PinnedVersion = registration.Descriptor.Version,
+                        CreateActivity = registration.Create
+                    }
                 };
                 ping.Inputs["connection"] = Binding.Literal(new JsonObject { ["connection"] = "partner", ["type"] = "http" });
                 ping.Inputs["url"] = Binding.Literal(receiver.Urls.First() + "/ping");
@@ -185,6 +190,8 @@ public sealed class KernelShellInstalledConnectionTests
     }
 
     /// <summary>A connector activity: it applies its bound connection to a request and answers the status code.</summary>
+    [Activity(Alias)]
+    [Version("1.0.0")]
     public sealed class ConnectorPing(IHttpConnectionApplicator connections, IHttpClientFactory clients) : Elsa.Activities.Runtime.Core.Models.Activity<int>
     {
         [ActivityInput(Key = "connection")]

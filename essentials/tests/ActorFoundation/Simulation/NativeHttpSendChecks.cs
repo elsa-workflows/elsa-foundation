@@ -45,31 +45,31 @@ internal static partial class NativeHttpEdgeChecks
                 : throw new InvalidOperationException($"No connection '{name}'.")),
         };
         var registry = new WorkflowRegistry()
-            .Add(Sends("ok", Wf.Http("send", "https://partner.example/ok", Binding.Literal(new JsonObject { ["n"] = 1 }), expectedStatusCodes: [200, 404])))
-            .Add(Sends("unmatched", Wf.Http("send", "https://partner.example/status/500", expectedStatusCodes: [200])))
-            .Add(Sends("done", Wf.Http("send", "https://partner.example/status/204")))
-            .Add(Sends("failed", Wf.Http("send", "https://partner.example/status/503")))
-            .Add(Sends("transport", Wf.Http("send", "https://partner.example/down")))
-            .Add(Sends("client-timeout", Wf.Http("send", "https://partner.example/slow", timeout: TimeSpan.FromMilliseconds(200))))
-            .Add(Sends("job-deadline", Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromMilliseconds(300))))
-            .Add(Sends("too-large", Wf.Http("send", "https://partner.example/large")))
-            .Add(Sends("keyed", Wf.Http("send", "https://partner.example/ok", headers: Binding.Literal(new JsonObject { ["Idempotency-Key"] = "mine", ["X-Order"] = 7 }))))
-            .Add(Sends("connection", Wf.Http("send", "https://partner.example/ok", connection: "partner")))
-            .Add(Sends("credential", Wf.Http("send", "https://partner.example/ok", headers: Binding.Literal(new JsonObject { ["Authorization"] = "Bearer secret" }))))
-            .Add(Sends("charset", Input(Wf.Http("send", "https://partner.example/ok", "plain words"), "ContentType", "text/plain; charset=utf-8")))
-            .Add(Sends("json-text", Input(Wf.Http("send", "https://partner.example/ok", "{\"raw\":1}"), "ContentType", "application/json")))
-            .Add(Sends("untyped-text", Wf.Http("send", "https://partner.example/ok", "as typed")))
-            .Add(Sends("empty-text", Wf.Http("send", "https://partner.example/ok", "")))
-            .Add(Sends("streamed", Wf.Http("send", "https://partner.example/stream")))
-            .Add(Sends("reset", Wf.Http("send", "https://partner.example/reset")))
-            .Add(Sends("iso-timeout", Input(Wf.Http("send", "https://partner.example/slow"), "Timeout", "PT0.2S")))
-            .Add(Sends("bad-timeout", Input(Wf.Http("send", "https://partner.example/ok"), "Timeout", "soon")))
-            .Add(Sends("string-ms", Input(Wf.Http("send", "https://partner.example/slow"), "Timeout", "200")))
-            .Add(Sends("expr-timeout", Input(Wf.Http("send", "https://partner.example/stuck"), "Timeout", Binding.Expr("100 * 3"))))
-            .Add(Sends("redirected", Wf.Http("send", "https://partner.example/redirect")))
-            .Add(Sends("string-codes", Input(Wf.Http("send", "https://partner.example/ok"), "ExpectedStatusCodes", Binding.Literal(new JsonArray("200")))))
-            .Add(Sends("content-type-header", Wf.Http("send", "https://partner.example/ok", headers: Binding.Literal(new JsonObject { ["Content-Type"] = "text/plain" }))))
-            .Add(Sends("long-job", WithJobTimeout(Wf.Http("send", "https://partner.example/slow", timeout: TimeSpan.FromMilliseconds(200)), TimeSpan.FromSeconds(30))));
+            .Add(Sends("ok", TestWf.Http("send", "https://partner.example/ok", Binding.Literal(new JsonObject { ["n"] = 1 }), expectedStatusCodes: [200, 404])))
+            .Add(Sends("unmatched", TestWf.Http("send", "https://partner.example/status/500", expectedStatusCodes: [200])))
+            .Add(Sends("done", TestWf.Http("send", "https://partner.example/status/204")))
+            .Add(Sends("failed", TestWf.Http("send", "https://partner.example/status/503")))
+            .Add(Sends("transport", TestWf.Http("send", "https://partner.example/down")))
+            .Add(Sends("client-timeout", TestWf.Http("send", "https://partner.example/slow", timeout: TimeSpan.FromMilliseconds(200))))
+            .Add(Sends("job-deadline", TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromMilliseconds(300))))
+            .Add(Sends("too-large", TestWf.Http("send", "https://partner.example/large")))
+            .Add(Sends("keyed", TestWf.Http("send", "https://partner.example/ok", headers: Binding.Literal(new JsonObject { ["Idempotency-Key"] = "mine", ["X-Order"] = 7 }))))
+            .Add(Sends("connection", TestWf.Http("send", "https://partner.example/ok", connection: "partner")))
+            .Add(Sends("credential", TestWf.Http("send", "https://partner.example/ok", headers: Binding.Literal(new JsonObject { ["Authorization"] = "Bearer secret" }))))
+            .Add(Sends("charset", Input(TestWf.Http("send", "https://partner.example/ok", "plain words"), "ContentType", "text/plain; charset=utf-8")))
+            .Add(Sends("json-text", Input(TestWf.Http("send", "https://partner.example/ok", "{\"raw\":1}"), "ContentType", "application/json")))
+            .Add(Sends("untyped-text", TestWf.Http("send", "https://partner.example/ok", "as typed")))
+            .Add(Sends("empty-text", TestWf.Http("send", "https://partner.example/ok", "")))
+            .Add(Sends("streamed", TestWf.Http("send", "https://partner.example/stream")))
+            .Add(Sends("reset", TestWf.Http("send", "https://partner.example/reset")))
+            .Add(Sends("iso-timeout", Input(TestWf.Http("send", "https://partner.example/slow"), "Timeout", "PT0.2S")))
+            .Add(Sends("bad-timeout", Input(TestWf.Http("send", "https://partner.example/ok"), "Timeout", "soon")))
+            .Add(Sends("string-ms", Input(TestWf.Http("send", "https://partner.example/slow"), "Timeout", "200")))
+            .Add(Sends("expr-timeout", Input(TestWf.Http("send", "https://partner.example/stuck"), "Timeout", Binding.Expr("100 * 3"))))
+            .Add(Sends("redirected", TestWf.Http("send", "https://partner.example/redirect")))
+            .Add(Sends("string-codes", Input(TestWf.Http("send", "https://partner.example/ok"), "ExpectedStatusCodes", Binding.Literal(new JsonArray("200")))))
+            .Add(Sends("content-type-header", TestWf.Http("send", "https://partner.example/ok", headers: Binding.Literal(new JsonObject { ["Content-Type"] = "text/plain" }))))
+            .Add(Sends("long-job", WithJobTimeout(TestWf.Http("send", "https://partner.example/slow", timeout: TimeSpan.FromMilliseconds(200)), TimeSpan.FromSeconds(30))));
         using var stopping = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = stopping.Token;
         var failures = 0;
@@ -168,7 +168,7 @@ internal static partial class NativeHttpEdgeChecks
             Check(created.Timeout == Timeout.InfiniteTimeSpan && settings is { AllowAutoRedirect: false, UseCookies: false },
                 "NativeHttpOptions.CreateClient builds a client with no timeout of its own, no redirects and no cookies");
         }
-        await using (var bare = await SendHost.StartAsync(new WorkflowRegistry().Add(Sends("unhosted", Wf.Http("send", "https://partner.example/ok"))), null, token))
+        await using (var bare = await SendHost.StartAsync(new WorkflowRegistry().Add(Sends("unhosted", TestWf.Http("send", "https://partner.example/ok"))), null, token))
             Check((await bare.RunAsync("unhosted", Modes.Balanced)).Faulted, "without a host HTTP client the activity faults");
         Console.WriteLine(failures == 0 ? "native http send: all passed" : $"native http send: {failures} failed");
         return failures == 0 ? 0 : 1;

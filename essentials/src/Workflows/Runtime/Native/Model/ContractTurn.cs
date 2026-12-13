@@ -20,7 +20,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public string? Tenant => turn.Instance.Tenant;
     public bool CapturesPublishedAssignments =>
         State.Mode != Modes.Ephemeral && turn.Instance is { ExecutableSelection: not null, TestScopeId: null };
-    public NativeDecisionSource? ExactDecisionSource =>
+    public ExactWorkflowStart? ExactStart =>
         turn.Instance is { Subject: { } subject, ExecutableSelection: { } selection } instance
             ? new(instance.Workflow, selection, subject.Tenant, subject.SubjectId)
             : null;
@@ -86,7 +86,13 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public void RecordFrameOutcome(NativeJournalKind kind, Frame frame, IReadOnlyList<string>? outcomeNames = null)
     {
         if (structuralJournal)
-            turn.Record(NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent) with { OutcomeNames = outcomeNames });
+        {
+            var entry = NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent) with { OutcomeNames = outcomeNames };
+            if (kind == NativeJournalKind.Completed && frame.CommittedWorkflowState != NativeWorkflowStateChanges.None)
+                entry = entry with { WorkflowStateReceipt = JsonSerializer.SerializeToElement(
+                    new NativeWorkflowStateReceipt(frame.Attempt, frame.CommittedWorkflowState)) };
+            turn.Record(entry);
+        }
         else Record($"{INativeTurn.OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
     }
     public void RecordIncident(Frame frame, ActivityFault fault, bool open)
@@ -106,6 +112,9 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     }
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
     public void SetLabel(string name, string? value) => turn.SetLabel(name, value);
+    public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) =>
+        turn.TrySetCorrelationAndInstanceName(correlationId, instanceName);
+    public bool TryReadInstanceName(out string? value) => turn.TryReadInstanceName(out value);
     public string EffectKey(string node, string iteration, int attempt) => Models.EffectKey.For(Actor.Id, node, iteration, attempt);
     public void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun) { }
 

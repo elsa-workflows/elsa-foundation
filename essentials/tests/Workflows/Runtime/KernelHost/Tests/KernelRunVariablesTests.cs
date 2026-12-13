@@ -50,7 +50,7 @@ public sealed class KernelRunVariablesTests
     {
         var executable = Orders();
         var workflow = NativeExecutableMapper.Map(executable);
-        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions());
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
         var waiting = await NativeTurn.StartAsync(model, workflow);
         Assert.Equal(ActorStatus.Running, waiting.Status);
         var ended = await waiting.DeliverAsync(model, new Message("paid", NativeKinds.Resume,

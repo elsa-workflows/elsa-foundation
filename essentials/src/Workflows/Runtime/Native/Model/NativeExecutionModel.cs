@@ -175,11 +175,11 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         var args = JsonSerializer.Deserialize<BackgroundArgs>(job.Arguments!)!;
         if (args.ExecutableSelection is { } selection)
             return await ExecuteBackground(await SelectAsync(args.Workflow, selection, cancellationToken), job.Actor, args,
-                cancellationToken, _options.Http, job.Tenant, _options.HostedActivities);
+                cancellationToken, _options.Http, job.Tenant, _options.RunRegisteredLeaf);
         if (Resolves(args.Workflow))
             await ResolveAsync(args.Workflow, cancellationToken);
         return await ExecuteBackground(registry.Get(args.Workflow), job.Actor, args, cancellationToken, _options.Http, job.Tenant,
-            _options.HostedActivities);
+            _options.RunRegisteredLeaf);
     }
 
     private async ValueTask<object?> ExecuteUserTaskJobAsync(Contract.IJob job, string wait, bool settling, CancellationToken cancellationToken)
@@ -215,19 +215,21 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
 
     private static async ValueTask<object?> ExecuteBackground(Workflow executable, Contract.ActorRef actor,
         BackgroundArgs args, CancellationToken cancellationToken, NativeHttpOptions? http, string? jobTenant = null,
-        INativeHostedActivities? hosted = null)
+        Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? runRegisteredLeaf = null)
     {
         var node = executable.Nodes[args.Node];
-        var activity = (ILeaf)Hydrator.Create(node, args.Inputs);
         var path = args.IterationPath ?? throw new InvalidOperationException("A background job needs an iteration path.");
         var key = args.EffectKey ?? throw new InvalidOperationException("A background job needs an effect key.");
-        var result = await activity.ExecuteAsync(new ActivityContext(actor, args.Frame, node.Id, args.Attempt,
+        var context = new ActivityContext(actor, args.Frame, node.Id, args.Attempt,
             cancellationToken, path, key)
         {
             // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.
             UndefinedAsNull = executable.UndefinedAsNull, DefaultOnNull = executable.DefaultOnNull,
-            Http = http, JobTenant = jobTenant, Hosted = hosted
-        });
+            Http = http, JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
+        };
+        var result = node.Type == typeof(RegisteredLeaf)
+            ? await RegisteredLeaf.ExecuteAsync(node.Hosted!, args.Inputs, context)
+            : await ((ILeaf)Hydrator.Create(node, args.Inputs)).ExecuteAsync(context);
         return new BackgroundResult(result.Kind, result.Result, result.Outcome, result.Fault, result.Outcomes);
     }
 

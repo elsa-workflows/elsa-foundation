@@ -33,7 +33,7 @@ internal interface INativeTurn
     /// <summary>The tenant the foundation admitted this instance under, when the turn has one (#6396).</summary>
     string? Tenant => null;
     bool CapturesPublishedAssignments => false;
-    NativeDecisionSource? ExactDecisionSource => null;
+    ExactWorkflowStart? ExactStart => null;
     long Now { get; }
     NativeState State { get; }
     object? Ambient { get; }
@@ -79,6 +79,12 @@ internal interface INativeTurn
     void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output);
     /// <summary>One of the instance's own labels (Set Correlation Id, Set Instance Name); null removes it.</summary>
     void SetLabel(string name, string? value);
+    bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) => false;
+    bool TryReadInstanceName(out string? value)
+    {
+        value = null;
+        return false;
+    }
     string EffectKey(string node, string iteration, int attempt);
     void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun);
     void SendOutbound(string frame, string node, string iteration, int attempt, string key, OutboundEffect effect);

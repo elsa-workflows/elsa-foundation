@@ -122,7 +122,7 @@ internal static class ShippedWriteBudget
             var items = forEach?.Items();
             var definition = items is null ? Reference.WriteLines(Lines) : Wf.Workflow("for-each-budget",
                 Wf.ForEach("each", Binding.Literal(new JsonArray([.. items.Select(item => (JsonNode?)item)])),
-                    Wf.Sequence("body", Wf.Delay("wait", 2), Wf.WriteLine("write-item", Binding.Expr("currentItem")))));
+                    Wf.Sequence("body", Wf.Delay("wait", 2), TestWf.WriteLine("write-item", Binding.Expr("currentItem")))));
             var sequenced = reads is Contract.IActorSequencedJournalReads { SupportsSequencedJournal: true } reader ? reader : null;
             var model = new NativeExecutionModel(new WorkflowRegistry().Add(definition),
                 new() { SelfSends = true, UseStructuralJournal = sequenced is not null });
