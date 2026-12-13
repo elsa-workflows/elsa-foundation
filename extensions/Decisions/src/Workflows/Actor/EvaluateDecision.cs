@@ -5,7 +5,6 @@ using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Decisions.Core;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
-using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
 namespace Elsa.Decisions.Workflows.Runtime.Activities;
@@ -20,7 +19,9 @@ namespace Elsa.Decisions.Workflows.Runtime.Activities;
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 [RefusesSecretBinding(nameof(Decision), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.EchoedToOutput)]
-public sealed class EvaluateDecision : Activity<DecisionEvaluation>, Native.IScopedRegisteredLeaf
+public sealed class EvaluateDecision(
+    Native.INativeDecisions? evaluator = null,
+    IPersistenceAccessContextAccessor? access = null) : Activity<DecisionEvaluation>, Native.IScopedRegisteredLeaf
 {
     public const string ActivityType = "Elsa.EvaluateDecision";
 
@@ -39,15 +40,15 @@ public sealed class EvaluateDecision : Activity<DecisionEvaluation>, Native.ISco
     bool Native.IScopedRegisteredLeaf.ReadsInput(string key) => key == nameof(Inputs);
 
     async ValueTask<Native.Transition> Native.IScopedRegisteredLeaf.ExecuteAsync(Native.NativeHostedCall call,
-        IServiceProvider services, string? admittedConnectionTenant, CancellationToken cancellationToken)
+        string? admittedConnectionTenant, CancellationToken cancellationToken)
     {
         var input = call.Inputs[nameof(Inputs)];
-        if (call.ExactStart is not { } start || services.GetService<Native.INativeDecisions>() is not { } evaluator)
+        if (call.ExactStart is not { } start || evaluator is null)
             return Fault("decisions.authority-unavailable", "This decision requires an authenticated workflow start and an exact executable.");
         if (input is not (null or JsonObject))
             return Fault("decisions.inputs-invalid", "Decision inputs must be an object.");
         // Refuse the wrong partition before dispatch, including when a shell supplies its own evaluator.
-        if (services.GetService<IPersistenceAccessContextAccessor>()?.Current is not
+        if (access?.Current is not
             { AccessPolicy: PersistenceAccessPolicy.Ordinary, Scope.Value: var tenant } || tenant != start.Tenant)
             return Fault("decisions.invalid-pin", "The decision invocation belongs to another tenant.");
 

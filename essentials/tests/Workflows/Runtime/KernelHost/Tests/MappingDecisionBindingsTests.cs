@@ -120,7 +120,7 @@ public sealed class MappingDecisionBindingsTests
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
             throw new InvalidOperationException("The exact decision requires its admitted start.");
 
-        public ValueTask<Transition> ExecuteAsync(NativeHostedCall call, IServiceProvider services, string? admittedConnectionTenant,
+        public ValueTask<Transition> ExecuteAsync(NativeHostedCall call, string? admittedConnectionTenant,
             CancellationToken cancellationToken)
         {
             Start = call.ExactStart;

@@ -11,6 +11,7 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.Options;
 using Native = Kernel.Native;
 
@@ -71,7 +72,9 @@ namespace Elsa.Activities.Http.Activities;
 public sealed partial class SendHttpRequest(
     IHttpClientFactory httpClientFactory,
     IOptions<HttpActivityOptions> httpActivityOptions,
-    IHttpConnectionApplicator connectionApplicator) : Activity<SendHttpRequestResult>, Native.IScopedRegisteredLeaf
+    IHttpConnectionApplicator connectionApplicator,
+    IWorkflowHttpConnectionApplier? guardedConnectionApplier = null,
+    IRuntimeSecretMask? guardedSecretMask = null) : Activity<SendHttpRequestResult>, Native.IScopedRegisteredLeaf
 {
     /// <summary>The absolute request URL. Required.</summary>
     [ActivityInput(Key = nameof(Url), Tier = InputTier.Essential)]

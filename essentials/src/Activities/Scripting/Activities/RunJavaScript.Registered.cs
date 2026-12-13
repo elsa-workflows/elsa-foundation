@@ -11,7 +11,7 @@ public sealed partial class RunJavaScript
         key is ScriptKey or ArgumentsKey or PossibleOutcomesInputKey;
 
     ValueTask<Native.Transition> Native.IScopedRegisteredLeaf.ExecuteAsync(Native.NativeHostedCall call,
-        IServiceProvider services, string? admittedConnectionTenant, CancellationToken cancellationToken) =>
+        string? admittedConnectionTenant, CancellationToken cancellationToken) =>
         RegisteredScriptInvocation.RunAsync(call.Inputs[ScriptKey], call.Inputs[ArgumentsKey], call.Inputs[PossibleOutcomesInputKey],
             call.ScriptEvaluator, call.ScriptState, call.UndefinedAsNull, cancellationToken);
 }

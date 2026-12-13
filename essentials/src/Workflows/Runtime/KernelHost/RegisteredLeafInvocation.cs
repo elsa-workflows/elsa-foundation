@@ -217,7 +217,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 await SetSecretsAsync(activity, properties, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
                 return unresolved;
             if (scoped is not null)
-                return await scoped.ExecuteAsync(call, services, appliesConnections ? secretTenant : null, cancellationToken);
+                return await scoped.ExecuteAsync(call, appliesConnections ? secretTenant : null, cancellationToken);
             if (activity is Contracts.IActivity registered)
                 return await RunRegisteredAsync(registered, call, cancellationToken);
             if (activity is not IActivity legacy)

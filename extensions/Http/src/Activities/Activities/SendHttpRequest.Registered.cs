@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Http.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
 namespace Elsa.Activities.Http.Activities;
@@ -30,7 +29,7 @@ public sealed partial class SendHttpRequest
             or nameof(Connection) or nameof(ExpectedStatusCodes) or nameof(Timeout) or "Body" or "Headers" or "DesignerResult";
 
     async ValueTask<Native.Transition> Native.IScopedRegisteredLeaf.ExecuteAsync(Native.NativeHostedCall call,
-        IServiceProvider services, string? admittedConnectionTenant, CancellationToken cancellationToken)
+        string? admittedConnectionTenant, CancellationToken cancellationToken)
     {
         var inputs = call.Inputs;
         if (inputs.ContainsKey(nameof(Url)) && inputs[nameof(Url)] is null)
@@ -48,14 +47,14 @@ public sealed partial class SendHttpRequest
 
         var connection = Native.Values.To<string>(inputs[nameof(Connection)]);
         var usesConnection = connection is { Length: > 0 };
-        var mask = usesConnection ? services.GetService<IRuntimeSecretMask>() : null;
+        var mask = usesConnection ? guardedSecretMask : null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout ?? TimeSpan.FromMilliseconds(GuardedDefaultTimeoutMilliseconds));
         try
         {
             if (usesConnection &&
-                (mask is null || admittedConnectionTenant is null || services.GetService<IWorkflowHttpConnectionApplier>() is not { } applier ||
-                 !await ApplyGuardedConnectionAsync(request, connection!, admittedConnectionTenant, applier, mask, call.EffectKey, deadline.Token)))
+                (mask is null || admittedConnectionTenant is null || guardedConnectionApplier is null ||
+                 !await ApplyGuardedConnectionAsync(request, connection!, admittedConnectionTenant, guardedConnectionApplier, mask, call.EffectKey, deadline.Token)))
                 return Fault("http.connection.unavailable", "The job could not apply its bound HTTP Connection.");
 
             deadline.Token.ThrowIfCancellationRequested();
@@ -110,7 +109,12 @@ public sealed partial class SendHttpRequest
         Fault(NullInputRefusedCode, $"{NullInputRefusedCode}: SendHttpRequest's input '{input}' does not accept null.");
 
     private static Native.Transition Completed(string outcome, int? status = null, string? body = null, JsonObject? headers = null) =>
-        Native.DesignerResults.Complete(Native.DesignerResults.Response(status, JsonValue.Create(body), headers), outcome);
+        new(Native.TransitionKind.Complete, new JsonObject
+        {
+            ["statusCode"] = status,
+            ["responseBody"] = body,
+            ["responseHeaders"] = headers?.DeepClone(),
+        }, outcome);
 
     private static async ValueTask<bool> ApplyGuardedConnectionAsync(HttpRequestMessage request, string connection, string tenant,
         IWorkflowHttpConnectionApplier applier, IRuntimeSecretMask mask, string executionId, CancellationToken cancellationToken)

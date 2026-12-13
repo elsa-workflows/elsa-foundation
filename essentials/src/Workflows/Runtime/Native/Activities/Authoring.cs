@@ -280,12 +280,12 @@ public class ActivityContext
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
 }
 
-/// <summary>A registered leaf whose module reads selected inputs from the committed JSON and uses the activation's scope.</summary>
+/// <summary>A bridge for a registered leaf whose module reads selected inputs from the committed JSON.</summary>
 internal interface IScopedRegisteredLeaf
 {
     bool ReadsInput(string key);
 
-    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, IServiceProvider services, string? admittedConnectionTenant,
+    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, string? admittedConnectionTenant,
         CancellationToken cancellationToken);
 }
 
