@@ -45,7 +45,12 @@ function New-ValidWorkflowResult {
             artifactId = 'fixture-artifact'
             sourceReferenceId = 'fixture-source'
         }
-        activities = @(@{ executableNodeId = 'write-root'; activityType = 'Elsa.WriteLine'; status = 'Completed' })
+        activities = @(@{
+            executableNodeId = 'write-root'
+            activityType = 'Elsa.WriteLine'
+            status = 'Completed'
+            workflowExecutionId = 'fixture-execution'
+        })
         incidents = @()
     }
 }
@@ -192,9 +197,7 @@ function Show-WorkflowInstance { }
         $outputPath = Join-Path $mutationRoot 'server.out.log'
         Set-Content -LiteralPath $outputPath -Value "stdout before dispatch"
         $arguments = @('-ServerOutputPath', $outputPath)
-        $validResult = New-ValidWorkflowResult
-        $validResult.activities[0].workflowExecutionId = 'fixture-execution'
-        $validResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
+        New-ValidWorkflowResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
         $validExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments $arguments
         if ($validExitCode -ne 0) { throw "Canonical smoke rejected a valid boundary fixture: $(Get-Content -LiteralPath $smokeLog -Raw)" }
         # The positive dispatch left an exact line in the file. The next dispatch must not reuse it.
@@ -224,14 +227,15 @@ function Show-WorkflowInstance { }
             @{ Error = '*belongs to a different workflow*'; Field = 'workflowExecutionId'; Value = 'foreign-execution' },
             @{ Error = '*belongs to a different workflow*'; Field = 'artifactId'; Value = 'foreign-artifact' },
             @{ Error = '*belongs to a different workflow*'; Field = 'sourceReferenceId'; Value = 'foreign-source' },
-            @{ Error = '*foreign workflow execution*'; Field = 'row-owner'; Value = 'foreign-execution' }
+            @{ Error = '*foreign workflow execution*'; Field = 'row-owner'; Value = 'foreign-execution' },
+            @{ Error = "*missing property 'workflowExecutionId'*"; Field = 'missing-row-owner' }
         )
         foreach ($case in $identityCases) {
             $foreign = New-ValidWorkflowResult
-            if ($case.Field -eq 'row-owner') {
-                $foreign.activities[0].workflowExecutionId = $case.Value
-            } else {
-                $foreign.instance[$case.Field] = $case.Value
+            switch ($case.Field) {
+                'row-owner' { $foreign.activities[0].workflowExecutionId = $case.Value }
+                'missing-row-owner' { [void]$foreign.activities[0].Remove('workflowExecutionId') }
+                default { $foreign.instance[$case.Field] = $case.Value }
             }
             $foreign | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
             $foreignExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments $arguments
@@ -270,7 +274,7 @@ function Show-WorkflowInstance { }
         Write-Host '  WIRING: the deliberate fault verdict rejects a nested foreign activity row'
         $passed++
 
-        [void]$faultRow.Remove('workflowExecutionId')
+        $faultRow.workflowExecutionId = 'fixture-execution'
         $invalidResult.activities = @($faultRow)
         foreach ($invalidStart in @($null, 'not a date', '2026-02-31T00:00:00Z')) {
             $faultRow.startedAt = $invalidStart

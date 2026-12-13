@@ -137,8 +137,8 @@ function Get-DeferredWorkflowSmokeActivities {
     $inline = Get-WorkflowSmokeInlineActivities -Instance $Instance
     if ($Instance.activitiesDeferred -ne $true) {
         foreach ($row in $inline) {
-            if ((Test-WorkflowSmokeProperty -Object $row -Name 'workflowExecutionId') -and
-                ($row.workflowExecutionId -isnot [string] -or -not [string]::Equals($row.workflowExecutionId, $ExecutionId, [StringComparison]::Ordinal))) {
+            $rowExecutionId = Get-WorkflowSmokeRequiredProperty -Object $row -Name 'workflowExecutionId'
+            if ($rowExecutionId -isnot [string] -or -not [string]::Equals($rowExecutionId, $ExecutionId, [StringComparison]::Ordinal)) {
                 throw 'Inline activity results contain a foreign workflow execution.'
             }
         }

@@ -9,12 +9,14 @@ function New-ValidSequenceResult {
     param([int] $LineCount = 1)
     $activities = @(@{
         executableNodeId = 'sequence-root'
+        workflowExecutionId = 'fixture-execution'
         activityType = 'Elsa.Sequence'
         status = 'Completed'
     })
     for ($line = 0; $line -lt $LineCount; $line++) {
         $activities += @{
             executableNodeId = "line-$line"
+            workflowExecutionId = 'fixture-execution'
             activityType = 'Elsa.WriteLine'
             status = 'Completed'
         }
