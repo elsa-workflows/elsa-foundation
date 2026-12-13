@@ -20,7 +20,14 @@ function New-ValidSequenceResult {
         }
     }
     @{
-        instance = @{ status = 'Completed'; activityCount = $LineCount + 1; incidentCount = 0 }
+        instance = @{
+            status = 'Completed'
+            activityCount = $LineCount + 1
+            incidentCount = 0
+            workflowExecutionId = 'fixture-execution'
+            artifactId = 'fixture-artifact'
+            sourceReferenceId = 'fixture-source'
+        }
         activities = $activities
         incidents = @()
     }
@@ -79,8 +86,10 @@ function Assert-DeferredSequenceEvidence {
     $result.activitiesDeferred = $true
     $rows[0].workflowExecutionId = 'fixture/run'
     $rows[0].activityExecutionId = 'root'
+    $rows[0].incidentCount = 0
     $rows[1].workflowExecutionId = 'fixture/run'
     $rows[1].activityExecutionId = 'child'
+    $rows[1].incidentCount = 0
 
     function Invoke-RestMethod {
         param($Uri, $WebSession)
@@ -92,6 +101,7 @@ function Assert-DeferredSequenceEvidence {
             if ($evidenceCase -eq 'partial') { return @{ totalCount = 2; items = @(@{ execution = $rows[1]; position = 2 }) } }
             $overlap = $rows[1].Clone()
             if ($evidenceCase -eq 'disagreement') { $overlap.status = 'Faulted' }
+            if ($evidenceCase -eq 'incident-disagreement') { $overlap.incidentCount = 1 }
             $items = @(@{ execution = $rows[0]; position = 1 }, @{ execution = $overlap; position = 2 })
             if ($evidenceCase -eq 'duplicate') { $items += @{ execution = $overlap; position = 2 } }
             return @{ totalCount = 2; items = $items }
@@ -121,12 +131,27 @@ function Assert-DeferredSequenceEvidence {
     }
     if (-not $aggregateRejected) { throw 'Deferred rows accepted a disagreeing measured activity count.' }
 
-    foreach ($case in @('partial', 'disagreement', 'duplicate', 'foreign')) {
+    $result.instance.activityCount = 2
+    $activities[1].incidentCount = 1
+    $activityIncidentsRejected = $false
+    try {
+        Assert-SequenceWorkflowResult -Instance $result -ExpectedLineCount 1 -DeferredActivities $activities
+    } catch {
+        if ($_.Exception.Message -notlike '*Expected activity incident count 0*') { throw }
+        $activityIncidentsRejected = $true
+    } finally {
+        $activities[1].incidentCount = 0
+    }
+    if (-not $activityIncidentsRejected) { throw 'Deferred rows accepted incidents on a completed WriteLine.' }
+    Write-Host '  REJECT measured incidents on a completed deferred activity'
+
+    foreach ($case in @('partial', 'disagreement', 'incident-disagreement', 'duplicate', 'foreign')) {
         $evidenceCase = $case
         if ($case -eq 'foreign') { $rows[0].workflowExecutionId = 'foreign-run' }
         $expectedFailure = switch ($case) {
             'partial' { 'Expected exactly 2 deferred activity executions' }
             'disagreement' { 'Deferred activity pages disagree' }
+            'incident-disagreement' { 'Deferred activity pages disagree' }
             'duplicate' { 'A deferred activity page repeats a position' }
             'foreign' { 'foreign execution' }
         }
@@ -171,6 +196,8 @@ foreach ($case in $outputCases) {
 $cases = @(
     @{ Name = 'non-completed instance status'; Mutate = { param($r) $r.instance.status = 'Finished' } },
     @{ Name = 'missing instance status'; Mutate = { param($r) [void]$r.instance.Remove('status') } },
+    @{ Name = 'fractional reported activity count'; Mutate = { param($r) $r.instance.activityCount = 2.25 } },
+    @{ Name = 'nonzero incident count smaller than decimal precision'; Mutate = { param($r) $r.instance.incidentCount = 1e-40 } },
     @{ Name = 'reported activity count mismatch'; Mutate = { param($r) $r.instance.activityCount = 1 } },
     @{ Name = 'null activity count without deferred evidence'; Mutate = { param($r) $r.instance.activityCount = $null } },
     @{ Name = 'explicitly deferred response without separate evidence'; Mutate = { param($r) $r.activitiesDeferred = $true } },
@@ -196,7 +223,7 @@ $cases = @(
 )
 foreach ($case in $cases) { Assert-SequenceRejected -Name $case.Name -Mutate $case.Mutate }
 
-$passed = 11 + $cases.Count + $outputCases.Count
+$passed = 13 + $cases.Count + $outputCases.Count
 if (-not $SkipMutationProof) {
     $mutationRoot = Join-Path ([IO.Path]::GetTempPath()) "elsa-sequence-verdict-$([guid]::NewGuid().ToString('N'))"
     New-Item -Path $mutationRoot -ItemType Directory -Force | Out-Null

@@ -60,25 +60,8 @@ $expected = $Lines.Count + 1   # children + the Sequence root itself
 $deferred = Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $inst -ExecutionId $run.workflowExecutionId -Publication $pub -ExpectedCount $expected
 $outputEvidence = @{}
 if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
-    $stdout = [string](Get-Content -LiteralPath $ServerOutputPath -Raw)
-    if (-not $stdout.StartsWith($outputStart, [StringComparison]::Ordinal)) {
-        throw 'Owned server stdout changed before the captured Sequence output.'
-    }
-    $newOutput = $stdout.Substring($outputStart.Length)
-    if ($outputStart.Length -gt 0) {
-        $lastCharacter = $outputStart[$outputStart.Length - 1]
-        if ($lastCharacter -ne [char]13 -and $lastCharacter -ne [char]10) {
-            # Output that began before dispatch cannot witness a WriteLine in this run.
-            $firstTerminator = [regex]::Match($newOutput, '\r\n|\n|\r')
-            $newOutput = if ($firstTerminator.Success) {
-                $newOutput.Substring($firstTerminator.Index + $firstTerminator.Length)
-            } else { '' }
-        } elseif ($lastCharacter -eq [char]13 -and $newOutput.StartsWith("`n", [StringComparison]::Ordinal)) {
-            $newOutput = $newOutput.Substring(1)
-        }
-    }
     $outputEvidence = @{
-        ServerOutput = $newOutput
+        ServerOutput = Get-WorkflowSmokeOutputAfterSnapshot -Path $ServerOutputPath -Snapshot $outputStart
         ExpectedOutputLines = @($Lines | ForEach-Object { "$ExpectedOutputPrefix$_" })
     }
 }
@@ -88,16 +71,17 @@ $activities = $inst.activities
 if ($null -ne $deferred) { $activities = $deferred }
 $recordEvidence = @()
 foreach ($activity in @($activities)) {
-    $nodeId = Get-SequenceWorkflowRequiredProperty -Object $activity -Name 'executableNodeId'
-    $activityType = Get-SequenceWorkflowRequiredProperty -Object $activity -Name 'activityType'
-    $activityStatus = Get-SequenceWorkflowRequiredProperty -Object $activity -Name 'status'
+    $nodeId = Get-WorkflowSmokeRequiredProperty -Object $activity -Name 'executableNodeId'
+    $activityType = Get-WorkflowSmokeRequiredProperty -Object $activity -Name 'activityType'
+    $activityStatus = Get-WorkflowSmokeRequiredProperty -Object $activity -Name 'status'
     $shortType = ($activityType -split '\.')[-1]
     $recordEvidence += "${nodeId}=${shortType}:${activityStatus}"
 }
 $reportedActivityCount = if ($null -eq $inst.instance.activityCount) { 'unavailable' } else { $inst.instance.activityCount }
+$activityIncidentEvidence = if ($null -ne $deferred) { ' activityIncidents=0 (measured on each activity)' } else { '' }
 $reportedIncidentCount = if ($null -eq $inst.instance.incidentCount) { 'unavailable' } else { $inst.instance.incidentCount }
 $returnedIncidentCount = @($inst.incidents).Count
-Write-Host ("[sequence verdict] instance={0} reportedActivities={1} returnedActivities={2} reportedIncidents={3} returnedIncidents={4} records={5}" -f $inst.instance.status, $reportedActivityCount, @($activities).Count, $reportedIncidentCount, $returnedIncidentCount, ($recordEvidence -join ','))
+Write-Host ("[sequence verdict] instance={0} reportedActivities={1} returnedActivities={2} reportedIncidents={3} returnedIncidents={4} records={5}{6}" -f $inst.instance.status, $reportedActivityCount, @($activities).Count, $reportedIncidentCount, $returnedIncidentCount, ($recordEvidence -join ','), $activityIncidentEvidence)
 if ($outputEvidence.Count -gt 0) {
     Write-Host "SUCCESS - sequence completed with $expected activity records and exact ordered server output." -ForegroundColor Green
 } else {

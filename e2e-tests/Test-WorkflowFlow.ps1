@@ -40,6 +40,11 @@ Write-Host ("[submit]  definition={0} version={1}" -f $def.definition.id, $def.v
 $pub = Invoke-Step "publish" { Publish-WorkflowVersion -Ctx $ctx -VersionId $def.version.id }
 Write-Host ("[publish] artifact={0}" -f $pub.artifactId)
 
+$outputStart = ''
+if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
+    $outputStart = [string](Get-Content -LiteralPath $ServerOutputPath -Raw)
+}
+
 $run = Invoke-Step "execute" { Invoke-Artifact -Ctx $ctx -ArtifactId $pub.artifactId -SourceReferenceId $pub.sourceReferenceId }
 Write-Host ("[execute] execution={0} dispatch={1}" -f $run.workflowExecutionId, $run.commandDispatchStatus)
 
@@ -47,11 +52,9 @@ Write-Host "[observe] instance detail:"
 $inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId -AwaitAdmission
 Show-WorkflowInstance -Instance $inst
 $faultedControl = $FaultControl -and $inst.instance.status -is [string] -and $inst.instance.status -ceq 'Faulted'
-$deferred = if ($inst.instance.status -ceq 'Completed' -or $faultedControl) {
-    Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $inst -ExecutionId $run.workflowExecutionId -Publication $pub -ExpectedCount 1
-}
+$deferred = Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $inst -ExecutionId $run.workflowExecutionId -Publication $pub -ExpectedCount 1
 if ($faultedControl) {
-    $faultActivities = @(if ($null -ne $deferred) { $deferred } else { $inst.activities })
+    $faultActivities = Get-WorkflowSmokeActivityRows -Instance $inst -DeferredActivities $deferred
     $faultActivity = $faultActivities[0]
     if ($faultActivities.Count -ne 1 -or $faultActivity.executableNodeId -isnot [string] -or
         $faultActivity.executableNodeId -cne 'write-root' -or $faultActivity.activityType -isnot [string] -or
@@ -63,7 +66,7 @@ if ($faultedControl) {
 $outputEvidence = @{}
 if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
     $outputEvidence = @{
-        ServerOutput = [string](Get-Content -LiteralPath $ServerOutputPath -Raw)
+        ServerOutput = Get-WorkflowSmokeOutputAfterSnapshot -Path $ServerOutputPath -Snapshot $outputStart
         ExpectedMessage = $Message
     }
 }

@@ -55,10 +55,12 @@ secrets. Hosted images still include SDK library packs, so this is not a fresh b
 The platform harness launches the already-built Workbench DLL from an isolated content root, then runs
 `Test-WorkflowFlow.ps1` as a child process with the documented Windows PowerShell 5.1 or Linux `pwsh`
 invocation. The verdict requires status `Completed`, exactly one completed `write-root` `WriteLine`, and
-the exact WriteLine text as a complete line in owned server stdout. It reports an unmeasured incident
-count as unavailable and requires zero when measured, with an empty incident collection in either case.
-The harness also publishes and executes a deliberate Fault and requires the same verdict to reject its
-`Faulted` status. It stops only its owned PID, verifies that process exited and the port was released,
+the exact WriteLine text as a complete line appended to owned server stdout after dispatch. The
+instance must match the execution and published source. The verdict requires an empty incident
+collection and zero whenever the run-level count is measured. When the kernel defers activity
+inspection, the verdict reads the complete activity page, checks its measured incident count and
+reports an unmeasured run-level count as unavailable. The harness also publishes and executes a
+deliberate Fault and requires the same verdict to reject its `Faulted` status. It stops only its owned PID, verifies that process exited and the port was released,
 then removes only its content root. Failure logs are retained for upload.
 
 This hosted path uses CI-owned locked restore and process control around the same project/test targets; it

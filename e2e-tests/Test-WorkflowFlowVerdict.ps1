@@ -13,6 +13,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $PSBoundParameters.ContainsKey('VerdictModulePath')) {
     $VerdictModulePath = Join-Path $PSScriptRoot '_WorkflowFlowVerdict.ps1'
 }
+. "$PSScriptRoot/_WorkflowSmokeActivityEvidence.ps1"
 . $VerdictModulePath
 
 function Invoke-TestPowerShell {
@@ -37,7 +38,13 @@ function Invoke-TestPowerShell {
 
 function New-ValidWorkflowResult {
     @{
-        instance = @{ status = 'Completed'; incidentCount = 0 }
+        instance = @{
+            status = 'Completed'
+            incidentCount = 0
+            workflowExecutionId = 'fixture-execution'
+            artifactId = 'fixture-artifact'
+            sourceReferenceId = 'fixture-source'
+        }
         activities = @(@{ executableNodeId = 'write-root'; activityType = 'Elsa.WriteLine'; status = 'Completed' })
         incidents = @()
     }
@@ -67,14 +74,44 @@ Write-Host '== Single WriteLine workflow verdict =='
 Assert-WorkflowFlowResult -Instance (New-ValidWorkflowResult) -ExpectedMessage $expectedMessage -ServerOutput "$expectedMessage`n"
 Write-Host '  ACCEPT completed WriteLine with exact output and measured zero incidents'
 
-$jsonResult = '{"instance":{"status":"Completed","incidentCount":null},"activities":[{"executableNodeId":"write-root","activityType":"Elsa.WriteLine","status":"Completed"}],"incidents":[]}' | ConvertFrom-Json
-Assert-WorkflowFlowResult -Instance $jsonResult -ExpectedMessage $expectedMessage -ServerOutput "$expectedMessage`n"
-Write-Host '  ACCEPT completed WriteLine with exact output and unavailable incident count'
+$jsonResult = '{"instance":{"status":"Completed","incidentCount":null},"activitiesDeferred":true,"activities":[],"incidents":[]}' | ConvertFrom-Json
+$deferred = @(@{ executableNodeId = 'write-root'; activityType = 'Elsa.WriteLine'; status = 'Completed'; incidentCount = 0 })
+Assert-WorkflowFlowResult -Instance $jsonResult -DeferredActivities $deferred -ExpectedMessage $expectedMessage -ServerOutput "$expectedMessage`n"
+Write-Host '  ACCEPT complete deferred WriteLine with unavailable aggregate and measured activity incidents'
+
+$deferredCases = @(
+    @{ Name = 'mixed inline and deferred rows'; Mutate = { param($r, $row) $r.activities = @($row) }; Error = '*unexpected inline activity rows*' },
+    @{ Name = 'positive activity incident count'; Mutate = { param($r, $row) $row.incidentCount = 1 }; Error = '*Expected activity incident count 0*' },
+    @{ Name = 'fractional activity incident count'; Mutate = { param($r, $row) $row.incidentCount = 1e-40 }; Error = '*Expected activity incident count 0*' },
+    @{ Name = 'missing activity incident measurement'; Mutate = { param($r, $row) [void]$row.Remove('incidentCount') }; Error = "*missing property 'incidentCount'*" },
+    @{ Name = 'null activity incident measurement'; Mutate = { param($r, $row) $row.incidentCount = $null }; Error = "*numeric 'incidentCount'*" },
+    @{ Name = 'returned incident with unavailable aggregate'; Mutate = { param($r, $row) $r.incidents = @(@{ message = 'injected incident' }) }; Error = '*Expected zero returned incidents*' }
+)
+foreach ($case in $deferredCases) {
+    $result = '{"instance":{"status":"Completed","incidentCount":null},"activitiesDeferred":true,"activities":[],"incidents":[]}' | ConvertFrom-Json
+    $row = $deferred[0].Clone()
+    & $case.Mutate $result $row
+    try {
+        Assert-WorkflowFlowResult -Instance $result -DeferredActivities @($row)
+    } catch {
+        if ($_.Exception.Message -notlike $case.Error) { throw }
+        Write-Host "  REJECT $($case.Name)"
+        continue
+    }
+    throw "The workflow verdict accepted invalid deferred result: $($case.Name)"
+}
 
 $cases = @(
     @{ Name = 'non-completed instance status'; Mutate = { param($r) $r.instance.status = 'Finished' } },
     @{ Name = 'array workflow status'; Mutate = { param($r) $r.instance.status = @('Faulted') } },
     @{ Name = 'faulted instance despite matching output'; Mutate = { param($r) $r.instance.status = 'Faulted'; $r.instance.incidentCount = $null } },
+    @{ Name = 'scalar returned activity'; Mutate = { param($r) $r.activities = $r.activities[0] } },
+    @{ Name = 'partial inline activity evidence'; Mutate = { param($r) $r.activityNextContinuationToken = 'next' } },
+    @{ Name = 'non-boolean deferred marker'; Mutate = { param($r) $r.activitiesDeferred = 'true' } },
+    @{ Name = 'deferred result without separate evidence'; Mutate = { param($r) $r.activitiesDeferred = $true; $r.activities = @() } },
+    @{ Name = 'unmeasured incident count on inline host'; Mutate = { param($r) $r.instance.incidentCount = $null } },
+    @{ Name = 'nonzero count smaller than decimal precision'; Mutate = { param($r) $r.instance.incidentCount = 1e-40 } },
+    @{ Name = 'scalar incident evidence'; Mutate = { param($r) $r.incidents = @{} } },
     @{ Name = 'missing returned activity'; Mutate = { param($r) $r.activities = @() } },
     @{ Name = 'additional returned activity'; Mutate = { param($r) $r.activities += @{ executableNodeId = 'other'; activityType = 'WriteLine'; status = 'Completed' } } },
     @{ Name = 'wrong node identity'; Mutate = { param($r) $r.activities[0].executableNodeId = 'other' } },
@@ -85,7 +122,6 @@ $cases = @(
     @{ Name = 'boolean reported incident count'; Mutate = { param($r) $r.instance.incidentCount = $false } },
     @{ Name = 'missing reported incident count'; Mutate = { param($r) [void]$r.instance.Remove('incidentCount') } },
     @{ Name = 'returned incident collection'; Mutate = { param($r) $r.incidents = @(@{ message = 'injected incident' }) } },
-    @{ Name = 'returned incident with unavailable count'; Mutate = { param($r) $r.instance.incidentCount = $null; $r.incidents = @(@{ message = 'injected incident' }) } },
     @{ Name = 'missing returned incident collection'; Mutate = { param($r) [void]$r.Remove('incidents') } }
 )
 
@@ -101,7 +137,7 @@ Assert-Rejected -Name 'linguistically equivalent stdout differs from the exact l
 Assert-Rejected -Name 'CRLF separator is not a blank output line' -Mutate {} -ServerOutput "startup`r`n" -MessageToMatch ''
 Assert-WorkflowFlowResult -Instance (New-ValidWorkflowResult) -ExpectedMessage '' -ServerOutput "startup`r`n`r`n"
 Write-Host '  ACCEPT a real blank output line when explicitly expected'
-$passed = $cases.Count + 8
+$passed = $cases.Count + $deferredCases.Count + 8
 if (-not $SkipMutationProof) {
     $mutationRoot = Join-Path ([IO.Path]::GetTempPath()) "elsa-workflow-verdict-mutation-$([guid]::NewGuid().ToString('N'))"
     New-Item -Path $mutationRoot -ItemType Directory -Force | Out-Null
@@ -116,7 +152,7 @@ function Assert-WorkflowFlowResult {
     try {
         $mutantExitCode = Invoke-TestPowerShell -ScriptPath $PSCommandPath -LogPath $mutantLog -ScriptArguments @('-VerdictModulePath', $mutantPath, '-SkipMutationProof')
         $mutantOutput = Get-Content -LiteralPath $mutantLog -Raw
-        if ($mutantExitCode -eq 0 -or $mutantOutput.IndexOf('The workflow verdict accepted invalid result', [StringComparison]::Ordinal) -lt 0) {
+        if ($mutantExitCode -eq 0 -or $mutantOutput.IndexOf('The workflow verdict accepted invalid deferred result', [StringComparison]::Ordinal) -lt 0) {
             Write-Host $mutantOutput
             throw "The negative-case tests did not kill the assertion-bypass mutant (exit $mutantExitCode)."
         }
@@ -141,21 +177,74 @@ function New-ActivityNode { return @{} }
 function New-LiteralInput { return @{} }
 function Submit-Workflow { return @{ definition = @{ id = 'fixture-definition' }; version = @{ id = 'fixture-version' } } }
 function Publish-WorkflowVersion { return @{ artifactId = 'fixture-artifact'; sourceReferenceId = 'fixture-source' } }
-function Invoke-Artifact { return @{ workflowExecutionId = 'fixture-execution'; commandDispatchStatus = 'Dispatched' } }
+function Invoke-Artifact {
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'suppress-output'))) {
+        Add-Content -LiteralPath (Join-Path $PSScriptRoot 'server.out.log') -Value 'Hello World from the single-activity flow!'
+    }
+    return @{ workflowExecutionId = 'fixture-execution'; commandDispatchStatus = 'Dispatched' }
+}
 function Wait-WorkflowInstance { return (Get-Content -LiteralPath "$PSScriptRoot/result.json" -Raw | ConvertFrom-Json) }
 function Show-WorkflowInstance { }
 '@ | Set-Content -LiteralPath (Join-Path $mutationRoot '_ElsaCommon.ps1')
 
         $outputPath = Join-Path $mutationRoot 'server.out.log'
-        $expectedMessage | Set-Content -LiteralPath $outputPath
+        Set-Content -LiteralPath $outputPath -Value "stdout before dispatch"
         $arguments = @('-ServerOutputPath', $outputPath)
-        New-ValidWorkflowResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
+        $validResult = New-ValidWorkflowResult
+        $validResult.activities[0].workflowExecutionId = 'fixture-execution'
+        $validResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
         $validExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments $arguments
         if ($validExitCode -ne 0) { throw "Canonical smoke rejected a valid boundary fixture: $(Get-Content -LiteralPath $smokeLog -Raw)" }
+        # The positive dispatch left an exact line in the file. The next dispatch must not reuse it.
+        $suppressOutput = Join-Path $mutationRoot 'suppress-output'
+        New-Item -Path $suppressOutput -ItemType File | Out-Null
+        $staleExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments $arguments
+        $staleOutput = Get-Content -LiteralPath $smokeLog -Raw
+        if ($staleExitCode -eq 0 -or $staleOutput -notlike '*complete line in owned*') {
+            throw "Canonical smoke accepted a line that predates dispatch: $staleOutput"
+        }
+        Remove-Item -LiteralPath $suppressOutput
+        Write-Host '  WIRING: rejects a matching stdout line left by a previous dispatch'
+        $passed++
+
+        $identityCases = @(
+            @{ Error = '*belongs to a different workflow*'; Field = 'workflowExecutionId'; Value = 'foreign-execution' },
+            @{ Error = '*belongs to a different workflow*'; Field = 'artifactId'; Value = 'foreign-artifact' },
+            @{ Error = '*belongs to a different workflow*'; Field = 'sourceReferenceId'; Value = 'foreign-source' },
+            @{ Error = '*foreign workflow execution*'; Field = 'row-owner'; Value = 'foreign-execution' }
+        )
+        foreach ($case in $identityCases) {
+            $foreign = New-ValidWorkflowResult
+            if ($case.Field -eq 'row-owner') {
+                $foreign.activities[0].workflowExecutionId = $case.Value
+            } else {
+                $foreign.instance[$case.Field] = $case.Value
+            }
+            $foreign | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
+            $foreignExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments $arguments
+            $foreignOutput = Get-Content -LiteralPath $smokeLog -Raw
+            if ($foreignExitCode -eq 0 -or $foreignOutput -notlike $case.Error) {
+                throw "Canonical smoke accepted a foreign '$($case.Field)': $foreignOutput"
+            }
+            Write-Host "  WIRING: rejects foreign '$($case.Field)'"
+            $passed++
+        }
+
         $invalidResult = New-ValidWorkflowResult
         $invalidResult.instance.status = 'Faulted'
         $invalidResult.activities[0].activityType = 'Elsa.Fault'
         $invalidResult.activities[0].status = 'Faulted'
+        $invalidResult.instance.artifactId = 'foreign-artifact'
+        $invalidResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
+        $foreignFaultExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments ($arguments + '-FaultControl')
+        $foreignFaultOutput = Get-Content -LiteralPath $smokeLog -Raw
+        if ($foreignFaultExitCode -eq 0 -or $foreignFaultOutput -notlike '*belongs to a different workflow*') {
+            throw "Canonical smoke treated a foreign fault as the deliberately faulted execution: $foreignFaultOutput"
+        }
+        Write-Host '  WIRING: the deliberate fault verdict binds the publication too'
+        $passed++
+
+        $invalidResult.instance.artifactId = 'fixture-artifact'
         $invalidResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
         $invalidExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments ($arguments + '-FaultControl')
         $invalidOutput = Get-Content -LiteralPath $smokeLog -Raw
