@@ -28,7 +28,7 @@ namespace Elsa.Activities.Http.Activities;
 [RefusesSecretBinding(nameof(AllowedMimeTypes), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity("Elsa.HttpEndpoint", Icon = "Webhook")]
 [TriggerActivity]
-[Version("1.2.0")]
+[Version("1.3.0")]
 public sealed class HttpEndpoint :
     StatefulTriggerActivity<HttpEndpointResult, HttpEndpointState, HttpRequestModel>
 {
