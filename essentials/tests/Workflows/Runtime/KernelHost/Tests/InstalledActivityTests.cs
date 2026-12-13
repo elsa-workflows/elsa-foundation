@@ -27,6 +27,66 @@ public sealed class InstalledActivityTests
 {
     internal const string Alias = "Tests.GetCustomer";
     private const string RequiredProjectionAlias = "Tests.RequiredProjection";
+    private const string JsonInputAlias = "Tests.JsonInput";
+
+    [Theory]
+    [InlineData("Optional", null, false, "Omitted")]
+    [InlineData("Optional", "null", false, "Null")]
+    [InlineData("Optional", "null", true, "Null")]
+    [InlineData("Optional", "false", false, "False")]
+    [InlineData("Strict", null, false, "Undefined")]
+    [InlineData("Strict", "false", false, "False")]
+    [InlineData("Strict", "null", false, null)]
+    [InlineData("Strict", "null", true, null)]
+    public async Task Registered_typed_json_inputs_preserve_presence_under_the_declared_null_policy(
+        string key, string? json, bool defaultOnNull, string? expectedKind)
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<JsonInputLeaf>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registrations = scope.ServiceProvider.GetServices<Declared.ActivityRegistration>();
+        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All.Concat(registrations), []);
+        var leaf = Node("leaf", JsonInputAlias, json is null ? [] : [Literal(key, JsonNode.Parse(json), "JsonElement")],
+            descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var root = Sequence("root", leaf, SetOutput("store", "observed", Result("Value", "leaf", "$result")));
+        var executable = WithValuePolicies(Executable(root), new WorkflowValuePolicies(DefaultOnNull: defaultOnNull));
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var invoker = new RegisteredLeafInvocation(null);
+
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        });
+
+        if (expectedKind is null)
+        {
+            Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+            Assert.Equal("VF-ACT-004", turn.SubStatus);
+            Assert.Equal("VF-ACT-004: JsonInputLeaf's input 'Strict' does not accept null.", turn.Output?["Message"]?.GetValue<string>());
+        }
+        else
+        {
+            Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+            var member = JsonNamingPolicy.CamelCase.ConvertName(key);
+            Assert.Equal(expectedKind, turn.Output?["observed"]?[member]?.GetValue<string>());
+        }
+    }
+
+    [Declared.Activity(JsonInputAlias), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
+    public sealed class JsonInputLeaf : Declared.Activity<JsonInputKinds>
+    {
+        [Declared.ActivityInput]
+        public JsonElement? Optional { get; set; }
+
+        [Declared.ActivityInput]
+        public JsonElement Strict { get; set; }
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new JsonInputKinds(Optional?.ValueKind.ToString() ?? "Omitted", Strict.ValueKind.ToString())));
+    }
+
+    public sealed record JsonInputKinds(string Optional, string Strict);
 
     [Theory]
     [InlineData("{\"contact\":{\"name\":null},\"kind\":\"partner\"}", null)]

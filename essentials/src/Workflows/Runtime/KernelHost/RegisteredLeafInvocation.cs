@@ -31,6 +31,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> RegisteredInputProperties = new();
     private static readonly ConcurrentDictionary<PropertyInfo, bool> AcceptsNull = new();
+    private static readonly JsonElement ExplicitJsonNull = JsonSerializer.SerializeToElement<object?>(null);
 
     /// <summary>Why this host does not run the installed activity registered under <paramref name="activity"/>, or null.</summary>
     public string? Refusal(string activity)
@@ -397,6 +398,12 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 call.Warn?.Invoke(new Native.NativeWarning(Native.NullContract.DefaultedCode,
                     $"{type.Name}'s input '{key}' used its type default because DefaultOnNull is enabled.", Information: true));
             }
+            // A nullable JSON element has two distinct states: CLR null for an unbound value and a JSON null value for a bound null.
+            if (admitted is null)
+            {
+                property.SetValue(activity, property.PropertyType == typeof(JsonElement?) ? ExplicitJsonNull : null);
+                continue;
+            }
             // Spec 1207 FR-012 (#6795): a JSON member the input's type does not match is a warning on the step, naming the
             // member's path and the type; with a protected value it names the input only.
             var isProtected = call.ProtectedInputs.Contains(key, StringComparer.Ordinal);
@@ -410,9 +417,8 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             {
                 // Publishing keeps the authored value, so an enum arrives as the member name the catalog records and Studio
                 // offers. The input's own contract reads that, and a conversion or converter the property declares.
-                property.SetValue(activity, admitted is null ? null
-                    : Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
-                        .Read(JsonSerializer.SerializeToElement(admitted), property.PropertyType, report));
+                property.SetValue(activity, Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
+                    .Read(JsonSerializer.SerializeToElement(admitted), property.PropertyType, report));
             }
             catch (JsonException error) when (error is IRuntimeFaultClassification { FailureCode: { } code })
             {
