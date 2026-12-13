@@ -43,22 +43,32 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   const source = async () => expressionSource((await s.stored(created))?.value);
   const list = () => page.locator(".cm-tooltip-autocomplete");
   const options = () => list().getByRole("option");
-  function matchesExpressionRequest(response: Response, operation: "completions" | "validate", source: string, contextRevision?: string) {
+  type ExpressionRevisions = { documentRevision: string; contextRevision: string };
+  function matchesExpressionRequest(response: Response, operation: "completions" | "validate", source: string, revisions?: ExpressionRevisions) {
     const request = response.request();
     if (request.method() !== "POST" || response.url() !== `${process.env.ELSA_WORKBENCH_URL}/design/workflows/expression-tooling/${operation}`) return false;
     const body = request.postDataJSON();
     return body.workflowDraftId === created.draftId && body.nodeId === "consumer" && body.propertyKey === "text" &&
-      body.source === source && (contextRevision === undefined || body.contextRevision === contextRevision);
+      body.source === source && (!revisions || (body.documentRevision === revisions.documentRevision && body.contextRevision === revisions.contextRevision));
   }
-  async function complete(source: string, contextRevision?: string) {
+  async function assertExpressionResult(response: Response, message: string): Promise<ExpressionRevisions> {
+    expect(response.ok(), message).toBe(true);
+    const { documentRevision, contextRevision } = response.request().postDataJSON() as ExpressionRevisions;
+    expect(documentRevision, message).toEqual(expect.any(String));
+    expect(contextRevision, message).toEqual(expect.any(String));
+    const { result } = await response.json();
+    expect(result, message).toMatchObject({ isSuccess: true, documentRevision, contextRevision });
+    return { documentRevision, contextRevision };
+  }
+  async function complete(source: string, revisions?: ExpressionRevisions) {
     presses.push({ prefix: source, presses: 1 });
     const pressedAt = Date.now();
     const [response] = await Promise.all([
-      page.waitForResponse(response => matchesExpressionRequest(response, "completions", source, contextRevision) &&
+      page.waitForResponse(response => matchesExpressionRequest(response, "completions", source, revisions) &&
         response.request().timing().startTime >= pressedAt, { timeout: 10_000 }),
       page.keyboard.press("Control+Space")
     ]);
-    expect(response.ok(), `Completion for ${source} after one Ctrl+Space press`).toBe(true);
+    await assertExpressionResult(response, `Completion for ${source} after one Ctrl+Space press`);
   }
   async function expectConnectionMembers() {
     await expect(list()).toBeVisible();
@@ -230,8 +240,8 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
       await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
     })()
   ]);
-  expect(plainValidation.ok(), "The saved expression has a refreshed editor context").toBe(true);
-  await complete(plainSource, plainValidation.request().postDataJSON().contextRevision);
+  const plainRevisions = await assertExpressionResult(plainValidation, "The saved expression has a refreshed editor context");
+  await complete(plainSource, plainRevisions);
   await expect(page.getByRole("status").filter({ hasText: /^No suggestions$/ })).toBeVisible();
   await expect(list()).toHaveCount(0);
   await capture(page, info, "untyped-no-members");
