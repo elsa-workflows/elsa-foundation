@@ -89,7 +89,11 @@ public sealed partial class WorkbenchRegisteredLeafTests
                     Assert.DoesNotContain(activities, row => (string?)row["authoredActivityId"] == "read");
                     var wait = activities.SingleOrDefault(row => (string?)row["authoredActivityId"] == "wait");
                     if ((string?)wait?["status"] is "Running" or "Waiting")
-                        return (string)wait!["activityExecutionId"]!;
+                    {
+                        var waitId = (string?)wait?["activityExecutionId"];
+                        Assert.False(string.IsNullOrWhiteSpace(waitId));
+                        return waitId;
+                    }
                 }
                 await Task.Delay(100);
             } while (elapsed.Elapsed < TimeSpan.FromSeconds(30));
