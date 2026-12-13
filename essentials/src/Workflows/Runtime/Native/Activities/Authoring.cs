@@ -353,6 +353,9 @@ internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, lo
 /// </summary>
 public sealed record NativeWarning(string Code, string Message, bool Information = false, IReadOnlyDictionary<string, string>? Details = null);
 
+/// <summary>A required result projection, where an empty path names the whole result.</summary>
+internal sealed record RequiredResultPath(string Path, bool IsNullable);
+
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
@@ -371,8 +374,10 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     /// <summary>Whether the pinned contract requires a result; a completion without one faults.</summary>
     public bool ResultRequired { get; init; }
 
-    /// <summary>The paths in the result of the projections the pinned contract requires ("" for the whole result); a completion without a value at one faults.</summary>
-    public IReadOnlyList<string> RequiredPaths { get; init; } = [];
+    /// <summary>The paths kept in recovery material, in the existing string format.</summary>
+    public IReadOnlyList<string> RequiredPaths => RequiredResultPaths.Select(path => path.Path).ToArray();
+
+    internal IReadOnlyList<RequiredResultPath> RequiredResultPaths { get; init; } = [];
 
     /// <summary>The inputs whose binding carries a protected value, in order; null when none does.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -388,7 +393,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
         PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
-        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal) &&
+        RequiredResultPaths.SequenceEqual(other.RequiredResultPaths) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
         Background == other.Background && PersistedFrameType == other.PersistedFrameType && SameSecrets(Secrets, other.Secrets);
 
@@ -446,15 +451,19 @@ internal static class RegisteredLeaf
         if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)
             return Fault("hosted.transition-invalid", $"The host answered '{activity}' with a {transition.Kind} that names no fault.");
         if (transition.Kind != TransitionKind.Complete) return transition;
-        if (leaf.Outcomes.Count > 0 && transition.Selection.FirstOrDefault(outcome => !leaf.Outcomes.Contains(outcome, StringComparer.Ordinal)) is { } undeclared)
+        if (leaf.Outcomes.Count > 0 && transition.Selection.Any(outcome => !leaf.Outcomes.Contains(outcome, StringComparer.Ordinal)))
             return Fault("hosted.outcome-undeclared",
-                $"'{activity}' finished on outcome '{undeclared}', which it does not declare. It declares: {string.Join(", ", leaf.Outcomes)}.");
+                $"'{activity}' finished on an undeclared outcome. It declares: {string.Join(", ", leaf.Outcomes)}.");
         if (leaf.ResultRequired && transition.Result is null && !transition.HasExplicitNullResult)
             return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
-        if (leaf.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
-            return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing}'.");
+        if (leaf.RequiredResultPaths.FirstOrDefault(path => !HasRequiredResult(transition, path)) is { } missing)
+            return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing.Path}'.");
         return transition;
     }
+
+    private static bool HasRequiredResult(Transition completion, RequiredResultPath required) => required.Path.Length == 0
+        ? completion.Result is not null || required.IsNullable && completion.HasExplicitNullResult
+        : Values.TryPath(completion.Result, required.Path, out var value) && (value is not null || required.IsNullable);
 
     private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
 }
@@ -700,12 +709,19 @@ public static class Values
 
     public static object? To(JsonNode? node, Type type) => node is null ? null : type.IsInstanceOfType(node) ? node : node.Deserialize(type);
 
-    public static JsonNode? Path(JsonNode? node, string? path)
+    public static JsonNode? Path(JsonNode? node, string? path) => TryPath(node, path, out var value) ? value : null;
+
+    internal static bool TryPath(JsonNode? node, string? path, out JsonNode? value)
     {
-        if (string.IsNullOrEmpty(path)) return node;
+        value = node;
+        if (string.IsNullOrEmpty(path)) return true;
         foreach (var part in path.Split('.'))
-            node = node is JsonObject o && o.TryGetPropertyValue(part, out var next) ? next : null;
-        return node;
+        {
+            if (value is JsonObject parent && parent.TryGetPropertyValue(part, out value)) continue;
+            value = null;
+            return false;
+        }
+        return true;
     }
 
     public static bool Truthy(JsonNode? node) => node switch

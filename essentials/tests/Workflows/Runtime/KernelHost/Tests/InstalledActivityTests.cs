@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
+using Declared = Elsa.Activities;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -25,6 +26,56 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class InstalledActivityTests
 {
     internal const string Alias = "Tests.GetCustomer";
+    private const string RequiredProjectionAlias = "Tests.RequiredProjection";
+
+    [Theory]
+    [InlineData("{\"contact\":{\"name\":null},\"kind\":\"partner\"}", null)]
+    [InlineData("{\"contact\":{\"name\":\"Pat\"},\"kind\":\"partner\"}", null)]
+    [InlineData("{\"contact\":{},\"kind\":\"partner\"}", "contact.name")]
+    [InlineData("{\"contact\":null,\"kind\":\"partner\"}", "contact.name")]
+    [InlineData("{\"contact\":{\"name\":null},\"kind\":null}", "kind")]
+    [InlineData("{\"contact\":{\"name\":null}}", "kind")]
+    public async Task Required_registered_projections_distinguish_null_from_an_absent_path(string result, string? missing)
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<ProjectedLeaf>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>(), []);
+        var leaf = Node("leaf", RequiredProjectionAlias, [Literal("Json", result, "String")],
+            descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var workflow = NativeExecutableMapper.Map(Executable(leaf), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var recoveryNode = Assert.Single(Native.NativeRecoveryMaterial.Describe(workflow)["nodes"]!.AsArray());
+        Assert.Equal(new[] { "kind", "contact.name" }, recoveryNode!["Hosted"]!["RequiredPaths"]!.Deserialize<string[]>());
+        var invoker = new RegisteredLeafInvocation(null);
+
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        });
+
+        Assert.Equal(missing is null ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, turn.Status);
+        if (missing is not null)
+        {
+            Assert.Equal("hosted.result-missing", turn.SubStatus);
+            Assert.Contains($"'{missing}'", turn.Output?["Message"]?.GetValue<string>(), StringComparison.Ordinal);
+        }
+    }
+
+    [Declared.Activity(RequiredProjectionAlias), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
+    public sealed class ProjectedLeaf : Declared.Activity<ProjectedResult>
+    {
+        [Declared.ActivityInput]
+        public string Json { get; set; } = "";
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(new Declared.ActivityTransition(Declared.ActivityTransitionKind.Complete,
+                JsonSerializer.Deserialize<JsonElement>(Json)));
+    }
+
+    public sealed record ProjectedResult(
+        [property: Declared.Output(Path = "contact.name")] string? Name,
+        [property: Declared.Output] string Kind);
 
     [Theory]
     [InlineData("null")]

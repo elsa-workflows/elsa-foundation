@@ -19,7 +19,9 @@ internal static partial class Compiled
     {
         var registrations = Kernel.Native.NativeActivityCatalog.Supported.Select(pair => LegacyActivitySource.Register(new Activities.ActivityRegistration(
             new Activities.ActivityDescriptor(pair.Key, "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
-                Activities.SideEffectProfile.External, false, false, null, new(pair.Key)),
+                Activities.SideEffectProfile.External,
+                pair.Value.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false),
+                pair.Value.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false), null, new(pair.Key)),
             _ => throw new InvalidOperationException("The native bridge executes the fixture activity."), pair.Key switch
             {
                 "Elsa.Timer" or "Elsa.Cron" when !capabilities.Schedules => KernelHostCapabilities.SchedulesUnavailable,

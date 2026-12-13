@@ -417,8 +417,9 @@ public static class NativeExecutableMapper
                 {
                     Outcomes = [.. node.ActivityContract.Outcomes],
                     ResultRequired = node.ActivityContract.Result.IsRequired,
-                    RequiredPaths = [.. node.ActivityContract.Result.Projections.Values.Where(projection => projection.IsRequired)
-                        .OrderBy(projection => projection.Key, StringComparer.Ordinal).Select(projection => projection.Path == "$" ? "" : projection.Path)],
+                    RequiredResultPaths = [.. node.ActivityContract.Result.Projections.Values.Where(projection => projection.IsRequired)
+                        .OrderBy(projection => projection.Key, StringComparer.Ordinal)
+                        .Select(projection => new Native.RequiredResultPath(projection.Path == "$" ? "" : projection.Path, IsNullable: false))],
                     ProtectedInputs = node.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                         .Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } protectedInputs ? protectedInputs : null
                 }
@@ -570,8 +571,9 @@ public static class NativeExecutableMapper
                 {
                     Outcomes = [.. ResolveOutcomes(source, descriptor).Order(StringComparer.Ordinal)],
                     ResultRequired = source.ActivityContract?.Result.IsRequired == true,
-                    RequiredPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
-                        .OrderBy(output => output.Key, StringComparer.Ordinal).Select(output => output.Path is null or "$" ? "" : output.Path)],
+                    RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
+                        .OrderBy(output => output.Key, StringComparer.Ordinal)
+                        .Select(output => new Native.RequiredResultPath(output.Path is null or "$" ? "" : output.Path, output.IsNullable))],
                     ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                         .Order(StringComparer.Ordinal).ToArray()
                 }

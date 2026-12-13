@@ -236,7 +236,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 IActivityCompletionTransition { Selection: var selection } done => selection.ResolveNames() is [var outcome]
                     ? new Native.Transition(Native.TransitionKind.Complete, Result(done), outcome)
                     : Fault("hosted.selection-unsupported",
-                        $"{type.Name} finished with {(selection.IsEmpty ? "no outcome" : "outcomes " + string.Join(", ", selection.ResolveNames()))}, and this host routes exactly one outcome per completion."),
+                        $"{type.Name} finished with {(selection.IsEmpty ? "no outcome" : "multiple outcomes")}, and this host routes exactly one outcome per completion."),
                 IActivityFaultTransition { Fault: var fault } => new(Native.TransitionKind.Fault,
                     Fault: new Native.ActivityFault(fault.Code, fault.Message) { Category = fault.Category, FaultType = fault.FaultType }),
                 IActivityCancellationTransition { Reason: var reason } => new Native.Transition(Native.TransitionKind.Cancel, Outcome: "Cancelled",
