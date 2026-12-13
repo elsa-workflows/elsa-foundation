@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Net;
 using System.Text.Json.Nodes;
 using Xunit;
 
@@ -5,6 +7,103 @@ namespace Elsa.Workbench.Tests;
 
 public sealed partial class WorkbenchRegisteredLeafTests
 {
+    [Fact]
+    public async Task Registered_javascript_reads_the_committed_instance_name_after_a_pending_run_restarts()
+    {
+        const string instanceName = "Name before restart";
+        const string output = "observedName";
+        const string route = "instance-name-restart";
+        var type = new { alias = "String", collectionKind = "single" };
+        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Development);
+        using var client = await SignInAsync(host);
+        var definition = await SendAsync(client, HttpMethod.Post, "/design/workflows/definitions/submit", new
+        {
+            name = "Read the retained name from registered JavaScript",
+            state = new
+            {
+                variables = Array.Empty<object>(),
+                inputs = Array.Empty<object>(),
+                outputs = new[] { new { referenceKey = output, name = output, type } },
+                strategyOptions = new { persistenceMode = "Durable" },
+                rootActivity = new
+                {
+                    nodeId = "root", activityVersionId = await ActivityVersionAsync(client, "Elsa.Flowchart"),
+                    inputs = Array.Empty<object>(), outputs = Array.Empty<object>(),
+                    structure = new
+                    {
+                        kind = "elsa.flowchart.structure", schemaVersion = "1.0.0",
+                        payload = new
+                        {
+                            startNodeId = "seed",
+                            activities = new object[]
+                            {
+                                new
+                                {
+                                    nodeId = "seed", activityVersionId = "elsa.intrinsic.set-instance-name@1",
+                                    intrinsic = new { kind = "SetInstanceName", valueInputKey = "value", valueType = type },
+                                    inputs = new[] { Binding("value", instanceName) }, outputs = Array.Empty<object>()
+                                },
+                                Activity("wait", await ActivityVersionAsync(client, "Elsa.HttpEndpoint"),
+                                    Binding("Path", route), Binding("CanStartWorkflow", false), Binding("SupportedMethods", new[] { "POST" })),
+                                Activity("read", await ActivityVersionAsync(client, "Elsa.RunJavaScript"),
+                                    Binding("script", "workflowState.setOutput('observedName', workflowState.getInstanceName() ?? 'missing'); return true;"))
+                            },
+                            connections = new[] { Edge("seed", "wait"), Edge("wait", "read") },
+                            nodeMetadata = new { }, connectionMetadata = new { }
+                        }
+                    }
+                }
+            }
+        });
+        var publication = await SendAsync(client, HttpMethod.Post,
+            $"/publishing/workflows/{(string)definition["version"]!["id"]!}/publish", new { });
+        var artifactId = (string)publication["artifactId"]!;
+        var start = await SendAsync(client, HttpMethod.Post, $"/runtime/workflows/executables/{artifactId}/execute",
+            new { sourceReferenceId = (string)publication["sourceReferenceId"]! });
+        var id = (string)start["workflowExecutionId"]!;
+        var runPath = $"/runtime/workflows/instances/{id}";
+        var waitId = await PendingWaitAsync(client);
+
+        await using var restarted = await host.CrashAndRestartAsync();
+        using var resumed = await SignInAsync(restarted);
+        Assert.Equal(waitId, await PendingWaitAsync(resumed));
+        using var wake = await resumed.PostAsync($"/workflows/http/{route}", null);
+        Assert.Equal(HttpStatusCode.NoContent, wake.StatusCode);
+
+        var completed = await WaitForTerminalAsync(resumed, id);
+        Assert.Equal(id, (string?)completed["instance"]?["workflowExecutionId"]);
+        Assert.Equal(artifactId, (string?)completed["instance"]?["artifactId"]);
+        Assert.Equal("Completed", (string?)completed["instance"]?["status"]);
+        Assert.Equal(instanceName, (string?)completed["outputs"]?[output]?["value"]);
+
+        async Task<string> PendingWaitAsync(HttpClient inspectionClient)
+        {
+            var elapsed = Stopwatch.StartNew();
+            do
+            {
+                using var response = await inspectionClient.GetAsync($"{runPath}/activity-executions");
+                if (response.StatusCode != HttpStatusCode.NotFound)
+                {
+                    var page = await ReadAsync(response);
+                    var activities = page["items"]!.AsArray().Select(row => row!["execution"]!).ToArray();
+                    Assert.DoesNotContain(activities, row => (string?)row["authoredActivityId"] == "read");
+                    var wait = activities.SingleOrDefault(row => (string?)row["authoredActivityId"] == "wait");
+                    if ((string?)wait?["status"] is "Running" or "Waiting")
+                        return (string)wait!["activityExecutionId"]!;
+                }
+                await Task.Delay(100);
+            } while (elapsed.Elapsed < TimeSpan.FromSeconds(30));
+
+            throw new TimeoutException($"Run '{id}' did not reach its durable HTTP wait.");
+        }
+
+        static object Activity(string nodeId, string activityVersionId, params object[] inputs) =>
+            new { nodeId, activityVersionId, inputs, outputs = Array.Empty<object>() };
+
+        static object Edge(string from, string to) =>
+            new { id = from + "-" + to, source = new { nodeId = from, port = "Done" }, target = new { nodeId = to } };
+    }
+
     [Fact]
     public async Task Committed_workflow_changes_identify_the_writer_in_activity_and_timeline_after_restart()
     {
