@@ -110,8 +110,8 @@ class CorePreviewCompositionTests(unittest.TestCase):
         ):
             with self.subTest(declarations=declarations), patch.object(acceptance, "STORE_VERSIONS") as source:
                 source.read_text.return_value = self.marker_source(declarations)
-                self.assertEqual([(1, 3, 34, 1), (2, 2, 17, 0)], acceptance.shipped_markers('sqlite'))
-                self.assertEqual([(1, 3, 34, 1), (2, 1, 19, 0)], acceptance.shipped_markers('postgres'))
+                self.assertEqual([(1, 3, 34, 1), (2, 2, 17, 24)], acceptance.shipped_markers('sqlite'))
+                self.assertEqual([(1, 3, 34, 1), (2, 1, 19, 24)], acceptance.shipped_markers('postgres'))
 
     def test_assignment_capture_uses_the_current_provider_revisions(self):
         declarations = self.marker_source("""
@@ -121,8 +121,8 @@ class CorePreviewCompositionTests(unittest.TestCase):
         arm = '_ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,\n'
         with patch.object(acceptance, "STORE_VERSIONS") as source:
             source.read_text.return_value = declarations + arm
-            self.assertEqual([(1, 3, 40, 1), (2, 2, 41, 0)], acceptance.shipped_markers('sqlite'))
-            self.assertEqual([(1, 3, 40, 1), (2, 1, 38, 0)], acceptance.shipped_markers('postgres'))
+            self.assertEqual([(1, 3, 40, 1), (2, 2, 41, 24)], acceptance.shipped_markers('sqlite'))
+            self.assertEqual([(1, 3, 40, 1), (2, 1, 38, 24)], acceptance.shipped_markers('postgres'))
             for invalid in (declarations, declarations + arm + arm):
                 source.read_text.return_value = invalid
                 with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):
@@ -139,6 +139,15 @@ class CorePreviewCompositionTests(unittest.TestCase):
                 source.read_text.return_value = self.marker_source("private const int SqliteShippedRevision = Revision;\n" + declarations)
                 with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):
                     acceptance.shipped_markers('sqlite')
+
+    def test_a_legacy_definitions_stamp_cannot_qualify_the_shipped_store(self):
+        for provider in ('sqlite', 'postgres'):
+            with self.subTest(provider=provider):
+                expected = acceptance.shipped_markers(provider)
+                format_row, definitions_row = expected
+                old_rows = [format_row, (*definitions_row[:3], 0)]
+                with self.assertRaisesRegex(ValueError, 'shipped markers'):
+                    acceptance.require_markers(provider, old_rows, expected)
 
     def test_a_different_sqlite_profile_is_refused_even_with_both_markers(self):
         with tempfile.TemporaryDirectory() as directory:
