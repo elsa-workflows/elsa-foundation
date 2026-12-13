@@ -95,6 +95,11 @@ def installed_packages(backend, provider, log):
     return hashes
 
 
+# The shipped SQLite and PostgreSQL definitions stamp includes executable columns (20),
+# playback rows (2) and writer-maintained list/history rows (2). Row 1 has its own journal codec.
+SHIPPED_DEFINITIONS_CODEC = 24
+
+
 def shipped_markers(provider):
     # Derive the expected release from the same source as the host. Refuse an unrecognized declaration.
     source = STORE_VERSIONS.read_text(encoding='utf-8')
@@ -137,7 +142,7 @@ def shipped_markers(provider):
     provider_constant, revision = {'sqlite': ('Sqlite', sqlite_revision),
                                    'postgres': ('PostgreSql', postgres_revision)}[provider]
     return [(1, constant('StoreSchemaVersion'), protocol, constant('JournalCodecVersion')),
-            (2, constant(provider_constant), constant(revision), 0)]
+            (2, constant(provider_constant), constant(revision), SHIPPED_DEFINITIONS_CODEC)]
 
 
 def sqlite_markers(path):
