@@ -195,7 +195,7 @@ public sealed class KernelShellHeldExecutableTests
             {
                 var serving = services.GetRequiredService<KernelServing>();
                 Assert.Empty(serving.Slots);
-                serving.Registry.Add(new Workflow(identity.ArtifactId, Wf.WriteLine("wrong", "wrong executable"), definition: definition)
+                serving.Registry.Add(new Workflow(identity.ArtifactId, TestWf.WriteLine("wrong", "wrong executable"), definition: definition)
                     { ExecutableSelection = "different selection" });
                 var store = await services.GetRequiredService<KernelShellStorage>().OpenAsync(token);
                 var resumed = await store.Ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "finish-held-pinned", NativeKinds.Resume,

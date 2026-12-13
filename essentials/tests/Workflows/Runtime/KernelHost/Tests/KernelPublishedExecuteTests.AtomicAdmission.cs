@@ -347,7 +347,8 @@ public sealed partial class KernelPublishedExecuteTests
     private static async Task<WebApplication> BuildAtomicHostAsync(string? foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
         bool? firstTurn = false, int? owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
         Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool? atomicAdmission = true,
-        bool cacheExecutables = false, bool? groupCommit = null, int? groupCommitInFlight = null)
+        bool cacheExecutables = false, bool? groupCommit = null, int? groupCommitInFlight = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -376,6 +377,7 @@ public sealed partial class KernelPublishedExecuteTests
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
         Compiled.RegisterFixtureActivities(builder.Services);
+        configureServices?.Invoke(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicAdmission = atomicAdmission,

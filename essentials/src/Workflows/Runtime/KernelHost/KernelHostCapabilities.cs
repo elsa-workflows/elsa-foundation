@@ -38,7 +38,7 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// The installed .NET activities this shell runs, which refuse one it does not; null where mapping only reconstructs a
     /// workflow published before, whose installed activities were checked when it was published.
     /// </summary>
-    internal InstalledActivities? HostedActivities { get; init; }
+    internal RegisteredLeafInvocation? HostedActivities { get; init; }
 
     /// <summary>The portable languages installed in this shell. Null permits reconstructing material without admission.</summary>
     internal Func<string, bool>? SupportsExpressionLanguage { get; init; }

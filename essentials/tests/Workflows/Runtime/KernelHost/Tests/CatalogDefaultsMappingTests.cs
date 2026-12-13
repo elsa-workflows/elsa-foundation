@@ -27,15 +27,15 @@ public sealed class CatalogDefaultsMappingTests
     {
         // Spec 1256 FR-002: the catalog's 00:01:00 reaches the kernel as a 60 second timeout, and a node published before,
         // without a Timeout, still takes the kernel's own 60 seconds.
-        var withDefault = NativeExecutableMapper.Map(Executable(Node("send", Types.SendHttpRequest,
+        var withDefault = MapRegisteredHttp(Executable(SendHttp("send",
             [Literal("Url", "https://partner.example", "Uri"), Literal("Timeout", "00:01:00", "TimeSpan")])));
-        var without = NativeExecutableMapper.Map(Executable(Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")])));
+        var without = MapRegisteredHttp(Executable(SendHttp("send", [Literal("Url", "https://partner.example", "Uri")])));
 
         var bound = Assert.IsType<Native.LiteralBinding>(withDefault.Root.Inputs["Timeout"]).Value;
         Assert.True(Native.ActivityTimeouts.TryParse(bound, Native.ActivityTimeouts.MaxTimeout, out var timeout));
         Assert.Equal(TimeSpan.FromSeconds(60), timeout);
         Assert.False(without.Root.Inputs.ContainsKey("Timeout"));
-        Assert.Equal(60_000, Native.SendHttpRequest.DefaultTimeoutMilliseconds);
+        Assert.Equal(60_000, without.Root.Hosted!.Background!.DefaultTimeoutMilliseconds);
     }
 
     private static IEnumerable<(string, string)> Inputs(Native.Node node) =>

@@ -79,6 +79,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
         var secretRefusals = type.GetCustomAttributes<RefusesSecretBindingAttribute>()
             .ToDictionary(refusal => refusal.InputKey, refusal => (Contracts.SecretBindingRefusalReason)refusal.Reason, StringComparer.Ordinal);
+        var twin = declaration.UseNativeTwin ? Kernel.Native.NativeActivityCatalog.Resolve(key, key) : null;
         var descriptor = new Contracts.ActivityDescriptor(key, version, kind,
             type.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(property => ReadInput(property, secretRefusals)).OfType<Contracts.ActivityInputDescriptor>().ToArray(),
             result?.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(ReadOutput).OfType<Contracts.ActivityOutputDescriptor>().ToArray() ?? [],
@@ -87,7 +88,10 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             trigger, type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe
                 ? Contracts.SideEffectProfile.ReplaySafe
                 : Contracts.SideEffectProfile.External,
-            false, false, ReadBackground(type), new(type.Name, Icon: activity.Icon)
+            type.IsDefined(typeof(Contracts.EffectFreeAttribute), inherit: false) ||
+            twin?.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) == true,
+            twin?.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false) == true,
+            ReadBackground(type), new(type.Name, Icon: activity.Icon)
             {
                 IsDiscoverable = activity.IsDiscoverable,
                 Palette = palette is null ? null : new(palette.ContainerModes ?? [], palette.SlotIds ?? [],
@@ -95,35 +99,47 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             })
         {
             Result = result is null ? null : ReadResult(result),
-            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome)
+            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome),
+            AccessesWorkflowState = AccessesWorkflowStateAttribute.IsDeclaredBy(type)
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        var twin = declaration.UseNativeTwin ? Kernel.Native.NativeActivityCatalog.Resolve(key, key) : null;
-        var registration = new Contracts.ActivityRegistration(descriptor, scope => new LegacyImplementation((IActivity)create.Value(scope, null)),
+        var registration = new Contracts.ActivityRegistration(descriptor,
+            scope => new LegacyImplementation(Activate(scope)),
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (twin is null ? InstalledActivities.Refusal(type) : null));
+            (twin is null ? RegisteredLeafInvocation.Refusal(type) : null));
         return Register(registration, type, twin);
+
+        // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.
+        // Keyed adapter factories resolve in the module DI scope. Invocation-only state, script and decision services
+        // are available through normal activation, whose factory receives the invocation provider.
+        IActivity Activate(IServiceProvider scope) =>
+            scope is IKeyedServiceProvider keyed && keyed.GetKeyedService(typeof(IActivity), type) is IActivity activity
+                ? activity : (IActivity)create.Value(scope, null);
     }
 
     // Spec 1263: ADR 0101's background trait, which an installed activity declares on its class; null when it does not.
-    private static Contracts.BackgroundPlacement? ReadBackground(Type type) =>
-        type.GetCustomAttribute<Contracts.BackgroundAttribute>() is { } background
-            ? new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
-            : null;
+    private static Contracts.BackgroundPlacement? ReadBackground(Type type)
+    {
+        if (type.GetCustomAttribute<Contracts.BackgroundAttribute>() is { } background)
+            return new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome);
+        if (type.GetCustomAttribute<Kernel.Native.BackgroundAttribute>() is { } native)
+            return new(TimeoutInputKey(type, native.TimeoutInput), native.DefaultTimeoutMilliseconds, native.TimeoutOutcome);
+        return null;
+    }
 
     // TimeoutInput names the input's contract key, or the property that declares it (as nameof gives it): a property name
     // is read as that property's key, so the deadline reads the input the run binds.
     private static string? TimeoutInputKey(Type type, string? name) =>
         name is not null && type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public) is { } property &&
-        InstalledActivities.FindAttribute(property) is { } input
+        RegisteredLeafInvocation.FindAttribute(property) is { } input
             ? input.Key ?? property.Name
             : name;
 
     private static Contracts.ActivityInputDescriptor? ReadInput(PropertyInfo property,
         IReadOnlyDictionary<string, Contracts.SecretBindingRefusalReason> secretRefusals)
     {
-        if (InstalledActivities.FindAttribute(property) is not { } input)
+        if (RegisteredLeafInvocation.FindAttribute(property) is not { } input)
             return null;
 
         var type = TypeReferenceFactory.FromClrType(property.PropertyType, TypeAliasConvention.CanonicalAlias);

@@ -24,11 +24,11 @@ public static class OrderStatechart
              new("shipment-released", 2, "ReleasingShipment", "ReleasingStock", VisitMode.Reenter, "shipment-released"),
              new("stock-released", 3, "ReleasingStock", "Reversed", VisitMode.Reenter, "stock-released")]);
         var machine = Wf.Node<StateMachine>(Node, ("StructuralDefinition", Binding.Literal(chart)))
-            .With(Wf.Sequence("prepare", Wf.WriteLine("reserve-stock", Binding.Literal("reserve stock")),
-                    Wf.WriteLine("book-shipment", Binding.Literal("book shipment"))),
-                Wf.WriteLine("fulfill", Binding.Literal("fulfill order")),
-                Wf.WriteLine("reverse-shipment", Binding.Literal("release shipment")),
-                Wf.WriteLine("release-stock", Binding.Literal("release stock")));
+            .With(Wf.Sequence("prepare", TestWf.WriteLine("reserve-stock", Binding.Literal("reserve stock")),
+                    TestWf.WriteLine("book-shipment", Binding.Literal("book shipment"))),
+                TestWf.WriteLine("fulfill", Binding.Literal("fulfill order")),
+                TestWf.WriteLine("reverse-shipment", Binding.Literal("release shipment")),
+                TestWf.WriteLine("release-stock", Binding.Literal("release stock")));
         return Wf.Workflow(Definition, machine);
     }
 

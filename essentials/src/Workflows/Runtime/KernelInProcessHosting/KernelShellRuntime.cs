@@ -135,8 +135,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             Scripts = new ScopedScripts(scopes),
-            Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
-            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope, ConnectionTenantFor),
+            RunRegisteredLeaf = RunRegisteredLeafAsync,
             HostedComposites = new InstalledComposites(scopes),
             UserTaskJobs = userTasks,
             AssignmentCapture = assignmentCapture,
@@ -611,33 +610,16 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }
     }
 
-    private sealed class ScopedDecisions(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeDecisions
-    {
-        public async ValueTask<NativeDecisionResult> EvaluateAsync(NativeDecisionInvocation invocation, CancellationToken cancellationToken)
-        {
-            if (!string.Equals(invocation.Tenant, persistenceScope.Value, StringComparison.Ordinal))
-                return new("Refused", null, new("decisions.invalid-pin", "The decision invocation belongs to another tenant."));
-            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            return await scope.ServiceProvider.GetRequiredService<INativeDecisions>().EvaluateAsync(invocation, cancellationToken);
-        }
-    }
-
-    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does. Its
+    // An installed activity gets its services from a scope of the shell's partition, one per activation. Its
     // connections and its credentials' secrets are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
     // under the shell's own Test Run namespace (#6396, spec 1261), as ApplyHttpConnectionAsync applies them to a protected job.
-    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope,
-        Func<string?, string?> connectionTenant) : INativeHostedActivities
+    private async ValueTask<Transition> RunRegisteredLeafAsync(NativeHostedCall call, CancellationToken cancellationToken)
     {
-        public async ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken)
-        {
-            // The runner disposes the scope while what the activity revealed is still registered, so a disposal failure is
-            // masked too; disposing it again here is a no-op unless the runner never got the scope.
-            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            // Spec 1263: a credential's secret is read under the tenant whose connections the run gets, so the same runs get both.
-            var admitted = connectionTenant(call.Tenant);
-            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunInScopeAsync(scope, call, cancellationToken,
-                appliesConnections: admitted is not null, secretTenant: admitted);
-        }
+        // The invoker disposes the scope before releasing the mask, so a disposal failure is masked too.
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var admitted = ConnectionTenantFor(call.Tenant);
+        return await scope.ServiceProvider.GetRequiredService<RegisteredLeafInvocation>().RunInScopeAsync(scope, call, cancellationToken,
+            appliesConnections: admitted is not null, secretTenant: admitted);
     }
 
     /// <summary>

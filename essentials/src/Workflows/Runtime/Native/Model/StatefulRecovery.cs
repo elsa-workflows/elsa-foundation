@@ -27,6 +27,6 @@ internal static class NativeStatefulRecovery
 }
 internal sealed partial class Burst
 {
-    private bool RecoverableKind(Node node) => typeof(ILeaf).IsAssignableFrom(node.Type) ||
+    private bool RecoverableKind(Node node) => node.Type == typeof(RegisteredLeaf) || typeof(ILeaf).IsAssignableFrom(node.Type) ||
         NativeInterventions.Policy(_s) >= 3 && !node.External && typeof(IStateful).IsAssignableFrom(node.Type);
 }

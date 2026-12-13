@@ -1,8 +1,9 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
 using Xunit;
 
 namespace Elsa.Activities.Runtime.Tests;
+
+using Elsa.Activities.Runtime.Core.Models;
 
 /// <summary>Spec 1208 FR-001 to FR-006: the three states of an outcome selection and their guards.</summary>
 public sealed class OutcomeSelectionTests

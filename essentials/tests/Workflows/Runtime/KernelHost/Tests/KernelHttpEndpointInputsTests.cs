@@ -113,8 +113,8 @@ public sealed class KernelHttpEndpointInputsTests
             Node("http", Types.HttpEndpoint, [Literal("Path", "uploads", "String"), Literal("CanStartWorkflow", true, "Boolean")]),
             WriteLine("files", Result("text", "http", "Files")), WriteLine("file", ResultMember("text", "http", "File", "fileName")))));
 
-        Assert.Equal(new Native.ResultBinding("http", "Files"), workflow.Nodes["files"].Inputs["Text"]);
-        Assert.Equal(new Native.ResultBinding("http", "File.fileName"), workflow.Nodes["file"].Inputs["Text"]);
+        Assert.Equal(new Native.ResultBinding("http", "Files"), workflow.Nodes["files"].Inputs["text"]);
+        Assert.Equal(new Native.ResultBinding("http", "File.fileName"), workflow.Nodes["file"].Inputs["text"]);
     }
 
     // ---- route table ---------------------------------------------------------------------------------------------------

@@ -152,13 +152,13 @@ internal static class InlineRootPromotionChecks
 
             async Task QualifyLaterNativeAsync()
             {
-                var workflow = new Workflow("inline-native", Wf.Sequence("steps", Wf.WriteLine("before", "volatile work"),
-                    Wf.Delay("one", 100), Wf.Delay("two", 100), Wf.Event("wait", "resume"), Wf.WriteLine("after", "cold work")))
+                var workflow = new Workflow("inline-native", Wf.Sequence("steps", TestWf.WriteLine("before", "volatile work"),
+                    Wf.Delay("one", 100), Wf.Delay("two", 100), Wf.Event("wait", "resume"), TestWf.WriteLine("after", "cold work")))
                     { ExecutableSelection = "private-125-material" };
                 var shortWait = new Workflow("inline-wait", Wf.Event("event", "no-message")) { ExecutableSelection = "private-125-wait" };
-                var pure = new Workflow("inline-pure", Wf.WriteLine("pure", "pure work")) { ExecutableSelection = "private-125-pure" };
+                var pure = new Workflow("inline-pure", TestWf.WriteLine("pure", "pure work")) { ExecutableSelection = "private-125-pure" };
                 var longTimer = new Workflow("inline-long-timer", Wf.Sequence("run", Wf.Delay("long", 2_800),
-                    Wf.WriteLine("finish", "durable timer finished"))) { ExecutableSelection = "private-125-timer" };
+                    TestWf.WriteLine("finish", "durable timer finished"))) { ExecutableSelection = "private-125-timer" };
                 var earlyTimers = new Workflow("inline-earlier-timer", Wf.Parallel("both", null,
                     Wf.Delay("first", 100), Wf.Delay("earlier", 1_100))) { ExecutableSelection = "private-125-earlier-timer" };
                 var job = new Node("timed", typeof(CallService)) { JobTimeout = TimeSpan.FromSeconds(3) };
@@ -174,15 +174,15 @@ internal static class InlineRootPromotionChecks
                 var parent = new Workflow("inline-parent", Wf.Sequence("run", Wf.Delay("short", 60),
                     Wf.Dispatch("dispatch", selectedChild.Id, wait: true), Wf.SetOutput("parent", "result", Binding.Result("dispatch", "Output.value"))))
                     { ExecutableSelection = "private-125-parent" };
-                var parkWorkflow = new Workflow("inline-park", Wf.Sequence("run", Wf.WriteLine("once", "before inline Park"), Wf.Delay("failed-timer", 90),
-                    Wf.Node<FailAfterLocalTimer>("trigger-failure"), Wf.WriteLine("after", "after inline Park")))
+                var parkWorkflow = new Workflow("inline-park", Wf.Sequence("run", TestWf.WriteLine("once", "before inline Park"), Wf.Delay("failed-timer", 90),
+                    Wf.Node<FailAfterLocalTimer>("trigger-failure"), TestWf.WriteLine("after", "after inline Park")))
                     { ExecutableSelection = "private-125-park" };
                 var initialParkWorkflow = new Workflow("inline-park-first", Wf.Sequence("run", Wf.Node<FailInitialTurn>("first-failure"),
                     Wf.SetOutput("result", "input", Binding.Var("input", "marker")))) { ExecutableSelection = "private-125-initial-park" };
                 var orderedParkWorkflow = new Workflow("inline-park-ordered", Wf.Parallel("fork", null,
-                    Wf.Sequence("left", Wf.Delay("left-timer", 90), Wf.Node<FailOrderedTurn>("ordered-failure"), Wf.WriteLine("left-output", "left after recovery")),
-                    Wf.Sequence("right", Wf.Delay("right-timer", 90), Wf.WriteLine("right-output", "right after recovery")),
-                    Wf.Sequence("later", Wf.Delay("later-timer", 1_200), Wf.WriteLine("later-output", "later after recovery"))))
+                    Wf.Sequence("left", Wf.Delay("left-timer", 90), Wf.Node<FailOrderedTurn>("ordered-failure"), TestWf.WriteLine("left-output", "left after recovery")),
+                    Wf.Sequence("right", Wf.Delay("right-timer", 90), TestWf.WriteLine("right-output", "right after recovery")),
+                    Wf.Sequence("later", Wf.Delay("later-timer", 1_200), TestWf.WriteLine("later-output", "later after recovery"))))
                     { ExecutableSelection = "private-125-ordered-park" };
                 var shortJob = new Node("short-job", typeof(PostgresRootTimedJobSettlement.ControlledJob)) { JobTimeout = TimeSpan.FromMilliseconds(900) };
                 var catchTimeout = Wf.Node<PostgresRootTimedJobSettlement.CatchTimeout>("catch-timeout").With(shortJob);

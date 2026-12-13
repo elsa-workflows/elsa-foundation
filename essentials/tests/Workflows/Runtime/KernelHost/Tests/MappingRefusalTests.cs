@@ -262,11 +262,20 @@ public sealed class MappingRefusalTests
     {
         AssertBinding(Refused(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", "admins", "String")]))),
             "in", "Policy");
-        AssertBinding(Refused(Sequence("root", WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String")))), "w", "color");
         AssertBinding(Refused(Sequence("root", Node("delay", Types.Delay, [VariableRead("Duration", "v-d")])), Variable("v-d", "d")), "delay", "Duration");
 
         // A null policy is what Native does.
         NativeExecutableMapper.Map(Executable(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", null, "String")]))));
+    }
+
+    [Fact]
+    public async Task An_unknown_registered_primitive_input_faults_before_execution()
+    {
+        var node = WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String"));
+        var run = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(node)));
+
+        Assert.Equal(Kernel.Foundation.Contracts.ActorStatus.Faulted, run.Status);
+        Assert.Equal("hosted.input-unknown", run.SubStatus);
     }
 
     [Fact]
@@ -321,7 +330,7 @@ public sealed class MappingRefusalTests
 
         var node = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All).Nodes["script"];
 
-        Assert.Equal(typeof(Kernel.Native.RunJavaScript), node.Type);
+        Assert.Equal(typeof(Kernel.Native.RegisteredLeaf), node.Type);
         Assert.Equal(new Kernel.Native.HostVariableRead("total", "total"), Assert.Single(node.Script!.Variables));
     }
 
@@ -339,10 +348,13 @@ public sealed class MappingRefusalTests
     {
         // #6694: a capture's conversion is applied when it is written. JSON into a registered type needs the host's type
         // registry, and formatted content is converted by a profile only, so both stay refused, by name.
-        var typed = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
-            captures: [Capture("ResponseBody", "order", JsonText("AcmeOrder"))])), Variable("v-o", "order"));
-        var formatted = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
-            captures: [Capture("ResponseBody", "status", Plan("String", "Any", ValueConversionOperation.CanonicalAny, ValueRepresentation.FormattedContent))])), Variable("v-s", "status"));
+        var typed = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(Executable(
+            Sequence("root", SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
+                captures: [Capture("ResponseBody", "order", JsonText("AcmeOrder"))])), Variable("v-o", "order"))));
+        var formatted = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(Executable(
+            Sequence("root", SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
+                captures: [Capture("ResponseBody", "status", Plan("String", "Any", ValueConversionOperation.CanonicalAny, ValueRepresentation.FormattedContent))])),
+            Variable("v-s", "status"))));
 
         AssertBinding(typed, "send", "ResponseBody");
         Assert.Contains("This host applies no elsa.json@1 conversion from String to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
@@ -491,7 +503,7 @@ public sealed class MappingRefusalTests
 
         // The inner loop's own item maps.
         var workflow = NativeExecutableMapper.Map(Executable(NestedForEach(VariableRead("text", "currentItem", scope: "inner"))));
-        Assert.Equal(new Kernel.Native.VariableBinding("currentItem"), workflow.Nodes["reader"].Inputs["Text"]);
+        Assert.Equal(new Kernel.Native.VariableBinding("currentItem"), workflow.Nodes["reader"].Inputs["text"]);
     }
 
     [Fact]

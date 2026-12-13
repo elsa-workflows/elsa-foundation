@@ -158,6 +158,8 @@ public sealed record Connection(string Source, string Target, string Outcome = "
 /// <summary>One node of a definition: an activity type, its input bindings, its children and (for a flowchart) its connections.</summary>
 public sealed class Node(string id, Type type)
 {
+    private static readonly ConcurrentDictionary<Type, bool> NativeFirstBurstTypes = new();
+
     public string Id { get; } = id;
     public Type Type { get; } = type;
     public Dictionary<string, Binding> Inputs { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -197,13 +199,18 @@ public sealed class Node(string id, Type type)
     public bool FaultsOnLostUpdate { get; init; }
     /// <summary>The exact immutable dependency selected at compilation for this Dispatch Workflow in a Test Run.</summary>
     public TestRunChildSelection? TestRunChild { get; init; }
-    /// <summary>For a <see cref="HostedActivity"/> or a <see cref="HostedComposite"/>: the installed .NET activity it runs.</summary>
+    /// <summary>For a registered leaf or composite: the .NET activity it runs.</summary>
     internal HostedActivityRef? Hosted { get; init; }
     /// <summary>
     /// For a <see cref="HostedComposite"/>: the structure publication compiled for the node (its payload), which the installed
     /// composite reads (spec 1265). Part of the node's recovery material.
     /// </summary>
     internal JsonNode? Structure { get; init; }
+    internal bool? RegisteredFirstBurst { get; init; }
+    internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
+        (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
+            type.IsDefined(typeof(EffectFreeAttribute), inherit: false) ||
+            type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));
     internal bool External, Background;
 }
 
@@ -228,7 +235,7 @@ public sealed class Workflow
 
         void Validate(Node node, Node? parent)
         {
-            if ((node.Type == typeof(HostedActivity) || node.Type == typeof(HostedComposite)) != (node.Hosted is not null))
+            if ((node.Type == typeof(RegisteredLeaf) || node.Type == typeof(HostedComposite)) != (node.Hosted is not null))
                 throw new InvalidOperationException(node.Hosted is null
                     ? $"Hosted activity '{node.Id}' in '{id}' names no installed activity."
                     : $"Node '{node.Id}' in '{id}' names an installed activity and is no hosted activity.");
@@ -236,9 +243,9 @@ public sealed class Workflow
                 throw new InvalidOperationException($"Hosted activity '{node.Id}' in '{id}' names no installed activity.");
             if (node.Structure is not null && node.Type != typeof(HostedComposite))
                 throw new InvalidOperationException($"Node '{node.Id}' in '{id}' carries a compiled structure and is no installed composite.");
-            node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true } && node.Type == typeof(HostedActivity);
+            node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true } && node.Type == typeof(RegisteredLeaf);
             // An installed activity runs in the background by its own placement (spec 1263); any other by its class.
-            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Type == typeof(HostedActivity) && node.Hosted?.Background is not null;
+            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Type == typeof(RegisteredLeaf) && node.Hosted?.Background is not null;
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
             if (node.Type == typeof(Switch)) Switch.Validate(node, id);
@@ -414,8 +421,7 @@ internal static class Hydrator
 
     public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false, Action<string>? substituted = null)
     {
-        if (node.Hosted is { } hosted)
-            return node.Type == typeof(HostedComposite) ? new HostedComposite { Ref = hosted } : new HostedActivity { Ref = hosted, Inputs = HostedInputs(node, evaluate) };
+        if (node.Type == typeof(HostedComposite)) return new HostedComposite { Ref = node.Hosted! };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
         foreach (var property in Of(node.Type))
             if (node.Inputs.TryGetValue(property.Name, out var binding))
@@ -476,8 +482,7 @@ internal static class Hydrator
 
     public static ActivityBase Create(Node node, JsonObject snapshot)
     {
-        if (node.Hosted is { } hosted)
-            return node.Type == typeof(HostedComposite) ? new HostedComposite { Ref = hosted } : new HostedActivity { Ref = hosted, Inputs = (JsonObject)snapshot.DeepClone() };
+        if (node.Type == typeof(HostedComposite)) return new HostedComposite { Ref = node.Hosted! };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
         foreach (var property in Of(node.Type))
             if (snapshot.TryGetPropertyValue(property.Name, out var value)) property.SetValue(activity, Values.To(value, property.PropertyType));

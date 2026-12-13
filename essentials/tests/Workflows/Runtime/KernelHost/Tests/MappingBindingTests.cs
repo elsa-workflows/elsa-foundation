@@ -21,7 +21,7 @@ public sealed class MappingBindingTests
         return NativeExecutableMapper.Map(Executable(Sequence("root", [.. producers, .. consumers]), Variable("v-order", "order"), Variable("v-n", "n", 1, "Int32")));
     }
 
-    private static Native.Binding Read(Native.Workflow workflow, int index) => workflow.Nodes[$"w{index}"].Inputs["Text"];
+    private static Native.Binding Read(Native.Workflow workflow, int index) => workflow.Nodes[$"w{index}"].Inputs["text"];
 
     [Fact]
     public void Literals_variables_and_request_reads_map_with_their_member_paths()
@@ -139,7 +139,7 @@ public sealed class MappingBindingTests
         var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-order", "order"), Variable("v-out", "out")));
 
         Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("order", "order") },
-            Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["item"].Inputs["Text"]).VariableReads);
+            Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["item"].Inputs["text"]).VariableReads);
         var body = Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["body-output"].Inputs["Value"]).VariableReads!;
         Assert.Equal(new Native.HostVariableRead("total", "total"), body[0]);
         Assert.Equal(("order", (string?)null), (body[1].Name, body[1].Variable));
@@ -214,7 +214,7 @@ public sealed class MappingBindingTests
         var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
 
         // Outside the body each list ends with the workflow's variable, which the placed activity's capture needs.
-        IReadOnlyList<Native.HostVariableRead> All(string node) => Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs["Text"]).VariableReads!;
+        IReadOnlyList<Native.HostVariableRead> All(string node) => Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs["text"]).VariableReads!;
         IReadOnlyList<Native.HostVariableRead> Reads(string node)
         {
             Assert.Equal(new Native.HostVariableRead("out", "out"), All(node)[^1]);
@@ -250,7 +250,7 @@ public sealed class MappingBindingTests
             Structure("elsa.foreach.structure", new { body = "line" }), [Slot("ForEach.Body", line)]);
         var workflow = NativeExecutableMapper.Map(Executable(root));
 
-        var names = Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["line"].Inputs["Text"]).VariableReads!.Select(read => read.Name);
+        var names = Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["line"].Inputs["text"]).VariableReads!.Select(read => read.Name);
         Assert.Equal(listed, names.Contains("currentIndex"));
     }
 
@@ -294,7 +294,7 @@ public sealed class MappingBindingTests
         if (!refused)
         {
             var mapped = Map().Nodes["inside"];
-            if (!set) Assert.Equal(new Native.VariableBinding(name), mapped.Inputs["Text"]);
+            if (!set) Assert.Equal(new Native.VariableBinding(name), mapped.Inputs["text"]);
             return;
         }
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => Map());
@@ -315,7 +315,7 @@ public sealed class MappingBindingTests
             Sequence("root", WriteLine("w0", Expression("text", "JavaScript", "variables[args.key]", "String", fallback: fallback))),
             Variable("v-order", "order")));
 
-        var reads = Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["w0"].Inputs["Text"]).VariableReads!;
+        var reads = Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["w0"].Inputs["text"]).VariableReads!;
         Assert.Equal(new Native.HostVariableRead("order", "order"), reads[0]);
         Assert.Equal(["local", "ghost"], reads.Skip(1).Select(read => read.Name));
         Assert.All(reads.Skip(1), read => Assert.Null(read.Variable));
