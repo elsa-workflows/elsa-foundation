@@ -2,13 +2,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Activities.Runtime.Core.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
 /// <summary>Exposes just the state staged by this invocation to the registration's constructor.</summary>
-internal sealed class WorkflowStateActivation(IServiceProvider services, Native.INativeStepState? state)
-    : IServiceProvider, IActivityWorkflowState, IStepWorkflowState, IDisposable
+internal sealed class WorkflowStateActivation(IServiceProvider services, Native.INativeStepState state)
+    : IKeyedServiceProvider, IServiceProviderIsKeyedService, IActivityWorkflowState, IStepWorkflowState, IDisposable
 {
     private readonly object _gate = new();
     private Native.INativeStepState? _state = state;
@@ -20,9 +21,36 @@ internal sealed class WorkflowStateActivation(IServiceProvider services, Native.
 
     object? IServiceProvider.GetService(Type serviceType)
     {
-        if (serviceType != typeof(IActivityWorkflowState)) return services.GetService(serviceType);
-        lock (_gate) return _state is null ? null : this;
+        if (serviceType == typeof(IActivityWorkflowState))
+        {
+            lock (_gate) return _state is null ? null : this;
+        }
+        var service = services.GetService(serviceType);
+        return service switch
+        {
+            IServiceProviderIsKeyedService when serviceType == typeof(IServiceProviderIsKeyedService) => this,
+            IServiceProviderIsService when serviceType == typeof(IServiceProviderIsService) => this,
+            _ => service
+        };
     }
+
+    object? IKeyedServiceProvider.GetKeyedService(Type serviceType, object? serviceKey) =>
+        services.GetKeyedService(serviceType, serviceKey);
+
+    object IKeyedServiceProvider.GetRequiredKeyedService(Type serviceType, object? serviceKey) =>
+        services.GetRequiredKeyedService(serviceType, serviceKey);
+
+    bool IServiceProviderIsService.IsService(Type serviceType)
+    {
+        if (serviceType == typeof(IActivityWorkflowState))
+        {
+            lock (_gate) return _state is not null;
+        }
+        return services.GetRequiredService<IServiceProviderIsService>().IsService(serviceType);
+    }
+
+    bool IServiceProviderIsKeyedService.IsKeyedService(Type serviceType, object? serviceKey) =>
+        services.GetRequiredService<IServiceProviderIsKeyedService>().IsKeyedService(serviceType, serviceKey);
 
     public bool TryGetOutput(string name, out JsonElement value)
     {
@@ -44,9 +72,18 @@ internal sealed class WorkflowStateActivation(IServiceProvider services, Native.
         {
             var current = Current;
             var key = RequireName(name);
-            if (value.ValueKind == JsonValueKind.Undefined)
-                throw Refuse("A workflow output requires a JSON value, which may be explicit null.");
-            current.SetOutput(key, JsonNode.Parse(value.GetRawText()));
+            JsonNode? output;
+            const string invalidOutput = "A workflow output requires a usable JSON value, which may be explicit null.";
+            try
+            {
+                if (value.ValueKind == JsonValueKind.Undefined) throw Refuse(invalidOutput);
+                output = JsonNode.Parse(value.GetRawText());
+            }
+            catch (Exception error) when (error is ObjectDisposedException or JsonException)
+            {
+                throw Refuse(invalidOutput);
+            }
+            current.SetOutput(key, output);
         }
     }
 
