@@ -85,7 +85,7 @@ public sealed partial class SendHttpRequest(
     [ActivityInput(Key = nameof(Method), DefaultValue = "GET", DefaultSyntax = "Literal", Options = ["GET", "POST", "PUT", "DELETE", "HEAD"], Tier = InputTier.Essential)]
     public string? Method { get; set; } = "GET";
 
-    /// <summary>Optional request body content, serialized as a UTF-8 string. Empty text sends an empty body; null sends none.</summary>
+    /// <summary>Optional request body text, encoded with the declared charset or UTF-8. Empty text sends an empty body; null sends none.</summary>
     [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential)]
     public string? Content { get; set; }
 
@@ -123,6 +123,17 @@ public sealed partial class SendHttpRequest(
         var method = Method;
         method = string.IsNullOrWhiteSpace(method) ? "GET" : method.Trim();
 
+        var requestBody = Content;
+        MediaTypeHeaderValue? mediaType = null;
+        var encoding = Encoding.UTF8;
+        if (requestBody is not null)
+        {
+            if (!MediaTypeHeaderValue.TryParse(string.IsNullOrWhiteSpace(ContentType) ? "text/plain" : ContentType.Trim(), out mediaType))
+                return InvalidRequest(nameof(ContentType), "Use a valid media type.");
+            if (!TryResolveCharset(mediaType, out encoding))
+                return InvalidRequest(nameof(ContentType), "Use a charset this host encodes.");
+        }
+
         var client = httpClientFactory.CreateClient(HttpActivityConstants.HttpClientName);
         var effectiveTimeout = Timeout is { } t && t > TimeSpan.Zero ? t : httpActivityOptions.Value.DefaultTimeout;
 
@@ -131,7 +142,7 @@ public sealed partial class SendHttpRequest(
 
         try
         {
-            using var first = await CreateRequestAsync(url, method, refreshCredentials: false, context, timeoutCts.Token);
+            using var first = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: false, context, timeoutCts.Token);
             var canRetry = first.Options.TryGetValue(HttpConnectionApplyOptions.HasRefreshableState, out var refreshable) && refreshable;
             if (canRetry && first.Content is not null)
                 await first.Content.LoadIntoBufferAsync(timeoutCts.Token);
@@ -140,7 +151,7 @@ public sealed partial class SendHttpRequest(
             if ((int)response.StatusCode == 401 && canRetry)
             {
                 response.Dispose();
-                using var retry = await CreateRequestAsync(url, method, refreshCredentials: true, context, timeoutCts.Token);
+                using var retry = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: true, context, timeoutCts.Token);
                 response = await client.SendAsync(retry, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
             }
 
@@ -173,13 +184,20 @@ public sealed partial class SendHttpRequest(
     private async ValueTask<HttpRequestMessage> CreateRequestAsync(
         Uri url,
         string method,
+        string? body,
+        MediaTypeHeaderValue? mediaType,
+        Encoding encoding,
         bool refreshCredentials,
         ActivityExecutionContext context,
         CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(new HttpMethod(method), url);
         AddHeaders(request);
-        AddContent(request);
+        if (body is not null)
+        {
+            request.Content = new StringContent(body, encoding);
+            request.Content.Headers.ContentType = mediaType;
+        }
         if (refreshCredentials)
             request.Options.Set(HttpConnectionApplyOptions.RefreshCredentials, true);
         await connectionApplicator.ApplyAsync(request, Connection, context, cancellationToken);
@@ -201,18 +219,24 @@ public sealed partial class SendHttpRequest(
         }
     }
 
-    private void AddContent(HttpRequestMessage request)
+    private static bool TryResolveCharset(MediaTypeHeaderValue mediaType, out Encoding encoding)
     {
-        // Empty text is a body, as in Elsa 3: it is sent with its content type (spec 1250 FR-008).
-        if (Content is null)
-            return;
+        encoding = Encoding.UTF8;
+        if (mediaType.CharSet is not { Length: > 0 } charset)
+        {
+            mediaType.CharSet = encoding.WebName;
+            return true;
+        }
 
-        var mediaType = MediaTypeHeaderValue.Parse(string.IsNullOrWhiteSpace(ContentType) ? "text/plain" : ContentType.Trim());
-        var encoding = mediaType.CharSet is { Length: > 0 } charset ? Encoding.GetEncoding(charset.Trim('"')) : Encoding.UTF8;
-        mediaType.CharSet ??= encoding.WebName;
-        var content = new StringContent(Content, encoding);
-        content.Headers.ContentType = mediaType;
-        request.Content = content;
+        try
+        {
+            encoding = Encoding.GetEncoding(charset.Trim('"'));
+            return true;
+        }
+        catch (Exception unknown) when (unknown is ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private string DetermineResponseOutcome(int status, bool isSuccess)

@@ -685,8 +685,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// the in-flight frames of that node; acceptable before the first stable release (ADR 0101 decision 4).
     /// </summary>
     internal static string TypeKey(Node node) => node.Hosted is { } hosted
-        // Existing registered jobs use this prefix in their saved frame.
-        ? hosted.PersistedFrameType ?? (node.Type == typeof(RegisteredLeaf) ? "Kernel.Native.HostedActivity" : node.Type.FullName) + ":" + hosted.Activity
+        // A module may retain the entire discriminator of its old committed frames. Other registered jobs keep the bridge prefix.
+        ? hosted.PersistedFrameType ?? ((node.Type == typeof(RegisteredLeaf) ? "Kernel.Native.HostedActivity" : node.Type.FullName) + ":" + hosted.Activity)
         : node.Type.FullName!;
 
     private bool EndOnSavedStateMismatch(Frame frame)

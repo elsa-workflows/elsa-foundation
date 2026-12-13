@@ -392,13 +392,16 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
         RequiredResultPaths.SequenceEqual(other.RequiredResultPaths) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
-        Background == other.Background && PersistedFrameType == other.PersistedFrameType && SameSecrets(Secrets, other.Secrets);
+        Background == other.Background && PersistedFrameType == other.PersistedFrameType &&
+        AccessesWorkflowState == other.AccessesWorkflowState && UsesScripts == other.UsesScripts && UsesDecisions == other.UsesDecisions &&
+        SameSecrets(Secrets, other.Secrets);
 
     private static bool SameSecrets(IReadOnlyDictionary<string, NativeSecretReference>? left, IReadOnlyDictionary<string, NativeSecretReference>? right) =>
         (left?.Count ?? 0) == (right?.Count ?? 0) &&
         (left ?? new Dictionary<string, NativeSecretReference>()).All(pair => right!.TryGetValue(pair.Key, out var other) && pair.Value == other);
 
-    public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count);
+    public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count,
+        AccessesWorkflowState, UsesScripts, UsesDecisions);
 }
 
 /// <summary>

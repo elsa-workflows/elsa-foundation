@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Runtime.Core.Models;
+using RuntimeActivity = Elsa.Activities.Runtime.Core.Contracts.IActivity;
 using Elsa.Activities.Testing;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
@@ -88,6 +90,26 @@ public sealed class SendHttpRequestParityTests
         Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
         Assert.Equal(new byte[] { 0xe9 }, body);
         Assert.Equal("iso-8859-1", charset);
+    }
+
+    [Theory]
+    [InlineData("text/plain; charset=not-a-real-charset", "Use a charset this host encodes.")]
+    [InlineData("malformed type", "Use a valid media type.")]
+    public async Task Invalid_content_type_faults_without_sending(string contentType, string message)
+    {
+        await using var host = NewHost();
+        var activity = ActivatorUtilities.CreateInstance<SendHttpRequest>(host);
+        activity.Url = new Uri("https://example.test/resource");
+        activity.Content = "body";
+        activity.ContentType = contentType;
+
+        var transition = await ((RuntimeActivity)activity).ExecuteAsync(
+            new("wfexec-http", "actexec-http", "attempt-http", "node-send-http", CancellationToken.None));
+
+        var fault = Assert.IsAssignableFrom<IActivityFaultTransition>(transition);
+        Assert.Equal("http.request.invalid", fault.Fault.Code);
+        Assert.Contains(message, fault.Fault.Message, StringComparison.Ordinal);
+        Assert.Empty(_requests);
     }
 
     [Fact]

@@ -217,14 +217,8 @@ public sealed partial class SendHttpRequest
         if (content is not null && plain != "")
         {
             mediaType ??= new MediaTypeHeaderValue(plain is null ? "application/json" : "text/plain");
-            var encoding = Encoding.UTF8;
-            if (mediaType.CharSet is { Length: > 0 } charset)
-                try { encoding = Encoding.GetEncoding(charset.Trim('"')); }
-                catch (Exception unknown) when (unknown is ArgumentException or NotSupportedException)
-                {
-                    return (nameof(ContentType), "Use a charset this host encodes.");
-                }
-            else mediaType.CharSet = "utf-8";
+            if (!TryResolveCharset(mediaType, out var encoding))
+                return (nameof(ContentType), "Use a charset this host encodes.");
             request.Content = new StringContent(plain ?? content.ToJsonString(), encoding);
             request.Content.Headers.ContentType = mediaType;
         }
