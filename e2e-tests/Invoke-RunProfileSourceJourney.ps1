@@ -139,8 +139,9 @@ function Get-RunProfileProcessForSnapshot {
             $process.Dispose()
             return $null
         }
-        $startTimeTicks = $process.StartTime.ToUniversalTime().Ticks
-        if ($startTimeTicks -ne [long]$Snapshot.StartTimeTicks) {
+        # The process can exit after HasExited and before StartTime is read.
+        $startTime = $process.StartTime
+        if ($null -eq $startTime -or $startTime.ToUniversalTime().Ticks -ne [long]$Snapshot.StartTimeTicks) {
             $process.Dispose()
             return $null
         }
