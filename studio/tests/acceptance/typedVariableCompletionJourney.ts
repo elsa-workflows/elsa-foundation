@@ -213,6 +213,8 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   expect(plainSave.ok(), "Studio saved the untyped variable expression").toBe(true);
   expect(await source()).toBe(plainSource);
   await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  // Dismiss the automatic completion from typing before testing the explicit shortcut.
+  await page.keyboard.press("Escape");
   await complete("variables.plain.");
   await expect(page.getByRole("status").filter({ hasText: /^No suggestions$/ })).toBeVisible();
   await expect(list()).toHaveCount(0);
