@@ -12,11 +12,10 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
     public ActivityRegistration? Find(string type, string version) =>
         _declared.Find(type, version) is { } registration ? WithKernelAvailability(registration) : null;
 
-    // A composite on the public contract runs through the engine's installed-composite node (spec 1265); a leaf or a waiting
-    // activity on it does not run on this host yet.
+    // Waiting activities on the public contract still need the engine's generic waits.
     private static ActivityRegistration WithKernelAvailability(ActivityRegistration registration) =>
         registration.Unavailable is not null || LegacyActivitySource.BridgeFor(registration) is not null ||
-        registration.Descriptor.Kind == ActivityKind.Composite
+        registration.Descriptor.Kind is ActivityKind.Composite or ActivityKind.Leaf
             ? registration
             : new(registration.Descriptor, registration.Create,
                 $"This host does not run the implementation registered for {registration.Descriptor.Type} {registration.Descriptor.Version} yet.",

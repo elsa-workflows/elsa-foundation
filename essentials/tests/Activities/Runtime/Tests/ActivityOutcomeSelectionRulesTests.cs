@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Runtime.Services;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -7,6 +6,8 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 
 namespace Elsa.Activities.Runtime.Tests;
+
+using Elsa.Activities.Runtime.Core.Models;
 
 /// <summary>
 /// Spec 1208 FR-002a, FR-016, FR-017, FR-018 and US3: the run-time check of a selection against the node's pinned

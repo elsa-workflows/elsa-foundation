@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.Hosting;
+using Elsa.Activities.Http;
+using Elsa.Activities.Http.Constants;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Models;
 using Elsa.Connections.Extensions;
@@ -64,7 +66,7 @@ public sealed class KernelShellHttpConnectionTests
                 ? context.Request.Query["key"].ToString()
                 : System.Net.Http.Headers.AuthenticationHeaderValue.Parse(authorization).Parameter!;
             calls.Enqueue((key, authorization, context.Request.Headers.Cookie.ToString(),
-                context.Request.Headers[SendHttpRequest.IdempotencyKeyHeader].ToString()));
+                context.Request.Headers["Idempotency-Key"].ToString()));
             context.Response.Headers.Location = "/redirected?echo=" + Uri.EscapeDataString(key);
             context.Response.Headers.SetCookie = "never-replay=fixture; Path=/";
             context.Response.Headers["x-echo"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(key));
@@ -103,6 +105,7 @@ public sealed class KernelShellHttpConnectionTests
             services.AddSecrets(config);
             services.AddConnections(config);
             new ActorHttpConnectionsFeature().ConfigureServices(services);
+            new KernelActivitiesHttpFeature().ConfigureServices(services);
             var runtime = new SqliteConnectionStringBuilder
             {
                 DataSource = Path.Combine(directory.FullName, "runtime.db"), Pooling = false
@@ -125,7 +128,7 @@ public sealed class KernelShellHttpConnectionTests
                 if (replaceIdempotencyKey)
                 {
                     settings[HttpConnectionSettingKeys.ApiKeyPlacement] = ApiKeyPlacements.Header;
-                    settings[HttpConnectionSettingKeys.ApiKeyHeaderName] = SendHttpRequest.IdempotencyKeyHeader;
+                    settings[HttpConnectionSettingKeys.ApiKeyHeaderName] = "Idempotency-Key";
                 }
                 else if (scheme == HttpAuthSchemes.ApiKey)
                 {
@@ -152,13 +155,18 @@ public sealed class KernelShellHttpConnectionTests
             {
                 var serving = host.GetRequiredService<KernelServing>();
                 var address = receiver.Urls.Single() + "/original";
-                var send = Wf.Node<SendHttpRequest>("send", ("Url", address), ("Method", "GET"), ("Connection", "loopback-partner"));
+                var inputs = new List<Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding>
+                {
+                    Compiled.Literal("Url", address, "Uri"),
+                    Compiled.Literal("Connection", new { connection = "loopback-partner", type = "http" })
+                };
                 if (selectsKey)
-                    send.Inputs["Headers"] = Binding.Literal(new JsonObject { [SendHttpRequest.IdempotencyKeyHeader] = authoredKey });
+                    inputs.Add(Compiled.Literal("RequestHeaders", new Dictionary<string, string> { ["Idempotency-Key"] = authoredKey }));
+                var send = Compiled.MapRegisteredHttp(Compiled.Executable(Compiled.SendHttp("send", [.. inputs]))).Root;
                 await serving.ServeHostWorkflowAsync(Wf.Workflow("bound-send", Wf.Flowchart("steps",
                     [Wf.HttpEndpoint("start", workflowPath), send,
                         Wf.Respond("answer", Binding.Result("send"), contentType: "application/json")],
-                    [new Connection("start", "send", "Done"), new Connection("send", "answer", SendHttpRequest.FailedOutcome)])), token);
+                    [new Connection("start", "send", "Done"), new Connection("send", "answer", HttpActivityOutcomes.Failed)])), token);
                 var handler = new KernelHttpRequestHandler(serving, shell.IngressAsync,
                     host.GetRequiredService<KernelShellStorage>().ReadClockAsync, scope, "/workflows/http",
                     TimeSpan.FromSeconds(10), maxRequestBodyBytes: 4096, enforceRequestTimeout: true);
@@ -183,20 +191,23 @@ public sealed class KernelShellHttpConnectionTests
                     Assert.Equal(200, context.Response.StatusCode);
                     using var result = JsonDocument.Parse(response.ToArray());
                     var data = result.RootElement;
-                    Assert.Equal(302, data.GetProperty("StatusCode").GetInt32());
-                    var body = data.GetProperty("Body");
+                    Assert.Equal(302, data.GetProperty("statusCode").GetInt32());
+                    var raw = data.GetProperty("responseBody").GetString();
                     if (duplicateProperties)
-                        Assert.Equal(duplicateJson, body.GetString());
+                        Assert.Equal(duplicateJson, raw);
                     else
                     {
-                        Assert.False(body.TryGetProperty(echoed, out _));
-                        Assert.Contains("[secret:", body.GetProperty("visible")[0].GetString());
-                        Assert.Equal("ordinary value", body.GetProperty("visible")[1].GetString());
+                        using var decoded = JsonDocument.Parse(raw!);
+                        Assert.False(decoded.RootElement.TryGetProperty(echoed, out _));
+                        Assert.Contains("[secret:", decoded.RootElement.GetProperty("visible")[0].GetString());
+                        Assert.Equal("ordinary value", decoded.RootElement.GetProperty("visible")[1].GetString());
                     }
-                    var headers = data.GetProperty("Headers");
-                    Assert.Contains("[secret:", headers.GetProperty("location").GetString());
-                    Assert.Contains("[secret:", headers.GetProperty("x-echo").GetString());
-                    Assert.False(headers.TryGetProperty("set-cookie", out _));
+                    var headers = data.GetProperty("responseHeaders").EnumerateObject()
+                        .ToDictionary(header => header.Name, header => header.Value, StringComparer.OrdinalIgnoreCase);
+                    Assert.Contains("[secret:", headers["location"][0].GetString());
+                    Assert.Contains("[secret:", headers["x-echo"][0].GetString());
+                    Assert.False(headers.ContainsKey("set-cookie"));
+                    Assert.DoesNotContain(echoed, raw!);
 
                     var actor = new Kernel.Foundation.Contracts.ActorRef(Assert.Single(context.Response.Headers[KernelHttpEdge.WorkflowInstanceIdHeader])!);
                     var reads = await shell.ReadAsync(token);

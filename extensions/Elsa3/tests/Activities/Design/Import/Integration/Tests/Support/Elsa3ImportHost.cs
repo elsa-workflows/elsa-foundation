@@ -176,12 +176,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// When the new host fails to start, nobody owns the stores any more: a test that expects that failure reads them
     /// through this host and then calls <see cref="DeleteStores"/>.
     /// </remarks>
-    public async Task<Elsa3ImportHost> RestartAsync(string? reconcileFolder = null, bool strict = false, bool refuseAllPublications = false)
+    public async Task<Elsa3ImportHost> RestartAsync(string? reconcileFolder = null, bool strict = false, bool refuseAllPublications = false,
+        Action<IServiceCollection>? configureServices = null)
     {
         _ownsRoot = false;
         await DisposeAsync();
         return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root,
-            withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
+            configureServices: configureServices, withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
     }
 
     public IShell Shell { get; }

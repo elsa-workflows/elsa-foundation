@@ -158,7 +158,7 @@ public sealed class KernelShellChildExecutableTests
                 var registry = services.GetRequiredService<KernelServing>().Registry;
                 Check(!registry.Contains(child.Identity.ArtifactId),
                     "the cold installed owner does not serve the unpublished artifact");
-                registry.Add(new Workflow(child.Identity.ArtifactId, Wf.WriteLine("unrelated", "replacement"),
+                registry.Add(new Workflow(child.Identity.ArtifactId, TestWf.WriteLine("unrelated", "replacement"),
                     definition: child.Identity.DefinitionId) { ExecutableSelection = "unrelated material" });
                 var reads = await shell.ReadAsync(token);
                 var ingress = await shell.IngressAsync(token);

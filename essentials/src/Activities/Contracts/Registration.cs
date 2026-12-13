@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Elsa.Primitives.Models;
 
 namespace Elsa.Activities;
@@ -92,6 +93,8 @@ public sealed record ActivityDescriptor(
 {
     public ActivityValueOutcomeDescriptor? ValueOutcomes { get; init; }
     public ActivityResultDescriptor? Result { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AccessesWorkflowState { get; init; }
 }
 
 /// <summary>An activity descriptor and the factory called in the current turn's service scope.</summary>

@@ -54,7 +54,7 @@ public sealed class KernelNamedVariableTests
                 WriteLine("a", VariableRead("text", "v-1")), WriteLine("b", VariableRead("text", "v-2")), WriteLine("c", VariableRead("text", "v-3"))),
             Variable("v-1", "input"), Variable("v-2", "@input"), Variable("v-3", "@@input")));
 
-        Assert.Equal(["@input", "@@input", "@@@input"], new[] { "a", "b", "c" }.Select(node => ((Native.VariableBinding)workflow.Nodes[node].Inputs["Text"]).Name));
+        Assert.Equal(["@input", "@@input", "@@@input"], new[] { "a", "b", "c" }.Select(node => ((Native.VariableBinding)workflow.Nodes[node].Inputs["text"]).Name));
     }
 
     [Fact]
@@ -193,6 +193,6 @@ public sealed class KernelNamedVariableTests
         var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-position", "currentIndex")));
 
         Assert.Equal([new Native.HostVariableRead("currentItem", "currentItem"), new("currentIndex", "@currentIndex")],
-            Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["line"].Inputs["Text"]).VariableReads);
+            Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["line"].Inputs["text"]).VariableReads);
     }
 }

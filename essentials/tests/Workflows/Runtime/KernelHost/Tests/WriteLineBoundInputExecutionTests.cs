@@ -4,6 +4,8 @@ using Xunit;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
+// The installed activity writes to the process console. Restore it before another test can use it.
+[Collection(nameof(WriteLineConsoleCollection))]
 public sealed class WriteLineBoundInputExecutionTests
 {
     [Fact]
@@ -13,10 +15,22 @@ public sealed class WriteLineBoundInputExecutionTests
         var workflow = NativeExecutableMapper.Map(Compiled.Executable(line));
         using var writer = new StringWriter();
 
-        var turn = await NativeTurn.StartAsync(workflow, new NativeExecutionOptions { ConsoleOutput = writer });
-        var output = writer.ToString();
+        var originalOutput = Console.Out;
+        try
+        {
+            Console.SetOut(writer);
+            var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions());
+            Assert.Equal(ActorStatus.Finished, turn.Status);
+        }
+        finally
+        {
+            Console.SetOut(originalOutput);
+        }
 
-        Assert.Equal(ActorStatus.Finished, turn.Status);
+        var output = writer.ToString();
         Assert.Equal("Hello World!", output.Trim());
     }
 }
+
+[CollectionDefinition(nameof(WriteLineConsoleCollection), DisableParallelization = true)]
+public sealed class WriteLineConsoleCollection;

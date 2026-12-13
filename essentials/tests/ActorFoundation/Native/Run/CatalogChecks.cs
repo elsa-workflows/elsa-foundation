@@ -7,8 +7,8 @@ internal static class CatalogChecks
     {
         Console.WriteLine("activity catalog");
         var supported = NativeActivityCatalog.Supported;
-        check(supported.Count == 27 && supported.Values.Distinct().Count() == supported.Count,
-            $"27 declared activities map to their native implementations ({supported.Count})");
+        check(supported.Count == 19 && supported.Values.Distinct().Count() == supported.Count,
+            $"19 declared activities map to their native implementations ({supported.Count})");
         check(supported.All(entry => entry.Key == $"Elsa.{entry.Value.Name}" && typeof(ActivityBase).IsAssignableFrom(entry.Value)),
             "each native bridge uses the activity's declared key");
         check(NativeActivityCatalog.Resolve("Elsa.Switch", "sw") == typeof(Switch) &&
@@ -16,7 +16,11 @@ internal static class CatalogChecks
               NativeActivityCatalog.Resolve(CreateUserTask.ActivityType, "task") == typeof(CreateUserTask),
             "declared keys resolve to their native implementations");
         check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
-              Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" },
+              Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" } &&
+              Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" } &&
+              Refusal("Elsa.SendHttpRequest", "send") is { Node: "send" } &&
+              Refusal("Elsa.RunJavaScript", "script") is { Node: "script" } &&
+              new[] { "WriteLine", "WriteLines", "Fault", "Inline", "Break" }.All(name => Refusal($"Elsa.{name}", "primitive") is { Node: "primitive" }),
             "CLR names and activities without a native implementation do not resolve through the bridge");
     }
 

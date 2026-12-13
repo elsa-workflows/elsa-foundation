@@ -1,8 +1,9 @@
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Xunit;
 
 namespace Elsa.Activities.Runtime.Tests;
+
+using Elsa.Activities.Runtime.Core.Models;
 
 public sealed class ActivityTransitionContractTests
 {

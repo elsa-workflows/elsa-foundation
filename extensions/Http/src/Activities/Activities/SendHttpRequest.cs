@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
@@ -9,7 +11,9 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.Options;
+using Native = Kernel.Native;
 
 namespace Elsa.Activities.Http.Activities;
 
@@ -58,16 +62,19 @@ namespace Elsa.Activities.Http.Activities;
 // a code or the unmatched status code (the Done rule, spec 1208 FR-012a). Done is the no-codes success branch.
 // ResponseTooLarge is the kernel's: it ends there when the body is larger than the host allows (spec 1256).
 [Activity("Elsa.SendHttpRequest", Icon = "Send")]
+[Native.Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = GuardedDefaultTimeoutMilliseconds, TimeoutOutcome = HttpActivityOutcomes.Timeout)]
 [ActivityPalette(Description = "Sends an outbound HTTP request and captures the response.")]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(HttpActivityOutcomes.Failed)]
 [ActivityOutcome(HttpActivityOutcomes.Timeout)]
 [ActivityOutcome(HttpActivityOutcomes.ResponseTooLarge)]
 [ActivityValueOutcomes(nameof(ExpectedStatusCodes), UnmatchedOutcome = HttpActivityOutcomes.UnmatchedStatusCode)]
-public sealed class SendHttpRequest(
+public sealed partial class SendHttpRequest(
     IHttpClientFactory httpClientFactory,
     IOptions<HttpActivityOptions> httpActivityOptions,
-    IHttpConnectionApplicator connectionApplicator) : Activity<SendHttpRequestResult>
+    IHttpConnectionApplicator connectionApplicator,
+    IWorkflowHttpConnectionApplier? guardedConnectionApplier = null,
+    IRuntimeSecretMask? guardedSecretMask = null) : Activity<SendHttpRequestResult>
 {
     /// <summary>The absolute request URL. Required.</summary>
     [ActivityInput(Key = nameof(Url), Tier = InputTier.Essential)]
@@ -78,11 +85,11 @@ public sealed class SendHttpRequest(
     [ActivityInput(Key = nameof(Method), DefaultValue = "GET", DefaultSyntax = "Literal", Options = ["GET", "POST", "PUT", "DELETE", "HEAD"], Tier = InputTier.Essential)]
     public string? Method { get; set; } = "GET";
 
-    /// <summary>Optional request body content, serialized as a UTF-8 string. Empty text sends an empty body; null sends none.</summary>
+    /// <summary>Optional request body text, encoded with the declared charset or UTF-8. Empty text sends an empty body; null sends none.</summary>
     [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential)]
     public string? Content { get; set; }
 
-    /// <summary>Content type (media type) for the request body. Defaults to <c>text/plain</c> when content is present.</summary>
+    /// <summary>Media type and optional charset for the request body. Defaults to <c>text/plain</c> with UTF-8.</summary>
     [ActivityInput(Key = nameof(ContentType), DefaultValue = "text/plain", DefaultSyntax = "Literal", Options = ["text/plain", "application/json"], Tier = InputTier.Optional)]
     public string? ContentType { get; set; }
 
@@ -116,6 +123,17 @@ public sealed class SendHttpRequest(
         var method = Method;
         method = string.IsNullOrWhiteSpace(method) ? "GET" : method.Trim();
 
+        var requestBody = Content;
+        MediaTypeHeaderValue? mediaType = null;
+        var encoding = Encoding.UTF8;
+        if (requestBody is not null)
+        {
+            if (!MediaTypeHeaderValue.TryParse(string.IsNullOrWhiteSpace(ContentType) ? "text/plain" : ContentType.Trim(), out mediaType))
+                return InvalidRequest(nameof(ContentType), "Use a valid media type.");
+            if (!TryResolveCharset(mediaType, out encoding))
+                return InvalidRequest(nameof(ContentType), "Use a charset this host encodes.");
+        }
+
         var client = httpClientFactory.CreateClient(HttpActivityConstants.HttpClientName);
         var effectiveTimeout = Timeout is { } t && t > TimeSpan.Zero ? t : httpActivityOptions.Value.DefaultTimeout;
 
@@ -124,7 +142,7 @@ public sealed class SendHttpRequest(
 
         try
         {
-            using var first = await CreateRequestAsync(url, method, refreshCredentials: false, context, timeoutCts.Token);
+            using var first = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: false, context, timeoutCts.Token);
             var canRetry = first.Options.TryGetValue(HttpConnectionApplyOptions.HasRefreshableState, out var refreshable) && refreshable;
             if (canRetry && first.Content is not null)
                 await first.Content.LoadIntoBufferAsync(timeoutCts.Token);
@@ -133,7 +151,7 @@ public sealed class SendHttpRequest(
             if ((int)response.StatusCode == 401 && canRetry)
             {
                 response.Dispose();
-                using var retry = await CreateRequestAsync(url, method, refreshCredentials: true, context, timeoutCts.Token);
+                using var retry = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: true, context, timeoutCts.Token);
                 response = await client.SendAsync(retry, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
             }
 
@@ -166,13 +184,20 @@ public sealed class SendHttpRequest(
     private async ValueTask<HttpRequestMessage> CreateRequestAsync(
         Uri url,
         string method,
+        string? body,
+        MediaTypeHeaderValue? mediaType,
+        Encoding encoding,
         bool refreshCredentials,
         ActivityExecutionContext context,
         CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(new HttpMethod(method), url);
         AddHeaders(request);
-        AddContent(request);
+        if (body is not null)
+        {
+            request.Content = new StringContent(body, encoding);
+            request.Content.Headers.ContentType = mediaType;
+        }
         if (refreshCredentials)
             request.Options.Set(HttpConnectionApplyOptions.RefreshCredentials, true);
         await connectionApplicator.ApplyAsync(request, Connection, context, cancellationToken);
@@ -194,15 +219,24 @@ public sealed class SendHttpRequest(
         }
     }
 
-    private void AddContent(HttpRequestMessage request)
+    private static bool TryResolveCharset(MediaTypeHeaderValue mediaType, out Encoding encoding)
     {
-        // Empty text is a body, as in Elsa 3: it is sent with its content type (spec 1250 FR-008).
-        if (Content is null)
-            return;
+        encoding = Encoding.UTF8;
+        if (mediaType.CharSet is not { Length: > 0 } charset)
+        {
+            mediaType.CharSet = encoding.WebName;
+            return true;
+        }
 
-        var contentType = ContentType;
-        contentType = string.IsNullOrWhiteSpace(contentType) ? "text/plain" : contentType.Trim();
-        request.Content = new StringContent(Content, System.Text.Encoding.UTF8, contentType);
+        try
+        {
+            encoding = Encoding.GetEncoding(charset.Trim('"'));
+            return true;
+        }
+        catch (Exception unknown) when (unknown is ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private string DetermineResponseOutcome(int status, bool isSuccess)

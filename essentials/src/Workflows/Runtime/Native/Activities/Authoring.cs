@@ -169,7 +169,7 @@ public abstract record OutboundEffect : Effect
 public sealed record OutboundHttpRequest(string Method, string Url, JsonNode? Body, IReadOnlyDictionary<string, string> Headers);
 public sealed record HttpSendEffect(OutboundHttpRequest Request) : OutboundEffect
 {
-    public override string Key => Request.Headers[SendHttpRequest.IdempotencyKeyHeader];
+    public override string Key => Request.Headers["Idempotency-Key"];
 }
 
 public sealed record OutboundEmail(string To, string Subject, string Body, string MessageId);
@@ -188,6 +188,8 @@ public sealed record Transition(
     TransitionKind Kind, JsonNode? Result = null, string Outcome = "Done", ActivityFault? Fault = null, JsonNode? State = null,
     IReadOnlyList<Trigger>? Triggers = null, IReadOnlyList<Effect>? Effects = null, IReadOnlyList<string>? Outcomes = null)
 {
+    internal bool HasExplicitNullResult { get; init; }
+
     public Transition With(params Effect[] effects) => this with { Effects = [.. Effects ?? [], .. effects] };
 
     /// <summary>Every outcome the completion selects, in order.</summary>
@@ -245,7 +247,7 @@ public class ActivityContext
     /// <summary>The host's outbound HTTP, for an activity that runs as a background job; null where the host composes none.</summary>
     public NativeHttpOptions? Http { get; internal init; }
 
-    /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
+    /// <summary>The host's script engine, for <c>RunJavaScript</c>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
 
     /// <summary>
@@ -259,7 +261,7 @@ public class ActivityContext
     /// </remarks>
     public INativeStepState? StepState { get; internal init; }
 
-    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
+    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <c>RunJavaScript</c> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
     /// <summary>The workflow's <see cref="Workflow.DefaultOnNull"/>, which a hosted activity's inputs are admitted under.</summary>
@@ -273,22 +275,9 @@ public class ActivityContext
     /// </summary>
     public void Warn(NativeWarning warning) => OnWarning?.Invoke(warning);
 
-    internal INativeDecisions? Decisions { get; init; }
-    internal NativeDecisionSource? ExactDecisionSource { get; init; }
+    internal ExactWorkflowStart? ExactStart { get; init; }
 
-    /// <summary>The host's runner for <see cref="HostedActivity"/>: the .NET activities a host or module installs.</summary>
-    internal INativeHostedActivities? Hosted { get; init; }
-}
-
-/// <summary>
-/// The host's runner for the .NET activities a host or module installs. The model evaluates a hosted node's inputs and
-/// hands them over by the activity's own input keys; the host creates the activity, runs it once and answers with its
-/// transition: Complete with the result as JSON and the outcome, Fault, or Cancel. A hosted activity does not wait. An
-/// exception faults the activity, unless the token is cancelled, which abandons the turn.
-/// </summary>
-public interface INativeHostedActivities
-{
-    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken);
+    internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
 }
 
 /// <summary>
@@ -300,6 +289,16 @@ public interface INativeHostedActivities
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
     string IterationPath = "")
 {
+    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal ExactWorkflowStart? ExactStart { get; init; }
+    // Private to the existing script integration. The model creates state from the node's pinned script plan.
+    internal INativeStepState? ScriptState { get; init; }
+    internal INativeStepState? ActivationWorkflowState { get; init; }
+    internal bool UsesScripts { get; init; }
+    internal bool UsesDecisions { get; init; }
+    internal INativeScripts? ScriptEvaluator { get; init; }
+
+
     /// <summary>The activity version pinned by the executable, if it was admitted through the registry.</summary>
     public string? PinnedVersion { get; init; }
 
@@ -348,11 +347,22 @@ internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, lo
 /// </summary>
 public sealed record NativeWarning(string Code, string Message, bool Information = false, IReadOnlyDictionary<string, string>? Details = null);
 
+/// <summary>A required result projection, where an empty path names the whole result.</summary>
+internal sealed record RequiredResultPath(string Path, bool IsNullable);
+
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
 internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
+    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal bool AccessesWorkflowState { get; init; }
+    internal bool UsesScripts { get; init; }
+    internal bool UsesDecisions { get; init; }
+
+    // A module migration can preserve the discriminator of frames already committed by its Native implementation.
+    internal string? PersistedFrameType { get; init; }
+
     public string? PinnedVersion { get; init; }
 
     /// <summary>The outcomes the node's pinned contract declares; a completion on any other faults. Empty to allow any.</summary>
@@ -361,8 +371,10 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     /// <summary>Whether the pinned contract requires a result; a completion without one faults.</summary>
     public bool ResultRequired { get; init; }
 
-    /// <summary>The paths in the result of the projections the pinned contract requires ("" for the whole result); a completion without a value at one faults.</summary>
-    public IReadOnlyList<string> RequiredPaths { get; init; } = [];
+    /// <summary>The paths kept in recovery material, in the existing string format.</summary>
+    public IReadOnlyList<string> RequiredPaths => RequiredResultPaths.Select(path => path.Path).ToArray();
+
+    internal IReadOnlyList<RequiredResultPath> RequiredResultPaths { get; init; } = [];
 
     /// <summary>The inputs whose binding carries a protected value, in order; null when none does.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -378,45 +390,53 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
         PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
-        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal) &&
+        RequiredResultPaths.SequenceEqual(other.RequiredResultPaths) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
-        Background == other.Background && SameSecrets(Secrets, other.Secrets);
+        Background == other.Background && PersistedFrameType == other.PersistedFrameType &&
+        AccessesWorkflowState == other.AccessesWorkflowState && UsesScripts == other.UsesScripts && UsesDecisions == other.UsesDecisions &&
+        SameSecrets(Secrets, other.Secrets);
 
     private static bool SameSecrets(IReadOnlyDictionary<string, NativeSecretReference>? left, IReadOnlyDictionary<string, NativeSecretReference>? right) =>
         (left?.Count ?? 0) == (right?.Count ?? 0) &&
         (left ?? new Dictionary<string, NativeSecretReference>()).All(pair => right!.TryGetValue(pair.Key, out var other) && pair.Value == other);
 
-    public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count);
+    public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count,
+        AccessesWorkflowState, UsesScripts, UsesDecisions);
 }
 
 /// <summary>
-/// Runs a .NET activity the host installs (a node's <c>Hosted</c>) through <see cref="INativeHostedActivities"/>. Its
-/// inputs are the node's, by key, whatever they are named; its result is the JSON the host answers.
+/// Executes the bound leaf in the host's scope. The model owns input evaluation and checks the transition it receives.
 /// </summary>
-internal sealed class HostedActivity : ActivityBase, ILeaf
+internal static class RegisteredLeaf
 {
-    internal HostedActivityRef Ref { get; init; } = new("");
-    internal JsonObject Inputs { get; init; } = [];
-
-    async ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context)
+    internal static async ValueTask<Transition> ExecuteAsync(HostedActivityRef leaf, JsonObject inputs, ActivityContext context)
     {
-        var activity = Ref.Activity;
-        if (context.Hosted is not { } host)
+        var activity = leaf.Activity;
+        if (context.RunRegisteredLeaf is not { } runInScope)
             return Fault("hosted.unavailable", $"This host runs no installed .NET activities, so '{activity}' cannot run.");
+        if (leaf.AccessesWorkflowState && context.StepState is null)
+            return Fault("workflow.state.refused", "Workflow state requires a recorded inline invocation outside a closed reusable graph.");
         Transition transition;
         try
         {
-            transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
+            transition = await runInScope(new NativeHostedCall(activity, (JsonObject)inputs.DeepClone(), context.Instance.Id, context.FrameId,
                 context.NodeId, context.Attempt, context.EffectKey, context.IterationPath)
             {
-                PinnedVersion = Ref.PinnedVersion,
+                PinnedVersion = leaf.PinnedVersion,
+                CreateActivity = leaf.CreateActivity,
+                ExactStart = context.ExactStart,
+                ScriptState = leaf.AccessesWorkflowState ? null : context.StepState,
+                ActivationWorkflowState = leaf.AccessesWorkflowState ? context.StepState : null,
+                UsesScripts = leaf.UsesScripts,
+                UsesDecisions = leaf.UsesDecisions,
+                ScriptEvaluator = context.Scripts,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
-                ProtectedInputs = Ref.ProtectedInputs ?? [],
+                ProtectedInputs = leaf.ProtectedInputs ?? [],
                 Warn = context.Warn,
                 // A background job's context carries the job's tenant, a turn's the instance's (spec 1263).
                 Tenant = context.Tenant ?? context.JobTenant,
-                Secrets = Ref.Secrets ?? new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal)
+                Secrets = leaf.Secrets ?? new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal)
             }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
@@ -436,21 +456,25 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)
             return Fault("hosted.transition-invalid", $"The host answered '{activity}' with a {transition.Kind} that names no fault.");
         if (transition.Kind != TransitionKind.Complete) return transition;
-        if (Ref.Outcomes.Count > 0 && transition.Selection.FirstOrDefault(outcome => !Ref.Outcomes.Contains(outcome, StringComparer.Ordinal)) is { } undeclared)
+        if (leaf.Outcomes.Count > 0 && transition.Selection.Any(outcome => !leaf.Outcomes.Contains(outcome, StringComparer.Ordinal)))
             return Fault("hosted.outcome-undeclared",
-                $"'{activity}' finished on outcome '{undeclared}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
-        if (Ref.ResultRequired && transition.Result is null)
+                $"'{activity}' finished on an undeclared outcome. It declares: {string.Join(", ", leaf.Outcomes)}.");
+        if (leaf.ResultRequired && transition.Result is null && !transition.HasExplicitNullResult)
             return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
-        if (Ref.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
-            return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing}'.");
+        if (leaf.RequiredResultPaths.FirstOrDefault(path => !HasRequiredResult(transition, path)) is { } missing)
+            return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing.Path}'.");
         return transition;
     }
+
+    private static bool HasRequiredResult(Transition completion, RequiredResultPath required) => required.Path.Length == 0
+        ? completion.Result is not null || required.IsNullable && completion.HasExplicitNullResult
+        : Values.TryPath(completion.Result, required.Path, out var value) && (value is not null || required.IsNullable);
 
     private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
 }
 
 /// <summary>
-/// The host's script engine for <see cref="RunJavaScript"/>: it runs a program that sees its arguments as <c>args</c>, a
+/// The host's script engine for <c>RunJavaScript</c>: it runs a program that sees its arguments as <c>args</c>, a
 /// writable local copy (spec 1228), and returns the program's result and its outcome selection on separate channels
 /// (spec 1208 FR-007): only a returned <c>complete(result, outcomes)</c> selects, and any other returned value is the
 /// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does. It reads workflow
@@ -553,7 +577,7 @@ public sealed class NativeScriptCompletionException(string code, string message)
 }
 
 /// <summary>
-/// The host's outbound HTTP for <see cref="SendHttpRequest"/>'s job: the client it sends with, the most response bytes it
+/// The fixture host's outbound HTTP transport: the client it sends with, the most response bytes it
 /// keeps, and how it turns a Connection name into credential headers, which never sit in the job's stored arguments.
 /// The client must not follow redirects or keep cookies (for a <see cref="SocketsHttpHandler"/>: <c>AllowAutoRedirect</c>
 /// and <c>UseCookies</c> false): a redirect would carry a Connection's headers to a host the partner names, and a cookie
@@ -690,12 +714,19 @@ public static class Values
 
     public static object? To(JsonNode? node, Type type) => node is null ? null : type.IsInstanceOfType(node) ? node : node.Deserialize(type);
 
-    public static JsonNode? Path(JsonNode? node, string? path)
+    public static JsonNode? Path(JsonNode? node, string? path) => TryPath(node, path, out var value) ? value : null;
+
+    internal static bool TryPath(JsonNode? node, string? path, out JsonNode? value)
     {
-        if (string.IsNullOrEmpty(path)) return node;
+        value = node;
+        if (string.IsNullOrEmpty(path)) return true;
         foreach (var part in path.Split('.'))
-            node = node is JsonObject o && o.TryGetPropertyValue(part, out var next) ? next : null;
-        return node;
+        {
+            if (value is JsonObject parent && parent.TryGetPropertyValue(part, out value)) continue;
+            value = null;
+            return false;
+        }
+        return true;
     }
 
     public static bool Truthy(JsonNode? node) => node switch

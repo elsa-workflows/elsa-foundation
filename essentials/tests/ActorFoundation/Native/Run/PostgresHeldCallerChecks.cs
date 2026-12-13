@@ -35,52 +35,52 @@ internal static class PostgresHeldCallerChecks
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("orders", Wf.Sequence("main",
                 Wf.HttpEndpoint("start", "orders"),
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 Wf.Respond("created", "created", 201))))
             .Add(Wf.Workflow("approval", Wf.Sequence("main",
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 Wf.Respond("approved", "approved"))))
             .Add(Wf.Workflow("slow", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/slow", expectedStatusCodes: [200]),
+                TestWf.Http("send", "https://partner.example/slow", expectedStatusCodes: [200]),
                 Wf.Respond("late", "late"))))
             .Add(Wf.Workflow("refused", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/ok",
+                TestWf.Http("send", "https://partner.example/ok",
                     headers: Binding.Literal(new JsonObject { ["Authorization"] = "Bearer not-through-a-connection" })),
                 Wf.Respond("unreached", "unreached"))))
             // A fault in the turn that applies a successful job result.
             .Add(Wf.Workflow("fault-after-job", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
-                Wf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault after a successful job")))))
-            .Add(Wf.Workflow("faults", Wf.Sequence("main", Wf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a deliberate fault")))))
-            .Add(Wf.Workflow("quick", Wf.Sequence("main", Wf.WriteLine("done", "done"))))
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault after a successful job")))))
+            .Add(Wf.Workflow("faults", Wf.Sequence("main", TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a deliberate fault")))))
+            .Add(Wf.Workflow("quick", Wf.Sequence("main", TestWf.WriteLine("done", "done"))))
             // A fault in the same first turn that issues a job.
             .Add(Wf.Workflow("fault-beside-issue", Wf.Parallel("both", null,
-                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
-                Wf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a job")))))
+                TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
+                TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a job")))))
             // A fault in a later turn while a timed job runs.
             .Add(Wf.Workflow("fault-beside-job", Wf.Parallel("both", null,
-                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
+                TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
                 Wf.Sequence("then", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                    Wf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a running job"))))))
+                    TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a running job"))))))
             // The collection limit is enforced before scheduling the body.
             .Add(Wf.Workflow("many", Wf.Sequence("main",
                 Wf.ForEach("each", Binding.Literal(new JsonArray([.. Enumerable.Range(0, 1_000).Select(i => (JsonNode?)i)])),
                     Wf.Set("step", "last", Binding.Expr("currentItem + currentIndex")))), ("last", 0)))
             .Add(Wf.Workflow("too-many",
                 Wf.ForEach("each", Binding.Literal(new JsonArray([.. Enumerable.Range(0, 1_001).Select(i => (JsonNode?)i)])),
-                    Wf.Fault("unreached", Binding.Literal("body-ran"), Binding.Literal("The body must not run.")))))
+                    TestWf.Fault("unreached", Binding.Literal("body-ran"), Binding.Literal("The body must not run.")))))
             // A Parallel that one branch completes, cancelling the other branch's running timed job: the root finishes in the
             // cancelling turn, or in a later one before the job answers.
             .Add(Wf.Workflow("cancel-finish", Wf.Sequence("main",
                 Wf.Parallel("par", 1, Wf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
-                    Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
-                Wf.WriteLine("after", "after"))))
+                    TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
+                TestWf.WriteLine("after", "after"))))
             .Add(Wf.Workflow("cancel-later", Wf.Sequence("main",
                 Wf.Parallel("par", 1, Wf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
-                    Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
+                    TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve-again"),
-                Wf.WriteLine("after", "after"))))
+                TestWf.WriteLine("after", "after"))))
             // A loop that never waits, on a host without self-sends.
             .Add(Wf.Workflow("spins", Wf.Sequence("main", Wf.While("forever", Binding.Literal(true), Wf.Set("step", "x", Binding.Literal(1)))), ("x", 0)));
         var routes = new HttpRoutes(registry);

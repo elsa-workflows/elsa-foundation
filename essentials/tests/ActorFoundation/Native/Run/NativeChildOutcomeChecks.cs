@@ -19,7 +19,7 @@ internal static class NativeChildOutcomeChecks
         Finished("success", new JsonObject { ["kind"] = "Success", ["reference"] = "order-42" }),
         Finished("business-error", new JsonObject { ["kind"] = "BusinessError", ["code"] = "OrderDeclined" }),
         new("technical-fault", Contract.ActorStatus.Faulted, "Faulted",
-            Wf.Fault("fail", Binding.Literal("PartnerUnavailable"), Binding.Literal("Partner failed.")),
+            TestWf.Fault("fail", Binding.Literal("PartnerUnavailable"), Binding.Literal("Partner failed.")),
             new JsonObject(), new JsonObject { ["Code"] = "PartnerUnavailable", ["Message"] = "Partner failed." }),
         new("cancellation", Contract.ActorStatus.Cancelled, "Cancelled",
             Wf.Node<Event>("wait", ("EventName", "cancelled-child"), ("CanStartWorkflow", false)), new JsonObject())
