@@ -29,22 +29,35 @@ internal sealed class RegisteredScriptArgumentsConverter : JsonConverter<JsonEle
         JsonSerializer.Serialize(writer, value, JsonBaseline.Options);
 }
 
-internal sealed class RegisteredScriptOutcomesConverter : JsonConverter<ICollection<string>>
+internal sealed class RegisteredScriptOutcomesConverter : JsonConverterFactory
 {
-    public override ICollection<string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        using var document = JsonDocument.ParseValue(ref reader);
-        if (document.RootElement.ValueKind != JsonValueKind.Array) throw Refused();
-        return document.RootElement.EnumerateArray().Select(value => value.ValueKind switch
-        {
-            JsonValueKind.String => value.GetString()!,
-            JsonValueKind.Number => value.GetRawText(),
-            _ => throw Refused()
-        }).ToArray();
-    }
+    // Publication resolves the authored collection to List<string>; activation hydrates the declared property type.
+    public override bool CanConvert(Type typeToConvert) =>
+        typeToConvert == typeof(List<string>) || typeToConvert == typeof(ICollection<string>);
 
-    public override void Write(Utf8JsonWriter writer, ICollection<string> value, JsonSerializerOptions options) =>
-        JsonSerializer.Serialize(writer, value.ToArray(), options);
+    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+        typeToConvert == typeof(List<string>)
+            ? new OutcomesConverter<List<string>>(static names => names.ToList())
+            : new OutcomesConverter<ICollection<string>>(static names => names.ToArray());
+
+    private sealed class OutcomesConverter<TCollection>(Func<IEnumerable<string>, TCollection> collect)
+        : JsonConverter<TCollection> where TCollection : class, ICollection<string>
+    {
+        public override TCollection Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            if (document.RootElement.ValueKind != JsonValueKind.Array) throw Refused();
+            return collect(document.RootElement.EnumerateArray().Select(value => value.ValueKind switch
+            {
+                JsonValueKind.String => value.GetString()!,
+                JsonValueKind.Number => value.GetRawText(),
+                _ => throw Refused()
+            }));
+        }
+
+        public override void Write(Utf8JsonWriter writer, TCollection value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value.ToArray(), options);
+    }
 
     private static JsonConversionException Refused() =>
         new("javascript.outcomes.invalid", "RunJavaScript's possible outcomes must be a list of strings or numbers.");
