@@ -1257,9 +1257,9 @@ html[data-nav-mode="top"] .topbar-actions .user-menu {
 }
 
 @media (max-width: 600px) {
-  /* Phone workflow tabs share the viewport with the full workspace chrome and dock. */
+  /* Reserve room for the workflow chrome and a scrollable canvas above the default dock. */
   .studio-shell:has(> .main-frame > .content > .studio-workspace-panel:not([hidden]) > .wf-editor) > .bottom-panel {
-    --bottom-panel-default-height: clamp(140px, calc(100dvh - 560px), 260px);
+    --bottom-panel-default-height: clamp(140px, calc(100dvh - 700px), 260px);
   }
 }
 
