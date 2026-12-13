@@ -8,6 +8,13 @@ public interface INativeDecisions
     ValueTask<NativeDecisionResult> EvaluateAsync(NativeDecisionInvocation invocation, CancellationToken cancellationToken);
 }
 
+/// <summary>Evaluates a decision using the authority selected for this activity invocation.</summary>
+public interface IInvocationDecisionEvaluator
+{
+    ValueTask<NativeDecisionResult> EvaluateAsync(string selection, JsonObject? inputs, int operationBudget,
+        CancellationToken cancellationToken);
+}
+
 /// <summary>Plain inputs and the model's trusted start attribution for one decision invocation.</summary>
 public sealed record NativeDecisionInvocation(string Artifact, string ExecutableSelection, string NodeId, string Tenant,
     string SubjectId, string Selection, JsonObject Inputs, int OperationBudget);

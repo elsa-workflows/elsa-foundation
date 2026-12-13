@@ -1,10 +1,11 @@
 using System.ComponentModel;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Decisions.Core;
-using Elsa.Persistence.Core.Contracts;
-using Elsa.Persistence.Core.Models;
+using Elsa.Serialization.Core;
 using Native = Kernel.Native;
 
 namespace Elsa.Decisions.Workflows.Runtime.Activities;
@@ -20,8 +21,7 @@ namespace Elsa.Decisions.Workflows.Runtime.Activities;
 [RefusesSecretBinding(nameof(Decision), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class EvaluateDecision(
-    Native.INativeDecisions? evaluator = null,
-    IPersistenceAccessContextAccessor? access = null) : Activity<DecisionEvaluation>, Native.IScopedRegisteredLeaf
+    Native.IInvocationDecisionEvaluator? evaluator = null) : Activity<DecisionEvaluation>
 {
     public const string ActivityType = "Elsa.EvaluateDecision";
 
@@ -29,40 +29,76 @@ public sealed class EvaluateDecision(
     public string Decision { get; set; } = string.Empty;
 
     [ActivityInput(DefaultValue = "{}", DefaultSyntax = "Object")]
+    [JsonConverter(typeof(InputsJsonConverter))]
     public Dictionary<string, DecisionValue> Inputs { get; set; } = new(StringComparer.Ordinal);
 
     [ActivityInput(DefaultValue = "1000000", DefaultSyntax = "Literal")]
     public int OperationBudget { get; set; } = 1_000_000;
 
-    protected override ValueTask<ActivityTransition<DecisionEvaluation>> ExecuteAsync(ActivityExecutionContext context) =>
-        throw new NotSupportedException("Evaluate Decision requires execution through the Actor Foundation workflow model.");
-
-    bool Native.IScopedRegisteredLeaf.ReadsInput(string key) => key == nameof(Inputs);
-
-    async ValueTask<Native.Transition> Native.IScopedRegisteredLeaf.ExecuteAsync(Native.NativeHostedCall call,
-        string? admittedConnectionTenant, CancellationToken cancellationToken)
+    protected override async ValueTask<ActivityTransition<DecisionEvaluation>> ExecuteAsync(ActivityExecutionContext context)
     {
-        var input = call.Inputs[nameof(Inputs)];
-        if (call.ExactStart is not { } start || evaluator is null)
-            return Fault("decisions.authority-unavailable", "This decision requires an authenticated workflow start and an exact executable.");
-        if (input is not (null or JsonObject))
-            return Fault("decisions.inputs-invalid", "Decision inputs must be an object.");
-        // Refuse the wrong partition before dispatch, including when a shell supplies its own evaluator.
-        if (access?.Current is not
-            { AccessPolicy: PersistenceAccessPolicy.Ordinary, Scope.Value: var tenant } || tenant != start.Tenant)
-            return Fault("decisions.invalid-pin", "The decision invocation belongs to another tenant.");
+        if (evaluator is null)
+            return ActivityTransition.Fault<DecisionEvaluation>(new("decisions.authority-unavailable",
+                "This decision requires an authenticated workflow start and an exact executable."));
 
-        var result = await evaluator.EvaluateAsync(new(start.Artifact, start.ExecutableSelection, call.Node,
-            start.Tenant, start.SubjectId, Decision, (JsonObject?)input ?? [], OperationBudget), cancellationToken);
+        var input = Inputs is BoundInputs bound ? bound.Json : JsonSerializer.SerializeToNode(Inputs, JsonBaseline.Options);
+        if (input is not (null or JsonObject))
+            return ActivityTransition.Fault<DecisionEvaluation>(new("decisions.inputs-invalid", "Decision inputs must be an object."));
+        var result = await evaluator.EvaluateAsync(Decision, (JsonObject?)input, OperationBudget, context.CancellationToken);
         if (result.Fault is { } fault)
-            return new(Native.TransitionKind.Fault, Fault: fault);
+            return ActivityTransition.Fault<DecisionEvaluation>(new(fault.Code, fault.Message, category: fault.Category, faultType: fault.FaultType));
         return result.Outcome == "Cancelled"
-            ? new(Native.TransitionKind.Cancel, Outcome: "Cancelled",
-                Fault: new Native.ActivityFault("cancelled", "Decision evaluation was cancelled."))
-            : new(Native.TransitionKind.Complete, result.Value?.DeepClone(), result.Outcome)
-                { HasExplicitNullResult = result.Value is null };
+            ? ActivityTransition.Cancel<DecisionEvaluation>("Decision evaluation was cancelled.")
+            : new DecisionCompletion(JsonSerializer.SerializeToElement(result.Value), OutcomeSelection.Named(result.Outcome));
     }
 
-    private static Native.Transition Fault(string code, string message) =>
-        new(Native.TransitionKind.Fault, Fault: new Native.ActivityFault(code, message));
+    // The evaluator supplies an already serialized result. Preserve its exact JSON, including an explicit null,
+    // for the existing DecisionEvaluation projection.
+    private sealed record DecisionCompletion(JsonElement Value, OutcomeSelection Selection)
+        : ActivityTransition<DecisionEvaluation>, IActivityCompletionTransition
+    {
+        public override ActivityTransitionKind Kind => ActivityTransitionKind.Complete;
+        object IActivityCompletionTransition.Result => Value;
+        public Type ResultType => typeof(JsonElement);
+    }
+
+    // The existing authored input is a typed map. Retain the supplied JSON until the evaluator has checked
+    // the current role and validated the original value, including any unknown keys.
+    private sealed class BoundInputs(JsonNode? json) : Dictionary<string, DecisionValue>(StringComparer.Ordinal)
+    {
+        public JsonNode? Json { get; } = json;
+    }
+
+    private sealed class InputsJsonConverter : JsonConverter<Dictionary<string, DecisionValue>>
+    {
+        public InputsJsonConverter() { }
+
+        public override bool HandleNull => true;
+
+        public override Dictionary<string, DecisionValue> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var json = JsonNode.Parse(ref reader);
+            var bound = new BoundInputs(json);
+            if (json is not JsonObject) return bound;
+            try
+            {
+                foreach (var (key, value) in json.Deserialize<Dictionary<string, DecisionValue>>(JsonBaseline.Options)!)
+                    bound.Add(key, value);
+            }
+            catch (JsonException)
+            {
+                // Leave refusal to the authorized evaluator, which validates the preserved JSON.
+            }
+
+            return bound;
+        }
+
+        public override void Write(Utf8JsonWriter writer, Dictionary<string, DecisionValue> value, JsonSerializerOptions options)
+        {
+            if (value is BoundInputs bound)
+                JsonSerializer.Serialize(writer, bound.Json, JsonBaseline.Options);
+            else
+                JsonSerializer.Serialize(writer, value, JsonBaseline.Options);
+        }
+    }
 }

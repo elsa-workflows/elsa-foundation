@@ -17,7 +17,6 @@
     <!-- The kernel host maps installed .NET activities onto RegisteredLeaf nodes (same domain, Workflows/Runtime). -->
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
-    <InternalsVisibleTo Include="Elsa.Decisions.Workflows.Actor" />
     <InternalsVisibleTo Include="Elsa.Activities.Http" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Native.Migration.Run" />
   </ItemGroup>

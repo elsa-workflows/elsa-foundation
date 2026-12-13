@@ -468,7 +468,8 @@ public static class NativeExecutableMapper
         {
             var id = source.ExecutableNodeId;
             var type = _types[id];
-            if (source.ActivityType == DecisionActivity) RequireDecisionBindings(source, scope);
+            var decision = source.ActivityType == DecisionActivity;
+            if (decision) RequireDecisionBindings(source, scope);
             if (type == typeof(Native.CreateUserTask)) RequireUserTaskBindings(source);
             var child = type == typeof(Native.DispatchWorkflow) ? ReadTestRunChild(source) : null;
             if (type == typeof(Native.DispatchWorkflow) && requireTestRunChildren &&
@@ -481,7 +482,7 @@ public static class NativeExecutableMapper
             var registration = registrations?.GetValueOrDefault(id);
             var descriptor = registration?.Descriptor;
             var leaf = type == typeof(Native.RegisteredLeaf)
-                ? LeafRef(source, registration)
+                ? LeafRef(source, registration) with { UsesDecisions = decision }
                 : null;
             var workflowState = source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
                 source.DescriptorPayload.ValueKind == JsonValueKind.Object &&
@@ -1062,7 +1063,7 @@ public static class NativeExecutableMapper
         private void MapInputs(ExecutableNode source, Native.Node node, IReadOnlySet<string> consumed, Scope scope)
         {
             var id = source.ExecutableNodeId;
-            var bindings = (source.ActivityType == DecisionActivity ? DecisionInputs(source) : source.InputBindings)
+            var bindings = (node.Hosted?.UsesDecisions == true ? DecisionInputs(source) : source.InputBindings)
                 .OrderBy(pair => pair.Key, StringComparer.Ordinal);
             if (node.Hosted is not null)
             {

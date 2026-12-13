@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,36 +63,91 @@ public sealed class MappingDecisionBindingsTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_registered_decision_receives_actor_attribution_and_its_original_input(bool authenticated)
+    [InlineData("tenant", true, null)]
+    [InlineData("tenant", false, "decisions.authority-unavailable")]
+    [InlineData("other-tenant", true, "decisions.invalid-pin")]
+    public async Task A_registered_decision_binds_actor_attribution_inside_its_constructor_service(
+        string partition, bool authenticated, string? refusal)
     {
         var raw = JsonNode.Parse("""{"amount":{"kind":"number","value":"1.00"}}""")!;
         var decision = Node("decision", DecisionType,
             [Literal(SelectionKey, "asset@1", "String"), Literal(InputsKey, raw), Literal(BudgetKey, 23)],
             metadata: new Dictionary<string, string> { [ExecutableDecisionPinMetadata.BehavioralKey] = "{" + PinFields + "}" });
 
-        RecordingDecision? leaf = null;
-        var workflow = Map(decision, _ => leaf = new RecordingDecision());
-        Assert.Null(leaf);
-        await using var services = new ServiceCollection().BuildServiceProvider();
+        IInvocationDecisionEvaluator? bound = null;
+        var workflow = Map(decision, sp => new DecisionLeaf(bound = sp.GetService<IInvocationDecisionEvaluator>()));
+        Assert.Null(bound);
+        var backend = new RecordingDecisions();
+        await using var services = new ServiceCollection()
+            .AddPersistenceCore(partition)
+            .AddSingleton<INativeDecisions>(backend)
+            .BuildServiceProvider();
         var invoker = new RegisteredLeafInvocation(null);
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
-            RunRegisteredLeaf = (call, cancellationToken) => invoker.RunAsync(services, call, cancellationToken)
+            RunRegisteredLeaf = (call, cancellationToken) => invoker.RunInScopeAsync(services.CreateAsyncScope(), call, cancellationToken, appliesConnections: true, secretTenant: null)
         });
 
-        var turn = await NativeTurn.StartAsync(model, workflow, subject: authenticated ? new Models.WorkflowExecutionSubject("tenant", "admitted-user") : null);
+        var turn = await NativeTurn.StartAsync(model, workflow,
+            subject: authenticated ? new Models.WorkflowExecutionSubject("tenant", "admitted-user") : null);
 
-        Assert.NotNull(leaf);
-        Assert.Equal("asset@1", leaf.Decision);
-        Assert.Equal(23, leaf.OperationBudget);
-        Assert.Equal("decision", leaf.Node);
-        Assert.True(JsonNode.DeepEquals(raw, leaf.RawInput));
-        Assert.Equal(authenticated ? new ExactWorkflowStart(workflow.Id, workflow.ExecutableSelection!, "tenant", "admitted-user") : null, leaf.Start);
-        Assert.Equal(authenticated ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, turn.Status);
-        if (!authenticated)
-            Assert.Equal("decisions.authority-unavailable", turn.SubStatus);
+        if (refusal is null)
+        {
+            var invocation = Assert.Single(backend.Invocations);
+            Assert.Equal((workflow.Id, workflow.ExecutableSelection, "decision", "tenant", "admitted-user", "asset@1", 23),
+                (invocation.Artifact, invocation.ExecutableSelection, invocation.NodeId, invocation.Tenant, invocation.SubjectId,
+                    invocation.Selection, invocation.OperationBudget));
+            Assert.True(JsonNode.DeepEquals(raw, invocation.Inputs));
+            Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        }
+        else
+        {
+            Assert.Empty(backend.Invocations);
+            Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+            Assert.Equal(refusal, turn.SubStatus);
+        }
+
+        if (authenticated)
+        {
+            Assert.NotNull(bound);
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await bound.EvaluateAsync("asset@1", null, 23, CancellationToken.None));
+        }
+        else
+            Assert.Null(bound);
+    }
+
+    [Fact]
+    public async Task A_bound_decision_passes_cancellation_to_an_async_backend()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var backendEntered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backend = new RecordingDecisions
+        {
+            Evaluate = async token =>
+            {
+                backendEntered.SetResult(token);
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("The delay should end through cancellation.");
+            }
+        };
+        await using var services = new ServiceCollection()
+            .AddPersistenceCore("tenant")
+            .AddSingleton<INativeDecisions>(backend)
+            .BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        using var activation = new RegisteredActivationServices(scope.ServiceProvider, null, new(DecisionType, [],
+            "run", "frame", "decision", 1, "key")
+        {
+            UsesDecisions = true,
+            ExactStart = new("artifact", "pin", "tenant", "admitted-user")
+        });
+        var bound = ((IServiceProvider)activation).GetRequiredService<IInvocationDecisionEvaluator>();
+
+        var evaluation = bound.EvaluateAsync("asset@1", null, 23, cancellation.Token).AsTask();
+        Assert.Equal(cancellation.Token, await backendEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => evaluation);
     }
 
     private static Workflow Map(ExecutableNode decision, Func<IServiceProvider, Activities.IActivityImplementation>? create = null)
@@ -107,28 +164,33 @@ public sealed class MappingDecisionBindingsTests
         return workflow;
     }
 
-    private sealed class RecordingDecision : Activities.Activity<JsonNode?>, IScopedRegisteredLeaf
+    private sealed class DecisionLeaf(IInvocationDecisionEvaluator? evaluator) : Activities.Activity<JsonNode?>
     {
         [Activities.ActivityInput] public string Decision { get; set; } = "";
-        [Activities.ActivityInput] public Dictionary<string, int> Inputs { get; set; } = [];
+        [Activities.ActivityInput] public JsonObject Inputs { get; set; } = [];
         [Activities.ActivityInput] public int OperationBudget { get; set; }
-        public bool ReadsInput(string key) => key == InputsKey;
-        public ExactWorkflowStart? Start { get; private set; }
-        public string? Node { get; private set; }
-        public JsonNode? RawInput { get; private set; }
 
-        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
-            throw new InvalidOperationException("The exact decision requires its admitted start.");
-
-        public ValueTask<Transition> ExecuteAsync(NativeHostedCall call, string? admittedConnectionTenant,
-            CancellationToken cancellationToken)
+        protected override async ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context)
         {
-            Start = call.ExactStart;
-            Node = call.Node;
-            RawInput = call.Inputs[InputsKey];
-            return ValueTask.FromResult(Start is null
-                ? new Transition(TransitionKind.Fault, Fault: new ActivityFault("decisions.authority-unavailable", "No authenticated start."))
-                : new Transition(TransitionKind.Complete, RawInput, "Done"));
+            if (evaluator is null)
+                return new(Activities.ActivityTransitionKind.Fault,
+                    Fault: new("decisions.authority-unavailable", "No authenticated start."));
+            var result = await evaluator.EvaluateAsync(Decision, Inputs, OperationBudget, context.CancellationToken);
+            return result.Fault is { } fault
+                ? new(Activities.ActivityTransitionKind.Fault, Fault: new(fault.Code, fault.Message))
+                : new(Activities.ActivityTransitionKind.Complete, JsonSerializer.SerializeToElement(result.Value), result.Outcome);
+        }
+    }
+
+    private sealed class RecordingDecisions : INativeDecisions
+    {
+        public List<NativeDecisionInvocation> Invocations { get; } = [];
+        public Func<CancellationToken, ValueTask<NativeDecisionResult>>? Evaluate { get; init; }
+
+        public ValueTask<NativeDecisionResult> EvaluateAsync(NativeDecisionInvocation invocation, CancellationToken cancellationToken)
+        {
+            Invocations.Add(invocation);
+            return Evaluate?.Invoke(cancellationToken) ?? ValueTask.FromResult(new NativeDecisionResult("Done", invocation.Inputs));
         }
     }
 }

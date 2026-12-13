@@ -210,7 +210,9 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         Native.NativeHostedCall call, string invocation, bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask,
         CancellationToken cancellationToken)
     {
-        using var activation = state is not null || call.UsesScripts ? new RegisteredActivationServices(services, state, call) : null;
+        using var activation = state is not null || call.UsesScripts || call.UsesDecisions
+            ? new RegisteredActivationServices(services, state, call)
+            : null;
         object activity;
         if (call.CreateActivity is { } create)
         {
@@ -265,6 +267,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 // kernel form yet, so it faults here instead of quietly taking one branch.
                 IActivityCompletionTransition { Selection: var selection } done => selection.ResolveNames() is [var outcome]
                     ? new Native.Transition(Native.TransitionKind.Complete, Result(done), outcome)
+                        { HasExplicitNullResult = done.Result is JsonElement { ValueKind: JsonValueKind.Null } }
                     : Fault("hosted.selection-unsupported",
                         $"{type.Name} finished with {(selection.IsEmpty ? "no outcome" : "multiple outcomes")}, and this host routes exactly one outcome per completion."),
                 IActivityFaultTransition { Fault: var fault } => new(Native.TransitionKind.Fault,

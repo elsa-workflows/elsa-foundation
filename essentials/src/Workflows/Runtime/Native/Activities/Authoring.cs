@@ -304,6 +304,7 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     internal INativeStepState? ScriptState { get; init; }
     internal INativeStepState? ActivationWorkflowState { get; init; }
     internal bool UsesScripts { get; init; }
+    internal bool UsesDecisions { get; init; }
     internal INativeScripts? ScriptEvaluator { get; init; }
 
 
@@ -366,6 +367,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal bool AccessesWorkflowState { get; init; }
     internal bool UsesScripts { get; init; }
+    internal bool UsesDecisions { get; init; }
 
     // A module migration can preserve the discriminator of frames already committed by its Native implementation.
     internal string? PersistedFrameType { get; init; }
@@ -432,6 +434,7 @@ internal static class RegisteredLeaf
                 ScriptState = leaf.AccessesWorkflowState ? null : context.StepState,
                 ActivationWorkflowState = leaf.AccessesWorkflowState ? context.StepState : null,
                 UsesScripts = leaf.UsesScripts,
+                UsesDecisions = leaf.UsesDecisions,
                 ScriptEvaluator = context.Scripts,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
