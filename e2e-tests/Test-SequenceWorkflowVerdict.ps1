@@ -9,18 +9,27 @@ function New-ValidSequenceResult {
     param([int] $LineCount = 1)
     $activities = @(@{
         executableNodeId = 'sequence-root'
+        workflowExecutionId = 'fixture-execution'
         activityType = 'Elsa.Sequence'
         status = 'Completed'
     })
     for ($line = 0; $line -lt $LineCount; $line++) {
         $activities += @{
             executableNodeId = "line-$line"
+            workflowExecutionId = 'fixture-execution'
             activityType = 'Elsa.WriteLine'
             status = 'Completed'
         }
     }
     @{
-        instance = @{ status = 'Completed'; activityCount = $LineCount + 1; incidentCount = 0 }
+        instance = @{
+            status = 'Completed'
+            activityCount = $LineCount + 1
+            incidentCount = 0
+            workflowExecutionId = 'fixture-execution'
+            artifactId = 'fixture-artifact'
+            sourceReferenceId = 'fixture-source'
+        }
         activities = $activities
         incidents = @()
     }
@@ -71,15 +80,18 @@ function Assert-DeferredSequenceEvidence {
     $result = New-ValidSequenceResult
     $rows = $result.activities
     $result.activities = @()
-    $result.instance.activityCount = 0
+    $result.instance.activityCount = $null
+    $result.instance.incidentCount = $null
     $result.instance.workflowExecutionId = 'fixture/run'
     $result.instance.artifactId = 'fixture-artifact'
     $result.instance.sourceReferenceId = 'fixture-source'
     $result.activitiesDeferred = $true
     $rows[0].workflowExecutionId = 'fixture/run'
     $rows[0].activityExecutionId = 'root'
+    $rows[0].incidentCount = 0
     $rows[1].workflowExecutionId = 'fixture/run'
     $rows[1].activityExecutionId = 'child'
+    $rows[1].incidentCount = 0
 
     function Invoke-RestMethod {
         param($Uri, $WebSession)
@@ -88,36 +100,109 @@ function Assert-DeferredSequenceEvidence {
             return @{ totalCount = 2; items = @(@{ execution = $rows[1]; position = 2 }); previousCursor = 'previous+page' }
         }
         if ($Uri -ceq "$first&cursor=previous%2Bpage") {
-            return @{ totalCount = 2; items = @(@{ execution = $rows[0]; position = 1 }, @{ execution = $rows[1]; position = 2 }) }
+            if ($evidenceCase -eq 'partial') { return @{ totalCount = 2; items = @(@{ execution = $rows[1]; position = 2 }) } }
+            $overlap = $rows[1].Clone()
+            if ($evidenceCase -eq 'disagreement') { $overlap.status = 'Faulted' }
+            if ($evidenceCase -eq 'incident-disagreement') { $overlap.incidentCount = 1 }
+            $items = @(@{ execution = $rows[0]; position = 1 }, @{ execution = $overlap; position = 2 })
+            if ($evidenceCase -eq 'duplicate') { $items += @{ execution = $overlap; position = 2 } }
+            return @{ totalCount = 2; items = $items }
         }
         throw "Unexpected evidence request '$Uri'."
     }
 
     $ctx = @{ BaseUrl = 'http://fixture' }
     $publication = @{ artifactId = 'fixture-artifact'; sourceReferenceId = 'fixture-source' }
+    $evidenceCase = 'complete'
     $activities = Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $result -ExecutionId 'fixture/run' -Publication $publication -ExpectedCount 2
     Assert-SequenceWorkflowResult -Instance $result -ExpectedLineCount 1 -DeferredActivities $activities
-    if ($result.instance.activityCount -ne 0 -or $result.activities.Count -ne 0) {
+    if ($null -ne $result.instance.activityCount -or $null -ne $result.instance.incidentCount -or $result.activities.Count -ne 0) {
         throw 'Reading deferred evidence altered the instance response.'
     }
 
-    $rows[0].workflowExecutionId = 'foreign-run'
+    $result.instance.activityCount = 2
+    $result.instance.incidentCount = 0
+    Assert-SequenceWorkflowResult -Instance $result -ExpectedLineCount 1 -DeferredActivities $activities
+    $result.instance.activityCount = 0
+    $aggregateRejected = $false
     try {
-        Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $result -ExecutionId 'fixture/run' -Publication $publication -ExpectedCount 2
+        Assert-SequenceWorkflowResult -Instance $result -ExpectedLineCount 1 -DeferredActivities $activities
     } catch {
-        if ($_.Exception.Message -notlike '*foreign execution*') { throw }
-        return
+        if ($_.Exception.Message -notlike '*Expected reported activity count 2*') { throw }
+        $aggregateRejected = $true
     }
-    throw 'Deferred activity evidence accepted a foreign run.'
+    if (-not $aggregateRejected) { throw 'Deferred rows accepted a disagreeing measured activity count.' }
+
+    $result.instance.activityCount = 2
+    $activities[1].incidentCount = 1
+    $activityIncidentsRejected = $false
+    try {
+        Assert-SequenceWorkflowResult -Instance $result -ExpectedLineCount 1 -DeferredActivities $activities
+    } catch {
+        if ($_.Exception.Message -notlike '*Expected activity incident count 0*') { throw }
+        $activityIncidentsRejected = $true
+    } finally {
+        $activities[1].incidentCount = 0
+    }
+    if (-not $activityIncidentsRejected) { throw 'Deferred rows accepted incidents on a completed WriteLine.' }
+    Write-Host '  REJECT measured incidents on a completed deferred activity'
+
+    foreach ($case in @('partial', 'disagreement', 'incident-disagreement', 'duplicate', 'foreign')) {
+        $evidenceCase = $case
+        if ($case -eq 'foreign') { $rows[0].workflowExecutionId = 'foreign-run' }
+        $expectedFailure = switch ($case) {
+            'partial' { 'Expected exactly 2 deferred activity executions' }
+            'disagreement' { 'Deferred activity pages disagree' }
+            'incident-disagreement' { 'Deferred activity pages disagree' }
+            'duplicate' { 'A deferred activity page repeats a position' }
+            'foreign' { 'foreign execution' }
+        }
+        try {
+            Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $result -ExecutionId 'fixture/run' -Publication $publication -ExpectedCount 2 | Out-Null
+        } catch {
+            if ($_.Exception.Message -notlike "*$expectedFailure*") { throw }
+            Write-Host "  REJECT $case deferred activity evidence"
+            continue
+        }
+        throw "Deferred activity evidence accepted $case."
+    }
 }
 
 Assert-DeferredSequenceEvidence
-Write-Host '  ACCEPT two deferred pages without changing the instance response; REJECT a foreign execution'
+Write-Host '  ACCEPT complete deferred pages with unavailable or consistent measured counts; REJECT an inconsistent aggregate'
+
+$resultWithOutput = New-ValidSequenceResult -LineCount 3
+$expected = @('first', 'second', 'first')
+Assert-SequenceWorkflowResult -Instance $resultWithOutput -ExpectedLineCount 3 -ExpectedOutputLines $expected -ServerOutput "first`r`nlog: other`r`nsecond`r`nfirst`r`n"
+Write-Host '  ACCEPT complete ordered stdout including intentional duplicate text'
+
+$outputCases = @(
+    @{ Name = 'missing ordered output'; Stdout = "first`nsecond`n" },
+    @{ Name = 'unordered output'; Stdout = "second`nfirst`nfirst`n" },
+    @{ Name = 'unexpected duplicate output'; Stdout = "first`nsecond`nfirst`nfirst`n" },
+    @{ Name = 'unfinished output line'; Stdout = "first`nsecond`nfirst" },
+    @{ Name = 'embedded text instead of the exact output'; Stdout = "first`nlog: second`nfirst`n" }
+)
+foreach ($case in $outputCases) {
+    $rejected = $false
+    try {
+        Assert-SequenceWorkflowResult -Instance $resultWithOutput -ExpectedLineCount 3 -ExpectedOutputLines $expected -ServerOutput $case.Stdout
+    } catch {
+        if ($_.Exception.Message -notlike '*WriteLine line*') { throw }
+        $rejected = $true
+    }
+    if (-not $rejected) { throw "The Sequence verdict accepted $($case.Name)." }
+    Write-Host "  REJECT $($case.Name)"
+}
 
 $cases = @(
     @{ Name = 'non-completed instance status'; Mutate = { param($r) $r.instance.status = 'Finished' } },
     @{ Name = 'missing instance status'; Mutate = { param($r) [void]$r.instance.Remove('status') } },
+    @{ Name = 'fractional reported activity count'; Mutate = { param($r) $r.instance.activityCount = 2.25 } },
+    @{ Name = 'nonzero incident count smaller than decimal precision'; Mutate = { param($r) $r.instance.incidentCount = 1e-40 } },
     @{ Name = 'reported activity count mismatch'; Mutate = { param($r) $r.instance.activityCount = 1 } },
+    @{ Name = 'null activity count without deferred evidence'; Mutate = { param($r) $r.instance.activityCount = $null } },
+    @{ Name = 'explicitly deferred response without separate evidence'; Mutate = { param($r) $r.activitiesDeferred = $true } },
     @{ Name = 'missing reported activity count'; Mutate = { param($r) [void]$r.instance.Remove('activityCount') } },
     @{ Name = 'missing Sequence root'; Mutate = { param($r) $r.activities = @($r.activities | Where-Object { $_.executableNodeId -ne 'sequence-root' }) } },
     @{ Name = 'case-mismatched Sequence root identity'; Mutate = { param($r) $r.activities[0].executableNodeId = 'SEQUENCE-ROOT' } },
@@ -132,13 +217,15 @@ $cases = @(
     @{ Name = 'duplicate activity node'; Mutate = { param($r) $r.activities += $r.activities[1]; $r.instance.activityCount = 3 } },
     @{ Name = 'reported incident count'; Mutate = { param($r) $r.instance.incidentCount = 1 } },
     @{ Name = 'non-numeric incident count'; Mutate = { param($r) $r.instance.incidentCount = '0' } },
+    @{ Name = 'null incident count without deferred evidence'; Mutate = { param($r) $r.instance.incidentCount = $null } },
+    @{ Name = 'malformed incident collection'; Mutate = { param($r) $r.incidents = @{} } },
     @{ Name = 'missing reported incident count'; Mutate = { param($r) [void]$r.instance.Remove('incidentCount') } },
     @{ Name = 'returned incident'; Mutate = { param($r) $r.incidents = @(@{ message = 'injected incident' }) } },
     @{ Name = 'missing incident collection'; Mutate = { param($r) [void]$r.Remove('incidents') } }
 )
 foreach ($case in $cases) { Assert-SequenceRejected -Name $case.Name -Mutate $case.Mutate }
 
-$passed = 5 + $cases.Count
+$passed = 13 + $cases.Count + $outputCases.Count
 if (-not $SkipMutationProof) {
     $mutationRoot = Join-Path ([IO.Path]::GetTempPath()) "elsa-sequence-verdict-$([guid]::NewGuid().ToString('N'))"
     New-Item -Path $mutationRoot -ItemType Directory -Force | Out-Null
@@ -160,14 +247,37 @@ function New-LiteralInput { param($ReferenceKey, $Value) return @{ referenceKey 
 function New-SequenceStructure { param($Activities, $Variables) return @{ activities = $Activities } }
 function Submit-Workflow { param($Ctx, $Name, $Description, $RootActivity) return @{ definition = @{ id = 'fixture-definition' }; version = @{ id = 'fixture-version' } } }
 function Publish-WorkflowVersion { param($Ctx, $VersionId) return @{ artifactId = 'fixture-artifact'; sourceReferenceId = 'fixture-source' } }
-function Invoke-Artifact { param($Ctx, $ArtifactId, $SourceReferenceId) return @{ workflowExecutionId = 'fixture-execution'; commandDispatchStatus = 'Dispatched' } }
+function Invoke-Artifact {
+    param($Ctx, $ArtifactId, $SourceReferenceId)
+    $log = Join-Path $PSScriptRoot 'server.out.log'
+    if (Test-Path -LiteralPath $log) {
+        if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'finish-only')) {
+            [IO.File]::AppendAllText($log, [Environment]::NewLine)
+        } else {
+            Add-Content -LiteralPath $log -Value 'fixture'
+        }
+    }
+    return @{ workflowExecutionId = 'fixture-execution'; commandDispatchStatus = 'Dispatched' }
+}
 function Wait-WorkflowInstance { param($Ctx, $ExecutionId) return (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'result.json') -Raw | ConvertFrom-Json) }
 function Show-WorkflowInstance { param($Instance) }
 '@ | Set-Content -LiteralPath (Join-Path $mutationRoot '_ElsaCommon.ps1')
 
         (New-ValidSequenceResult -LineCount 1 | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $fixturePath
-        $validExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments @('-Lines', 'fixture')
+        $stdoutPath = Join-Path $mutationRoot 'server.out.log'
+        Set-Content -LiteralPath $stdoutPath -Value 'output before execution'
+        $validExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments @('-Lines', 'fixture', '-ServerOutputPath', $stdoutPath)
         if ($validExitCode -ne 0) { throw "Canonical Sequence smoke rejected a valid fixture: $(Get-Content -LiteralPath $smokeLog -Raw)" }
+
+        Set-Content -LiteralPath $stdoutPath -Value 'fixture' -NoNewline
+        New-Item -Path (Join-Path $mutationRoot 'finish-only') -ItemType File | Out-Null
+        $staleOutputExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments @('-Lines', 'fixture', '-ServerOutputPath', $stdoutPath)
+        $staleOutput = Get-Content -LiteralPath $smokeLog -Raw
+        if ($staleOutputExitCode -eq 0 -or $staleOutput -notlike '*complete ordered WriteLine lines*') {
+            throw "Canonical Sequence smoke accepted output started before the execution: $staleOutput"
+        }
+        Write-Host '  WIRING: rejects a pre-existing unterminated expected line completed during execution'
+        $passed++
 
         $invalidResult = New-ValidSequenceResult -LineCount 1
         $invalidResult.instance.status = 'Faulted'
