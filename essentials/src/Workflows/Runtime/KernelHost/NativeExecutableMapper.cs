@@ -412,7 +412,7 @@ public static class NativeExecutableMapper
         // A .NET activity a host or module installs: a CLR node whose pinned contract names its type by an alias that is no
         // built-in's. The host runs it (Native.RegisteredLeaf); which aliases it runs is the host's to say where it maps
         // (KernelHostCapabilities.HostedActivities).
-        private static Native.HostedActivityRef? HostedRef(ExecutableNode node) =>
+        private static Native.HostedActivityRef? HostedRef(ExecutableNode node, Elsa.Activities.ActivityDescriptor? descriptor = null) =>
             ClrAlias(node) is { } alias
                 ? new(alias, External: node.ActivityContract!.SideEffectProfile != SideEffectProfile.ReplaySafe)
                 {
@@ -420,11 +420,20 @@ public static class NativeExecutableMapper
                     ResultRequired = node.ActivityContract.Result.IsRequired,
                     RequiredResultPaths = [.. node.ActivityContract.Result.Projections.Values.Where(projection => projection.IsRequired)
                         .OrderBy(projection => projection.Key, StringComparer.Ordinal)
-                        .Select(projection => new Native.RequiredResultPath(projection.Path == "$" ? "" : projection.Path, IsNullable: false))],
+                        .Select(projection => new Native.RequiredResultPath(projection.Path == "$" ? "" : projection.Path,
+                            IsNullable: IsNullableProjection(projection, descriptor)))],
                     ProtectedInputs = node.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                         .Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } protectedInputs ? protectedInputs : null
                 }
                 : null;
+
+        // Legacy publications record required presence and the wire type. For nullable reference outputs,
+        // only the registered CLR descriptor records whether a present JSON null is a valid value.
+        private static bool IsNullableProjection(ActivityResultProjectionContract projection, Elsa.Activities.ActivityDescriptor? descriptor) =>
+            descriptor?.Outputs.Any(output => output.Key == projection.Key && output.Path == projection.Path && output.IsNullable &&
+                TypeAliasConvention.ReadAlias(output.Type) == projection.Type.Alias &&
+                string.Equals(output.CollectionKind ?? nameof(CollectionKind.Single), projection.Type.CollectionKind.ToString(),
+                    StringComparison.OrdinalIgnoreCase)) == true;
 
         // The type alias of a CLR node whose descriptor, pinned contract and activation agree on it; null for any other node.
         private static string? ClrAlias(ExecutableNode node)
@@ -594,7 +603,7 @@ public static class NativeExecutableMapper
                     ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                         .Order(StringComparer.Ordinal).ToArray()
                 }
-                : HostedRef(source)!;
+                : HostedRef(source, registration?.Descriptor)!;
 
             return leaf with
             {

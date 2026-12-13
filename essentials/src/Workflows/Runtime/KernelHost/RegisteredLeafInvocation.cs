@@ -234,18 +234,14 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             var properties = activity is Contracts.IActivity
                 ? RegisteredInputProperties.GetOrAdd(type, DiscoverRegistered)
                 : InputProperties.GetOrAdd(type, Discover);
-            var scoped = call.CreateActivity is not null ? activity as Native.IScopedRegisteredLeaf : null;
-            // Checked on the type the host created before hydration. A module that handles its own input JSON
-            // gets the admitted connection tenant and applies its own refusal.
+            // Checked on the type the host created before hydration.
             // Spec 1260: the same code and message a connection applicator refuses with for a closed admission.
-            if (scoped is null && !appliesConnections && BoundConnection(properties, call) is { } connection)
+            if (!appliesConnections && BoundConnection(properties, call) is { } connection)
                 return NotAdmitted(type, connection);
-            if (Hydrate(activity, properties, call, scoped) is { } invalid) return invalid;
+            if (Hydrate(activity, properties, call) is { } invalid) return invalid;
             if (call.Secrets.Count > 0 &&
                 await SetSecretsAsync(activity, properties, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
                 return unresolved;
-            if (scoped is not null)
-                return await scoped.ExecuteAsync(call, appliesConnections ? secretTenant : null, cancellationToken);
             if (activity is Contracts.IActivity registered)
                 return await RunRegisteredAsync(registered, call, cancellationToken);
             if (activity is not IActivity legacy)
@@ -412,12 +408,11 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
 
     private static Native.Transition? Hydrate(object activity, IReadOnlyDictionary<string, PropertyInfo> properties,
-        Native.NativeHostedCall call, Native.IScopedRegisteredLeaf? scoped)
+        Native.NativeHostedCall call)
     {
         var type = activity.GetType();
         foreach (var (key, value) in call.Inputs)
         {
-            if (scoped?.ReadsInput(key) == true) continue;
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
             var admitted = value;

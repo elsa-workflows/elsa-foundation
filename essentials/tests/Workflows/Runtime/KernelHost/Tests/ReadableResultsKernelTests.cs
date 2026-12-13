@@ -111,7 +111,7 @@ public sealed class ReadableResultsKernelTests
     [InlineData(true)]
     public async Task Send_http_request_reads_its_whole_result_as_the_designers(bool answered)
     {
-        var root = Sequence("root", [SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri")]),
+        var root = Sequence("root", [SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri")], requireResponseMembers: true),
             .. Reads("send", "$result", "StatusCode", "ResponseBody")]);
         var workflow = MapRegisteredHttp(Executable(root));
         using var handler = new Answers(answered);
@@ -142,7 +142,7 @@ public sealed class ReadableResultsKernelTests
     [Fact]
     public async Task Send_http_request_that_times_out_reads_the_designers_no_response()
     {
-        var root = Sequence("root", [SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri")]),
+        var root = Sequence("root", [SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri")], requireResponseMembers: true),
             .. Reads("send", "$result")]);
         var workflow = MapRegisteredHttp(Executable(root));
         using var handler = new TimesOut();
@@ -153,6 +153,28 @@ public sealed class ReadableResultsKernelTests
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         AssertJson(Designer(SendHttpRequestResult.NoResponse), turn.Output!["$result"]);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("{\"responseBody\":null,\"responseHeaders\":null}")]
+    [InlineData("{\"statusCode\":null,\"responseHeaders\":null}")]
+    [InlineData("{\"statusCode\":null,\"responseBody\":null}")]
+    public async Task Send_http_request_rejects_missing_required_response_members(string result)
+    {
+        var root = Sequence("root", SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri")], requireResponseMembers: true));
+        var workflow = MapRegisteredHttp(Executable(root));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (_, _) => ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete,
+                JsonNode.Parse(result), "Failed"))
+        });
+
+        var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("hosted.result-missing", turn.SubStatus);
     }
 
     [Fact]
@@ -180,7 +202,7 @@ public sealed class ReadableResultsKernelTests
         const string url = "https://partner.example/items/7";
         var root = Sequence("root", SendHttp("send", [Literal("Url", url, "Uri")]), SetOutput("read", "http", Result("value", "send", "$result")));
         var registered = MapRegisteredHttp(Executable(root));
-        var oldSend = Native.Wf.Http("send", url, "old body", method: "PUT",
+        var oldSend = Native.TestWf.Http("send", url, "old body", method: "PUT",
             headers: Native.Binding.Literal(new JsonObject { ["X-Pending"] = "before-upgrade" }));
         oldSend.Inputs["DesignerResult"] = true;
         var old = new Native.Workflow(registered.Id, Native.Wf.Sequence("root", oldSend,

@@ -74,7 +74,7 @@ public sealed partial class SendHttpRequest(
     IOptions<HttpActivityOptions> httpActivityOptions,
     IHttpConnectionApplicator connectionApplicator,
     IWorkflowHttpConnectionApplier? guardedConnectionApplier = null,
-    IRuntimeSecretMask? guardedSecretMask = null) : Activity<SendHttpRequestResult>, Native.IScopedRegisteredLeaf
+    IRuntimeSecretMask? guardedSecretMask = null) : Activity<SendHttpRequestResult>
 {
     /// <summary>The absolute request URL. Required.</summary>
     [ActivityInput(Key = nameof(Url), Tier = InputTier.Essential)]

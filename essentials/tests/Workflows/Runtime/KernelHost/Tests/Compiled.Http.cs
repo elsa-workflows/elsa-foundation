@@ -45,7 +45,8 @@ internal static partial class Compiled
             services);
     }
 
-    internal static ExecutableNode SendHttp(string id, RuntimeInputBinding[]? inputs = null, RuntimeOutputCapture[]? captures = null)
+    internal static ExecutableNode SendHttp(string id, RuntimeInputBinding[]? inputs = null, RuntimeOutputCapture[]? captures = null,
+        bool requireResponseMembers = false)
     {
         const string key = Types.SendHttpRequest;
         const string version = "1.0.0";
@@ -53,9 +54,9 @@ internal static partial class Compiled
         var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
         var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default,
         [
-            new("StatusCode", "statusCode", new ValueTypeDescriptor("Int32"), false, ActivityValuePolicy.Default),
-            new("ResponseBody", "responseBody", new ValueTypeDescriptor("String"), false, ActivityValuePolicy.Default),
-            new("ResponseHeaders", "responseHeaders", new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default)
+            new("StatusCode", "statusCode", ResultType(typeof(int?)), requireResponseMembers, ActivityValuePolicy.Default),
+            new("ResponseBody", "responseBody", ResultType(typeof(string)), requireResponseMembers, ActivityValuePolicy.Default),
+            new("ResponseHeaders", "responseHeaders", ResultType(typeof(IDictionary<string, string[]>)), requireResponseMembers, ActivityValuePolicy.Default)
         ]);
         var contract = new ActivityContract(key, version, kind, payload, [], result, [], new ActivityActivationRequirement(kind, key));
         return new ExecutableNode(id, id, key, version,
@@ -64,6 +65,9 @@ internal static partial class Compiled
             (captures ?? []).ToDictionary(capture => capture.OutputName, StringComparer.Ordinal),
             new Dictionary<string, string>(), activityContract: contract);
     }
+
+    private static ValueTypeDescriptor ResultType(Type type) =>
+        ValueTypeDescriptor.FromTypeReference(TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias));
 
     private sealed class HttpClientFixture(HttpMessageHandler handler) : IHttpClientFactory
     {

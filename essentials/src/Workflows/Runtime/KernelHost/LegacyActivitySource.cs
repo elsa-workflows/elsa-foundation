@@ -104,7 +104,9 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        var registration = new Contracts.ActivityRegistration(descriptor, scope => new LegacyImplementation((IActivity)create.Value(scope, null)),
+        var activate = declaration.Create ?? (scope => (IActivity)create.Value(scope, null));
+        var registration = new Contracts.ActivityRegistration(descriptor,
+            scope => new LegacyImplementation(activate(scope)),
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
             (twin is null ? RegisteredLeafInvocation.Refusal(type) : null));
         return Register(registration, type, twin);

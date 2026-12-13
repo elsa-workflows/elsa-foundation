@@ -4,7 +4,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Http.Constants;
+using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
 namespace Elsa.Activities.Http.Activities;
@@ -22,30 +27,68 @@ public sealed partial class SendHttpRequest
         new(["set-cookie", "set-cookie2", "authorization", "proxy-authorization", "x-api-key"], StringComparer.OrdinalIgnoreCase);
     private static readonly Encoding[] MarkedEncodings = [Encoding.UTF8, Encoding.UTF32, Encoding.Unicode, Encoding.BigEndianUnicode];
 
-    // The guard reads the wire values before any shape conversion can discard invalid header values.
-    // Body, Headers and DesignerResult are the keys in job recipes stored before the registration changed.
-    bool Native.IScopedRegisteredLeaf.ReadsInput(string key) =>
-        key is nameof(Url) or nameof(Method) or nameof(Content) or nameof(ContentType) or nameof(RequestHeaders)
-            or nameof(Connection) or nameof(ExpectedStatusCodes) or nameof(Timeout) or "Body" or "Headers" or "DesignerResult";
+    internal static IActivity CreateGuardedInvocation(IServiceProvider services) => new GuardedInvocation(
+        ActivatorUtilities.CreateInstance<SendHttpRequest>(services), services.GetService<WorkflowConnectionAdmission>(),
+        services.GetService<IWorkflowExecutionPartitionAccessor>());
 
-    async ValueTask<Native.Transition> Native.IScopedRegisteredLeaf.ExecuteAsync(Native.NativeHostedCall call,
-        string? admittedConnectionTenant, CancellationToken cancellationToken)
+    // Use standard invocation input hydration while retaining the committed JSON shape for the transport guard.
+    // The extra bindings are only for previously queued Core jobs. The catalog still describes SendHttpRequest.
+    private sealed class GuardedInvocation(SendHttpRequest activity, WorkflowConnectionAdmission? admission,
+        IWorkflowExecutionPartitionAccessor? partition) : Activity<SendHttpRequestResult>
     {
-        var inputs = call.Inputs;
+        [ActivityInput] public JsonElement? Url { get; set; }
+        [ActivityInput] public JsonElement? Method { get; set; }
+        [ActivityInput] public JsonElement? Content { get; set; }
+        [ActivityInput] public JsonElement? ContentType { get; set; }
+        [ActivityInput] public JsonElement? RequestHeaders { get; set; }
+        [ActivityInput, ActivityConnection(ConnectionType = "http")] public JsonElement? Connection { get; set; }
+        [ActivityInput] public JsonElement? ExpectedStatusCodes { get; set; }
+        [ActivityInput] public JsonElement? Timeout { get; set; }
+        [ActivityInput] public JsonElement? Body { get; set; }
+        [ActivityInput] public JsonElement? Headers { get; set; }
+        [ActivityInput] public JsonElement? DesignerResult { get; set; }
+
+        protected override ValueTask<ActivityTransition<SendHttpRequestResult>> ExecuteAsync(ActivityExecutionContext context)
+        {
+            var inputs = new JsonObject();
+            Add(nameof(Url), Url);
+            Add(nameof(Method), Method);
+            Add(nameof(Content), Content);
+            Add(nameof(ContentType), ContentType);
+            Add(nameof(RequestHeaders), RequestHeaders);
+            Add(nameof(Connection), Connection);
+            Add(nameof(ExpectedStatusCodes), ExpectedStatusCodes);
+            Add(nameof(Timeout), Timeout);
+            Add(nameof(Body), Body);
+            Add(nameof(Headers), Headers);
+            var tenant = admission is { Applies: true } && Connection is { ValueKind: JsonValueKind.String }
+                ? partition?.Current.Value : null;
+            return activity.ExecuteGuardedAsync(inputs, tenant, context.OperationKey, context.CancellationToken);
+
+            void Add(string name, JsonElement? value)
+            {
+                if (value is { } json) inputs.Add(name, JsonNode.Parse(json.GetRawText()));
+            }
+        }
+    }
+
+    private async ValueTask<ActivityTransition<SendHttpRequestResult>> ExecuteGuardedAsync(JsonObject inputs,
+        string? admittedConnectionTenant, string effectKey, CancellationToken cancellationToken)
+    {
         if (inputs.ContainsKey(nameof(Url)) && inputs[nameof(Url)] is null)
             return RefuseNull(nameof(Url));
         if (inputs.ContainsKey(nameof(Method)) && inputs[nameof(Method)] is null)
             return RefuseNull(nameof(Method));
         if (!Native.ActivityTimeouts.TryParse(inputs[nameof(Timeout)], Native.ActivityTimeouts.MaxTimeout, out var timeout))
-            return InvalidRequest(nameof(Timeout), $"The timeout '{inputs[nameof(Timeout)]?.ToJsonString()}' is not milliseconds or a time span of at most a day.");
+            return InvalidRequest(nameof(Timeout), "Use milliseconds or a time span of at most a day.");
         if (!TryStatusCodes(inputs[nameof(ExpectedStatusCodes)], out var expected))
-            return InvalidRequest(nameof(ExpectedStatusCodes), $"The expected status codes '{inputs[nameof(ExpectedStatusCodes)]?.ToJsonString()}' are not status codes.");
+            return InvalidRequest(nameof(ExpectedStatusCodes), "Use HTTP status codes between 100 and 599.");
 
         using var request = new HttpRequestMessage();
-        if (ConfigureRequest(request, inputs, call.EffectKey) is { } invalid)
+        if (ConfigureRequest(request, inputs, effectKey) is { } invalid)
             return InvalidRequest(invalid.Input, invalid.Message);
 
-        var connection = Native.Values.To<string>(inputs[nameof(Connection)]);
+        var connection = Text(inputs[nameof(Connection)]);
         var usesConnection = connection is { Length: > 0 };
         var mask = usesConnection ? guardedSecretMask : null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -54,7 +97,7 @@ public sealed partial class SendHttpRequest
         {
             if (usesConnection &&
                 (mask is null || admittedConnectionTenant is null || guardedConnectionApplier is null ||
-                 !await ApplyGuardedConnectionAsync(request, connection!, admittedConnectionTenant, guardedConnectionApplier, mask, call.EffectKey, deadline.Token)))
+                 !await ApplyGuardedConnectionAsync(request, connection!, admittedConnectionTenant, guardedConnectionApplier, mask, effectKey, deadline.Token)))
                 return Fault("http.connection.unavailable", "The job could not apply its bound HTTP Connection.");
 
             deadline.Token.ThrowIfCancellationRequested();
@@ -64,7 +107,7 @@ public sealed partial class SendHttpRequest
             if (response.RequestMessage?.RequestUri is { } answered && answered != sent)
                 return Fault("http.client.redirects", "The HTTP client followed a redirect. Use a client that keeps redirects disabled.");
 
-            var headers = GuardedHeaders(response, mask, call.EffectKey);
+            var headers = GuardedHeaders(response, mask, effectKey);
             var status = (int)response.StatusCode;
             var (body, oversized, charset) = await ReadGuardedBodyAsync(response, deadline.Token);
             if (charset is not null)
@@ -77,7 +120,7 @@ public sealed partial class SendHttpRequest
             var outcome = expected.Count == 0
                 ? response.IsSuccessStatusCode ? "Done" : HttpActivityOutcomes.Failed
                 : expected.Contains(status) ? status.ToString(CultureInfo.InvariantCulture) : HttpActivityOutcomes.UnmatchedStatusCode;
-            return Completed(outcome, status, mask?.Mask(call.EffectKey, body!) ?? body, headers);
+            return Completed(outcome, status, mask?.Mask(effectKey, body!) ?? body, headers);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -94,27 +137,25 @@ public sealed partial class SendHttpRequest
         }
         finally
         {
-            mask?.Release(call.EffectKey);
+            mask?.Release(effectKey);
         }
 
-        Native.Transition InvalidRequest(string input, string message) =>
-            Fault("http.request.invalid", call.ProtectedInputs.Contains(input, StringComparer.Ordinal)
-                ? $"The protected input '{input}' is invalid." : message);
     }
 
-    private static Native.Transition Fault(string code, string message) =>
-        new(Native.TransitionKind.Fault, Fault: new Native.ActivityFault(code, message));
+    private static string? Text(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : null;
 
-    private static Native.Transition RefuseNull(string input) =>
+    private static ActivityTransition<SendHttpRequestResult> InvalidRequest(string input, string message) =>
+        Fault("http.request.invalid", $"The HTTP input '{input}' is invalid. {message}");
+
+    private static ActivityTransition<SendHttpRequestResult> Fault(string code, string message) =>
+        ActivityTransition.Fault<SendHttpRequestResult>(new ActivityFault(code, message));
+
+    private static ActivityTransition<SendHttpRequestResult> RefuseNull(string input) =>
         Fault(NullInputRefusedCode, $"{NullInputRefusedCode}: SendHttpRequest's input '{input}' does not accept null.");
 
-    private static Native.Transition Completed(string outcome, int? status = null, string? body = null, JsonObject? headers = null) =>
-        new(Native.TransitionKind.Complete, new JsonObject
-        {
-            ["statusCode"] = status,
-            ["responseBody"] = body,
-            ["responseHeaders"] = headers?.DeepClone(),
-        }, outcome);
+    private static ActivityTransition<SendHttpRequestResult> Completed(string outcome, int? status = null, string? body = null,
+        IDictionary<string, string[]>? headers = null) =>
+        ActivityTransition.Complete(new SendHttpRequestResult(status, body, headers), outcome);
 
     private static async ValueTask<bool> ApplyGuardedConnectionAsync(HttpRequestMessage request, string connection, string tenant,
         IWorkflowHttpConnectionApplier applier, IRuntimeSecretMask mask, string executionId, CancellationToken cancellationToken)
@@ -152,22 +193,22 @@ public sealed partial class SendHttpRequest
 
     private static (string Input, string Message)? ConfigureRequest(HttpRequestMessage request, JsonObject inputs, string effectKey)
     {
-        var url = Native.Values.To<string>(inputs[nameof(Url)]) ?? "";
+        var url = Text(inputs[nameof(Url)]) ?? "";
         if (!Uri.TryCreate(url, UriKind.Absolute, out var target) || target.Scheme is not ("http" or "https"))
-            return (nameof(Url), $"'{url}' is not an absolute http or https URL.");
+            return (nameof(Url), "Use an absolute HTTP or HTTPS URL.");
         request.RequestUri = target;
 
-        var method = Native.Values.To<string>(inputs[nameof(Method)]) ?? "GET";
+        var method = Text(inputs[nameof(Method)]) ?? "GET";
         try { request.Method = new HttpMethod(method); }
-        catch (FormatException) { return (nameof(Method), $"'{method}' is not an HTTP method."); }
+        catch (FormatException) { return (nameof(Method), "Use a valid HTTP method."); }
 
         var hasContent = inputs.TryGetPropertyValue(nameof(Content), out var content) || inputs.TryGetPropertyValue("Body", out content);
         var contentType = inputs.TryGetPropertyValue(nameof(ContentType), out var media)
-            ? Native.Values.To<string>(media)
+            ? Text(media)
             : hasContent ? "text/plain" : null;
         MediaTypeHeaderValue? mediaType = null;
         if (contentType is not null && !MediaTypeHeaderValue.TryParse(contentType, out mediaType))
-            return (nameof(ContentType), $"'{contentType}' is not a media type.");
+            return (nameof(ContentType), "Use a valid media type.");
         var plain = content is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : null;
         if (content is not null && plain != "")
         {
@@ -177,7 +218,7 @@ public sealed partial class SendHttpRequest
                 try { encoding = Encoding.GetEncoding(charset.Trim('"')); }
                 catch (Exception unknown) when (unknown is ArgumentException or NotSupportedException)
                 {
-                    return (nameof(ContentType), $"'{charset}' is not a charset this host encodes.");
+                    return (nameof(ContentType), "Use a charset this host encodes.");
                 }
             else mediaType.CharSet = "utf-8";
             request.Content = new StringContent(plain ?? content.ToJsonString(), encoding);
@@ -192,7 +233,7 @@ public sealed partial class SendHttpRequest
             if (string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase))
                 return (nameof(RequestHeaders), "The body's media type is the ContentType input, not a header.");
             if (CredentialHeaders.Contains(name))
-                return (nameof(RequestHeaders), $"The header '{name}' carries credentials; they come through a Connection, which the host resolves when the job runs.");
+                return (nameof(RequestHeaders), "A credential header must be supplied by a Connection, which the host resolves when the job runs.");
 
             var line = header is JsonValue item ? item.GetValueKind() switch
             {
@@ -202,7 +243,7 @@ public sealed partial class SendHttpRequest
             } : null;
             if (line is null || line.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0 ||
                 !request.Headers.TryAddWithoutValidation(name, line) && request.Content?.Headers.TryAddWithoutValidation(name, line) != true)
-                return (nameof(RequestHeaders), $"The header '{name}' is not a valid request header with a string, number or boolean value.");
+                return (nameof(RequestHeaders), "Use valid request headers with string, number or boolean values.");
         }
 
         if (!request.Headers.Contains(IdempotencyKeyHeader))
@@ -210,7 +251,7 @@ public sealed partial class SendHttpRequest
         return null;
     }
 
-    private static JsonObject GuardedHeaders(HttpResponseMessage response, IRuntimeSecretMask? mask, string invocation)
+    private static IDictionary<string, string[]> GuardedHeaders(HttpResponseMessage response, IRuntimeSecretMask? mask, string invocation)
     {
         var headerValues = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, values) in response.Headers.Concat(response.Content.Headers))
@@ -224,10 +265,7 @@ public sealed partial class SendHttpRequest
             held.AddRange(values.Select(value => mask?.Mask(invocation, value) ?? value));
         }
 
-        var headers = new JsonObject();
-        foreach (var (name, values) in headerValues)
-            headers[name] = new JsonArray(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-        return headers;
+        return headerValues.ToDictionary(header => header.Key, header => header.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
     }
 
     private static async Task<(string? Body, bool Oversized, string? UnknownCharset)> ReadGuardedBodyAsync(HttpResponseMessage response,

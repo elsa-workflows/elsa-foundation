@@ -63,7 +63,7 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
                 ? "Select Kernel Activities HTTP on the shell to use HTTP Endpoint."
                 : null));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse), UseNativeTwin: true));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest)) { Create = SendHttpRequest.CreateGuardedInvocation });
 
         services.AddElsaEndpoints();
         services.AddSingleton<KernelWorkflowHttpActivities>();

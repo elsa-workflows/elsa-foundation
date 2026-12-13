@@ -35,32 +35,32 @@ internal static class PostgresHeldCallerChecks
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("orders", Wf.Sequence("main",
                 Wf.HttpEndpoint("start", "orders"),
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 Wf.Respond("created", "created", 201))))
             .Add(Wf.Workflow("approval", Wf.Sequence("main",
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 Wf.Respond("approved", "approved"))))
             .Add(Wf.Workflow("slow", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/slow", expectedStatusCodes: [200]),
+                TestWf.Http("send", "https://partner.example/slow", expectedStatusCodes: [200]),
                 Wf.Respond("late", "late"))))
             .Add(Wf.Workflow("refused", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/ok",
+                TestWf.Http("send", "https://partner.example/ok",
                     headers: Binding.Literal(new JsonObject { ["Authorization"] = "Bearer not-through-a-connection" })),
                 Wf.Respond("unreached", "unreached"))))
             // A fault in the turn that applies a successful job result.
             .Add(Wf.Workflow("fault-after-job", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault after a successful job")))))
             .Add(Wf.Workflow("faults", Wf.Sequence("main", TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a deliberate fault")))))
             .Add(Wf.Workflow("quick", Wf.Sequence("main", TestWf.WriteLine("done", "done"))))
             // A fault in the same first turn that issues a job.
             .Add(Wf.Workflow("fault-beside-issue", Wf.Parallel("both", null,
-                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
+                TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
                 TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a job")))))
             // A fault in a later turn while a timed job runs.
             .Add(Wf.Workflow("fault-beside-job", Wf.Parallel("both", null,
-                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
+                TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
                 Wf.Sequence("then", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
                     TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a running job"))))))
             // The collection limit is enforced before scheduling the body.
@@ -74,11 +74,11 @@ internal static class PostgresHeldCallerChecks
             // cancelling turn, or in a later one before the job answers.
             .Add(Wf.Workflow("cancel-finish", Wf.Sequence("main",
                 Wf.Parallel("par", 1, Wf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
-                    Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
+                    TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
                 TestWf.WriteLine("after", "after"))))
             .Add(Wf.Workflow("cancel-later", Wf.Sequence("main",
                 Wf.Parallel("par", 1, Wf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
-                    Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
+                    TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve-again"),
                 TestWf.WriteLine("after", "after"))))
             // A loop that never waits, on a host without self-sends.

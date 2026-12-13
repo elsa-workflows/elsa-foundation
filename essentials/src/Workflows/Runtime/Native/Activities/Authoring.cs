@@ -169,7 +169,7 @@ public abstract record OutboundEffect : Effect
 public sealed record OutboundHttpRequest(string Method, string Url, JsonNode? Body, IReadOnlyDictionary<string, string> Headers);
 public sealed record HttpSendEffect(OutboundHttpRequest Request) : OutboundEffect
 {
-    public override string Key => Request.Headers[SendHttpRequest.IdempotencyKeyHeader];
+    public override string Key => Request.Headers["Idempotency-Key"];
 }
 
 public sealed record OutboundEmail(string To, string Subject, string Body, string MessageId);
@@ -278,15 +278,6 @@ public class ActivityContext
     internal ExactWorkflowStart? ExactStart { get; init; }
 
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
-}
-
-/// <summary>A bridge for a registered leaf whose module reads selected inputs from the committed JSON.</summary>
-internal interface IScopedRegisteredLeaf
-{
-    bool ReadsInput(string key);
-
-    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, string? admittedConnectionTenant,
-        CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -583,7 +574,7 @@ public sealed class NativeScriptCompletionException(string code, string message)
 }
 
 /// <summary>
-/// The host's outbound HTTP for <see cref="SendHttpRequest"/>'s job: the client it sends with, the most response bytes it
+/// The fixture host's outbound HTTP transport: the client it sends with, the most response bytes it
 /// keeps, and how it turns a Connection name into credential headers, which never sit in the job's stored arguments.
 /// The client must not follow redirects or keep cookies (for a <see cref="SocketsHttpHandler"/>: <c>AllowAutoRedirect</c>
 /// and <c>UseCookies</c> false): a redirect would carry a Connection's headers to a host the partner names, and a cookie
