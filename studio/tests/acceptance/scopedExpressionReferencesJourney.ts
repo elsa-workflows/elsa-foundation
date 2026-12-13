@@ -151,9 +151,16 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await s.publishRun(caller, "Sum: 10", {}, true, "expression");
   await capture(page, info, "calculator-direct-repair");
   await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
+  await expect(page.locator('[data-profile="compact"] .cm-content').and(text)).toBeFocused();
   await text.fill("0");
   await text.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Insert data", exact: true }).press("Enter");
+  const insertTextData = page.getByRole("button", { name: "Insert data", exact: true });
+  await expect(text).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  await expect(insertTextData).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(insertTextData).toHaveAttribute("aria-expanded", "true");
   const data = page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const boundOutput = data.getByRole("group", { name: "Activity outputs", exact: true }).getByRole("option").filter({
     has: page.locator(".wf-data-chooser-option-label", { hasText: /› Sum$/ })
