@@ -197,6 +197,7 @@ try {
     $arguments += @('-File', $smokePath, '-BaseUrl', $BaseUrl, '-Message', $Message,
         '-ServerOutputPath', $serverLogs[0].FullName)
 
+    . "$PSScriptRoot/_WorkflowFlowVerdict.ps1"
     $faultLog = Join-Path $contentRoot 'workflow-fault-control.log'
     $savedErrorActionPreference = $ErrorActionPreference
     try {
@@ -209,9 +210,7 @@ try {
 
         & $childPowerShell @arguments -FaultControl *> $faultLog
         $faultExitCode = $LASTEXITCODE
-        $faultOutput = Get-Content -LiteralPath $faultLog -Raw
-        $faultRejection = "Expected workflow status 'Completed'; got 'Faulted'."
-        if ($faultExitCode -eq 0 -or $faultOutput.IndexOf($faultRejection, [StringComparison]::Ordinal) -lt 0) {
+        if ($faultExitCode -ne $WorkflowSmokeFaultControlExitCode) {
             throw "The source-smoke verdict did not reject the Faulted control as expected (exit $faultExitCode). See $faultLog."
         }
         Get-Content -LiteralPath $faultLog | ForEach-Object { Write-Host $_ }

@@ -114,6 +114,8 @@ $cases = @(
     @{ Name = 'scalar incident evidence'; Mutate = { param($r) $r.incidents = @{} } },
     @{ Name = 'missing returned activity'; Mutate = { param($r) $r.activities = @() } },
     @{ Name = 'additional returned activity'; Mutate = { param($r) $r.activities += @{ executableNodeId = 'other'; activityType = 'WriteLine'; status = 'Completed' } } },
+    @{ Name = 'linguistically equal but non-exact status'; Mutate = { param($r) $r.instance.status = "Completed$([char]0x00ad)" } },
+    @{ Name = 'activity type trailing newline'; Mutate = { param($r) $r.activities[0].activityType = "Elsa.WriteLine`n" } },
     @{ Name = 'wrong node identity'; Mutate = { param($r) $r.activities[0].executableNodeId = 'other' } },
     @{ Name = 'wrong activity type'; Mutate = { param($r) $r.activities[0].activityType = 'Elsa.Activities.Primitives.Activities.SetVariable' } },
     @{ Name = 'non-completed activity status'; Mutate = { param($r) $r.activities[0].status = 'Faulted' } },
@@ -207,6 +209,17 @@ function Show-WorkflowInstance { }
         Write-Host '  WIRING: rejects a matching stdout line left by a previous dispatch'
         $passed++
 
+        [IO.File]::WriteAllText($outputPath, '')
+        New-Item -Path $suppressOutput -ItemType File | Out-Null
+        $emptyExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments $arguments
+        $emptyOutput = Get-Content -LiteralPath $smokeLog -Raw
+        if ($emptyExitCode -eq 0 -or $emptyOutput -notlike '*complete line in owned*') {
+            throw "Canonical smoke did not reject empty stdout via the exact-output verdict: $emptyOutput"
+        }
+        Remove-Item -LiteralPath $suppressOutput
+        Write-Host '  WIRING: an empty stdout file fails the output assertion'
+        $passed++
+
         $identityCases = @(
             @{ Error = '*belongs to a different workflow*'; Field = 'workflowExecutionId'; Value = 'foreign-execution' },
             @{ Error = '*belongs to a different workflow*'; Field = 'artifactId'; Value = 'foreign-artifact' },
@@ -245,10 +258,45 @@ function Show-WorkflowInstance { }
         $passed++
 
         $invalidResult.instance.artifactId = 'fixture-artifact'
+        $faultRow = $invalidResult.activities[0]
+        $faultRow.workflowExecutionId = 'foreign-execution'
+        $invalidResult.activities = ,@($faultRow)
+        $invalidResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
+        $nestedExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments ($arguments + '-FaultControl')
+        $nestedOutput = Get-Content -LiteralPath $smokeLog -Raw
+        if ($nestedExitCode -eq 0 -or $nestedOutput -notlike '*requires one object per row*') {
+            throw "Canonical smoke accepted a nested foreign fault row: $nestedOutput"
+        }
+        Write-Host '  WIRING: the deliberate fault verdict rejects a nested foreign activity row'
+        $passed++
+
+        [void]$faultRow.Remove('workflowExecutionId')
+        $invalidResult.activities = @($faultRow)
+        $faultRow.startedAt = $null
+        $invalidResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
+        $refusedExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments ($arguments + '-FaultControl')
+        $refusedOutput = Get-Content -LiteralPath $smokeLog -Raw
+        if ($refusedExitCode -eq 0 -or $refusedExitCode -eq $WorkflowSmokeFaultControlExitCode -or $refusedOutput -notlike '*record the deliberately faulted activity*') {
+            throw "Canonical smoke treated a pre-start refusal as the deliberate Fault: $refusedOutput"
+        }
+        Write-Host '  WIRING: rejects a Faulted activity with no recorded start'
+        $passed++
+
+        $faultRow.startedAt = '2026-01-01T00:00:00Z'
+        $invalidResult.instance.status = "Faulted'. unrelated"
+        $invalidResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
+        $spoofedExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments ($arguments + '-FaultControl')
+        if ($spoofedExitCode -eq 0 -or $spoofedExitCode -eq $WorkflowSmokeFaultControlExitCode) {
+            throw 'Canonical smoke treated a status containing the rejection text as the deliberate Fault.'
+        }
+        Write-Host '  WIRING: rejects a status that imitates the deliberate Fault diagnostic'
+        $passed++
+
+        $invalidResult.instance.status = 'Faulted'
         $invalidResult | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $fixturePath
         $invalidExitCode = Invoke-TestPowerShell -ScriptPath $smokePath -LogPath $smokeLog -ScriptArguments ($arguments + '-FaultControl')
         $invalidOutput = Get-Content -LiteralPath $smokeLog -Raw
-        if ($invalidExitCode -eq 0 -or $invalidOutput.IndexOf("Expected workflow status 'Completed'; got 'Faulted'.", [StringComparison]::Ordinal) -lt 0) {
+        if ($invalidExitCode -ne $WorkflowSmokeFaultControlExitCode -or $invalidOutput.IndexOf("Expected workflow status 'Completed'; got 'Faulted'.", [StringComparison]::Ordinal) -lt 0) {
             throw "Canonical smoke failed to reject invalid status through its child exit: $invalidOutput"
         }
         Write-Host '  WIRING: canonical smoke accepts valid fixture and exits nonzero for invalid status'

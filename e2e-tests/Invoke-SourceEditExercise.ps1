@@ -167,11 +167,12 @@ function Invoke-SequenceSourceSmoke {
 
     try {
         $rawLines = if (Test-Path -LiteralPath $rawLogPath -PathType Leaf) { @(Get-Content -LiteralPath $rawLogPath) } else { @() }
+        $sequenceVerdictPattern = '^\[sequence verdict\] instance=Completed reportedActivities=(?:\d+|unavailable) returnedActivities=\d+ reportedIncidents=(?:0|unavailable) returnedIncidents=0 records=[A-Za-z0-9_=,:.-]+(?: activityIncidents=0 \(measured on each activity\))?$'
         $safePatterns = @(
             '^\[environment\] runner=.*; image=.*; SDK=10\.[^;]+; PowerShell=[^;]+; revision=[0-9a-f]{40}$',
             '^\[readiness\] curl exit code 0; response status=ready; owned listener pid=\d+ on port \d+\.$',
             '^\[smoke\] exit code 0; the strict Sequence verdict requires .+$',
-            '^\[sequence verdict\] instance=Completed reportedActivities=(?:\d+|unavailable) returnedActivities=\d+ reportedIncidents=(?:0|unavailable) returnedIncidents=0 records=[A-Za-z0-9_=,:.-]+$',
+            $sequenceVerdictPattern,
             '^\[server stdout\] exact WriteLine line observed: Onboarding: Contributor exercise$',
             '^\[cleanup\] stopped recorded process tree and released port \d+; removed only the owned diagnostics directory\.$'
         )
@@ -182,6 +183,9 @@ function Invoke-SequenceSourceSmoke {
         $utf8WithoutBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
         [IO.File]::WriteAllLines($evidencePath, [string[]]$safeLines, $utf8WithoutBom)
         foreach ($line in $safeLines) { Write-Host $line }
+        if ($exitCode -eq 0 -and @($safeLines | Where-Object { $_ -cmatch $sequenceVerdictPattern }).Count -ne 1) {
+            throw 'The successful Sequence smoke did not retain exactly one strict-verdict evidence line.'
+        }
     } finally {
         if (Test-Path -LiteralPath $rawLogPath -PathType Leaf) { Remove-Item -LiteralPath $rawLogPath -Force }
     }

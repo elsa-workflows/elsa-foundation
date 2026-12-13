@@ -17,7 +17,7 @@ function Assert-SequenceWorkflowResult {
 
     $workflow = Get-WorkflowSmokeRequiredProperty -Object $Instance -Name 'instance'
     $status = Get-WorkflowSmokeRequiredProperty -Object $workflow -Name 'status'
-    if ($status -isnot [string] -or $status -cne 'Completed') {
+    if ($status -isnot [string] -or -not [string]::Equals($status, 'Completed', [StringComparison]::Ordinal)) {
         throw "Expected Sequence workflow status 'Completed'; got '$status'."
     }
 
@@ -55,11 +55,11 @@ function Assert-SequenceWorkflowResult {
     if ($rootRows.Count -ne 1) { throw "Expected exactly one Sequence root node 'sequence-root'." }
     $root = $rootRows[0].Activity
     $rootType = Get-WorkflowSmokeRequiredProperty -Object $root -Name 'activityType'
-    if ($rootType -isnot [string] -or $rootType -cnotmatch '(?:^|\.)Sequence$') {
+    if ($rootType -isnot [string] -or $rootType -cnotmatch '(?:^|\.)Sequence\z') {
         throw "Expected sequence-root activity type Sequence; got '$rootType'."
     }
     $rootStatus = Get-WorkflowSmokeRequiredProperty -Object $root -Name 'status'
-    if ($rootStatus -isnot [string] -or $rootStatus -cne 'Completed') {
+    if ($rootStatus -isnot [string] -or -not [string]::Equals($rootStatus, 'Completed', [StringComparison]::Ordinal)) {
         throw "Expected sequence-root activity status 'Completed'; got '$rootStatus'."
     }
 
@@ -69,11 +69,11 @@ function Assert-SequenceWorkflowResult {
         if ($childRows.Count -ne 1) { throw "Expected exactly one WriteLine child node '$nodeId'." }
         $child = $childRows[0].Activity
         $childType = Get-WorkflowSmokeRequiredProperty -Object $child -Name 'activityType'
-        if ($childType -isnot [string] -or $childType -cnotmatch '(?:^|\.)WriteLine$') {
+        if ($childType -isnot [string] -or $childType -cnotmatch '(?:^|\.)WriteLine\z') {
             throw "Expected $nodeId activity type WriteLine; got '$childType'."
         }
         $childStatus = Get-WorkflowSmokeRequiredProperty -Object $child -Name 'status'
-        if ($childStatus -isnot [string] -or $childStatus -cne 'Completed') {
+        if ($childStatus -isnot [string] -or -not [string]::Equals($childStatus, 'Completed', [StringComparison]::Ordinal)) {
             throw "Expected $nodeId activity status 'Completed'; got '$childStatus'."
         }
     }

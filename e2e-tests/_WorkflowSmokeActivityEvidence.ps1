@@ -1,7 +1,8 @@
 function Get-WorkflowSmokeOutputAfterSnapshot {
     param([string] $Path, [AllowEmptyString()][string] $Snapshot)
 
-    $stdout = [string](Get-Content -LiteralPath $Path -Raw)
+    $stdout = Get-Content -LiteralPath $Path -Raw
+    if ($null -eq $stdout) { $stdout = '' }
     if (-not $stdout.StartsWith($Snapshot, [StringComparison]::Ordinal)) {
         throw 'Owned server stdout changed before the captured workflow output.'
     }
@@ -21,11 +22,17 @@ function Get-WorkflowSmokeOutputAfterSnapshot {
     return $newOutput
 }
 
+function Test-WorkflowSmokeObject {
+    param($Object)
+
+    return $Object -is [System.Collections.IDictionary] -or $Object -is [pscustomobject]
+}
+
 function Test-WorkflowSmokeProperty {
     param($Object, [string] $Name)
 
     if ($Object -is [System.Collections.IDictionary]) { return $Object.Contains($Name) }
-    return $null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name]
+    return ($Object -is [pscustomobject]) -and $null -ne $Object.PSObject.Properties[$Name]
 }
 
 function Get-WorkflowSmokeRequiredProperty {
@@ -72,6 +79,11 @@ function Get-WorkflowSmokeInlineActivities {
     }
     if ($null -ne $Instance.activityNextContinuationToken) {
         throw 'The instance returned partial inline activity evidence.'
+    }
+    foreach ($row in $activities) {
+        if (-not (Test-WorkflowSmokeObject -Object $row)) {
+            throw 'The inline activity evidence requires one object per row.'
+        }
     }
     return ,$activities
 }
@@ -151,7 +163,8 @@ function Get-DeferredWorkflowSmokeActivities {
         foreach ($entry in $page.items) {
             $row = $entry.execution
             $position = $entry.position
-            if (($position -isnot [int] -and $position -isnot [long]) -or $position -lt 1 -or $position -gt $ExpectedCount -or
+            if (-not (Test-WorkflowSmokeObject -Object $entry) -or -not (Test-WorkflowSmokeObject -Object $row) -or
+                ($position -isnot [int] -and $position -isnot [long]) -or $position -lt 1 -or $position -gt $ExpectedCount -or
                 $row.workflowExecutionId -isnot [string] -or -not [string]::Equals($row.workflowExecutionId, $ExecutionId, [StringComparison]::Ordinal) -or
                 $row.activityExecutionId -isnot [string] -or
                 [string]::IsNullOrWhiteSpace($row.activityExecutionId)) {

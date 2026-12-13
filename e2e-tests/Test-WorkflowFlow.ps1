@@ -51,15 +51,25 @@ Write-Host ("[execute] execution={0} dispatch={1}" -f $run.workflowExecutionId, 
 Write-Host "[observe] instance detail:"
 $inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId -AwaitAdmission
 Show-WorkflowInstance -Instance $inst
-$faultedControl = $FaultControl -and $inst.instance.status -is [string] -and $inst.instance.status -ceq 'Faulted'
+$runStatus = Get-WorkflowSmokeRequiredProperty -Object $inst.instance -Name 'status'
+$faultedControl = $FaultControl -and $runStatus -is [string] -and
+    [string]::Equals($runStatus, 'Faulted', [StringComparison]::Ordinal)
 $deferred = Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $inst -ExecutionId $run.workflowExecutionId -Publication $pub -ExpectedCount 1
 if ($faultedControl) {
     $faultActivities = Get-WorkflowSmokeActivityRows -Instance $inst -DeferredActivities $deferred
+    if ($faultActivities.Count -ne 1) {
+        throw 'The fault control did not record exactly one activity.'
+    }
     $faultActivity = $faultActivities[0]
-    if ($faultActivities.Count -ne 1 -or $faultActivity.executableNodeId -isnot [string] -or
-        $faultActivity.executableNodeId -cne 'write-root' -or $faultActivity.activityType -isnot [string] -or
-        $faultActivity.activityType -cnotmatch '(?:^|\.)Fault$' -or $faultActivity.status -isnot [string] -or
-        $faultActivity.status -cne 'Faulted') {
+    $node = Get-WorkflowSmokeRequiredProperty -Object $faultActivity -Name 'executableNodeId'
+    $type = Get-WorkflowSmokeRequiredProperty -Object $faultActivity -Name 'activityType'
+    $status = Get-WorkflowSmokeRequiredProperty -Object $faultActivity -Name 'status'
+    $startedAt = Get-WorkflowSmokeRequiredProperty -Object $faultActivity -Name 'startedAt'
+    $hasStart = $startedAt -is [datetime] -or $startedAt -is [datetimeoffset] -or
+        ($startedAt -is [string] -and -not [string]::IsNullOrWhiteSpace($startedAt))
+    if ($node -isnot [string] -or -not [string]::Equals($node, 'write-root', [StringComparison]::Ordinal) -or
+        $type -isnot [string] -or $type -cnotmatch '(?:^|\.)Fault\z' -or
+        $status -isnot [string] -or -not [string]::Equals($status, 'Faulted', [StringComparison]::Ordinal) -or -not $hasStart) {
         throw 'The fault control did not record the deliberately faulted activity.'
     }
 }
@@ -70,7 +80,16 @@ if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
         ExpectedMessage = $Message
     }
 }
-Assert-WorkflowFlowResult -Instance $inst -DeferredActivities $deferred @outputEvidence
+try {
+    Assert-WorkflowFlowResult -Instance $inst -DeferredActivities $deferred @outputEvidence
+} catch {
+    if ($faultedControl -and $_.Exception.Message -ceq "Expected workflow status 'Completed'; got 'Faulted'.") {
+        # The platform harness distinguishes this verified rejection from an unrelated script failure.
+        Write-Host $_.Exception.Message
+        exit $WorkflowSmokeFaultControlExitCode
+    }
+    throw
+}
 
 if ($outputEvidence.Count -gt 0) {
     Write-Host "[server stdout] observed exact WriteLine message: $Message"

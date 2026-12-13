@@ -474,12 +474,21 @@ try {
             $sequenceEvidence = $sequenceEvidenceLines[0]
             Write-Host $sequenceEvidence
         } else {
-            $workflowEvidenceLines = @(Get-Content -LiteralPath $smokeLog | Where-Object {
+            $smokeLines = @(Get-Content -LiteralPath $smokeLog)
+            $workflowEvidenceLines = @($smokeLines | Where-Object {
                 $_ -cmatch '^\[workflow verdict\] incident count: (unavailable|0 \(measured\))$'
             })
             if ($workflowEvidenceLines.Count -ne 1) { throw 'The WriteLine smoke did not emit exactly one incident availability line.' }
-            $workflowIncidentEvidence = $workflowEvidenceLines[0] -creplace '^\[workflow verdict\] ', ''
-            Write-Host $workflowEvidenceLines[0]
+            $activityEvidenceLines = @($smokeLines | Where-Object {
+                $_ -ceq '[workflow verdict] activity incident count: 0 (measured)'
+            })
+            if ($activityEvidenceLines.Count -gt 1 -or
+                ($workflowEvidenceLines[0].EndsWith('unavailable', [StringComparison]::Ordinal) -and $activityEvidenceLines.Count -ne 1)) {
+                throw 'The WriteLine smoke did not emit the expected activity incident measurement.'
+            }
+            $verdictLines = @($workflowEvidenceLines) + @($activityEvidenceLines)
+            $workflowIncidentEvidence = ($verdictLines -creplace '^\[workflow verdict\] ', '') -join ', '
+            foreach ($line in $verdictLines) { Write-Host $line }
         }
 
         $expectedOutput = if ($SequenceSmoke) { 'Onboarding: Contributor exercise' } else { 'Hello World from the single-activity flow!' }

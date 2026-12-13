@@ -3,6 +3,8 @@
     Kept separate so its pass/fail contract can be exercised without a server.
 #>
 
+$WorkflowSmokeFaultControlExitCode = 3
+
 function Assert-WorkflowFlowResult {
     [CmdletBinding()]
     param(
@@ -15,7 +17,7 @@ function Assert-WorkflowFlowResult {
     $workflow = Get-WorkflowSmokeRequiredProperty -Object $Instance -Name 'instance'
     $status = Get-WorkflowSmokeRequiredProperty -Object $workflow -Name 'status'
     if ($status -isnot [string]) { throw 'Expected a string workflow status.' }
-    if ($status -cne 'Completed') {
+    if (-not [string]::Equals($status, 'Completed', [StringComparison]::Ordinal)) {
         throw "Expected workflow status 'Completed'; got '$status'."
     }
 
@@ -32,15 +34,15 @@ function Assert-WorkflowFlowResult {
 
     $activity = $activities[0]
     $nodeId = Get-WorkflowSmokeRequiredProperty -Object $activity -Name 'executableNodeId'
-    if ($nodeId -isnot [string] -or $nodeId -cne 'write-root') {
+    if ($nodeId -isnot [string] -or -not [string]::Equals($nodeId, 'write-root', [StringComparison]::Ordinal)) {
         throw "Expected activity node 'write-root'; got '$nodeId'."
     }
     $activityType = Get-WorkflowSmokeRequiredProperty -Object $activity -Name 'activityType'
-    if ($activityType -isnot [string] -or $activityType -cnotmatch '(?:^|\.)WriteLine$') {
+    if ($activityType -isnot [string] -or $activityType -cnotmatch '(?:^|\.)WriteLine\z') {
         throw "Expected a WriteLine activity; got '$activityType'."
     }
     $activityStatus = Get-WorkflowSmokeRequiredProperty -Object $activity -Name 'status'
-    if ($activityStatus -isnot [string] -or $activityStatus -cne 'Completed') {
+    if ($activityStatus -isnot [string] -or -not [string]::Equals($activityStatus, 'Completed', [StringComparison]::Ordinal)) {
         throw "Expected write-root activity status 'Completed'; got '$activityStatus'."
     }
 
