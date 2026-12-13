@@ -556,7 +556,6 @@
       "Kernel.Native.Legacy": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Scripting": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
           "Kernel.Workflows": "[1.0.0, )"
         }

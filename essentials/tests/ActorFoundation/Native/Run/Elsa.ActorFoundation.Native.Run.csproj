@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../../src/ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj" />
+    <ProjectReference Include="../../../../src/Activities/Scripting/Elsa.Activities.Scripting.csproj" />
     <Using Include="Elsa.ActorFoundation.Hosting" />
   </ItemGroup>
   <ItemGroup>

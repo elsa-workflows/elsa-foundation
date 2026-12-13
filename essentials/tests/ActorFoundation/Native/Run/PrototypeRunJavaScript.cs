@@ -1,9 +1,9 @@
 using System.Text.Json.Nodes;
 using Elsa.Activities.Scripting.Activities;
 
-namespace Kernel.Native;
+namespace Kernel.Native.Run;
 
-public sealed record RunJavaScriptResult(JsonNode? Value);
+internal sealed record PrototypeScriptResult(JsonNode? Value);
 
 /// <summary>
 /// A direct script node for the Native prototype harness: a program that sees its <see cref="Arguments"/> as <c>args</c>, and the workflow state its
@@ -14,7 +14,7 @@ public sealed record RunJavaScriptResult(JsonNode? Value);
 /// follows none; and no selection is <c>Done</c> (FR-002), as Elsa 3 completed a script that called no <c>setOutcome</c>.
 /// There is no <c>Unmatched</c> outcome (FR-009). A blank script returns null.
 /// </summary>
-public sealed class RunJavaScript : Activity<RunJavaScriptResult>
+internal sealed class PrototypeRunJavaScript : Activity<PrototypeScriptResult>
 {
     /// <summary>The fault of an invalid selection (spec 1208 FR-007a, FR-007b, FR-016), as on the default runtime.</summary>
     public const string InvalidSelectionCode = RegisteredScriptInvocation.InvalidSelectionCode;
