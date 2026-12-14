@@ -2074,8 +2074,10 @@ jobs:
         with:
           global-json-file: prototypes/kernel-model/global.json
 
+      # Restore only: this leg restores Simulation's packages alone, so it must not save a partial cache under the
+      # checks leg's key.
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
@@ -2106,8 +2108,8 @@ jobs:
   kernel-prototype-gate:
     name: Kernel prototype gate
     needs: [plan-scope, kernel-prototype-gate-checks, kernel-prototype-gate-mutations]
-    # always(): a cancelled or failed leg reports this gate as failed, never as skipped. Out of scope it stays skipped.
-    if: ${{ always() && (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate') }}
+    # !cancelled(), as the other aggregates here: a failed, timed-out or skipped leg fails this gate; out of scope it stays skipped.
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
