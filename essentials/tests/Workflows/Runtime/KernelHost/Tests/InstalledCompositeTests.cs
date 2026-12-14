@@ -92,6 +92,23 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
+    public async Task A_registered_composite_exposes_its_declared_start_path()
+    {
+        var root = Composite("picker", Pick, slots: [Slot("Options",
+                Node("ordinary", Types.Event, [Literal("EventName", "ordinary", "String")]),
+                Node("entry", Types.Event, [Literal("EventName", "entry", "String")]))],
+            structure: Structure("tests.pick.structure", new { choose = "entry" }));
+        var (model, workflow, _) = Model(Executable(root));
+
+        Assert.Equal("entry", Assert.Single(Native.NativeStartTriggers.StartEvents(workflow)).Id);
+
+        var turn = await NativeTurn.StartAsync(model, workflow, triggerNode: "entry", trigger: JsonValue.Create("delivered"));
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal("delivered", turn.Native.Results["entry"]!["Payload"]!.GetValue<string>());
+        Assert.DoesNotContain("ordinary", turn.Native.Results.Keys);
+    }
+
+    [Fact]
     public async Task A_child_it_runs_more_than_once_gets_one_iteration_path_per_pass()
     {
         var calls = new List<Native.NativeHostedCall>();
@@ -403,7 +420,8 @@ public sealed class InstalledCompositeTests
     [Fact]
     public void Recovery_material_tells_composites_apart_by_their_compiled_structure()
     {
-        Native.Workflow Of(string choose) => Map(Executable(Composite("picker", Pick, slots: [Slot("Options", WriteLine("a", Literal("text", "a")))],
+        Native.Workflow Of(string choose) => Map(Executable(Composite("picker", Pick,
+            slots: [Slot("Options", WriteLine("a", Literal("text", "a")), WriteLine("b", Literal("text", "b")))],
             structure: Structure("tests.pick.structure", new { choose }))));
 
         var material = Native.NativeRecoveryMaterial.Describe(Of("a"));
@@ -529,7 +547,8 @@ public sealed class InstalledCompositeTests
     }
 
     private static Activities.IActivityRegistry Registry() =>
-        new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. Registrations(), InstalledLeaf.Value], []);
+        new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. Registrations(), InstalledLeaf.Value], [],
+            PrimitiveServices);
 
     // An installed leaf on the old contract, which runs through the installed-activity bridge.
     private static readonly Lazy<Activities.ActivityRegistration> InstalledLeaf = new(() => LegacyActivitySource.Register(new Activities.ActivityRegistration(
@@ -680,6 +699,9 @@ public sealed class InstalledCompositeTests
     [Activities.ActivityChildSlot("Options", "options", "Options", Activities.ActivityChildSlotCardinalities.Many)]
     public sealed class PickActivity : Activities.CompositeActivity
     {
+        public override IReadOnlyList<string> StartChildren(JsonElement? structure) =>
+            structure is { } value ? [value.GetProperty("choose").GetString()!] : [];
+
         public override void Execute(Activities.CompositeContext context) =>
             context.Schedule(context.Children("Options").Single(child => child == context.Structure<PickStructure>()!.Choose));
 

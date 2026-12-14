@@ -48,8 +48,9 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var replacements = services.GetServices<Contracts.IActivitySource>().OfType<LegacyActivitySource>()
             .SelectMany(source => source.Activities().Zip(source.Read(capabilities)))
             .ToDictionary(pair => pair.First, pair => pair.Second);
-        return replacements.Count == 0 ? registry : new Contracts.ActivityRegistry(
-            registry.All.Select(registration => replacements.GetValueOrDefault(registration, registration)));
+        return replacements.Count == 0 ? registry : new KernelActivityRegistry(
+            registry.All.Select(registration => replacements.GetValueOrDefault(registration, registration)),
+            [], services);
     }
 
     private IEnumerable<Contracts.ActivityRegistration> Read(IRuntimeActivityCapabilities capabilities) =>

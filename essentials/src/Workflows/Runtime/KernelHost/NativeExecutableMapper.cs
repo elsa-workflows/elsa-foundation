@@ -70,7 +70,8 @@ public static class NativeExecutableMapper
         try
         {
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry);
-            var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren, registrations);
+            var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren, registrations,
+                activityRegistry as KernelActivityRegistry);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
             Native.Workflow workflow;
@@ -228,7 +229,7 @@ public static class NativeExecutableMapper
     private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables);
 
     private sealed class Mapping(WorkflowExecutable executable, bool scopedHttpTransport, bool requireTestRunChildren,
-        IReadOnlyDictionary<string, Registration>? registrations)
+        IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry)
     {
         private const string WorkflowScopeId = VariableReference.WorkflowScopeId;
         private const string LegacyGraphScopeId = "activity-graph";
@@ -527,11 +528,36 @@ public static class NativeExecutableMapper
                 var children = new Children(source);
                 var consumed = MapStructure(source, node, children, scope);
                 children.RequireAllPlaced();
+                if (composite is not null && kernelRegistry is not null)
+                    node.CompositeStartChildren = MapCompositeStartChildren(source, node, registration!);
                 if (type != typeof(Native.GraphActivity)) MapInputs(source, node, consumed, scope);
             }
             MapCaptures(source, node, scope);
             node.Script = ScriptAccess(source, node, scope);
             return node;
+        }
+
+        private IReadOnlyList<Native.Node> MapCompositeStartChildren(ExecutableNode source, Native.Node node, Registration registration)
+        {
+            IReadOnlyList<string> entries;
+            try
+            {
+                entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or JsonException)
+            {
+                throw NativeMappingRefusedException.Activity(node.Id, "The registered composite could not describe its start children.");
+            }
+
+            var result = new List<Native.Node>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var id in entries)
+            {
+                if (!seen.Add(id) || node.Children.FirstOrDefault(child => child.Id == id) is not { } child)
+                    throw NativeMappingRefusedException.Activity(node.Id, "A registered composite's start children must be distinct direct children.");
+                result.Add(child);
+            }
+            return result;
         }
 
         private static readonly VariableReadFallback EveryVisibleVariable = new([]);

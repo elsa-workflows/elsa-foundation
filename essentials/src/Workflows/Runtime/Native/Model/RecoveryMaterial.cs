@@ -91,6 +91,8 @@ internal static class NativeRecoveryMaterial
         if (n.Hosted is { } hosted) material["Hosted"] = Values.From(hosted);
         // An installed composite's compiled structure is part of what it is (spec 1265); any other node has none.
         if (n.Structure is { } structure) material["Structure"] = structure.DeepClone();
+        if (n.CompositeStartChildren.Count != 0)
+            material["CompositeStartChildren"] = Values.From(n.CompositeStartChildren.Select(child => child.Id).ToArray());
         return material;
     }
 }

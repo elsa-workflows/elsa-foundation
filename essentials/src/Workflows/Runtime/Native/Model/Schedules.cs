@@ -104,6 +104,12 @@ public sealed class NativeSchedules
                 foreach (var start in StartPath(child)) yield return start;
             yield break;
         }
+        if (node.Type == typeof(HostedComposite))
+        {
+            foreach (var child in node.CompositeStartChildren)
+                foreach (var start in StartPath(child)) yield return start;
+            yield break;
+        }
         if (node.Type != typeof(Flowchart)) yield break;
         foreach (var child in node.Children.Where(child => !node.Connections.Any(c => c.Target == child.Id))) yield return child;
         FlowchartNode? entry;

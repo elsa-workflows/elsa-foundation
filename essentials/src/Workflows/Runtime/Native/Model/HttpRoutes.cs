@@ -153,6 +153,8 @@ public sealed class HttpRoutes
     {
         if (root.Children.Count == 0) return [root];
         if (root.Type == typeof(Sequence)) return [root.Children[0]];
+        if (root.Type == typeof(HostedComposite))
+            return root.CompositeStartChildren.SelectMany(child => StartsOf(child, flowchartEntry));
         if (root.Type != typeof(Flowchart)) return [root];
         try { _ = Flowchart.GraphOf(root); }
         catch (Exception refused) when (refused is FlowchartExecutionException or ArgumentException) { return []; }
