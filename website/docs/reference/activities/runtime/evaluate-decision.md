@@ -15,7 +15,7 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Decision | `Decision` | String | Yes |  |  |
-| Inputs | `Inputs` | Dictionary of Elsa.Decisions.Core.DecisionValue | No |  |  |
+| Inputs | `Inputs` | Dictionary of Elsa.Decisions.Core.DecisionValue | No | `{}` |  |
 | Operation Budget | `OperationBudget` | Int32 | No | `1000000` |  |
 
 ## Outputs

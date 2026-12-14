@@ -8,7 +8,7 @@
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
 | Can start a workflow | No |
-| Runs | Within the workflow's turn, as an installed .NET activity |
+| Runs | Within the workflow's turn |
 
 ## Inputs
 

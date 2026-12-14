@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Elsa.Switch` |
 | Category | Control Flow |
-| Version | 4.1.0 |
+| Version | 4.2.0 |
 | Package | `Elsa.Activities.ControlFlow` |
 | Can start a workflow | No |
 | Runs | Runs its child activities |

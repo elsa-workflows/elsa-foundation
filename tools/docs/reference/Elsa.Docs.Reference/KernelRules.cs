@@ -44,7 +44,7 @@ internal sealed record KernelActivity(
 /// <summary>
 /// Reads the workflow kernel's own definition of each activity: the Native activity classes the default host runs
 /// (<c>Kernel.Native.NativeActivityCatalog</c>), the host's mapping of authored inputs and results onto them
-/// (<c>NativeActivityShape</c>), its check of installed .NET activities (<c>InstalledActivities.Refusal</c>), and the
+/// (<c>NativeActivityShape</c>), its check of installed .NET activities (<c>RegisteredLeafInvocation.Refusal</c>), and the
 /// activities a module declares unavailable on the default host (<c>RuntimeActivityRegistration.Unavailable</c> or
 /// <c>Availability</c> against <c>KernelHostCapabilities.All</c>), read from each module feature's registrations.
 /// The shape table and the installed-activity check are internal to the kernel host, so they are read by reflection.
@@ -58,7 +58,7 @@ internal sealed class KernelRules
 
     private const string KernelAssembly = "Elsa.Workflows.Runtime.KernelHost";
     private const string ShapeTypeName = "Elsa.Workflows.Runtime.KernelHost.NativeActivityShape";
-    private const string InstalledTypeName = "Elsa.Workflows.Runtime.KernelHost.InstalledActivities";
+    private const string InstalledTypeName = "Elsa.Workflows.Runtime.KernelHost.RegisteredLeafInvocation";
     private const string WholeResult = "$result";
     private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic;
 
@@ -101,10 +101,15 @@ internal sealed class KernelRules
 
         var refused = Invoke(_installedRefusal, null, clrType) is string || _declaredUnavailable.Contains(clrType);
         var defaults = refused ? new Dictionary<string, string?>() : InstalledDefaults(clrType, inputs);
+        // A registered activity that declares [Background] runs as a background job, as a Native one does (#6897).
+        var background = refused ? null : clrType.GetCustomAttribute<Kernel.Native.BackgroundAttribute>();
+        var timeoutKey = background?.TimeoutInput is { } timeoutInput
+            ? inputs.FirstOrDefault(input => string.Equals(input.Key, timeoutInput, StringComparison.OrdinalIgnoreCase))?.Key ?? timeoutInput
+            : null;
         return new KernelActivity(
             InstalledKind,
             refused,
-            refused ? "Not run by the default host" : "Within the workflow's turn, as an installed .NET activity",
+            refused ? "Not run by the default host" : background is not null ? Runs(clrType, background) : "Within the workflow's turn",
             // The kernel runs the class itself, so the default it declares is the one; else the value its property starts with.
             inputs.ToDictionary(input => input.Key, input =>
             {
@@ -116,7 +121,7 @@ internal sealed class KernelRules
             hasResult ? true : null,
             [],
             [],
-            null);
+            background is null ? null : new KernelBackground(timeoutKey, background.DefaultTimeoutMilliseconds, background.TimeoutOutcome, Kernel.Native.ActivityTimeouts.MaxTimeout));
     }
 
     /// <summary>Whether the kernel applies the engine step with this key.</summary>
@@ -265,7 +270,9 @@ internal sealed class KernelRules
 
         using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(
             new Microsoft.Extensions.DependencyInjection.ServiceCollection());
-        var capabilities = Elsa.Workflows.Runtime.KernelHost.KernelHostCapabilities.All;
+        // A capability that comes from selecting a module (Decisions) counts as present: a page documents an activity whose
+        // module is installed.
+        var capabilities = Elsa.Workflows.Runtime.KernelHost.KernelHostCapabilities.All with { Decisions = true };
         return services
             .Select(descriptor => descriptor.ImplementationInstance)
             .OfType<Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration>()

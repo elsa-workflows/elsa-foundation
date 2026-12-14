@@ -15,16 +15,8 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Script | `script` | String | Yes |  |  |
-| Arguments | `arguments` | System.Text.Json.JsonElement | No |  |  |
+| Arguments | `arguments` | System.Text.Json.JsonElement | No | `{}` |  |
 | Possible Outcomes | `possibleOutcomes` | List of String | No |  |  |
-
-### Set by the host
-
-The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
-
-| Kernel input | Value |
-|---|---|
-| `DesignerResult` | `true` |
 
 ## Outputs
 

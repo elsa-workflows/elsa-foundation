@@ -20,7 +20,7 @@ over the built assemblies, through the code Elsa itself uses; the generator keep
 
 | Fact on a page | Read from | Code |
 |---|---|---|
-| Whether the default host runs the activity | The kernel host: `NativeActivityCatalog.Supported` and `.Intrinsics`, and `InstalledActivities.Refusal(Type)` for any other .NET activity | `KernelRules.cs` |
+| Whether the default host runs the activity | The kernel host: `NativeActivityCatalog.Supported` and `.Intrinsics`, and `RegisteredLeafInvocation.Refusal(Type)` for any other .NET activity | `KernelRules.cs` |
 | Whether it refuses a value on an input | `NativeActivityShape.RuleFor(key)`: no rule and no Native input of that name, or an "unmodelled" rule with a reason | `KernelRules.cs` |
 | Default when an input is not set | The host's absent defaults (`NativeActivityShape.AbsentDefaults`), then the timeout of `[Background]`, then the value the Native activity's property starts with. For an installed .NET activity: the value its class gives the property | `KernelRules.cs` |
 | Inputs a workflow does not set | The Native activity's `[Input]` properties that no authored input reaches, with the value the host binds or the property's start value. Switch's `Mode`, which the host fills from the Switch's match mode, is tied to `Switch.ModeInput`, `MatchFirst` and `MatchAny` | `KernelRules.cs` |

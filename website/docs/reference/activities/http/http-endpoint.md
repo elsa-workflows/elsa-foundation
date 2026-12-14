@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Elsa.HttpEndpoint` |
 | Category | Http |
-| Version | 1.2.0 |
+| Version | 1.3.0 |
 | Package | `Elsa.Activities.Http` |
 | Can start a workflow | Yes, when **Start new workflows** is on |
 | Runs | Waits until what it waits for arrives |

@@ -20,19 +20,11 @@ Sends an outbound HTTP request and captures the response.
 | URL | `Url` | System.Uri | Yes |  |  |
 | Method | `Method` | String | No | `GET` | Options: `GET`, `POST`, `PUT`, `DELETE`, `HEAD`. |
 | Content | `Content` | String | No |  |  |
-| Content Type | `ContentType` | String | No | `text/plain` when `Content` is set | Options: `text/plain`, `application/json`. |
+| Content Type | `ContentType` | String | No | `text/plain` | Options: `text/plain`, `application/json`. |
 | Request Headers | `RequestHeaders` | Dictionary of Array of String | No |  |  |
 | Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
 | Expected Status Codes | `ExpectedStatusCodes` | List of Int32 | No |  |  |
 | Timeout | `Timeout` | TimeSpan? | No | `00:01:00` |  |
-
-### Set by the host
-
-The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
-
-| Kernel input | Value |
-|---|---|
-| `DesignerResult` | `true` |
 
 ## Outputs
 

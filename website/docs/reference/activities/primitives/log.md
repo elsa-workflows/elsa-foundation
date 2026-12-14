@@ -8,7 +8,7 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Primitives` |
 | Can start a workflow | No |
-| Runs | Within the workflow's turn, as an installed .NET activity |
+| Runs | Within the workflow's turn |
 
 ## Inputs
 
