@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities.Sequence;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -122,14 +123,16 @@ public sealed class RegisteredParallelTests
         {
             var services = new ServiceCollection();
             new ActivitiesControlFlowFeature().ConfigureServices(services);
+            new ActivitiesSequenceFeature().ConfigureServices(services);
             Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCompositeTests.LeafActivity>(services);
+            Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCompositeTests.ObserveOutcomesActivity>(services);
             services.AddSingleton<Activities.IActivityRegistry>(provider =>
             {
-                var declaration = provider.GetServices<RuntimeActivityRegistration>().Single(item => item.ActivityType == typeof(Parallel));
-                Assert.False(declaration.UseNativeTwin);
-                var registered = new LegacyActivitySource([declaration], provider).Activities().Single();
-                var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => item.Descriptor.Type != registered.Descriptor.Type);
-                return new KernelActivityRegistry([registered, .. others, .. provider.GetServices<Activities.ActivityRegistration>()], [], provider);
+                var declarations = provider.GetServices<RuntimeActivityRegistration>().Where(item => !item.UseNativeTwin).ToArray();
+                var registered = new LegacyActivitySource(declarations, provider).Activities().ToArray();
+                var keys = registered.Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
+                var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));
+                return new KernelActivityRegistry([.. registered, .. others, .. provider.GetServices<Activities.ActivityRegistration>()], [], provider);
             });
             return services.BuildServiceProvider();
         }

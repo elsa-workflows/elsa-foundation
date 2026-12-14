@@ -31,8 +31,8 @@ public class ActivitiesControlFlowFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.If.Activities.If), UseNativeTwin: true));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Switch.Activities.Switch), UseNativeTwin: true));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.If.Activities.If)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Switch.Activities.Switch)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.For.Activities.For), UseNativeTwin: true));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.ForEach.Activities.ForEach), UseNativeTwin: true));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.While.Activities.While), UseNativeTwin: true));

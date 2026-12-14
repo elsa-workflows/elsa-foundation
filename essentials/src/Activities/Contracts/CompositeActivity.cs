@@ -92,6 +92,13 @@ public sealed class StructureMove(JsonElement from, JsonElement to, JsonElement?
 /// <summary>Either the migrated state or the activity's reason the move is refused.</summary>
 public sealed record StructureMigration(JsonElement? State, ActivityFault? Refusal = null);
 
+// A module may read an older compiled payload without changing the catalog's current descriptor.
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+internal sealed class ReadsCompositeStructureVersionAttribute(string version) : Attribute
+{
+    public string Version { get; } = version;
+}
+
 // Only module-authored, value-free publication diagnostics are carried back to the author.
 internal sealed class CompositeStructureException(string message) : InvalidOperationException(message);
 

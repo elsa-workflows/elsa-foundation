@@ -270,7 +270,9 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
 
         public override T? Structure<T>() where T : default => native.Structure is { } structure ? structure.Deserialize<T>(Json) : default;
 
-        public override JsonElement? Input(string key) => ToElement(native.Input(key));
+        public override JsonElement? Input(string key) => native.Node.Inputs.ContainsKey(key)
+            ? ToElement(native.Input(key)) ?? NullStructure
+            : null;
 
         public override T? GetState<T>() where T : default =>
             native.RawState is JsonObject envelope && envelope[StateMember] is { } state ? state.Deserialize<T>(Json) : default;

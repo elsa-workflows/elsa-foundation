@@ -1,6 +1,9 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
 using Elsa.Activities.ControlFlow.Exceptions;
 using Elsa.Activities.If.Internal;
-using Elsa.Activities.Runtime.Core.Abstractions;
+using Elsa.Activities.If.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
@@ -8,6 +11,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.If.Activities;
 
@@ -32,7 +36,7 @@ namespace Elsa.Activities.If.Activities;
 [ActivityChildSlot("If.Then", "then", "Then", ActivityChildSlotCardinalities.Single)]
 [ActivityChildSlot("If.Else", "else", "Else", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class If : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
+public sealed class If : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
 {
     public const string ThenSlotName = "If.Then";
     public const string ElseSlotName = "If.Else";
@@ -42,6 +46,48 @@ public sealed class If : StructuralActivity, IRuntimeStructuralActivity, IRuntim
     /// <summary>The boolean condition that selects the branch to run.</summary>
     [ActivityInput(Key = nameof(Condition))]
     public bool Condition { get; set; }
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("If must be invoked through its structural callbacks.");
+
+    public override void Execute(Contracts.CompositeContext context)
+    {
+        var condition = context.Input(nameof(Condition)) is { ValueKind: not JsonValueKind.Null } value && value.GetBoolean();
+        var outcome = Outcome(condition);
+        var children = context.Children(condition ? ThenSlotName : ElseSlotName);
+        if (children.Count == 0)
+        {
+            context.Complete(outcome);
+            return;
+        }
+        var child = children.Single();
+        context.SetState(new Branch(child, condition));
+        context.Schedule(child, outcome);
+    }
+
+    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    {
+        var branch = context.GetState<Branch>();
+        if (branch?.Child != child.Child) return;
+        context.Complete((child.Outcomes ?? [child.Outcome]).Contains(ActivityOutcomes.Break, StringComparer.Ordinal)
+            ? ActivityOutcomes.Break
+            : Outcome(branch.Condition));
+    }
+
+    public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move)
+    {
+        var branch = move.State?.Deserialize<Branch>(StateJson);
+        var before = move.From<IfExecutableStructure>();
+        var after = move.To<IfExecutableStructure>();
+        if (branch is not null && branch.Child == (branch.Condition ? before?.Then : before?.Else) &&
+            branch.Child == (branch.Condition ? after?.Then : after?.Else))
+            return new(move.State);
+        return base.MigrateStructure(move);
+    }
+
+    private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
+
+    private sealed record Branch(string Child, bool Condition);
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {

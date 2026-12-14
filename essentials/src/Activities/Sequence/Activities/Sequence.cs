@@ -1,4 +1,6 @@
-using Elsa.Activities.Runtime.Core.Abstractions;
+extern alias ActivityContracts;
+
+using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
@@ -8,6 +10,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Sequence.Activities;
 
@@ -17,13 +20,71 @@ namespace Elsa.Activities.Sequence.Activities;
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(ActivityOutcomes.Break)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
+[Contracts.EffectFree]
 // A faulted child leaves the sequence waiting on it (it handles no child faults), and the next step follows from the
 // completed node alone, so a rescheduled faulted child's completion continues the sequence (#3135).
-public sealed class Sequence : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeAcceptsRescheduledFaultedChild
+public sealed class Sequence : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeAcceptsRescheduledFaultedChild
 {
     public const string ActivitiesSlotName = "Sequence.Activities";
     public const string StructureKind = "elsa.sequence.structure";
     public const string StructureSchemaVersion = "1.0.0";
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("Sequence must be invoked through its structural callbacks.");
+
+    public override IReadOnlyList<string> StartChildren(JsonElement? structure) =>
+        structure is { } compiled && compiled.TryGetProperty("activities", out var activities) &&
+        activities.ValueKind == JsonValueKind.Array && activities.GetArrayLength() > 0
+            ? [activities[0].GetString() ?? throw new JsonException("A sequence step must have a node id.")]
+            : [];
+
+    public override void Execute(Contracts.CompositeContext context) =>
+        ScheduleOrFinish(context, context.Children(ActivitiesSlotName), 0);
+
+    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    {
+        var steps = context.Children(ActivitiesSlotName);
+        var current = context.GetState<string>();
+        if (!StringComparer.Ordinal.Equals(current, child.Child)) return;
+        if ((child.Outcomes ?? [child.Outcome]).Contains(ActivityOutcomes.Break, StringComparer.Ordinal))
+        {
+            context.Complete(ActivityOutcomes.Break);
+            return;
+        }
+        var index = Array.IndexOf(steps.ToArray(), child.Child);
+        if (index < 0) throw new SequenceExecutionException("The completed child is outside the compiled Sequence.");
+        ScheduleOrFinish(context, steps, index + 1);
+    }
+
+    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child) =>
+        state is { ValueKind: JsonValueKind.String } cursor && StringComparer.Ordinal.Equals(cursor.GetString(), child.Child)
+            ? state
+            : null;
+
+    public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move)
+    {
+        var before = move.From<Steps>()?.Activities ?? [];
+        var after = move.To<Steps>()?.Activities ?? [];
+        var current = move.State is { ValueKind: JsonValueKind.String } cursor ? cursor.GetString() : null;
+        var active = Array.IndexOf(before, current);
+        return active >= 0 && before.Take(active + 1).SequenceEqual(after.Take(active + 1), StringComparer.Ordinal)
+            ? new(move.State)
+            : base.MigrateStructure(move);
+    }
+
+    private static void ScheduleOrFinish(Contracts.CompositeContext context, IReadOnlyList<string> children, int index)
+    {
+        if (index >= children.Count)
+        {
+            context.Complete();
+            return;
+        }
+        var child = children[index];
+        context.SetState(child);
+        context.Schedule(child);
+    }
+
+    private sealed record Steps(string[] Activities);
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
@@ -124,14 +125,21 @@ public static class NativeExecutableMapper
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId, reason);
             if (Elsa.Primitives.Versioning.SemVer.TryParse(node.ActivityTypeVersion, out var pinned) &&
                 Elsa.Primitives.Versioning.SemVer.TryParse(registration.Descriptor.Version, out var installed) && installed > pinned)
-                RequireCompatibleDescriptor(node, registration.Descriptor);
+                RequireCompatibleDescriptor(node, registration);
             selections.Add(node.ExecutableNodeId, registration);
         }
         return selections;
     }
 
-    private static void RequireCompatibleDescriptor(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor)
+    private static bool SupportsStructure(Registration registration, ExecutableActivityStructure structure) =>
+        registration.Descriptor.Structure is { } current && current.Kind == structure.Kind &&
+        (current.SchemaVersion == structure.SchemaVersion ||
+            LegacyActivitySource.BridgeFor(registration)?.ActivityType.GetCustomAttributes<Elsa.Activities.ReadsCompositeStructureVersionAttribute>()
+                .Any(reader => reader.Version == structure.SchemaVersion) == true);
+
+    private static void RequireCompatibleDescriptor(ExecutableNode node, Registration registration)
     {
+        var descriptor = registration.Descriptor;
         var inputs = descriptor.Inputs.ToDictionary(input => input.Key, StringComparer.Ordinal);
         if (node.InputBindings.Keys.FirstOrDefault(key => !inputs.ContainsKey(key) &&
                 node.ActivityContract?.Inputs.GetValueOrDefault(key)?.IsStructureInput != true) is { } unknownInput)
@@ -169,8 +177,7 @@ public static class NativeExecutableMapper
             if (contract.Outcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
                 throw Refused($"outcome '{missingOutcome}'");
         }
-        if (node.Structure is { } structure && (descriptor.Structure?.Kind != structure.Kind ||
-                descriptor.Structure.SchemaVersion != structure.SchemaVersion))
+        if (node.Structure is { } structure && !SupportsStructure(registration, structure))
             throw Refused($"structure '{structure.Kind}' at schema {structure.SchemaVersion}");
         if (node.ChildSlots.FirstOrDefault(slot => !descriptor.Slots.Any(current => current.Key == slot.Name ||
                     current.SlotNameTemplate is not null && slot.Name.StartsWith(current.Key, StringComparison.Ordinal))) is { } missingSlot)
@@ -512,8 +519,8 @@ public static class NativeExecutableMapper
                 throw NativeMappingRefusedException.Activity(id,
                     "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
-            if (composite is not null) RequireCompositeShape(source, composite);
             var registration = registrations?.GetValueOrDefault(id);
+            if (composite is not null) RequireCompositeShape(source, registration!);
             var descriptor = registration?.Descriptor;
             var leaf = type == typeof(Native.RegisteredLeaf)
                 ? LeafRef(source, registration) with { UsesDecisions = decision }
@@ -719,8 +726,9 @@ public static class NativeExecutableMapper
         /// declares, a compiled structure of the kind and schema it declares, no credential or connection input and no
         /// background placement, since a composite decides over its children and calls nothing outside.
         /// </summary>
-        private static void RequireCompositeShape(ExecutableNode source, Elsa.Activities.ActivityDescriptor descriptor)
+        private static void RequireCompositeShape(ExecutableNode source, Registration registration)
         {
+            var descriptor = registration.Descriptor;
             var id = source.ExecutableNodeId;
             if (source.ExecutionPlacement != ActivityExecutionPlacement.Inline)
                 throw NativeMappingRefusedException.Activity(id,
@@ -734,7 +742,7 @@ public static class NativeExecutableMapper
                     declared.SlotNameTemplate is not null && slot.Name.StartsWith(declared.Key, StringComparison.Ordinal))) is { } unknown)
                 throw NativeMappingRefusedException.Activity(id,
                     $"Child slot '{unknown.Name}' is not one {descriptor.Type} {descriptor.Version} declares. Move its children into a declared slot, or republish the workflow from source.");
-            if (source.Structure is { } structure && (descriptor.Structure?.Kind != structure.Kind || descriptor.Structure.SchemaVersion != structure.SchemaVersion))
+            if (source.Structure is { } structure && !SupportsStructure(registration, structure))
                 throw NativeMappingRefusedException.Activity(id,
                     $"The compiled structure '{structure.Kind}' at schema {structure.SchemaVersion} is not the one {descriptor.Type} {descriptor.Version} reads. Republish the workflow from source.");
         }
