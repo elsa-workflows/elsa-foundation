@@ -17,8 +17,8 @@ internal abstract class RootAssignmentStatements
         : throw new NotSupportedException("Root assignment capture has no statements for this database engine.");
 
     /// <summary>
-    /// Opens an assignment operation after the engine's store format check. Returns the transaction the operation commits, or
-    /// null where a read needs none.
+    /// Opens an assignment operation: the engine's transaction and store check. Returns the transaction the operation
+    /// commits, or null where the engine opens none (a SQLite read).
     /// </summary>
     internal abstract ValueTask<IDbContextTransaction?> BeginOperationAsync(KernelDb db, bool writes, CancellationToken token);
 
@@ -26,7 +26,14 @@ internal abstract class RootAssignmentStatements
     /// The disposition of one assignment occurrence, or null when there is none, held until the transaction ends where the
     /// engine locks rows.
     /// </summary>
-    internal async Task<int?> LockDispositionAsync(KernelDb db, string tenant, string reference, long revision, int ordinal,
+    internal abstract Task<int?> LockDispositionAsync(KernelDb db, string tenant, string reference, long revision, int ordinal,
+        CancellationToken token);
+}
+
+/// <summary>The assignment statements PostgreSQL and SQLite share. Each engine supplies its operation and its row lock.</summary>
+internal abstract class CommonRootAssignmentStatements : RootAssignmentStatements
+{
+    internal override async Task<int?> LockDispositionAsync(KernelDb db, string tenant, string reference, long revision, int ordinal,
         CancellationToken token)
     {
         FormattableString query = $"""
@@ -42,8 +49,8 @@ internal abstract class RootAssignmentStatements
     private protected abstract string LockRows { get; }
 }
 
-/// <summary>The PostgreSQL assignment statements: a pinned root operation and a row lock.</summary>
-internal sealed class PostgresRootAssignmentStatements : RootAssignmentStatements
+/// <summary>The PostgreSQL assignment statements: a pinned root operation for reads and writes, and a row lock.</summary>
+internal sealed class PostgresRootAssignmentStatements : CommonRootAssignmentStatements
 {
     internal static readonly PostgresRootAssignmentStatements Instance = new();
 
@@ -56,10 +63,10 @@ internal sealed class PostgresRootAssignmentStatements : RootAssignmentStatement
 }
 
 /// <summary>
-/// The SQLite assignment statements: a write transaction after the format check, none for a read, and no row lock, since
-/// SQLite has one writer.
+/// The SQLite assignment statements: the format check, inside a transaction for a write and without one for a read, and no
+/// row lock, since SQLite has one writer.
 /// </summary>
-internal sealed class SqliteRootAssignmentStatements : RootAssignmentStatements
+internal sealed class SqliteRootAssignmentStatements : CommonRootAssignmentStatements
 {
     internal static readonly SqliteRootAssignmentStatements Instance = new();
 
