@@ -183,6 +183,9 @@ public sealed partial class EfStore
             FoundationNullState = row.FoundationNullState, FoundationDispatchHeader = row.FoundationDispatchHeader,
             NextJobGeneration = row.NextJobGeneration
         };
+        // Any other turn content a Cancelled end carries is beyond this commit (#6923): that start alone is refused.
+        if (cancelled && (turn != supported || turn.Consumed.Count + turn.Done.Count + (turn.Held?.Count ?? 0) != 0))
+            return null;
         if (turn != supported || row != expected || row.Status != InstanceStatus.Running && !ended && !parked ||
             children is { Notice: not null } || !ChildRegistry.Read(row.Children).SequenceEqual(attached) ||
             row.Status == InstanceStatus.Faulted && !parked && !RootTimedJobSettlementEnabled ||
