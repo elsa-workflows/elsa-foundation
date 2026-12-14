@@ -94,7 +94,8 @@ public sealed class KernelShellManagedScheduleTests
             cronPublication = await PublishAsync(publishingScopes, cron, tenant: PersistenceScope.DefaultValue);
         }
 
-        await using (var host = OpenShell())
+        var initialStop = provider == "Sqlite" ? new SqliteScheduleStopLog("initial-cold") : null;
+        await using (var host = OpenShell(initialStop))
         {
             var serving = host.GetRequiredService<KernelServing>();
             Require(serving.Capabilities.Schedules && serving.Slots.Count == 0,
@@ -112,7 +113,7 @@ public sealed class KernelShellManagedScheduleTests
                     "both logical definitions sharing a canonical artifact keep independent timers and workflow births");
                 await VerifyAsync(host, cron, cron.Identity, cronPublication, tenant: PersistenceScope.DefaultValue);
             }
-            finally { await StopAsync(shell); }
+            finally { await StopAsync(shell, initialStop); }
         }
 
         // Let one Timer become due with the Foundation owner down, then replace its Runtime publication before a new owner starts.
@@ -130,7 +131,8 @@ public sealed class KernelShellManagedScheduleTests
             republished = await PublishAsync(scopes, replacement, tenant: PersistenceScope.DefaultValue,
                 expectedRevision: timerPublication.Slot.Revision);
         }
-        await using (var restarted = OpenShell())
+        var replacementStop = provider == "Sqlite" ? new SqliteScheduleStopLog("replacement-cold") : null;
+        await using (var restarted = OpenShell(replacementStop))
         {
             var shell = restarted.GetRequiredService<KernelShellRuntime>();
             await new StartKernelShell(shell).InitializeAsync(token);
@@ -145,7 +147,7 @@ public sealed class KernelShellManagedScheduleTests
                     "the installed shell carried the old due Timer by the Foundation clock despite the Runtime process clock skew");
                 Console.WriteLine($"ok {provider} republish carried old timer due {carried.Occurrence.Due:O} at Foundation cutover {active!.Owner!.Continuity!.FoundationActivatedAt:O}");
             }
-            finally { await StopAsync(shell); }
+            finally { await StopAsync(shell, replacementStop); }
         }
 
         async Task<RuntimeKernelScheduleMaterializedOccurrence> VerifyAsync(ServiceProvider host, WorkflowExecutable executable,
@@ -195,19 +197,26 @@ public sealed class KernelShellManagedScheduleTests
             }
         }
 
-        static async Task StopAsync(KernelShellRuntime shell)
+        static async Task StopAsync(KernelShellRuntime shell, SqliteScheduleStopLog? log)
         {
+            log?.BeginStop(shell);
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var observation = log?.ObserveDeadline(stop.Token);
             await new StopKernelShell(shell).TerminateAsync(stop.Token);
+            log?.EndStop();
         }
 
-        ServiceProvider OpenShell()
+        ServiceProvider OpenShell(SqliteScheduleStopLog? stopLog = null)
         {
             var storage = KernelShellStorage.CreateManagedSchedulesQualification(provider, path, foundation);
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddSingleton<TimeProvider>(new SkewedRuntimeClock());
-            services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
+            services.AddLogging(builder =>
+            {
+                builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning);
+                if (stopLog is not null) builder.AddProvider(stopLog);
+            });
             KernelRuntimeFixture.Add(services, provider, runtime);
             new WorkflowsRuntimeKernelHostingFeature().ConfigureServices(services, storage);
             Compiled.RegisterFixtureActivities(services);
