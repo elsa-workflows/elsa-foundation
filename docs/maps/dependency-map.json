@@ -119,6 +119,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
           "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
         },
@@ -1602,6 +1607,11 @@
       "package_id": "Elsa.Activities.Sequence",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
@@ -8070,6 +8080,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Publications",
+          "path": "essentials/src/Workflows/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.WorkflowActor",
           "path": "essentials/src/Workflows/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj"
         },
@@ -9300,6 +9315,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Expressions.JavaScript",
           "path": "essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj"
         },
@@ -10272,6 +10292,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Core",
           "path": "essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
         },
@@ -10387,6 +10412,11 @@
           "type": "internal",
           "id": "Elsa.ActorFoundation.TestSupport",
           "path": "essentials/tests/ActorFoundation/TestSupport/Elsa.ActorFoundation.TestSupport.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.KernelHost.TestSupport",
+          "path": "essentials/tests/Workflows/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj"
         },
         {
           "type": "internal",
@@ -17718,6 +17748,30 @@
       ]
     },
     {
+      "path": "essentials/tests/Workflows/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj",
+      "name": "Elsa.Workflows.Runtime.KernelHost.TestSupport",
+      "kind": "test",
+      "domain": "Elsa.Workflows",
+      "sub_domain": "Runtime.KernelHost.TestSupport",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.KernelHost",
+          "path": "essentials/src/Workflows/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Kernel.Native.Legacy",
+          "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
+        }
+      ]
+    },
+    {
       "path": "essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj",
       "name": "Elsa.Workflows.Runtime.KernelHost.Tests",
       "kind": "test",
@@ -17729,6 +17783,11 @@
       "package_id": null,
       "line": null,
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.ControlFlow",
+          "path": "essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Activities.Primitives",
@@ -17743,6 +17802,16 @@
           "type": "internal",
           "id": "Elsa.Activities.Scripting",
           "path": "essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Sequence",
+          "path": "essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
         },
         {
           "type": "internal",
@@ -17843,6 +17912,11 @@
           "type": "internal",
           "id": "Elsa.ActorFoundation.TestSupport",
           "path": "essentials/tests/ActorFoundation/TestSupport/Elsa.ActorFoundation.TestSupport.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.KernelHost.TestSupport",
+          "path": "essentials/tests/Workflows/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj"
         },
         {
           "type": "internal",
@@ -17966,6 +18040,11 @@
           "type": "internal",
           "id": "Elsa.ActorFoundation.TestSupport",
           "path": "essentials/tests/ActorFoundation/TestSupport/Elsa.ActorFoundation.TestSupport.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Kernel.Native.Legacy",
+          "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
         }
       ]
     },
@@ -18048,6 +18127,11 @@
           "type": "internal",
           "id": "Kernel.Sim",
           "path": "essentials/tests/ActorFoundation/Simulation/Elsa.ActorFoundation.Simulation.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Kernel.Native.Legacy",
+          "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
         }
       ]
     },
@@ -18086,6 +18170,11 @@
           "type": "internal",
           "id": "Kernel.Sim",
           "path": "essentials/tests/ActorFoundation/Simulation/Elsa.ActorFoundation.Simulation.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Kernel.Native.Legacy",
+          "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
         }
       ]
     },
@@ -18525,6 +18614,11 @@
           "type": "internal",
           "id": "Kernel.Foundation.InMemory",
           "path": "essentials/tests/ActorFoundation/Store/InMemory/Elsa.ActorFoundation.Store.InMemory.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Kernel.Native.Legacy",
+          "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
         },
         {
           "type": "internal",
