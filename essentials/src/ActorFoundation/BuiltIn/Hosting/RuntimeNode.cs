@@ -73,6 +73,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         DrainingEnteredTurns,
         StoppingOwnedRuntime,
         JoiningHeartbeats,
+        RunningAfterRelease,
         SignalingBesideExit,
         JoiningBeside,
         ClosingOwner,
@@ -436,7 +437,10 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         {
             await HaltLoopsAsync();
             if (!_kill.IsCancellationRequested && AfterReleaseAsync is { } afterRelease)
+            {
+                _stopPhase = StopPhase.RunningAfterRelease;
                 await afterRelease(_kill.Token);
+            }
         }
         finally
         {

@@ -41,7 +41,8 @@ internal static class HostJobDrainChecks
             ("fault-masked-by-loss", FaultMaskedByLossAsync),
             ("stop-during-set-gain", StopDuringSetGainAsync),
             ("dispose-deadline", DisposeDeadlineAsync),
-            ("deadline-stop-phase", DeadlineStopPhaseAsync),
+            ("deadline-stop-phase", () => DeadlineStopPhaseAsync(holdAfterRelease: false)),
+            ("deadline-after-release-phase", () => DeadlineStopPhaseAsync(holdAfterRelease: true)),
             ("transient-answer-error", () => TransientAnswerErrorAsync(Failure.Transient)),
             ("queued-start-after-loss", QueuedStartAfterLossAsync),
             ("joined-administration", JoinedAdministrationAsync),
@@ -2416,22 +2417,29 @@ internal static class HostJobDrainChecks
             $"an aggregate of an own cancellation and a release error logs each inner exception once ({string.Join(", ", logged.Select(entry => entry.GetType().Name))})");
     }
 
-    private static async Task DeadlineStopPhaseAsync()
+    private static async Task DeadlineStopPhaseAsync(bool holdAfterRelease)
     {
         var fixture = new Fixture();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var logger = new DeadlineLog();
         var escalated = false;
-        var node = new RuntimeNode("stop-phase", fixture.Store, 1, beside: async token =>
+        async Task HoldAsync()
+        {
+            entered.TrySetResult();
+            await release.Task;
+        }
+
+        var phase = holdAfterRelease ? RuntimeNode.StopPhase.RunningAfterRelease : RuntimeNode.StopPhase.JoiningBeside;
+        TaskStatus? beside = holdAfterRelease ? null : TaskStatus.WaitingForActivation;
+        var node = new RuntimeNode("stop-phase", fixture.Store, 1, beside: holdAfterRelease ? null : async token =>
         {
             try { await Task.Delay(System.Threading.Timeout.Infinite, token); }
-            finally
-            {
-                entered.TrySetResult();
-                await release.Task;
-            }
-        });
+            finally { await HoldAsync(); }
+        })
+        {
+            AfterReleaseAsync = holdAfterRelease ? _ => HoldAsync() : null
+        };
         await using var service = new NodeHostedService("test", node.Node, _ => escalated = true, Timeout,
             async (_, _, token) =>
             {
@@ -2445,15 +2453,15 @@ internal static class HostJobDrainChecks
         try
         {
             await entered.Task.WaitAsync(Timeout);
-            await WaitFor(() => node.ObserveStop().Phase == RuntimeNode.StopPhase.JoiningBeside);
+            await WaitFor(() => node.ObserveStop().Phase == phase);
             deadline.Cancel();
             var fields = await logger.Warning.Task.WaitAsync(Timeout);
-            Check(Equals(fields["Node"], node.Node) && Equals(fields["StopPhase"], RuntimeNode.StopPhase.JoiningBeside) &&
+            Check(Equals(fields["Node"], node.Node) && Equals(fields["StopPhase"], phase) &&
                 Equals(fields["PassTask"], TaskStatus.RanToCompletion) &&
                 Equals(fields["BalanceTask"], TaskStatus.RanToCompletion) &&
                 Equals(fields["HeartbeatTask"], TaskStatus.RanToCompletion) &&
-                fields["BesideTask"] is TaskStatus.WaitingForActivation,
-                "the first deadline warning distinguishes the held beside task from completed owner loops");
+                Equals(fields["BesideTask"], beside),
+                $"the first deadline warning distinguishes {phase} from completed owner loops");
         }
         finally { release.TrySetResult(); }
         await ExpectCanceled(stopping, deadline.Token);
