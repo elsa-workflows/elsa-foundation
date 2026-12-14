@@ -93,7 +93,7 @@ When you ask for a call-back activity, give the recipient as an identifier, the 
 - **[Publish Event correlation id](../reference/activities/primitives/publish-event.md)**: the event carries the correlation id of the run, so that the waiting run receives it.
 - **Standalone event triggers**: start a workflow on an event without a change to its diagram. Each trigger shows its delivery details.
 - **Connector activities with a connection input**: the base for the call-back activity.
-- **Run history and incidents**: the run history shows what the report step did. You find a stopped run by its correlation id.
+- **Run history and incidents**: the run history shows whether the report step ran, and when. You find a stopped run by its correlation id.
 
 ## Checks
 

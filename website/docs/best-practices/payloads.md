@@ -104,7 +104,7 @@ A credential input accepts a secret reference or nothing. The host reads a secre
 - **Request size limit of the host**: the host refuses a request body above the limit with 413 before the workflow starts.
 - **[HTTP Endpoint upload checks](../reference/activities/http/http-endpoint.md)**: the host checks the file size and the allowed types before the workflow starts.
 - **[Send HTTP Request answer limit](../reference/activities/http/send-http-request.md)**: an answer above the limit ends on ResponseTooLarge.
-- **Run history**: shows the variables, inputs and outputs of a run to the people who may read it.
+- **Run history**: shows the variables and the outputs of a run to the people who may read it.
 
 ## Checks
 

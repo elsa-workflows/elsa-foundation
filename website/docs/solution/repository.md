@@ -64,7 +64,7 @@ docker-compose.yml   runs the host with exactly these files
 2. Choose the Foundation host image and pin its tag in `docker-compose.yml`. Mount `appsettings.json` as `/app/appsettings.json` and `shells.json` as `/app/shells.json`.
 3. In `appsettings.json`, declare the feeds under `Nuplane:Setup:Feeds`. Declare the Elsa feed with pinned versions. Also declare the feed that receives the packages that your pipeline builds from `features/`.
 4. In `shells.json`, list the Elsa features that your processes need and your own features, with their settings. Start from a published profile, such as Essentials. Remove what you do not use.
-5. If you keep workflows as files, mount `workflows/` into the container. Enable `JsonWorkflowReconciliation` in `shells.json`. Set `FolderPath` to the mounted folder and turn `PublishOnReconcile` on. Pin the definition id in every file.
+5. If you keep workflows as files, mount `workflows/` into the container. Enable `JsonWorkflowReconciliation` in `shells.json`. Set `SourceId` to a fixed name for this folder, set `FolderPath` to the mounted folder, and turn `PublishOnReconcile` on. Pin the definition id in every file.
 6. Put the build, the tests and the release in `pipelines/`. The pipeline builds the packages and starts the host with `docker-compose.yml`. It waits for `/health/ready` and runs the tests. It releases only when the tests pass.
 7. In `docs/`, write what a newcomer needs. Name the building blocks of this solution, the systems that it talks to, and the place of its workflows.
 8. Review the repository regularly. Remove files that no build, test, run or reader needs.
