@@ -10,7 +10,7 @@ What happens next decides if this is one incident or a week of repair work. In o
 
 - If a step cannot do its work, it [faults](../glossary.md#fault). With the incident strategy Fault, the run ends Faulted with an [incident](../glossary.md#incident). It keeps the work that it did before.
 - Each run has a status: Running, Suspended, Completed, Faulted or Cancelled.
-- You can filter the list of runs on status, correlation and date.
+- You can filter the list of runs on the workflow, status, correlation and date. The list shows how many runs match.
 - Each run shows its **Timeline** with the committed steps. An incident shows on the step that faulted, in the Timeline and in the inspection of that step.
 - An operator can recover a parked run, or cancel a running or suspended run.
 - If the host cannot safely deliver to a run, it parks the run. The host keeps the run and the delivery until a person acts.
@@ -107,7 +107,7 @@ When you ask for a connector activity, say which failures of the system can pass
 - **Other incident strategies**: a strategy built in code for specific fault categories, which you choose like the built-in strategies. *Not yet run by the default host.*
 - **Incidents**: each has a status, Open or Blocking, a severity, a failure type, a message and the activity that it belongs to. A blocking incident needs a person.
 - **Run statuses**: Running, Suspended, Completed, Faulted, Cancelled.
-- **Run list filters**: Running, Status, correlation and date range.
+- **Run list filters**: the workflow, Running, Status, execution id, executable, correlation and date range.
 - **Needs attention and the Incident health filter**: list the runs that wait for an operator. *Not yet run by the default host.*
 - **Timeline of a run**: the committed steps, with the incident on the step that faulted.
 - **Issues tab**: the incidents of a run in one list, with a suggested next step and the actions that the host offers. *Not yet run by the default host.*
