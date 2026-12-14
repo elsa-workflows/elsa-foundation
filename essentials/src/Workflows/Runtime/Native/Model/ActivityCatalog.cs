@@ -13,14 +13,6 @@ public static class NativeActivityCatalog
 {
     private static readonly Dictionary<string, Type> Runs = new(StringComparer.Ordinal)
     {
-        ["Elsa.Sequence"] = typeof(Sequence),
-        ["Elsa.If"] = typeof(If),
-        ["Elsa.Switch"] = typeof(Switch),
-        ["Elsa.For"] = typeof(For),
-        ["Elsa.ForEach"] = typeof(ForEach),
-        ["Elsa.While"] = typeof(While),
-        ["Elsa.Do"] = typeof(Do),
-        ["Elsa.Parallel"] = typeof(Parallel),
         ["Elsa.Flowchart"] = typeof(Flowchart),
         ["Elsa.Complete"] = typeof(Complete),
         ["Elsa.CreateUserTask"] = typeof(CreateUserTask),

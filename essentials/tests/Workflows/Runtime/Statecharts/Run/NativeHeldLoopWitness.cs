@@ -17,8 +17,8 @@ internal static class NativeHeldLoopWitness
                 [new("cycle", 0, "A", null, VisitMode.Internal, "", Kind: TriggerKind.Automatic), new("go", 1, "A", "Done", VisitMode.Reenter, "go")]);
             var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(graph)), ("InputInbox", Binding.Literal(new MachineInboxSettings(3, 8, 120000))),
                 ("InternalExecution", Binding.Literal(new InternalExecutionSettings(4, "internal", new() { ["cycle"] = "enabled" })))).With(Control());
-            var wf = Wf.Workflow("machine-inbox", Wf.Parallel("parallel", null, machine,
-                Wf.Sequence("repair", Wf.Event("enable-wait", "held-enable"), Wf.Set("enable", "enabled", true),
+            var wf = Wf.Workflow("machine-inbox", TestWf.Parallel("parallel", null, machine,
+                TestWf.Sequence("repair", Wf.Event("enable-wait", "held-enable"), Wf.Set("enable", "enabled", true),
                     Wf.Event("disable-wait", "held-disable"), Wf.Set("disable", "enabled", false))), ("enabled", false));
             wf.InterventionRequested = true; using var registration = Register(wf); h.Start(mode);
             var frame = h.State.Frames.Values.Single(f => f.Node == "machine").Id;

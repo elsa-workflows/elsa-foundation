@@ -111,7 +111,7 @@ internal static class CascadePageChecks
         var count = CascadeProtocol.PageLimit + 1;
         var workflows = new WorkflowRegistry()
             .Add(Wf.Workflow("leaf", Wf.Delay("waiting", 100_000)))
-            .Add(Wf.Workflow("tree", Wf.Parallel("branches", null,
+            .Add(Wf.Workflow("tree", TestWf.Parallel("branches", null,
                 Enumerable.Range(0, count).Select(index => Wf.Dispatch($"dispatch-{index}", "leaf", wait: true)).ToArray())));
         var pages = new List<TurnCommit>();
         var wire = new CountingStore(store, () => { }, (batch, landed) =>

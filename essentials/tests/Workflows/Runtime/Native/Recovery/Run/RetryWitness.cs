@@ -40,10 +40,10 @@ internal static class RetryWitness
             leaf.Inputs.Add("Value", Binding.Var("sourceValue")); leaf.Inputs.Add("Iteration", Binding.Var("currentItem")); leaf.Inputs.Add("Local", Binding.Var("local"));
             var tail = Wf.Event("tail", "tail");
             if (jobTimeout is { } timeout)
-                tail = Wf.Sequence("deferred", tail, new Node("deferred-job", typeof(CallService)) { JobTimeout = timeout });
-            return Wf.Workflow("successor", Wf.Node<RetryScope>("outer").With(Wf.ForEach("iterations", Binding.Literal(new[] { 7 }), Wf.Parallel("parallel", null,
-                direct ? leaf : Wf.Sequence("sequence", Wf.Set("before", "before", 1), leaf, Wf.Set("after", "after", 1)),
-                Wf.Sequence("sibling", Wf.Event("change", "change"), Wf.Set("mutate", "sourceValue", 99), Wf.Event("finish", "finish")), tail))), ("sourceValue", 17));
+                tail = TestWf.Sequence("deferred", tail, new Node("deferred-job", typeof(CallService)) { JobTimeout = timeout });
+            return Wf.Workflow("successor", Wf.Node<RetryScope>("outer").With(TestWf.ForEach("iterations", Binding.Literal(new[] { 7 }), TestWf.Parallel("parallel", null,
+                direct ? leaf : TestWf.Sequence("sequence", Wf.Set("before", "before", 1), leaf, Wf.Set("after", "after", 1)),
+                TestWf.Sequence("sibling", Wf.Event("change", "change"), Wf.Set("mutate", "sourceValue", 99), Wf.Event("finish", "finish")), tail))), ("sourceValue", 17));
         }
         var changesJobTimeout = cut == "replace-job-timeout";
         var workflow = Build(jobTimeout: changesJobTimeout ? TimeSpan.FromSeconds(1) : null);

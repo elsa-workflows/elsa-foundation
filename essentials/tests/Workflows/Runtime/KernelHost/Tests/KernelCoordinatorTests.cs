@@ -631,7 +631,7 @@ public sealed class KernelCoordinatorTests
         using var host = new Host();
         var serving = new KernelServing { ProtectsHttpStarts = true };
         var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving);
-        var local = NativeExecutableMapper.Map(ExecutableOf("local@1", "local", HttpWorkflow("local", "local")));
+        var local = MapPrototype(ExecutableOf("local@1", "local", HttpWorkflow("local", "local")));
         await serving.ServeHostWorkflowAsync(local);
 
         var first = await host.ActivateAsync(Orders("orders@1"), "orders-1");
@@ -1016,16 +1016,24 @@ public sealed class KernelCoordinatorTests
     });
 
     [Fact]
-    public async Task The_standalone_public_coordinator_and_resolver_preserve_the_optional_registry_boundary()
+    public async Task The_public_coordinator_and_resolver_require_a_registration_for_a_module_composite()
     {
         using var host = new Host();
         var standalone = host.NewCoordinator(host.Switch, useStandaloneMapper: true);
-        var activated = await host.ActivateAsync(Waits("waits@1", "previous"), "waits-1", coordinator: standalone);
-        Assert.Equal(WorkflowActivationOutcome.Activated, activated.Outcome);
+        var rejected = await host.ActivateAsync(Waits("waits@1", "previous"), "waits-1", coordinator: standalone);
+        Assert.False(rejected.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, rejected.FailedStep);
+        Assert.Contains("Install a compatible registration for composite Elsa.Sequence", rejected.Diagnostic, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<NativeMappingRefusedException>(() => NativeExecutableMapper.MapStoredAsync(host.Executables, "waits@1").AsTask());
 
-        var resolved = await NativeExecutableMapper.MapStoredAsync(host.Executables, "waits@1");
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var registry = services.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var registered = host.NewCoordinator(host.Switch, activityRegistry: registry);
+        var activated = await host.ActivateAsync(Waits("waits@1", "previous"), "waits-1", coordinator: registered);
+        Assert.Equal(WorkflowActivationOutcome.Activated, activated.Outcome);
+        var resolved = await NativeExecutableMapper.MapStoredAsync(host.Executables, registry, "waits@1");
         Assert.NotNull(resolved);
-        Assert.Equal(typeof(Native.Sequence), resolved.Root.Type);
+        Assert.Equal(typeof(Native.HostedComposite), resolved.Root.Type);
         Assert.Equal(["delay", "done"], resolved.Root.Children.Select(child => child.Id));
         Assert.Null(await NativeExecutableMapper.MapStoredAsync(host.Executables, "absent"));
 
@@ -1254,7 +1262,7 @@ public sealed class KernelCoordinatorTests
         var original = host.Serving.Registry.Get("orders@1");
         var match = Assert.IsType<Native.NativeHttpRouteMatch>(KernelHttpEdge.Route(host.Serving, "POST", "/orders"));
         var different = Orders("orders@1", "replacement");
-        var replacement = NativeExecutableMapper.Map(new WorkflowExecutable(
+        var replacement = MapPrototype(new WorkflowExecutable(
             published.Identity with { ArtifactHash = "sha256:replacement" }, different.RootActivity,
             different.ResumeTargets, different.CreatedAt, different.CompatibilityMetadata, different.IncidentStrategy));
         Assert.Equal(original.Id, replacement.Id);
@@ -1307,7 +1315,7 @@ public sealed class KernelCoordinatorTests
     public async Task A_host_workflow_that_waits_at_an_http_endpoint_is_refused_on_an_edge_without_wait_routes()
     {
         using var host = new Host(capabilities: StartRoutesOnly);
-        var waits = Native.Wf.Workflow("waits", Native.Wf.Sequence("main", Native.Wf.HttpEndpoint("start", "waits"),
+        var waits = Native.Wf.Workflow("waits", Native.TestWf.Sequence("main", Native.Wf.HttpEndpoint("start", "waits"),
             Native.Wf.HttpEndpoint("decision", "waits/decision"), Native.Wf.Respond("out", "ok")));
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => host.Serving.ServeHostWorkflowAsync(waits).AsTask());
@@ -1373,8 +1381,8 @@ public sealed class KernelCoordinatorTests
     {
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1"), "orders-1");
-        var probe = Native.Wf.Workflow("probe", Native.Wf.Sequence("main", Native.Wf.HttpEndpoint("start", "probe"), Native.Wf.Respond("out", "ok")));
-        var clash = Native.Wf.Workflow("clash", Native.Wf.Sequence("main", Native.Wf.HttpEndpoint("start", "orders"), Native.Wf.Respond("out", "no")));
+        var probe = Native.Wf.Workflow("probe", Native.TestWf.Sequence("main", Native.Wf.HttpEndpoint("start", "probe"), Native.Wf.Respond("out", "ok")));
+        var clash = Native.Wf.Workflow("clash", Native.TestWf.Sequence("main", Native.Wf.HttpEndpoint("start", "orders"), Native.Wf.Respond("out", "no")));
 
         await host.Serving.ServeHostWorkflowAsync(probe);
 

@@ -139,7 +139,7 @@ public sealed class NullPolicyKernelTests
         var root = Sequence("root",
             Node("batches", Types.For, [Literal("Start", 0, "Int32"), VariableRead("End", "v-count")], Structure("elsa.for.structure", new { body = "pass" }),
                 [Slot("For.Body", Sequence("pass", Set("clear", "v-count", Literal("Value", null))))]));
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root, Variable("v-count", "Count", 3))),
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root, Variable("v-count", "Count", 3))),
             new FixtureNativeOptions { UseStructuralJournal = true });
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
@@ -157,7 +157,7 @@ public sealed class NullPolicyKernelTests
                     Set("count", "v-sent", Literal("Value", 1, "Int32")),
                     Set("clear", "v-more", Literal("Value", null))))]),
             SetOutput("sent", "sent", VariableRead("value", "v-sent")));
-        return NativeTurn.StartAsync(NativeExecutableMapper.Map(WithValuePolicies(Executable(root, Variable("v-more", "More", true), Variable("v-sent", "Sent")),
+        return NativeTurn.StartAsync(MapPrototype(WithValuePolicies(Executable(root, Variable("v-more", "More", true), Variable("v-sent", "Sent")),
             new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new FixtureNativeOptions { UseStructuralJournal = true });
     }
 

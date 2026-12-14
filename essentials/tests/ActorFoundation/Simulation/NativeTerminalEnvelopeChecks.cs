@@ -42,7 +42,7 @@ internal static class NativeTerminalEnvelopeChecks
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("detached", Wf.Set("done", "done", true)))
             .Add(Wf.Workflow("grandchild", Wf.Delay("wait", 100_000)))
-            .Add(Wf.Workflow("candidate", Wf.Parallel("branches", null, Branches(mode))))
+            .Add(Wf.Workflow("candidate", TestWf.Parallel("branches", null, Branches(mode))))
             .Add(Wf.Workflow("parent", Wf.Dispatch("child", "candidate", wait: true, mode: mode)));
         var model = new NativeExecutionModel(registry, new() { MaxActivitiesPerTurn = 10_000 });
         var actor = new PublicWorkflow([model]);
@@ -238,7 +238,7 @@ internal static class NativeTerminalEnvelopeChecks
         .Concat([
             Wf.Node<Padding>("padding"),
             Wf.Dispatch("attached", "grandchild", wait: true, mode: mode),
-            Wf.Sequence("old-creators", Spawn(1, mode), Wf.Event("await-two", "batch-two"), Spawn(2, mode),
+            TestWf.Sequence("old-creators", Spawn(1, mode), Wf.Event("await-two", "batch-two"), Spawn(2, mode),
                 Wf.Event("await-three", "batch-three"), Spawn(3, mode)),
         ]).ToArray();
 

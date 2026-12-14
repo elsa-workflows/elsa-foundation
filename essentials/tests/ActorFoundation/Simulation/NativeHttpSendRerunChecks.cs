@@ -24,7 +24,7 @@ internal static partial class NativeHttpEdgeChecks
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
         var http = new NativeHttpOptions { Client = new HttpClient(handler) };
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("rerun", Wf.Sequence("main",
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("rerun", TestWf.Sequence("main",
             TestWf.Http("send", "https://partner.example/rerun", timeout: TimeSpan.FromMinutes(5)).Capture("response"))));
         var store = new InMemoryStore(1, () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         var scope = ContractScopes.Bind("http-rerun");

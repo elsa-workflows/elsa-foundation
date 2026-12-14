@@ -54,12 +54,12 @@ internal sealed class InterventionWitness
     {
         var fault = Wf.Node<MutableFault>("fault", ("Value", Binding.Var("local")), ("Data", Binding.Literal(new JsonObject { ["kept"] = 9 })));
         var before = Wf.Set("before", "before", 1);
-        var sibling = Wf.Sequence("sibling", before, Wf.Event("wait", "release"), Wf.Set("sibling-done", "sibling-done", 1));
+        var sibling = TestWf.Sequence("sibling", before, Wf.Event("wait", "release"), Wf.Set("sibling-done", "sibling-done", 1));
         var children = c.Parallel ? (c.Reverse ? new[] { sibling, fault } : new[] { fault, sibling }) :
             (c.Reverse ? new[] { before, fault, Wf.Set("after", "after", 1) } : new[] { fault, before });
-        var parent = c.Parallel ? Wf.Parallel("parent", null, children) : Wf.Sequence("parent", children);
+        var parent = c.Parallel ? TestWf.Parallel("parent", null, children) : TestWf.Sequence("parent", children);
         var session = Wf.Node<InterventionScope>("session").With(parent);
-        var root = c.Nested ? Wf.Sequence("surrounding", session, Wf.Set("returned", "returned", 1)) : session;
+        var root = c.Nested ? TestWf.Sequence("surrounding", session, Wf.Set("returned", "returned", 1)) : session;
         var workflow = Wf.Workflow("intervention", root); workflow.InterventionRequested = true;
         Start(workflow, c.Mode);
         var state = State; var source = state.Frames.Values.SingleOrDefault(f => f.Node == "fault") ?? throw new InvalidOperationException("R3: intervention lost its source or continuing parent");
@@ -104,7 +104,7 @@ internal sealed class InterventionWitness
     private void Policy(string mode, string kind)
     {
         var leaf = kind == "unbound-input" ? Wf.Node<MutableFault>("fault") : Wf.Node<MutableFault>("fault", ("Value", Binding.Literal(17)), ("Data", Binding.Literal(new JsonObject())));
-        var root = Wf.Node<AbsorbRecoveryFault>("absorber").With(kind == "custom-absorption" ? leaf : Wf.Sequence("parent", leaf));
+        var root = Wf.Node<AbsorbRecoveryFault>("absorber").With(kind == "custom-absorption" ? leaf : TestWf.Sequence("parent", leaf));
         var workflow = Wf.Workflow("intervention-policy", root); workflow.InterventionRequested = kind != "legacy"; Start(workflow, mode);
         Check(_world.Store.Instances[_target.Id].Status == InstanceStatus.Finished && State.Frames.Count == 0 && MutableFault.Calls == 1,
             "R9: intervention changed legacy, explicit absorption or unsupported unbound-input fault routing");

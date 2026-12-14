@@ -24,7 +24,7 @@ public sealed class PostHttp : Activity
 }
 
 /// <summary>The tests' builder for <see cref="PostHttp"/>.</summary>
-public static class TestWf
+public static partial class TestWf
 {
     public static Node Post(string id, Binding url, Binding? body = null, string method = "POST") =>
         body is null ? Wf.Node<PostHttp>(id, ("Url", url), ("Method", method)) : Wf.Node<PostHttp>(id, ("Url", url), ("Method", method), ("Body", body));

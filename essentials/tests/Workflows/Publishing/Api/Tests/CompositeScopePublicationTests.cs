@@ -51,12 +51,21 @@ public sealed class CompositeScopePublicationTests
             ScopeDeclarations = [new RuntimeVariableDeclaration("local", "Renamed", type, declaration.Policy)]
         });
         var workflow = new Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableHasher();
-        Assert.Equal(workflow.ComputeHash(legacy), workflow.ComputeHash(reopened));
-        Assert.Equal(TemplateHash(legacy), TemplateHash(reopened));
-        Assert.NotEqual(workflow.ComputeHash(legacy), workflow.ComputeHash(empty));
-        Assert.NotEqual(TemplateHash(legacy), TemplateHash(empty));
-        Assert.NotEqual(workflow.ComputeHash(scoped), workflow.ComputeHash(renamed));
-        Assert.NotEqual(TemplateHash(scoped), TemplateHash(renamed));
+        var inputContract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []);
+        string Behavior(ExecutableNode root) => workflow.ComputeHash(root, inputContract, []);
+
+        // The omitted-field material was hashed on main 916d0ee2 before scopeDeclarations existed.
+        Assert.Equal("sha256:928a6fdb0eec6fae20d6c2086c8f401b2f67b35c2e1bfd5ba45e24398992b19f", workflow.ComputeHash(reopened));
+        Assert.Equal("sha256:77694bef1fa2c07dae38c4184e6bd38f93f13fa902be0cbf99e1ad93a32d1eef", Behavior(reopened));
+        Assert.Equal("sha256:7c053a9c5e2cc16970517314b2237af59fe07456fd50058f9ffbfdb751a649f8", TemplateHash(reopened));
+
+        foreach (var hash in new Func<ExecutableNode, string>[] { workflow.ComputeHash, Behavior, TemplateHash })
+        {
+            Assert.Equal(hash(legacy), hash(reopened));
+            Assert.NotEqual(hash(legacy), hash(empty));
+            Assert.NotEqual(hash(empty), hash(scoped));
+            Assert.NotEqual(hash(scoped), hash(renamed));
+        }
     }
 
     private static Task<WorkflowExecutable> Compile(string? initial)

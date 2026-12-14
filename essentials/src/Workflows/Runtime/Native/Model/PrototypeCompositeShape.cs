@@ -18,6 +18,11 @@ internal interface IPrototypeCompositeDefinition
 {
     IReadOnlyList<PrototypeIterationValue> IterationValues => [];
     IReadOnlyDictionary<string, string>? InputAliases => null;
+    void Validate(Node node, string workflow)
+    {
+        if (node.Cases.Count != 0)
+            throw new InvalidOperationException($"Node '{node.Id}' in '{workflow}' has cases and is no Switch.");
+    }
     void Map(PrototypeCompositeDefinition context);
 }
 

@@ -28,11 +28,11 @@ internal static class NativeDetachedHandleChecks
         var workflows = new WorkflowRegistry()
             .Add(Wf.Workflow("detached", Wf.Set("complete", "result", "independent")))
             .Add(Wf.Workflow("attached", Wf.Delay("waiting", 100_000)))
-            .Add(Wf.Workflow("parent", Wf.Sequence("sequence",
-                Wf.Parallel("first", null,
+            .Add(Wf.Workflow("parent", TestWf.Sequence("sequence",
+                TestWf.Parallel("first", null,
                     Wf.Dispatch("detach-one", "detached", wait: false),
                     Wf.Event("advance", "advance")),
-                Wf.Parallel("second", null,
+                TestWf.Parallel("second", null,
                     Wf.Dispatch("detach-two", "detached", wait: false),
                     Wf.Dispatch("attach", "attached", wait: true)))));
         var accepted = await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("parent", mode));

@@ -62,7 +62,7 @@ public sealed class ReadableResultsKernelTests
         var read = member is null ? Result("text", "producer", projection) : ResultMember("text", "producer", projection, member.Split('/'));
         var producer = type == Types.SendHttpRequest ? SendHttp("producer", Inputs(type)) : Node("producer", type, Inputs(type));
         var executable = Executable(Sequence("root", producer, WriteLine("reader", read)));
-        var workflow = type == Types.SendHttpRequest ? MapRegisteredHttp(executable) : NativeExecutableMapper.Map(executable);
+        var workflow = type == Types.SendHttpRequest ? MapRegisteredHttp(executable) : MapPrototype(executable);
 
         Assert.Equal(new Native.ResultBinding("producer", path), workflow.Nodes["reader"].Inputs["text"]);
         if (type is Types.SendHttpRequest or Types.RunJavaScript)
@@ -96,7 +96,7 @@ public sealed class ReadableResultsKernelTests
     {
         var root = Sequence("root", [Node("respond", Types.WriteHttpResponse, [Literal("StatusCode", 0, "Int32"), Literal("Body", "ok", "String")]),
             .. Reads("respond", "$result")]);
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         var turn = await NativeTurn.StartAsync(workflow);
 
@@ -228,7 +228,7 @@ public sealed class ReadableResultsKernelTests
         var oldSend = Native.TestWf.Http("send", url, "old body", method: "PUT",
             headers: Native.Binding.Literal(new JsonObject { ["X-Pending"] = "before-upgrade" }));
         oldSend.Inputs["DesignerResult"] = true;
-        var old = new Native.Workflow(registered.Id, Native.Wf.Sequence("root", oldSend,
+        var old = new Native.Workflow(registered.Id, Native.TestWf.Sequence("root", oldSend,
             Native.Wf.SetOutput("read", "http", Native.Binding.Result("send"))), definition: registered.Definition)
         {
             ExecutableSelection = registered.ExecutableSelection
@@ -298,7 +298,7 @@ public sealed class ReadableResultsKernelTests
             Literal("CanStartWorkflow", true, "Boolean")]),
             .. Reads("http", "Request"), SetOutput("path", "path", ResultMember("value", "http", "Request", "path")),
             SetOutput("text", "text", ResultMember("value", "http", "Request", "body"))]);
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
         var request = new Native.HttpRequest("POST", "/workflows/orders/42", JsonNode.Parse(body))
         {
             Headers = new Dictionary<string, string> { ["Content-Type"] = "application/json" },
@@ -364,7 +364,7 @@ public sealed class ReadableResultsKernelTests
     public async Task A_native_activity_without_DesignerResult_keeps_its_native_result()
     {
         // Native-authored workflows read Value, Interval and Expression, as before.
-        var workflow = new Native.Workflow("native", Native.Wf.Sequence("root",
+        var workflow = new Native.Workflow("native", Native.TestWf.Sequence("root",
             Native.Wf.Node<Native.Timer>("tick", ("Interval", "00:01:00")),
             Native.Wf.SetOutput("out", "value", new Native.ResultBinding("tick", "Interval"))));
 
@@ -392,7 +392,7 @@ public sealed class ReadableResultsKernelTests
 
     private static async Task<JsonObject> RunAsync(ExecutableNode root, Native.NativeExecutionOptions? options = null)
     {
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root)), options);
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root)), options);
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         return turn.Output!.AsObject();
     }

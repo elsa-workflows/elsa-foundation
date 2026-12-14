@@ -49,7 +49,7 @@ internal static class TerminalReceipts
         var receiver = Wf.Node<TerminalReceiver>("receiver", ("SelectOnly", ending == "cancelled-selected"),
             ("RetainHandled", ending == "cancelled-earlier"), ("Retention", retention))
             .With(Wf.Event("step", "step"), Wf.Event("waiting", "waiting"));
-        var root = nested ? Wf.Sequence("parent", receiver, Wf.Set("after", "returned", true), Wf.Event("outer", "outer")) : receiver;
+        var root = nested ? TestWf.Sequence("parent", receiver, Wf.Set("after", "returned", true), Wf.Event("outer", "outer")) : receiver;
         var workflow = Wf.Workflow("terminal-probe", root);
         NativeWorkflows.Registry.Add(workflow);
         var serial = 0;

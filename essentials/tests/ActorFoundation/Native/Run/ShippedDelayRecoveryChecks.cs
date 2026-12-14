@@ -92,7 +92,7 @@ internal static class ShippedDelayRecoveryChecks
                 SelfSends: postgres ? PostgresPreviewHosting.TakesSelfSends(Open) : SqliteEmbeddedHosting.TakesSelfSends,
                 HttpWaits: false);
             var serving = new KernelServing(capabilities: capabilities);
-            var native = Wf.Workflow(NativeDefinition, Wf.Sequence("root",
+            var native = Wf.Workflow(NativeDefinition, TestWf.Sequence("root",
                 Wf.Delay("wait", NativeDelay), Wf.Set("after-delay", "finished", true)));
             var flowchart = NativeExecutableMapper.Map(ExecutableOf(FlowDefinition, FlowDefinition,
                 Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
@@ -106,12 +106,12 @@ internal static class ShippedDelayRecoveryChecks
                 Variable("v-finished", "finished", false, "Boolean")), capabilities);
             await serving.ServeHostWorkflowAsync(native, token);
             await serving.ServeHostWorkflowAsync(flowchart, token);
-            await serving.ServeHostWorkflowAsync(Wf.Workflow(TerminalDefinition, Wf.Sequence("root",
+            await serving.ServeHostWorkflowAsync(Wf.Workflow(TerminalDefinition, TestWf.Sequence("root",
                 Wf.Delay("wait", FarFutureDelay), Wf.Set("never-reached", "finished", true))), token);
-            await serving.ServeHostWorkflowAsync(Wf.Workflow(RaceDefinition, Wf.Sequence("root",
-                Wf.Parallel("race", 1, Wf.Delay("quick", RaceWin), Wf.Delay("slow", RaceLose)),
+            await serving.ServeHostWorkflowAsync(Wf.Workflow(RaceDefinition, TestWf.Sequence("root",
+                TestWf.Parallel("race", 1, Wf.Delay("quick", RaceWin), Wf.Delay("slow", RaceLose)),
                 Wf.Set("after-race", "finished", true))), token);
-            await serving.ServeHostWorkflowAsync(Wf.Workflow(AfterEndDefinition, Wf.Sequence("root",
+            await serving.ServeHostWorkflowAsync(Wf.Workflow(AfterEndDefinition, TestWf.Sequence("root",
                 Wf.Delay("wait", AfterEndDelay), Wf.Set("after-delay", "finished", true))), token);
             Check(capabilities is { Timers: true, SelfSends: true, Schedules: false, Children: false, HttpWaits: false },
                 "the shipped capabilities serve Native and mapped Flowchart Delay with no schedule-actor dependency");

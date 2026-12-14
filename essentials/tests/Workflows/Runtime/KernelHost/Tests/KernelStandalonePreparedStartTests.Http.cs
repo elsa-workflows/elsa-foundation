@@ -516,7 +516,7 @@ public sealed partial class KernelStandalonePreparedStartTests
 
             async Task<Contract.ActorRef> StartAuthoredWaitAsync(KernelShellRuntime shell, string operation, WorkflowExecutable? material = null)
             {
-                var start = WorkflowActor.Start(NativeExecutionModel.Start(NativeExecutableMapper.Map(material ?? authoredWait), "Balanced"));
+                var start = WorkflowActor.Start(NativeExecutionModel.Start(MapPrototype(material ?? authoredWait), "Balanced"));
                 var admitted = await shell.StartPublishedAsync(operation, start, token);
                 Assert.Equal(Contract.AdmissionOutcome.Accepted, admitted.Outcome);
                 var expected = Assert.IsType<Contract.ActorRef>(admitted.Actor);

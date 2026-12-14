@@ -75,7 +75,17 @@ public static partial class NativeExecutableMapper
 
     /// <summary>Maps canonical material under the logical definition of its selected publication.</summary>
     internal static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        bool scopedHttpTransport = false, bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null)
+        bool scopedHttpTransport = false, bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
+        MapCore(executable, capabilities, definition, scopedHttpTransport, requireTestRunChildren, activityRegistry);
+
+    // Only the standalone simulator supplies test activities. Installed and public mapping resolve through the host.
+    internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities,
+        KernelHostCapabilities? capabilities = null) =>
+        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, false, null, prototypeActivities);
+
+    private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
+        bool scopedHttpTransport, bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
+        Func<string, Type?>? prototypeActivities = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -83,7 +93,7 @@ public static partial class NativeExecutableMapper
         {
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry);
             var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren, registrations,
-                activityRegistry as KernelActivityRegistry);
+                activityRegistry as KernelActivityRegistry, prototypeActivities);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
             Native.Workflow workflow;
@@ -262,7 +272,8 @@ public static partial class NativeExecutableMapper
     private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables);
 
     private sealed partial class Mapping(WorkflowExecutable executable, bool scopedHttpTransport, bool requireTestRunChildren,
-        IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry)
+        IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry,
+        Func<string, Type?>? prototypeActivities)
     {
         private const string WorkflowScopeId = VariableReference.WorkflowScopeId;
         private const string LegacyGraphScopeId = "activity-graph";
@@ -297,7 +308,7 @@ public static partial class NativeExecutableMapper
 
         // Every node's Native type, resolved up front so a result read can find its producer's shape wherever it sits, and
         // so the first node in document order that the kernel does not run is the one refused.
-        private readonly Dictionary<string, Type> _types = executable.Nodes.ToDictionary(node => node.ExecutableNodeId, node => TypeOf(node, registrations), StringComparer.Ordinal);
+        private readonly Dictionary<string, Type> _types = executable.Nodes.ToDictionary(node => node.ExecutableNodeId, node => TypeOf(node, registrations, prototypeActivities), StringComparer.Ordinal);
         private readonly ILookup<string, WorkflowExecutableDependency> _testRunChildren = executable.Dependencies
             .SelectMany(dependency => dependency.DispatchNodeIds.Select(id => (Id: id, Dependency: dependency)))
             .ToLookup(edge => edge.Id, edge => edge.Dependency, StringComparer.Ordinal);
@@ -392,7 +403,8 @@ public static partial class NativeExecutableMapper
             _ => kind.ToString(),
         };
 
-        private static Type TypeOf(ExecutableNode node, IReadOnlyDictionary<string, Registration>? registrations)
+        private static Type TypeOf(ExecutableNode node, IReadOnlyDictionary<string, Registration>? registrations,
+            Func<string, Type?>? prototypeActivities)
         {
             var id = node.ExecutableNodeId;
             if (node.IntrinsicKind is { } kind)
@@ -431,10 +443,13 @@ public static partial class NativeExecutableMapper
             }
             try
             {
-                return Native.NativeActivityCatalog.Resolve(node.ActivityType, id);
+                return prototypeActivities?.Invoke(node.ActivityType) ?? Native.NativeActivityCatalog.Resolve(node.ActivityType, id);
             }
             catch (Native.NativeActivityUnsupportedException)
             {
+                if (node.Structure is not null || node.ChildSlots.Count != 0)
+                    throw NativeMappingRefusedException.Registration(id,
+                        $"Install a compatible registration for composite {node.ActivityType} {node.ActivityTypeVersion} in this host's activity registry.");
                 if (HostedRef(node) is not null)
                     return typeof(Native.RegisteredLeaf);
 

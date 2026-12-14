@@ -32,7 +32,7 @@ internal static partial class KernelAuthoredEventChecks
         registry.Add(Producer("empty", "miss", "before-wait"));
         registry.Add(NativeWaiter("rollback-wait", "rollback"));
         registry.Add(Wf.Workflow("detached-parent", Wf.Dispatch("dispatch", "overflow-publish", wait: false)));
-        registry.Add(Wf.Workflow("overflow-publish", Wf.Sequence("root",
+        registry.Add(Wf.Workflow("overflow-publish", TestWf.Sequence("root",
             Wf.Publish("fits", "rollback", "must-never-deliver"),
             Wf.Publish("too-large", "overflow", new string('x', 6 * 1024 * 1024)))));
         var chart = ExecutableOf("chart-wait", "chart-wait", Node("chart", Types.Flowchart,
@@ -171,11 +171,11 @@ internal static partial class KernelAuthoredEventChecks
         }
     }
 
-    private static Workflow NativeWaiter(string id, string name) => Wf.Workflow(id, Wf.Sequence("root",
+    private static Workflow NativeWaiter(string id, string name) => Wf.Workflow(id, TestWf.Sequence("root",
         Wf.Event("wait", name), Wf.SetOutput("seen", "seen", Binding.Result("wait", "Payload"))));
 
     private static Workflow Producer(string id, string key, params string[] payloads) => Wf.Workflow(id,
-        Wf.Sequence("root", payloads.Select((value, index) => Wf.Publish("publish-" + index, key, value)).ToArray()));
+        TestWf.Sequence("root", payloads.Select((value, index) => Wf.Publish("publish-" + index, key, value)).ToArray()));
 
     private static Contract.StartSpec Spec(string workflow) => PublicWorkflow.Start(NativeExecutionModel.Start(workflow));
 

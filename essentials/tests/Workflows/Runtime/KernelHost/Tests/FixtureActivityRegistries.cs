@@ -17,7 +17,8 @@ internal static partial class Compiled
     public static Activities.IActivityRegistry FixtureActivityRegistry(KernelHostCapabilities capabilities,
         IEnumerable<Activities.IActivitySource>? sources = null, IEnumerable<Activities.ActivityRegistration>? additional = null)
     {
-        var registrations = Kernel.Native.NativeActivityCatalog.Supported.Select(pair => LegacyActivitySource.Register(new Activities.ActivityRegistration(
+        var registrations = Kernel.Native.NativeActivityCatalog.Supported.Concat(Kernel.Native.PrototypeCompositeCatalog.Supported)
+            .Select(pair => LegacyActivitySource.Register(new Activities.ActivityRegistration(
             new Activities.ActivityDescriptor(pair.Key, "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
                 Activities.SideEffectProfile.External,
                 pair.Value.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false),

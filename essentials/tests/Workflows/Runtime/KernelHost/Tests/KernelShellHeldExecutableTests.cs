@@ -166,7 +166,7 @@ public sealed class KernelShellHeldExecutableTests
                 Assert.True(await sourceReads.BlockedReadFinished.WaitAsync(token));
 
                 unavailable.FailWrites = true;
-                var probe = Wf.Workflow("held-probe", Wf.Sequence("main", Wf.HttpEndpoint("start", "held-probe"), Wf.Respond("out", "ok")));
+                var probe = Wf.Workflow("held-probe", TestWf.Sequence("main", Wf.HttpEndpoint("start", "held-probe"), Wf.Respond("out", "ok")));
                 await services.GetRequiredService<KernelServing>().ServeHostWorkflowAsync(probe, token);
                 var hosted = await RequestAsync(handler, "/workflows/http/held-probe");
                 Assert.Equal(200, hosted.StatusCode);

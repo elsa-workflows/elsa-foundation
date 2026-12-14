@@ -16,15 +16,15 @@ internal static class NativeLeafCancelChecks
     private const string WithJob = "leaf-cancel-job";
 
     internal static void AddTo(WorkflowRegistry registry) => registry
-        .Add(Wf.Workflow(FirstTurn, Wf.Sequence("steps", Wf.Node<CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran"))))
-        .Add(Wf.Workflow(Siblings, Wf.Parallel("branches", null,
-            Wf.Sequence("sibling", Wait("sibling-wait", "leaf-cancel-sibling"), Wf.SetOutput("sibling-after", "sibling", "ran")),
-            Wf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-go"), Wf.Node<CancelStep>("cancel"),
+        .Add(Wf.Workflow(FirstTurn, TestWf.Sequence("steps", Wf.Node<CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran"))))
+        .Add(Wf.Workflow(Siblings, TestWf.Parallel("branches", null,
+            TestWf.Sequence("sibling", Wait("sibling-wait", "leaf-cancel-sibling"), Wf.SetOutput("sibling-after", "sibling", "ran")),
+            TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-go"), Wf.Node<CancelStep>("cancel"),
                 Wf.SetOutput("after", "after", "ran")))))
-        .Add(Wf.Workflow(WithJob, Wf.Parallel("branches", null,
+        .Add(Wf.Workflow(WithJob, TestWf.Parallel("branches", null,
             new Node("job", typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) },
             Wf.Delay("timer", 600_000),
-            Wf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-job-go"), Wf.Node<CancelStep>("cancel")))));
+            TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-job-go"), Wf.Node<CancelStep>("cancel")))));
 
     /// <summary>Starts both runs on the first owner: one cancels in its first turn, the other leaves two durable waits.</summary>
     internal static async Task<Contract.ActorRef> StartAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress,

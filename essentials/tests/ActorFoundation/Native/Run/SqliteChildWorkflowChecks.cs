@@ -28,12 +28,12 @@ internal static class SqliteChildWorkflowChecks
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
         const string creatorFaultChild = "creator-fault-child";
         var aliases = new WorkflowRegistry()
-            .Add(Wf.Workflow("child", Wf.Sequence("child-sequence",
+            .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence",
                 Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("gate"), Wf.SetOutput("return", "child-value", "from-child"))))
             .Add(Wf.Workflow("parent", Wf.Flowchart("chart",
                 [Wf.Dispatch("dispatch", "child", wait: true), Wf.Set("use-child", "result", Binding.Result("dispatch", "Output.child-value"))],
                 [new Connection("dispatch", "use-child", "Completed")])))
-            .Add(Wf.Workflow("cancel-parent", Wf.Parallel("race", 1,
+            .Add(Wf.Workflow("cancel-parent", TestWf.Parallel("race", 1,
                 Wf.Dispatch("dispatch", "child", wait: true), Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("win"))))
             .Add(Wf.Workflow("nested-parent", Wf.Dispatch("dispatch", "parent", wait: true)))
             .Add(Wf.Workflow("creator-fault-parent", Wf.Dispatch("dispatch", creatorFaultChild, wait: true)))

@@ -104,7 +104,7 @@ internal sealed class TerminalWire(string mode, bool nested, Flaw defect = Flaw.
         TerminalReceiver.Forbidden = false; TerminalReceiver.Closed = false;
         var receiver = Wf.Node<TerminalReceiver>("receiver", ("SelectOnly", selected), ("Retention", 60_000))
             .With(Wf.Event("step", "step"), Wf.Event("waiting", "waiting"));
-        var root = nested ? Wf.Sequence("parent", receiver, Wf.Set("after", "returned", true), Wf.Event("outer", "outer")) : receiver;
+        var root = nested ? TestWf.Sequence("parent", receiver, Wf.Set("after", "returned", true), Wf.Event("outer", "outer")) : receiver;
         NativeWorkflows.Registry.Add(Wf.Workflow("terminal-wire-probe", root));
         Apply(new("take", Actor.Id)); Send(Kinds.Start, start: NativeModel.Spec("terminal-wire-probe", mode)); Drain();
         _frame = State.Frames.Values.Single(f => f.Node == "receiver").Id;

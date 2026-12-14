@@ -35,14 +35,14 @@ internal static class NativePreludeWitness
             rules.Add(new("complete", 1, "C", "B", VisitMode.Reenter, "", "work", Kind: TriggerKind.Completion));
         }
         Node Mark(string id) => Wf.Node<ChartMark>(id, ("Name", Binding.Literal(id)), ("Local", Binding.Var("local")));
-        var activity = work == "wait" ? Wf.Sequence("work", Wf.Event("phase-wait", "prelude-work"), Mark("worked"))
+        var activity = work == "wait" ? TestWf.Sequence("work", Wf.Event("phase-wait", "prelude-work"), Mark("worked"))
             : Wf.Node<ChartDependency>("work", ("Local", Binding.Var("local")));
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(new StructuralDefinition(nodes.ToArray(), rules.ToArray()))),
             ("InputInbox", Binding.Literal(new MachineInboxSettings(3, 8, 120000))),
             ("InternalExecution", Binding.Literal(new InternalExecutionSettings(8, "internal", new() { ["auto"] = "permission" }))))
             .With(Control(), activity, Mark("target"), Mark("business"));
-        var wf = Wf.Workflow("machine-inbox", Wf.Parallel("parallel", null, machine,
-            Wf.Sequence("repair", Wf.Event("enable-wait", "prelude-enable"), Wf.Set("enable", "permission", true))), ("permission", false));
+        var wf = Wf.Workflow("machine-inbox", TestWf.Parallel("parallel", null, machine,
+            TestWf.Sequence("repair", Wf.Event("enable-wait", "prelude-enable"), Wf.Set("enable", "permission", true))), ("permission", false));
         wf.InterventionRequested = true; using var registration = Register(wf); h.Start(mode);
         var frame = h.State.Frames.Values.Single(f => f.Node == "machine").Id;
         MachineState Chart() => h.State.Frames[frame].State!.Deserialize<MachineState>()!;
@@ -123,7 +123,7 @@ internal static class NativePreludeWitness
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(definition)), ("InputInbox", Binding.Literal(new MachineInboxSettings(3, 8, 120000))),
             ("InternalExecution", Binding.Literal(new InternalExecutionSettings(8, "internal", new() { ["auto"] = "automatic", ["go"] = "business" }))))
             .With(Control(), Mark("auto-mark"), Mark("business-mark"));
-        var wf = Wf.Workflow("machine-inbox", Wf.Parallel("parallel", null, machine, Wf.Sequence("repair", Wf.Event("wait", "repair-both"),
+        var wf = Wf.Workflow("machine-inbox", TestWf.Parallel("parallel", null, machine, TestWf.Sequence("repair", Wf.Event("wait", "repair-both"),
             Wf.Set("change-auto", "automatic", true), Wf.Set("change-business", "business", true))), ("automatic", false), ("business", "wrong-type"));
         wf.InterventionRequested = true; using var registration = Register(wf); h.Start(mode);
         var frame = h.State.Frames.Values.Single(f => f.Node == "machine").Id;

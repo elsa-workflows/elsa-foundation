@@ -96,7 +96,8 @@ internal sealed class NativeActivityShape
     public Dictionary<string, ResultProjection> Results { get; } = new(StringComparer.Ordinal);
 
     public static NativeActivityShape For(Type type) =>
-        Shapes.TryGetValue(type, out var shape) ? shape : throw new InvalidOperationException($"No activity shape for {type.Name}.");
+        Shapes.TryGetValue(type, out var shape) ? shape : typeof(Native.IPrototypeCompositeDefinition).IsAssignableFrom(type)
+            ? new NativeActivityShape(type) : throw new InvalidOperationException($"No activity shape for {type.Name}.");
 
     /// <summary>The rule for a compiled input, or null when the Native activity has no such input.</summary>
     public InputRule? RuleFor(string input) =>
@@ -112,8 +113,6 @@ internal sealed class NativeActivityShape
             return shape;
         }
 
-        foreach (var type in Native.NativeActivityCatalog.Supported.Values.Where(typeof(Native.IPrototypeCompositeDefinition).IsAssignableFrom))
-            Add(type);
         Add(typeof(Native.Flowchart));
 
         // Spec 1257: each of these completes with the designer's result when DesignerResult is on, which every published node

@@ -27,7 +27,7 @@ public sealed class ForEachExposeIndexTests
         var root = Node("each", Types.ForEach, [Literal("Collection", new[] { "a", "b", "c" }), Literal("ExposeIndex", exposeIndex, "Boolean")],
             Structure("elsa.foreach.structure", new { body = "pass" }),
             [Slot("ForEach.Body", SetOutput("pass", "seen", Expression("value", "JavaScript", "String(variables.currentIndex)", "String", fallback: all)))]);
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         var turn = await RunAsync(workflow);
 
@@ -47,7 +47,7 @@ public sealed class ForEachExposeIndexTests
             : [Literal("Collection", new[] { "a", "b", "c" }), Literal("ExposeIndex", exposeIndex, "String")];
         var root = Node("each", Types.ForEach, inputs, Structure("elsa.foreach.structure", new { body = "pass" }),
             [Slot("ForEach.Body", SetOutput("pass", "seen", Expression("value", "JavaScript", "String(variables.currentIndex)", "String", fallback: all)))]);
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         var turn = await RunAsync(workflow);
 
@@ -64,7 +64,7 @@ public sealed class ForEachExposeIndexTests
             Structure("elsa.foreach.structure", new { body = "pass" }),
             [Slot("ForEach.Body", SetOutput("pass", "index", VariableRead("value", "currentIndex", scope: "each")))]);
 
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(root)));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(root)));
 
         Assert.Contains("loop 'each' is read, but that loop hides its index", refused.Message, StringComparison.Ordinal);
     }
@@ -74,7 +74,7 @@ public sealed class ForEachExposeIndexTests
     {
         // The callbacks after the first pass do not read the inputs again; the decision is pinned on entry.
         var each = Native.Wf.Node<Native.ForEach>("each", ("Items", Native.Binding.Literal(new[] { "a", "b", "c" })), ("ExposeIndex", Native.Binding.Literal(false)));
-        Native.Wf.With(each, Native.Wf.Sequence("pass",
+        Native.Wf.With(each, Native.TestWf.Sequence("pass",
             Native.Wf.SetOutput("index", "index", Native.Binding.Var("currentIndex")),
             Native.Wf.SetOutput("item", "item", Native.Binding.Var("currentItem"))));
 
@@ -94,7 +94,7 @@ public sealed class ForEachExposeIndexTests
                 [Slot("ForEach.Body", Sequence("pass",
                     SetOutput("outer-index", "outerIndex", VariableRead("value", "currentIndex", scope: "outer")),
                     SetOutput("inner-item", "innerItem", VariableRead("value", "currentItem", scope: "inner"))))]))]);
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         var turn = await NativeTurn.StartAsync(workflow);
 
@@ -125,7 +125,7 @@ public sealed class ForEachExposeIndexTests
     [InlineData(true, null, true, false)]
     public void A_retried_pass_is_accepted_with_or_without_its_index(bool hidesIndex, string? tag, bool indexInScope, bool accepted)
     {
-        var definition = Native.Wf.ForEach("each", Native.Binding.Literal(new[] { "a", "b" }), Native.Wf.Event("pass", "go"));
+        var definition = Native.TestWf.ForEach("each", Native.Binding.Literal(new[] { "a", "b" }), Native.Wf.Event("pass", "go"));
         var state = new JsonObject { ["Items"] = new JsonArray("a", "b"), ["Index"] = 1 };
         if (hidesIndex) state["HidesIndex"] = true;
         var scope = new Dictionary<string, JsonNode?> { ["currentItem"] = "b" };

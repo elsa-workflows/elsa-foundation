@@ -73,7 +73,7 @@ public sealed class IncidentStrategyKernelTests
     {
         // With a threshold of one, the first branch to end joins; a branch that faulted has not ended well, so line 2 joins.
         // Branches run in order, so line 1 faults first; were it cancelled instead, its single incident would be missing.
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Lines(threshold: 1)),
+        var turn = await NativeTurn.StartAsync(MapPrototype(WithIncidentStrategy(Executable(Lines(threshold: 1)),
             IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -91,7 +91,7 @@ public sealed class IncidentStrategyKernelTests
         var poll = Node("poll", Types.While, [Literal("Condition", true, "Boolean")],
             Structure("elsa.while.structure", new { body = "line-1" }), [Slot("While.Body", Fault("line-1"))]);
         var root = Sequence("root", poll, SetOutput("last", "last", VariableRead("value", "v-last")));
-        var workflow = NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root, Variable("v-last", "Last", "kept")),
+        var workflow = MapPrototype(WithIncidentStrategy(Executable(root, Variable("v-last", "Last", "kept")),
             IncidentStrategyBuiltIns.ContinueWithIncidentsReference));
         workflow.Nodes["poll"].Captures["Last"] = "";
 
@@ -121,7 +121,7 @@ public sealed class IncidentStrategyKernelTests
             }),
             slots: [Slot("Parallel.Branch[poll]", poll), Slot("Parallel.Branch[line-2]", WriteLine("line-2", Literal("text", "Order line 2 imported.")))]);
 
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root),
+        var turn = await NativeTurn.StartAsync(MapPrototype(WithIncidentStrategy(Executable(root),
             IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -139,7 +139,7 @@ public sealed class IncidentStrategyKernelTests
     public async Task Under_ContinueWithIncidents_a_sequence_goes_on_with_its_next_step()
     {
         // A faulted step selects no outcome, but a Sequence follows no outcome: it hears Faulted and runs its next step.
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Sequence("root",
+        var turn = await NativeTurn.StartAsync(MapPrototype(WithIncidentStrategy(Executable(Sequence("root",
             Fault("line-1"), WriteLine("after", Literal("text", "Order line 2 imported.")))), IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -150,7 +150,7 @@ public sealed class IncidentStrategyKernelTests
     [Fact]
     public async Task Under_ContinueWithIncidents_a_faulted_root_finishes_the_run()
     {
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Fault("line-1")),
+        var turn = await NativeTurn.StartAsync(MapPrototype(WithIncidentStrategy(Executable(Fault("line-1")),
             IncidentStrategyBuiltIns.ContinueWithIncidentsReference)));
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -182,7 +182,7 @@ public sealed class IncidentStrategyKernelTests
                 WriteLine("on-faulted", Literal("text", "never")),
                 Node("warehouse", Types.Event, [Literal("EventName", "acme.warehouse.ready", "String")]),
                 WriteLine("line-2", Literal("text", "Order line 2 imported."))])]);
-        var workflow = NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root), IncidentStrategyBuiltIns.ContinueWithIncidentsReference));
+        var workflow = MapPrototype(WithIncidentStrategy(Executable(root), IncidentStrategyBuiltIns.ContinueWithIncidentsReference));
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
 
         var waiting = await NativeTurn.StartAsync(model, workflow);
@@ -205,7 +205,7 @@ public sealed class IncidentStrategyKernelTests
     {
         foreach (var strategy in new[] { IncidentStrategyBuiltIns.FaultReference, IncidentStrategyBuiltIns.ContinueWithIncidentsReference })
         {
-            var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Sequence("root",
+            var turn = await NativeTurn.StartAsync(MapPrototype(WithIncidentStrategy(Executable(Sequence("root",
                 WriteLine("line-2", Literal("text", "imported")))), strategy)));
 
             Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -215,7 +215,7 @@ public sealed class IncidentStrategyKernelTests
     [Fact]
     public void A_strategy_this_host_cannot_run_is_refused_on_the_root()
     {
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(
             WithIncidentStrategy(Executable(Lines()), new IncidentStrategyReference("acme-notify-operations", "1"))));
 
         Assert.Equal("root", refused.Node);
@@ -226,7 +226,7 @@ public sealed class IncidentStrategyKernelTests
     [Fact]
     public void A_later_version_of_a_built_in_strategy_is_refused()
     {
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(
             WithIncidentStrategy(Executable(Lines()), new IncidentStrategyReference("Fault", "2"))));
 
         Assert.Contains("Incident strategy 'Fault' version 2", refused.Message, StringComparison.Ordinal);
@@ -236,7 +236,7 @@ public sealed class IncidentStrategyKernelTests
     {
         var executable = WithIncidentStrategy(Executable(Lines(sibling: sibling)), strategy);
         if (!installed)
-            return await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+            return await NativeTurn.StartAsync(MapPrototype(executable));
 
         using var services = RegisteredParallelTests.Host.BuildServices();
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,

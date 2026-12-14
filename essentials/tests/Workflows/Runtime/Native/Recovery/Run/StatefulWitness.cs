@@ -21,9 +21,9 @@ internal static class StatefulWitness
         var world = new World(new Config(2, 1, Flaw.None, Native: true)) { Auto = true }; var target = InstanceRef.In(0, "stateful-proof"); var owner = 0;
         Actor Actor() => world.Of(owner, 0);
         var leaf = Wf.Node<StatefulProbe>("leaf", ("Value", Binding.Var(parent == "foreach" ? "currentItem" : "value")), ("Data", Binding.Literal(new JsonObject { ["kept"] = 9 })));
-        var body = parent == "foreach" ? Wf.ForEach("parent", Binding.Literal(new[] { 17, 19 }), leaf) : parent == "parallel"
-            ? Wf.Parallel("parent", null, leaf, Wf.Sequence("sibling", Wf.Event("change", "change"), Wf.Set("changed", "value", -1)))
-            : Wf.Sequence("parent", leaf, Wf.Set("after", "after", 1));
+        var body = parent == "foreach" ? TestWf.ForEach("parent", Binding.Literal(new[] { 17, 19 }), leaf) : parent == "parallel"
+            ? TestWf.Parallel("parent", null, leaf, TestWf.Sequence("sibling", Wf.Event("change", "change"), Wf.Set("changed", "value", -1)))
+            : TestWf.Sequence("parent", leaf, Wf.Set("after", "after", 1));
         var wf = Wf.Workflow("stateful-proof", parent == "root" ? leaf : Wf.Node<AbsorbRecoveryFault>("outer").With(body), ("value", 17));
         wf.InterventionRequested = true; NativeWorkflows.Registry.Add(wf);
         NativeState State() => Json.Read<NativeState>(world.Store.Instances[target.Id].State);

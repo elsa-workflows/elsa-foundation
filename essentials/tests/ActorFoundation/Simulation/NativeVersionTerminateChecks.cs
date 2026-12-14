@@ -38,7 +38,7 @@ internal static class NativeVersionTerminateChecks
             (_, command) => command is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Suspend);
         var reads = new ActorList(store, 16);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("root", Wf.Parallel("parallel", null,
+            .Add(Wf.Workflow("root", TestWf.Parallel("parallel", null,
                 Wf.Node<OpenInbox>("receipt", (nameof(OpenInbox.Protected), true)),
                 Wf.Node<Padding>("padding"),
                 Wf.Dispatch("child", "descendant", wait: true))))

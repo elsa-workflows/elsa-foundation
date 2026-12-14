@@ -47,27 +47,27 @@ internal static partial class NativeHttpEdgeChecks
         });
         var transport = new LocalTransport(node, requests);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("approval", Wf.Sequence("main",
+            .Add(Wf.Workflow("approval", TestWf.Sequence("main",
                 Wf.HttpEndpoint("start", "begin"),
                 Wf.Respond("start-response", "created", 201),
                 Wf.HttpEndpoint("resume", "approve"),
                 Wf.Respond("approval-response", Binding.Result("resume", "Body.name")))))
-            .Add(Wf.Workflow("slow", Wf.Sequence("main",
+            .Add(Wf.Workflow("slow", TestWf.Sequence("main",
                 Wf.HttpEndpoint("start", "slow"),
                 Wf.Delay("wait", 10_000),
                 Wf.Respond("late-response", "late"))))
-            .Add(Wf.Workflow("fault", Wf.Sequence("main",
+            .Add(Wf.Workflow("fault", TestWf.Sequence("main",
                 Wf.HttpEndpoint("start", "fault"),
                 Wf.Respond("held-response", "should not reach the caller", 201),
                 Wf.Node<Fails>("fail"))))
-            .Add(Wf.Workflow("hello", Wf.Sequence("main",
+            .Add(Wf.Workflow("hello", TestWf.Sequence("main",
                 Wf.HttpEndpoint("start", "hello", "GET"),
                 Wf.Respond("greeting", Binding.Expr("'hello ' + $start.Query.name"), headers: Binding.Literal(new JsonObject
                     { ["X-Greeting"] = "hi", ["Cache-Control"] = "no-store", ["Retry-After"] = 120 })))))
-            .Add(Wf.Workflow("echo-headers", Wf.Sequence("main",
+            .Add(Wf.Workflow("echo-headers", TestWf.Sequence("main",
                 Wf.HttpEndpoint("start", "echo-headers"),
                 Wf.Respond("echo", Binding.Result("start", "Headers"), contentType: "application/json"))))
-            .Add(Wf.Workflow("greet-later", Wf.Sequence("main",
+            .Add(Wf.Workflow("greet-later", TestWf.Sequence("main",
                 Wf.HttpEndpoint("start", "greet-later"),
                 Wf.Respond("waiting", "waiting"),
                 Wf.HttpEndpoint("resume", "greet-later/resume", "GET"),
@@ -76,20 +76,20 @@ internal static partial class NativeHttpEdgeChecks
             .Add(Wf.Workflow("designed", Wf.Flowchart("flow",
                 [Wf.Respond("accepted", Binding.Expr("'accepted ' + $start.Query.id"), status: 201), Wf.HttpEndpoint("start", "designed")],
                 [new Connection("start", "accepted")])))
-            .Add(Wf.Workflow("enrich", Wf.Sequence("main", Wf.HttpEndpoint("start", "orders/{id}/enrich"),
+            .Add(Wf.Workflow("enrich", TestWf.Sequence("main", Wf.HttpEndpoint("start", "orders/{id}/enrich"),
                 Wf.Respond("enriched", Binding.Expr("'enrich ' + $start.RouteValues.id")))))
-            .Add(Wf.Workflow("list", Wf.Sequence("main", Wf.HttpEndpoint("start", "items/list"), Wf.Respond("listed", "the list"))))
-            .Add(Wf.Workflow("item", Wf.Sequence("main", Wf.HttpEndpoint("start", "items/{id}"), Wf.Respond("item-out", Binding.Expr("'item ' + $start.RouteValues.id")))))
-            .Add(Wf.Workflow("ship", Wf.Sequence("main", Wf.HttpEndpoint("start", "orders/{id}/ship"),
+            .Add(Wf.Workflow("list", TestWf.Sequence("main", Wf.HttpEndpoint("start", "items/list"), Wf.Respond("listed", "the list"))))
+            .Add(Wf.Workflow("item", TestWf.Sequence("main", Wf.HttpEndpoint("start", "items/{id}"), Wf.Respond("item-out", Binding.Expr("'item ' + $start.RouteValues.id")))))
+            .Add(Wf.Workflow("ship", TestWf.Sequence("main", Wf.HttpEndpoint("start", "orders/{id}/ship"),
                 Wf.Respond("shipping", Binding.Expr("'shipping ' + $start.RouteValues.id"), 202),
                 Wf.HttpEndpoint("cancel", "orders/{id}/cancel", routeValues: Binding.Result("start", "RouteValues")),
                 Wf.Respond("cancelled", Binding.Expr("'cancelled ' + $start.RouteValues.id + ' by ' + $cancel.RouteValues.id")))))
-            .Add(Wf.Workflow("ship-computed", Wf.Sequence("main", Wf.HttpEndpoint("start", "ship-computed").Capture("order", "Body"),
+            .Add(Wf.Workflow("ship-computed", TestWf.Sequence("main", Wf.HttpEndpoint("start", "ship-computed").Capture("order", "Body"),
                 Wf.Respond("computed-waiting", "waiting"), Wf.HttpEndpoint("cancel", Binding.Expr("'orders/' + order.id + '/cancel'")),
                 Wf.Respond("computed-cancelled", Binding.Expr("'computed ' + order.id"))), ("order", null)))
-            .Add(Wf.Workflow("fetch", Wf.Sequence("main", Wf.HttpEndpoint("start", "fetch/{*url}"),
+            .Add(Wf.Workflow("fetch", TestWf.Sequence("main", Wf.HttpEndpoint("start", "fetch/{*url}"),
                 Wf.Respond("fetched", Binding.Expr("'fetch ' + $start.RouteValues.url")))))
-            .Add(Wf.Workflow("bad-headers", Wf.Sequence("main",
+            .Add(Wf.Workflow("bad-headers", TestWf.Sequence("main",
                 Wf.HttpEndpoint("start", "bad-headers"),
                 Wf.Respond("refused", "never sent", headers: Binding.Literal(new JsonObject { ["Content-Type"] = "text/html" })))));
         var routes = new HttpRoutes(registry);

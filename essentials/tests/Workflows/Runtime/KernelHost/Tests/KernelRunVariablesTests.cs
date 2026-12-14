@@ -49,7 +49,7 @@ public sealed class KernelRunVariablesTests
     public async Task A_suspended_run_and_an_ended_run_show_each_workflow_variables_current_value()
     {
         var executable = Orders();
-        var workflow = NativeExecutableMapper.Map(executable);
+        var workflow = MapPrototype(executable);
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
         var waiting = await NativeTurn.StartAsync(model, workflow);
         Assert.Equal(ActorStatus.Running, waiting.Status);
@@ -81,7 +81,7 @@ public sealed class KernelRunVariablesTests
     public async Task A_reader_without_the_sensitive_inspect_permission_sees_each_variable_redacted()
     {
         var executable = Orders();
-        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+        var waiting = await NativeTurn.StartAsync(MapPrototype(executable));
         var reads = new Reads((Run("suspended", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true), JsonSerializer.Serialize(waiting.Native)));
         using var shell = await ShellAsync(reads, executable, values: false);
 
@@ -121,7 +121,7 @@ public sealed class KernelRunVariablesTests
     public async Task A_run_whose_executable_the_store_no_longer_holds_carries_no_variables()
     {
         var executable = Orders();
-        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+        var waiting = await NativeTurn.StartAsync(MapPrototype(executable));
         var reads = new Reads((Run("orphan", ActorStatus.Running, "gone@1", suspended: true), JsonSerializer.Serialize(waiting.Native)));
         using var shell = await ShellAsync(reads, executable, values: true);
 
@@ -148,7 +148,7 @@ public sealed class KernelRunVariablesTests
     public async Task An_isolated_Test_Run_reads_its_variables_from_the_isolated_reads_unless_it_tests_a_published_activity(bool activity)
     {
         var executable = Orders();
-        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+        var waiting = await NativeTurn.StartAsync(MapPrototype(executable));
         var view = Run("test", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true);
         var ordinary = new Reads();
         var isolated = new Reads((view, JsonSerializer.Serialize(waiting.Native)));
