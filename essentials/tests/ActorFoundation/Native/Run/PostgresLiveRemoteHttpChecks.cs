@@ -68,7 +68,7 @@ internal static class PostgresLiveRemoteHttpChecks
         await serving.ServeHostWorkflowAsync(Wf.Workflow("oversized", TestWf.Sequence("main",
             Wf.HttpEndpoint("open", "oversized"), Wf.Node<OverWireBudget>("answer"))), stop);
         await serving.ServeHostWorkflowAsync(Wf.Workflow("end-only", Wf.HttpEndpoint("open", "end-only")), stop);
-        var flowchart = NativeExecutableMapper.Map(ExecutableOf("mapped-http", "mapped-http",
+        var flowchart = MapPrototype(ExecutableOf("mapped-http", "mapped-http",
             Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
             {
                 startNodeId = "open",

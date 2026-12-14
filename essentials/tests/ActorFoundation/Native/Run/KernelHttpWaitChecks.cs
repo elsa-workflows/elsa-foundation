@@ -42,7 +42,7 @@ internal static class KernelHttpWaitChecks
                 Node("accepted", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), ResultMember("Body", "start", "RouteData", "ID")]),
                 Node("wait", Types.HttpEndpoint, [.. EndpointInputs("chart/orders/{ID}/cancel", start: false), Result("RouteValues", "start", "RouteData")]),
                 Node("cancelled", Types.WriteHttpResponse, [ResultMember("Body", "wait", "RouteData", "ID")]))]));
-        await serving.ServeHostWorkflowAsync(NativeExecutableMapper.Map(chart, serving.Capabilities), token);
+        await serving.ServeHostWorkflowAsync(MapPrototype(chart, serving.Capabilities), token);
 
         var scope = ContractScopes.Bind("kernel-http-waits");
         var model = new PublicWorkflow([new NativeExecutionModel(serving.Registry)]);
