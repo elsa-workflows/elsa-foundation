@@ -82,8 +82,10 @@ Each is refused with the node and input named, and the refusal says what to chan
   a run begins. Unbound, an HttpEndpoint only waits and an Event may start a run, as on the old core.
 - A loop body reads its own loop's item or index, or an outer loop's when no loop between declares the same name. A read
   of an outer loop's item from inside an inner ForEach is refused.
-- A Flowchart's start node is placed first among its children, which is where Native starts. A start node that a
-  connection leads to, while another child has none, is refused, since Native would start at that other child.
+- The Flowchart module supplies the compiled graph and trigger entry paths. It refuses an explicit start with an
+  inbound connection when another child has none.
+- Complete sends a body exit to the nearest enclosing reusable activity. The boundary resolves the selected outcomes
+  and captures the reusable result.
 - A result read the mapper has no path for is refused, such as an HttpEndpoint's whole result; the reads it maps are in
   [definitions on the kernel](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules). An
   HttpEndpoint's ParsedContent reads alike for a JSON or text body; for a body with no content type the old core reads
