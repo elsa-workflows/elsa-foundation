@@ -14,7 +14,7 @@ internal sealed class KernelPeerRouteGuard(
     public async ValueTask ValidateAsync(WorkflowActivationStamp candidate, IReadOnlyCollection<WorkflowActivationStamp> active,
         CancellationToken cancellationToken)
     {
-        var (replacement, _) = await ReadAsync(candidate, cancellationToken);
+        var (replacement, _, _) = await ReadAsync(candidate, cancellationToken);
         if (!replacement.Workflow.Nodes.Values.Any(node => node.Type == typeof(HttpEndpoint))) return;
 
         // The publishing node may not yet have seen another node's committed slot. Use the
@@ -40,7 +40,7 @@ internal sealed class KernelPeerRouteGuard(
     internal static bool Matches(KernelServedSlot? local, WorkflowActivationStamp slot) =>
         local is not null && local.Revision == slot.Revision && local.ActivationId == slot.ActivationId;
 
-    internal async ValueTask<(KernelServedSlot Served, WorkflowExecutableSourceReference Source)> ReadAsync(
+    internal async ValueTask<(KernelServedSlot Served, WorkflowExecutableSourceReference Source, WorkflowExecutable Executable)> ReadAsync(
         WorkflowActivationStamp slot, CancellationToken cancellationToken)
     {
         var source = await references.FindAsync(WorkflowActivationReferenceIdentity.Create(slot.ActivationId), cancellationToken);
@@ -50,6 +50,6 @@ internal sealed class KernelPeerRouteGuard(
             throw new InvalidDataException($"Activation '{slot.ActivationId}' does not name an exact executable for slot '{slot.SlotId}'.");
 
         var workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.DefinitionId, activityRegistry: activityRegistry);
-        return (new(slot.SlotId, slot.DefinitionId, slot.SlotName, slot.ActivationId, workflow, slot.Revision), source);
+        return (new(slot.SlotId, slot.DefinitionId, slot.SlotName, slot.ActivationId, workflow, slot.Revision), source, executable);
     }
 }

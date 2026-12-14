@@ -36,8 +36,11 @@ public sealed class KernelShellHeldExecutableTests
     private const string RuntimeDatabase = "KERNEL_HELD_RUNTIME_POSTGRES";
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
 
-    [Fact]
-    public Task Sqlite_held_HTTP_pins_its_executable_through_cold_resume_and_actor_retirement() => RunAsync(postgres: false);
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PersistenceMode.Durable)]
+    public Task Sqlite_held_HTTP_pins_its_executable_through_cold_resume_and_actor_retirement(PersistenceMode? mode) =>
+        RunAsync(postgres: false, mode);
 
     [SkippableFact]
     public Task PostgreSql_held_HTTP_pins_its_executable_through_cold_resume_and_actor_retirement()
@@ -48,7 +51,7 @@ public sealed class KernelShellHeldExecutableTests
         return RunAsync(postgres: true);
     }
 
-    private static async Task RunAsync(bool postgres)
+    private static async Task RunAsync(bool postgres, PersistenceMode? mode = null)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-held-executable");
@@ -60,27 +63,32 @@ public sealed class KernelShellHeldExecutableTests
             var runtime = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)!
                 : new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "runtime.db"), Pooling = false }.ToString();
             if (postgres) Assert.NotEqual(new NpgsqlConnectionStringBuilder(foundation).Database, new NpgsqlConnectionStringBuilder(runtime).Database);
-            await RunAsync(provider, foundationPath, foundation, runtime, deadline.Token);
+            await RunAsync(provider, foundationPath, foundation, runtime, mode, deadline.Token);
         }
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task RunAsync(string provider, string? foundationPath, string? foundation, string runtime, CancellationToken token)
+    private static async Task RunAsync(string provider, string? foundationPath, string? foundation, string runtime, PersistenceMode? mode, CancellationToken token)
     {
         const string definition = "held-pinned";
         const string eventName = "complete-held-pinned";
         var tenant = EmbeddedTenant.Bind(Persistence.Value);
-        var executable = ExecutableOf("held-pinned-v1", definition, Sequence("sequence",
+        var material = ExecutableOf("held-pinned-v1", definition, Sequence("sequence",
             Node("start", Types.HttpEndpoint, [Literal("Path", definition), Literal("SupportedMethods", new[] { "POST" }),
                 Literal("CanStartWorkflow", true, "Boolean")]),
             Node("respond", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), Literal("Body", "waiting", "String")]),
             Node("wait", Types.Event, [Literal("EventName", eventName), Literal("CanStartWorkflow", false, "Boolean")]),
             WriteLine("finish", Literal("text", "finished"))));
+        var executable = new WorkflowExecutable(material.Identity, material.RootActivity, material.ResumeTargets, material.CreatedAt,
+            material.CompatibilityMetadata, material.InputContract, material.Dependencies, material.RuntimeRequirements,
+            material.StorageDriverRequirements, material.IncidentStrategy, mode, material.WorkflowVariables, material.ValuePolicies);
+        var expectedMode = (mode ?? PersistenceMode.Balanced).ToString();
         var identity = executable.Identity;
         var unavailable = new PinAvailability();
         var sourceReads = new SourceReadFailures();
         Contract.ActorRef actor;
         WorkflowPublishedStart selected;
+        string waitingCheckpoint;
 
         await using (var services = OpenShell())
         {
@@ -111,6 +119,11 @@ public sealed class KernelShellHeldExecutableTests
                 actor = new(Assert.Single(context.Headers[KernelHttpEdge.WorkflowInstanceIdHeader])!);
                 var birth = Assert.IsType<Contract.ActorView>(await reads.GetAsync(tenant, actor, token));
                 Assert.Equal(Contract.ActorStatus.Running, birth.Header.Status);
+                var runs = services.GetRequiredService<KernelRuns>();
+                var waiting = await WaitAsync(() => runs.ReadCommittedStateAsync(actor, token),
+                    checkpoint => checkpoint?.State is { } state && JsonSerializer.Deserialize<NativeState>(state)!.Waits.Count == 1, token);
+                waitingCheckpoint = Assert.IsType<string>(waiting?.State);
+                Assert.Equal(expectedMode, JsonSerializer.Deserialize<NativeState>(waitingCheckpoint)!.Mode);
                 var publishedSourceId = WorkflowActivationReferenceIdentity.Create(published.Slot.ActiveActivationId!);
                 var references = stores.GetRequiredService<IWorkflowExecutableSourceReferenceStore>();
                 var publishedSource = Assert.IsType<WorkflowExecutableSourceReference>(await references.FindAsync(publishedSourceId, token));
@@ -198,13 +211,28 @@ public sealed class KernelShellHeldExecutableTests
                 serving.Registry.Add(new Workflow(identity.ArtifactId, TestWf.WriteLine("wrong", "wrong executable"), definition: definition)
                     { ExecutableSelection = "different selection" });
                 var store = await services.GetRequiredService<KernelShellStorage>().OpenAsync(token);
-                var resumed = await store.Ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "finish-held-pinned", NativeKinds.Resume,
-                    JsonSerializer.Serialize(new ResumeStimulus(eventName)), cancellationToken: token);
+                var runs = services.GetRequiredService<KernelRuns>();
+                Assert.Equal(waitingCheckpoint, (await runs.ReadCommittedStateAsync(actor, token))?.State);
+                var resumed = await ResumeAsync();
                 Assert.Equal(Contract.AdmissionOutcome.Accepted, resumed.Outcome);
                 var terminal = await WaitAsync(() => store.Reads.GetAsync(tenant, actor, token),
                     item => item?.Header.Status == Contract.ActorStatus.Finished, token);
                 Assert.Equal(selected, WorkflowActor.DescribeRun(terminal!.Header)?.PublishedStart);
                 Assert.Equal(JsonSerializer.Serialize(identity), serving.Registry.Get(identity.ArtifactId).ExecutableSelection);
+                Assert.NotEqual(Contract.AdmissionOutcome.Accepted, (await ResumeAsync()).Outcome);
+                var journal = await runs.ReadSequencedJournalAsync(actor, 0, null, 64, token);
+                Assert.Single(Assert.IsType<Contract.ActorSequencedJournalPage>(journal).Items, item =>
+                {
+                    if (item.Entry is null) return false;
+                    using var document = JsonDocument.Parse(item.Entry);
+                    var entry = document.RootElement;
+                    return entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("NativeStructure", out _) &&
+                        entry.GetProperty("Kind").GetInt32() == 3 && entry.GetProperty("Node").GetString() == "finish";
+                });
+
+                ValueTask<Contract.Admission> ResumeAsync() => store.Ingress.SendAsync(tenant, new Contract.Target.Ref(actor),
+                    "finish-held-pinned", NativeKinds.Resume,
+                    JsonSerializer.Serialize(new ResumeStimulus(eventName)), cancellationToken: token);
 
                 var policy = await store.RetentionPolicies.ReadRetentionPolicyAsync(tenant, token);
                 var applied = await store.RetentionPolicies.TryApplyRetentionPolicyAsync(tenant, policy.Revision,

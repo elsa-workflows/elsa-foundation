@@ -11,6 +11,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 public sealed record KernelServedSlot(string SlotId, string DefinitionId, string SlotName, string ActivationId, Workflow Workflow, long Revision)
 {
     internal WorkflowPublishedStart? HttpPublication { get; init; }
+    internal string HttpStartMode { get; init; } = Modes.Balanced;
 }
 
 /// <summary>

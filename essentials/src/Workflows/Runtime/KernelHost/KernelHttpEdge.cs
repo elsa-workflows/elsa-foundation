@@ -60,7 +60,7 @@ public static class KernelHttpEdge
         var (route, slot) = startBinding;
         var workflow = slot.Workflow;
         var trigger = Values.From(request with { RouteValues = match.Values });
-        var start = NativeExecutionModel.Start(workflow.Id, Modes.Balanced, null, route.Node, trigger, workflow.Definition) with
+        var start = NativeExecutionModel.Start(workflow.Id, slot.HttpStartMode, null, route.Node, trigger, workflow.Definition) with
         {
             ExecutableSelection = workflow.ExecutableSelection
         };

@@ -19,7 +19,7 @@ internal sealed partial class PostgresRootAdmission
         {
             throw new StoreFormatException("The qualified schedule controls are unreadable.", error);
         }
-        await RootScheduleControls.RequirePostgresDefinitionsAsync(db, token);
+        await RootAdmissionStatements.For(db).CheckScheduleControlsAsync(db, token);
         // The first Stop has no inventory or watermark row to lock. Serialize both first writers and later updates.
         var lockIdentity = DurableKeyJson.Write(new[] { "schedule-control", tenant, intent.Key.Key });
         await RootAdmissionStatements.For(db).LockScheduleControlAsync(db, lockIdentity, token);

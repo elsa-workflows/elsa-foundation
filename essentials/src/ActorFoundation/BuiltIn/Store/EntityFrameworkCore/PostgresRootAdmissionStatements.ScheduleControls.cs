@@ -72,6 +72,9 @@ internal sealed partial class PostgresRootAdmissionStatements
 
     internal override Task LockScheduleControlSourcesAsync(KernelDb db, CancellationToken token) => LockScheduleControlsAsync(db, token);
 
+    internal override Task CheckScheduleControlsAsync(KernelDb db, CancellationToken token) =>
+        RootScheduleControls.RequirePostgresDefinitionsAsync(db, token);
+
     internal override Task LockScheduleControlAsync(KernelDb db, string lockIdentity, CancellationToken token) =>
         LockScheduleControlIdentityAsync(db, lockIdentity, token);
 

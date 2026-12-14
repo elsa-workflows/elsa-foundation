@@ -117,7 +117,7 @@ public sealed partial class EfStore
             new InstanceRef(current.Actor.Id).Partition != fence.Partition ||
             status is not (InstanceStatus.Running or InstanceStatus.Finished) &&
                 !((timedJob || RootTimedJobSettlementEnabled) && status == InstanceStatus.Faulted) &&
-                !(status == InstanceStatus.Cancelled && (operatorTermination ||
+                !(status == InstanceStatus.Cancelled && (operatorTermination || _ordinaryRoots?.EndsCancelled == true ||
                     _rootChildReference is not null && inputs is [{ FoundationRootChildInput: true }])))
             throw new ArgumentException("Invalid running root or target disposition.", nameof(current));
         if (status != InstanceStatus.Running && journal is null)
