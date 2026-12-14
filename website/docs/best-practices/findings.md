@@ -33,6 +33,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | A record of who did an operator action, when and why | `operate-and-recover.md` |
 | Variable write history and overwrites in the Variables tab | `audit-trail.md`, `carry-context.md`, `parallel-work.md` |
 | Recorded step values and outcomes in the inspection of a run | `audit-trail.md`, `measure-the-process.md`, `test-and-mock.md`, `carry-context.md` |
+| The persistence mode of the workflow for a run that starts from an HTTP Endpoint, a Cron or Timer in the diagram, or Dispatch Workflow | `long-running-process.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access

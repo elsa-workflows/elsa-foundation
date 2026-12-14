@@ -2291,6 +2291,7 @@
         "run-history"
       ],
       "notYetOnDefaultHost": [
+        "Persistence mode for every kind of start",
         "Issues tab"
       ],
       "buildingBlocks": [
