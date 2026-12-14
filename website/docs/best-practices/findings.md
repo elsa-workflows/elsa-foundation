@@ -87,9 +87,8 @@ The pages give these statements as fact. The maintainers read them from the sour
 
 | Statement | Page |
 |---|---|
-| The host checks a policy of the form `Elsa.Permission:` and a permission against the permissions of the caller | `control-access.md` |
+| The host checks a policy of the form `Elsa.Permission:` in host code against the permissions of the caller | `control-access.md` |
 | A role can hold a permission that the platform team registers for the business | `control-access.md` |
-| Evaluate Decision works in a run that an HTTP endpoint or a trigger started | `decide.md`, `caller-identity.md` |
 | An event with a correlation id resumes only the run that waits with the same id | `wait-for-an-event.md` |
 | When you publish an earlier saved version again, it becomes the current version again | `change-a-running-process.md` |
 | The reserve-and-release pattern with a first step that only holds the undo | `protect-an-entity.md` |
