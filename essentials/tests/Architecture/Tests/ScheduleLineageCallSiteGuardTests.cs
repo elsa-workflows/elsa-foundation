@@ -1,4 +1,5 @@
-using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 using static Elsa.Architecture.Tests.RepoPaths;
 
@@ -19,23 +20,29 @@ public sealed class ScheduleLineageCallSiteGuardTests
     private static readonly string Owner = Path.Combine("essentials", "src", "ActorFoundation", "BuiltIn", "Store", "EntityFrameworkCore",
         "RootScheduleLineage.cs");
 
-    private static readonly Regex LineageStatementCall = new(
-        @"\.\s*(ReadLineageMemberAsync|InsertLineageChildrenAsync|RetireLineageMemberAsync)\s*\(", RegexOptions.Compiled);
-
-    // Comments are blanked to spaces, keeping line breaks, so a call spelled across lines still matches and keeps its line.
-    private static readonly Regex Comment = new(@"//[^\n]*|/\*.*?\*/", RegexOptions.Compiled | RegexOptions.Singleline);
+    private static readonly HashSet<string> LineageStatements =
+        ["ReadLineageMemberAsync", "InsertLineageChildrenAsync", "RetireLineageMemberAsync"];
 
     [Fact]
     public void Only_RootScheduleLineage_calls_the_lineage_statements()
     {
+        // Invocations from the syntax tree, so comments, strings and line breaks neither hide a call nor invent one.
         var calls = Directory.EnumerateFiles(Path.Combine(RepoRoot, "essentials", "src"), "*.cs", SearchOption.AllDirectories)
             .Where(path => !IsBuildOutput(path))
             .SelectMany(path =>
             {
-                var source = WithoutComments(File.ReadAllText(path));
                 var file = Path.GetRelativePath(RepoRoot, path);
-                return LineageStatementCall.Matches(source).Select(match => (File: file,
-                    Site: $"{file}:{source.AsSpan(0, match.Index).Count('\n') + 1} {match.Groups[1].Value}"));
+                return CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot().DescendantNodes()
+                    .OfType<InvocationExpressionSyntax>()
+                    .Select(call => (Call: call, Name: call.Expression switch
+                    {
+                        MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+                        IdentifierNameSyntax name => name.Identifier.ValueText,
+                        _ => null
+                    }))
+                    .Where(call => call.Name is not null && LineageStatements.Contains(call.Name))
+                    .Select(call => (File: file,
+                        Site: $"{file}:{call.Call.GetLocation().GetLineSpan().StartLinePosition.Line + 1} {call.Name}"));
             })
             .ToArray();
 
@@ -46,7 +53,4 @@ public sealed class ScheduleLineageCallSiteGuardTests
             "Call the schedule lineage through RootScheduleLineage, which refuses a SQLite store outside the shipped root runtime:" +
             Environment.NewLine + string.Join(Environment.NewLine, bypasses));
     }
-
-    private static string WithoutComments(string source) =>
-        Comment.Replace(source, match => new string([.. match.Value.Select(c => c == '\n' ? '\n' : ' ')]));
 }
