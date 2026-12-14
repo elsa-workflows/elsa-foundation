@@ -36,7 +36,7 @@ internal static class NativeLeafCancelChecks
 
         // A cancel beside a running timed job and a pending timer settles the job and recalls the timer in its terminal commit.
         var withJob = await StartRunAsync(runtime, scope, WithJob, token);
-        while (await SubscriptionsAsync(open, scope, withJob, token) != 1 || await PendingAsync(open, scope, withJob, token) < 2)
+        while (await SubscriptionsAsync(open, scope, withJob, token) != 1 || await PendingAsync(open, scope, withJob, token) != 3)
             await Task.Delay(25, token);
         await ResumeAsync(ingress, scope, withJob, "leaf-cancel-job-go", token);
         await RequireCancelledAsync(open, scope, reads, withJob, "a step that cancels beside a running timed job and a pending timer", token);

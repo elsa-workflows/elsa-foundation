@@ -297,7 +297,8 @@ internal static class InlineRootPromotionChecks
                 requests.Attach(physical, owner, _ => { });
                 // The owner's node renews its lease as a host does: a heartbeat after completed passes, at a third of the lease.
                 // Without it a slow run reached the later scenarios after the lease expired (#6922). The short-lease case below
-                // uses its own owner.
+                // uses its own owner. A beat also refreshes admission pressure with the fixture's live node count; the rate
+                // checks advance their clock far enough that this count does not change them.
                 var ownerBeat = new NodeHeartbeat(owner.Node, physical, [owner], lease, lease);
                 var lastBeat = Environment.TickCount64;
                 Check(await StartAsync("unowned-pressure", pure) is { Disposition: InlineStartDisposition.Unavailable, RefusalReason: null },
