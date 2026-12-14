@@ -1010,7 +1010,8 @@
         "decision-tables"
       ],
       "notYetOnDefaultHost": [
-        "Dispatch target pinning"
+        "Dispatch target pinning",
+        "Evaluate Decision on every start"
       ],
       "buildingBlocks": [
         {
@@ -1910,7 +1911,8 @@
         "export"
       ],
       "notYetOnDefaultHost": [
-        "Dispatch target pinning"
+        "Dispatch target pinning",
+        "Evaluate Decision on every start"
       ],
       "buildingBlocks": [
         {

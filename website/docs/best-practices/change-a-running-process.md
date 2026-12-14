@@ -123,6 +123,7 @@ flowchart TD
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: publication of the caller checks the inputs of a target picked from the list. The host finds a computed target when the step runs.
 - **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
 - **Decision tables**: drafts become fixed, numbered published versions. Evaluate Decision binds an exact version, or the latest version at publication of the workflow. The workflow carries that content.
+- **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
 - **Persistence mode and incident strategy**: part of the published version.
 - **Reconciliation from files or Git**: the host reads definitions at start-up and can publish them in the same step. It does not apply a file that changes content under an existing version number. So each change gets a new number.
 - **Export**: "Export JSON" and "Export artifact" for a workflow, and a decision file for a decision table.

@@ -114,6 +114,7 @@ When you ask for a settings function, give the name of each setting, its type an
 - **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
 - **Standalone triggers**: the trigger keeps the schedule settings and fixed input values.
 - **Decisions**: a flag as a decision table with versions.
+- **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
 
 ## Checks
 

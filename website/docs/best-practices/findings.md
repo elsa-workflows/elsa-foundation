@@ -8,7 +8,7 @@ This file is a record, not a plan. Nobody schedules work from it or files issues
 
 When you write or change a page and find a new gap, add a row.
 
-The maintainers read all of this from the source and the docs when they wrote it. They ran nothing. The last check of section 1 against `main` was on 2026-12-11.
+The maintainers read all of this from the source and the docs when they wrote it. They ran nothing. The last check of section 1 against `main` was on 2026-12-14.
 
 ## 1. Designed, and refused by the default host
 
@@ -36,7 +36,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | The persistence mode of the workflow for a run that starts from an HTTP Endpoint, a Cron or Timer in the diagram, or Dispatch Workflow | `long-running-process.md` |
 | Input checks and defaults when Dispatch Workflow, an HTTP Endpoint or an Event starts a workflow | `validate-input.md` |
 | A correlation id in a start request through the runtime API | `carry-context.md` |
-| Evaluate Decision in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or Dispatch Workflow starts | `decide.md`, `vary-per-product.md`, `scope-a-process.md`, `audit-trail.md`, `people-in-the-process.md`, `caller-identity.md` |
+| Evaluate Decision in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or Dispatch Workflow starts | `decide.md`, `vary-per-product.md`, `scope-a-process.md`, `audit-trail.md`, `people-in-the-process.md`, `caller-identity.md`, `configuration.md`, `change-a-running-process.md` |
 | Reassign a user task | `people-in-the-process.md`, `deadlines.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 

@@ -11,7 +11,7 @@ The quick way puts that work in the workflow. Then each call to a system adds fi
 ## What Elsa 4 does for you
 
 - A named [connection](../glossary.md#connection) holds the credentials of a system and the hosts that they may go to. The step gives the full URL. The host reads the connection when it sends the request.
-- A secret store keeps the credentials. Logs, outputs and errors do not show them.
+- A secret store keeps the credentials. The run never holds the value. The host masks it in the faults and incidents that it records, and Send HTTP Request masks it in its answer.
 - **Send HTTP Request** sends the [operation key](../glossary.md#operation-key) of the step in the `Idempotency-Key` header, unless the step sets that header. The other system must still check it.
 - **Send HTTP Request** gives each expected status code its own outcome. For all other answers, it has the outcomes **Failed**, **Timeout**, **Unmatched status code** and **ResponseTooLarge**.
 - If a call has no timeout, the timeout is 60 seconds.
@@ -81,7 +81,7 @@ When you ask for a connector activity, give its business name, inputs, result, o
 ## Elsa 4 capabilities used
 
 - **Connections**: named connections that hold the credentials. The host reads them when it sends the request.
-- **Secrets**: a secret store that keeps the credentials out of logs, outputs and errors.
+- **Secrets**: A secret store keeps the credentials. The run never holds the value. The host masks it in the faults and incidents that it records, and Send HTTP Request masks it in its answer.
 - **OAuth 2 on a connector activity**: the connection uses client credentials. It gets a new token when necessary.
 - **OAuth 2 on Send HTTP Request**: Send HTTP Request with an OAuth 2 connection. *Not yet run by the default host.*
 - **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: it uses a connection, the expected status codes and a timeout. Without expected status codes, its outcomes are Done, Failed, Timeout and ResponseTooLarge. With expected status codes, each code is an outcome and Unmatched status code replaces Done.
