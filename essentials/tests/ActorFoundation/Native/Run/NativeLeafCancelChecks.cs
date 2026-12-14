@@ -79,7 +79,7 @@ internal static class NativeLeafCancelChecks
             includeValues: true, cancellationToken: token);
         if (view is not { Header.Status: Contract.ActorStatus.Cancelled, Park: null } || outputs?.Values is not null ||
             await SubscriptionsAsync(open, scope, run, token) != 0)
-            throw new InvalidOperationException($"Expected {description} to end the run Cancelled with no output or wait, got {view.Header.Status} ({view.Header.Fault})."); 
+            throw new InvalidOperationException($"Expected {description} to end the run Cancelled with no output or wait, got {view.Header.Status} ({view.Header.Fault}).");
         Console.WriteLine($"ok {description} ends the run Cancelled with no output and no remaining wait");
     }
 

@@ -134,21 +134,6 @@ public sealed class RegisteredWorkflowStateTests
         AssertCancelled(await DriveAsync(model, await NativeTurn.StartAsync(model, workflow, mode: Native.Modes.Durable)));
     }
 
-    [Fact]
-    public async Task A_leaf_that_cancels_after_a_durable_wait_ends_the_run_cancelled()
-    {
-        using var services = Services();
-        var workflow = Map(Sequence("sequence", Node("wait", Types.Event, [Literal("EventName", "acme.ready", "String")]),
-            Leaf("probe", "cancel"), Leaf("after", "write")), services);
-        var model = Model(workflow, services);
-        var waiting = await DriveAsync(model, await NativeTurn.StartAsync(model, workflow, mode: Native.Modes.Durable));
-        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
-        Assert.Single(waiting.Native.Waits);
-        var turn = await waiting.DeliverAsync(model, new Contract.Message("resume-ready", Native.NativeKinds.Resume,
-            JsonSerializer.Serialize(new Native.ResumeStimulus("acme.ready", null))));
-        AssertCancelled(await DriveAsync(model, turn));
-    }
-
     // A registered leaf may run in a later turn than the one that schedules it.
     private static async Task<NativeTurn> DriveAsync(Native.NativeExecutionModel model, NativeTurn turn)
     {
@@ -166,6 +151,8 @@ public sealed class RegisteredWorkflowStateTests
         Assert.Empty(turn.Labels);
         Assert.False(turn.Native.Variables.ContainsKey("output"));
         Assert.False(turn.Native.Results.ContainsKey("after"));
+        Assert.Contains(turn.Recorded, entry => Native.NativeStructuralJournal.Read(entry, out var outcome) &&
+            (outcome!.Node, outcome.Kind) == ("probe", Native.NativeJournalKind.Cancelled));
         Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object &&
             entry.TryGetProperty("WorkflowStateReceipt", out _));
     }

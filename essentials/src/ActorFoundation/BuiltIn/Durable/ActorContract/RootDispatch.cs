@@ -560,8 +560,11 @@ internal sealed partial class ActorAdapter
         // in-memory reference does: its held callers are answered with that end (Worker.Release).
         var faulted = rootTimedJobSettlement && !outcome.OpensPark && outcome.Row is { Status: Durable.InstanceStatus.Faulted };
         // A store whose roots end Cancelled commits the model's own Cancelled end, a step's Cancel (#6739), as it commits a Terminate.
+        // Its cascade must name the committed child registry: a turn that also settles or starts a child is refused, as before.
         var cancelled = roots?.EndsCancelled == true && !terminated && !outcome.OpensPark &&
-            outcome.Row is { Status: Durable.InstanceStatus.Cancelled } && !IsRootControl(input);
+            outcome.Row is { Status: Durable.InstanceStatus.Cancelled } && !IsRootControl(input) &&
+            (outcome.FoundationCascade is not { Entries.Children.IsEmpty: false } cascaded ||
+                previous?.Children is { } registered && Durable.ChildRegistry.Read(registered).SequenceEqual(cascaded.Entries.Children));
         // A Faulted end issues no job: a job its own turn started is dropped before the store sees it (its ticket and deadline
         // were never sent), and so is the generation it took.
         if (faulted && previous?.Jobs is null && outcome.Row is { } ended)

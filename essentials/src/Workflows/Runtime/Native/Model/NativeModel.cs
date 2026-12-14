@@ -848,6 +848,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // frame and wait of the run is cancelled with it, as a run Cancel does.
         if (t.Kind == TransitionKind.Cancel)
         {
+            // A leaf's frame is not in Frames while its transition applies, so the run's cancel would not record it.
+            CloseInbox(frame.Id, "cancelled");
+            _s.Frames.Remove(frame.Id);
+            turn.RecordFrameOutcome(NativeJournalKind.Cancelled, frame);
             CancelWorkflow();
             return;
         }

@@ -132,6 +132,8 @@ public sealed partial class EfStore
         if (spec.RequiresInlineCommit && !(atomic && IsAtomicInline(turn)))
             return null;
         var parked = turn.FoundationInlinePark is not null;
+        // A first turn that a step cancelled (#6739) has no inline commit: the start is refused, and nothing is recorded.
+        if (row.Status == InstanceStatus.Cancelled) return null;
         var ended = !parked && row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted);
         bool tracksFirstRevision;
         await using (var profile = create()) tracksFirstRevision = profile.UsesRootInlinePromotion;
