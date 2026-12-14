@@ -133,10 +133,11 @@ public sealed partial class EfStore
             return null;
         var parked = turn.FoundationInlinePark is not null;
         // A step's Cancel (#6739) ends a first turn Cancelled. It commits as a Finished end does where this store's roots end
-        // Cancelled and the end leaves nothing to cascade or send. Otherwise the start is refused, and nothing is recorded.
+        // Cancelled and the end leaves nothing to cascade, send or withdraw. Otherwise the start is refused, and nothing is recorded.
         var cancelled = row.Status == InstanceStatus.Cancelled;
-        if (cancelled && (_ordinaryRoots?.EndsCancelled != true || turn.FoundationCascade is not null || turn.Sent.Count != 0 ||
-                turn.FoundationRootChildSends is not null || row.Jobs is not null || row.Children is not null))
+        if (cancelled && (_ordinaryRoots?.EndsCancelled != true || parked || turn.FoundationCascade is not null ||
+                turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null || turn.Subscribed.Count != 0 ||
+                turn.Unsubscribed.Count != 0))
             return null;
         var ended = !parked && (cancelled || row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted));
         bool tracksFirstRevision;

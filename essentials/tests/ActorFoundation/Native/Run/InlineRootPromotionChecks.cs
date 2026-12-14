@@ -172,6 +172,8 @@ internal static class InlineRootPromotionChecks
                 var cancelled = new Workflow("inline-cancelled", Wf.Sequence("run", Wf.Delay("short", 50),
                     Wf.Node<CancelAcrossCutoff>("cancel-across-cutoff"),
                     Wf.SetOutput("set-output", "result", "after the cancel"))) { ExecutableSelection = "private-125-cancelled" };
+                var cancelledWait = new Workflow("inline-cancelled-wait", Wf.Parallel("fork", null, Wf.Event("event", "never"),
+                    Wf.Node<CancelNow>("cancel-now"))) { ExecutableSelection = "private-125-cancelled-wait" };
                 var selectedChild = new Workflow("inline-selected-child", Wf.SetOutput("child", "value", "selected inline child"))
                     { ExecutableSelection = "private-125-child" };
                 var parent = new Workflow("inline-parent", Wf.Sequence("run", Wf.Delay("short", 60),
@@ -195,7 +197,7 @@ internal static class InlineRootPromotionChecks
                 mixedJob.Inputs.Add("Milliseconds", 100);
                 var mixedMailbox = new Workflow("inline-mixed-mailbox", Wf.Parallel("parallel", null, Wf.Delay("independent-timer", 350), mixedJob))
                     { ExecutableSelection = "private-125-mixed-mailbox" };
-                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, parent,
+                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, cancelledWait, parent,
                     parkWorkflow, initialParkWorkflow, orderedParkWorkflow, volatileJobWorkflow, mixedMailbox];
                 var permittedStarts = inlineWorkflows.ToDictionary(
                     selected => WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral)).TypeData,
@@ -615,6 +617,16 @@ internal static class InlineRootPromotionChecks
                     Check(disposition == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Cancelled) &&
                         row is { Revision: 2, TerminalRevision: 2, TerminalAt: not null, Status: InstanceStatus.Cancelled },
                         $"a first turn that a step cancels commits Cancelled with its terminal time ({disposition}, row status {row?.Status})");
+
+                    // A Cancel that withdraws a wait in the same first turn has no inline commit. That start alone is refused:
+                    // a start in the same batch still completes.
+                    var withdrawn = Queue("cancelled-wait", cancelledWait);
+                    var beside = Queue("beside-cancelled-wait", pure);
+                    await WaitForAsync(Task.WhenAll(withdrawn.Outcome, beside.Outcome));
+                    Check(await withdrawn.Outcome == new InlineRootResult(InlineRootDisposition.Refused) &&
+                        await physical.ReadFirstRootAsync(scope.Tenant, withdrawn.Reference.Id, token) is null &&
+                        await beside.Outcome == new InlineRootResult(InlineRootDisposition.WriteFree, InstanceStatus.Finished),
+                        $"a first turn that a step cancels while withdrawing a wait is refused alone ({await withdrawn.Outcome}, {await beside.Outcome})");
                 }
 
                 async Task<Contract.ActorRef> QualifyEarlierTimerAsync()
@@ -1104,6 +1116,11 @@ internal static class InlineRootPromotionChecks
             await Release.Task.WaitAsync(context.CancellationToken);
             return Cancel("The step cancelled its run.");
         }
+    }
+
+    public sealed class CancelNow : Activity
+    {
+        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Cancel("The step cancelled its run."));
     }
 
     public sealed class FailAfterLocalTimer : CompositeActivity
