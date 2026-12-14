@@ -17,6 +17,11 @@
       "project": "essentials/src/Preferences/Core/Elsa.Studio.Preferences.Core.csproj"
     },
     {
+      "id": "Elsa.Api.AspNetCore",
+      "project": "essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj",
+      "hosting_required": true
+    },
+    {
       "id": "Elsa.Events",
       "project": "essentials/src/Events/Elsa.Events/Elsa.Events.csproj",
       "hosting_required": true
@@ -39,6 +44,11 @@
     {
       "id": "Elsa.Primitives",
       "project": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj",
+      "hosting_required": true
+    },
+    {
+      "id": "Elsa.Serialization.Core",
+      "project": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj",
       "hosting_required": true
     },
     {
