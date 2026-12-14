@@ -211,12 +211,13 @@ public sealed class KernelCoordinatorTests
 
         /// <summary>Another coordinator over these stores and this host's serving state, as a second shell composes one.</summary>
         public KernelActivationCoordinator NewCoordinator(IWorkflowActivationSwitch activationSwitch, IScheduleActors? schedules = null,
-            KernelServing? serving = null) =>
+            KernelServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
             new(Authority, activationSwitch, References,
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
                 Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
             {
-                ActivityRegistry = FixtureActivityRegistry((serving ?? Serving).Capabilities, [new LegacyActivitySource(_installed, _activation.ServiceProvider)])
+                ActivityRegistry = activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
+                    [new LegacyActivitySource(_installed, _activation.ServiceProvider)])
             };
 
         public async Task<WorkflowActivationResult> ActivateAsync(WorkflowExecutable executable, string activationId, string slot = KernelServing.DefaultSlotName,
@@ -347,6 +348,37 @@ public sealed class KernelCoordinatorTests
         Assert.Equal(WorkflowActivationProjectionState.Missing, await host.Bindings.FindActivationStateAsync("bpmn-1"));
         Assert.Null(result.Slot.ActiveActivationId);
         Assert.False(host.Serving.Registry.Contains("bpmn@1"));
+    }
+
+    [Fact]
+    public async Task A_registered_start_callback_refusal_preserves_the_active_serving_slot()
+    {
+        using var host = new Host();
+        var active = await host.ActivateAsync(Orders("orders@1"), "orders-1");
+        Assert.Equal(WorkflowActivationOutcome.Activated, active.Outcome);
+
+        var services = new ServiceCollection();
+        Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCompositeTests.PickActivity>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registrations = FixtureActivityRegistry(KernelHostCapabilities.All,
+            additional: scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>());
+        var registry = new KernelActivityRegistry(registrations.All, [], scope.ServiceProvider);
+        var coordinator = host.NewCoordinator(host.Switch, activityRegistry: registry);
+        var replacement = ExecutableOf("orders@2", "orders",
+            Node("picker", "Tests.Pick", descriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer,
+                structure: Structure("tests.pick.structure", new { unrelated = "private-value" })));
+
+        var refused = await host.ActivateAsync(replacement, "orders-2", coordinator: coordinator);
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, refused.FailedStep);
+        Assert.StartsWith("activity-unsupported: Node 'picker'", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Contains("could not describe its start children", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.DoesNotContain("private-value", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Equal(active.Slot, refused.Slot);
+        Assert.Null(await host.ReferenceAsync("orders-2"));
+        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
     }
 
     [Fact]

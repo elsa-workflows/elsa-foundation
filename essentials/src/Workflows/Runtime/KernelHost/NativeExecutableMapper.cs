@@ -544,9 +544,10 @@ public static class NativeExecutableMapper
             {
                 entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload);
             }
-            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or JsonException)
+            catch (Exception exception) when (exception is not OperationCanceledException and not OutOfMemoryException)
             {
-                throw NativeMappingRefusedException.Activity(node.Id, "The registered composite could not describe its start children.");
+                throw NativeMappingRefusedException.Activity(node.Id,
+                    $"The registered composite '{registration.Descriptor.Type}' could not describe its start children. Check the compiled structure and installed registration.");
             }
 
             var result = new List<Native.Node>();
