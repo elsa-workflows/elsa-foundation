@@ -1,3 +1,5 @@
+extern alias PublicationValues;
+
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -6,8 +8,10 @@ using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
+using RuntimeVariableDeclarationProjector = PublicationValues::Elsa.Workflows.Runtime.Services.Values.RuntimeVariableDeclarationProjector;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
@@ -25,6 +29,27 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
     internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin);
+
+    private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
+
+    // Only the modules that own this historical publication format opt into this reader.
+    internal static IReadOnlyDictionary<string, RuntimeVariableDeclaration>? ScopeDeclarations(
+        Contracts.ActivityRegistration registration, ExecutableNode source)
+    {
+        if (registration.Descriptor.Structure?.SupportsScopedVariables != true ||
+            BridgeFor(registration)?.ActivityType.IsDefined(typeof(Contracts.ReadsPublishedScopeDeclarationsAttribute), inherit: false) != true)
+            return null;
+        try
+        {
+            return DeclarationProjector.ProjectDeclarations(source);
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or NullReferenceException)
+        {
+            throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
+                "The composite's compiled variable declarations cannot be read. Republish the workflow.");
+        }
+    }
+
 
     private readonly RuntimeActivityRegistration[] _declarations;
     private readonly IServiceProvider _services;

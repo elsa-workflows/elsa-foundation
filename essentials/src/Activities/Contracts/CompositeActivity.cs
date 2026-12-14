@@ -95,6 +95,16 @@ public sealed class StructureMove(JsonElement from, JsonElement to, JsonElement?
 /// <summary>Either the migrated state or the activity's reason the move is refused.</summary>
 public sealed record StructureMigration(JsonElement? State, ActivityFault? Refusal = null);
 
+// A module can validate whether its own structure is backed by the compiled bindings before it is served.
+internal interface ICompositePublicationValidation
+{
+    void ValidatePublication(JsonElement? structure, IReadOnlySet<string> inputs);
+}
+
+// Opts a legacy module into the declared scopes embedded by the existing publication compiler.
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+internal sealed class ReadsPublishedScopeDeclarationsAttribute : Attribute;
+
 // Legacy modules project the execution values they supply to each body activation.
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 internal sealed class CompositeIterationValueAttribute(string name, string? hideWhenFalse = null) : Attribute

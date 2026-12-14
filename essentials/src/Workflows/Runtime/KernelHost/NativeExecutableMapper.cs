@@ -34,6 +34,17 @@ public static class NativeExecutableMapper
         return await executables.FindAsync(artifactId, cancellationToken) is { } executable ? Map(executable) : null;
     }
 
+    /// <summary>Reopens a compiled artifact using the host's installed activity registrations.</summary>
+    public static async ValueTask<Native.Workflow?> MapStoredAsync(IWorkflowExecutableStore executables,
+        Elsa.Activities.IActivityRegistry activityRegistry, string artifactId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(executables);
+        ArgumentNullException.ThrowIfNull(activityRegistry);
+        return await executables.FindAsync(artifactId, cancellationToken) is { } executable
+            ? Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: activityRegistry)
+            : null;
+    }
+
     /// <summary>The Native workflow for <paramref name="executable"/>, or a refusal naming the node (and input) it cannot map.</summary>
     /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
     public static Native.Workflow Map(WorkflowExecutable executable) => Map(executable, KernelHostCapabilities.All);
@@ -297,9 +308,6 @@ public static class NativeExecutableMapper
         private readonly ILookup<string, WorkflowExecutableDependency> _testRunChildren = executable.Dependencies
             .SelectMany(dependency => dependency.DispatchNodeIds.Select(id => (Id: id, Dependency: dependency)))
             .ToLookup(edge => edge.Id, edge => edge.Dependency, StringComparer.Ordinal);
-
-        // The names of container-declared variables, by their container and key, for refusals that name them.
-        private readonly Dictionary<(string Scope, string Key), string> _containerVariables = ContainerVariables(executable);
 
         private readonly Dictionary<string, string> _mappedContainerLabels = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Elsa.Activities.CompositeIterationValueAttribute[]> _registeredIterations = new(StringComparer.Ordinal);
@@ -574,7 +582,7 @@ public static class NativeExecutableMapper
             IReadOnlyList<string> entries;
             try
             {
-                entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload);
+                entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload, source.InputBindings.Keys);
             }
             catch (Elsa.Activities.CompositeStructureException refused)
             {
@@ -925,34 +933,22 @@ public static class NativeExecutableMapper
 
         private Scope WithCompositeVariables(ExecutableNode source, Native.Node node, Scope scope)
         {
-            if (registrations![node.Id].Descriptor.Structure?.SupportsScopedVariables != true ||
-                source.Structure?.Payload is not { ValueKind: JsonValueKind.Object } structure ||
-                !structure.TryGetProperty("variables", out var payload) || payload.ValueKind == JsonValueKind.Null)
+            if (LegacyActivitySource.ScopeDeclarations(registrations![node.Id], source) is not { Count: > 0 } declarations)
                 return scope;
 
-            RuntimeVariableDeclaration[] declarations;
-            try
+            var variables = new Dictionary<string, Native.NativeCompositeVariable>(StringComparer.Ordinal);
+            foreach (var declaration in declarations.Values)
             {
-                declarations = payload.Deserialize<RuntimeVariableDeclaration[]>(PayloadOptions) ?? [];
-            }
-            catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
-            {
-                throw NativeMappingRefusedException.Activity(node.Id, "The composite's compiled variable declarations cannot be read. Republish the workflow.");
-            }
-            if (declarations.Length == 0) return scope;
-
-            var variables = new Dictionary<string, RuntimeVariableDeclaration>(StringComparer.Ordinal);
-            var initial = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
-            foreach (var declaration in declarations)
-            {
-                if (declaration is null || !variables.TryAdd(declaration.VariableKey, declaration))
-                    throw NativeMappingRefusedException.Activity(node.Id, "The composite's compiled variables must have distinct declaration keys. Republish the workflow.");
+                if (UnsupportedOutputPolicy(declaration.Policy) || declaration.InitialBinding is { } binding && RequiresProtectedValue(binding))
+                    throw NativeMappingRefusedException.Binding(node.Id, declaration.Name,
+                        "The composite's variable requires a protection policy this host cannot keep. Use an inline variable in this composite.");
                 var name = ContainerName(node.Id, declaration.VariableKey);
-                initial.Add(name, InitialValue(declaration, node.Id, scope));
+                var material = JsonSerializer.SerializeToNode(declaration, PayloadOptions)!;
+                variables.Add(name, new(material, InitialValue(declaration, node.Id, scope)));
                 _mappedContainerLabels.Add(name, declaration.Name);
             }
-            node.CompositeVariables = initial;
-            return scope.InContainer(new(node.Id, variables));
+            node.CompositeVariables = variables;
+            return scope.InContainer(new(node.Id, declarations));
         }
 
         // The delimiter cannot be confused with a part of the node id, or with an authored variable's name.
@@ -1570,25 +1566,7 @@ public static class NativeExecutableMapper
         /// <summary>A variable's name from its declaration, where the mapper knows it, else its reference key.</summary>
         private string VariableLabel(string key, string declaringScope) =>
             declaringScope == WorkflowScopeId && _variables.TryGetValue(key, out var declaration) ? declaration.Name
-            : _containerVariables.TryGetValue((declaringScope, key), out var name) ? name
-            : key;
-
-        private static Dictionary<(string Scope, string Key), string> ContainerVariables(WorkflowExecutable executable)
-        {
-            var names = new Dictionary<(string, string), string>();
-            foreach (var node in executable.Nodes)
-            {
-                if (node.Structure?.Payload is not { ValueKind: JsonValueKind.Object } payload ||
-                    !payload.TryGetProperty("variables", out var declared) || declared.ValueKind != JsonValueKind.Array) continue;
-                foreach (var variable in declared.EnumerateArray())
-                    if (variable.ValueKind == JsonValueKind.Object && Text(variable, "variableKey") is { } key && Text(variable, "name") is { } name)
-                        names[(node.ExecutableNodeId, key)] = name;
-            }
-            return names;
-
-            static string? Text(JsonElement element, string property) =>
-                element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-        }
+            : _mappedContainerLabels.GetValueOrDefault(ContainerName(declaringScope, key), key);
 
         /// <summary>The Native path of a producer's result projection, with the member segments a member read selects.</summary>
         private string ResultPath(string producer, string projection, IReadOnlyList<string>? segments, string node, string input)

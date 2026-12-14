@@ -15,6 +15,7 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
     <ProjectReference Include="../../../Activities/Contracts/Elsa.Activities.Contracts.csproj" />
     <ProjectReference Include="../Core/Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="../Publications/Elsa.Workflows.Runtime.Publications.csproj" Aliases="PublicationValues" />
     <ProjectReference Include="../Native/Model/Elsa.Workflows.Runtime.Native.Model.csproj" />
     <ProjectReference Include="../WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj" />
   </ItemGroup>

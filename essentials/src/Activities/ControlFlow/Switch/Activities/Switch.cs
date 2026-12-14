@@ -47,7 +47,7 @@ namespace Elsa.Activities.Switch.Activities;
     SlotNameTemplate = "Switch.Case[{match}]")]
 [ActivityChildSlot("Switch.Default", "default", "Default", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Switch(IActivityExecutionStateStore? activityExecutionStateStore = null) : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeStructureInputConsumer
+public sealed class Switch(IActivityExecutionStateStore? activityExecutionStateStore = null) : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, Contracts.ICompositePublicationValidation, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeStructureInputConsumer
 {
     public const string DefaultSlotName = "Switch.Default";
     public const string CaseSlotPrefix = "Switch.Case[";
@@ -91,6 +91,14 @@ public sealed class Switch(IActivityExecutionStateStore? activityExecutionStateS
             compiled.Cases.Any(item => item.Match == ActivityOutcomes.Done))
             throw new Contracts.CompositeStructureException("A MatchAny Switch with case activities cannot use the reserved case label 'Done'. Choose another label.");
         return [];
+    }
+
+    void Contracts.ICompositePublicationValidation.ValidatePublication(JsonElement? structure, IReadOnlySet<string> inputs)
+    {
+        if (structure is not { } json || json.Deserialize<SwitchExecutableStructure>(StateJson) is not { } compiled) return;
+        foreach (var item in compiled.Cases)
+            if (item.ConditionInputKey is { } key && !inputs.Contains(key))
+                throw new Contracts.CompositeStructureException($"Case '{item.Match}' names condition input '{key}', which the node does not bind. Give the case a condition, or publish again.");
     }
 
     public override void Execute(Contracts.CompositeContext context)

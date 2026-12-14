@@ -88,7 +88,7 @@ module's availability reason for the pinned activity version.
 
 - `KernelServing` is a sealed host singleton, not a contract: the Native `WorkflowRegistry`, the serving set, and the
   `HttpRoutes` and `NativeSchedules` built over it. A host passes `ServedWorkflow` as
-  `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` over its executable store as
+  `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` with its store and installed activity registry as
   `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
 - `KernelHostCapabilities` describes what the foundation runs, including schedules, timers, child workflows, self-sends,
   and whether its HTTP edge serves wait routes. The coordinator maps with it, so a node that needs more is refused

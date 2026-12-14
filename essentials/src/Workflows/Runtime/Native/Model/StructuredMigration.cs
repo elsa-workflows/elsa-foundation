@@ -162,8 +162,7 @@ internal static class StructuredMigration
     private static bool SameAuthoredNode(Node before, Node after) =>
         before.Slot == after.Slot && before.JobTimeout == after.JobTimeout &&
         before.OutputAssignment == after.OutputAssignment &&
-        (before.CompositeVariables is null && after.CompositeVariables is null ||
-            JsonNode.DeepEquals((before.Structure as JsonObject)?["variables"], (after.Structure as JsonObject)?["variables"])) &&
+        SameCompositeVariables(before.CompositeVariables, after.CompositeVariables) &&
         (before.Script is null ? after.Script is null : before.Script.SameAs(after.Script)) &&
         SameEntries(before.Inputs, after.Inputs, SameBinding) &&
         SameEntries(before.Captures, after.Captures, StringComparer.Ordinal.Equals) &&
@@ -173,6 +172,11 @@ internal static class StructuredMigration
         SameEntries(before.Gateways, after.Gateways, (left, right) => left == right) &&
         JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeCases(before), NativeRecoveryMaterial.DescribeCases(after)) &&
         JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeGraph(before), NativeRecoveryMaterial.DescribeGraph(after));
+
+    private static bool SameCompositeVariables(IReadOnlyDictionary<string, NativeCompositeVariable>? before,
+        IReadOnlyDictionary<string, NativeCompositeVariable>? after) => before is null || after is null
+        ? before is null && after is null
+        : SameEntries(before, after, (left, right) => JsonNode.DeepEquals(left.Declaration, right.Declaration));
 
     private static bool SameBinding(Binding before, Binding after) =>
         (before, after) switch

@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -23,24 +25,31 @@ public sealed class RegisteredControlFlowTests
         var decision = Node("condition", "Elsa.If", [Literal("Condition", true, "Boolean")],
             Structure(If.StructureKind, new { then = "wait", @else = "else" }),
             [Slot(If.ThenSlotName, then), Slot(If.ElseSlotName, otherwise)]);
-        var sequence = Node("root", Types.Sequence,
-            structure: Structure(SequenceActivity.StructureKind, new { activities = new[] { "condition", "after" }, variables = new[] { note } }),
-            slots: [Slot(SequenceActivity.ActivitiesSlotName, decision, WriteLine("after", VariableRead("text", "message", "root")))]);
+        var before = WriteLine("before", VariableRead("text", "message", "inner"));
+        var write = Intrinsic("write", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("message", "inner"),
+            Literal(WorkflowIntrinsicInputKeys.Value, "saved-local", "String"));
+        var inner = Node("inner", Types.Sequence,
+            structure: Structure(SequenceActivity.StructureKind, new { activities = new[] { "before", "write", "condition", "after" }, variables = new[] { note } }),
+            slots: [Slot(SequenceActivity.ActivitiesSlotName, before, write, decision, WriteLine("after", VariableRead("text", "message", "inner")))]);
+        var root = Sequence("root", inner, WriteLine("outer", VariableRead("text", "message", WorkflowScope)));
         using var services = RegisteredParallelTests.Host.BuildServices();
         using var output = new StringWriter();
-        var (model, workflow) = BuildModel(sequence, services, output);
+        var definition = Executable(root, Variable("message", "Message", "outer-value"));
+        var (model, workflow) = BuildModel(root, services, output, executable: definition);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Nodes["condition"].Type);
         var waiting = await NativeTurn.StartAsync(model, workflow);
 
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         Assert.Single(waiting.Native.Waits);
-        Assert.Empty(output.ToString());
+        Assert.Single(waiting.Native.LexicalScopes!);
+        Assert.Equal("initial" + Environment.NewLine, output.ToString());
 
         var resumed = await waiting.DeliverAsync(model, Deliver("continue"));
         Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
-        Assert.Equal("initial" + Environment.NewLine, output.ToString());
+        Assert.Equal(string.Join(Environment.NewLine, "initial", "saved-local", "outer-value", ""), output.ToString());
         Assert.DoesNotContain("else", resumed.Native.Results.Keys);
+        Assert.Null(resumed.Native.LexicalScopes);
     }
 
     [Theory]
@@ -72,10 +81,65 @@ public sealed class RegisteredControlFlowTests
 
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         Assert.Single(waiting.Native.Waits);
-        var resumed = await waiting.DeliverAsync(model, Deliver("continue"));
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(Executable(root));
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var reopened = new Native.NativeExecutionModel(new Native.WorkflowRegistry(), new FixtureNativeOptions
+        {
+            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
+        });
+        var resumed = await waiting.DeliverAsync(reopened, Deliver("continue"));
 
+        Assert.Equal(waiting.Instance.Ref, resumed.Instance.Ref);
+        Assert.Equal(waiting.Instance.ExecutableSelection, resumed.Instance.ExecutableSelection);
         Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
         Assert.Equal(expected, resumed.Native.Results["observer"]!["selection"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("missing", null, null)]
+    [InlineData("unbound", "Default", null)]
+    [InlineData("null", null, "switch.condition.invalid")]
+    [InlineData("true", "Approved", null)]
+    public async Task Installed_switch_requires_the_compiled_condition_key(string binding, string? outcome, string? fault)
+    {
+        var conditionType = new ValueTypeDescriptor("Boolean");
+        RuntimeInputBinding[] inputs = binding switch
+        {
+            "missing" => [],
+            "unbound" => [new("predicate", conditionType, Durable, RuntimeInputBindingSource.Literal,
+                literal: ValueEnvelope.Absent(conditionType, Durable))],
+            "null" => [Literal("predicate", null, "Boolean")],
+            _ => [Literal("predicate", true, "Boolean")]
+        };
+        var activity = Node("switch", "Elsa.Switch", inputs, Structure(Switch.StructureKind,
+            new { cases = new[] { new { match = "Approved", conditionInputKey = "predicate" } } }, Switch.StructureSchemaVersion),
+            version: "4.2.0");
+        var root = Node("observer", "Tests.ObserveOutcomes", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
+            slots: [Slot("Steps", activity)]);
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        if (binding == "missing")
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() => BuildModel(root, services));
+            Assert.Equal("switch", refusal.Node);
+            Assert.Contains("condition input 'predicate', which the node does not bind", refusal.Reason, StringComparison.Ordinal);
+            return;
+        }
+        var (model, workflow) = BuildModel(root, services);
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        if (fault is not null)
+        {
+            Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+            Assert.Equal(fault, turn.SubStatus);
+        }
+        else
+        {
+            Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+            Assert.Equal(outcome, turn.Native.Results["observer"]!["selection"]!.GetValue<string>());
+        }
     }
 
     [Theory]
@@ -149,12 +213,12 @@ public sealed class RegisteredControlFlowTests
         new($"event:{name}", Native.NativeKinds.Resume, JsonSerializer.Serialize(new Native.ResumeStimulus(name, null)));
 
     private static (Native.NativeExecutionModel Model, Native.Workflow Workflow) BuildModel(ExecutableNode root,
-        IServiceProvider services, TextWriter? output = null, bool continueWithIncidents = false)
+        IServiceProvider services, TextWriter? output = null, bool continueWithIncidents = false, WorkflowExecutable? executable = null)
     {
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
-        var definition = continueWithIncidents
-            ? WithIncidentStrategy(Executable(root), IncidentStrategyBuiltIns.ContinueWithIncidentsReference)
-            : Executable(root);
+        var definition = executable ?? Executable(root);
+        if (continueWithIncidents)
+            definition = WithIncidentStrategy(definition, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
         var workflow = NativeExecutableMapper.Map(definition, KernelHostCapabilities.All, null, activityRegistry: registry);
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {

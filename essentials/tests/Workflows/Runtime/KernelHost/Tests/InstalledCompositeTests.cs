@@ -81,31 +81,22 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
-    public async Task Declared_composite_variables_are_isolated_and_survive_a_committed_wait()
+    public async Task A_private_variables_member_is_not_a_published_scope_declaration()
     {
-        ExecutableNode Read(string id, string scope) => WriteLine(id, VariableRead("text", "message", scope));
-        var root = Sequence("root", Read("before", WorkflowScope),
-            Composite("container", InOrder, slots: [Slot("Steps",
-                Read("initial", "container"),
-                Intrinsic("write", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("message", "container"),
-                    Literal(WorkflowIntrinsicInputKeys.Value, "saved-local", "String")),
-                Node("wait", Types.Event, [Literal("EventName", "continue", "String")]),
-                Read("after-wait", "container"), Read("read-outer", WorkflowScope))],
-                structure: Structure("tests.in-order.structure", new { variables = new[] { Variable("message", "Message", "initial-local") } })),
-            Read("after", WorkflowScope));
-        var (model, workflow, output) = Model(Executable(root, Variable("message", "Message", "outer")));
+        var root = Composite("container", InOrder, slots: [Slot("Steps",
+                Node("wait", Types.Event, [Literal("EventName", "continue", "String")]))],
+            // Even a payload indistinguishable from the historical declaration shape belongs to this registration.
+            structure: Structure("tests.in-order.structure", new { variables = new[] { Variable("private", "Private", "module-value") } }));
+        var (model, workflow, _) = Model(Executable(root));
+
         var suspended = await NativeTurn.StartAsync(model, workflow);
 
         Assert.Equal(Contract.ActorStatus.Running, suspended.Status);
         Assert.Single(suspended.Native.Waits);
-        Assert.Single(suspended.Native.LexicalScopes!);
-        Assert.Equal(["outer", "initial-local"], Lines(output));
+        Assert.Null(suspended.Native.LexicalScopes);
 
         var resumed = await suspended.DeliverAsync(model, Resume("continue"));
-
         Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
-        Assert.Equal(["outer", "initial-local", "saved-local", "outer", "outer"], Lines(output));
-        Assert.Null(resumed.Native.LexicalScopes);
     }
 
     [Theory]

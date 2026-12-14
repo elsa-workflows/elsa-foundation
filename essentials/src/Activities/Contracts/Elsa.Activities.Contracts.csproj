@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Activities.ControlFlow" />
+    <InternalsVisibleTo Include="Elsa.Activities.Sequence" />
     <InternalsVisibleTo Include="Elsa.Activities.Testing" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />

@@ -57,7 +57,7 @@ internal sealed class HostedComposite : CompositeActivity
     {
         if (Runner(context) is not { } runner) return;
         if (context.Node.CompositeVariables is { Count: > 0 } variables)
-            context.CreateLexicalScope(variables);
+            context.CreateLexicalScope(variables.ToDictionary(pair => pair.Key, pair => pair.Value.InitialValue, StringComparer.Ordinal));
         runner.Execute(Composite, context);
     }
 

@@ -201,7 +201,7 @@ public sealed class Node(string id, Type type)
     /// </summary>
     internal JsonNode? Structure { get; init; }
     internal IReadOnlyList<Node> CompositeStartChildren { get; set; } = [];
-    internal IReadOnlyDictionary<string, JsonNode?>? CompositeVariables { get; set; }
+    internal IReadOnlyDictionary<string, NativeCompositeVariable>? CompositeVariables { get; set; }
     internal bool? RegisteredFirstBurst { get; init; }
     internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
         (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
@@ -209,6 +209,9 @@ public sealed class Node(string id, Type type)
             type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));
     internal bool External, Background;
 }
+
+/// <summary>A composite's separately mapped scope declaration and the initial value used for an activation.</summary>
+internal sealed record NativeCompositeVariable(JsonNode Declaration, JsonNode? InitialValue);
 
 /// <summary>Identifies the compiled executable that one isolated Dispatch Workflow may start.</summary>
 public sealed record TestRunChildSelection(string ArtifactId, string Definition, string ExecutableSelection);

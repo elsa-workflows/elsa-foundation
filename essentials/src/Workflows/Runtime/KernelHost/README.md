@@ -6,7 +6,7 @@ the Native model's definitions.
 
 - `NativeExecutableMapper` maps a `WorkflowExecutable` to a `Kernel.Native.Workflow`, or refuses it with a
   `NativeMappingRefusedException` (`activity-unsupported` or `binding-unsupported`) that names the node and, where it
-  matters, the input. `MapStoredAsync` maps a stored artifact by its id, which a host passes as
+  matters, the input. A host passes its installed `IActivityRegistry` to `MapStoredAsync` and uses the result as
   `NativeExecutionOptions.ResolveWorkflow`: after a restart the registry holds what the slots serve, and an instance
   started on an earlier version loads that version from the executable store at its next turn.
 - `KernelActivationCoordinator` is a kernel host's `IWorkflowActivationCoordinator`. It maps first, checks the routes
@@ -118,8 +118,8 @@ ingress or the operator resume) carries no correlation id, so it reaches every E
   references, and their slots from the slot authority. It serves each active slot as `EnsureServingAsync` does. A host
   runs it before its node runs a turn, so a due turn of an instance in flight finds its workflow served.
 - After a restart the registry holds the versions the slots serve. An instance started on an earlier version loads it at
-  its next turn, through `NativeExecutionOptions.ResolveWorkflow` (`NativeExecutableMapper.MapStoredAsync` over the
-  executable store). The loaded version joins the registry and serves no route or schedule. A migration's check reads
+  its next turn, through `NativeExecutionOptions.ResolveWorkflow` (`NativeExecutableMapper.MapStoredAsync` with the
+  executable store and the host's installed activity registry). The loaded version joins the registry and serves no route or schedule. A migration's check reads
   the registry only, so it names such a version unavailable until a turn has loaded it.
 - A definition serves one scheduled channel in release 1. Its schedule actors are keyed by definition and trigger, so a
   second slot that would schedule the same trigger is refused at the serving check, and the refusal says to publish
