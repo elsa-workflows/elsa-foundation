@@ -20,6 +20,7 @@ public sealed class InstalledCompositeTests
 {
     private const string InOrder = "Tests.RunInOrder";
     private const string TryFirst = "Tests.TryInOrder";
+    private const string RetryOnce = "Tests.RetryOnce";
     private const string Repeat = "Tests.Repeat";
     private const string Pick = "Tests.Pick";
     private const string FirstWins = "Tests.FirstWins";
@@ -158,6 +159,48 @@ public sealed class InstalledCompositeTests
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Equal(["Faulted"], Lines(output));
+    }
+
+    [Fact]
+    public async Task A_registered_composite_prepares_retry_from_its_committed_state()
+    {
+        var invocations = new List<Native.NativeHostedCall>();
+        var root = Composite("parent", RetryOnce, slots: [Slot("Child", Composite("child", Leaf))]);
+        var (model, workflow, _) = Model(Executable(root), (call, _) =>
+        {
+            invocations.Add(call);
+            return ValueTask.FromResult(invocations.Count == 1
+                ? new Native.Transition(Native.TransitionKind.Fault,
+                    Fault: new Native.ActivityFault("tests.retry", "Retry this child."))
+                : new Native.Transition(Native.TransitionKind.Complete, null, "Done"));
+        });
+        workflow.InterventionRequested = true;
+
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Single(invocations);
+        var child = Assert.Single(waiting.Native.Frames.Values, frame => frame.Node == "child");
+        var incident = Assert.IsType<Native.NativeIntervention>(child.Intervention);
+        var request = new Native.NativeRetry("retry-1", child.Id, incident.Id, "Verified retry");
+        var payload = JsonSerializer.Serialize(request);
+        var stale = JsonSerializer.Serialize(request with { Id = "stale-source" });
+        var accepted = await waiting.DeliverAsync(model,
+            new Contract.Message("accept-retry", Native.NativeRetry.Kind, payload),
+            new Contract.Message("repeat-retry", Native.NativeRetry.Kind, payload),
+            new Contract.Message("retired-source", Native.NativeRetry.Kind, stale));
+        Assert.Single(invocations);
+        var retry = Assert.Single(accepted.Native.Retries!).Value;
+        Assert.Equal(child.Id, retry.Source.Id);
+        Assert.DoesNotContain(child.Id, accepted.Native.Frames.Keys);
+        Assert.Equal(retry.Successor, Assert.Single(accepted.Native.Agenda).Frame);
+
+        var resumed = await accepted.ResumeAsync(model);
+
+        Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
+        Assert.Equal(2, invocations.Count);
+        Assert.NotEqual(invocations[0].Frame, invocations[1].Frame);
+        Assert.True(resumed.Native.Results["parent"]!["prepared"]!.GetValue<bool>());
+        Assert.Contains("retry-1", resumed.Native.Retries!.Keys);
     }
 
     [Fact]
@@ -463,6 +506,7 @@ public sealed class InstalledCompositeTests
         IServiceCollection services = new ServiceCollection();
         Activities.ActivityServiceCollectionExtensions.AddActivity<RunInOrderActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<TryInOrderActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<RetryOnceActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<RepeatActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<PickActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<FirstWinsActivity>(services);
@@ -580,6 +624,28 @@ public sealed class InstalledCompositeTests
             context.SetState(new Progress(index + 1));
             context.Schedule(attempts[index]);
         }
+    }
+
+    private sealed record RetryProgress(bool Prepared);
+
+    [Activities.Activity(RetryOnce), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done")]
+    [Activities.ActivityChildSlot("Child", "child", "Child", Activities.ActivityChildSlotCardinalities.Single)]
+    public sealed class RetryOnceActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context)
+        {
+            context.SetState(new RetryProgress(false));
+            context.Schedule(context.Children("Child").Single(), "retained-child");
+        }
+
+        public override JsonElement? PrepareRetry(JsonElement? state, Activities.ChildActivation child) =>
+            state is { } stored && !stored.GetProperty("prepared").GetBoolean() &&
+            child is { Child: "child", Tag: "retained-child" }
+                ? JsonSerializer.SerializeToElement(new { prepared = true })
+                : null;
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
+            context.Complete("Done", JsonSerializer.SerializeToElement(new { prepared = context.GetState<RetryProgress>()!.Prepared }));
     }
 
     [Activities.Activity(Repeat), Activities.Version("1.0.0")]

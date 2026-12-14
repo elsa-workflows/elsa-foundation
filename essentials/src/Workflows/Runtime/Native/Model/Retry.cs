@@ -130,10 +130,18 @@ internal sealed partial class Burst
             if (parent is not null)
             {
                 var parentNode = _wf.Nodes[parent.Node];
-                var scheduling = source.Scope?.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal);
-                var inbox = _s.Inboxes?.GetValueOrDefault(parent.Id);
-                prepared = ((IInterventionParent)Activator.CreateInstance(parentNode.Type)!).PrepareRetry(parentNode, parent.State?.DeepClone(), new(source.Id, successor, source.Node, source.Tag, scheduling, parent.Id, source.LexicalScope,
-                    inbox is null ? null : System.Text.Json.JsonSerializer.Deserialize<InvocationInbox>(System.Text.Json.JsonSerializer.Serialize(inbox))!));
+                if (parentNode.Type == typeof(HostedComposite))
+                {
+                    if (!TryPrepareHostedRetry(parentNode, parent, source, out prepared))
+                        return Result("ParentObligationUnavailable");
+                }
+                else
+                {
+                    var scheduling = source.Scope?.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal);
+                    var inbox = _s.Inboxes?.GetValueOrDefault(parent.Id);
+                    prepared = ((IInterventionParent)Activator.CreateInstance(parentNode.Type)!).PrepareRetry(parentNode, parent.State?.DeepClone(), new(source.Id, successor, source.Node, source.Tag, scheduling, parent.Id, source.LexicalScope,
+                        inbox is null ? null : System.Text.Json.JsonSerializer.Deserialize<InvocationInbox>(System.Text.Json.JsonSerializer.Serialize(inbox))!));
+                }
             }
         }
         catch (Exception error) when (error is InvalidOperationException or System.Text.Json.JsonException) { return Result("ParentObligationUnavailable"); }

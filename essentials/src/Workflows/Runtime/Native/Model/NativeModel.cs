@@ -545,7 +545,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 EndOnChangedMaterial("Scheduled retry", frame);
                 return;
             }
-            if (!InterventionBoundary(frame)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
+            if (!InterventionBoundary(frame, retryAlreadyPrepared: true)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
         }
         var scope = new FrameScope(this, frame);
         if (node.Background)

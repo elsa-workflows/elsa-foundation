@@ -69,6 +69,27 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
         catch (Exception) { return null; }
     }
 
+    public bool TryPrepareRetry(Native.NativeHostedComposite composite, JsonNode? state, Native.NativeChildActivation child,
+        out JsonNode? prepared)
+    {
+        prepared = null;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            if (Create(scope.ServiceProvider, composite) is not { } activity) return false;
+            var current = ReadState(activity, state, out _);
+            var activation = new Contracts.ChildActivation(child.Frame, child.Node, child.Tag, Variables(child.Scope));
+            if (activity.PrepareRetry(current, activation) is not { } replacement) return false;
+            prepared = Envelope(activity.StateVersion, replacement);
+            return true;
+        }
+        catch (Exception)
+        {
+            // A pure callback that cannot prepare this child leaves the current recovery obligation alone.
+            return false;
+        }
+    }
+
     private void Run(Native.NativeHostedComposite composite, Native.CompositeContext context,
         Action<Contracts.CompositeActivity, Contracts.CompositeContext> callback)
     {

@@ -18,6 +18,13 @@ public interface INativeHostedComposites
 
     /// <summary>Which activation of <paramref name="child"/> this is, from the composite's committed state; null when it runs each child once.</summary>
     string? IterationOf(NativeHostedComposite composite, JsonNode? state, NativeChildActivation child);
+
+    /// <summary>Prepares the composite's state for one child retry, or declines without changing it.</summary>
+    bool TryPrepareRetry(NativeHostedComposite composite, JsonNode? state, NativeChildActivation child, out JsonNode? prepared)
+    {
+        prepared = null;
+        return false;
+    }
 }
 
 /// <summary>An installed composite as its node pins it: the registration's type key and version, and the outcomes it may complete on.</summary>
