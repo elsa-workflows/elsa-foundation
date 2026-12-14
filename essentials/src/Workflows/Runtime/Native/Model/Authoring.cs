@@ -61,9 +61,6 @@ public sealed record HostExpressionBinding(string Language, string Text, IReadOn
 
     /// <summary>The full type of a reusable default or output, as portable value metadata understood by the host.</summary>
     public JsonElement? BoundaryResultType { get; init; }
-
-    /// <summary>Whether the host may substitute the type's default for a null boundary result.</summary>
-    public bool DefaultOnNull { get; init; }
 }
 
 public sealed record HostParameter(string Name, Binding Value);

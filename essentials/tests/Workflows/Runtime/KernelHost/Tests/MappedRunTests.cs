@@ -276,6 +276,45 @@ public sealed class MappedRunTests
         Assert.Equal(expected, turn.Output!["total"]!.GetValue<int>());
     }
 
+    [Theory]
+    [InlineData("Int32", false)]
+    [InlineData("Int32", true)]
+    [InlineData("DateTime", false)]
+    [InlineData("DateTime", true)]
+    public async Task A_reusable_expression_default_preserves_null_for_an_authored_input(string alias, bool defaultOnNull)
+    {
+        var executable = ReusableExpressions("JavaScript", "null", "args['computed-key'] === null ? 17 : -1", defaultAlias: alias);
+        var services = ExpressionServices();
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+
+        var turn = await RunWithExpressions(WithValuePolicies(executable, new(DefaultOnNull: defaultOnNull)), provider);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(17, turn.Output!["total"]!.GetValue<int>());
+    }
+
+    [Theory]
+    [InlineData("Int32", false)]
+    [InlineData("Int32", true)]
+    [InlineData("DateTime", false)]
+    [InlineData("DateTime", true)]
+    public async Task A_reusable_expression_mapping_preserves_null_for_an_authored_output(string alias, bool defaultOnNull)
+    {
+        var executable = ReusableExpressions("JavaScript", "17", "null", outputAlias: alias);
+        var services = ExpressionServices();
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+
+        var turn = await RunWithExpressions(WithValuePolicies(executable, new(DefaultOnNull: defaultOnNull)), provider);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.True(Assert.IsType<JsonObject>(turn.Output).TryGetPropertyValue("total", out var value));
+        Assert.Null(value);
+    }
+
     [Fact]
     public async Task A_registered_test_language_runs_both_boundary_members_without_JavaScript()
     {
@@ -371,7 +410,7 @@ public sealed class MappedRunTests
     }
 
     private static WorkflowExecutable ReusableExpressions(string language, string defaultSource, string outputSource, bool supplyNull = false,
-        string? outputLanguage = null)
+        string? outputLanguage = null, string defaultAlias = "Int32", string outputAlias = "Int32")
     {
         var type = new { alias = "Int32" };
         var descriptor = new
@@ -380,13 +419,13 @@ public sealed class MappedRunTests
             inputs = new object[]
             {
                 new { referenceKey = "seed-key", name = "seed", type },
-                new { referenceKey = "computed-key", name = "computed", type, @default = new { syntax = language, value = defaultSource } },
+                new { referenceKey = "computed-key", name = "computed", type = new { alias = defaultAlias }, @default = new { syntax = language, value = defaultSource } },
             },
             variables = new[]
             {
                 new { referenceKey = "local-key", name = "local", type, initialValue = new { syntax = "Input", value = new { referenceKey = "seed-key" } } },
             },
-            outputs = new[] { new { referenceKey = "sum", type } },
+            outputs = new[] { new { referenceKey = "sum", type = new { alias = outputAlias } } },
             outputMappings = new[]
             {
                 new { outputReferenceKey = "sum", source = new { syntax = outputLanguage ?? language, value = new { inputBinding = "referenceKey", source = outputSource } } },
@@ -590,14 +629,15 @@ public sealed class MappedRunTests
         private static readonly IReadOnlyDictionary<string, Type> Types = new Dictionary<string, Type>(StringComparer.Ordinal)
         {
             ["Int32"] = typeof(int),
-            ["Double"] = typeof(double)
+            ["Double"] = typeof(double),
+            ["DateTime"] = typeof(DateTime)
         };
 
         public void RegisterType(Type type, string alias) => throw new NotSupportedException();
         public bool TryGetAlias(Type type, out string alias) => throw new NotSupportedException();
         public bool TryGetType(string alias, out Type type) => Types.TryGetValue(alias, out type!);
         public IEnumerable<Type> ListTypes() => Types.Values;
-        public string GetAliasOrDefault(Type type) => throw new NotSupportedException();
+        public string GetAliasOrDefault(Type type) => type.Name;
         public Type GetTypeOrDefault(string alias) => Types.GetValueOrDefault(alias, typeof(object));
         public bool TryGetTypeOrDefault(string alias, out Type type) => TryGetType(alias, out type);
     }

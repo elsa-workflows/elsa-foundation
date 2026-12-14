@@ -16,7 +16,6 @@ public sealed record HostExpression(string Language, string Text, string? Result
     public IReadOnlyList<HostVariableRead>? VariableReads { get; init; }
 
     public JsonElement? BoundaryResultType { get; init; }
-    public bool DefaultOnNull { get; init; }
 
     /// <summary>Records a warning on the execution of the step that evaluates the expression (#6795); null where none does.</summary>
     public Action<NativeWarning>? Warn { get; init; }
@@ -84,7 +83,6 @@ internal sealed partial class Burst
                 UndefinedAsNull = _wf.UndefinedAsNull,
                 VariableReads = binding.VariableReads,
                 BoundaryResultType = binding.BoundaryResultType,
-                DefaultOnNull = binding.DefaultOnNull,
                 Warn = frame is null ? null : warning => Warn(frame, warning)
             };
             return _expressions.Evaluate(expression, parameters, variables);

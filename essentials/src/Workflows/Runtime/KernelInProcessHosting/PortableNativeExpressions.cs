@@ -108,37 +108,28 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 }
             }
             if (expression.BoundaryResultType.HasValue)
-                result = ValidateBoundaryResult(result, definition.ResultType, expression.DefaultOnNull);
+                ValidateBoundaryResult(result, definition.ResultType);
             return result.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : JsonNode.Parse(result.GetRawText());
         }
 
-        private JsonElement ValidateBoundaryResult(JsonElement result, TypeReference target, bool defaultOnNull)
+        private void ValidateBoundaryResult(JsonElement result, TypeReference target)
         {
             if (TypeAliasConvention.IsAny(target.Alias) && target.CollectionKind == CollectionKind.Single)
-                return result;
+                return;
 
             var registry = services.GetRequiredService<IWellKnownTypeRegistry>();
             if (!registry.TryGetTypeOrDefault(target.Alias, out var elementType))
                 throw new NativeExpressionException($"The expression result type '{target.Alias}' is not registered.");
 
-            var type = TypeReferenceFactory.Close(elementType, target);
+            // A reusable activity's authored members accept explicit null. A CLR input applies its own null policy later.
             if (result.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-            {
-                if (NullPolicyDefaults.AcceptsNull(target, registry, services.GetService<IVariableTypeDescriptorCatalog>()))
-                    return Null;
-                if (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(type, out var fallback))
-                    throw new NativeExpressionException($"The expression returned null for non-nullable type '{target.ToDisplayString()}'.");
-                warnings?.Report(new ExecutionWarning("VF-NULL-001",
-                    $"A reusable boundary expression used the default of '{target.ToDisplayString()}' because DefaultOnNull is enabled.",
-                    ExecutionWarningSeverity.Information));
-                return JsonSerializer.SerializeToElement(fallback, type, JsonBaseline.Options);
-            }
+                return;
 
+            var type = TypeReferenceFactory.Close(elementType, target);
             try
             {
                 _ = JsonConversionContract.For(type).Read(result, type, diagnostic => warnings?.Report(
                     ExecutionWarning.FromJsonConversion(diagnostic.Code, diagnostic.Path, diagnostic.TargetType, diagnostic.Converter, "graph")));
-                return result;
             }
             catch (JsonException)
             {

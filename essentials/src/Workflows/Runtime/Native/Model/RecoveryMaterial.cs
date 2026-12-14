@@ -63,8 +63,6 @@ internal static class NativeRecoveryMaterial
             material["VariableReads"] = new JsonArray(reads.Select(r => (JsonNode?)new JsonObject { ["Name"] = r.Name, ["Variable"] = r.Variable }).ToArray());
         if (h.BoundaryResultType is { } type)
             material["BoundaryResultType"] = JsonNode.Parse(type.GetRawText());
-        if (h.DefaultOnNull)
-            material["DefaultOnNull"] = true;
         return material;
     }
 

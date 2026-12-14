@@ -1002,7 +1002,6 @@ public static class NativeExecutableMapper
             return new Native.HostExpressionBinding(syntax, source.Text, arguments, target.Alias)
             {
                 BoundaryResultType = type,
-                DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                 VariableReads = outputs && variables.Count > 0
                     ? variables.Values.Select(name => new Native.HostVariableRead(name, name)).ToArray()
                     : null,
