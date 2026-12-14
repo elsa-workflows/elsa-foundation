@@ -57,6 +57,7 @@ public sealed class KernelActivationCoordinator(
     private readonly IReadOnlyCollection<IWorkflowTriggerIndexObserver> _observers = triggerObservers?.ToArray() ?? [];
     internal Elsa.Activities.IActivityRegistry? ActivityRegistry { get; init; }
     internal IKernelEventPublicationRegistration? EventPublications { get; init; }
+    internal Func<WorkflowExecutable, PersistenceMode>? SelectHttpPersistenceMode { get; init; }
     internal Func<WorkflowExecutable, PersistenceMode>? SelectEventPersistenceMode { get; init; }
 
     public bool RequiresInactiveAcknowledgment => EventPublications is not null;
@@ -153,11 +154,13 @@ public sealed class KernelActivationCoordinator(
                 if (material is null || material.Identity.ArtifactId != identity.ArtifactId ||
                     material.Identity.ArtifactHash != identity.ArtifactHash)
                     throw new InvalidOperationException($"Artifact '{identity.ArtifactId}' does not match the selected publication.");
-                var selected = material.Identity == identity ? plan : serving.Plan(slotId, requested with
+                var mapped = material.Identity == identity ? requested : requested with
                 {
                     Workflow = NativeExecutableMapper.Map(material, serving.Capabilities, definitionId, activityRegistry: ActivityRegistry)
-                });
-                result = await RunSequenceAsync(command, reference, selected, leaseToken);
+                };
+                var selected = WithHttpStartMode(mapped, material);
+                var selectedPlan = ReferenceEquals(selected, requested) ? plan : serving.Plan(slotId, selected);
+                result = await RunSequenceAsync(command, reference, selectedPlan, leaseToken);
             }, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -343,6 +346,14 @@ public sealed class KernelActivationCoordinator(
             .Where(claim => claim.StimulusType == RuntimeKernelScheduleOccurrence.ReservationType).ToArray();
         if (claims.Length != expected.Length || expected.Any(schedule => !claims.Any(claim => KernelScheduleClaim.Matches(claim, served, schedule))))
             throw new InvalidOperationException("The activation's schedules need publication claims before they can be served.");
+    }
+
+    private KernelServedSlot WithHttpStartMode(KernelServedSlot slot, WorkflowExecutable executable)
+    {
+        if (!NativeStartTriggers.StartEndpoints(slot.Workflow).Any()) return slot;
+        var mode = SelectHttpPersistenceMode?.Invoke(executable) ?? executable.PersistenceMode;
+        // This edge uses durable ingress. Ephemeral HTTP requires a separate inline start path.
+        return mode == PersistenceMode.Durable ? slot with { HttpStartMode = Modes.Durable } : slot;
     }
 
     private async ValueTask<WorkflowPublishedStart> ReadHttpPublicationAsync(KernelServedSlot slot,
@@ -673,7 +684,8 @@ public sealed class KernelActivationCoordinator(
             if (!(await ProjectionStatesAsync(slot.ActivationId, cancellationToken)).All(state => state == WorkflowActivationProjectionState.Active))
                 return null;
 
-            var (served, source) = await material.ReadAsync(slot, cancellationToken);
+            var (materialSlot, source, executable) = await material.ReadAsync(slot, cancellationToken);
+            var served = WithHttpStartMode(materialSlot, executable);
             await RequireScheduleClaimsAsync(served, [.. serving.SchedulesOf(served.Workflow)], cancellationToken);
             var publication = await ReadHttpPublicationAsync(served, source, cancellationToken);
             return serving.ProtectsHttpStarts && NativeStartTriggers.StartEndpoints(served.Workflow).Any()
@@ -901,7 +913,8 @@ public sealed class KernelActivationCoordinator(
 
         try
         {
-            var plan = serving.Plan(slot.SlotId, new KernelServedSlot(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activation, workflow, slot.Revision));
+            var served = WithHttpStartMode(new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activation, workflow, slot.Revision), executable);
+            var plan = serving.Plan(slot.SlotId, served);
             var identity = executable.Identity with
             {
                 DefinitionId = source.DefinitionId,
