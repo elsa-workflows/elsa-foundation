@@ -32,6 +32,8 @@ flowchart LR
 | What the caller may do | Roles, scopes, groups | The policy on the endpoint. See [Control who may start, act, see and change](control-access.md) | Never |
 | Who the caller is, in business terms | The identifier of the calling party | The process, as a declared input | Yes, as a business value with a business name |
 
+## Why
+
 The workflow declares the facts as its inputs, with business names:
 
 | Fact | Meaning | Example |
@@ -40,8 +42,6 @@ The workflow declares the facts as its inputs, with business names:
 | Channel | The way that the request arrives | Portal, partner API, back office |
 
 A role is not a fact. Roles decide access, and the host decides access before the workflow runs. The process may need more information about a party, such as whether the party is an intermediary. Then the process gets that information by the calling party.
-
-## Why
 
 - **Claim names belong to the identity provider.** A workflow that reads them breaks when the provider changes.
 - **A token in a run is a credential in storage.** The host keeps the token with the run. Each person who may inspect values can read it.

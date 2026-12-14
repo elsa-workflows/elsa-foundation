@@ -10,7 +10,7 @@ The quick way uses the figures that are available, and these figures are technic
 
 - Every run has a status, a start time, a completion time, a run kind and its [correlation id](../glossary.md#correlation-id). A run is Running, Suspended, Completed, Faulted or Cancelled.
 - **Runs** lists runs with filters for status, correlation and date.
-- The **Timeline** of a run shows its steps in order. Each step has its start time, completion time and outcome. This includes the steps inside blocks and reusable activities.
+- The **Timeline** of a run shows its steps in order. Each step has its start time, completion time and status. This includes the steps inside blocks and reusable activities.
 - **Questions** and **Dashboards** are saved queries over the runs that the host keeps. A question can:
   - count started and faulted runs;
   - give the failure rate, and the average, lowest and highest duration of ended runs;
@@ -102,7 +102,8 @@ When you ask for the business dataset, give the questions of the owner and the f
 - **Run status and times**: every run has a status, a start time, a completion time, a run kind and a correlation id.
 - **Runs**: the list of runs with filters for status, correlation and date.
 - **Incident health filter**: lists the runs by the state of their incidents. *Not yet run by the default host.*
-- **Timeline and activity inspection**: started, completed, faulted and cancelled events per step, with their times and outcomes. Each event also shows the place of the step inside blocks and reusable activities.
+- **Recorded step values and outcomes**: the outcome, inputs and outputs of each step in the inspection of a run. *Not yet run by the default host.*
+- **Timeline and activity inspection**: started, completed, faulted and cancelled events per step, with their times. Each event also shows the place of the step inside blocks and reusable activities.
 - **Workflow run health**: a Studio widget with counts and failure share per period. *Not yet run by the default host.*
 - **Dashboards and Questions**: saved, shared queries over the kept runs, and over any dataset that a module adds.
 - **User task history**: who claimed, reassigned and completed a task, and when.

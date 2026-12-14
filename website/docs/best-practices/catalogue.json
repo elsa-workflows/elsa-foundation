@@ -944,7 +944,8 @@
       ],
       "notYetOnDefaultHost": [
         "Container variables",
-        "Variable write history"
+        "Variable write history",
+        "Recorded step values and outcomes"
       ],
       "buildingBlocks": [
         {
@@ -1584,6 +1585,7 @@
         "log"
       ],
       "notYetOnDefaultHost": [
+        "Recorded step values and outcomes",
         "Variable write history",
         "Compensation Scope"
       ],
@@ -1663,6 +1665,7 @@
       ],
       "notYetOnDefaultHost": [
         "Incident health filter",
+        "Recorded step values and outcomes",
         "Workflow run health"
       ],
       "buildingBlocks": [
@@ -1739,6 +1742,7 @@
         "user-task-api"
       ],
       "notYetOnDefaultHost": [
+        "Recorded step values and outcomes",
         "Delay with a computed duration"
       ],
       "buildingBlocks": [

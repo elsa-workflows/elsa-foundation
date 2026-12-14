@@ -11,7 +11,7 @@ The usual answer is one "context" object. A step makes it at the start. Each sub
 - Each run has an id. A run that starts with a [correlation id](../glossary.md#correlation-id) has it from the first step.
 - A workflow that **Dispatch Workflow** starts gets the correlation id of the run that started it. This is not so if the step gives it another correlation id.
 - Each step can read the correlation id and the id of the run through a workflow instance parameter. Inside a [reusable activity](../glossary.md#reusable-activity), the same parameter reads the run that uses the activity.
-- The run history keeps which steps ran, in which order, and with which results.
+- The run history keeps which steps ran and in which order.
 - If a write replaces a newer value of a variable, the host reports a lost update as a warning on the step.
 - The body of a reusable activity is a closed scope. It cannot read the variables of its caller.
 
@@ -86,7 +86,8 @@ flowchart LR
 - **Reusable activities as a closed scope**: a body reads its own inputs, variables and step results.
 - **Lost-update warning**: the host reports a lost update on the step when a write replaces a newer value.
 - **Variable write history**: every applied write per variable, with the step that wrote it, and the writes that overwrote a concurrent path, in the Variables tab of a run. *Not yet run by the default host.*
-- **Run history**: the steps that ran, their results and their order.
+- **Run history**: the steps that ran and their order.
+- **Recorded step values and outcomes**: the outcome, inputs and outputs of each step in the inspection of a run. *Not yet run by the default host.*
 
 ## Checks
 

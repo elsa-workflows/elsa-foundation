@@ -11,7 +11,7 @@ And a person does the test once, by hand, on the main path. After the next chang
 ## What Elsa 4 does for you
 
 - **Test Run** in the designer runs the draft as it is now. You do not publish it. The run is temporary, and the list of normal runs does not show it. For 30 minutes after it starts, you can open it from the designer.
-- After a Test Run, select an activity on the canvas. You see its recorded inputs, outputs, outcome and incidents.
+- After a Test Run, the Timeline shows which steps ran, in which order, and the incident on a step that faulted.
 - **Test HTTP request** calls a published endpoint from the designer. It shows the status, the content type and the body that a caller gets.
 - A decision table keeps saved test cases. You run them from Decisions.
 - A step calls another system through a [connection](../glossary.md#connection), by name. Each environment decides what is behind the name.
@@ -100,6 +100,7 @@ When you ask for a stand-in, give the system and the operations that the workflo
 
 ## Elsa 4 capabilities used
 
+- **Recorded step values and outcomes**: the outcome, inputs and outputs of each step in the inspection of a run. *Not yet run by the default host.*
 - **Test Run**: runs the draft from the designer without publication. The run is temporary and is not in the list of normal runs. You cannot schedule it or start it as a published workflow.
 - **Test HTTP request**: calls a published endpoint from the designer and shows the real response.
 - **Runtime API**: starts a published workflow with inputs and an idempotency key, and returns the id of the run. It reads the status of a run. It reads the history of the run per completed activity.

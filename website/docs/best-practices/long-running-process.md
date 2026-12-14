@@ -43,7 +43,7 @@ The persistence mode decides how frequently the host saves, or commits, the data
 |---|---|---|
 | **Durable** | After every activity | A process with people in it, and a process in which a repeat after a crash must be as rare as possible. A step that writes still needs an operation key |
 | **Balanced** | At every wait, fault and completion, and after a number of activities. After a crash, the activities since the last save run again | A process in which it is safe to repeat each step |
-| **Ephemeral** | At every long wait, fault and completion. A short wait stays in memory for up to 5 seconds | Short runs that need no history. Not for a process that waits. The host refuses a user task in this mode |
+| **Ephemeral** | At every long wait, fault and completion. A short wait stays in memory for up to 5 seconds | Short runs that need no history. Not for a process that waits. In this mode, a **Create User Task** step faults |
 
 ## Why
 

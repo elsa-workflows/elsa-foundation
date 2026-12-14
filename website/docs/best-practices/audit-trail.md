@@ -12,8 +12,8 @@ If you mix the two, the workflow carries a status object that every step updates
 
 For every run, the host keeps:
 
-- the timeline of the run: which activities started and completed, in which order, with which outcome;
-- per activity: its recorded inputs, outputs and incidents. These depend on what the host keeps by its settings and on your access rights;
+- the timeline of the run: which activities started, completed, faulted or were cancelled, in which order and when;
+- per activity: its incidents;
 - the [incidents](../glossary.md#incident) of the run;
 - per user task: who claimed, reassigned and completed it, the chosen action, and the time.
 
@@ -96,7 +96,8 @@ When you ask for a recording activity, give the list of business events and the 
 
 ## Elsa 4 capabilities used
 
-- **Run timeline and activity records**: every run keeps the order of its steps, their inputs, outputs and outcomes.
+- **Run timeline**: every run keeps the order of its steps, their times and their status.
+- **Recorded step values and outcomes**: the outcome, inputs and outputs of each step in the inspection of a run. *Not yet run by the default host.*
 - **Incidents**: the failures of a run and their state.
 - **Variable write history**: every applied write per variable, with the step that wrote it, and the writes that overwrote a concurrent path, in the Variables tab of a run. *Not yet run by the default host.*
 - **User task history**: person, operation, action and time.
