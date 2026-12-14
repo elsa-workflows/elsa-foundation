@@ -196,7 +196,10 @@ internal static partial class SqliteHostLifetimeChecks
             stored.All(entry => after.TryGetValue(entry.Key, out var bytes) && bytes.AsSpan().SequenceEqual(entry.Value)),
             "both refusals run no command and leave every store file byte-identical");
 
-        Dictionary<string, byte[]> Snapshot() => temp.EnumerateFiles().ToDictionary(item => item.Name, item => File.ReadAllBytes(item.FullName));
+        // The store and any WAL or shared-memory file beside it; the host lock file is not the store's.
+        Dictionary<string, byte[]> Snapshot() => temp.EnumerateFiles(Path.GetFileName(file) + "*")
+            .Where(item => item.Name != Path.GetFileName(file) + ".host-lock")
+            .ToDictionary(item => item.Name, item => File.ReadAllBytes(item.FullName));
 
         static async Task RefusedAsync(Func<Task> action, string witness)
         {
