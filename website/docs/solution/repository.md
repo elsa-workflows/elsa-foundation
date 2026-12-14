@@ -10,7 +10,7 @@ The repository holds the real software resources of the solution and nothing els
 - The host reads its settings from `/app/appsettings.json` and the composition of its shells from `/app/shells.json`, each with an optional overlay per environment. Environment variables and command-line arguments take precedence over both.
 - Feeds are declared in the settings: a directory of packages or a remote NuGet feed, with pinned versions. See [Elsa.Foundation.Host package feeds](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/foundation-host-feeds.md).
 - The JSON workflow reconciliation feature imports and publishes the definitions in JSON files from a mounted folder. It does this when the host starts.
-- `/health/ready` answers when every shell is active and the host has imported every definition from a file.
+- `/health/ready` returns 200 when every shell is active. A shell is active only after its start-up import pass has run. A definition that the pass refuses is logged and does not hold back readiness.
 
 So the solution is a small set of files. The host image does the rest.
 

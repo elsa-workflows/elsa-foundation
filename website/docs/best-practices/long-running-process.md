@@ -8,7 +8,7 @@ A run that lives that long meets problems that a short run never sees. It must s
 
 ## What Elsa 4 does for you
 
-- The host saves a run at every wait, fault and completion. A run that waits survives a restart and can continue on another host.
+- The host saves a run at every long wait, fault and completion. A run that waits survives a restart and can continue on another host.
 - A run keeps the published version of the workflow it started with, and the versions of its reusable activities.
 - If you choose nothing, the [persistence mode](../glossary.md#persistence-mode) is the default of the host. If the host has no default, it is **Balanced**.
 - Every run shows its **Timeline** and its **Issues**: the saved steps, the incidents, a suggested next step and the recovery actions that the host offers.
@@ -90,7 +90,7 @@ A run needs no building block to stay alive. These building blocks keep it healt
 
 ## Elsa 4 capabilities used
 
-- **Durable runs**: the host saves a run at every wait. The run continues after a restart or on another host.
+- **Durable runs**: the host saves a run after every activity, so at every wait. The run continues after a restart or on another host.
 - **Persistence modes**: Durable, Balanced and Ephemeral, as a default of the host and for each workflow.
 - **Pinned versions**: a run keeps the published version that it started with. A published workflow keeps the versions of its reusable activities.
 - **[Delay](../reference/activities/scheduling/delay.md)**, **[Event](../reference/activities/primitives/event.md)**, **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)** and user tasks as waits.

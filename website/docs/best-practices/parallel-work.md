@@ -10,7 +10,7 @@ Parallel work has two traps. First, the workflow engineer draws steps side by si
 
 - Several connections that leave one step start several paths side by side.
 - A step with several incoming connections waits for the paths that can still arrive. There is no separate join step. A path that the run did not take does not block the join.
-- **Parallel** runs named branches together and completes when all have completed. A faulted branch faults the Parallel.
+- **Parallel** runs named branches together and completes when all have completed. With the incident strategy Fault, a faulted branch faults the Parallel. With Continue with incidents, the other branches continue, and the Parallel completes with Done when no branch runs.
 - **Send HTTP Request** runs its call outside the turn of the run. Thus calls in parallel paths overlap.
 - When paths write the same variable, the draft shows a warning that names the variable and the steps that write it.
 - After a run, the **Variables** tab shows the write history of each variable. It also shows the writes that overwrote the write of another path.
@@ -100,7 +100,7 @@ The pattern itself needs no building block. These building blocks decide if it w
 
 - **[Flowchart paths](../reference/activities/flowchart/flowchart.md)**: several connections from one step start several paths.
 - **Implicit join**: a step with several incoming connections waits for the paths that can still arrive. There is no separate join step.
-- **[Parallel](../reference/activities/control-flow/parallel.md)**: named branches start together. Parallel gives Done when all branches have completed. A faulted branch faults the Parallel.
+- **[Parallel](../reference/activities/control-flow/parallel.md)**: named branches start together. Parallel gives Done when all branches have completed. With the incident strategy Fault, a faulted branch faults the Parallel. With Continue with incidents, the other branches continue, and the Parallel completes with Done when no branch runs.
 - **[Switch](../reference/activities/control-flow/switch.md)** in the MatchAny mode: every case that matches runs. The Switch waits for all of them.
 - **Variable write order**: one run never applies two writes at the same moment. Among writes without a defined order, the last committed write wins. Draft validation reports these writes.
 - **Variable write history**: for each run, the writes to each variable in commit order. It shows the write that wins, and the writes that overwrote a concurrent path.

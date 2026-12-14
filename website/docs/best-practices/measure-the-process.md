@@ -9,7 +9,7 @@ The quick way uses the figures that are available, and these figures are technic
 ## What Elsa 4 does for you
 
 - Every run has a status, a start time, a completion time, a run kind and its [correlation id](../glossary.md#correlation-id). A run is Pending, Running, Suspended, Completed, Faulted or Cancelled.
-- **Runs** lists runs with filters for status, incident health, correlation and date.
+- **Runs** lists runs with filters for status, correlation and date.
 - The **Timeline** of a run shows its steps in order. Each step has its start time, completion time and outcome. This includes the steps inside blocks and reusable activities.
 - The **Workflow run health** widget in Studio shows these counts over 24 hours, 7 days or 30 days:
   - runs started, succeeded and failed;
@@ -107,7 +107,8 @@ When you ask for the business dataset, give the questions of the owner and the f
 ## Elsa 4 capabilities used
 
 - **Run status and times**: every run has a status, a start time, a completion time, a run kind and a correlation id.
-- **Runs**: the list of runs with filters for status, incident health, correlation and date.
+- **Runs**: the list of runs with filters for status, correlation and date.
+- **Incident health filter**: lists the runs by the state of their incidents. *Not yet run by the default host.*
 - **Timeline and activity inspection**: started, completed, faulted and cancelled events per step, with their times and outcomes. Each event also shows the place of the step inside blocks and reusable activities.
 - **Workflow run health**: a Studio widget with counts and failure share per period.
 - **Dashboards and Questions**: saved, shared queries over the kept runs, and over any dataset that a module adds.

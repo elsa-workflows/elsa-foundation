@@ -8,11 +8,11 @@ What happens next decides if this is one incident or a week of repair work. In o
 
 ## What Elsa 4 does for you
 
-- If a step cannot do its work, it [faults](../glossary.md#fault). With the incident strategy Fault, the run stops at that step with an [incident](../glossary.md#incident). It keeps the work that it did before.
+- If a step cannot do its work, it [faults](../glossary.md#fault). With the incident strategy Fault, the run ends Faulted with an [incident](../glossary.md#incident). It keeps the work that it did before.
 - Each run has a status: Pending, Running, Suspended, Completed, Faulted or Cancelled.
-- You can filter the list of runs on **Needs attention**, status and incident health.
+- You can filter the list of runs on status, correlation and date.
 - Each run shows its **Timeline** with the committed steps. It also shows an **Issues** tab with its incidents, a suggested next step and the actions that the host offers.
-- An operator can retry a step, recover a parked run, or cancel a running or suspended run. The host records who did each action, when and why.
+- An operator can recover a parked run, or cancel a running or suspended run. The host records who did each action, when and why.
 - If the host cannot safely deliver to a run, it parks the run. The host keeps the run and the delivery until a person acts.
 - If a parent waits for a child run, the host cancels the child run with its parent.
 
@@ -107,9 +107,11 @@ When you ask for a connector activity, say which failures of the system can pass
 - **Other incident strategies**: a strategy built in code for specific fault categories, which you choose like the built-in strategies. *Not yet run by the default host.*
 - **Incidents**: each has a status (Open, Blocking, Resolved, Suppressed), a severity, a failure type, a message and the activity that it belongs to. A blocking incident needs a person.
 - **Run statuses**: Pending, Running, Suspended, Completed, Faulted, Cancelled.
-- **Run list filters**: Needs attention, Running, Status, Incident health, correlation and date range.
+- **Run list filters**: Running, Status, correlation and date range.
+- **Needs attention and the Incident health filter**: list the runs that wait for an operator. *Not yet run by the default host.*
 - **Timeline and Issues on a run**: the committed steps, the incidents, a suggested next step and the actions that the host offers.
-- **Operator actions**: Retry on an incident that waits for an operator. The host records each action with who, when and why.
+- **Operator actions**: Cancel and Recover. The host records each action with who, when and why.
+- **Retry on an incident**: a run that faulted waits at the failed step, and an operator retries it. *Not yet run by the default host.*
 - **Compensation operator actions**: Retry, Resolve and Abandon recovery on a waiting compensation. *Not yet run by the default host.*
 - **Cancel run**: an operator cancels a running or suspended run from the header of the run, from the Runs list or through the API.
 - **Park and recovery**: a parked run keeps its state and its deliveries. Recover continues it. The retention rule does not remove parked runs.

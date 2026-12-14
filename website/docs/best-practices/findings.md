@@ -25,6 +25,8 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | Dispatch target pinning: a caller keeps the target version that was published with it | `vary-per-product.md`, `change-a-running-process.md`, `keep-contracts-stable.md`, `compose.md`, `process-many-items.md`, `configuration.md` |
 | Evaluate Decision inputs from a variable, a step result or an expression | `decide.md`, `caller-identity.md` |
 | Variables declared on a container | `carry-context.md` |
+| Needs attention and the Incident health filter on the list of runs | `operate-and-recover.md`, `measure-the-process.md` |
+| Retry on an incident: a faulted run waits at the failed step for an operator | `operate-and-recover.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access

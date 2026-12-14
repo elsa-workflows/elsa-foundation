@@ -13,7 +13,7 @@ A split helps only when each part has a meaning for the business. Often a part i
 - A reusable activity runs inside the run of its caller. In the run history, it is one step. You can open that step to see the steps inside it.
 - A published workflow keeps the exact version of each reusable activity that it was published with. A new version of the reusable activity changes no caller.
 - The host refuses to publish a breaking change to a reusable activity without a new major version.
-- **Dispatch Workflow** starts another workflow as its own run. The step checks the inputs that it gives against the inputs that the other workflow declares.
+- **Dispatch Workflow** starts another workflow as its own run. Publication of the caller checks the inputs that the step gives against the inputs of a target picked from the list.
 
 The host does not decide where to cut a process. A part that is cut by technique runs as well as a part that is cut by business meaning.
 
