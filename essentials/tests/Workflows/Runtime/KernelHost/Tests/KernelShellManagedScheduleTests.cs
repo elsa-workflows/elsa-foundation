@@ -199,10 +199,12 @@ public sealed class KernelShellManagedScheduleTests
 
         static async Task StopAsync(KernelShellRuntime shell, SqliteScheduleStopLog? log)
         {
-            log?.BeginStop(shell);
+            log?.BeginStop();
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             using var observation = log?.ObserveDeadline(stop.Token);
-            await new StopKernelShell(shell).TerminateAsync(stop.Token);
+            var stopping = new StopKernelShell(shell).TerminateAsync(stop.Token);
+            log?.ObserveTask(stopping);
+            await stopping;
             log?.EndStop();
         }
 

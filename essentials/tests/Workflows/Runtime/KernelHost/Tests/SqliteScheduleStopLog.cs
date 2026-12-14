@@ -1,78 +1,62 @@
 using System.Diagnostics;
-using System.Reflection;
-using Elsa.Workflows.Runtime.KernelHosting;
-using Kernel.Runtime.Hosting;
+using Kernel.Foundation.Sqlite;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
-/// <summary>Identifies the cold shell and samples its still-pending tasks if the stop deadline fires (#6621).</summary>
+/// <summary>Correlates a cold shell's stop deadline with the SQLite host warning (#6621).</summary>
 internal sealed class SqliteScheduleStopLog(string site) : ILoggerProvider, ILogger
 {
-    private KernelShellRuntime? _shell;
-    private object? _hosted;
-    private RuntimeNode? _node;
+    private Task? _stopping;
     private long _start;
-    private int _reported;
 
-    public void BeginStop(KernelShellRuntime shell)
+    public void BeginStop()
     {
-        _shell = shell;
-        _hosted = Field(Field(shell, "_owner"), "_service");
-        var startup = Field(_hosted, "_startup") as Task<RuntimeNode>;
-        _node = startup?.IsCompletedSuccessfully == true ? startup.Result : null;
         Write("begin");
         _start = Stopwatch.GetTimestamp();
     }
 
+    public void ObserveTask(Task stopping) => Volatile.Write(ref _stopping, stopping);
+
     public CancellationTokenRegistration ObserveDeadline(CancellationToken token) =>
-        token.UnsafeRegister(static (state, _) => ((SqliteScheduleStopLog)state!).Deadline("caller-token"), this);
+        token.UnsafeRegister(static (state, _) => ((SqliteScheduleStopLog)state!).CallerDeadline(), this);
 
     public void EndStop() => Write($"end elapsed-ms={Stopwatch.GetElapsedTime(_start).TotalMilliseconds:F0}");
 
     // The SQLite host emits this structured warning synchronously before entering its escalation grace.
-    // This path can still report if the token's callbacks are delayed by shutdown work.
     public void Log<TState>(LogLevel level, EventId eventId, TState state, Exception? error, Func<TState, Exception?, string> formatter)
     {
-        if (level != LogLevel.Warning || _node is null || state is not IReadOnlyList<KeyValuePair<string, object?>> fields)
+        if (level != LogLevel.Warning || state is not IReadOnlyList<KeyValuePair<string, object?>> fields ||
+            !fields.Any(field => field.Key == "Deadline" && field.Value is "application shutdown"))
             return;
-        if (fields.Any(field => field.Key == "Deadline" && field.Value is "application shutdown") &&
-            fields.Any(field => field.Key == "Node" && Equals(field.Value, _node.Node)))
-            Deadline("host-warning");
+
+        var node = fields.FirstOrDefault(field => field.Key == "Node").Value as string;
+        Write($"deadline signal=host-warning node={node ?? "unavailable"} {StopStatus(Volatile.Read(ref _stopping))}");
     }
 
-    private void Deadline(string signal)
+    private void CallerDeadline()
     {
-        if (Interlocked.Exchange(ref _reported, 1) != 0) return;
-        Write($"deadline signal={signal} elapsed-ms={Stopwatch.GetElapsedTime(_start).TotalMilliseconds:F0} " +
-              $"maintenance={Status(_shell, "_maintenance")} hosted-stop={Status(_hosted, "_shutdown")} " +
-              $"halt={Status(_node, "_halted")} pass-loop={Status(_node, "_loop")} releases={Status(_node, "_releases")} " +
-              $"heartbeat={Status(_node, "_heartbeats")} beside={Status(_node, "_besideRun")} " +
-              $"partition-stop={Status(_node?.Runtime, "_stopping")} partition-join={Status(_node?.Runtime, "_stopJoined")}");
+        var stopping = Volatile.Read(ref _stopping);
+        if (stopping?.IsCompleted != true)
+            Write($"deadline signal=caller-token {StopStatus(stopping)}");
     }
 
-    // These are direct task fields and the typed startup result. Avoid reading compiler-generated async state.
-    private static object? Field(object? target, string name) =>
-        target?.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(target);
-
-    private static string Status(object? target, string name)
-    {
-        var field = target?.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
-        if (field is null) return "unavailable";
-        return field.GetValue(target) is Task task ? task.Status.ToString() : "not-started";
-    }
+    private string StopStatus(Task? stopping) =>
+        $"elapsed-ms={Stopwatch.GetElapsedTime(_start).TotalMilliseconds:F0} stop-task={stopping?.Status.ToString() ?? "not-returned"}";
 
     private void Write(string detail)
     {
         try
         {
-            Console.Error.WriteLine($"sqlite-schedule-stop site={site} node={_node?.Node ?? "unavailable"} {detail}");
+            Console.Error.WriteLine($"sqlite-schedule-stop site={site} {detail}");
             Console.Error.Flush();
         }
         catch (IOException) { } // Evidence output must not change the shutdown result.
     }
 
-    public ILogger CreateLogger(string categoryName) => this;
+    public ILogger CreateLogger(string categoryName) =>
+        categoryName == typeof(SqliteEmbeddedHostedService).FullName ? this : NullLogger.Instance;
     public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
     public void Dispose() { }
