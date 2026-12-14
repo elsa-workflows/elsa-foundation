@@ -16,6 +16,7 @@ public static class CompositeMutations
         void ICompositeCompletionMutation.ReportCompletionWithoutEndingActivation() => reportCompletion();
 
         public override string ActivityId => context.ActivityId;
+        public override string ActivationId => context.ActivationId;
         public override IReadOnlyList<ChildActivation> Running => context.Running;
         public override string? StartAt => context.StartAt;
         public override IReadOnlyList<string> Children(string slot) => context.Children(slot);

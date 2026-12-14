@@ -795,6 +795,7 @@ Elsa.Activities.WaitsOnTimerOnlyAttribute.WaitsOnTimerOnlyAttribute() -> void
 abstract Elsa.Activities.Activity<TResult>.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
 abstract Elsa.Activities.CompositeActivity.Execute(Elsa.Activities.CompositeContext! context) -> void
 abstract Elsa.Activities.CompositeActivity.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+abstract Elsa.Activities.CompositeContext.ActivationId.get -> string!
 abstract Elsa.Activities.CompositeContext.ActivityId.get -> string!
 abstract Elsa.Activities.CompositeContext.Cancel(string! activation) -> void
 abstract Elsa.Activities.CompositeContext.Children(string! slot) -> System.Collections.Generic.IReadOnlyList<string!>!

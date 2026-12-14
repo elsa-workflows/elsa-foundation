@@ -30,6 +30,40 @@ public sealed class InstalledActivityTests
     private const string JsonInputAlias = "Tests.JsonInput";
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_registered_completion_translates_only_boundary_exit_effects(bool includePublication)
+    {
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var call = Call(new JsonObject()) with { CreateActivity = _ => new ExitLeaf(includePublication) };
+
+        var transition = await new RegisteredLeafInvocation(null).RunAsync(services, call, CancellationToken.None);
+
+        if (includePublication)
+        {
+            Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+            Assert.Equal("hosted.transition-invalid", transition.Fault?.Code);
+            return;
+        }
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        var exit = Assert.IsType<Native.ExitEffect>(Assert.Single(transition.Effects!));
+        Assert.Equal(["approved", "notify"], exit.Outcomes);
+    }
+
+    private sealed class ExitLeaf(bool includePublication) : Declared.IActivity
+    {
+        public ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
+        {
+            var transition = new Declared.ActivityTransition(Declared.ActivityTransitionKind.Complete)
+                .With(Declared.Effect.Exit("approved"), Declared.Effect.Exit("notify"));
+            if (includePublication)
+                transition = transition.With(Declared.Effect.Publish("example", null));
+            return ValueTask.FromResult(transition);
+        }
+    }
+
+    [Theory]
     [InlineData("Optional", null, false, "Omitted")]
     [InlineData("Optional", "null", false, "Null")]
     [InlineData("Optional", "null", true, "Null")]

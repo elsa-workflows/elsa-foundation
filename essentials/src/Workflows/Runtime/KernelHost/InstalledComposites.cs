@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// <remarks>
 /// A callback that throws faults the composite with the exception's type and message, and its running and scheduled
 /// children are cancelled with it. So does a request the engine does not take from it: a child that is not its own, an
-/// activation it does not run, an outcome it does not declare, a history line. A callback that leaves the composite
+/// activation it does not run, an outcome it does not declare, a non-text history entry. A callback that leaves the composite
 /// running with no child running or scheduled faults it (<c>hosted.composite-stalled</c>), so a run never waits on it
 /// for nothing. A binding that does not evaluate is left to the engine, which faults the composite naming the input.
 /// State is committed as <c>{ "version": n, "state": … }</c> and migrated through the class's
@@ -253,6 +253,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         Contracts.ChildFaulted? deliveredFault) : Contracts.CompositeContext
     {
         public override string ActivityId => native.Node.Id;
+        public override string ActivationId => native.FrameId;
 
         public override IReadOnlyList<Contracts.ChildActivation> Running =>
             [.. native.Activations.Select(activation => new Contracts.ChildActivation(activation.Frame, activation.Node, activation.Tag, Variables(activation.Scope)))];
@@ -342,8 +343,13 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             native.Fault(new Native.ActivityFault(child.Fault.Code, child.Fault.Message));
         }
 
-        public override void Record(JsonElement entry) =>
-            throw new Refusal(new(RecordUnsupportedCode, $"'{composite.Activity}' recorded a history line, which this host does not keep for installed composites yet."));
+        public override void Record(JsonElement entry)
+        {
+            RequireLive();
+            if (entry.ValueKind != JsonValueKind.String)
+                throw new Refusal(new(RecordUnsupportedCode, $"'{composite.Activity}' recorded a history entry that is not text."));
+            native.Record(entry.GetString()!);
+        }
 
         private void RequireLive()
         {

@@ -59,6 +59,9 @@ public sealed class ActivityStateVersionException(int fromVersion, int stateVers
 public abstract class CompositeContext
 {
     public abstract string ActivityId { get; }
+
+    /// <summary>The persisted identity of this occurrence of the composite.</summary>
+    public abstract string ActivationId { get; }
     public abstract IReadOnlyList<ChildActivation> Running { get; }
     public abstract string? StartAt { get; }
 
