@@ -1085,6 +1085,7 @@ virtual Elsa.Activities.CompositeActivity.OnChildFaulted(Elsa.Activities.Composi
 virtual Elsa.Activities.CompositeActivity.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
 virtual Elsa.Activities.CompositeActivity.StartChildren(System.Text.Json.JsonElement? structure) -> System.Collections.Generic.IReadOnlyList<string!>!
 virtual Elsa.Activities.CompositeActivity.StateVersion.get -> int
+virtual Elsa.Activities.CompositeContext.PropagateChildFault(Elsa.Activities.ChildFaulted! child) -> void
 virtual Elsa.Activities.CompositeContext.CompleteIfDescendantFaulted() -> bool
 virtual Elsa.Activities.CompositeContext.CompleteWithOutcomes(System.Collections.Generic.IReadOnlyList<string!>! outcomes, System.Text.Json.JsonElement? result = null) -> void
 virtual Elsa.Activities.Effect.EqualityContract.get -> System.Type!

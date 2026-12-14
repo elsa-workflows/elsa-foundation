@@ -155,7 +155,7 @@ public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStat
         if (state.Joined || !Settle(state, child.Child, child.Tag)) return;
         state.Faulted++;
         context.SetState(state);
-        if (state.Pending.Count + state.Succeeded < state.Threshold) context.Fault(child.Fault);
+        if (state.Pending.Count + state.Succeeded < state.Threshold) context.PropagateChildFault(child);
     }
 
     public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)

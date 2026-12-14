@@ -31,6 +31,7 @@ public static class CompositeMutations
             context.CompleteWithOutcomes(outcomes, result);
         public override bool CompleteIfDescendantFaulted() => context.CompleteIfDescendantFaulted();
         public override void Fault(ActivityFault fault) => context.Fault(fault);
+        protected internal override void PropagateChildFault(ChildFaulted child) => context.PropagateChildFault(child);
         public override void Record(JsonElement entry) => context.Record(entry);
     }
 }

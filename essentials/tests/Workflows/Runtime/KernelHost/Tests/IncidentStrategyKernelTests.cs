@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Primitives.Models;
 using Kernel.Native;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
@@ -19,28 +20,51 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class IncidentStrategyKernelTests
 {
-    [Fact]
-    public async Task Under_Fault_the_other_branch_runs_and_the_run_faults_with_the_first_incident()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Under_Fault_the_other_branch_runs_and_the_run_faults_with_the_first_incident(bool installed)
     {
-        var turn = await RunAsync(IncidentStrategyBuiltIns.FaultReference);
+        var turn = await RunAsync(IncidentStrategyBuiltIns.FaultReference, installed);
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal("acme.line.invalid", turn.SubStatus);
         Assert.Contains("Order line 1 is invalid.", turn.Output?.ToJsonString(), StringComparison.Ordinal);
-        Assert.True(Has(turn, "c:", "line-2"));
+        Assert.True(Has(turn, "c:", "line-2"), string.Join(Environment.NewLine, turn.Recorded));
         Assert.Single(Entries(turn, "i:", "line-1"));
+        Assert.Single(Entries(turn, "i:", "root"));
     }
 
-    [Fact]
-    public async Task Under_ContinueWithIncidents_the_other_branch_runs_and_the_run_finishes_with_the_incident()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Under_Fault_another_branch_can_reach_its_wait_but_does_not_hold_the_run_open(bool installed)
+    {
+        var wait = Node("line-2", Types.Event, [Literal("EventName", "approval", "String")]);
+        var turn = await RunAsync(IncidentStrategyBuiltIns.FaultReference, installed, wait);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("acme.line.invalid", turn.SubStatus);
+        Assert.Single(Entries(turn, "i:", "line-1"));
+        Assert.Single(Entries(turn, "i:", "root"));
+        Assert.Single(Entries(turn, "x:", "line-2"));
+        Assert.False(Has(turn, "c:", "line-2"));
+        Assert.Empty(turn.Native.Waits);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Under_ContinueWithIncidents_the_other_branch_runs_and_the_run_finishes_with_the_incident(bool installed)
     {
         // The designer's runtime left this run Running with the Parallel faulted; ADR 0101 decision 3 finishes it.
-        var turn = await RunAsync(IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
+        var turn = await RunAsync(IncidentStrategyBuiltIns.ContinueWithIncidentsReference, installed);
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.True(Has(turn, "c:", "line-2"));
         Assert.True(Has(turn, "c:", "root"));
         Assert.Single(Entries(turn, "i:", "line-1"));
+        Assert.Empty(Entries(turn, "i:", "root"));
         Assert.False(Has(turn, "x:", "line-1"));
     }
 
@@ -208,17 +232,31 @@ public sealed class IncidentStrategyKernelTests
         Assert.Contains("Incident strategy 'Fault' version 2", refused.Message, StringComparison.Ordinal);
     }
 
-    private static Task<NativeTurn> RunAsync(IncidentStrategyReference strategy) =>
-        NativeTurn.StartAsync(NativeExecutableMapper.Map(WithIncidentStrategy(Executable(Lines()), strategy)));
+    private static async Task<NativeTurn> RunAsync(IncidentStrategyReference strategy, bool installed, ExecutableNode? sibling = null)
+    {
+        var executable = WithIncidentStrategy(Executable(Lines(sibling: sibling)), strategy);
+        if (!installed)
+            return await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+            activityRegistry: services.GetRequiredService<Elsa.Activities.IActivityRegistry>());
+        Assert.Equal(typeof(HostedComposite), workflow.Root.Type);
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
+        });
+        return await NativeTurn.StartAsync(model, workflow);
+    }
 
     // acme.import-orders: two order lines side by side; line 1 faults.
-    private static ExecutableNode Lines(int? threshold = null) => Node("root", Types.Parallel,
+    private static ExecutableNode Lines(int? threshold = null, ExecutableNode? sibling = null) => Node("root", Types.Parallel,
         threshold is { } given ? [Literal("Threshold", given, "Int32")] : null,
         structure: Structure("elsa.parallel.structure", new
         {
             branches = new[] { new { name = "line-1", activity = "line-1" }, new { name = "line-2", activity = "line-2" } }
         }),
-        slots: [Slot("Parallel.Branch[line-1]", Fault("line-1")), Slot("Parallel.Branch[line-2]", WriteLine("line-2", Literal("text", "Order line 2 imported.")))]);
+        slots: [Slot("Parallel.Branch[line-1]", Fault("line-1")), Slot("Parallel.Branch[line-2]", sibling ?? WriteLine("line-2", Literal("text", "Order line 2 imported.")))]);
 
     private static ExecutableNode Fault(string id) =>
         Node(id, Types.Fault, [Literal("code", "acme.line.invalid", "String"), Literal("message", "Order line 1 is invalid.", "String")]);

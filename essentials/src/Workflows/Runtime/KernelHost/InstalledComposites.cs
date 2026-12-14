@@ -55,9 +55,11 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
                 Faulted = child.Faulted
             }));
 
-    public void OnChildFaulted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildFaulted child) =>
-        Run(composite, context, (activity, adapted) => activity.OnChildFaulted(adapted,
-            new Contracts.ChildFaulted(child.Frame, child.Node, new Contracts.ActivityFault(child.Fault.Code, child.Fault.Message), child.Tag)));
+    public void OnChildFaulted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildFaulted child)
+    {
+        var delivered = new Contracts.ChildFaulted(child.Frame, child.Node, new Contracts.ActivityFault(child.Fault.Code, child.Fault.Message), child.Tag);
+        Run(composite, context, (activity, adapted) => activity.OnChildFaulted(adapted, delivered), delivered);
+    }
 
     public string? IterationOf(Native.NativeHostedComposite composite, JsonNode? state, Native.NativeChildActivation child)
     {
@@ -120,7 +122,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     private static readonly JsonElement NullStructure = JsonSerializer.SerializeToElement<object?>(null);
 
     private void Run(Native.NativeHostedComposite composite, Native.CompositeContext context,
-        Action<Contracts.CompositeActivity, Contracts.CompositeContext> callback)
+        Action<Contracts.CompositeActivity, Contracts.CompositeContext> callback, Contracts.ChildFaulted? deliveredFault = null)
     {
         try
         {
@@ -138,7 +140,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
                 return;
             }
             Bind(activity, context);
-            var adapted = new Context(context, composite, activity.StateVersion);
+            var adapted = new Context(context, composite, activity.StateVersion, deliveredFault);
             callback(activity, testContext?.Invoke(context, adapted) ?? adapted);
         }
         // A binding that does not evaluate is the engine's to fault, naming the node and the input; the children go first.
@@ -161,8 +163,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
                 $"'{composite.Activity}' neither completed nor left a child running or scheduled, so it would wait for nothing. Complete it, fault it, or schedule a child in each callback."));
     }
 
-    // A composite that faults takes its running and scheduled children with it, under either incident strategy: under
-    // Fault the engine keeps a faulted frame as its incident and would otherwise let its children run on.
+    // A direct composite fault cancels its children. Propagating a delivered child fault leaves the drain to the incident strategy.
     private static void FaultWithChildren(Native.CompositeContext context, Native.ActivityFault fault)
     {
         foreach (var activation in context.Activations) context.Cancel(activation.Frame);
@@ -248,7 +249,8 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     }
 
     /// <summary>The public contract's context over the engine's context of one callback.</summary>
-    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion) : Contracts.CompositeContext
+    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion,
+        Contracts.ChildFaulted? deliveredFault) : Contracts.CompositeContext
     {
         public override string ActivityId => native.Node.Id;
 
@@ -330,6 +332,14 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         {
             RequireLive();
             FaultWithChildren(native, new Native.ActivityFault(fault.Code, fault.Message));
+        }
+
+        protected override void PropagateChildFault(Contracts.ChildFaulted child)
+        {
+            RequireLive();
+            if (!ReferenceEquals(child, deliveredFault))
+                throw new InvalidOperationException("The composite can propagate only the fault delivered to its current callback.");
+            native.Fault(new Native.ActivityFault(child.Fault.Code, child.Fault.Message));
         }
 
         public override void Record(JsonElement entry) =>
