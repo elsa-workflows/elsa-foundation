@@ -41,9 +41,9 @@ public sealed class NativeEventFlowchartEntryTests
     [Fact]
     public async Task A_selected_Event_with_no_payload_enters_a_supported_loop_after_rehydration()
     {
-        var workflow = Wf.Workflow("workflow", Wf.Flowchart("root",
+        var workflow = Wf.Workflow("workflow", TestWf.Flowchart("root",
             [Wf.SetOutput("start", "result", "default"), Wf.Event("event", "orders"),
-                Wf.Flowchart("loop", [Wf.SetOutput("a", "result", "a"), Wf.SetOutput("b", "result", "b")],
+                TestWf.Flowchart("loop", [Wf.SetOutput("a", "result", "a"), Wf.SetOutput("b", "result", "b")],
                     [new("a", "b"), new("b", "a")])],
             [new("event", "loop")]));
         var host = Model(workflow, events: true);
@@ -72,7 +72,7 @@ public sealed class NativeEventFlowchartEntryTests
     private static NativeExecutionModel Model(Workflow workflow, bool events) =>
         new(new WorkflowRegistry().Add(workflow), new() { AuthoredEventStarts = events });
 
-    private static Workflow StockWorkflow() => Wf.Workflow("workflow", Wf.Flowchart("root",
+    private static Workflow StockWorkflow() => Wf.Workflow("workflow", TestWf.Flowchart("root",
         [Wf.SetOutput("start", "result", "default"), Wf.Event("aa-event", "orders"), Wf.HttpEndpoint("zz-http", "/orders"),
             Wf.SetOutput("http-output", "result", "http"),
             Wf.SetOutput("a", "result", "a"), Wf.SetOutput("b", "result", "b")],

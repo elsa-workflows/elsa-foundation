@@ -302,7 +302,12 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 ? Native.Transition.Selecting(result, outcomes)
                 : new Native.Transition(Native.TransitionKind.Complete, result, transition.Outcome ?? "Done");
             if (transition.Effects is { Count: > 0 } exits)
-                completed = completed.With(new Native.ExitEffect([.. exits.Cast<Contracts.Effect.BodyExit>().Select(exit => exit.Outcome)]));
+            {
+                var selection = exits.Cast<Contracts.Effect.BodyExit>().ToArray();
+                var computed = selection[0].ComputedSelection;
+                var source = computed is { } json ? new Native.ComputedExit(json.GetRawText(), $"'{call.Node}'") : null;
+                completed = completed.With(new Native.ExitEffect([.. selection.Select(exit => exit.Outcome)], source));
+            }
             return transition.Result is { ValueKind: JsonValueKind.Null }
                 ? completed with { HasExplicitNullResult = true }
                 : completed;

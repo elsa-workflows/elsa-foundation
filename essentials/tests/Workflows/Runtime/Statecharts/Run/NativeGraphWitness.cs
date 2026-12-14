@@ -97,7 +97,7 @@ internal sealed class NativeGraphWitness(string mode, bool nested, string phase,
         { Entry = Work("entry-" + n.Id, "entry"), Exit = Work("exit-" + n.Id, "exit") }).ToArray(),
             profile.Rules.Select(r => r with { Action = Work("action-" + r.Id, "transition") }).ToArray());
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(graph))).With(children.ToArray());
-        var root = nested ? Wf.Flowchart("outer", [machine, Wf.Set("returned", "returned", "yes")], [new("machine", "returned")]) : machine;
+        var root = nested ? TestWf.Flowchart("outer", [machine, Wf.Set("returned", "returned", "yes")], [new("machine", "returned")]) : machine;
         NativeWorkflows.Registry.Add(Wf.Workflow("native-graph-proof", root));
         Apply(new("take", Actor.Id));
         Add(new("start", _target, Kinds.Start, Start: NativeModel.Spec("native-graph-proof", mode) with { Creation = new(1, 0, "native-graph") })); Drain();

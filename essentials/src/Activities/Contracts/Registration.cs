@@ -16,6 +16,8 @@ public sealed record ActivityInputDescriptor(
     bool WorkflowReference = false, string? ConnectionType = null)
 {
     public bool IsNullable { get; init; }
+    [JsonIgnore]
+    public bool OmitNullLiteral { get; init; }
     public string? CollectionKind { get; init; }
     public SecretBindingRefusalReason? SecretBindingRefusal { get; init; }
     public string? DisplayName { get; init; }

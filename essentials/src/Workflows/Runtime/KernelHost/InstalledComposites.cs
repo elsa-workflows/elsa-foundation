@@ -217,6 +217,12 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     {
         migrated = false;
         if (stored is not JsonObject envelope) return null;
+        if (!envelope.ContainsKey(VersionMember) && !envelope.ContainsKey(StateMember) &&
+            Contracts.CompositeStructureCompatibility.LegacyFrameType(activity.GetType()) is not null)
+        {
+            migrated = true;
+            return activity.MigrateState(0, ToElement(envelope)!.Value);
+        }
         var version = envelope[VersionMember]?.GetValue<int>() ?? activity.StateVersion;
         var state = ToElement(envelope[StateMember]);
         if (version == activity.StateVersion || state is not { } current) return state;

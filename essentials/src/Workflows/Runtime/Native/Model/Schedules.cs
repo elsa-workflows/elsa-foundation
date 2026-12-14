@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Kernel.Graph;
 using Models = Kernel.Model.Contracts;
 
 namespace Kernel.Native;
@@ -106,16 +105,14 @@ public sealed class NativeSchedules
         }
         if (node.Type == typeof(HostedComposite))
         {
-            foreach (var child in node.CompositeStartChildren)
+            foreach (var child in node.CompositeDirectStarts) yield return child;
+            foreach (var child in node.CompositeStartChildren.Concat(node.CompositeScheduledStartPaths))
                 foreach (var start in StartPath(child)) yield return start;
             yield break;
         }
-        if (node.Type != typeof(Flowchart)) yield break;
-        foreach (var child in node.Children.Where(child => !node.Connections.Any(c => c.Target == child.Id))) yield return child;
-        FlowchartNode? entry;
-        try { entry = Flowchart.GraphOf(node).SelectStartNode(); }
-        catch (Exception refused) when (refused is Kernel.Graph.Exceptions.FlowchartExecutionException or ArgumentException) { yield break; }
-        if (entry is not null && node.Children.FirstOrDefault(c => c.Id == entry.NodeId) is { } first)
+        if (PrototypeCompositeShape.GraphEntries(node) is not { } graph) yield break;
+        foreach (var child in graph.ScheduledEntries(node)) yield return child;
+        if (graph.ScheduledStartPath(node) is { } first)
             foreach (var start in StartPath(first)) yield return start;
     }
 

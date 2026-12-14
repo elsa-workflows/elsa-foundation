@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Kernel.Graph.Exceptions;
 
 namespace Kernel.Native;
 
@@ -149,17 +148,13 @@ public sealed class HttpRoutes
     // loop that comes back to it would wait there on the start route's own key, and no request could reach that wait.
     // A graph the engine refuses has no entry; its run faults on its own.
     /// <summary>Where a run begins: the root, a composite's declared start children, or an entry of the Flowchart.</summary>
-    internal static IEnumerable<Node> StartsOf(Node root, Func<Node, Node, bool>? flowchartEntry = null)
+    internal static IEnumerable<Node> StartsOf(Node root, bool events = false)
     {
         if (root.Children.Count == 0) return [root];
         if (PrototypeCompositeShape.StartChildren(root) is { } standalone) return standalone;
         if (root.Type == typeof(HostedComposite))
-            return root.CompositeStartChildren.SelectMany(child => StartsOf(child, flowchartEntry));
-        if (root.Type != typeof(Flowchart)) return [root];
-        try { _ = Flowchart.GraphOf(root); }
-        catch (Exception refused) when (refused is FlowchartExecutionException or ArgumentException) { return []; }
-        flowchartEntry ??= Flowchart.IsEntry;
-        return root.Children.Where(child => flowchartEntry(root, child));
+            return root.CompositeDirectStarts.Concat(root.CompositeStartChildren.SelectMany(child => StartsOf(child, events)));
+        return PrototypeCompositeShape.GraphEntries(root)?.DirectStarts(root, events) ?? [root];
     }
 
     private static string Method(Node node) => node.Inputs.GetValueOrDefault("Method") is LiteralBinding { Value: { } m } ? m.GetValue<string>() : "POST";

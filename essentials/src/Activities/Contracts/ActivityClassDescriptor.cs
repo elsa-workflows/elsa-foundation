@@ -109,6 +109,7 @@ internal static class ActivityClassDescriptor
         {
             CollectionKind = reference.CollectionKind.ToString(),
             IsNullable = new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable,
+            OmitNullLiteral = input.OmitNullLiteral,
             SecretBindingRefusal = refusal?.Reason,
             DisplayName = input.DisplayName ?? property.Name,
             Description = input.Description,

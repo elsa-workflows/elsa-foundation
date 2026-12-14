@@ -53,7 +53,7 @@ internal sealed class LifecycleWitness(string mode, bool nested, bool reverse, b
         children.Add(TestWf.Sequence("reset-E", Wf.Event("reset-wait", "reset-E"), Wf.Set("reset-read", "reset-read", Binding.Var("counter")), Wf.Set("reset-change", "counter", 1)));
         children.Add(Wf.Set("should-not-run", "escaped", true));
         var session = Wf.Node<ScopeStages>("session").With(children.ToArray());
-        var root = nested ? Wf.Flowchart("outer", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;
+        var root = nested ? TestWf.Flowchart("outer", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;
         NativeWorkflows.Registry.Add(Wf.Workflow("lexical-lifecycle", root, ("outer", 9)));
         Apply(new("take", Actor.Id)); Add(new("start", _target, Kinds.Start, Start: NativeModel.Spec("lexical-lifecycle", mode) with { Creation = new(1, 0, "scopes") })); Drain();
         _frame = Native.Frames.Values.Single(f => f.Node == "session").Id;

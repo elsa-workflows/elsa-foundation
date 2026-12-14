@@ -9,12 +9,26 @@ public static class CompositeMutations
     public static CompositeContext RepeatJoin(CompositeContext context, Action reportCompletion) =>
         new RepeatedJoinContext(context, reportCompletion);
 
+    /// <summary>Applies graph mutations in a conformance run without changing the registered composite contract.</summary>
+    public static CompositeContext MutateFlowchart(CompositeContext context, int graphFlaws, bool turnLocalJoinOrdinal) =>
+        new FlowchartMutationContext(context, graphFlaws, turnLocalJoinOrdinal);
+
     private sealed class RepeatedJoinContext(CompositeContext context, Action reportCompletion)
-        : CompositeContext, ICompositeCompletionMutation
+        : CompositeContextDecorator(context), ICompositeCompletionMutation
     {
         bool ICompositeCompletionMutation.AllowsRepeatedCompletion => true;
         void ICompositeCompletionMutation.ReportCompletionWithoutEndingActivation() => reportCompletion();
+    }
 
+    private sealed class FlowchartMutationContext(CompositeContext context, int graphFlaws, bool turnLocalJoinOrdinal)
+        : CompositeContextDecorator(context), IFlowchartMutation
+    {
+        int IFlowchartMutation.GraphFlaws => graphFlaws;
+        bool IFlowchartMutation.TurnLocalJoinOrdinal => turnLocalJoinOrdinal;
+    }
+
+    private abstract class CompositeContextDecorator(CompositeContext context) : CompositeContext
+    {
         public override string ActivityId => context.ActivityId;
         public override string ActivationId => context.ActivationId;
         public override IReadOnlyList<ChildActivation> Running => context.Running;

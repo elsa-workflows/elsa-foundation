@@ -1050,8 +1050,17 @@ Elsa.Workflows.Runtime.Core.Contracts.ISchedulerStateStore.SaveAsync(Elsa.Workfl
 Elsa.Workflows.Runtime.Core.Contracts.IStimulusRouter
 Elsa.Workflows.Runtime.Core.Contracts.IStimulusRouter.RouteAsync(Elsa.Workflows.Runtime.Core.Models.StimulusDispatchRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.StimulusRoutingResult!>
 Elsa.Workflows.Runtime.Core.Contracts.IStructuralStartEntryProvider
+Elsa.Workflows.Runtime.Core.Contracts.IStructuralStartEntryProvider.Prepare(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! composite) -> Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparation?
 Elsa.Workflows.Runtime.Core.Contracts.IStructuralStartEntryProvider.SelectStartChild(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! composite, string! triggerNodeId) -> Elsa.Workflows.Runtime.Core.Models.ExecutableNode?
 Elsa.Workflows.Runtime.Core.Contracts.IStructuralStartEntryProvider.StructureKind.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparation
+Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparation.DirectStartChildren.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparation.ScheduledStartPaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparation.StructuralPreparation(System.Text.Json.JsonElement structure, System.Collections.Generic.IReadOnlyList<string!>! directStartChildren, System.Collections.Generic.IReadOnlyList<string!>! scheduledStartPaths) -> void
+Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparation.Structure.get -> System.Text.Json.JsonElement
+Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparationException
+Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparationException.Node.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparationException.StructuralPreparationException(string! node, string! message) -> void
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRootCanceller
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRootCanceller.RequestCancelAsync(string! testRunId, string! workflowExecutionId, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionPartition! partition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchResult?>
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunTargetCleaner

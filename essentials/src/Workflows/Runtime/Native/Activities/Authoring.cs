@@ -447,9 +447,10 @@ internal static class RegisteredLeaf
             var message = cause.GetType().FullName + ": " + cause.Message;
             return Fault("exception", message[..Math.Min(message.Length, 2048)]);
         }
-        // A host answers Complete, Fault or Cancel and sends nothing: anything else would wait without a trigger or run an
-        // effect the mapper never checked.
-        if (transition.Effects is { Count: > 0 })
+        // A boundary exit belongs to a completed inline leaf. Other effects are still out of scope for installed leaves.
+        if (transition.Effects is { Count: > 0 } effects &&
+            (transition.Kind != TransitionKind.Complete || leaf.Background is not null || leaf.AccessesWorkflowState ||
+             effects is not [ExitEffect { Outcomes.Count: > 0 }]))
             return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects, which an installed activity cannot send.");
         if (transition.Kind == TransitionKind.Suspend)
             return Fault("hosted.suspend-unsupported", $"'{activity}' did not finish when it ran, and this host does not run installed activities that wait yet.");

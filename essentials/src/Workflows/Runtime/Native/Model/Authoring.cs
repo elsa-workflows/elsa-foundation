@@ -200,7 +200,10 @@ public sealed class Node(string id, Type type)
     /// composite reads (spec 1265). Part of the node's recovery material.
     /// </summary>
     internal JsonNode? Structure { get; init; }
+    internal JsonNode? PreparedStructure { get; set; }
     internal IReadOnlyList<Node> CompositeStartChildren { get; set; } = [];
+    internal IReadOnlyList<Node> CompositeDirectStarts { get; set; } = [];
+    internal IReadOnlyList<Node> CompositeScheduledStartPaths { get; set; } = [];
     internal IReadOnlyDictionary<string, NativeCompositeVariable>? CompositeVariables { get; set; }
     internal bool? RegisteredFirstBurst { get; init; }
     internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
@@ -251,7 +254,7 @@ public sealed class Workflow
             else if (node.Cases.Count != 0) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' has cases and is no Switch.");
             if (node.Type == typeof(GraphActivity)) GraphActivity.Validate(node, id);
             else if (node.Graph is not null) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' declares a boundary and is no GraphActivity.");
-            if (node.Type == typeof(Complete)) GraphActivity.ValidateExit(node, Boundary(parent), id);
+            if (typeof(IPrototypeBoundaryExit).IsAssignableFrom(node.Type)) GraphActivity.ValidateExit(node, Boundary(parent), id);
             if (node.Type == typeof(SetOutput))
             {
                 var boundary = Boundary(parent);

@@ -73,7 +73,7 @@ internal static partial class NativeHttpEdgeChecks
                 Wf.HttpEndpoint("resume", "greet-later/resume", "GET"),
                 Wf.Respond("greeting", Binding.Expr("$resume.Query.name + '@' + $resume.Headers['x-tenant']"),
                     headers: Binding.Literal(new JsonObject { ["X-Resumed"] = "yes" })))))
-            .Add(Wf.Workflow("designed", Wf.Flowchart("flow",
+            .Add(Wf.Workflow("designed", TestWf.Flowchart("flow",
                 [Wf.Respond("accepted", Binding.Expr("'accepted ' + $start.Query.id"), status: 201), Wf.HttpEndpoint("start", "designed")],
                 [new Connection("start", "accepted")])))
             .Add(Wf.Workflow("enrich", TestWf.Sequence("main", Wf.HttpEndpoint("start", "orders/{id}/enrich"),

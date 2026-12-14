@@ -175,7 +175,7 @@ internal static partial class NativeHttpEdgeChecks
     }
 
     // A Flowchart that answers its caller with the outcome SendHttpRequest completed on and the response it returned.
-    private static Workflow Sends(string id, Node send) => Wf.Workflow(id, Wf.Flowchart("flow",
+    private static Workflow Sends(string id, Node send) => Wf.Workflow(id, TestWf.Flowchart("flow",
         [send, .. SendOutcomes.Select(outcome => Wf.Respond($"on-{outcome}", Binding.Result(send.Id), contentType: "application/json",
             headers: Binding.Literal(new JsonObject { ["X-Outcome"] = outcome })))],
         [.. SendOutcomes.Select(outcome => new Connection(send.Id, $"on-{outcome}", outcome))]));

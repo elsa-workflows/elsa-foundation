@@ -1267,7 +1267,7 @@ internal static class PostgresShippedFormatChecks
         image.State is { } state && Json.Read<NativeState>(state).Variables.GetValueOrDefault(name) is JsonValue value ? value.ToString() : null;
 
     // A send, then one variable assignment per outcome, which names the outcome it followed.
-    private static Workflow Records(string id, Node send) => Wf.Workflow(id, Wf.Flowchart("flow",
+    private static Workflow Records(string id, Node send) => Wf.Workflow(id, TestWf.Flowchart("flow",
         [send, .. Outcomes.Select(outcome => Wf.Set($"on-{outcome}", "outcome", outcome))],
         [.. Outcomes.Select(outcome => new Connection(send.Id, $"on-{outcome}", outcome))]));
 

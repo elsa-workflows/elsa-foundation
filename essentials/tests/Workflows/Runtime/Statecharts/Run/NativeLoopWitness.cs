@@ -29,7 +29,7 @@ internal static class NativeLoopWitness
             ("InternalExecution", Binding.Literal(new InternalExecutionSettings(4, "internal", new() { ["cycle"] = "enabled" }))))
             .With(Control(), Wf.Node<ChartMark>("action", ("Name", Binding.Literal("cycle")), ("Local", Binding.Literal(17))));
         var root = repair ? TestWf.Parallel("parallel", null,
-            Wf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]),
+            TestWf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]),
             TestWf.Sequence("repair", Wf.Event("repair-wait", "stop-cycle"), Wf.Set("disable", "enabled", false))) : machine;
         var wf = Wf.Workflow("machine-inbox", root, ("enabled", true)); wf.InterventionRequested = true;
         using var registration = Register(wf); h.Start(mode);

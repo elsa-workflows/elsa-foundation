@@ -33,7 +33,7 @@ internal static class NativeOutcomeWitness
     }
     private static Node Mark(string id) => Wf.Node<ChartMark>(id, ("Name", Binding.Literal(id)), ("Local", Binding.Literal(17)));
     internal static Node Root(Node machine, bool nested) => nested
-        ? Wf.Flowchart("flow", [machine, Wf.Set("kept", "branch", "KeepResource"), Wf.Set("released", "branch", "ReleaseResource"), Wf.Set("legacy", "branch", "Done")],
+        ? TestWf.Flowchart("flow", [machine, Wf.Set("kept", "branch", "KeepResource"), Wf.Set("released", "branch", "ReleaseResource"), Wf.Set("legacy", "branch", "Done")],
             [new("machine", "kept", "KeepResource"), new("machine", "released", "ReleaseResource"), new("machine", "legacy", "Done")]) : machine;
     internal static void Run()
     {

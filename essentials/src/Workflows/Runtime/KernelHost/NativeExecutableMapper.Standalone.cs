@@ -43,6 +43,7 @@ public static partial class NativeExecutableMapper
             return true;
         }
 
-        internal override Exception Refuse(string reason) => NativeMappingRefusedException.Activity(node.Id, reason);
+        internal override Exception Refuse(string reason, string? refusedNode = null) =>
+            NativeMappingRefusedException.Activity(refusedNode ?? node.Id, reason);
     }
 }

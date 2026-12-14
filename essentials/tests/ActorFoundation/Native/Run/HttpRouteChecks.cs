@@ -57,22 +57,22 @@ internal static class HttpRouteChecks
         var routes = new HttpRoutes(new WorkflowRegistry()
             .Add(Wf.Workflow("at-root", Wf.HttpEndpoint("in", "root")))
             .Add(Wf.Workflow("in-sequence", TestWf.Sequence("main", Wf.HttpEndpoint("in", "sequence"), Wf.Respond("out", "ok"))))
-            .Add(Wf.Workflow("flowchart", Wf.Flowchart("flow",
+            .Add(Wf.Workflow("flowchart", TestWf.Flowchart("flow",
                 [Wf.Respond("out", "ok"), Wf.HttpEndpoint("in", "flowchart", "GET")],
                 [new Connection("in", "out")])))
-            .Add(Wf.Workflow("flowchart-mid", Wf.Flowchart("flow",
+            .Add(Wf.Workflow("flowchart-mid", TestWf.Flowchart("flow",
                 [TestWf.WriteLine("first", "before"), Wf.HttpEndpoint("in", "flowchart-mid"), Wf.Respond("out", "ok")],
                 [new Connection("first", "in"), new Connection("in", "out")])))
-            .Add(Wf.Workflow("flowchart-loop", Wf.Flowchart("flow",
+            .Add(Wf.Workflow("flowchart-loop", TestWf.Flowchart("flow",
                 [Wf.HttpEndpoint("in", "flowchart-loop"), Wf.Respond("out", "ok")],
                 [new Connection("in", "out"), new Connection("out", "in")])))
-            .Add(Wf.Workflow("flowchart-entries", Wf.Flowchart("flow",
+            .Add(Wf.Workflow("flowchart-entries", TestWf.Flowchart("flow",
                 [TestWf.WriteLine("stray", "left over"), Wf.HttpEndpoint("in-a", "entry-a", "GET"), Wf.HttpEndpoint("in-b", "entry-b"), Wf.Respond("out", "ok")],
                 [new Connection("in-a", "out"), new Connection("in-b", "out")])))
-            .Add(Wf.Workflow("flowchart-expression", Wf.Flowchart("flow",
+            .Add(Wf.Workflow("flowchart-expression", TestWf.Flowchart("flow",
                 [Wf.HttpEndpoint("in", Binding.Expr("'computed'")), Wf.HttpEndpoint("literal", "expression-sibling"), Wf.Respond("out", "ok")],
                 [new Connection("in", "out"), new Connection("literal", "out")])))
-            .Add(Wf.Workflow("flowchart-broken", Wf.Flowchart("flow",
+            .Add(Wf.Workflow("flowchart-broken", TestWf.Flowchart("flow",
                 [Wf.HttpEndpoint("in", "flowchart-broken")],
                 [new Connection("in", "missing")]))));
         check(routes.TryStart("POST", "root", out var root) && root == ("at-root", "in") &&
@@ -103,7 +103,7 @@ internal static class HttpRouteChecks
               twice.Message.Contains("POST /orders", StringComparison.Ordinal),
             $"two definitions that start on one method and path are refused, naming both ({twice?.Message})");
 
-        var spelled = Refused(new WorkflowRegistry().Add(Wf.Workflow("a", Wf.Flowchart("flow",
+        var spelled = Refused(new WorkflowRegistry().Add(Wf.Workflow("a", TestWf.Flowchart("flow",
             [Wf.Respond("out", "a"), Wf.HttpEndpoint("entry", "orders", "POST")], [new Connection("entry", "out")])))
             .Add(Starts("b", "in", " /Orders/ ", "post")));
         check(spelled is { Method: "POST", Path: "orders", First: ("a", "entry"), Second: ("b", "in") },
@@ -123,7 +123,7 @@ internal static class HttpRouteChecks
               new HttpRoutes(methods).TryStart("POST", "orders", out var write) && write.Workflow == "write",
             "one path starts different definitions on different methods");
 
-        var inOne = Refused(new WorkflowRegistry().Add(Wf.Workflow("both", Wf.Flowchart("flow",
+        var inOne = Refused(new WorkflowRegistry().Add(Wf.Workflow("both", TestWf.Flowchart("flow",
             [Wf.HttpEndpoint("first", "same"), Wf.HttpEndpoint("second", "same"), Wf.Respond("out", "x")],
             [new Connection("first", "out"), new Connection("second", "out")]))));
         check(inOne is { First: ("both", "first"), Second: ("both", "second") } && inOne.Message.Contains("two endpoints", StringComparison.Ordinal),
@@ -143,7 +143,7 @@ internal static class HttpRouteChecks
 
     private static async Task FlowchartStartAsync(Action<bool, string> check)
     {
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("designed", Wf.Flowchart("flow",
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("designed", TestWf.Flowchart("flow",
             [TestWf.WriteLine("note", "a stray node listed first"), Wf.HttpEndpoint("in", "designed").Capture("order", "Body"),
                 Wf.HttpEndpoint("lookup", "designed/lookup", "GET"), TestWf.If("check", Binding.Expr("order.id > 0")),
                 Wf.Respond("accepted", Binding.Expr("'accepted ' + order.id"), status: 201), Wf.Respond("refused", "no id", status: 400),
@@ -161,7 +161,7 @@ internal static class HttpRouteChecks
         {
             Node[] nodes = [Wf.HttpEndpoint("in", $"loop/{shape}/{stray}/{head}"), TestWf.If(head, Binding.Expr("n < 3")),
                 Wf.Set(tail, "n", Binding.Expr("n + 1")), Wf.Respond("out", Binding.Expr("'n=' + n"))];
-            registry.Add(Wf.Workflow($"loop-{shape}-{stray}-{head}", Wf.Flowchart("flow",
+            registry.Add(Wf.Workflow($"loop-{shape}-{stray}-{head}", TestWf.Flowchart("flow",
                 stray ? [TestWf.WriteLine("stray", "listed first"), .. nodes] : nodes,
                 [new Connection("in", head), new Connection(head, tail, "True"), new Connection(tail, head), new Connection(head, "out", "False")]),
                 ("n", 0)));

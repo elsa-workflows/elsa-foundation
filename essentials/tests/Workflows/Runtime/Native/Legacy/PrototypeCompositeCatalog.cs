@@ -13,6 +13,8 @@ public static class PrototypeCompositeCatalog
         ["Elsa.While"] = typeof(While),
         ["Elsa.Do"] = typeof(Do),
         ["Elsa.Parallel"] = typeof(Parallel),
+        ["Elsa.Flowchart"] = typeof(Flowchart),
+        ["Elsa.Complete"] = typeof(Complete),
     };
 
     public static Type? Find(string key) => Supported.GetValueOrDefault(key);

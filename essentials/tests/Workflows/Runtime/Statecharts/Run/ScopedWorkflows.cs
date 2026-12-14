@@ -47,7 +47,7 @@ internal sealed class ScopedWorkflows(string mode, bool nested, bool reverse)
     }
     private void StartNode(Node machine)
     {
-        var root = nested ? Wf.Flowchart("outer", [machine, Wf.Set("returned", "returned", true)], [new(machine.Id, "returned")]) : machine;
+        var root = nested ? TestWf.Flowchart("outer", [machine, Wf.Set("returned", "returned", true)], [new(machine.Id, "returned")]) : machine;
         NativeWorkflows.Registry.Add(Wf.Workflow("scoped-workflow", root, ("outer", 99)));
         Apply(new("take", Actor.Id));
         Add(new("start", _target, Kinds.Start, Start: NativeModel.Spec("scoped-workflow", mode))); Drain();

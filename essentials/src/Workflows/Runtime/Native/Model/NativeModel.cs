@@ -1461,7 +1461,7 @@ public sealed partial class CompositeContext
     /// <summary>The host's runner for installed composites, or null where the host runs none.</summary>
     internal INativeHostedComposites? HostedComposites => _burst.HostedComposites;
     /// <summary>The structure publication compiled for this node, or null.</summary>
-    internal JsonNode? Structure => Node.Structure;
+    internal JsonNode? Structure => Node.PreparedStructure ?? Node.Structure;
     /// <summary>The committed state as it is stored, or null before the first write.</summary>
     internal JsonNode? RawState { get => _frame.State; set => _frame.State = value; }
     /// <summary>This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.</summary>

@@ -47,7 +47,7 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
             var a = Owner("A", false); var b = Owner("B", kind == "fault-absorbed");
             root = kind == "fault-absorbed" ? TestWf.Parallel("pair", 1, a, b) : Wf.Node<ScopePair>("pair").With(a, b);
         }
-        if (nested) root = Wf.Flowchart("outer", [root, Wf.Set("returned", "returned", true)], [new(root.Id, "returned")]);
+        if (nested) root = TestWf.Flowchart("outer", [root, Wf.Set("returned", "returned", true)], [new(root.Id, "returned")]);
         NativeWorkflows.Registry.Add(Wf.Workflow("scope-ownership", root));
         Apply(new("take", Actor.Id)); Add(new("start", _target, Kinds.Start, Start: NativeModel.Spec("scope-ownership", mode) with { Creation = new(1, 0, "ownership") })); Drain();
         if (kind.StartsWith("queued-", StringComparison.Ordinal))

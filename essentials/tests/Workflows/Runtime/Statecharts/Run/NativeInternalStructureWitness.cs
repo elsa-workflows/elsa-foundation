@@ -74,7 +74,7 @@ internal static class NativeInternalStructureWitness
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(new StructuralDefinition(nodes.ToArray(), rules.ToArray()))),
             ("InputInbox", Binding.Literal(new MachineInboxSettings(3, 8, 120000))),
             ("InternalExecution", Binding.Literal(new InternalExecutionSettings(16, "internal", conditions)))).With(children.ToArray());
-        var wf = Wf.Workflow("machine-inbox", nested ? Wf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine);
+        var wf = Wf.Workflow("machine-inbox", nested ? TestWf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine);
         wf.InterventionRequested = true; using var registration = Register(wf); h.Start(mode);
         string Frame() => h.State.Frames.Values.Single(f => f.Node == "machine").Id;
         MachineState Chart() => h.State.Frames[Frame()].State!.Deserialize<MachineState>()!;

@@ -74,7 +74,7 @@ internal sealed class PhaseWitness(string mode, bool nested, string phase, strin
              new("Editorial", "advance", "EditorDone", "work-E"), new("Legal", "advance", "LegalDone", "work-L"),
              new("Review", "finish", "Done"), new("After", "finish", "Done")]);
         var machine = Wf.Node<StateMachine>("machine", ("ChartDefinition", Binding.Literal(definition))).With(children.ToArray());
-        var root = nested ? Wf.Flowchart("outer", [machine, Wf.Set("returned", "returned", "yes")], [new("machine", "returned")]) : machine;
+        var root = nested ? TestWf.Flowchart("outer", [machine, Wf.Set("returned", "returned", "yes")], [new("machine", "returned")]) : machine;
         NativeWorkflows.Registry.Add(Wf.Workflow("phase-proof", root, ("shared", "initial")));
         Apply(new("take", Actor.Id));
         Add(new("start", _target, Kinds.Start, Start: NativeModel.Spec("phase-proof", mode) with { Creation = new(1, 0, "phase") }));

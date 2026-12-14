@@ -117,6 +117,8 @@ Elsa.Activities.ActivityInputAttribute.IsSensitive.get -> bool
 Elsa.Activities.ActivityInputAttribute.IsSensitive.init -> void
 Elsa.Activities.ActivityInputAttribute.Key.get -> string?
 Elsa.Activities.ActivityInputAttribute.Key.init -> void
+Elsa.Activities.ActivityInputAttribute.OmitNullLiteral.get -> bool
+Elsa.Activities.ActivityInputAttribute.OmitNullLiteral.init -> void
 Elsa.Activities.ActivityInputAttribute.Options.get -> string![]?
 Elsa.Activities.ActivityInputAttribute.Options.init -> void
 Elsa.Activities.ActivityInputAttribute.OptionsProvider.get -> string?
@@ -158,6 +160,8 @@ Elsa.Activities.ActivityInputDescriptor.IsSensitive.get -> bool
 Elsa.Activities.ActivityInputDescriptor.IsSensitive.init -> void
 Elsa.Activities.ActivityInputDescriptor.Key.get -> string!
 Elsa.Activities.ActivityInputDescriptor.Key.init -> void
+Elsa.Activities.ActivityInputDescriptor.OmitNullLiteral.get -> bool
+Elsa.Activities.ActivityInputDescriptor.OmitNullLiteral.init -> void
 Elsa.Activities.ActivityInputDescriptor.Options.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputOptionDescriptor!>!
 Elsa.Activities.ActivityInputDescriptor.Options.init -> void
 Elsa.Activities.ActivityInputDescriptor.OptionsProvider.get -> string?
@@ -483,6 +487,8 @@ Elsa.Activities.Effect.BackgroundWork.Name.get -> string!
 Elsa.Activities.Effect.BackgroundWork.Name.init -> void
 Elsa.Activities.Effect.BodyExit
 Elsa.Activities.Effect.BodyExit.BodyExit(string! Outcome) -> void
+Elsa.Activities.Effect.BodyExit.ComputedSelection.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Effect.BodyExit.ComputedSelection.init -> void
 Elsa.Activities.Effect.BodyExit.Deconstruct(out string! Outcome) -> void
 Elsa.Activities.Effect.BodyExit.Equals(Elsa.Activities.Effect.BodyExit? other) -> bool
 Elsa.Activities.Effect.BodyExit.Outcome.get -> string!
@@ -1014,6 +1020,7 @@ static Elsa.Activities.ChildCompleted.operator ==(Elsa.Activities.ChildCompleted
 static Elsa.Activities.ChildFaulted.operator !=(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
 static Elsa.Activities.ChildFaulted.operator ==(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
 static Elsa.Activities.CompositeStructureCompatibility.HiddenIterationInput(System.Type! activity, string! name) -> string?
+static Elsa.Activities.CompositeStructureCompatibility.LegacyFrameType(System.Type! activity) -> string?
 static Elsa.Activities.CompositeStructureCompatibility.ReadsPayloadDeclarations(System.Type! activity) -> bool
 static Elsa.Activities.CompositeStructureCompatibility.ReadsVersion(System.Type! activity, string! version) -> bool
 static Elsa.Activities.Effect.BackgroundWork.operator !=(Elsa.Activities.Effect.BackgroundWork? left, Elsa.Activities.Effect.BackgroundWork? right) -> bool

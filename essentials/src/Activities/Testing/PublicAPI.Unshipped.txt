@@ -45,6 +45,7 @@ override Elsa.Activities.Testing.CompositeInputs.ToString() -> string!
 static Elsa.Activities.Testing.ActivityConformance.Check<T>(Elsa.Activities.Testing.ActivityScenario<T!>! scenario) -> System.Threading.Tasks.Task!
 static Elsa.Activities.Testing.CompositeInputs.operator !=(Elsa.Activities.Testing.CompositeInputs? left, Elsa.Activities.Testing.CompositeInputs? right) -> bool
 static Elsa.Activities.Testing.CompositeInputs.operator ==(Elsa.Activities.Testing.CompositeInputs? left, Elsa.Activities.Testing.CompositeInputs? right) -> bool
+static Elsa.Activities.Testing.CompositeMutations.MutateFlowchart(Elsa.Activities.CompositeContext! context, int graphFlaws, bool turnLocalJoinOrdinal) -> Elsa.Activities.CompositeContext!
 static Elsa.Activities.Testing.CompositeMutations.RepeatJoin(Elsa.Activities.CompositeContext! context, System.Action! reportCompletion) -> Elsa.Activities.CompositeContext!
 ~Elsa.Activities.Testing.ActivityScenario<T>.<Clone>$() -> Elsa.Activities.Testing.ActivityScenario<T>!
 ~Elsa.Activities.Testing.ActivityScenario<T>.Equals(Elsa.Activities.Testing.ActivityScenario<T>? other) -> bool

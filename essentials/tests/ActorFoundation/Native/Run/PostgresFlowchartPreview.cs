@@ -199,7 +199,7 @@ internal static class PostgresFlowchartPreview
     }
 
     internal static Workflow Build(bool mergeEarly = false) => Wf.Workflow(Definition,
-        Wf.Flowchart("purchase",
+        TestWf.Flowchart("purchase",
             [Wf.Set("start", "ready", false), TestWf.If("decision", Binding.Expr("input.manualReview")),
              Wf.Node<Approval>("risk"), Wf.Set("bypass", "bypassed", true), Wf.Node<Approval>("finance"),
              Wf.Set("join", "ready", true)],

@@ -35,7 +35,7 @@ internal static class NativeInternalRegionalWitness
             ("InternalExecution", Binding.Literal(new InternalExecutionSettings(8, "internal"))))
             .With(Control(), Wf.Event("start", "regional-start"), Wf.Node<ChartDependency>("dependency", ("Local", Binding.Var("local"))),
                 TestWf.Sequence("e-work", Wf.Event("wait-e", "regional-e"), Wf.Node<ChartMark>("mark-e", ("Name", Binding.Literal("E")), ("Local", Binding.Var("local")))));
-        var wf = Wf.Workflow("machine-inbox", nested ? Wf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine);
+        var wf = Wf.Workflow("machine-inbox", nested ? TestWf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine);
         wf.InterventionRequested = true; using var registration = Register(wf); h.Start(mode);
         var frame = h.State.Frames.Values.Single(f => f.Node == "machine").Id;
         MachineState Chart() => h.State.Frames[frame].State!.Deserialize<MachineState>()!;

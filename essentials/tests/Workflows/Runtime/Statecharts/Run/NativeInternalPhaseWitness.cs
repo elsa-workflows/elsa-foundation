@@ -35,7 +35,7 @@ internal static class NativeInternalPhaseWitness
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(definition)),
             ("InputInbox", Binding.Literal(new MachineInboxSettings(3, 8, 120000))),
             ("InternalExecution", Binding.Literal(new InternalExecutionSettings(8, "internal")))).With(work.ToArray());
-        var wf = Wf.Workflow("machine-inbox", nested ? Wf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine);
+        var wf = Wf.Workflow("machine-inbox", nested ? TestWf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine);
         wf.InterventionRequested = true; using var registration = Register(wf); h.Start(mode);
         var frame = h.State.Frames.Values.Single(f => f.Node == "machine").Id;
         MachineState Chart() => h.State.Frames[frame].State!.Deserialize<MachineState>()!;

@@ -163,7 +163,7 @@ public sealed class KernelShellHttpConnectionTests
                 if (selectsKey)
                     inputs.Add(Compiled.Literal("RequestHeaders", new Dictionary<string, string> { ["Idempotency-Key"] = authoredKey }));
                 var send = Compiled.MapRegisteredHttp(Compiled.Executable(Compiled.SendHttp("send", [.. inputs]))).Root;
-                await serving.ServeHostWorkflowAsync(Wf.Workflow("bound-send", Wf.Flowchart("steps",
+                await serving.ServeHostWorkflowAsync(Wf.Workflow("bound-send", TestWf.Flowchart("steps",
                     [Wf.HttpEndpoint("start", workflowPath), send,
                         Wf.Respond("answer", Binding.Result("send"), contentType: "application/json")],
                     [new Connection("start", "send", "Done"), new Connection("send", "answer", HttpActivityOutcomes.Failed)])), token);

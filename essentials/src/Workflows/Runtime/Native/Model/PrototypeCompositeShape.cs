@@ -12,12 +12,21 @@ internal interface IPrototypeStartChildren
     IEnumerable<Node> StartChildren(Node node);
 }
 
+internal interface IPrototypeGraphEntries
+{
+    IEnumerable<Node> DirectStarts(Node node, bool events);
+    IEnumerable<Node> ScheduledEntries(Node node);
+    Node? ScheduledStartPath(Node node);
+}
+
 internal interface IPrototypeEntryOnlyInputs;
+internal interface IPrototypeBoundaryExit;
 
 internal interface IPrototypeCompositeDefinition
 {
     IReadOnlyList<PrototypeIterationValue> IterationValues => [];
     IReadOnlyDictionary<string, string>? InputAliases => null;
+    IReadOnlyDictionary<string, string>? BoundInputMarkers => null;
     void Validate(Node node, string workflow)
     {
         if (node.Cases.Count != 0)
@@ -36,7 +45,7 @@ internal abstract class PrototypeCompositeDefinition
     internal abstract IReadOnlyList<string> Children(string slot);
     internal abstract void Place(string child, string? slot = null, bool iterationScope = false);
     internal abstract bool TryReadInput(string key, out Binding? binding);
-    internal abstract Exception Refuse(string reason);
+    internal abstract Exception Refuse(string reason, string? node = null);
 }
 
 
@@ -57,6 +66,10 @@ internal static class PrototypeCompositeShape
     internal static IEnumerable<Node>? StartChildren(Node node) => typeof(IPrototypeStartChildren).IsAssignableFrom(node.Type)
         ? ((IPrototypeStartChildren)Activator.CreateInstance(node.Type)!).StartChildren(node)
         : null;
+
+    internal static IPrototypeGraphEntries? GraphEntries(Node node) =>
+        typeof(IPrototypeGraphEntries).IsAssignableFrom(node.Type)
+            ? (IPrototypeGraphEntries)Activator.CreateInstance(node.Type)! : null;
 
     internal static bool SameChildren(IEnumerable<Node> before, IEnumerable<Node> after) =>
         before.Select(child => (child.Id, child.Slot)).SequenceEqual(after.Select(child => (child.Id, child.Slot)));
