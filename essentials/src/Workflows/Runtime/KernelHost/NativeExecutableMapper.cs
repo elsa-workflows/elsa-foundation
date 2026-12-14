@@ -145,8 +145,8 @@ public static partial class NativeExecutableMapper
     private static bool SupportsStructure(Registration registration, ExecutableActivityStructure structure) =>
         registration.Descriptor.Structure is { } current && current.Kind == structure.Kind &&
         (current.SchemaVersion == structure.SchemaVersion ||
-            LegacyActivitySource.BridgeFor(registration)?.ActivityType.GetCustomAttributes<Elsa.Activities.ReadsCompositeStructureVersionAttribute>()
-                .Any(reader => reader.Version == structure.SchemaVersion) == true);
+            LegacyActivitySource.BridgeFor(registration)?.ActivityType is { } activity &&
+            Elsa.Activities.CompositeStructureCompatibility.ReadsVersion(activity, structure.SchemaVersion));
 
     private static void RequireCompatibleDescriptor(ExecutableNode node, Registration registration)
     {
@@ -573,20 +573,20 @@ public static partial class NativeExecutableMapper
         private IReadOnlyList<Native.Node> MapCompositeStartChildren(ExecutableNode source, Native.Node node, Registration registration)
         {
             IReadOnlyList<string> entries;
+            string? refusal;
             try
             {
                 var placements = source.ChildSlots.SelectMany(slot => slot.Activities.Select(child => (slot.Name, child.ExecutableNodeId))).ToArray();
-                entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload, source.InputBindings.Keys, placements);
-            }
-            catch (Elsa.Activities.CompositeStructureException refused)
-            {
-                throw NativeMappingRefusedException.Activity(node.Id, refused.Message);
+                entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload, source.InputBindings.Keys, placements, out refusal);
             }
             catch (Exception exception) when (exception is not OperationCanceledException and not OutOfMemoryException)
             {
                 throw NativeMappingRefusedException.Activity(node.Id,
                     $"The registered composite '{registration.Descriptor.Type}' could not describe its start children. Check the compiled structure and installed registration.");
             }
+
+            if (refusal is not null)
+                throw NativeMappingRefusedException.Activity(node.Id, refusal);
 
             var result = new List<Native.Node>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -1416,9 +1416,9 @@ public static partial class NativeExecutableMapper
                 return Native.PrototypeCompositeShape.Definition(type)?.IterationValues.Any(value => value.Name == name &&
                     (value.HideWhenFalse is not { } input || !HasFalseLiteral(loop, input))) == true;
             if (!IterationNames(loop, type).Contains(name, StringComparer.Ordinal)) return false;
-            var legacy = LegacyActivitySource.BridgeFor(registrations![loop])?.ActivityType
-                .GetCustomAttributes<Elsa.Activities.LegacyIterationVisibilityAttribute>().FirstOrDefault(value => value.Name == name);
-            return legacy is null || !HasFalseLiteral(loop, legacy.HideWhenFalse);
+            var activity = LegacyActivitySource.BridgeFor(registrations![loop])?.ActivityType;
+            var input = activity is null ? null : Elsa.Activities.CompositeStructureCompatibility.HiddenIterationInput(activity, name);
+            return input is null || !HasFalseLiteral(loop, input);
         }
 
         private IReadOnlyList<string> IterationNames(string node, Type type)

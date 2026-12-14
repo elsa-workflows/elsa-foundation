@@ -18,6 +18,26 @@ public abstract class CompositeActivity : IActivityImplementation
     /// <summary>Returns the child nodes from which a workflow may start for this compiled structure.</summary>
     public virtual IReadOnlyList<string> StartChildren(JsonElement? structure) => [];
 
+    /// <summary>Validates an executable occurrence and returns its entry children or a diagnostic for its author.</summary>
+    public bool TryGetPublicationStartChildren(JsonElement? structure, IReadOnlySet<string> inputs,
+        IReadOnlyList<(string Slot, string Child)> children, out IReadOnlyList<string> entries, out string? refusal)
+    {
+        try
+        {
+            if (this is ICompositePublicationValidation validation)
+                validation.ValidatePublication(new(structure, inputs, children));
+            entries = StartChildren(structure);
+            refusal = null;
+            return true;
+        }
+        catch (CompositeStructureException invalid)
+        {
+            entries = [];
+            refusal = invalid.Message;
+            return false;
+        }
+    }
+
     /// <summary>Returns the state from which a faulted child may run again, or null when retry is unavailable.</summary>
     public virtual JsonElement? PrepareRetry(JsonElement? state, ChildActivation child) => null;
 

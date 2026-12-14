@@ -468,8 +468,10 @@ Elsa.Activities.ChildFaulted.Tag.get -> string?
 Elsa.Activities.ChildFaulted.Tag.init -> void
 Elsa.Activities.CompositeActivity
 Elsa.Activities.CompositeActivity.CompositeActivity() -> void
+Elsa.Activities.CompositeActivity.TryGetPublicationStartChildren(System.Text.Json.JsonElement? structure, System.Collections.Generic.IReadOnlySet<string!>! inputs, System.Collections.Generic.IReadOnlyList<(string! Slot, string! Child)>! children, out System.Collections.Generic.IReadOnlyList<string!>! entries, out string? refusal) -> bool
 Elsa.Activities.CompositeContext
 Elsa.Activities.CompositeContext.CompositeContext() -> void
+Elsa.Activities.CompositeStructureCompatibility
 Elsa.Activities.Effect
 Elsa.Activities.Effect.BackgroundWork
 Elsa.Activities.Effect.BackgroundWork.Arguments.get -> System.Text.Json.JsonElement?
@@ -1010,6 +1012,9 @@ static Elsa.Activities.ChildCompleted.operator !=(Elsa.Activities.ChildCompleted
 static Elsa.Activities.ChildCompleted.operator ==(Elsa.Activities.ChildCompleted? left, Elsa.Activities.ChildCompleted? right) -> bool
 static Elsa.Activities.ChildFaulted.operator !=(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
 static Elsa.Activities.ChildFaulted.operator ==(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
+static Elsa.Activities.CompositeStructureCompatibility.HiddenIterationInput(System.Type! activity, string! name) -> string?
+static Elsa.Activities.CompositeStructureCompatibility.ReadsPayloadDeclarations(System.Type! activity) -> bool
+static Elsa.Activities.CompositeStructureCompatibility.ReadsVersion(System.Type! activity, string! version) -> bool
 static Elsa.Activities.Effect.BackgroundWork.operator !=(Elsa.Activities.Effect.BackgroundWork? left, Elsa.Activities.Effect.BackgroundWork? right) -> bool
 static Elsa.Activities.Effect.BackgroundWork.operator ==(Elsa.Activities.Effect.BackgroundWork? left, Elsa.Activities.Effect.BackgroundWork? right) -> bool
 static Elsa.Activities.Effect.BodyExit.operator !=(Elsa.Activities.Effect.BodyExit? left, Elsa.Activities.Effect.BodyExit? right) -> bool

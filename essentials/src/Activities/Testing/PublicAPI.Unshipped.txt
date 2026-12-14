@@ -35,6 +35,7 @@ Elsa.Activities.Testing.CompositeInputs.StartAt.get -> string?
 Elsa.Activities.Testing.CompositeInputs.StartAt.init -> void
 Elsa.Activities.Testing.CompositeInputs.Structure.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Testing.CompositeInputs.Structure.init -> void
+Elsa.Activities.Testing.CompositeMutations
 override Elsa.Activities.Testing.ActivityScenario<T>.Equals(object? obj) -> bool
 override Elsa.Activities.Testing.ActivityScenario<T>.GetHashCode() -> int
 override Elsa.Activities.Testing.ActivityScenario<T>.ToString() -> string!
@@ -44,6 +45,7 @@ override Elsa.Activities.Testing.CompositeInputs.ToString() -> string!
 static Elsa.Activities.Testing.ActivityConformance.Check<T>(Elsa.Activities.Testing.ActivityScenario<T!>! scenario) -> System.Threading.Tasks.Task!
 static Elsa.Activities.Testing.CompositeInputs.operator !=(Elsa.Activities.Testing.CompositeInputs? left, Elsa.Activities.Testing.CompositeInputs? right) -> bool
 static Elsa.Activities.Testing.CompositeInputs.operator ==(Elsa.Activities.Testing.CompositeInputs? left, Elsa.Activities.Testing.CompositeInputs? right) -> bool
+static Elsa.Activities.Testing.CompositeMutations.RepeatJoin(Elsa.Activities.CompositeContext! context, System.Action! reportCompletion) -> Elsa.Activities.CompositeContext!
 ~Elsa.Activities.Testing.ActivityScenario<T>.<Clone>$() -> Elsa.Activities.Testing.ActivityScenario<T>!
 ~Elsa.Activities.Testing.ActivityScenario<T>.Equals(Elsa.Activities.Testing.ActivityScenario<T>? other) -> bool
 ~static Elsa.Activities.Testing.ActivityScenario<T>.operator !=(Elsa.Activities.Testing.ActivityScenario<T>? left, Elsa.Activities.Testing.ActivityScenario<T>? right) -> bool

@@ -15,12 +15,12 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
         _declared.Find(type, version) is { } registration ? WithKernelAvailability(registration) : null;
 
     internal IReadOnlyList<string> StartChildren(ActivityRegistration registration, JsonElement? structure, IEnumerable<string> inputs,
-        IReadOnlyList<(string Slot, string Child)> children)
+        IReadOnlyList<(string Slot, string Child)> children, out string? refusal)
     {
+        refusal = null;
         if (services is null || registration.Create(services) is not CompositeActivity activity) return [];
-        if (activity is ICompositePublicationValidation validation)
-            validation.ValidatePublication(new(structure, inputs.ToHashSet(StringComparer.Ordinal), children));
-        return activity.StartChildren(structure);
+        activity.TryGetPublicationStartChildren(structure, inputs.ToHashSet(StringComparer.Ordinal), children, out var entries, out refusal);
+        return entries;
     }
 
     // Waiting activities on the public contract still need the engine's generic waits.

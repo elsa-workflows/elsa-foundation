@@ -26,7 +26,8 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// State is committed as <c>{ "version": n, "state": … }</c> and migrated through the class's
 /// <see cref="Contracts.CompositeActivity.MigrateState"/> when the class's state version differs.
 /// </remarks>
-internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.INativeHostedComposites
+internal sealed class InstalledComposites(IServiceScopeFactory scopes,
+    Func<Native.CompositeContext, Contracts.CompositeContext, Contracts.CompositeContext>? testContext = null) : Native.INativeHostedComposites
 {
     internal const string StalledCode = "hosted.composite-stalled";
     internal const string ChildUnknownCode = "hosted.composite-child-unknown";
@@ -137,7 +138,8 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
                 return;
             }
             Bind(activity, context);
-            callback(activity, new Context(context, composite, activity.StateVersion));
+            var adapted = new Context(context, composite, activity.StateVersion);
+            callback(activity, testContext?.Invoke(context, adapted) ?? adapted);
         }
         // A binding that does not evaluate is the engine's to fault, naming the node and the input; the children go first.
         // A host that cannot evaluate for now (its shell reloads) abandons the turn, which is run again: nothing is committed.
@@ -246,19 +248,9 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
     }
 
     /// <summary>The public contract's context over the engine's context of one callback.</summary>
-    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion) : Contracts.CompositeContext, Contracts.ICompositeCompletionMutation
+    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion) : Contracts.CompositeContext
     {
         public override string ActivityId => native.Node.Id;
-
-        bool Contracts.ICompositeCompletionMutation.AllowsRepeatedCompletion => native.Flawed(Native.NativeFlaw.JoinWithoutGuard);
-
-        void Contracts.ICompositeCompletionMutation.ReportCompletionWithoutEndingActivation()
-        {
-            RequireLive();
-            if (!native.Flawed(Native.NativeFlaw.JoinWithoutGuard))
-                throw new InvalidOperationException("The conformance mutation is disabled.");
-            native.Join();
-        }
 
         public override IReadOnlyList<Contracts.ChildActivation> Running =>
             [.. native.Activations.Select(activation => new Contracts.ChildActivation(activation.Frame, activation.Node, activation.Tag, Variables(activation.Scope)))];

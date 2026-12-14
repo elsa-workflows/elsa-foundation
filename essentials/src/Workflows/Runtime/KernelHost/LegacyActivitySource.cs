@@ -40,7 +40,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         {
             if (source.Structure?.ScopeDeclarations is { } declared) return DeclarationProjector.ProjectDeclarations(declared);
             // Only modules that own the historical publication format opt in to payload decoding.
-            return BridgeFor(registration)?.ActivityType.IsDefined(typeof(Contracts.ReadsPublishedScopeDeclarationsAttribute), inherit: false) == true
+            return BridgeFor(registration)?.ActivityType is { } type && Contracts.CompositeStructureCompatibility.ReadsPayloadDeclarations(type)
                 ? DeclarationProjector.ProjectDeclarations(source)
                 : null;
         }
