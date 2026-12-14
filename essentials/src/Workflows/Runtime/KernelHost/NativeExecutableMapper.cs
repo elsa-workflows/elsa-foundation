@@ -575,7 +575,8 @@ public static partial class NativeExecutableMapper
             IReadOnlyList<string> entries;
             try
             {
-                entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload, source.InputBindings.Keys);
+                var placements = source.ChildSlots.SelectMany(slot => slot.Activities.Select(child => (slot.Name, child.ExecutableNodeId))).ToArray();
+                entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload, source.InputBindings.Keys, placements);
             }
             catch (Elsa.Activities.CompositeStructureException refused)
             {

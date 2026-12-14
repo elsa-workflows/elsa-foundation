@@ -95,10 +95,27 @@ public sealed class StructureMove(JsonElement from, JsonElement to, JsonElement?
 /// <summary>Either the migrated state or the activity's reason the move is refused.</summary>
 public sealed record StructureMigration(JsonElement? State, ActivityFault? Refusal = null);
 
-// A module can validate whether its own structure is backed by the compiled bindings before it is served.
+// A module validates its own structure against the compiled graph before that graph can serve.
 internal interface ICompositePublicationValidation
 {
-    void ValidatePublication(JsonElement? structure, IReadOnlySet<string> inputs);
+    void ValidatePublication(CompositePublication publication);
+}
+
+internal sealed class CompositePublication(
+    JsonElement? structure,
+    IReadOnlySet<string> inputs,
+    IReadOnlyList<(string Slot, string Child)> children)
+{
+    internal IReadOnlySet<string> Inputs => inputs;
+
+    internal T? Read<T>() => ActivityValues.FromJson<T>(structure);
+
+    internal void RequireChildren(string activity, IEnumerable<(string Slot, string? Child)> expected)
+    {
+        var placed = expected.Where(child => child.Child is not null).Select(child => (child.Slot, child.Child!)).ToArray();
+        if (placed.Length != children.Count || placed.Distinct().Count() != placed.Length || !placed.ToHashSet().SetEquals(children))
+            throw new CompositeStructureException($"The compiled {activity} children do not match its child slots. Republish the workflow from source.");
+    }
 }
 
 // Opts a legacy module into the declared scopes embedded by the existing publication compiler.

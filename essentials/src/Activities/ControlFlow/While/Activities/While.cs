@@ -56,7 +56,7 @@ namespace Elsa.Activities.While.Activities;
 [ActivityStructure("elsa.while.structure", "1.0.0")]
 [ActivityChildSlot("While.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class While : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeRematerializeInputsOnChildCompletion
+public sealed class While : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeRematerializeInputsOnChildCompletion
 {
     public const string BodySlotName = "While.Body";
     public const string StructureKind = "elsa.while.structure";
@@ -70,6 +70,9 @@ public sealed class While : Contracts.CompositeActivity, IActivity, IActivityRes
         throw new InvalidOperationException("While must be invoked through its structural callbacks.");
 
     public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+
+    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication) =>
+        RegisteredLoop.ValidateBody(publication, nameof(While), BodySlotName);
 
     public override void Execute(Contracts.CompositeContext context)
     {

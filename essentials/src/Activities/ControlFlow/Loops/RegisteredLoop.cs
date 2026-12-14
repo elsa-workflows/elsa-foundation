@@ -13,6 +13,13 @@ internal static class RegisteredLoop
 
     internal static string? Body(Contracts.CompositeContext context, string slot) => context.Children(slot).SingleOrDefault();
 
+    internal static void ValidateBody(Contracts.CompositePublication publication, string activity, string slot)
+    {
+        var compiled = publication.Read<LoopExecutableStructure>() ??
+            throw new Contracts.CompositeStructureException($"{activity} requires a compiled structure. Republish the workflow from source.");
+        publication.RequireChildren(activity, [(slot, compiled.Body)]);
+    }
+
     internal static T Read<T>(Contracts.CompositeContext context, string key, T defaultValue) =>
         context.Input(key) is { ValueKind: not JsonValueKind.Null } value ? value.Deserialize<T>(StateJson)! : defaultValue;
 

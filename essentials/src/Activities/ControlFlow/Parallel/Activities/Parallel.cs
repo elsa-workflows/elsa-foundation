@@ -77,7 +77,7 @@ namespace Elsa.Activities.Parallel.Activities;
 [Contracts.EffectFree]
 // The join is decided from the durable branch states, where a superseded branch does not count and its successor's
 // completion counts as that branch's success, so a rescheduled faulted branch can rejoin a deferred join (#3135).
-public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStateStore = null) : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeActivityChildFaultHandler, IRuntimeAcceptsRescheduledFaultedChild
+public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStateStore = null) : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeActivityChildFaultHandler, IRuntimeAcceptsRescheduledFaultedChild
 {
     public const string BranchSlotPrefix = "Parallel.Branch[";
     public const string BranchSlotSuffix = "]";
@@ -98,6 +98,12 @@ public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStat
             branches.Branches.Any(branch => branch.Activity is null))
             throw new Contracts.CompositeStructureException("A Parallel with a threshold and an empty branch does not run on this host. Remove the empty branch or the threshold.");
         return [];
+    }
+
+    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication)
+    {
+        var compiled = publication.Read<ParallelExecutableStructure>() ?? throw new Contracts.CompositeStructureException("Parallel requires a compiled structure. Republish the workflow from source.");
+        publication.RequireChildren("Parallel", compiled.Branches.Select(branch => (BranchSlotName(branch.Name), branch.Activity)));
     }
 
     public override void Execute(Contracts.CompositeContext context)

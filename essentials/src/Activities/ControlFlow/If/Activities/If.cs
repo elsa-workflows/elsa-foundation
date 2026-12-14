@@ -36,7 +36,7 @@ namespace Elsa.Activities.If.Activities;
 [ActivityChildSlot("If.Then", "then", "Then", ActivityChildSlotCardinalities.Single)]
 [ActivityChildSlot("If.Else", "else", "Else", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class If : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
+public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
 {
     public const string ThenSlotName = "If.Then";
     public const string ElseSlotName = "If.Else";
@@ -49,6 +49,12 @@ public sealed class If : Contracts.CompositeActivity, IActivity, IActivityResult
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("If must be invoked through its structural callbacks.");
+
+    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication)
+    {
+        var compiled = publication.Read<IfExecutableStructure>() ?? throw new Contracts.CompositeStructureException("If requires a compiled structure. Republish the workflow from source.");
+        publication.RequireChildren("If", [(ThenSlotName, compiled.Then), (ElseSlotName, compiled.Else)]);
+    }
 
     public override void Execute(Contracts.CompositeContext context)
     {

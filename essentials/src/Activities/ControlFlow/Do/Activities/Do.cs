@@ -63,7 +63,7 @@ namespace Elsa.Activities.Do.Activities;
 [ActivityStructure("elsa.do.structure", "1.0.0")]
 [ActivityChildSlot("Do.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Do : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeRematerializeInputsOnChildCompletion
+public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeRematerializeInputsOnChildCompletion
 {
     public const string BodySlotName = "Do.Body";
     public const string StructureKind = "elsa.do.structure";
@@ -80,6 +80,9 @@ public sealed class Do : Contracts.CompositeActivity, IActivity, IActivityResult
         throw new InvalidOperationException("Do must be invoked through its structural callbacks.");
 
     public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+
+    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication) =>
+        RegisteredLoop.ValidateBody(publication, nameof(Do), BodySlotName);
 
     public override void Execute(Contracts.CompositeContext context)
     {

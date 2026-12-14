@@ -53,7 +53,7 @@ namespace Elsa.Activities.For.Activities;
 [ActivityStructure("elsa.for.structure", "1.0.0")]
 [ActivityChildSlot("For.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class For : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
+public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
 {
     public const string BodySlotName = "For.Body";
     public const string StructureKind = "elsa.for.structure";
@@ -94,6 +94,9 @@ public sealed class For : Contracts.CompositeActivity, IActivity, IActivityResul
         throw new InvalidOperationException("For must be invoked through its structural callbacks.");
 
     public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+
+    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication) =>
+        RegisteredLoop.ValidateBody(publication, nameof(For), BodySlotName);
 
     public override void Execute(Contracts.CompositeContext context)
     {

@@ -27,6 +27,107 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class KernelCoordinatorTests
 {
+    [Theory]
+    [InlineData("Sequence", "missing-first")]
+    [InlineData("Sequence", "missing-later")]
+    [InlineData("Sequence", "omitted")]
+    [InlineData("If", "untaken-unknown")]
+    [InlineData("If", "untaken-cross-slot")]
+    [InlineData("If", "untaken-missing-slot")]
+    [InlineData("If", "omitted")]
+    [InlineData("Switch", "untaken-unknown")]
+    [InlineData("Switch", "selected-missing")]
+    [InlineData("Switch", "default-orphan")]
+    [InlineData("Parallel", "missing")]
+    [InlineData("Parallel", "omitted")]
+    [InlineData("For", "missing")]
+    [InlineData("For", "omitted")]
+    [InlineData("ForEach", "missing")]
+    [InlineData("ForEach", "omitted")]
+    [InlineData("While", "missing")]
+    [InlineData("While", "omitted")]
+    [InlineData("Do", "missing")]
+    [InlineData("Do", "omitted")]
+    public async Task Malformed_composite_layout_preserves_the_previously_served_version(string activity, string scenario)
+    {
+        var root = activity switch
+        {
+            "Sequence" => Node("owner", Types.Sequence,
+                structure: Structure("elsa.sequence.structure", new
+                {
+                    activities = scenario switch
+                    {
+                        "missing-first" => new[] { "missing", "first" },
+                        "missing-later" => new[] { "first", "missing" },
+                        _ => new[] { "first" }
+                    }
+                }),
+                slots: [Slot("Sequence.Activities", Line("second"), Line("first"))]),
+            "If" => Node("owner", Types.If, [Literal("Condition", true, "Boolean")],
+                structure: Structure("elsa.if.structure", new
+                {
+                    then = "then",
+                    @else = scenario switch { "untaken-cross-slot" => "then", "omitted" => null, _ => "unknown" }
+                }),
+                slots: scenario == "untaken-missing-slot" ? [Slot("If.Then", Line("then"))]
+                    : [Slot("If.Then", Line("then")), Slot("If.Else", Line("else"))]),
+            "Switch" => Switch(),
+            "Parallel" => Node("owner", "Elsa.Parallel",
+                structure: Structure("elsa.parallel.structure", new
+                {
+                    branches = new[] { new { name = "one", activity = scenario == "missing" ? "unknown" : null } }
+                }),
+                slots: scenario == "omitted" ? [Slot("Parallel.Branch[one]", Line("body"))] : []),
+            _ => Node("owner", "Elsa." + activity,
+                structure: Structure("elsa." + activity.ToLowerInvariant() + ".structure", new { body = scenario == "missing" ? "unknown" : null }),
+                slots: [Slot(activity + ".Body", Line("body"))])
+        };
+        var executable = ExecutableOf("orders@2", "orders", root);
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var registry = services.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        using var host = new Host();
+        var old = await host.ActivateAsync(Orders("orders@1"), "orders-1");
+        Assert.True(old.Succeeded);
+        var activation = await host.ActivateAsync(executable, "orders-2", coordinator: host.NewCoordinator(host.Switch, activityRegistry: registry));
+
+        Assert.False(activation.Succeeded);
+        Assert.Equal(old.Slot.ActiveActivationId, activation.Slot.ActiveActivationId);
+        Assert.Null(await host.ReferenceAsync("orders-2"));
+        Assert.NotNull(await host.ReferenceAsync("orders-1"));
+        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out var served) && served == ("orders@1", "in"));
+        Assert.False(host.Serving.Registry.Contains("orders@2"));
+
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
+        var direct = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
+        var stored = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
+            await NativeExecutableMapper.MapStoredAsync(store, registry, executable.Identity.ArtifactId));
+        Assert.Equal("owner", direct.Node);
+        Assert.Equal(direct.Reason, stored.Reason);
+        Assert.Contains("child slots", direct.Reason, StringComparison.Ordinal);
+
+        static ExecutableNode Line(string id) => WriteLine(id, Literal("text", id));
+
+        ExecutableNode Switch()
+        {
+            var selected = scenario == "selected-missing" ? "unknown" : "selected";
+            var slots = new List<ExecutableChildSlot>();
+            if (selected == "selected") slots.Add(Slot("Switch.Case[Selected]", Line("selected")));
+            if (scenario == "default-orphan") slots.Add(Slot("Switch.Default", Line("orphan")));
+            return Node("owner", "Elsa.Switch", [Literal("Value", "Selected", "String")],
+                Structure("elsa.switch.structure", new
+                {
+                    cases = new[]
+                    {
+                        new { match = "Selected", activity = selected },
+                        new { match = "Untaken", activity = scenario == "untaken-unknown" ? "unknown" : null }
+                    },
+                    @default = (string?)null
+                }, "2.0.0"), [.. slots], version: "4.2.0");
+        }
+    }
+
     private sealed class RecordingSchedules : IScheduleActors
     {
         public bool RequiresPublicationClaims { get; set; } = true;

@@ -93,12 +93,14 @@ public sealed class Switch(IActivityExecutionStateStore? activityExecutionStateS
         return [];
     }
 
-    void Contracts.ICompositePublicationValidation.ValidatePublication(JsonElement? structure, IReadOnlySet<string> inputs)
+    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication)
     {
-        if (structure is not { } json || json.Deserialize<SwitchExecutableStructure>(StateJson) is not { } compiled) return;
+        var compiled = publication.Read<SwitchExecutableStructure>() ?? throw new Contracts.CompositeStructureException("Switch requires a compiled structure. Republish the workflow from source.");
         foreach (var item in compiled.Cases)
-            if (item.ConditionInputKey is { } key && !inputs.Contains(key))
+            if (item.ConditionInputKey is { } key && !publication.Inputs.Contains(key))
                 throw new Contracts.CompositeStructureException($"Case '{item.Match}' names condition input '{key}', which the node does not bind. Give the case a condition, or publish again.");
+        publication.RequireChildren("Switch", compiled.Cases.Select(item => (CaseSlotName(item.Match), item.Activity))
+            .Append((DefaultSlotName, compiled.Default)));
     }
 
     public override void Execute(Contracts.CompositeContext context)

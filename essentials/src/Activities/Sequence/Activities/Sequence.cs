@@ -24,7 +24,7 @@ namespace Elsa.Activities.Sequence.Activities;
 [Contracts.ReadsPublishedScopeDeclarations]
 // A faulted child leaves the sequence waiting on it (it handles no child faults), and the next step follows from the
 // completed node alone, so a rescheduled faulted child's completion continues the sequence (#3135).
-public sealed class Sequence : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeAcceptsRescheduledFaultedChild
+public sealed class Sequence : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeAcceptsRescheduledFaultedChild
 {
     public const string ActivitiesSlotName = "Sequence.Activities";
     public const string StructureKind = "elsa.sequence.structure";
@@ -38,6 +38,12 @@ public sealed class Sequence : Contracts.CompositeActivity, IActivity, IActivity
         activities.ValueKind == JsonValueKind.Array && activities.GetArrayLength() > 0
             ? [activities[0].GetString() ?? throw new JsonException("A sequence step must have a node id.")]
             : [];
+
+    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication)
+    {
+        if (publication.Read<Steps>()?.Activities is { } order)
+            publication.RequireChildren("Sequence", order.Select(child => (ActivitiesSlotName, (string?)child)));
+    }
 
     public override void Execute(Contracts.CompositeContext context) =>
         ScheduleOrFinish(context, OrderedChildren(context), 0);

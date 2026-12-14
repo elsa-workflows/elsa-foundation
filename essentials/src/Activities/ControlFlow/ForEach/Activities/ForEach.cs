@@ -44,7 +44,7 @@ namespace Elsa.Activities.ForEach.Activities;
 [ActivityChildSlot("ForEach.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 [Contracts.LegacyIterationVisibility("currentIndex", nameof(ExposeIndex))]
-public sealed class ForEach : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
+public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
 {
     public const string BodySlotName = "ForEach.Body";
     public const string StructureKind = "elsa.foreach.structure";
@@ -78,6 +78,9 @@ public sealed class ForEach : Contracts.CompositeActivity, IActivity, IActivityR
     private const int MaxRegisteredItems = 1_000;
 
     public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+
+    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication) =>
+        RegisteredLoop.ValidateBody(publication, nameof(ForEach), BodySlotName);
 
     public override void Execute(Contracts.CompositeContext context)
     {

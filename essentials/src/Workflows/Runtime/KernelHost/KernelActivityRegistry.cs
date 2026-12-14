@@ -14,11 +14,12 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
     public ActivityRegistration? Find(string type, string version) =>
         _declared.Find(type, version) is { } registration ? WithKernelAvailability(registration) : null;
 
-    internal IReadOnlyList<string> StartChildren(ActivityRegistration registration, JsonElement? structure, IEnumerable<string> inputs)
+    internal IReadOnlyList<string> StartChildren(ActivityRegistration registration, JsonElement? structure, IEnumerable<string> inputs,
+        IReadOnlyList<(string Slot, string Child)> children)
     {
         if (services is null || registration.Create(services) is not CompositeActivity activity) return [];
         if (activity is ICompositePublicationValidation validation)
-            validation.ValidatePublication(structure, inputs.ToHashSet(StringComparer.Ordinal));
+            validation.ValidatePublication(new(structure, inputs.ToHashSet(StringComparer.Ordinal), children));
         return activity.StartChildren(structure);
     }
 
