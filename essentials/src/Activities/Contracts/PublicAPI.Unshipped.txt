@@ -445,6 +445,10 @@ Elsa.Activities.ChildCompleted.Deconstruct(out string! Activation, out string! C
 Elsa.Activities.ChildCompleted.Equals(Elsa.Activities.ChildCompleted? other) -> bool
 Elsa.Activities.ChildCompleted.Outcome.get -> string!
 Elsa.Activities.ChildCompleted.Outcome.init -> void
+Elsa.Activities.ChildCompleted.Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.ChildCompleted.Outcomes.init -> void
+Elsa.Activities.ChildCompleted.Faulted.get -> bool
+Elsa.Activities.ChildCompleted.Faulted.init -> void
 Elsa.Activities.ChildCompleted.Result.get -> System.Text.Json.JsonElement?
 Elsa.Activities.ChildCompleted.Result.init -> void
 Elsa.Activities.ChildCompleted.Tag.get -> string?
@@ -1076,6 +1080,7 @@ virtual Elsa.Activities.CompositeActivity.OnChildFaulted(Elsa.Activities.Composi
 virtual Elsa.Activities.CompositeActivity.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
 virtual Elsa.Activities.CompositeActivity.StartChildren(System.Text.Json.JsonElement? structure) -> System.Collections.Generic.IReadOnlyList<string!>!
 virtual Elsa.Activities.CompositeActivity.StateVersion.get -> int
+virtual Elsa.Activities.CompositeContext.CompleteWithOutcomes(System.Collections.Generic.IReadOnlyList<string!>! outcomes, System.Text.Json.JsonElement? result = null) -> void
 virtual Elsa.Activities.Effect.EqualityContract.get -> System.Type!
 virtual Elsa.Activities.Effect.Equals(Elsa.Activities.Effect? other) -> bool
 virtual Elsa.Activities.Effect.PrintMembers(System.Text.StringBuilder! builder) -> bool

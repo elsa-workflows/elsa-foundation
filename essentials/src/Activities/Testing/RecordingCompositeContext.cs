@@ -55,11 +55,20 @@ internal sealed class RecordingCompositeContext(
         Commands.Add(JsonSerializer.SerializeToElement(new { Kind = "cancel", Activation = activation }));
     }
 
-    public override void Complete(string outcome = "Done", JsonElement? result = null)
+    public override void Complete(string outcome = "Done", JsonElement? result = null) =>
+        Finish(new(ActivityTransitionKind.Complete, result?.Clone(), outcome));
+
+    public override void CompleteWithOutcomes(IReadOnlyList<string> outcomes, JsonElement? result = null)
+    {
+        ArgumentNullException.ThrowIfNull(outcomes);
+        Finish(new(ActivityTransitionKind.Complete, result?.Clone()) { Outcomes = outcomes.ToArray() });
+    }
+
+    private void Finish(ActivityTransition transition)
     {
         _running.Clear();
-        Transition = new(ActivityTransitionKind.Complete, result?.Clone(), outcome);
-        Commands.Add(JsonSerializer.SerializeToElement(Transition));
+        Transition = transition;
+        Commands.Add(JsonSerializer.SerializeToElement(transition));
     }
 
     public override void Fault(ActivityFault fault)

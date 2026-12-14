@@ -48,7 +48,11 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
 
     public void OnChildCompleted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildCompleted child) =>
         Run(composite, context, (activity, adapted) => activity.OnChildCompleted(adapted,
-            new Contracts.ChildCompleted(child.Frame, child.Node, child.Outcome, ToElement(child.Result), child.Tag)));
+            new Contracts.ChildCompleted(child.Frame, child.Node, child.Outcome, ToElement(child.Result), child.Tag)
+            {
+                Outcomes = child.Outcomes,
+                Faulted = child.Faulted
+            }));
 
     public void OnChildFaulted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildFaulted child) =>
         Run(composite, context, (activity, adapted) => activity.OnChildFaulted(adapted,
@@ -285,14 +289,29 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
 
         public override void Complete(string outcome = "Done", JsonElement? result = null)
         {
-            RequireLive();
-            if (composite.Outcomes.Count > 0 && !composite.Outcomes.Contains(outcome, StringComparer.Ordinal))
-                throw new Refusal(new("hosted.outcome-undeclared",
-                    $"'{composite.Activity}' completed on outcome '{outcome}', which it does not declare. It declares: {string.Join(", ", composite.Outcomes)}."));
-            // Completing can still fault the composite (a capture that does not convert), so its children go first either way.
-            foreach (var activation in native.Activations) native.Cancel(activation.Frame);
-            native.Complete(outcome, result is { } value ? JsonNode.Parse(value.GetRawText()) : null);
+            Finish([outcome]);
+            native.Complete(outcome, ToNode(result));
         }
+
+        public override void CompleteWithOutcomes(IReadOnlyList<string> outcomes, JsonElement? result = null)
+        {
+            ArgumentNullException.ThrowIfNull(outcomes);
+            Finish(outcomes);
+            native.Complete(outcomes, ToNode(result));
+        }
+
+        private void Finish(IReadOnlyList<string> outcomes)
+        {
+            RequireLive();
+            foreach (var outcome in outcomes)
+                if (composite.Outcomes.Count > 0 && !composite.Outcomes.Contains(outcome, StringComparer.Ordinal))
+                    throw new Refusal(new("hosted.outcome-undeclared",
+                        $"'{composite.Activity}' completed on outcome '{outcome}', which it does not declare. It declares: {string.Join(", ", composite.Outcomes)}."));
+            // A capture can still fail while completing, so cancel the remaining children before recording completion.
+            foreach (var activation in native.Activations) native.Cancel(activation.Frame);
+        }
+
+        private static JsonNode? ToNode(JsonElement? value) => value is { } json ? JsonNode.Parse(json.GetRawText()) : null;
 
         public override void Fault(Contracts.ActivityFault fault)
         {

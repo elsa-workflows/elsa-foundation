@@ -38,6 +38,8 @@ public sealed class InstalledCompositeTests
     private const string Connected = "Tests.Connected";
     private const string Reader = "Tests.Reader";
     private const string Finisher = "Tests.Finisher";
+    private const string SelectOutcomes = "Tests.SelectOutcomes";
+    private const string ObserveOutcomes = "Tests.ObserveOutcomes";
 
     // ---- runs ------------------------------------------------------------------------------------------------------
 
@@ -76,6 +78,26 @@ public sealed class InstalledCompositeTests
 
         Assert.True(resumed.Status == Contract.ActorStatus.Finished, resumed.Output?.ToJsonString());
         Assert.Equal(["first", "third", "resumed:3"], Lines(output));
+    }
+
+    [Theory]
+    [InlineData("multiple", "Notify|Approved", false)]
+    [InlineData("empty", "", false)]
+    [InlineData("named-faulted", "Faulted", false)]
+    [InlineData("fault", "", true)]
+    public async Task A_registered_composite_preserves_ordered_child_selection_and_distinguishes_an_incident(
+        string mode, string selection, bool faulted)
+    {
+        var root = Composite("observer", ObserveOutcomes, slots: [Slot("Steps",
+            Composite("select", SelectOutcomes, [Literal("Mode", mode, "String")]))]);
+        var executable = WithIncidentStrategy(Executable(root), IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
+        var (model, workflow, _) = Model(executable);
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(selection, turn.Native.Results["observer"]!["selection"]!.GetValue<string>());
+        Assert.Equal(faulted, turn.Native.Results["observer"]!["faulted"]!.GetValue<bool>());
     }
 
     [Fact]
@@ -592,6 +614,8 @@ public sealed class InstalledCompositeTests
         Activities.ActivityServiceCollectionExtensions.AddActivity<ConnectedActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<ReaderActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<FinisherActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<SelectOutcomesActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<ObserveOutcomesActivity>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         return [.. scope.ServiceProvider.GetServices<Activities.ActivityRegistration>()];
@@ -672,6 +696,41 @@ public sealed class InstalledCompositeTests
             context.SetState(new Progress(index + 1));
             context.Schedule(steps[index]);
         }
+    }
+
+    [Activities.Activity(SelectOutcomes), Activities.Version("1.0.0")]
+    [Activities.ActivityOutcome("Notify"), Activities.ActivityOutcome("Approved"), Activities.ActivityOutcome("Faulted")]
+    public sealed class SelectOutcomesActivity : Activities.CompositeActivity
+    {
+        [Activities.ActivityInput] public string Mode { get; set; } = "";
+
+        public override void Execute(Activities.CompositeContext context)
+        {
+            switch (Mode)
+            {
+                case "multiple": context.CompleteWithOutcomes(["Notify", "Approved"]); break;
+                case "empty": context.CompleteWithOutcomes([]); break;
+                case "named-faulted": context.Complete("Faulted"); break;
+                default: context.Fault(new("tests.selection-faulted", "Selection failed.")); break;
+            }
+        }
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
+            throw new InvalidOperationException("This activity has no children.");
+    }
+
+    [Activities.Activity(ObserveOutcomes), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Single)]
+    public sealed class ObserveOutcomesActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context) => context.Schedule(context.Children("Steps").Single());
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
+            context.Complete("Done", JsonSerializer.SerializeToElement(new
+            {
+                selection = string.Join("|", child.Outcomes ?? [child.Outcome]),
+                faulted = child.Faulted
+            }));
     }
 
     [Activities.Activity(TryFirst), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done"), Activities.ActivityOutcome("Exhausted")]

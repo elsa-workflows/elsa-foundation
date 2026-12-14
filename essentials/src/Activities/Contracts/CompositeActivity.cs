@@ -50,6 +50,16 @@ public abstract class CompositeContext
     public abstract void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null);
     public abstract void Cancel(string activation);
     public abstract void Complete(string outcome = "Done", JsonElement? result = null);
+
+    /// <summary>Completes with an ordered selection. An empty selection takes no outcome.</summary>
+    public virtual void CompleteWithOutcomes(IReadOnlyList<string> outcomes, JsonElement? result = null)
+    {
+        ArgumentNullException.ThrowIfNull(outcomes);
+        if (outcomes.Count == 1)
+            Complete(outcomes[0], result);
+        else
+            throw new NotSupportedException("This context cannot commit multiple outcomes or an empty selection.");
+    }
     public abstract void Fault(ActivityFault fault);
     public abstract void Record(JsonElement entry);
 }
@@ -58,7 +68,14 @@ public abstract class CompositeContext
 public sealed record ChildActivation(
     string Activation, string Child, string? Tag, IReadOnlyDictionary<string, JsonElement> Variables);
 
-public sealed record ChildCompleted(string Activation, string Child, string Outcome, JsonElement? Result, string? Tag);
+public sealed record ChildCompleted(string Activation, string Child, string Outcome, JsonElement? Result, string? Tag)
+{
+    /// <summary>The selected outcomes in order, or null when the child selected only <see cref="Outcome"/>.</summary>
+    public IReadOnlyList<string>? Outcomes { get; init; }
+
+    /// <summary>Whether the child faulted under ContinueWithIncidents. A named Faulted outcome does not set this flag.</summary>
+    public bool Faulted { get; init; }
+}
 
 public sealed record ChildFaulted(string Activation, string Child, ActivityFault Fault, string? Tag);
 
