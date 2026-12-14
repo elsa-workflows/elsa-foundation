@@ -13,7 +13,7 @@ Parallel work has two traps. First, the workflow engineer draws steps side by si
 - **Parallel** runs named branches together and completes when all have completed. With the incident strategy Fault, a faulted branch faults the Parallel. With Continue with incidents, the other branches continue, and the Parallel completes with Done when no branch runs.
 - **Send HTTP Request** runs its call outside the turn of the run. Thus calls in parallel paths overlap.
 - When paths write the same variable, the draft shows a warning that names the variable and the steps that write it.
-- After a run, the **Variables** tab shows the write history of each variable. It also shows the writes that overwrote the write of another path.
+- If a write replaces a newer value of a variable, the host reports a lost update as a warning on the step.
 
 Elsa 4 does not do this for you: the warning does not stop the publication. The host does not decide which path must win. The host schedules parallel paths together. Each path continues when it has work to do. The paths are not threads.
 
@@ -103,7 +103,7 @@ The pattern itself needs no building block. These building blocks decide if it w
 - **[Parallel](../reference/activities/control-flow/parallel.md)**: named branches start together. Parallel gives Done when all branches have completed. With the incident strategy Fault, a faulted branch faults the Parallel. With Continue with incidents, the other branches continue, and the Parallel completes with Done when no branch runs.
 - **[Switch](../reference/activities/control-flow/switch.md)** in the MatchAny mode: every case that matches runs. The Switch waits for all of them.
 - **Variable write order**: one run never applies two writes at the same moment. Among writes without a defined order, the last committed write wins. Draft validation reports these writes.
-- **Variable write history**: for each run, the writes to each variable in commit order. It shows the write that wins, and the writes that overwrote a concurrent path.
+- **Variable write history**: every applied write per variable, with the step that wrote it, and the writes that overwrote a concurrent path, in the Variables tab of a run. *Not yet run by the default host.*
 - **[Send HTTP Request](../reference/activities/http/send-http-request.md)** runs its call outside the turn of the run. So calls in parallel paths overlap.
 - **Installed activities that run in the background**: an activity built in code that does its work outside the turn of the run. So calls in parallel paths overlap.
 - **[Bulk Dispatch Workflows](../reference/activities/runtime/bulk-dispatch-workflows.md)**: one run per item of a list, with a fixed number in progress at the same time. *Not yet run by the default host.*

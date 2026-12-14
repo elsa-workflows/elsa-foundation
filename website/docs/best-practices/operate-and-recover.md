@@ -11,8 +11,8 @@ What happens next decides if this is one incident or a week of repair work. In o
 - If a step cannot do its work, it [faults](../glossary.md#fault). With the incident strategy Fault, the run ends Faulted with an [incident](../glossary.md#incident). It keeps the work that it did before.
 - Each run has a status: Running, Suspended, Completed, Faulted or Cancelled.
 - You can filter the list of runs on status, correlation and date.
-- Each run shows its **Timeline** with the committed steps. It also shows an **Issues** tab with its incidents, a suggested next step and the actions that the host offers.
-- An operator can recover a parked run, or cancel a running or suspended run. The host records who did each action, when and why.
+- Each run shows its **Timeline** with the committed steps. An incident shows on the step that faulted, in the Timeline and in the inspection of that step.
+- An operator can recover a parked run, or cancel a running or suspended run.
 - If the host cannot safely deliver to a run, it parks the run. The host keeps the run and the delivery until a person acts.
 - If a parent waits for a child run, the host cancels the child run with its parent.
 
@@ -109,8 +109,10 @@ When you ask for a connector activity, say which failures of the system can pass
 - **Run statuses**: Running, Suspended, Completed, Faulted, Cancelled.
 - **Run list filters**: Running, Status, correlation and date range.
 - **Needs attention and the Incident health filter**: list the runs that wait for an operator. *Not yet run by the default host.*
-- **Timeline and Issues on a run**: the committed steps, the incidents, a suggested next step and the actions that the host offers.
-- **Operator actions**: Cancel and Recover. The host records each action with who, when and why.
+- **Timeline of a run**: the committed steps, with the incident on the step that faulted.
+- **Issues tab**: the incidents of a run in one list, with a suggested next step and the actions that the host offers. *Not yet run by the default host.*
+- **Operator actions**: Cancel and Recover.
+- **Operator action records**: the host records who did each action, when and why. *Not yet run by the default host.*
 - **Retry on an incident**: a run that faulted waits at the failed step, and an operator retries it. *Not yet run by the default host.*
 - **Compensation operator actions**: Retry, Resolve and Abandon recovery on a waiting compensation. *Not yet run by the default host.*
 - **Cancel run**: an operator cancels a running or suspended run from the header of the run, from the Runs list or through the API.

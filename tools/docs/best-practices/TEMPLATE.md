@@ -32,7 +32,7 @@ Every problem page in `website/docs/best-practices/` has these sections, in this
 
 **What Elsa 4 does for you.** A bulleted list of what Elsa 4 already does or keeps for this problem, so that nobody draws it again. End with what is *not* done for you when that is the trap, for example how long run history is kept. When Elsa does nothing for the problem, say so in one sentence and name what comes closest.
 
-**Practice.** The rule in one bold paragraph. Then a small Mermaid diagram that reads as the business procedure. Then, where the reader must choose between forms, a comparison table (`| Situation | Use |` or similar). No other prose.
+**Practice.** The rule in one bold paragraph. Then a small Mermaid diagram that reads as the business procedure. Then, where the reader must choose between forms, a comparison table (`| Situation | Use |` or similar). At most one short paragraph may explain the diagram or the table.
 
 **Why.** Short reasons for the practice: what breaks without it, what it protects. Bullets or two to four short paragraphs. No steps here.
 

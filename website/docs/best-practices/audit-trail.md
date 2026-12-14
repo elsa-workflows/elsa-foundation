@@ -15,7 +15,6 @@ For every run, the host keeps:
 - the timeline of the run: which activities started and completed, in which order, with which outcome;
 - per activity: its recorded inputs, outputs and incidents. These depend on what the host keeps by its settings and on your access rights;
 - the [incidents](../glossary.md#incident) of the run;
-- per variable: the history of its writes;
 - per user task: who claimed, reassigned and completed it, the chosen action, and the time.
 
 This is the technical history. The host does not keep it for ever. The operator sets how long the host keeps run history, and which values it stores at all. A question can come a year later. Do not expect that the history is still there then.
@@ -98,8 +97,8 @@ When you ask for a recording activity, give the list of business events and the 
 ## Elsa 4 capabilities used
 
 - **Run timeline and activity records**: every run keeps the order of its steps, their inputs, outputs and outcomes.
-- **Incidents**: the failures of a run, their state and the actions on them.
-- **Variable write history**: every applied write per variable, with the step that wrote it.
+- **Incidents**: the failures of a run and their state.
+- **Variable write history**: every applied write per variable, with the step that wrote it, and the writes that overwrote a concurrent path, in the Variables tab of a run. *Not yet run by the default host.*
 - **User task history**: person, operation, action and time.
 - **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: the result and the rules that produced it. The host pins the version of the decision table when you publish the workflow.
 - **[Log](../reference/activities/primitives/log.md)**: message, level, category, arguments and attributes. The host writes it to its logging with the run id. A Log step never makes its workflow fail.

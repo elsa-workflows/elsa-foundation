@@ -11,13 +11,6 @@ The quick way uses the figures that are available, and these figures are technic
 - Every run has a status, a start time, a completion time, a run kind and its [correlation id](../glossary.md#correlation-id). A run is Running, Suspended, Completed, Faulted or Cancelled.
 - **Runs** lists runs with filters for status, correlation and date.
 - The **Timeline** of a run shows its steps in order. Each step has its start time, completion time and outcome. This includes the steps inside blocks and reusable activities.
-- The **Workflow run health** widget in Studio shows these counts over 24 hours, 7 days or 30 days:
-  - runs started, succeeded and failed;
-  - runs with incidents, and incidents;
-  - runs that run now;
-  - the definitions that fail most.
-
-  The widget does not show test runs, unless you include them.
 - **Questions** and **Dashboards** are saved queries over the runs that the host keeps. A question can:
   - count started and faulted runs;
   - give the failure rate, and the average, lowest and highest duration of ended runs;
@@ -110,7 +103,7 @@ When you ask for the business dataset, give the questions of the owner and the f
 - **Runs**: the list of runs with filters for status, correlation and date.
 - **Incident health filter**: lists the runs by the state of their incidents. *Not yet run by the default host.*
 - **Timeline and activity inspection**: started, completed, faulted and cancelled events per step, with their times and outcomes. Each event also shows the place of the step inside blocks and reusable activities.
-- **Workflow run health**: a Studio widget with counts and failure share per period.
+- **Workflow run health**: a Studio widget with counts and failure share per period. *Not yet run by the default host.*
 - **Dashboards and Questions**: saved, shared queries over the kept runs, and over any dataset that a module adds.
 - **User task history**: who claimed, reassigned and completed a task, and when.
 - **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**: gives the run its business key.

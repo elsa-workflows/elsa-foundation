@@ -28,6 +28,10 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | Needs attention and the Incident health filter on the list of runs | `operate-and-recover.md`, `measure-the-process.md` |
 | Retry on an incident: a faulted run waits at the failed step for an operator | `operate-and-recover.md` |
 | Send HTTP Request with an OAuth 2 connection | `call-a-system.md` |
+| The Workflow run health widget | `measure-the-process.md` |
+| The Issues tab: the incidents of a run in one list, with a suggested next step | `operate-and-recover.md`, `long-running-process.md` |
+| A record of who did an operator action, when and why | `operate-and-recover.md` |
+| Variable write history and overwrites in the Variables tab | `audit-trail.md`, `carry-context.md`, `parallel-work.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access
@@ -81,7 +85,6 @@ The pages give these statements as fact. The maintainers read them from the sour
 | A role can hold a permission that the platform team registers for the business | `control-access.md` |
 | Evaluate Decision works in a run that an HTTP endpoint or a trigger started | `decide.md`, `caller-identity.md` |
 | An event with a correlation id resumes only the run that waits with the same id | `wait-for-an-event.md` |
-| An operator can retry a faulted step in Studio | `operate-and-recover.md` |
 | When you publish an earlier saved version again, it becomes the current version again | `change-a-running-process.md` |
 | The reserve-and-release pattern with a first step that only holds the undo | `protect-an-entity.md` |
 | The two-path deadline pattern | `deadlines.md` |

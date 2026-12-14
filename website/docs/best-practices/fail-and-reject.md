@@ -13,7 +13,7 @@ A rejection is part of the business procedure: somebody decided what happens nex
 
 - If an activity cannot do its work, it raises a [fault](../glossary.md#fault). The host opens an [incident](../glossary.md#incident) for it.
 - The [incident strategy](../glossary.md#incident-strategy) of the workflow decides what happens to the run. If you choose nothing, the default of the host applies. That default is **Fault**, unless the host has another setting.
-- Operators see the incident with its code, message and category. They can cancel the run.
+- Operators see the incident with its code and message. They can cancel the run.
 - An activity or a reusable activity declares its [outcomes](../glossary.md#outcome). The host checks them when you publish the workflow.
 - An HTTP Endpoint answers failures for you:
   - 400 for a request that it cannot read

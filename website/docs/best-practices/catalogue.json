@@ -943,7 +943,8 @@
         "run-history"
       ],
       "notYetOnDefaultHost": [
-        "Container variables"
+        "Container variables",
+        "Variable write history"
       ],
       "buildingBlocks": [
         {
@@ -1583,6 +1584,7 @@
         "log"
       ],
       "notYetOnDefaultHost": [
+        "Variable write history",
         "Compensation Scope"
       ],
       "buildingBlocks": [
@@ -1660,7 +1662,8 @@
         "telemetry-collection"
       ],
       "notYetOnDefaultHost": [
-        "Incident health filter"
+        "Incident health filter",
+        "Workflow run health"
       ],
       "buildingBlocks": [
         {
@@ -1983,6 +1986,8 @@
       "notYetOnDefaultHost": [
         "Other incident strategies",
         "Needs attention and the Incident health filter",
+        "Issues tab",
+        "Operator action records",
         "Retry on an incident",
         "Compensation operator actions",
         "Compensation Scope"
@@ -2219,6 +2224,7 @@
         "bulk-dispatch"
       ],
       "notYetOnDefaultHost": [
+        "Variable write history",
         "Bulk Dispatch Workflows"
       ],
       "buildingBlocks": [
@@ -2280,7 +2286,9 @@
         "incidents",
         "run-history"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Issues tab"
+      ],
       "buildingBlocks": [
         {
           "name": "Activities that stay compatible within a major version: no removed input, no changed meaning",

@@ -101,7 +101,7 @@ flowchart LR
 
 - **Workflow versions**: a run keeps the version that it started with.
 - **Reusable activity versions**: a published workflow keeps the exact version that it was published with. Publication refuses a breaking change without a new major version.
-- **Activity versions**: an activity built in code has a version. A published workflow uses the newest installed version with the same major number. If no such version is installed, the step faults.
+- **Activity versions**: an activity built in code has a version. A published workflow uses the newest installed version with the same major number. If no compatible version is installed, the host refuses the workflow when it publishes or serves it.
 - **Decision table versions**: publication of the workflow pins the selected version.
 - **Dispatch target pinning**: publication of the caller checks and pins a target picked from the list. *Not yet run by the default host.*
 - **Change exact version and Activity definition upgrades**: review and apply a move to a newer version, for one step or over many workflows.

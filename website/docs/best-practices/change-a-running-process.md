@@ -118,7 +118,7 @@ flowchart TD
 - **Publish, Unpublish, Restore**: new runs start on the published version. Unpublish stops new starts. It keeps open runs and the published content.
 - **Pinned runs**: a run and its waits stay bound to the exact published content that they started on. The host keeps that content while runs use it.
 - **Reusable activity versions**: a published workflow stays on the activity version that it was published with. A comparison classifies a change and gives the smallest version increase that it needs.
-- **Activity versions**: a published workflow uses the newest installed version of an activity built in code with the same major number. If no such version is installed, the step faults.
+- **Activity versions**: a published workflow uses the newest installed version of an activity built in code with the same major number. If no compatible version is installed, the host refuses the workflow when it publishes or serves it.
 - **Change exact version** and **Activity definition upgrades**: review and apply a newer activity version for one step, or as a plan for many workflows.
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: publication of the caller checks the inputs of a target picked from the list. The host finds a computed target when the step runs.
 - **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*

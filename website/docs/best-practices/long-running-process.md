@@ -11,7 +11,7 @@ A run that lives that long meets problems that a short run never sees. It must s
 - The host saves a run at every long wait, fault and completion. A run that waits survives a restart and can continue on another host.
 - A run keeps the published version of the workflow it started with, and the versions of its reusable activities.
 - If you choose nothing, the [persistence mode](../glossary.md#persistence-mode) is the default of the host. If the host has no default, it is **Balanced**.
-- Every run shows its **Timeline** and its **Issues**: the saved steps, the incidents, a suggested next step and the recovery actions that the host offers.
+- Every run shows its **Timeline**: the saved steps, with the incident on the step that faulted.
 - Sometimes the host cannot safely deliver to a run. Then the host parks the run and keeps it until an operator acts.
 
 Elsa 4 does not do this for you:
@@ -94,8 +94,9 @@ A run needs no building block to stay alive. These building blocks keep it healt
 - **Persistence modes**: Durable, Balanced and Ephemeral, as a default of the host and for each workflow.
 - **Pinned versions**: a run keeps the published version that it started with. A published workflow keeps the versions of its reusable activities.
 - **[Delay](../reference/activities/scheduling/delay.md)**, **[Event](../reference/activities/primitives/event.md)**, **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)** and user tasks as waits.
-- **Timeline and Issues on a run**: the saved steps of a run, its incidents and the suggested next step. It also shows the recovery actions that the host offers. See [Operate and recover runs](operate-and-recover.md).
-- **Park and recovery**: if the host cannot safely complete a delivery to a run, it parks the run. It keeps the run and the delivery until an operator restores or retries it.
+- **Timeline of a run**: the saved steps of a run, with the incident on the step that faulted. See [Operate and recover runs](operate-and-recover.md).
+- **Issues tab**: the incidents of a run in one list, with a suggested next step and the actions that the host offers. *Not yet run by the default host.*
+- **Park and recovery**: if the host cannot safely complete a delivery to a run, it parks the run. It keeps the run and the delivery until an operator recovers it.
 
 ## Checks
 
