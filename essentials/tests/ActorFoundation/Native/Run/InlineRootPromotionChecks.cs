@@ -174,6 +174,9 @@ internal static class InlineRootPromotionChecks
                     Wf.SetOutput("set-output", "result", "after the cancel"))) { ExecutableSelection = "private-125-cancelled" };
                 var cancelledWait = new Workflow("inline-cancelled-wait", Wf.Parallel("fork", null, Wf.Event("event", "never"),
                     Wf.Node<CancelNow>("cancel-now"))) { ExecutableSelection = "private-125-cancelled-wait" };
+                var cancelledRecall = new Workflow("inline-cancelled-recall", Wf.Parallel("fork", null,
+                    Wf.Sequence("cancelling", Wf.Delay("short", 50), Wf.Node<CancelRecallAcrossCutoff>("cancel-across-cutoff")),
+                    Wf.Delay("recalled", 1_380))) { ExecutableSelection = "private-125-cancelled-recall" };
                 var selectedChild = new Workflow("inline-selected-child", Wf.SetOutput("child", "value", "selected inline child"))
                     { ExecutableSelection = "private-125-child" };
                 var parent = new Workflow("inline-parent", Wf.Sequence("run", Wf.Delay("short", 60),
@@ -197,7 +200,7 @@ internal static class InlineRootPromotionChecks
                 mixedJob.Inputs.Add("Milliseconds", 100);
                 var mixedMailbox = new Workflow("inline-mixed-mailbox", Wf.Parallel("parallel", null, Wf.Delay("independent-timer", 350), mixedJob))
                     { ExecutableSelection = "private-125-mixed-mailbox" };
-                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, cancelledWait, parent,
+                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, cancelledWait, cancelledRecall, parent,
                     parkWorkflow, initialParkWorkflow, orderedParkWorkflow, volatileJobWorkflow, mixedMailbox];
                 var permittedStarts = inlineWorkflows.ToDictionary(
                     selected => WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral)).TypeData,
@@ -621,12 +624,24 @@ internal static class InlineRootPromotionChecks
                     // A Cancel that withdraws a wait in the same first turn has no inline commit. That start alone is refused:
                     // a start in the same batch still completes.
                     var withdrawn = Queue("cancelled-wait", cancelledWait);
-                    var beside = Queue("beside-cancelled-wait", pure);
+                    var beside = QueueExpected("beside-cancelled-wait", shortWait, 1);
                     await WaitForAsync(Task.WhenAll(withdrawn.Outcome, beside.Outcome));
                     Check(await withdrawn.Outcome == new InlineRootResult(InlineRootDisposition.Refused) &&
                         await physical.ReadFirstRootAsync(scope.Tenant, withdrawn.Reference.Id, token) is null &&
-                        await beside.Outcome == new InlineRootResult(InlineRootDisposition.WriteFree, InstanceStatus.Finished),
+                        await beside.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
                         $"a first turn that a step cancels while withdrawing a wait is refused alone ({await withdrawn.Outcome}, {await beside.Outcome})");
+
+                    // The same holds for a Cancel that recalls a timer an earlier in-memory turn sent.
+                    unwrittenRevision = 0;
+                    var recalled = Queue("cancelled-recall", cancelledRecall);
+                    await WaitForAsync(CancelRecallAcrossCutoff.Entered.Task);
+                    await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
+                    CancelRecallAcrossCutoff.Release.SetResult();
+                    await owner.DrainEnteredTurnsAsync(token);
+                    var recall = await recalled.Outcome.WaitAsync(token);
+                    Check(recall == new InlineRootResult(InlineRootDisposition.Refused) &&
+                        await physical.ReadFirstRootAsync(scope.Tenant, recalled.Reference.Id, token) is null,
+                        $"a first turn that a step cancels while recalling an in-memory timer is refused alone ({recall})");
                 }
 
                 async Task<Contract.ActorRef> QualifyEarlierTimerAsync()
@@ -1106,6 +1121,19 @@ internal static class InlineRootPromotionChecks
     }
 
     public sealed class CancelAcrossCutoff : Activity
+    {
+        internal static readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(context.CancellationToken);
+            return Cancel("The step cancelled its run.");
+        }
+    }
+
+    public sealed class CancelRecallAcrossCutoff : Activity
     {
         internal static readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
