@@ -40,11 +40,11 @@ public sealed class Sequence : Contracts.CompositeActivity, IActivity, IActivity
             : [];
 
     public override void Execute(Contracts.CompositeContext context) =>
-        ScheduleOrFinish(context, context.Children(ActivitiesSlotName), 0);
+        ScheduleOrFinish(context, OrderedChildren(context), 0);
 
     public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
     {
-        var steps = context.Children(ActivitiesSlotName);
+        var steps = OrderedChildren(context);
         var current = context.GetState<string>();
         if (!StringComparer.Ordinal.Equals(current, child.Child)) return;
         if ((child.Outcomes ?? [child.Outcome]).Contains(ActivityOutcomes.Break, StringComparer.Ordinal))
@@ -71,6 +71,15 @@ public sealed class Sequence : Contracts.CompositeActivity, IActivity, IActivity
         return active >= 0 && before.Take(active + 1).SequenceEqual(after.Take(active + 1), StringComparer.Ordinal)
             ? new(move.State)
             : base.MigrateStructure(move);
+    }
+
+    private static IReadOnlyList<string> OrderedChildren(Contracts.CompositeContext context)
+    {
+        var slot = context.Children(ActivitiesSlotName);
+        if (context.Structure<Steps>()?.Activities is not { } order) return slot;
+        if (order.Length != slot.Count || !order.ToHashSet(StringComparer.Ordinal).SetEquals(slot))
+            throw new SequenceExecutionException("The compiled Sequence steps must match its child slot exactly.");
+        return order;
     }
 
     private static void ScheduleOrFinish(Contracts.CompositeContext context, IReadOnlyList<string> children, int index)

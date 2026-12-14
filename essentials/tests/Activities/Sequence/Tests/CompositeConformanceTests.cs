@@ -17,7 +17,7 @@ public sealed class CompositeConformanceTests
             var context = new Contract.ActivityExecutionContext("run", "sequence", "", 0, "effect");
             var structure = Structure("first", "waiting", "after");
             var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
-                { [SequenceActivity.ActivitiesSlotName] = ["first", "waiting", "after"] }, new Dictionary<string, JsonElement>(), structure);
+                { [SequenceActivity.ActivitiesSlotName] = ["waiting", "after", "first"] }, new Dictionary<string, JsonElement>(), structure);
             Assert.Equal(["first"], run.StartChildren(structure));
             Assert.Null(run.StartComposite(context, inputs));
             var first = Assert.Single(run.Running);

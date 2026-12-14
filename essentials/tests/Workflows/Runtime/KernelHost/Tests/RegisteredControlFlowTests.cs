@@ -30,7 +30,7 @@ public sealed class RegisteredControlFlowTests
             Literal(WorkflowIntrinsicInputKeys.Value, "saved-local", "String"));
         var inner = Node("inner", Types.Sequence,
             structure: Structure(SequenceActivity.StructureKind, new { activities = new[] { "before", "write", "condition", "after" }, variables = new[] { note } }),
-            slots: [Slot(SequenceActivity.ActivitiesSlotName, before, write, decision, WriteLine("after", VariableRead("text", "message", "inner")))]);
+            slots: [Slot(SequenceActivity.ActivitiesSlotName, decision, WriteLine("after", VariableRead("text", "message", "inner")), write, before)]);
         var root = Sequence("root", inner, WriteLine("outer", VariableRead("text", "message", WorkflowScope)));
         using var services = RegisteredParallelTests.Host.BuildServices();
         using var output = new StringWriter();
