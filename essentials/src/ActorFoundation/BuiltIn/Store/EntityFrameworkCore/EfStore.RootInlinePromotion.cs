@@ -132,9 +132,9 @@ public sealed partial class EfStore
         if (spec.RequiresInlineCommit && !(atomic && IsAtomicInline(turn)))
             return null;
         var parked = turn.FoundationInlinePark is not null;
-        // A step's Cancel (#6739) ends a first turn Cancelled. It commits as a Finished end does where this store's roots end
-        // Cancelled and the end leaves nothing to cascade, send, withdraw or recall. Otherwise the start is refused, and nothing
-        // is recorded.
+        // A step's Cancel (#6739) ends a first turn Cancelled. It commits as a Finished end does, publications included, where
+        // this store's roots end Cancelled and the end has no cascade, send, wait or recall. Otherwise the start is refused,
+        // and nothing is recorded.
         var cancelled = row.Status == InstanceStatus.Cancelled;
         if (cancelled && (_ordinaryRoots?.EndsCancelled != true || parked || turn.FoundationCascade is not null ||
                 turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null || turn.Subscribed.Count != 0 ||
@@ -143,6 +143,7 @@ public sealed partial class EfStore
         var ended = !parked && (cancelled || row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted));
         bool tracksFirstRevision;
         await using (var profile = create()) tracksFirstRevision = profile.UsesRootInlinePromotion;
+        if (cancelled && !tracksFirstRevision) return null;
         // A waiting first turn sends its timer. Refuse it here, where durable admission still takes the start, when this
         // store would not encode that timer: it does not track the first revision, it issues no timers, or the timer was
         // not authored with a revision and an ordinal. Encoding such a send throws, and that fails the owner's batch.

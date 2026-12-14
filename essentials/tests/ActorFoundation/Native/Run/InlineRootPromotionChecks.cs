@@ -631,17 +631,19 @@ internal static class InlineRootPromotionChecks
                         await beside.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
                         $"a first turn that a step cancels while withdrawing a wait is refused alone ({await withdrawn.Outcome}, {await beside.Outcome})");
 
-                    // The same holds for a Cancel that recalls a timer an earlier in-memory turn sent.
+                    // The same holds for a Cancel that recalls a timer an earlier in-memory turn sent and that is still pending.
                     unwrittenRevision = 0;
                     var recalled = Queue("cancelled-recall", cancelledRecall);
+                    var besideRecall = QueueExpected("beside-cancelled-recall", shortWait, 1);
                     await WaitForAsync(CancelRecallAcrossCutoff.Entered.Task);
                     await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
                     CancelRecallAcrossCutoff.Release.SetResult();
                     await owner.DrainEnteredTurnsAsync(token);
                     var recall = await recalled.Outcome.WaitAsync(token);
                     Check(recall == new InlineRootResult(InlineRootDisposition.Refused) &&
-                        await physical.ReadFirstRootAsync(scope.Tenant, recalled.Reference.Id, token) is null,
-                        $"a first turn that a step cancels while recalling an in-memory timer is refused alone ({recall})");
+                        await physical.ReadFirstRootAsync(scope.Tenant, recalled.Reference.Id, token) is null &&
+                        await besideRecall.Outcome.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
+                        $"a first turn that a step cancels while recalling an in-memory timer is refused alone ({recall}, {await besideRecall.Outcome})");
                 }
 
                 async Task<Contract.ActorRef> QualifyEarlierTimerAsync()
