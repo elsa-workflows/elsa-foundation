@@ -1915,8 +1915,11 @@ jobs:
   #     runtime, EF on SQLite in both fence modes) and the native smoke and cost runs.
   # The database engines that run in containers (PostgreSQL, SQL Server, MySQL and the document database) stay manual:
   # see the README. None of these is a required check, and `alert` does not need them.
-  kernel-prototype-gate:
-    name: Kernel prototype gate
+  # #6929: the mutation sweep and the other checks run side by side, each leg in its own 25 minutes; on slow hosted
+  # runners the single job needed about 34. Every step, seed, pin and negative control is unchanged. `Kernel prototype
+  # gate` passes only when both legs succeeded, so the one reported result covers both.
+  kernel-prototype-gate-checks:
+    name: Kernel prototype gate, checks
     needs: plan-scope
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate' }}
     runs-on: ubuntu-latest
@@ -2022,21 +2025,6 @@ jobs:
           expect_contract_failure "the successor applies the original payload under the same handle once without running the job" --held-job-result-check --flaw HoldRetainsJobTicket
           expect_contract_failure "the stale actor turn cannot replace the successor" --public-owner-check --flaw IgnoreLeaseDeadline,CommitDespiteFence
 
-      # Both checks break the model on purpose, one flaw at a time. The kernel check runs at the README's and the
-      # nightly's 20,000 seeds: NoWriteFirst is first caught at seed 3208 (6946 before K1 slice 7's set worlds), a seed
-      # that has drifted before, so a smaller size would sit too close to it. The native check runs 12,000 seeds:
-      # FreshTurnSwapsLoopKeys is first caught at seed 3589 since slice 7 (NATIVE.md), and the gate keeps three times that. Every kernel mutation is caught except the two FINDINGS documents as caught only
-      # with the rule that covers them. --expect-total pins the number of mutations, the two flag combinations included, so one dropped or added fails.
-      # K1 slice 7 added five (48): FenceSubset, SeenAtNodeEpoch, SuspectAcrossPartitions, ChildIssuerPerWorker, TrialSparesOtherPartitions.
-      # K1b slice 6a: the node lease's seven mutations, each against the deterministic node-lease witnesses; all caught, pinned at 7.
-      - name: Mutation checks
-        run: |
-          python3 ../../tools/ci/kernel_prototype_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 48 -- \
-            dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
-          python3 ../../tools/ci/kernel_prototype_gate.py --allow-uncaught FlatRetryGeneration --expect-total 15 -- \
-            dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 12000
-          python3 ../../tools/ci/kernel_prototype_gate.py --expect-total 7 -- dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --node-lease-mutations
-
       # K1 slice 7: both witness cases must fail, each on the landed flush, with the k-row fence broken to land the part
       # of a flush still fenced.
       - name: Store conformance, in memory
@@ -2062,6 +2050,74 @@ jobs:
       - name: Gate script self-test
         working-directory: .
         run: python3 tools/ci/kernel_prototype_gate.py --self-test
+
+  kernel-prototype-gate-mutations:
+    name: Kernel prototype gate, mutations
+    needs: plan-scope
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      # Output folders of the prototype projects, relative to prototypes/kernel-model.
+      BIN: bin/Release/net10.0
+    defaults:
+      run:
+        working-directory: prototypes/kernel-model
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: prototypes/kernel-model/global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-kernel-prototype-nuget-
+
+      # This leg runs Kernel.Sim alone, so it builds that project alone.
+      - name: Build
+        run: |
+          dotnet restore ../../essentials/tests/ActorFoundation/Simulation --locked-mode
+          dotnet build ../../essentials/tests/ActorFoundation/Simulation -c Release --no-restore
+
+      # Both checks break the model on purpose, one flaw at a time. The kernel check runs at the README's and the
+      # nightly's 20,000 seeds: NoWriteFirst is first caught at seed 3208 (6946 before K1 slice 7's set worlds), a seed
+      # that has drifted before, so a smaller size would sit too close to it. The native check runs 12,000 seeds:
+      # FreshTurnSwapsLoopKeys is first caught at seed 3589 since slice 7 (NATIVE.md), and the gate keeps three times that. Every kernel mutation is caught except the two FINDINGS documents as caught only
+      # with the rule that covers them. --expect-total pins the number of mutations, the two flag combinations included, so one dropped or added fails.
+      # K1 slice 7 added five (48): FenceSubset, SeenAtNodeEpoch, SuspectAcrossPartitions, ChildIssuerPerWorker, TrialSparesOtherPartitions.
+      # K1b slice 6a: the node lease's seven mutations, each against the deterministic node-lease witnesses; all caught, pinned at 7.
+      - name: Mutation checks
+        run: |
+          python3 ../../tools/ci/kernel_prototype_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 48 -- \
+            dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
+          python3 ../../tools/ci/kernel_prototype_gate.py --allow-uncaught FlatRetryGeneration --expect-total 15 -- \
+            dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 12000
+          python3 ../../tools/ci/kernel_prototype_gate.py --expect-total 7 -- dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --node-lease-mutations
+
+  kernel-prototype-gate:
+    name: Kernel prototype gate
+    needs: [plan-scope, kernel-prototype-gate-checks, kernel-prototype-gate-mutations]
+    # always(): a cancelled or failed leg reports this gate as failed, never as skipped. Out of scope it stays skipped.
+    if: ${{ always() && (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require both legs
+        env:
+          CHECKS: ${{ needs.kernel-prototype-gate-checks.result }}
+          MUTATIONS: ${{ needs.kernel-prototype-gate-mutations.result }}
+        run: |
+          echo "checks: $CHECKS, mutations: $MUTATIONS"
+          [ "$CHECKS" = success ] && [ "$MUTATIONS" = success ]
 
   kernel-prototype-nightly:
     name: Kernel prototype nightly
