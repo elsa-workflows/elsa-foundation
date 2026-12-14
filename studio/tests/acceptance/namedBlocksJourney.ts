@@ -7,6 +7,7 @@ import { executeWorkflow } from "./executeWorkflow.mjs";
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
 type Content = { state: { rootActivity: Node; variables: unknown[]; inputs: unknown[]; outputs: unknown[] }; layout: unknown[]; activityPresentation: { nodeId: string; displayName: string; description?: string }[] };
+type WorkflowDraft = Content & { id: string; authoringRevision: string };
 type GraphDraft = { draftId: string; definitionId: string; revision: number; layout: unknown[]; provider: { payload: { rootActivity: Node } }; activityPresentation: Content["activityPresentation"] };
 
 /** Normal API setup and publication, real composed editors and runtime; no simulated browser responses. */
@@ -209,7 +210,8 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await dialog.getByRole("button", { name: "Preview change", exact: true }).click();
       await expect(dialog.getByRole("button", { name: "Apply change", exact: true })).toBeEnabled();
       await dialog.getByRole("button", { name: "Apply change", exact: true }).click(); await expect(dialog).toBeHidden();
-      const saved = async () => host === "workflow" ? api<Content>(`/design/workflows/drafts/${draftId}`) : api<GraphDraft>(`/design/activities/drafts/${draftId}`);
+      const workflowDraftPath = `/design/workflows/drafts/${draftId}`;
+      const saved = () => host === "workflow" ? api<WorkflowDraft>(workflowDraftPath) : api<GraphDraft>(`/design/activities/drafts/${draftId}`);
       let persisted: Content | GraphDraft | undefined;
       await expect.poll(async () => { persisted = await saved(); return persisted.activityPresentation.some(value => value.displayName === name); }).toBe(true);
       const blockId = persisted!.activityPresentation.find(value => value.displayName === name)!.nodeId;
@@ -324,10 +326,41 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       const inverse = page.getByRole("dialog", { name: "Ungroup block", exact: true });
       await inverse.getByRole("button", { name: "Preview change", exact: true }).click();
       await expect(inverse.getByRole("button", { name: "Apply change", exact: true })).toBeEnabled();
-      await inverse.getByRole("button", { name: "Apply change", exact: true }).click();
+      const applyUngroup = inverse.getByRole("button", { name: "Apply change", exact: true });
+      let ungroupRevision: string | undefined;
+      if (host === "workflow") {
+        // The dialog closes on the local edit. Start the persisted readback after this edit's own autosave.
+        const beforeUngroup = await api<WorkflowDraft>(workflowDraftPath);
+        expect(beforeUngroup.authoringRevision).toBeTruthy();
+        expect(beforeUngroup.activityPresentation.some(value => value.nodeId === blockId)).toBe(true);
+        const [save] = await Promise.all([
+          page.waitForResponse(response => {
+            const request = response.request();
+            if (request.method() !== "PUT" || response.url() !== `${backend}${workflowDraftPath}`) return false;
+            const draft = request.postDataJSON() as Partial<Content> | null;
+            return draft?.activityPresentation?.every(value => value.nodeId !== blockId) === true;
+          }, { timeout: 30_000 }),
+          applyUngroup.click()
+        ]);
+        expect(save.ok(), `Ungroup draft save returned ${save.status()}`).toBe(true);
+        const acknowledged = await save.json() as WorkflowDraft;
+        expect(acknowledged.id).toBe(draftId);
+        expect(acknowledged.activityPresentation.some(value => value.nodeId === blockId)).toBe(false);
+        expect(acknowledged.authoringRevision).toBeTruthy();
+        expect(acknowledged.authoringRevision).not.toBe(beforeUngroup.authoringRevision);
+        ungroupRevision = acknowledged.authoringRevision;
+      } else {
+        await applyUngroup.click();
+      }
       await expect(inverse).toBeHidden(); await expect(row(blockId)).toHaveCount(0);
       await expect(row("one")).toBeVisible(); await expect(row(terminal ? "complete" : "two")).toBeVisible();
-      await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(false);
+      await expect.poll(async () => {
+        const draft = await saved();
+        return {
+          hasBlock: draft.activityPresentation.some(value => value.nodeId === blockId),
+          revision: "authoringRevision" in draft ? draft.authoringRevision : undefined
+        };
+      }).toEqual({ hasBlock: false, revision: ungroupRevision });
       await capture(page, info, `${host}-${kind}-ungrouped`);
       await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
       await expect(row(blockId)).toBeVisible();
