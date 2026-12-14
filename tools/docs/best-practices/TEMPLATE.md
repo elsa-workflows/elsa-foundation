@@ -120,7 +120,7 @@ One word for one meaning, and one meaning for one word. A word in the first colu
 | variable | A named value that a run keeps between steps | field, state |
 | setting | A value that the host or the workflow reads, set outside the diagram | config value, parameter, option (except Studio's Options) |
 | host | The Elsa 4 server that runs workflows | engine, server, runtime, kernel (except in the Reference) |
-| default host | The host as it ships | standard host, stock host |
+| default host | The workflow kernel, with the modules that the platform team composes | standard host, stock host |
 | designer | The workflow editor in Studio | modeller, editor, canvas (for the editor) |
 | canvas | The drawing area of the designer | diagram (for the area) |
 | diagram | The drawn steps and paths of a workflow | flowchart (except the activity **Flowchart**), picture |
@@ -156,6 +156,7 @@ The guide is for any business. Its examples come from one domain, an insurance c
 The guide is canonical documentation: readers and their AI assistants build skills from it. It must say what Elsa 4 offers and how it works today.
 
 - A change to a capability that a page names updates that page in the same pull request. `pages.json` lists the capabilities each page relies on.
+- A module that the host must compose, such as decisions, user tasks or connections, is a Host setting building block, not a marker. The marker is for a capability that the kernel refuses even when its module is composed.
 - When the default host starts to run a capability, remove its *Not yet run by the default host* marker from every page and its row from `findings.md` section 1.
 - Run `python tools/docs/best-practices/generate.py` after every change, and `--check` before you push.
 

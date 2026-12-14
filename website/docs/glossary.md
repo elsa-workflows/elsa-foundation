@@ -24,7 +24,7 @@ A table of rules that a domain expert can read and test. The table is separate f
 
 ## Default host
 
-The host as it ships. It runs workflows on the workflow kernel. If the default host refuses a workflow that uses a capability, a page marks that capability *Not yet run by the default host*.
+The workflow kernel, which every current Elsa 4 host runs workflows on, with the modules that the platform team composes into the host. A page names a module that the host must compose, such as decisions, user tasks or connections, as a Host setting building block. If the kernel refuses a capability even when its module is composed, a page marks that capability *Not yet run by the default host*.
 
 ## Fault
 

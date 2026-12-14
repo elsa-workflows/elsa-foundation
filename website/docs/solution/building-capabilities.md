@@ -29,7 +29,7 @@ This page is for the platform team: the people who build the building blocks tha
 
 ## What the default host does not run yet
 
-The default host refuses to publish a workflow with an installed activity that waits. An installed activity that runs in the background, or that has a connection or credential input, runs. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. It must run in the turn, and it must not have a connection or credential input. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
+The default host refuses to publish a workflow with an installed activity that waits. An installed activity that runs in the background, or that has a connection or credential input, runs. Its connection or secret resolves only when the host composes connections and secret resolution. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. It must run in the turn, and it must not have a connection or credential input. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
 
 ## What each page asks of you
 
@@ -131,6 +131,7 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | An activity that replaces a reusable activity with only one call | Connector activity | A reusable activity has a fixed technical input and output, no business decision and many callers. All callers give it the same constant, such as the name of the system |
 | Outcomes with the names of the business answers, and a fault when the system is not available or gives an answer outside its contract | Connector activity | A caller reads the content of the result to know if the call was successful |
 | A named connection for each system, in each environment | Connection | Without it, a person types an address, a token or a key into a step, a header or a variable. Or a script makes an address or reads credentials |
+| Connections and secret resolution composed in the host | Host setting | A step faults because no connection applicator or secret store is composed |
 | Credentials in the secret store, with a reference from the connection | Host setting | A definition or a run contains a credential |
 
 ### [Map data between shapes](../best-practices/transform-data.md)

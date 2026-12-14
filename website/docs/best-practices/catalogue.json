@@ -534,7 +534,9 @@
         "send-http-request",
         "connector-activity"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "OAuth 2 on Send HTTP Request"
+      ],
       "buildingBlocks": [
         {
           "name": "\"Get policy\" and one activity for each business operation on a system",
@@ -555,6 +557,11 @@
           "name": "A named connection for each system, in each environment",
           "kind": "Connection",
           "neededWhen": "Without it, a person types an address, a token or a key into a step, a header or a variable. Or a script makes an address or reads credentials"
+        },
+        {
+          "name": "Connections and secret resolution composed in the host",
+          "kind": "Host setting",
+          "neededWhen": "A step faults because no connection applicator or secret store is composed"
         },
         {
           "name": "Credentials in the secret store, with a reference from the connection",

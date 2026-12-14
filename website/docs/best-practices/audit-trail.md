@@ -14,7 +14,7 @@ For every run, the host keeps:
 
 - the timeline of the run: which activities started and completed, in which order, with which outcome;
 - per activity: its recorded inputs, outputs and incidents. These depend on what the host keeps by its settings and on your access rights;
-- the [incidents](../glossary.md#incident) of the run, and the actions on them;
+- the [incidents](../glossary.md#incident) of the run;
 - per variable: the history of its writes;
 - per user task: who claimed, reassigned and completed it, the chosen action, and the time.
 

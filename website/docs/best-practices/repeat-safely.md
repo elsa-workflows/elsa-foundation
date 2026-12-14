@@ -11,7 +11,7 @@ The quick way starts the work from the start at each arrival. Then the customer 
 - If a start carries an idempotency key, the host starts the run once. The same key with the same request returns the first run. The host refuses the same key with other content as a conflict.
 - A standalone HTTP trigger applies the same rule to the `Idempotency-Key` header.
 - One occurrence of a schedule starts one run, also when the trigger fires it more than once.
-- Every step has an [operation key](../glossary.md#operation-key). The key stays the same when the step runs again: after a crash, after an automatic retry and after a retry by an operator.
+- Every step has an [operation key](../glossary.md#operation-key). The key stays the same when the step runs again: after a crash and after an automatic retry.
 
 What Elsa 4 does *not* do for you: the host keeps a start key for a limited time. For a start through the runtime API, this time is one hour by default. The host does not recognise the same application when it arrives again next week. And the operation key protects a write only if the activity sends the key and the other system checks it.
 

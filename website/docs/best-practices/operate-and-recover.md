@@ -9,7 +9,7 @@ What happens next decides if this is one incident or a week of repair work. In o
 ## What Elsa 4 does for you
 
 - If a step cannot do its work, it [faults](../glossary.md#fault). With the incident strategy Fault, the run ends Faulted with an [incident](../glossary.md#incident). It keeps the work that it did before.
-- Each run has a status: Pending, Running, Suspended, Completed, Faulted or Cancelled.
+- Each run has a status: Running, Suspended, Completed, Faulted or Cancelled.
 - You can filter the list of runs on status, correlation and date.
 - Each run shows its **Timeline** with the committed steps. It also shows an **Issues** tab with its incidents, a suggested next step and the actions that the host offers.
 - An operator can recover a parked run, or cancel a running or suspended run. The host records who did each action, when and why.
@@ -105,8 +105,8 @@ When you ask for a connector activity, say which failures of the system can pass
 
 - **Incident strategies Fault and Continue with incidents**: chosen for each workflow under Failure handling, with a host default. The choice is part of the published version.
 - **Other incident strategies**: a strategy built in code for specific fault categories, which you choose like the built-in strategies. *Not yet run by the default host.*
-- **Incidents**: each has a status (Open, Blocking, Resolved, Suppressed), a severity, a failure type, a message and the activity that it belongs to. A blocking incident needs a person.
-- **Run statuses**: Pending, Running, Suspended, Completed, Faulted, Cancelled.
+- **Incidents**: each has a status, Open or Blocking, a severity, a failure type, a message and the activity that it belongs to. A blocking incident needs a person.
+- **Run statuses**: Running, Suspended, Completed, Faulted, Cancelled.
 - **Run list filters**: Running, Status, correlation and date range.
 - **Needs attention and the Incident health filter**: list the runs that wait for an operator. *Not yet run by the default host.*
 - **Timeline and Issues on a run**: the committed steps, the incidents, a suggested next step and the actions that the host offers.

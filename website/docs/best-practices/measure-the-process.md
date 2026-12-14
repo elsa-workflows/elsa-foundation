@@ -8,7 +8,7 @@ The quick way uses the figures that are available, and these figures are technic
 
 ## What Elsa 4 does for you
 
-- Every run has a status, a start time, a completion time, a run kind and its [correlation id](../glossary.md#correlation-id). A run is Pending, Running, Suspended, Completed, Faulted or Cancelled.
+- Every run has a status, a start time, a completion time, a run kind and its [correlation id](../glossary.md#correlation-id). A run is Running, Suspended, Completed, Faulted or Cancelled.
 - **Runs** lists runs with filters for status, correlation and date.
 - The **Timeline** of a run shows its steps in order. Each step has its start time, completion time and outcome. This includes the steps inside blocks and reusable activities.
 - The **Workflow run health** widget in Studio shows these counts over 24 hours, 7 days or 30 days:
@@ -115,7 +115,7 @@ When you ask for the business dataset, give the questions of the owner and the f
 - **User task history**: who claimed, reassigned and completed a task, and when.
 - **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**: gives the run its business key.
 - **[Log](../reference/activities/primitives/log.md)**: a message with a level, a category and named arguments. The host writes it to its logging with the id of the run.
-- **Telemetry collection**: the host receives traces, metrics and logs over OTLP and keeps them. Studio shows them under OpenTelemetry and Structured Logs.
+- **Telemetry collection**: when the host composes it, the host receives traces, metrics and logs over OTLP and keeps them. Studio shows them under OpenTelemetry and Structured Logs.
 
 ## Checks
 

@@ -12,7 +12,7 @@ The maintainers read all of this from the source and the docs when they wrote it
 
 ## 1. Designed, and refused by the default host
 
-These capabilities exist in Elsa 4. The default host refuses them when you publish a workflow, or does not act on them. The guide describes them as designed. It marks each one on the page with *Not yet run by the default host*.
+These capabilities exist in Elsa 4. The default host refuses them when you publish a workflow, or does not act on them, even when their module is composed. The guide describes them as designed. It marks each one on the page with *Not yet run by the default host*.
 
 | Capability | Pages that rest on it |
 |---|---|
@@ -20,13 +20,14 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | Authorize and Policy on HTTP Endpoint | `control-access.md`, `expose-http-api.md`, `caller-identity.md` |
 | Bulk Dispatch Workflows | `process-many-items.md`, `parallel-work.md` |
 | A Delay with a computed duration, from a named setting or a value of the case | `deadlines.md`, `test-and-mock.md` |
-| A title, description or prefill of Create User Task that comes from the data of the run | `people-in-the-process.md`, `scope-a-process.md` |
+| An input of Create User Task that comes from the data of the run | `people-in-the-process.md`, `scope-a-process.md` |
 | A scope activity with child activities that has a connection or credential input | `protect-an-entity.md`, `fail-and-reject.md` |
 | Dispatch target pinning: a caller keeps the target version that was published with it | `vary-per-product.md`, `change-a-running-process.md`, `keep-contracts-stable.md`, `compose.md`, `process-many-items.md`, `configuration.md` |
 | Evaluate Decision inputs from a variable, a step result or an expression | `decide.md`, `caller-identity.md` |
 | Variables declared on a container | `carry-context.md` |
 | Needs attention and the Incident health filter on the list of runs | `operate-and-recover.md`, `measure-the-process.md` |
 | Retry on an incident: a faulted run waits at the failed step for an operator | `operate-and-recover.md` |
+| Send HTTP Request with an OAuth 2 connection | `call-a-system.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access

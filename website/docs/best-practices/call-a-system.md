@@ -12,7 +12,7 @@ The quick way puts that work in the workflow. Then each call to a system adds fi
 
 - A named [connection](../glossary.md#connection) holds the address and the credentials of a system. The host reads the connection when it sends the request.
 - A secret store keeps the credentials. Logs, outputs and errors do not show them.
-- A connection with OAuth 2 client credentials gets its token. It gets a new token when necessary.
+- A connector activity with an OAuth 2 connection gets its token. It gets a new token when necessary.
 - **Send HTTP Request** gives each expected status code its own outcome. For all other answers, it has the outcomes **Failed**, **Timeout**, **Unmatched status code** and **ResponseTooLarge**.
 - If a call has no timeout, the timeout is 60 seconds.
 
@@ -34,7 +34,7 @@ flowchart LR
 | Situation | Use |
 |---|---|
 | The toolbox has an activity for the operation | That activity, with business inputs |
-| You need the call once, and its request needs only an address and a body | **Send HTTP Request** with a connection |
+| You need the call once, and its request needs only an address and a body | **Send HTTP Request** with a connection that does not use OAuth 2 |
 | You need the same call a second time, or its request needs more than an address and a body | A connector activity. Ask for it |
 
 ## Why
@@ -73,6 +73,7 @@ flowchart LR
 | An activity that replaces a reusable activity with only one call | Connector activity | A reusable activity has a fixed technical input and output, no business decision and many callers. All callers give it the same constant, such as the name of the system |
 | Outcomes with the names of the business answers, and a fault when the system is not available or gives an answer outside its contract | Connector activity | A caller reads the content of the result to know if the call was successful |
 | A named connection for each system, in each environment | Connection | Without it, a person types an address, a token or a key into a step, a header or a variable. Or a script makes an address or reads credentials |
+| Connections and secret resolution composed in the host | Host setting | A step faults because no connection applicator or secret store is composed |
 | Credentials in the secret store, with a reference from the connection | Host setting | A definition or a run contains a credential |
 
 When you ask for a connector activity, give its business name, inputs, result, outcomes and failures. Also say if it writes data, and which workflows use it. [Extending the toolbox](extending-the-toolbox.md) shows the full example for "Get policy". The example starts with a Send HTTP Request step and ends with the finished activity. [Building capabilities](../solution/building-capabilities.md) shows how the platform team builds the activity.
@@ -81,7 +82,8 @@ When you ask for a connector activity, give its business name, inputs, result, o
 
 - **Connections**: named connections that hold the credentials. The host reads them when it sends the request.
 - **Secrets**: a secret store that keeps the credentials out of logs, outputs and errors.
-- **OAuth 2**: the connection uses client credentials. It gets a new token when necessary.
+- **OAuth 2 on a connector activity**: the connection uses client credentials. It gets a new token when necessary.
+- **OAuth 2 on Send HTTP Request**: Send HTTP Request with an OAuth 2 connection. *Not yet run by the default host.*
 - **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: it uses a connection, the expected status codes and a timeout. Its outcomes are Done, Failed, Timeout, Unmatched status code and ResponseTooLarge.
 - **Connector activity with a connection input**: one activity for each business operation on a system. You select the connection on the step.
 
