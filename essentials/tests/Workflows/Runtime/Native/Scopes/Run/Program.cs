@@ -18,7 +18,7 @@ foreach (var c in cases)
     var target = InstanceRef.In(0, "scope-proof"); var owner = 0;
     Actor Actor() => world.Of(owner, 0);
     var session = Wf.Node<ScopeSession>("session").With(
-        Wf.Sequence("entry", Wf.Set("change", "counter", 1), Wf.Set("fallback", "outer-read", Binding.Var("outer")), Wf.Event("wait", "entry-release")),
+        TestWf.Sequence("entry", Wf.Set("change", "counter", 1), Wf.Set("fallback", "outer-read", Binding.Var("outer")), Wf.Event("wait", "entry-release")),
         Wf.Set("action", "observed", Binding.Var("counter")));
     var root = c.nested ? Wf.Flowchart("flow", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;
     NativeWorkflows.Registry.Add(Wf.Workflow("scope-proof", root, ("outer", 7)));

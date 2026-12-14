@@ -46,7 +46,7 @@ sealed class Fr2Base(string variant, BaseRules rules)
             : "the final released row R reaches the model (F completes once) before the later-delivered A ends it");
         HeldGate.Accepts = 0;
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("two", Wf.Parallel("p", null, Wf.Delay("F", 50), Wf.Delay("F2", 100_000))))
+            .Add(Wf.Workflow("two", TestWf.Parallel("p", null, Wf.Delay("F", 50), Wf.Delay("F2", 100_000))))
             .Add(Wf.Workflow("held", Wf.Node<HeldGate>("H").With(Wf.Event("go", "go"))));
         _model = new NativeModel(registry);
         var workflow = Held ? "held" : "two";

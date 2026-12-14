@@ -40,10 +40,10 @@ internal static class RetryWitness
             leaf.Inputs.Add("Value", Binding.Var("sourceValue")); leaf.Inputs.Add("Iteration", Binding.Var("currentItem")); leaf.Inputs.Add("Local", Binding.Var("local"));
             var tail = Wf.Event("tail", "tail");
             if (jobTimeout is { } timeout)
-                tail = Wf.Sequence("deferred", tail, new Node("deferred-job", typeof(CallService)) { JobTimeout = timeout });
-            return Wf.Workflow("successor", Wf.Node<RetryScope>("outer").With(Wf.ForEach("iterations", Binding.Literal(new[] { 7 }), Wf.Parallel("parallel", null,
-                direct ? leaf : Wf.Sequence("sequence", Wf.Set("before", "before", 1), leaf, Wf.Set("after", "after", 1)),
-                Wf.Sequence("sibling", Wf.Event("change", "change"), Wf.Set("mutate", "sourceValue", 99), Wf.Event("finish", "finish")), tail))), ("sourceValue", 17));
+                tail = TestWf.Sequence("deferred", tail, new Node("deferred-job", typeof(CallService)) { JobTimeout = timeout });
+            return Wf.Workflow("successor", Wf.Node<RetryScope>("outer").With(TestWf.ForEach("iterations", Binding.Literal(new[] { 7 }), TestWf.Parallel("parallel", null,
+                direct ? leaf : TestWf.Sequence("sequence", Wf.Set("before", "before", 1), leaf, Wf.Set("after", "after", 1)),
+                TestWf.Sequence("sibling", Wf.Event("change", "change"), Wf.Set("mutate", "sourceValue", 99), Wf.Event("finish", "finish")), tail))), ("sourceValue", 17));
         }
         var changesJobTimeout = cut == "replace-job-timeout";
         var workflow = Build(jobTimeout: changesJobTimeout ? TimeSpan.FromSeconds(1) : null);
@@ -108,6 +108,23 @@ internal static class RetryWitness
             Release(sibling, "finish-early");
         }
         Apply(new("add", M: new("retry", target, NativeRetry.Kind, Json.Write(request), ReplyTo: ReplyTo.Of("outside", "retry", world.Time + 120_000), TargetCreation: 1)));
+        if (cut == "replace-leaf")
+        {
+            world.Oracle.Fragiles[target.Id] = true;
+            Drain();
+            var ended = State();
+            var row = world.Store.Instances[target.Id];
+            var replies = world.Deliveries.Select(d => d.Reply.Item).OfType<NativeRetryResult>().ToArray();
+            var journal = string.Join("|", world.Store.Journal.Values.Where(j => j.Instance == target.Id).Select(j => j.Entries));
+            Check(row.Status == InstanceStatus.Faulted && row.Fault is null &&
+                ended.Frames.Count == 0 && ended.Agenda.Count == 0 && ended.Waits.Count == 0 &&
+                ended.Retries is null && ended.Next == serial &&
+                replies is [{ Result: "NotEligible", Successor: null }] && RetryLeaf.Invocations.Count == 1 &&
+                journal.Contains($"\"f:{source.Id}:leaf\"", StringComparison.Ordinal),
+                "type replacement did not terminate with the original frame faulted and no successor");
+            Console.WriteLine($"PASS recovery:type-mismatch-terminal,{mode},parallel-parent={direct},case={cut},revision={row.Revision}");
+            return;
+        }
         if (Refusals.Contains(cut))
         {
             Drain(); var refused = State();

@@ -7,14 +7,16 @@ internal static class CatalogChecks
     {
         Console.WriteLine("activity catalog");
         var supported = NativeActivityCatalog.Supported;
-        check(supported.Count == 19 && supported.Values.Distinct().Count() == supported.Count,
-            $"19 declared activities map to their native implementations ({supported.Count})");
+        check(supported.Count == 11 && supported.Values.Distinct().Count() == supported.Count,
+            $"11 declared activities map to their native implementations ({supported.Count})");
         check(supported.All(entry => entry.Key == $"Elsa.{entry.Value.Name}" && typeof(ActivityBase).IsAssignableFrom(entry.Value)),
             "each native bridge uses the activity's declared key");
-        check(NativeActivityCatalog.Resolve("Elsa.Switch", "sw") == typeof(Switch) &&
-              NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) &&
+        check(NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) &&
               NativeActivityCatalog.Resolve(CreateUserTask.ActivityType, "task") == typeof(CreateUserTask),
             "declared keys resolve to their native implementations");
+        check(PrototypeCompositeCatalog.Supported.Count == 8 &&
+              PrototypeCompositeCatalog.Supported.Keys.All(key => Refusal(key, "composite") is { Node: "composite" }),
+            "all eight ported composites require their module in the shipped bridge");
         check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
               Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" } &&
               Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" } &&

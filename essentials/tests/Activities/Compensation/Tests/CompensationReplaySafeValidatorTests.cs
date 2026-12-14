@@ -11,6 +11,7 @@ using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using RuntimeSideEffectProfile = Elsa.Activities.Runtime.Core.Models.SideEffectProfile;
 
 namespace Elsa.Activities.Compensation.Tests;
 
@@ -29,11 +30,11 @@ public sealed class CompensationReplaySafeValidatorTests : IDisposable
     private static readonly JsonSerializerOptions WebOptions = new(JsonSerializerDefaults.Web);
     private readonly ServiceProvider _provider;
     private readonly IActivityStructureService _structureService;
-    private readonly ProfileReader _reader = new(new Dictionary<string, SideEffectProfile?>
+    private readonly ProfileReader _reader = new(new Dictionary<string, RuntimeSideEffectProfile?>
     {
-        [WriteLine] = SideEffectProfile.ReplaySafe,
-        [Sequence] = SideEffectProfile.ReplaySafe,
-        [Participant] = SideEffectProfile.External,
+        [WriteLine] = RuntimeSideEffectProfile.ReplaySafe,
+        [Sequence] = RuntimeSideEffectProfile.ReplaySafe,
+        [Participant] = RuntimeSideEffectProfile.External,
         [Unknown] = null
     });
 
@@ -169,11 +170,11 @@ public sealed class CompensationReplaySafeValidatorTests : IDisposable
             new ActivityNodeStructure(CompensationScope.StructureKind, CompensationScope.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, WebOptions)));
     }
 
-    private sealed class ProfileReader(IReadOnlyDictionary<string, SideEffectProfile?> profiles) : IActivitySideEffectProfileReader
+    private sealed class ProfileReader(IReadOnlyDictionary<string, RuntimeSideEffectProfile?> profiles) : IActivitySideEffectProfileReader
     {
         public Dictionary<string, int> Reads { get; } = new(StringComparer.Ordinal);
 
-        public ValueTask<SideEffectProfile?> ReadAsync(string activityVersionId, CancellationToken cancellationToken = default)
+        public ValueTask<RuntimeSideEffectProfile?> ReadAsync(string activityVersionId, CancellationToken cancellationToken = default)
         {
             Reads[activityVersionId] = Reads.GetValueOrDefault(activityVersionId) + 1;
             return ValueTask.FromResult(profiles.GetValueOrDefault(activityVersionId));

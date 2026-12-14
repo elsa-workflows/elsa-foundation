@@ -117,11 +117,38 @@ internal sealed partial class Burst
         _s.InterventionPolicy = 5;
     }
 
-    private bool InterventionParent(Frame frame) => frame.Parent is { } id && _s.Frames.TryGetValue(id, out var parent) &&
-        parent.Intervention is null && typeof(IInterventionParent).IsAssignableFrom(_wf.Nodes[parent.Node].Type) &&
-        _wf.Nodes[parent.Node].Type.GetCustomAttribute<InterventionParentAttribute>() is { Version: >= 1 } policy && policy.Version <= NativeInterventions.Policy(_s);
-    private bool InterventionBoundary(Frame frame) => frame.Parent is null
-        ? NativeInterventions.RootShape(_s, frame) && frame.Node == _wf.Root.Id : InterventionParent(frame);
+    private bool InterventionParent(Frame frame, bool retryAlreadyPrepared = false)
+    {
+        if (frame.Parent is not { } id || !_s.Frames.TryGetValue(id, out var parent) || parent.Intervention is not null)
+            return false;
+
+        var node = _wf.Nodes[parent.Node];
+        if (node.Type == typeof(HostedComposite))
+        {
+            // The successor already owns the state prepared for its source. Asking the callback again here
+            // would require a second preparation against the successor rather than checking the committed receipt.
+            return retryAlreadyPrepared
+                ? NativeInterventions.Policy(_s) >= 5 && node.Hosted is not null && options.HostedComposites is not null
+                : TryPrepareHostedRetry(node, parent, frame, out _);
+        }
+
+        return typeof(IInterventionParent).IsAssignableFrom(node.Type) &&
+            node.Type.GetCustomAttribute<InterventionParentAttribute>() is { Version: >= 1 } policy &&
+            policy.Version <= NativeInterventions.Policy(_s);
+    }
+
+    private bool TryPrepareHostedRetry(Node node, Frame parent, Frame child, out JsonNode? prepared)
+    {
+        prepared = null;
+        if (NativeInterventions.Policy(_s) < 5 || node.Hosted is not { } registration ||
+            options.HostedComposites is not { } composites) return false;
+
+        var composite = new NativeHostedComposite(registration.Activity, registration.PinnedVersion, registration.Outcomes);
+        var activation = new NativeChildActivation(child.Id, child.Node, child.Tag, child.Scope);
+        return composites.TryPrepareRetry(composite, parent.State, activation, out prepared);
+    }
+    private bool InterventionBoundary(Frame frame, bool retryAlreadyPrepared = false) => frame.Parent is null
+        ? NativeInterventions.RootShape(_s, frame) && frame.Node == _wf.Root.Id : InterventionParent(frame, retryAlreadyPrepared);
 
     private JsonObject? PinRecoveryInputs(Frame frame, Node node, IScope scope)
     {

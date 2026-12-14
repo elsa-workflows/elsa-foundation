@@ -161,7 +161,7 @@ public sealed class Node(string id, Type type)
     public List<Connection> Connections { get; } = [];
     /// <summary>For a flowchart: the gateway kind of a child, by its id.</summary>
     public Dictionary<string, Gateway> Gateways { get; } = new(StringComparer.Ordinal);
-    /// <summary>For a Switch: its cases, in the order they are tried. A case's branch is the child in its slot (<see cref="Native.Switch.CaseSlot"/>).</summary>
+    /// <summary>For a Switch: its cases, in the order they are tried, and the slot each branch fills.</summary>
     public List<SwitchCase> Cases { get; } = [];
     /// <summary>For a GraphActivity: what it declares.</summary>
     public GraphBoundary? Graph { get; set; }
@@ -200,6 +200,8 @@ public sealed class Node(string id, Type type)
     /// composite reads (spec 1265). Part of the node's recovery material.
     /// </summary>
     internal JsonNode? Structure { get; init; }
+    internal IReadOnlyList<Node> CompositeStartChildren { get; set; } = [];
+    internal IReadOnlyDictionary<string, NativeCompositeVariable>? CompositeVariables { get; set; }
     internal bool? RegisteredFirstBurst { get; init; }
     internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
         (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
@@ -207,6 +209,9 @@ public sealed class Node(string id, Type type)
             type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));
     internal bool External, Background;
 }
+
+/// <summary>A composite's separately mapped scope declaration and the initial value used for an activation.</summary>
+internal sealed record NativeCompositeVariable(JsonNode Declaration, JsonNode? InitialValue);
 
 /// <summary>Identifies the compiled executable that one isolated Dispatch Workflow may start.</summary>
 public sealed record TestRunChildSelection(string ArtifactId, string Definition, string ExecutableSelection);
@@ -242,7 +247,7 @@ public sealed class Workflow
             node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Type == typeof(RegisteredLeaf) && node.Hosted?.Background is not null;
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
-            if (node.Type == typeof(Switch)) Switch.Validate(node, id);
+            if (PrototypeCompositeShape.Definition(node.Type) is { } prototype) prototype.Validate(node, id);
             else if (node.Cases.Count != 0) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' has cases and is no Switch.");
             if (node.Type == typeof(GraphActivity)) GraphActivity.Validate(node, id);
             else if (node.Graph is not null) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' declares a boundary and is no GraphActivity.");

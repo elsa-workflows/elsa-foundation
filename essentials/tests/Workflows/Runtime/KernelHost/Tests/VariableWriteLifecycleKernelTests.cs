@@ -162,7 +162,7 @@ public sealed class VariableWriteLifecycleKernelTests
 
     private static (NativeExecutionModel Model, Workflow Workflow) Model(ExecutableNode root)
     {
-        var workflow = NativeExecutableMapper.Map(Executable(root,
+        var workflow = MapPrototype(Executable(root,
             new RuntimeVariableDeclaration("count", "Count", new ValueTypeDescriptor("Int32"), Durable, Literal("Count", 0, "Int32"))));
         var services = new ServiceCollection();
         new ExpressionsFeature().ConfigureServices(services);

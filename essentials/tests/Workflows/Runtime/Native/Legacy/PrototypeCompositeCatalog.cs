@@ -1,0 +1,19 @@
+namespace Kernel.Native;
+
+/// <summary>The activities used by the direct-turn simulator tests.</summary>
+public static class PrototypeCompositeCatalog
+{
+    public static IReadOnlyDictionary<string, Type> Supported { get; } = new Dictionary<string, Type>(StringComparer.Ordinal)
+    {
+        ["Elsa.Sequence"] = typeof(Sequence),
+        ["Elsa.If"] = typeof(If),
+        ["Elsa.Switch"] = typeof(Switch),
+        ["Elsa.For"] = typeof(For),
+        ["Elsa.ForEach"] = typeof(ForEach),
+        ["Elsa.While"] = typeof(While),
+        ["Elsa.Do"] = typeof(Do),
+        ["Elsa.Parallel"] = typeof(Parallel),
+    };
+
+    public static Type? Find(string key) => Supported.GetValueOrDefault(key);
+}

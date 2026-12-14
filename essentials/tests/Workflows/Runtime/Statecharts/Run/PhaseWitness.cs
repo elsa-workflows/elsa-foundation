@@ -43,7 +43,7 @@ internal sealed class PhaseWitness(string mode, bool nested, string phase, strin
         string Parent(string id, string region, string when)
         {
             if (phase != when || region != first) return Mark(id);
-            children.Add(Wf.Sequence(id, Wf.Event(id + "-wait", "parent-" + region), Wf.Set(id + "-set", id, "yes")));
+            children.Add(TestWf.Sequence(id, Wf.Event(id + "-wait", "parent-" + region), Wf.Set(id + "-set", id, "yes")));
             return id;
         }
         foreach (var region in new[] { "E", "L" })
@@ -53,7 +53,7 @@ internal sealed class PhaseWitness(string mode, bool nested, string phase, strin
             work.Add(Wf.Set(region + "-write", "shared", region));
             work.Add(Wf.Set(region + "-read", region + "-read", Binding.Var("shared")));
             work.Add(Wf.Set(region + "-done", region + "-done", "yes"));
-            children.Add(Wf.Sequence("work-" + region, work.ToArray()));
+            children.Add(TestWf.Sequence("work-" + region, work.ToArray()));
         }
         var review = new State("Review",
             [new("Editorial", [new("Editorial", [new("EditLeaf", [new("EditLeaf",

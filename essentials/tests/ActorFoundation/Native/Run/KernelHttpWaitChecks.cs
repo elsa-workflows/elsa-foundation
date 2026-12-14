@@ -27,7 +27,7 @@ internal static class KernelHttpWaitChecks
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = stop.Token;
         var serving = new KernelServing(capabilities: new(Schedules: false, HttpWaits: true));
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("native-orders", Wf.Sequence("root",
+        await serving.ServeHostWorkflowAsync(Wf.Workflow("native-orders", TestWf.Sequence("root",
             Wf.HttpEndpoint("start", "native/orders/{ID}/ship"),
             Wf.Respond("accepted", Binding.Result("start", "RouteValues.id"), status: 202),
             Wf.HttpEndpoint("wait", "native/orders/{ID}/cancel", routeValues: Binding.Result("start", "RouteValues")),

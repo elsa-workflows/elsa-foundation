@@ -40,15 +40,15 @@ internal static class PostgresChildWorkflowChecks
         }
 
         var aliases = new WorkflowRegistry()
-            .Add(Wf.Workflow("child", Wf.Sequence("child-sequence", Wf.Node<ReleaseChild>("gate"),
+            .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence", Wf.Node<ReleaseChild>("gate"),
                 Wf.SetOutput("return", "child-value", "from-child"))))
             .Add(Wf.Workflow("parent", Wf.Flowchart("chart",
                 [Wf.Dispatch("dispatch", "child", wait: true),
                  Wf.Set("use-child", "result", Binding.Result("dispatch", "Output.child-value"))],
                 [new Connection("dispatch", "use-child", "Completed")])))
             .Add(Wf.Workflow("cancel-parent",
-                Wf.Parallel("race", 1, Wf.Dispatch("dispatch", "child", wait: true), Wf.Node<ReleaseChild>("win"))))
-            .Add(Wf.Workflow("cascade-parent", Wf.Parallel("cascade", null,
+                TestWf.Parallel("race", 1, Wf.Dispatch("dispatch", "child", wait: true), Wf.Node<ReleaseChild>("win"))))
+            .Add(Wf.Workflow("cascade-parent", TestWf.Parallel("cascade", null,
                 Wf.Dispatch("left", "child", wait: true), Wf.Dispatch("right", "child", wait: true))))
             .Add(Wf.Workflow("nested-parent", Wf.Dispatch("dispatch", "parent", wait: true)))
             .Add(Wf.Workflow("creator-fault-parent", Wf.Dispatch("dispatch", creatorFaultChild, wait: true)))

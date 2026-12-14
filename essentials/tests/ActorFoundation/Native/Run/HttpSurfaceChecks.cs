@@ -77,16 +77,16 @@ internal static class HttpSurfaceChecks
     private static async Task HostAsync(Action<bool, string> check)
     {
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("surface-start", Wf.Sequence("root",
+            .Add(Wf.Workflow("surface-start", TestWf.Sequence("root",
                 Wf.HttpEndpoint("in", "surface", "GET"),
                 Wf.Respond("out", Binding.Expr("$in.Query.name + '@' + $in.Headers['x-tenant']"), headers: Binding.Literal(new JsonObject { ["X-Seen"] = "yes" })))))
-            .Add(Wf.Workflow("surface-wait", Wf.Sequence("root",
+            .Add(Wf.Workflow("surface-wait", TestWf.Sequence("root",
                 Wf.HttpEndpoint("in", "surface/begin"),
                 Wf.Respond("first", "waiting"),
                 Wf.HttpEndpoint("again", "surface/resume"),
                 Wf.Respond("second", Binding.Expr("$again.Query.step + '@' + $again.Headers['x-tenant']"), status: 202,
                     headers: Binding.Literal(new JsonObject { ["Location"] = "/surface/done" })))))
-            .Add(Wf.Workflow("surface-refused", Wf.Sequence("root",
+            .Add(Wf.Workflow("surface-refused", TestWf.Sequence("root",
                 Wf.HttpEndpoint("in", "surface/refused"),
                 Wf.Respond("out", "never", headers: Binding.Literal(new JsonObject { ["X-List"] = new JsonArray(1, 2) })))));
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })

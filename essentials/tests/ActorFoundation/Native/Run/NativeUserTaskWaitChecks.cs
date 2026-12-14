@@ -31,7 +31,7 @@ internal static class NativeUserTaskWaitChecks
             var workflows = new WorkflowRegistry()
                 .Add(Wf.Workflow("review", task))
                 .Add(Wf.Workflow("ordinary-wait", Wf.Event("waiting", "continue-workflow")))
-                .Add(Wf.Workflow("task-after-wait", Wf.Sequence("sequence", Wf.Event("waiting", "continue-workflow"),
+                .Add(Wf.Workflow("task-after-wait", TestWf.Sequence("sequence", Wf.Event("waiting", "continue-workflow"),
                     Wf.Node<CreateUserTask>("approval", ("Title", "Review"), ("AssigneeId", "person")))));
             var ordinary = new NativeExecutionModel(workflows);
             var qualified = new NativeExecutionModel(workflows, new NativeExecutionOptions { UserTaskJobs = jobs });

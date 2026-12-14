@@ -43,11 +43,11 @@ public sealed class KernelFirstBurstGateTests
     [Fact]
     public void Declared_activity_types_with_literal_inputs_are_admitted()
     {
-        Assert.True(Admits(Wf.Sequence("root", TestWf.WriteLine("one", "first"), TestWf.WriteLine("two", "second"))));
-        Assert.True(Admits(Wf.Parallel("fork", null, TestWf.WriteLine("left", "l"), TestWf.WriteLine("right", "r"))));
-        Assert.True(Admits(Wf.Parallel("fork", 1, TestWf.WriteLine("left", "l"), TestWf.WriteLine("right", "r"))));
-        Assert.True(Admits(Wf.Sequence("root", Wf.Parallel("fork", null, Wf.Sequence("branch", TestWf.WriteLine("deep", "d")), TestWf.WriteLine("flat", "f")))));
-        Assert.True(Admits(Wf.Sequence("empty")));
+        Assert.True(Admits(TestWf.Sequence("root", TestWf.WriteLine("one", "first"), TestWf.WriteLine("two", "second"))));
+        Assert.True(Admits(TestWf.Parallel("fork", null, TestWf.WriteLine("left", "l"), TestWf.WriteLine("right", "r"))));
+        Assert.True(Admits(TestWf.Parallel("fork", 1, TestWf.WriteLine("left", "l"), TestWf.WriteLine("right", "r"))));
+        Assert.True(Admits(TestWf.Sequence("root", TestWf.Parallel("fork", null, TestWf.Sequence("branch", TestWf.WriteLine("deep", "d")), TestWf.WriteLine("flat", "f")))));
+        Assert.True(Admits(TestWf.Sequence("empty")));
         Assert.True(Admits(TestWf.WriteLine("null-text", Binding.Literal(null))));
     }
 
@@ -71,20 +71,20 @@ public sealed class KernelFirstBurstGateTests
     [Fact]
     public void An_undeclared_activity_type_anywhere_keeps_the_workflow_out()
     {
-        Assert.False(Admits(Wf.Sequence("root", TestWf.WriteLine("one", "first"), Wf.Node<Event>("wait"))));
-        Assert.False(Admits(Wf.Parallel("fork", null, TestWf.WriteLine("left", "l"), Wf.Node<Kernel.Native.Timer>("right"))));
-        Assert.False(Admits(Wf.While("loop", true, TestWf.WriteLine("body", "again"))));
+        Assert.False(Admits(TestWf.Sequence("root", TestWf.WriteLine("one", "first"), Wf.Node<Event>("wait"))));
+        Assert.False(Admits(TestWf.Parallel("fork", null, TestWf.WriteLine("left", "l"), Wf.Node<Kernel.Native.Timer>("right"))));
+        Assert.False(Admits(TestWf.While("loop", true, TestWf.WriteLine("body", "again"))));
         Assert.False(Admits(TestWf.WriteLines("lines", Binding.Literal(new[] { "a", "b" }))));
     }
 
     [Fact]
     public void A_delay_with_a_literal_duration_is_admitted()
     {
-        Assert.True(Admits(Wf.Sequence("root", TestWf.WriteLine("before", "b"), Wf.Delay("wait", 100), TestWf.WriteLine("after", "a"))));
+        Assert.True(Admits(TestWf.Sequence("root", TestWf.WriteLine("before", "b"), Wf.Delay("wait", 100), TestWf.WriteLine("after", "a"))));
         Assert.True(Admits(Wf.Delay("only", 1)));
         // The gate does not count timers. A burst that arms two is refused by the owner and recorded by durable admission.
-        Assert.True(Admits(Wf.Parallel("fork", null, Wf.Delay("left", 100), Wf.Delay("right", 100))));
-        Assert.False(Admits(Wf.Sequence("root", Wf.Delay("wait", Binding.Expr("50 + 50")))));
+        Assert.True(Admits(TestWf.Parallel("fork", null, Wf.Delay("left", 100), Wf.Delay("right", 100))));
+        Assert.False(Admits(TestWf.Sequence("root", Wf.Delay("wait", Binding.Expr("50 + 50")))));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class KernelFirstBurstGateTests
     [Fact]
     public void More_than_32_nodes_keep_the_workflow_out()
     {
-        Node Lines(int count) => Wf.Sequence("root", [.. Enumerable.Range(0, count).Select(index => TestWf.WriteLine("line-" + index, "text"))]);
+        Node Lines(int count) => TestWf.Sequence("root", [.. Enumerable.Range(0, count).Select(index => TestWf.WriteLine("line-" + index, "text"))]);
         Assert.True(Admits(Lines(31)));
         Assert.False(Admits(Lines(32)));
     }

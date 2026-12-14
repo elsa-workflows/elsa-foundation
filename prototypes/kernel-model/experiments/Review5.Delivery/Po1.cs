@@ -91,7 +91,7 @@ sealed class Po1(string variant, PoRules rules)
         _store = new InMemoryStore(1, () => _now);
         _releasedBy.Clear(); _said.Clear(); _drainOpen = _mark = false; _memory.Clear(); _suspects.Clear(); _transitions.Clear(); _stalled = false;
         _lease = await Real.TakeAsync(_store, 0, $"owner-{++_node}", LeaseFor) ?? throw new InvalidOperationException("harness schedule: no lease");
-        var wf = Wf.Workflow("two", Wf.Parallel("p", null, Wf.Delay("F", 50), Wf.Delay("F2", 100_000)));
+        var wf = Wf.Workflow("two", TestWf.Parallel("p", null, Wf.Delay("F", 50), Wf.Delay("F2", 100_000)));
         _model = new NativeModel(new WorkflowRegistry().Add(wf));
         _info = new InstanceInfo(Self, NativeModel.ModelKey, "two", null, 1);
         var spec = NativeModel.Spec("two");

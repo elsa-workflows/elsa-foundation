@@ -49,9 +49,14 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     public string? ValidateMigration(Models.InstanceInfo source, object state, string target)
         => ValidateMigration(source, state, target, out _);
 
-    public string? ValidateMigration(Models.InstanceInfo source, object state, string target, out string? targetExecutableSelection)
+    public string? ValidateMigration(Models.InstanceInfo source, object state, string target, out string? targetExecutableSelection) =>
+        PrepareMigration(source, state, target, out targetExecutableSelection, out _);
+
+    public string? PrepareMigration(Models.InstanceInfo source, object state, string target, out string? targetExecutableSelection,
+        out object? preparedState)
     {
         targetExecutableSelection = null;
+        preparedState = null;
         if (!registry.TryGet(source.Workflow, out var before) || !registry.TryGet(target, out var after) ||
             source.ExecutableSelection is { } expected && !MatchesSelection(before, expected))
             return "DefinitionUnavailable";
@@ -63,8 +68,14 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         var native = (NativeState)state;
         if (NativeUserTaskWaits.RequiresTaskModel(after) != native.RequiresUserTaskModel)
             return "UserTaskCapabilityChanged";
-        if (StructuredMigration.Validate(before, after, native) is { } finding)
+        if (StructuredMigration.Validate(before, after, native, _options.HostedComposites, out var migratedStates) is { } finding)
             return finding.ToString();
+        if (migratedStates.Count != 0)
+        {
+            var copy = JsonSerializer.Deserialize<NativeState>(JsonSerializer.SerializeToElement(native))!;
+            foreach (var (frame, stateForFrame) in migratedStates) copy.Frames[frame].State = stateForFrame;
+            preparedState = copy;
+        }
         if (source.ExecutableSelection is not null) targetExecutableSelection = after.ExecutableSelection;
         return null;
     }

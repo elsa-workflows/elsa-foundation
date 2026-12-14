@@ -220,7 +220,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public void An_installed_activity_maps_to_a_hosted_node_with_its_inputs_by_key()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "cust-7", "String"))));
+        var workflow = MapPrototype(Executable(Installed("producer", Literal("customerId", "cust-7", "String"))));
 
         var node = workflow.Nodes["producer"];
         Assert.Equal(typeof(Native.RegisteredLeaf), node.Type);
@@ -231,7 +231,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public void A_replay_safe_installed_activity_is_not_external()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", sideEffects: SideEffectProfile.ReplaySafe)));
+        var workflow = MapPrototype(Executable(Installed("producer", sideEffects: SideEffectProfile.ReplaySafe)));
 
         Assert.False(workflow.Nodes["producer"].Hosted!.External);
     }
@@ -244,7 +244,7 @@ public sealed class InstalledActivityTests
             WriteLine("projection", Result("text", "producer", "Customer")),
             WriteLine("member", ResultMember("text", "producer", "Customer", "display_name")));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         Assert.Equal(new Native.ResultBinding("producer", ""), Read(workflow, "whole"));
         Assert.Equal(new Native.ResultBinding("producer", "customer"), Read(workflow, "projection"));
@@ -256,7 +256,7 @@ public sealed class InstalledActivityTests
     {
         var root = Sequence("root", Installed("producer"), WriteLine("consumer", Result("text", "producer", "Missing")));
 
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(root)));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(root)));
 
         Assert.Contains("has no result 'Missing'", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Customer", refused.Message, StringComparison.Ordinal);
@@ -272,7 +272,7 @@ public sealed class InstalledActivityTests
         };
         var node = Installed("producer", extraInputs: [input]);
 
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(node)));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(node)));
 
         Assert.Equal("producer", refused.Node);
         Assert.Equal(NativeMappingRefusedException.BindingUnsupported, refused.Code);
@@ -286,7 +286,7 @@ public sealed class InstalledActivityTests
         var connection = new ActivityInputContract("connection", "Connection", new ValueTypeDescriptor("Object"), false, true, false, null,
             ActivityValuePolicy.Default, connectionType: "http");
 
-        var workflow = NativeExecutableMapper.Map(Executable(Installed("caller", extraInputs: [connection])));
+        var workflow = MapPrototype(Executable(Installed("caller", extraInputs: [connection])));
 
         Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["caller"].Type);
     }
@@ -580,7 +580,7 @@ public sealed class InstalledActivityTests
     {
         var capabilities = KernelHostCapabilities.All with { HostedActivities = new RegisteredLeafInvocation(new Registry()) };
 
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Installed("producer")), capabilities));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(Installed("producer")), capabilities));
 
         Assert.Equal((NativeMappingRefusedException.ActivityUnsupported, "producer"), (refused.Code, refused.Node));
         Assert.Equal($"{Alias} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.", refused.Reason);
@@ -591,7 +591,7 @@ public sealed class InstalledActivityTests
     {
         var capabilities = KernelHostCapabilities.All with { HostedActivities = new RegisteredLeafInvocation(new Registry((Alias, typeof(WaitingActivity)))) };
 
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Installed("producer")), capabilities));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(Installed("producer")), capabilities));
 
         Assert.Contains("WaitingActivity waits before it finishes", refused.Message, StringComparison.Ordinal);
     }
@@ -683,7 +683,7 @@ public sealed class InstalledActivityTests
         var root = Sequence("root", Installed("producer", Literal("customerId", "cust-5", "String")),
             SetOutput("name", "name", ResultMember("value", "producer", "Customer", "display_name")),
             SetOutput("id", "id", ResultMember("value", "producer", "Customer", "customerId")));
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
         var (runner, services) = Runner();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
@@ -696,7 +696,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_hosted_node_faults_on_a_host_that_runs_no_installed_activities()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer")));
+        var workflow = MapPrototype(Executable(Installed("producer")));
 
         var turn = await NativeTurn.StartAsync(workflow);
 
@@ -707,7 +707,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_throwing_installed_activity_faults_the_activity_and_the_workflow_handles_it()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "throw", "String"))));
+        var workflow = MapPrototype(Executable(Installed("producer", Literal("customerId", "throw", "String"))));
         var (runner, services) = Runner();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
@@ -725,7 +725,7 @@ public sealed class InstalledActivityTests
     public async Task A_completion_must_fit_the_pinned_contract(string customerId, bool resultRequired, string? faultCode)
     {
         var outcomes = customerId == "Done" ? new[] { "Done" } : null;
-        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", customerId == "Done" ? "cust-1" : customerId, "String"),
+        var workflow = MapPrototype(Executable(Installed("producer", Literal("customerId", customerId == "Done" ? "cust-1" : customerId, "String"),
             outcomes: outcomes, resultRequired: resultRequired)));
         var (runner, services) = Runner();
 
@@ -738,7 +738,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_unit_activity_finishes_where_its_contract_requires_a_result()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Installed("notify", alias: "Tests.Installed.Notify", outcomes: ["Done"], resultRequired: true)));
+        var workflow = MapPrototype(Executable(Installed("notify", alias: "Tests.Installed.Notify", outcomes: ["Done"], resultRequired: true)));
         var runner = new RegisteredLeafInvocation(new Registry(("Tests.Installed.Notify", typeof(Notify))));
         var services = new ServiceCollection().BuildServiceProvider();
 
@@ -750,7 +750,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_completion_without_a_required_projection_faults()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "no-customer", "String"), projectionRequired: true)));
+        var workflow = MapPrototype(Executable(Installed("producer", Literal("customerId", "no-customer", "String"), projectionRequired: true)));
         var (runner, services) = Runner();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
@@ -915,7 +915,7 @@ public sealed class InstalledActivityTests
         var root = Sequence("root", Installed("producer", projectionPath: "$"),
             WriteLine("projection", Result("text", "producer", "Customer")), WriteLine("member", ResultMember("text", "producer", "Customer", "customer")));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         Assert.Equal(new Native.ResultBinding("producer", ""), Read(workflow, "projection"));
         Assert.Equal(new Native.ResultBinding("producer", "customer"), Read(workflow, "member"));
@@ -993,7 +993,7 @@ public sealed class InstalledActivityTests
         // Spec 1232: an installed activity that evaluates a script itself passes the workflow's policy to its evaluator.
         var root = Sequence("root", Installed("producer", Literal("customerId", "policy", "String")),
             SetOutput("name", "name", ResultMember("value", "producer", "Customer", "display_name")));
-        var workflow = NativeExecutableMapper.Map(WithUndefinedAsNull(Executable(root), undefinedAsNull));
+        var workflow = MapPrototype(WithUndefinedAsNull(Executable(root), undefinedAsNull));
         var (runner, services) = Runner();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });

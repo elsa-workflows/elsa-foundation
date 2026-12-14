@@ -231,7 +231,7 @@ public sealed class KernelShellChildExecutableTests
                 old.ResumeTargets, old.CreatedAt, old.CompatibilityMetadata, old.IncidentStrategy);
             var material = runtimeServices.GetRequiredService<IWorkflowExecutableStore>();
             await material.SaveAsync(old, token);
-            var selectedStart = KernelWorkflowActor.Start(NativeExecutionModel.Start(NativeExecutableMapper.Map(old)));
+            var selectedStart = KernelWorkflowActor.Start(NativeExecutionModel.Start(MapPrototype(old)));
             Check(await material.DeleteAsync(old.Identity.ArtifactId, token), "old unreferenced material was removed before protection");
             await material.SaveAsync(replacement, token);
             var protector = new KernelExecutableProtection(shellServices.GetRequiredService<IServiceScopeFactory>(), Scope, scope, serving,

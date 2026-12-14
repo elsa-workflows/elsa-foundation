@@ -730,6 +730,7 @@ public sealed class KernelInstalledEventStartsTests
                 if (adoptionRace is not null)
                     services.Replace(ServiceDescriptor.Singleton<IKernelEventPublicationRegistration>(sp =>
                         new InterruptAdoptionRead(sp.GetRequiredService<KernelEventPublicationRelay>(), adoptionRace)));
+                RegisterFixtureActivities(services);
                 if (removedActivity is not null)
                     services.AddSingleton<Elsa.Activities.IActivityRegistry>(sp => new Elsa.Activities.ActivityRegistry(
                         FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities).All

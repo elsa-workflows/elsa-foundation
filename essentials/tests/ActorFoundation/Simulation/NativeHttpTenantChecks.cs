@@ -29,7 +29,7 @@ internal static partial class NativeHttpEdgeChecks
         var requests = new Requests(receiver);
         var ingress = new InMemoryIngress(store, requests, receiver);
         var reads = new ActorList(store, 16);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("tenant-approval", Wf.Sequence("main",
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("tenant-approval", TestWf.Sequence("main",
             Wf.HttpEndpoint("start", "begin"),
             Wf.Respond("started", "created", 201),
             Wf.HttpEndpoint("resume", "approve"),

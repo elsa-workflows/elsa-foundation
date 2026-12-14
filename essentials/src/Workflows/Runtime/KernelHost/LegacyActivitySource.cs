@@ -1,3 +1,5 @@
+extern alias PublicationValues;
+
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -6,8 +8,10 @@ using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
+using RuntimeVariableDeclarationProjector = PublicationValues::Elsa.Workflows.Runtime.Services.Values.RuntimeVariableDeclarationProjector;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
@@ -25,6 +29,41 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
     internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin);
+
+    private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
+
+    internal static IReadOnlyDictionary<string, RuntimeVariableDeclaration>? ScopeDeclarations(
+        Contracts.ActivityRegistration registration, ExecutableNode source)
+    {
+        if (registration.Descriptor.Structure?.SupportsScopedVariables != true) return null;
+        try
+        {
+            if (source.Structure?.ScopeDeclarations is { } declared) return DeclarationProjector.ProjectDeclarations(declared);
+            // Only modules that own the historical publication format opt in to payload decoding.
+            return BridgeFor(registration)?.ActivityType is { } type && Contracts.CompositeStructureCompatibility.ReadsPayloadDeclarations(type)
+                ? DeclarationProjector.ProjectDeclarations(source)
+                : null;
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or NullReferenceException)
+        {
+            throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
+                "The composite's compiled variable declarations cannot be read. Republish the workflow.");
+        }
+    }
+
+
+    internal static IReadOnlyList<string> IterationValues(ExecutableNode source)
+    {
+        try
+        {
+            return DeclarationProjector.ProjectIterationValues(source);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
+                "The composite's published iteration declarations cannot be read. Republish the workflow.");
+        }
+    }
 
     private readonly RuntimeActivityRegistration[] _declarations;
     private readonly IServiceProvider _services;
@@ -48,8 +87,9 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var replacements = services.GetServices<Contracts.IActivitySource>().OfType<LegacyActivitySource>()
             .SelectMany(source => source.Activities().Zip(source.Read(capabilities)))
             .ToDictionary(pair => pair.First, pair => pair.Second);
-        return replacements.Count == 0 ? registry : new Contracts.ActivityRegistry(
-            registry.All.Select(registration => replacements.GetValueOrDefault(registration, registration)));
+        return replacements.Count == 0 ? registry : new KernelActivityRegistry(
+            registry.All.Select(registration => replacements.GetValueOrDefault(registration, registration)),
+            [], services);
     }
 
     private IEnumerable<Contracts.ActivityRegistration> Read(IRuntimeActivityCapabilities capabilities) =>
@@ -104,10 +144,15 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
+        var registeredComposite = typeof(Contracts.CompositeActivity).IsAssignableFrom(type);
         var registration = new Contracts.ActivityRegistration(descriptor,
-            scope => new LegacyImplementation(Activate(scope)),
+            scope => Activate(scope) switch
+            {
+                Contracts.CompositeActivity composite => composite,
+                var legacy => new LegacyImplementation(legacy)
+            },
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (twin is null ? RegisteredLeafInvocation.Refusal(type) : null));
+            (twin is null && !registeredComposite ? RegisteredLeafInvocation.Refusal(type) : null));
         return Register(registration, type, twin);
 
         // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.

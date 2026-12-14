@@ -36,9 +36,9 @@ internal static class NativeGuardWitness
         var settings = new InternalExecutionSettings(8, "internal", new() { ["guarded"] = "permission" });
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(definition)),
             ("InputInbox", Binding.Literal(new MachineInboxSettings(3, 12, 120000))), ("InternalExecution", Binding.Var("settings")))
-            .With(Control(), Wf.Sequence("entered", Mark("mark"), Wf.Event("gate", "guard-entry")), Mark("action"), Mark("done"));
+            .With(Control(), TestWf.Sequence("entered", Mark("mark"), Wf.Event("gate", "guard-entry")), Mark("action"), Mark("done"));
         var flow = Wf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]);
-        var root = repair ? Wf.Parallel("parallel", null, flow, Wf.Sequence("repair", Wf.Event("repair-wait", "guard-repair"),
+        var root = repair ? TestWf.Parallel("parallel", null, flow, TestWf.Sequence("repair", Wf.Event("repair-wait", "guard-repair"),
             Wf.Set("change", "permission", true), Wf.Set("change-settings", "settings", "incompatible-after-entry"))) : machine;
         var variables = new Dictionary<string, JsonNode?> { ["settings"] = Kernel.Native.Values.From(settings) };
         if (value != "missing") variables["permission"] = JsonNode.Parse(value);

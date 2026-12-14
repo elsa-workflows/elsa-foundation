@@ -28,7 +28,7 @@ sealed partial class CreationWitness
     internal void ParentRace(string cut)
     {
         NativeWorkflows.Registry.Add(Wf.Workflow("creation-child", Wf.Event("gate", "gate")))
-            .Add(Wf.Workflow("creation-probe", Wf.Sequence("parent", Wf.Dispatch("call", "creation-child", true),
+            .Add(Wf.Workflow("creation-probe", TestWf.Sequence("parent", Wf.Dispatch("call", "creation-child", true),
                 Wf.Set("after", "returned", true), Wf.Event("tail", "tail"))));
         Apply(new("take", Actor.Id)); Send(Kinds.Start, 1, start: Spec(1)); Drain();
         var start = _world.Store.Messages.Values.Single(m => m.Message.Start?.Parent == _target.Id).Message;

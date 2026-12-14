@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 using WorkflowActorType = Kernel.WorkflowActor.WorkflowActor;
+using static Kernel.Native.TestWf;
 using static Kernel.Native.Wf;
 
 namespace Kernel.Native.Run;

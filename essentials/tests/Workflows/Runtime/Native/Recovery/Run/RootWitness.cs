@@ -21,7 +21,7 @@ internal static class RootWitness
         var target = InstanceRef.In(0, "root-next"); var owner = 0; Actor Actor() => world.Of(owner, 0);
         var leaf = new Node("leaf", external ? typeof(ExternalRootLeaf) : typeof(RootLeaf));
         leaf.Inputs.Add("Value", root ? Binding.Literal(7) : Binding.Var("currentItem")); leaf.Inputs.Add("Index", root ? Binding.Literal(0) : Binding.Var("currentIndex"));
-        var workflow = Wf.Workflow("root-next", root ? leaf : Wf.Node<AbsorbRecoveryFault>("outer").With(Wf.ForEach("loop", Binding.Literal(new[] { 7, 9 }), leaf)));
+        var workflow = Wf.Workflow("root-next", root ? leaf : Wf.Node<AbsorbRecoveryFault>("outer").With(TestWf.ForEach("loop", Binding.Literal(new[] { 7, 9 }), leaf)));
         workflow.InterventionRequested = true; NativeWorkflows.Registry.Add(workflow);
         void Check(bool ok, string why) { if (!ok) throw new InvalidOperationException(why); }
         void Apply(Act action)

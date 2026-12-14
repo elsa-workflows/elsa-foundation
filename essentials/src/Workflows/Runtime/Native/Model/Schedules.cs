@@ -98,9 +98,15 @@ public sealed class NativeSchedules
     private static IEnumerable<Node> StartPath(Node node)
     {
         yield return node;
-        if (node.Type == typeof(Sequence))
+        if (PrototypeCompositeShape.StartChildren(node) is { } standalone)
         {
-            foreach (var child in node.Children.Take(1))
+            foreach (var child in standalone)
+                foreach (var start in StartPath(child)) yield return start;
+            yield break;
+        }
+        if (node.Type == typeof(HostedComposite))
+        {
+            foreach (var child in node.CompositeStartChildren)
                 foreach (var start in StartPath(child)) yield return start;
             yield break;
         }

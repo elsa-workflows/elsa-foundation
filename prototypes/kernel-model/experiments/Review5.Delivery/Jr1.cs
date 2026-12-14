@@ -87,9 +87,9 @@ sealed class Jr1(string variant, JrRules rules)
         EffectEcho.Invocations = 0;
         _store = new InMemoryStore(1, () => _now);
         _lease = await Real.TakeAsync(_store, 0, "owner-1", _leaseFor) ?? throw new InvalidOperationException("harness schedule: no lease");
-        var wf = Wf.Workflow("job", Wf.Sequence("root",
+        var wf = Wf.Workflow("job", TestWf.Sequence("root",
             Wf.Set("s1", "svc", Binding.Literal("alpha")),
-            Wf.Parallel("p", null, Wf.Node<EffectEcho>("c", ("Service", Binding.Var("svc"))), Wf.Set("s2", "svc", Binding.Literal("beta")))));
+            TestWf.Parallel("p", null, Wf.Node<EffectEcho>("c", ("Service", Binding.Var("svc"))), Wf.Set("s2", "svc", Binding.Literal("beta")))));
         _model = new NativeModel(new WorkflowRegistry().Add(wf));
         _info = new InstanceInfo(Self, NativeModel.ModelKey, "job", null, 1);
 

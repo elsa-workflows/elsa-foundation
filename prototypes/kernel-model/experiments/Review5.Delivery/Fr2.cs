@@ -95,7 +95,7 @@ sealed class Fr2(string variant, Fr2Rules rules)
         });
         HeldGate.Accepts = 0;
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("fr2", Wf.Parallel("p", null, Wf.Node<HeldGate>("H").With(Wf.Event("go", "go")), Wf.Event("X", "never"))))
+            .Add(Wf.Workflow("fr2", TestWf.Parallel("p", null, Wf.Node<HeldGate>("H").With(Wf.Event("go", "go")), Wf.Event("X", "never"))))
             .Add(Wf.Workflow("neighbour", Wf.Event("Z", "never")));
         _model = new NativeModel(registry);
         _info = new InstanceInfo(Self, NativeModel.ModelKey, "fr2", null, 1);

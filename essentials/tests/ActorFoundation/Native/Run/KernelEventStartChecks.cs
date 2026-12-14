@@ -42,7 +42,7 @@ internal static partial class KernelAuthoredEventChecks
                 startNodeId = "start",
                 connections = new[] { new { source = new { nodeId = "start", port = "Done" }, target = new { nodeId = "seen" } } }
             }), slots: [Slot("Flowchart.Activities", EventNode(), SetOutput("seen", "seen", Result("value", "start", "Payload")))])));
-        var native = NativeExecutableMapper.Map(ExecutableOf("native-start", "published-orders", Sequence("root", EventNode(),
+        var native = MapPrototype(ExecutableOf("native-start", "published-orders", Sequence("root", EventNode(),
             SetOutput("seen", "seen", Result("value", "start", "Payload")))));
         registry.Add(chart).Add(native);
         var old = Register(chart, "old-activation");

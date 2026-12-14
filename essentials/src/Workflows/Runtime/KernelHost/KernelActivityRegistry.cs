@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Elsa.Activities;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
 /// <summary>Exposes the registrations the transitional kernel can admit.</summary>
-internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> registrations, IEnumerable<IActivitySource> sources) : IActivityRegistry
+internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> registrations, IEnumerable<IActivitySource> sources,
+    IServiceProvider? services = null) : IActivityRegistry
 {
     private readonly ActivityRegistry _declared = new(registrations, sources);
 
@@ -11,6 +13,15 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
 
     public ActivityRegistration? Find(string type, string version) =>
         _declared.Find(type, version) is { } registration ? WithKernelAvailability(registration) : null;
+
+    internal IReadOnlyList<string> StartChildren(ActivityRegistration registration, JsonElement? structure, IEnumerable<string> inputs,
+        IReadOnlyList<(string Slot, string Child)> children, out string? refusal)
+    {
+        refusal = null;
+        if (services is null || registration.Create(services) is not CompositeActivity activity) return [];
+        activity.TryGetPublicationStartChildren(structure, inputs.ToHashSet(StringComparer.Ordinal), children, out var entries, out refusal);
+        return entries;
+    }
 
     // Waiting activities on the public contract still need the engine's generic waits.
     private static ActivityRegistration WithKernelAvailability(ActivityRegistration registration) =>

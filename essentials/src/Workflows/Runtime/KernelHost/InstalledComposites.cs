@@ -26,7 +26,8 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// State is committed as <c>{ "version": n, "state": … }</c> and migrated through the class's
 /// <see cref="Contracts.CompositeActivity.MigrateState"/> when the class's state version differs.
 /// </remarks>
-internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.INativeHostedComposites
+internal sealed class InstalledComposites(IServiceScopeFactory scopes,
+    Func<Native.CompositeContext, Contracts.CompositeContext, Contracts.CompositeContext>? testContext = null) : Native.INativeHostedComposites
 {
     internal const string StalledCode = "hosted.composite-stalled";
     internal const string ChildUnknownCode = "hosted.composite-child-unknown";
@@ -48,11 +49,17 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
 
     public void OnChildCompleted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildCompleted child) =>
         Run(composite, context, (activity, adapted) => activity.OnChildCompleted(adapted,
-            new Contracts.ChildCompleted(child.Frame, child.Node, child.Outcome, ToElement(child.Result), child.Tag)));
+            new Contracts.ChildCompleted(child.Frame, child.Node, child.Outcome, ToElement(child.Result), child.Tag)
+            {
+                Outcomes = child.Outcomes,
+                Faulted = child.Faulted
+            }));
 
-    public void OnChildFaulted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildFaulted child) =>
-        Run(composite, context, (activity, adapted) => activity.OnChildFaulted(adapted,
-            new Contracts.ChildFaulted(child.Frame, child.Node, new Contracts.ActivityFault(child.Fault.Code, child.Fault.Message), child.Tag)));
+    public void OnChildFaulted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildFaulted child)
+    {
+        var delivered = new Contracts.ChildFaulted(child.Frame, child.Node, new Contracts.ActivityFault(child.Fault.Code, child.Fault.Message), child.Tag);
+        Run(composite, context, (activity, adapted) => activity.OnChildFaulted(adapted, delivered), delivered);
+    }
 
     public string? IterationOf(Native.NativeHostedComposite composite, JsonNode? state, Native.NativeChildActivation child)
     {
@@ -69,8 +76,53 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
         catch (Exception) { return null; }
     }
 
+    public bool TryPrepareRetry(Native.NativeHostedComposite composite, JsonNode? state, Native.NativeChildActivation child,
+        out JsonNode? prepared)
+    {
+        prepared = null;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            if (Create(scope.ServiceProvider, composite) is not { } activity) return false;
+            var current = ReadState(activity, state, out _);
+            var activation = new Contracts.ChildActivation(child.Frame, child.Node, child.Tag, Variables(child.Scope));
+            if (activity.PrepareRetry(current, activation) is not { } replacement) return false;
+            prepared = Envelope(activity.StateVersion, replacement);
+            return true;
+        }
+        catch (Exception)
+        {
+            // A pure callback that cannot prepare this child leaves the current recovery obligation alone.
+            return false;
+        }
+    }
+
+    public bool TryMigrateStructure(Native.NativeHostedComposite composite, JsonNode? before, JsonNode? after, JsonNode? state,
+        out JsonNode? prepared)
+    {
+        prepared = null;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            if (Create(scope.ServiceProvider, composite) is not { } activity) return false;
+            var current = ReadState(activity, state, out _);
+            var move = new Contracts.StructureMove(ToElement(before) ?? NullStructure, ToElement(after) ?? NullStructure, current);
+            var migration = activity.MigrateStructure(move);
+            if (migration.Refusal is not null) return false;
+            prepared = Envelope(activity.StateVersion, migration.State);
+            return true;
+        }
+        catch (Exception)
+        {
+            // A failed migration callback leaves the source checkpoint and its waits untouched.
+            return false;
+        }
+    }
+
+    private static readonly JsonElement NullStructure = JsonSerializer.SerializeToElement<object?>(null);
+
     private void Run(Native.NativeHostedComposite composite, Native.CompositeContext context,
-        Action<Contracts.CompositeActivity, Contracts.CompositeContext> callback)
+        Action<Contracts.CompositeActivity, Contracts.CompositeContext> callback, Contracts.ChildFaulted? deliveredFault = null)
     {
         try
         {
@@ -88,7 +140,8 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
                 return;
             }
             Bind(activity, context);
-            callback(activity, new Context(context, composite, activity.StateVersion));
+            var adapted = new Context(context, composite, activity.StateVersion, deliveredFault);
+            callback(activity, testContext?.Invoke(context, adapted) ?? adapted);
         }
         // A binding that does not evaluate is the engine's to fault, naming the node and the input; the children go first.
         // A host that cannot evaluate for now (its shell reloads) abandons the turn, which is run again: nothing is committed.
@@ -110,8 +163,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
                 $"'{composite.Activity}' neither completed nor left a child running or scheduled, so it would wait for nothing. Complete it, fault it, or schedule a child in each callback."));
     }
 
-    // A composite that faults takes its running and scheduled children with it, under either incident strategy: under
-    // Fault the engine keeps a faulted frame as its incident and would otherwise let its children run on.
+    // A direct composite fault cancels its children. Propagating a delivered child fault leaves the drain to the incident strategy.
     private static void FaultWithChildren(Native.CompositeContext context, Native.ActivityFault fault)
     {
         foreach (var activation in context.Activations) context.Cancel(activation.Frame);
@@ -188,7 +240,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
     private static IReadOnlyDictionary<string, JsonElement> Variables(IReadOnlyDictionary<string, JsonNode?>? scope) =>
         scope is null
             ? new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-            : scope.ToDictionary(pair => pair.Key, pair => ToElement(pair.Value) ?? JsonSerializer.SerializeToElement<object?>(null), StringComparer.Ordinal);
+            : scope.ToDictionary(pair => IterationVariableNames.Expose(pair.Key), pair => ToElement(pair.Value) ?? NullStructure, StringComparer.Ordinal);
 
     /// <summary>A request of the composite this host does not take: the composite faults with it.</summary>
     private sealed class Refusal(Native.ActivityFault fault) : Exception(fault.Message)
@@ -197,7 +249,8 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
     }
 
     /// <summary>The public contract's context over the engine's context of one callback.</summary>
-    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion) : Contracts.CompositeContext
+    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion,
+        Contracts.ChildFaulted? deliveredFault) : Contracts.CompositeContext
     {
         public override string ActivityId => native.Node.Id;
 
@@ -211,7 +264,9 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
 
         public override T? Structure<T>() where T : default => native.Structure is { } structure ? structure.Deserialize<T>(Json) : default;
 
-        public override JsonElement? Input(string key) => ToElement(native.Input(key));
+        public override JsonElement? Input(string key) => native.Node.Inputs.ContainsKey(key)
+            ? ToElement(native.Input(key)) ?? NullStructure
+            : null;
 
         public override T? GetState<T>() where T : default =>
             native.RawState is JsonObject envelope && envelope[StateMember] is { } state ? state.Deserialize<T>(Json) : default;
@@ -227,7 +282,8 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
             RequireLive();
             var node = native.Node.Children.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, child)) ??
                 throw new Refusal(new(ChildUnknownCode, $"'{composite.Activity}' scheduled '{child}', which is not one of its children."));
-            native.Schedule(node, tag, variables?.ToDictionary(pair => pair.Key, pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal));
+            native.Schedule(node, tag, variables?.ToDictionary(pair => IterationVariableNames.Store(native.Node.Id, pair.Key),
+                pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal));
         }
 
         public override void Cancel(string activation)
@@ -240,19 +296,50 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
 
         public override void Complete(string outcome = "Done", JsonElement? result = null)
         {
+            Finish([outcome]);
+            native.Complete(outcome, ToNode(result));
+        }
+
+        public override void CompleteWithOutcomes(IReadOnlyList<string> outcomes, JsonElement? result = null)
+        {
+            ArgumentNullException.ThrowIfNull(outcomes);
+            Finish(outcomes);
+            native.Complete(outcomes, ToNode(result));
+        }
+
+        private void Finish(IReadOnlyList<string> outcomes)
+        {
             RequireLive();
-            if (composite.Outcomes.Count > 0 && !composite.Outcomes.Contains(outcome, StringComparer.Ordinal))
-                throw new Refusal(new("hosted.outcome-undeclared",
-                    $"'{composite.Activity}' completed on outcome '{outcome}', which it does not declare. It declares: {string.Join(", ", composite.Outcomes)}."));
-            // Completing can still fault the composite (a capture that does not convert), so its children go first either way.
+            foreach (var outcome in outcomes)
+                if (composite.Outcomes.Count > 0 && !composite.Outcomes.Contains(outcome, StringComparer.Ordinal))
+                    throw new Refusal(new("hosted.outcome-undeclared",
+                        $"'{composite.Activity}' completed on outcome '{outcome}', which it does not declare. It declares: {string.Join(", ", composite.Outcomes)}."));
+            // A capture can still fail while completing, so cancel the remaining children before recording completion.
             foreach (var activation in native.Activations) native.Cancel(activation.Frame);
-            native.Complete(outcome, result is { } value ? JsonNode.Parse(value.GetRawText()) : null);
+        }
+
+        private static JsonNode? ToNode(JsonElement? value) => value is { } json ? JsonNode.Parse(json.GetRawText()) : null;
+
+        public override bool CompleteIfDescendantFaulted()
+        {
+            RequireLive();
+            if (!native.DescendantFaulted) return false;
+            native.CompleteFaulted();
+            return true;
         }
 
         public override void Fault(Contracts.ActivityFault fault)
         {
             RequireLive();
             FaultWithChildren(native, new Native.ActivityFault(fault.Code, fault.Message));
+        }
+
+        public override void PropagateChildFault(Contracts.ChildFaulted child)
+        {
+            RequireLive();
+            if (!ReferenceEquals(child, deliveredFault))
+                throw new InvalidOperationException("The composite can propagate only the fault delivered to its current callback.");
+            native.Fault(new Native.ActivityFault(child.Fault.Code, child.Fault.Message));
         }
 
         public override void Record(JsonElement entry) =>

@@ -43,7 +43,7 @@ internal static partial class NativeHttpEdgeChecks
         var transport = new LocalTransport(receiver, requests);
         var originalLink = new DisconnectableReplyTransport(transport);
         var ingress = new InMemoryIngress(store, requests, receiver);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("approval", Wf.Sequence("main",
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("approval", TestWf.Sequence("main",
             Wf.HttpEndpoint("start", "begin"),
             Wf.Respond("start-response", "created", 201),
             Wf.HttpEndpoint("resume", "approve"),

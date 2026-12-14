@@ -620,9 +620,9 @@ public sealed class KernelRunListTests
         {
             Outputs = [new("local", Required: true)]
         }, Native.Wf.SetOutput("graph-write", "local", Native.Binding.Literal(21)));
-        var loop = Native.Wf.For("loop", Native.Binding.Literal(0), Native.Binding.Literal(2),
+        var loop = Native.TestWf.For("loop", Native.Binding.Literal(0), Native.Binding.Literal(2),
             Native.Wf.SetOutput("workflow-write", "workflow", Native.Binding.Literal(42)));
-        var workflow = new Native.Workflow("receipt-occurrences", Native.Wf.Sequence("root", graph, loop));
+        var workflow = new Native.Workflow("receipt-occurrences", Native.TestWf.Sequence("root", graph, loop));
         var typed = await NativeTurn.StartAsync(workflow, new() { UseStructuralJournal = true });
         Assert.Equal(Kernel.Foundation.Contracts.ActorStatus.Finished, typed.Status);
         Assert.Equal(21, (int?)typed.Native.Results["graph"]?["local"]);

@@ -32,25 +32,25 @@ internal sealed class LifecycleWitness(string mode, bool nested, bool reverse, b
         var children = new List<Node>();
         foreach (var region in new[] { "E", "L" })
         {
-            children.Add(Wf.Sequence("entry-" + region,
+            children.Add(TestWf.Sequence("entry-" + region,
                 Wf.Set(region + "-increment", "counter", Binding.Expr("counter + 1")),
                 Wf.Set(region + "-parent", "total", Binding.Expr("total + 1")),
-                Wf.ForEach(region + "-loop", Binding.Literal(new[] { 7 }), Wf.Sequence(region + "-body",
+                TestWf.ForEach(region + "-loop", Binding.Literal(new[] { 7 }), TestWf.Sequence(region + "-body",
                     Wf.Set(region + "-shadow-before", region + "-shadow-before", Binding.Var("currentItem")),
                     Wf.Set(region + "-shadow-change", "currentItem", 8),
                     Wf.Set(region + "-shadow-after", region + "-shadow-after", Binding.Var("currentItem")))),
                 Wf.Set(region + "-outside-loop", region + "-outside-loop", Binding.Var("currentItem")),
                 Wf.Set(region + "-payload", region + "-payload", Binding.Expr("payload.v")),
                 Wf.Event(region + "-entry-wait", "entry-" + region)));
-            children.Add(Wf.Sequence("action-" + region, Wf.Event(region + "-action-wait", "action-" + region),
+            children.Add(TestWf.Sequence("action-" + region, Wf.Event(region + "-action-wait", "action-" + region),
                 Wf.Set(region + "-action-increment", "counter", Binding.Expr("counter + 1")),
                 Wf.Set(region + "-action-parent", "total", Binding.Expr("total + 1")),
                 Wf.Node<EchoScopeValue>(region + "-echo", ("Value", Binding.Var("counter"))).Capture(region + "-captured"),
                 Wf.Set(region + "-outer", region + "-outer", Binding.Var("outer"))));
-            children.Add(Wf.Sequence("exit-" + region, Wf.Event(region + "-exit-wait", "exit-" + region),
+            children.Add(TestWf.Sequence("exit-" + region, Wf.Event(region + "-exit-wait", "exit-" + region),
                 Wf.Set(region + "-exit-value", region + "-exit-value", Binding.Var("counter"))));
         }
-        children.Add(Wf.Sequence("reset-E", Wf.Event("reset-wait", "reset-E"), Wf.Set("reset-read", "reset-read", Binding.Var("counter")), Wf.Set("reset-change", "counter", 1)));
+        children.Add(TestWf.Sequence("reset-E", Wf.Event("reset-wait", "reset-E"), Wf.Set("reset-read", "reset-read", Binding.Var("counter")), Wf.Set("reset-change", "counter", 1)));
         children.Add(Wf.Set("should-not-run", "escaped", true));
         var session = Wf.Node<ScopeStages>("session").With(children.ToArray());
         var root = nested ? Wf.Flowchart("outer", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;

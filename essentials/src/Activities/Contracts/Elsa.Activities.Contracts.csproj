@@ -5,6 +5,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Activities.ControlFlow" />
+    <InternalsVisibleTo Include="Elsa.Activities.Sequence" />
     <InternalsVisibleTo Include="Elsa.Activities.Testing" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <ProjectReference Include="../../Primitives/Primitives/Elsa.Primitives.csproj" />
