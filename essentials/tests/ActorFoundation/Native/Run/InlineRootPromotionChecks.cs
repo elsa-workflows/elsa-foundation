@@ -235,11 +235,13 @@ internal static class InlineRootPromotionChecks
                     { CommitSql = CommitSql.Owned, ProtectChildBirths = ProtectChildrenAsync, AdmissionPressure = pressure };
                 var checkingPressure = false;
                 var protectionCalls = 0;
+                var protectorOffers = new HashSet<string>(StringComparer.Ordinal);
                 var requests = new InlineRootRequests(scope, WorkflowActorType.ActorType, (requested, material) =>
                     permittedStarts.TryGetValue(requested.TypeData, out var selected) &&
                     model.MatchesInlineMaterial(material, selected.Id, selected.Definition, selected.ExecutableSelection),
                     async (offer, ct) =>
                     {
+                        lock (protectorOffers) protectorOffers.Add(offer.Actor.Id);
                         if (checkingPressure)
                         {
                             protectionCalls++;
@@ -293,6 +295,11 @@ internal static class InlineRootPromotionChecks
                     new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
                         rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024), ownerOptions);
                 requests.Attach(physical, owner, _ => { });
+                // The owner's node renews its lease as a host does: a heartbeat after completed passes, at a third of the lease.
+                // Without it a slow run reached the later scenarios after the lease expired (#6922). The short-lease case below
+                // uses its own owner.
+                var ownerBeat = new NodeHeartbeat(owner.Node, physical, [owner], lease, lease);
+                var lastBeat = Environment.TickCount64;
                 Check(await StartAsync("unowned-pressure", pure) is { Disposition: InlineStartDisposition.Unavailable, RefusalReason: null },
                     "a start without an owned fence releases its unused rate reservation");
                 Check(await owner.GainAsync(0, token), "the real provider owner claims the inline partition");
@@ -628,26 +635,27 @@ internal static class InlineRootPromotionChecks
                         row is { Revision: 2, TerminalRevision: 2, TerminalAt: not null, Status: InstanceStatus.Cancelled },
                         $"a first turn that a step cancels commits Cancelled with its terminal time ({disposition}, row status {row?.Status})");
 
-                    // A Cancel that withdraws a wait in the same first turn has no inline commit. That start alone is refused:
-                    // a start in the same batch still completes.
-                    var withdrawn = Queue("cancelled-wait", cancelledWait);
+                    // A Cancel that withdraws a wait in the same first turn has no inline commit. That start alone is refused,
+                    // before the protector is offered it: a start in the same batch still completes.
+                    var withdrawn = QueueExpected("cancelled-wait", cancelledWait, 1);
                     var beside = QueueExpected("beside-cancelled-wait", shortWait, 1);
                     await WaitForAsync(Task.WhenAll(withdrawn.Outcome, beside.Outcome));
                     Check(await withdrawn.Outcome == new InlineRootResult(InlineRootDisposition.Refused) &&
+                        !ProtectorOffered(withdrawn.Reference.Id) &&
                         await physical.ReadFirstRootAsync(scope.Tenant, withdrawn.Reference.Id, token) is null &&
                         await beside.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
                         $"a first turn that a step cancels while withdrawing a wait is refused alone ({await withdrawn.Outcome}, {await beside.Outcome})");
 
                     // The same holds for a Cancel that recalls a timer an earlier in-memory turn sent and that is still pending.
                     unwrittenRevision = 0;
-                    var recalled = Queue("cancelled-recall", cancelledRecall);
+                    var recalled = QueueExpected("cancelled-recall", cancelledRecall, 2);
                     var besideRecall = QueueExpected("beside-cancelled-recall", shortWait, 1);
                     await WaitForAsync(CancelRecallAcrossCutoff.Entered.Task);
                     await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
                     CancelRecallAcrossCutoff.Release.SetResult();
                     await owner.DrainEnteredTurnsAsync(token);
                     var recall = await recalled.Outcome.WaitAsync(token);
-                    Check(recall == new InlineRootResult(InlineRootDisposition.Refused) &&
+                    Check(recall == new InlineRootResult(InlineRootDisposition.Refused) && !ProtectorOffered(recalled.Reference.Id) &&
                         await physical.ReadFirstRootAsync(scope.Tenant, recalled.Reference.Id, token) is null &&
                         await besideRecall.Outcome.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
                         $"a first turn that a step cancels while recalling an in-memory timer is refused alone ({recall}, {await besideRecall.Outcome})");
@@ -1062,8 +1070,21 @@ internal static class InlineRootPromotionChecks
                     {
                         token.ThrowIfCancellationRequested();
                         await owner.RunAsync(token);
+                        await BeatAsync();
                         if (!receipt.IsCompleted) await Task.Delay(5, token);
                     }
+                }
+
+                bool ProtectorOffered(string reference)
+                {
+                    lock (protectorOffers) return protectorOffers.Contains(reference);
+                }
+
+                async Task BeatAsync()
+                {
+                    if (Environment.TickCount64 - lastBeat < lease.TotalMilliseconds / 3) return;
+                    lastBeat = Environment.TickCount64;
+                    await ownerBeat.BeatAsync(token);
                 }
 
                 async Task WaitUnwrittenAsync(long revision)
@@ -1072,6 +1093,7 @@ internal static class InlineRootPromotionChecks
                     {
                         token.ThrowIfCancellationRequested();
                         await owner.RunAsync(token);
+                        await BeatAsync();
                         if (unwrittenRevision < revision) await Task.Delay(5, token);
                     }
                 }
