@@ -201,6 +201,7 @@ public sealed class Node(string id, Type type)
     /// </summary>
     internal JsonNode? Structure { get; init; }
     internal IReadOnlyList<Node> CompositeStartChildren { get; set; } = [];
+    internal IReadOnlyDictionary<string, JsonNode?>? CompositeVariables { get; set; }
     internal bool? RegisteredFirstBurst { get; init; }
     internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
         (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>

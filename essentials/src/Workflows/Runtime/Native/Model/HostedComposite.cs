@@ -55,7 +55,10 @@ internal sealed class HostedComposite : CompositeActivity
 
     protected internal override void Execute(CompositeContext context)
     {
-        if (Runner(context) is { } runner) runner.Execute(Composite, context);
+        if (Runner(context) is not { } runner) return;
+        if (context.Node.CompositeVariables is { Count: > 0 } variables)
+            context.CreateLexicalScope(variables);
+        runner.Execute(Composite, context);
     }
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)

@@ -1467,7 +1467,11 @@ public sealed partial class CompositeContext
     /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>
     internal bool Live => _burst.Live(_frame);
 
-    public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null) => _burst.Schedule(_frame, child, tag, scope);
+    public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null)
+    {
+        var owned = Node.CompositeVariables is { Count: > 0 } ? OwnedLexicalScopes().Single() : null;
+        return _burst.Schedule(_frame, child, tag, scope, owned);
+    }
     public void Complete(string outcome = "Done", JsonNode? result = null) => _burst.Complete(_frame, outcome, result);
 
     /// <summary>Completes selecting <paramref name="outcomes"/>: one, several, or none (<see cref="Transition.Outcomes"/>).</summary>

@@ -219,8 +219,23 @@ public static class NativeExecutableMapper
     {
         public static readonly Scope Workflow = new(null, []);
 
-        public Scope InLoop(string node, Type type) => this with { Loops = [(node, type), .. Loops] };
+        public IReadOnlyList<ContainerScope> Containers { get; init; } = [];
+        public IReadOnlyList<string> ScopeOrder { get; init; } = [];
+
+        public Scope InLoop(string node, Type type) => this with
+        {
+            Loops = [(node, type), .. Loops],
+            ScopeOrder = [node, .. ScopeOrder]
+        };
+
+        public Scope InContainer(ContainerScope container) => this with
+        {
+            Containers = [container, .. Containers],
+            ScopeOrder = [container.Node, .. ScopeOrder]
+        };
     }
+
+    private sealed record ContainerScope(string Node, IReadOnlyDictionary<string, RuntimeVariableDeclaration> Variables);
 
     /// <summary>
     /// A GraphActivity's body sees only its boundary's inputs and variables. Inside it, a request read names a boundary
@@ -279,11 +294,15 @@ public static class NativeExecutableMapper
         // The names of container-declared variables, by their container and key, for refusals that name them.
         private readonly Dictionary<(string Scope, string Key), string> _containerVariables = ContainerVariables(executable);
 
-        /// <summary>The declared name of each workflow variable that is kept under another (<see cref="NativeName"/>), for the texts that name it.</summary>
+        private readonly Dictionary<string, string> _mappedContainerLabels = new(StringComparer.Ordinal);
+
+        /// <summary>Author-facing names for variables whose engine names encode their scope.</summary>
         public IReadOnlyDictionary<string, string> VariableLabels() => executable.WorkflowVariables
             .Where(declaration => NativeName(declaration.Name) != declaration.Name)
-            .GroupBy(declaration => NativeName(declaration.Name), StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First().Name, StringComparer.Ordinal);
+            .Select(declaration => new KeyValuePair<string, string>(NativeName(declaration.Name), declaration.Name))
+            .Concat(_mappedContainerLabels)
+            .DistinctBy(pair => pair.Key, StringComparer.Ordinal)
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 
         public Native.NativeCapturedVariable? CapturedVariable()
         {
@@ -304,20 +323,23 @@ public static class NativeExecutableMapper
                 var name = NativeName(declaration.Name);
                 if (!variables.TryAdd(name, null))
                     throw NativeMappingRefusedException.Binding(root, declaration.Name, $"Two workflow variables are named '{declaration.Name}', and this host names variables. Rename one of them.");
-                // A typed variable with no value reads its type's default (spec 1232 FR-001c, #6794).
-                if (declaration.InitialBinding is not { } initial)
-                {
-                    if (RefusesNull(declaration.Type, out var typeDefault)) variables[name] = typeDefault;
-                    continue;
-                }
-                variables[name] = MapBinding(initial, root, declaration.Name, Scope.Workflow) switch
-                {
-                    null => null,
-                    Native.LiteralBinding literal => literal.Value,
-                    _ => throw NativeMappingRefusedException.Binding(root, declaration.Name, $"The initial value of variable '{declaration.Name}' is not a literal. Give it a literal default value."),
-                };
+                variables[name] = InitialValue(declaration, root, Scope.Workflow);
             }
             return variables;
+        }
+
+        private JsonNode? InitialValue(RuntimeVariableDeclaration declaration, string node, Scope scope)
+        {
+            // A typed variable with no value reads its type's default (spec 1232 FR-001c, #6794).
+            if (declaration.InitialBinding is not { } binding)
+                return RefusesNull(declaration.Type, out var typeDefault) ? typeDefault : null;
+            return MapBinding(binding, node, declaration.Name, scope) switch
+            {
+                null => null,
+                Native.LiteralBinding literal => literal.Value,
+                _ => throw NativeMappingRefusedException.Binding(node, declaration.Name,
+                    $"The initial value of variable '{declaration.Name}' is not a literal. Give it a literal default value."),
+            };
         }
 
         /// <summary>
@@ -610,6 +632,13 @@ public static class NativeExecutableMapper
                     foreach (var name in iteration.Where(name => Declares(loop, type, name) && !readOnly.Contains(name, StringComparer.Ordinal)))
                         readOnly.Add(name);
 
+            foreach (var container in scope.Containers)
+                foreach (var declaration in container.Variables.Values)
+                {
+                    var name = ContainerName(container.Node, declaration.VariableKey);
+                    if (variables.Any(read => read.Variable == name && !readOnly.Contains(read.Name, StringComparer.Ordinal)))
+                        AddNullContract(node, name, declaration);
+                }
             if (scope.Graph is null)
                 foreach (var declaration in _variables.Values)
                     if (variables.Any(read => read.Variable == NativeName(declaration.Name) && !readOnly.Contains(read.Name, StringComparer.Ordinal)))
@@ -874,12 +903,54 @@ public static class NativeExecutableMapper
                 MapGraph(source, node, children, scope);
             // An installed composite reads its children by slot (spec 1265): each keeps its slot, in the order publication placed it.
             else if (type == typeof(Native.HostedComposite))
+            {
+                var childScope = WithCompositeVariables(source, node, scope);
                 foreach (var slot in source.ChildSlots)
                     foreach (var child in slot.Activities)
-                        node.Children.Add(Slotted(MapNode(children.Take(child.ExecutableNodeId), scope), slot.Name));
+                        node.Children.Add(Slotted(MapNode(children.Take(child.ExecutableNodeId), childScope), slot.Name));
+            }
             // Leaves: Children.RequireAllPlaced refuses any child they carry.
             return consumed;
         }
+
+        private Scope WithCompositeVariables(ExecutableNode source, Native.Node node, Scope scope)
+        {
+            if (registrations![node.Id].Descriptor.Structure?.SupportsScopedVariables != true ||
+                source.Structure?.Payload is not { ValueKind: JsonValueKind.Object } structure ||
+                !structure.TryGetProperty("variables", out var payload) || payload.ValueKind == JsonValueKind.Null)
+                return scope;
+
+            RuntimeVariableDeclaration[] declarations;
+            try
+            {
+                declarations = payload.Deserialize<RuntimeVariableDeclaration[]>(PayloadOptions) ?? [];
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
+            {
+                throw NativeMappingRefusedException.Activity(node.Id, "The composite's compiled variable declarations cannot be read. Republish the workflow.");
+            }
+            if (declarations.Length == 0) return scope;
+
+            var variables = new Dictionary<string, RuntimeVariableDeclaration>(StringComparer.Ordinal);
+            var initial = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+            foreach (var declaration in declarations)
+            {
+                if (declaration is null || !variables.TryAdd(declaration.VariableKey, declaration))
+                    throw NativeMappingRefusedException.Activity(node.Id, "The composite's compiled variables must have distinct declaration keys. Republish the workflow.");
+                var name = ContainerName(node.Id, declaration.VariableKey);
+                initial.Add(name, InitialValue(declaration, node.Id, scope));
+                _mappedContainerLabels.Add(name, declaration.Name);
+            }
+            node.CompositeVariables = initial;
+            return scope.InContainer(new(node.Id, variables));
+        }
+
+        // The delimiter cannot be confused with a part of the node id, or with an authored variable's name.
+        private static string ContainerName(string node, string key) =>
+            "@container:" + Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(node)) + ":" + key;
+
+        private static RuntimeVariableDeclaration? ContainerDeclaration(string key, string declaringScope, Scope scope) =>
+            scope.Containers.FirstOrDefault(container => container.Node == declaringScope)?.Variables.GetValueOrDefault(key);
 
         private void MapFlowchart(ExecutableNode source, Native.Node node, Children children, Scope scope)
         {
@@ -1022,8 +1093,10 @@ public static class NativeExecutableMapper
                     var target = source.IntrinsicVariable!;
                     var targetName = VariableName(target.VariableKey, target.DeclaringScopeId, id, WorkflowIntrinsicInputKeys.Value, scope);
                     node.Inputs["Name"] = Native.Binding.Literal(targetName);
-                    if (target.DeclaringScopeId == WorkflowScopeId && scope.Graph is null && _variables.TryGetValue(target.VariableKey, out var targetDeclaration))
-                        AddNullContract(node, targetName, targetDeclaration);
+                    var targetDeclaration = target.DeclaringScopeId == WorkflowScopeId && scope.Graph is null
+                        ? _variables.GetValueOrDefault(target.VariableKey)
+                        : ContainerDeclaration(target.VariableKey, target.DeclaringScopeId, scope);
+                    if (targetDeclaration is not null) AddNullContract(node, targetName, targetDeclaration);
                     node.Inputs["Value"] = Input(WorkflowIntrinsicInputKeys.Value);
                     break;
                 case WorkflowIntrinsicKind.SetOutput:
@@ -1342,6 +1415,8 @@ public static class NativeExecutableMapper
         private string? ResolveVariable(string key, string declaringScope, Scope scope, out string? refusal)
         {
             refusal = null;
+            if (ContainerDeclaration(key, declaringScope, scope) is not null)
+                return ContainerName(declaringScope, key);
             // A loop body reads its loop's item or index as a variable the loop declares, and Native's loops declare them under
             // the same names. Native resolves a name innermost first, so the read maps only when its loop is the nearest
             // enclosing one that declares the name.
@@ -1431,11 +1506,15 @@ public static class NativeExecutableMapper
             if (fallback.Candidates.Count > 0) return reads;
 
             // A loop that hides its index contributes none, so a name further out is read in its place, as Native reads it.
-            foreach (var (loop, type) in scope.Loops)
+            foreach (var owner in scope.ScopeOrder)
             {
-                if (!IterationVariables.TryGetValue(type, out var iteration)) continue;
-                foreach (var name in iteration.Where(name => Declares(loop, type, name)))
-                    Add(name, name, null);
+                if (scope.Loops.FirstOrDefault(loop => loop.Node == owner).Type is { } type &&
+                    IterationVariables.TryGetValue(type, out var iteration))
+                    foreach (var name in iteration.Where(name => Declares(owner, type, name)))
+                        Add(name, name, null);
+                if (scope.Containers.FirstOrDefault(container => container.Node == owner) is { } container)
+                    foreach (var declaration in container.Variables.Values.OrderBy(variable => variable.Name, StringComparer.Ordinal))
+                        Add(declaration.Name, ContainerName(owner, declaration.VariableKey), null);
             }
             if (scope.Graph is { } graph)
                 foreach (var name in graph.Variables.Values.Order(StringComparer.Ordinal)) Add(name, name, null);
