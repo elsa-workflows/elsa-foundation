@@ -102,7 +102,7 @@ When you ask for an adapter, name the signal. Name the event name or the call-ba
 ## Elsa 4 capabilities used
 
 - **[Event](../reference/activities/primitives/event.md)**: waits in a workflow for an event with a given name, or starts a workflow on the name. Its outputs are the event name and the payload.
-- **[Event correlation id](../reference/activities/primitives/event.md)**: limits the wait to the event for one business key.
+- **[Event correlation id](../reference/activities/primitives/event.md)**: limits the wait to the event for one business key. An event without a correlation id still continues it.
 - **[Event match deadline](../reference/activities/primitives/event.md)**: sets the last moment when an event can still continue the wait.
 - **[Publish Event](../reference/activities/primitives/publish-event.md)**: publishes an event by name with a payload and continues with Done. The host saves the event with the step and delivers it after the step, at least once. It goes to the runs that wait for that name and to the workflows that start on the name.
 - **[Publish Event correlation id](../reference/activities/primitives/publish-event.md)**: delivers the event only to the runs that wait with the same correlation id. It starts no new runs.

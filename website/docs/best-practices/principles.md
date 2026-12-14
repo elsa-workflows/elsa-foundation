@@ -20,7 +20,7 @@ Pages: [Call another system](call-a-system.md), [Build a process from sub-proces
 
 `routing-and-criteria-together`
 
-A decision has routing and criteria. The routing is what happens after each answer. The criteria are how the decision gets the answer. The diagram shows the routing. The criteria are in one place. A domain expert can open that place from the diagram and read it without help.
+A decision has routing and criteria. The routing is what happens after each answer. The criteria are how the decision gets the answer. The diagram shows the routing. The criteria are in one place. A domain expert can find that place by its name and read it without help.
 
 If the criteria are in a script, in settings or in a database procedure, their owners cannot review them.
 

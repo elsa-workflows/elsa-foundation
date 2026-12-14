@@ -68,8 +68,8 @@ flowchart LR
 
 **In the calling domain, when the answer comes later:**
 
-1. Add **Dispatch Workflow** without a wait. It ends with **Dispatched**.
-2. Add an **Event** with the event name of the result. Disable **Start new workflows**. Bind its correlation id to the correlation id of the run. Then only the answer for this run resumes it. An Event without a correlation id resumes on every event of that name. A correlation id limits which waiting runs resume. It does not limit which workflows an event starts.
+1. Let two paths leave the step before the request, so that the wait exists before the answer can come. See "Keeping the answer from being missed" in [Wait for an event or a call-back](wait-for-an-event.md). On one path, add **Dispatch Workflow** without a wait. It ends with **Dispatched**.
+2. On the other path, add an **Event** with the event name of the result. Disable **Start new workflows**. Bind its correlation id to the correlation id of the run. Then only the answer for this run resumes it. An Event without a correlation id resumes only on an event of that name that has no correlation id. A correlation id limits which waiting runs resume. It does not limit which workflows an event starts.
 3. Decide what happens when no answer comes; see [Act when something takes too long](deadlines.md).
 
 **For another host or system:** use the connector activity for the operation. If the result comes later, the other side reports it to an endpoint or as an event. The process waits for it as above.

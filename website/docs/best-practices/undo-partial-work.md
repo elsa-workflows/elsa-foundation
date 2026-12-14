@@ -40,7 +40,7 @@ The scope runs its steps in order. If a step fails, the scope runs the undo of e
 | A later step fails, and the completed writes must be removed | The scope undoes them and ends with **Compensated** |
 | The business decides to roll back without a failure. For example, the applicant withdraws | **Compensate** |
 | The work must not be undone any more. For example, the customer already has the information | **Confirm** |
-| The rest of the workflow cannot continue after an undo | "Fault after compensation" on the scope |
+| The rest of the workflow cannot continue after an undo | **Fault After Compensation** on the scope |
 
 ## Why
 
@@ -65,7 +65,7 @@ The scope runs its steps in order. If a step fails, the scope runs the undo of e
 4. For each step, add the compensation: the activity that undoes it. Leave it empty only for the last step, or for a step with nothing to undo.
 5. Bind the input of the compensation to the result of its step. Then it gets what it needs from its step, for example the registration number to cancel. If the scope runs in a loop, do not keep that value in a workflow variable.
 6. Connect the two outcomes of the scope, **Done** and **Compensated**.
-7. Decide how the scope ends after an undo. By default, it ends with Compensated, and the workflow continues on that path. If the rest of the workflow cannot continue in a useful way, turn on "fault after compensation". The incident strategy of the workflow then applies.
+7. Decide how the scope ends after an undo. By default, it ends with Compensated, and the workflow continues on that path. If the rest of the workflow cannot continue in a useful way, turn on **Fault After Compensation**. The incident strategy of the workflow then applies.
 8. When the work must not be undone any more, use **Confirm**. Later failures then do not change the confirmed steps.
 9. When the business decides to roll back without a failure, use **Compensate**.
 
@@ -91,8 +91,6 @@ When you ask for a write activity, ask for its undo at the same time. Say what t
 - **[Confirm](../reference/activities/compensation/confirm.md)**: later failures do not undo the completed steps. *Not yet run by the default host.*
 - **Operation keys**: a key on an activity. It stays the same for each repeat of the same step.
 - **Compensation incidents and operator actions**: when a compensation fails again and again, the scope waits. An operator can retry it, resolve it or abandon the recovery. *Not yet run by the default host.*
-
-A compensation scope does not undo across the boundary of a reusable activity or across workflows. If you cancel a run, the host does not run compensations.
 
 ## Checks
 

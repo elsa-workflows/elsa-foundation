@@ -9,7 +9,7 @@ The repository holds the real software resources of the solution and nothing els
 - The Foundation host image (`elsaworkflows/elsa-foundation-host`) compiles in no feature. Every feature, from Elsa or your own, arrives as a package from a feed.
 - The host reads its settings from `/app/appsettings.json` and the composition of its shells from `/app/shells.json`, each with an optional overlay per environment. Environment variables and command-line arguments take precedence over both.
 - Feeds are declared in the settings: a directory of packages or a remote NuGet feed, with pinned versions. See [Elsa.Foundation.Host package feeds](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/foundation-host-feeds.md).
-- The JSON workflow reconciliation feature imports and publishes the definitions in JSON files from a mounted folder. It does this when the host starts.
+- The JSON workflow reconciliation feature imports the definitions in JSON files from a mounted folder when the host starts. With `PublishOnReconcile` on, it also publishes them.
 - `/health/ready` returns 200 when every shell is active. A shell is active only after its start-up import pass has run. A definition that the pass refuses is logged and does not hold back readiness.
 
 So the solution is a small set of files. The host image does the rest.
@@ -64,7 +64,7 @@ docker-compose.yml   runs the host with exactly these files
 2. Choose the Foundation host image and pin its tag in `docker-compose.yml`. Mount `appsettings.json` as `/app/appsettings.json` and `shells.json` as `/app/shells.json`.
 3. In `appsettings.json`, declare the feeds under `Nuplane:Setup:Feeds`. Declare the Elsa feed with pinned versions. Also declare the feed that receives the packages that your pipeline builds from `features/`.
 4. In `shells.json`, list the Elsa features that your processes need and your own features, with their settings. Start from a published profile, such as Essentials. Remove what you do not use.
-5. If you keep workflows as files, mount `workflows/` into the container. Enable `JsonWorkflowReconciliation` in `shells.json`. Set `SourceId` to a fixed name for this folder, set `FolderPath` to the mounted folder, and turn `PublishOnReconcile` on. Pin the definition id in every file.
+5. If you keep workflows as files, mount `workflows/` into the container. Enable `JsonWorkflowReconciliation` and `WorkflowsPublishing` in the same shell in `shells.json`. Under `JsonWorkflowReconciliation` → `Options`, set `SourceId` to a fixed name for this folder, set `FolderPath` to the mounted folder, and turn `PublishOnReconcile` on. Pin the definition id in every file.
 6. Put the build, the tests and the release in `pipelines/`. The pipeline builds the packages and starts the host with `docker-compose.yml`. It waits for `/health/ready` and runs the tests. It releases only when the tests pass.
 7. In `docs/`, write what a newcomer needs. Name the building blocks of this solution, the systems that it talks to, and the place of its workflows.
 8. Review the repository regularly. Remove files that no build, test, run or reader needs.
