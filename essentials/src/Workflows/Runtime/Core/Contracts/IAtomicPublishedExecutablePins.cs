@@ -38,7 +38,8 @@ internal interface IAtomicPublishedExecutablePins
 
     // The starts of several publications admitted in one transaction (the owners' group commit, #6350). Every publication
     // must have an open protection row, so no pin is written: the transaction share-locks each publication's slot and
-    // source, then each protection row, in one fixed order, and calls admit once.
+    // source, then each protection row, in one fixed order, and calls admit. A storage failure is retried within the
+    // budget in a new transaction, which calls admit again.
     // - True: the write is committed.
     // - False: nothing of this call is visible. A publication no longer matches, a protection row is not open, or admit
     //   or canCommit returned false. The caller then admits the starts on their own.

@@ -23,8 +23,9 @@ internal static class CommitGroupChecks
         await GroupThatDoesNotLandCommitsAloneAsync(new StoreException(Failure.Transient, "transient"));
         await UnknownOutcomeReachesEveryMemberAsync(new StoreException(Failure.Unknown, "unknown"));
         await UnknownOutcomeReachesEveryMemberAsync(new OperationCanceledException());
+        await ShortMergeResultFailsEveryMemberAsync();
         await CancelledWaiterLeavesAsync();
-        Console.WriteLine("ok commit group: alone at once, second place, grouped by key and limit, isolation, unknown outcome, cancelled waiter");
+        Console.WriteLine("ok commit group: alone at once, second place, grouped by key and limit, isolation, unknown outcome, short merge result, cancelled waiter");
         return 0;
     }
 
@@ -134,6 +135,32 @@ internal static class CommitGroupChecks
         Require(log.Alone.SequenceEqual(["a"]), "no member of a group with an unknown outcome commits alone");
     }
 
+    // A merged write that returns fewer shares than members may have landed: every member hears an unknown outcome, none
+    // commits alone, and the place is free for the next step (#6492).
+    private static async Task ShortMergeResultFailsEveryMemberAsync()
+    {
+        var group = new CommitGroup(inFlight: 1);
+        var log = new Log { MergeShares = 1 };
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = group.CommitAsync(log.Step("a", "k", hold: gate.Task)).AsTask();
+        await log.Entered.Task.WaitAsync(Limit);
+        var waiting = new[] { "b", "c" }.Select(name => group.CommitAsync(log.Step(name, "k")).AsTask()).ToArray();
+        gate.SetResult();
+        foreach (var task in waiting)
+        {
+            try
+            {
+                await task.WaitAsync(Limit);
+                throw new InvalidOperationException("A member of a group with a short merge result must not succeed.");
+            }
+            catch (StoreException error) when (error.Failure == Failure.Unknown) { }
+        }
+        await first.WaitAsync(Limit);
+        var next = await group.CommitAsync(log.Step("d", "k")).AsTask().WaitAsync(Limit);
+        Require(next is { Landed: true } && log.Alone.SequenceEqual(["a", "d"]),
+            "no member of a short group commits alone, and the next step takes the freed place");
+    }
+
     // A waiter cancelled before a group takes it leaves the queue and is never committed.
     private static async Task CancelledWaiterLeavesAsync()
     {
@@ -167,6 +194,7 @@ internal static class CommitGroupChecks
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal Exception? MergeFailure { get; init; }
         internal bool MergeLands { get; init; } = true;
+        internal int? MergeShares { get; init; }
         internal string? RefuseAlone { get; init; }
 
         internal CommitGroupStep Step(string name, string key, Task? hold = null, int starts = 1, CancellationToken token = default) =>
@@ -183,7 +211,7 @@ internal static class CommitGroupChecks
                 if (MergeFailure is not null) throw MergeFailure;
                 if (!MergeLands) return ValueTask.FromResult<IReadOnlyList<Committed>?>(null);
                 return ValueTask.FromResult<IReadOnlyList<Committed>?>(
-                    [.. members.Select(_ => new Committed(true, Interlocked.Increment(ref _clock), []))]);
+                    [.. members.Take(MergeShares ?? members.Count).Select(_ => new Committed(true, Interlocked.Increment(ref _clock), []))]);
             }, name);
     }
 
