@@ -93,7 +93,7 @@ A run needs no building block to stay alive. These building blocks keep it healt
 - **Durable runs**: the host saves a run after every activity, so at every wait. The run continues after a restart or on another host.
 - **Persistence modes**: Durable, Balanced and Ephemeral, as a default of the host and for each workflow.
 - **Pinned versions**: a run keeps the published version that it started with. A published workflow keeps the versions of its reusable activities.
-- **[Delay](../reference/activities/scheduling/delay.md)**, **[Event](../reference/activities/primitives/event.md)**, **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)** and user tasks as waits.
+- **[Delay](../reference/activities/scheduling/delay.md)**, **[Event](../reference/activities/primitives/event.md)**, **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)** and user tasks: waits.
 - **Timeline of a run**: the saved steps of a run, with the incident on the step that faulted. See [Operate and recover runs](operate-and-recover.md).
 - **Issues tab**: the incidents of a run in one list, with a suggested next step and the actions that the host offers. *Not yet run by the default host.*
 - **Park and recovery**: if the host cannot safely complete a delivery to a run, it parks the run. It keeps the run and the delivery until an operator recovers it.

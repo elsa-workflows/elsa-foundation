@@ -13,7 +13,7 @@ The process is a few business steps. The HTTP side is not: read the request, che
 - If the workflow writes no answer, the endpoint answers for it. It answers 204 if the workflow finishes without a response. It answers 500 if the workflow faults. It answers 408 if the reply deadline of the host passes.
 - A [standalone trigger](../glossary.md#standalone-trigger) for HTTP that waits for the response of the workflow answers 502 if the workflow ends without one. It answers 504 if the deadline passes. A standalone trigger that accepts and continues answers 202 by itself, with a delivery reference.
 - The host removes the credential headers of the request before the workflow can read them.
-- **Test HTTP request** calls the published endpoint from the designer.
+- **Send HTTP test request** calls the published endpoint from the designer.
 
 What Elsa does not do for you:
 
@@ -78,9 +78,9 @@ flowchart LR
    - Publish the workflow.
    - Add each trigger under **Operate → Triggers**. Map the request or the schedule to the inputs. Authorize the trigger. Enable it.
    - A new trigger starts paused.
-   - If only an authenticated caller may call, set **Source access** to "Authenticated caller".
+   - **Source access** is "Authenticated caller" by default. Set it to "Public endpoint" only for a public endpoint.
 10. Do not write a check of the token in the workflow.
-11. Try the published endpoint with **Test HTTP request**. It runs the real workflow, so use test data.
+11. Try the published endpoint with **Send HTTP test request**. It runs the real workflow, so use test data.
 
 ## Building blocks
 
@@ -116,7 +116,7 @@ See [Extending the toolbox](extending-the-toolbox.md).
 - **Standalone triggers**: HTTP, Event, Timer and Cron triggers that you manage apart from the diagram. Each maps the request to inputs and has a source access. You can enable or pause each one and see its delivery history.
 - **Reusable activities**: the process drawn once, with declared inputs and outcomes, used as one step.
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: starts the process as its own run, with or without waiting.
-- **Test HTTP request**: calls the published endpoint from the designer.
+- **Send HTTP test request**: calls the published endpoint from the designer.
 
 ## Checks
 

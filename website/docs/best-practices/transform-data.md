@@ -37,7 +37,7 @@ flowchart LR
 | A step needs one field, one sum or one filtered list of a larger value | An expression on the input that needs it |
 | One message becomes another | The mapping activity, with the mapping selected by name |
 | More than one place needs a calculation or a format | A function in a [script library](../glossary.md#script-library) or a [host function](../glossary.md#host-function), called by namespace and name |
-| Logic belongs to this workflow and to no other | **Run JavaScript**, with values in through **Arguments** and one **Result** out |
+| Logic belongs to this workflow and to no other | **Run JavaScript**, with values in through **Arguments** and one **Value** out |
 
 ## Why
 
@@ -64,7 +64,7 @@ flowchart LR
 3. If a step needs a list that comes from another list, write one expression that returns the list. Do not build the list in a loop that adds to a variable.
 4. If one message becomes another, use the mapping activity. Select the mapping by name. Name the step after what it produces: "Map application to policy request".
 5. If more than one place needs a calculation or a format, call the shared function. Use its full name, with the namespace first. For example, `claims.formatAmount(variables.claim.amount)` calls the function `formatAmount` of the library that the operator loaded under the namespace `claims`. If the function does not exist, ask for it.
-6. Use **Run JavaScript** only for logic that belongs to this workflow and to no other. Keep it short. Pass the values that it needs in its **Arguments**. Bind its **Result** to a typed variable. Name the step after what it produces.
+6. Use **Run JavaScript** only for logic that belongs to this workflow and to no other. Keep it short. Pass the values that it needs in its **Arguments**. Bind its **Value** to a typed variable. Name the step after what it produces.
 7. Do not copy a value before you read it. An expression on an input reads the value. It cannot change a variable.
 8. Use the built-in functions for identifiers, Base64 and bytes. Use the standard JavaScript objects for dates, numbers and JSON text.
 

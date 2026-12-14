@@ -9,7 +9,7 @@ The workflow must stop there and continue at the correct moment, in the correct 
 ## What Elsa 4 does for you
 
 - A run can reach **Event**, **HTTP Endpoint** (in the middle of a workflow) or **Delay**. Then the host stores the run. The run does nothing until its message or its time comes. It continues after a restart.
-- **Publish Event** saves the event with the step. After the step, it delivers the event at least once. It delivers to the runs that wait for its name and to the workflows that start on its name.
+- **Publish Event** saves the event with the step. After the step, it delivers the event at least once. It delivers to the runs that wait for its name. An event without a correlation id also goes to the workflows that start on its name.
 - A waiting HTTP Endpoint continues only the run whose route values match the request. If no run waits for a call-back, the host answers with 404.
 - **Set Correlation Id** gives a run its business key. A workflow that **Dispatch Workflow** starts gets the same key.
 
@@ -84,7 +84,7 @@ flowchart LR
 2. Make the answer something that you can ask for again. The other party publishes the event again on request, or offers the result as a "get state" operation. If no run waits for a call-back, the host answers with 404. Then a sender that retries delivers it later.
 3. Recover through the deadline path. Before the deadline path treats the answer as missing, it asks the other party for the state once. That is where it finds a missed answer.
 
-**Starting a workflow on an event** is different from a wait in a workflow. Keep **Start new workflows** on, or bind the workflow to a [standalone](../glossary.md#standalone-trigger) Event trigger. Both listen to the event name and start a new run for each event. A correlation id does not select which workflows start. In that case, the business key goes in the payload.
+**Starting a workflow on an event** is different from a wait in a workflow. Keep **Start new workflows** on, or bind the workflow to a [standalone](../glossary.md#standalone-trigger) Event trigger. Both listen to the event name and start a new run for each event. A correlation id does not select which workflows start, and an event published with a correlation id starts no workflow. To start workflows, publish without a correlation id and put the business key in the payload.
 
 ## Building blocks
 
@@ -104,13 +104,13 @@ When you ask for an adapter, name the signal. Name the event name or the call-ba
 - **[Event](../reference/activities/primitives/event.md)**: waits in a workflow for an event with a given name, or starts a workflow on the name. Its outputs are the event name and the payload.
 - **[Event correlation id](../reference/activities/primitives/event.md)**: limits the wait to the event for one business key. An event without a correlation id still continues it.
 - **[Event match deadline](../reference/activities/primitives/event.md)**: sets the last moment when an event can still continue the wait.
-- **[Publish Event](../reference/activities/primitives/publish-event.md)**: publishes an event by name with a payload and continues with Done. The host saves the event with the step and delivers it after the step, at least once. It goes to the runs that wait for that name and to the workflows that start on the name.
+- **[Publish Event](../reference/activities/primitives/publish-event.md)**: publishes an event by name with a payload and continues with Done. The host saves the event with the step and delivers it after the step, at least once. It goes to the runs that wait for that name. An event without a correlation id also goes to the workflows that start on the name.
 - **[Publish Event correlation id](../reference/activities/primitives/publish-event.md)**: delivers the event only to the runs that wait with the same correlation id. It starts no new runs.
 - **[Local event on Publish Event](../reference/activities/primitives/publish-event.md)**: an event that stays in the run that publishes it.
 - **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**: sets the correlation id of the run. A workflow that Dispatch Workflow starts gets the same id, unless it is given a different one.
 - **[HTTP Endpoint as a wait](../reference/activities/http/http-endpoint.md)**: a path with parameters and Route values lets one request continue one run. It runs when the host serves wait routes. The default host does.
 - **Standalone triggers**: HTTP, Event, Timer and Cron triggers live apart from the diagram. A new trigger is paused. Each trigger has its own grants and delivery history.
-- **[Delay](../reference/activities/scheduling/delay.md)**, for the deadline next to the wait.
+- **[Delay](../reference/activities/scheduling/delay.md)**: the deadline next to the wait.
 
 ## Checks
 

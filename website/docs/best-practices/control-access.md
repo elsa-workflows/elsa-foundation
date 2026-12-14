@@ -11,7 +11,7 @@ One place decides most of this: the HTTP endpoint that starts the process. The w
 - Permissions name a resource and a verb. Roles hold permissions, and a wildcard covers an area.
 - The host checks a policy name that starts with `Elsa.Permission:` against the permissions of the caller. The platform team does not write a policy in host code for it.
 - What an external identity provider says about a caller becomes Elsa roles, through claim mapping and provisioning.
-- A [standalone trigger](../glossary.md#standalone-trigger) for HTTP has source access "Authenticated caller" or "Anonymous", and an invocation grant per workflow.
+- A [standalone trigger](../glossary.md#standalone-trigger) for HTTP has **Source access** "Authenticated caller", the default, or "Public endpoint", and an invocation grant per workflow.
 - To read runs, to inspect activities and to inspect values are separate permissions.
 - To design and to publish are separate permissions, for workflows and for decision tables.
 - The host removes the credential headers of a request before a workflow can read them.
@@ -112,7 +112,7 @@ See [Extending the toolbox](extending-the-toolbox.md).
 - **Permission policies**: the host checks a policy name that starts with `Elsa.Permission:` against the permissions of the caller, with no policy in host code.
 - **Roles and permissions**: a permission names a resource and a verb. Roles hold permissions. A wildcard covers an area.
 - **Claim mapping and provisioning**: what an external identity provider says about a caller becomes Elsa roles.
-- **Standalone HTTP trigger**: a trigger that you manage apart from the workflow. Its source access is Authenticated or Anonymous. Each workflow has its own invocation grant.
+- **Standalone HTTP trigger**: a trigger that you manage apart from the workflow. Its **Source access** is "Authenticated caller", the default, or "Public endpoint". Each workflow has its own invocation grant.
 - **[Create User Task](../reference/activities/primitives/create-user-task.md)**: one assignee or one group.
 - **Run inspection in tiers**: the permissions to read runs, to inspect activities and to inspect values are separate.
 - **Design and publishing as separate permissions**: for workflows and for decision tables.

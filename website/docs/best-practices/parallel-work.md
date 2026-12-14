@@ -37,7 +37,7 @@ flowchart LR
 |---|---|
 | A few fixed paths in a flowchart | One connection for each path from the step before the split. Join at the step that needs all results |
 | One closed block of paths inside a larger sequence | **Parallel** |
-| The case decides which paths run | **Switch** in the MatchAny mode |
+| The case decides which paths run | **Switch** in the **Match any** mode |
 | Many items of the same kind | **Bulk Dispatch Workflows**, see [Run a job over many items](process-many-items.md) |
 | A deadline next to a wait | Two paths that do not join, see [Act when something takes too long](deadlines.md) |
 
@@ -78,7 +78,7 @@ After a run, open the **Variables** tab of the run. Find the writes that overwro
 
 **When the case may not need one path:** decide inside the path. Let the path complete with an empty result. Do not remove the path from the join on some days.
 
-**When the case decides which paths run:** use **Switch** in the MatchAny mode. Every case that matches runs, and the Switch continues when all of them have completed.
+**When the case decides which paths run:** use **Switch** in the **Match any** mode. Every case that matches runs, and the Switch continues when all of them have completed.
 
 **For many items of the same kind**, such as every policy in a renewal batch, do not draw paths. Use **Bulk Dispatch Workflows**. It starts one run for each item, with a fixed number of runs in progress at the same time. See [Run a job over many items](process-many-items.md).
 
@@ -101,10 +101,10 @@ The pattern itself needs no building block. These building blocks decide if it w
 - **[Flowchart paths](../reference/activities/flowchart/flowchart.md)**: several connections from one step start several paths.
 - **Implicit join**: a step with several incoming connections waits for the paths that can still arrive. There is no separate join step.
 - **[Parallel](../reference/activities/control-flow/parallel.md)**: named branches start together. Parallel gives Done when all branches have completed. With the incident strategy Fault, a faulted branch faults the Parallel. With Continue with incidents, the other branches continue, and the Parallel completes with Done when no branch runs.
-- **[Switch](../reference/activities/control-flow/switch.md)** in the MatchAny mode: every case that matches runs. The Switch waits for all of them.
+- **[Switch](../reference/activities/control-flow/switch.md)** in the **Match any** mode: every case that matches runs. The Switch waits for all of them.
 - **Variable write order**: one run never applies two writes at the same moment. Among writes without a defined order, the last committed write wins. Draft validation reports these writes.
 - **Variable write history**: every applied write per variable, with the step that wrote it, and the writes that overwrote a concurrent path, in the Variables tab of a run. *Not yet run by the default host.*
-- **[Send HTTP Request](../reference/activities/http/send-http-request.md)** runs its call outside the turn of the run. So calls in parallel paths overlap.
+- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: runs its call outside the turn of the run. So calls in parallel paths overlap.
 - **Installed activities that run in the background**: an activity built in code that does its work outside the turn of the run. So calls in parallel paths overlap.
 - **[Bulk Dispatch Workflows](../reference/activities/runtime/bulk-dispatch-workflows.md)**: one run per item of a list, with a fixed number in progress at the same time. *Not yet run by the default host.*
 

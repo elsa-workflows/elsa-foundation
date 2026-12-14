@@ -37,7 +37,7 @@ Each workflow, reusable activity and decision table has tests that cover:
 - **Every branch.** At least one test reaches each connected outcome of each step, each end, and each path of the diagram, except a deadline path while the default host does not run a Delay with a computed duration.
 - **Every dependency.** At least one test uses each activity, reusable activity, decision table, connection, setting, script library, event and dispatched workflow of the workflow. A test reaches another system through its connection. A stand-in is behind the name of the connection.
 
-A workflow test starts a published workflow through the runtime API with inputs. It gives the run what the run waits for: an event, an HTTP request or a completed user task. Then it compares the run with the expected run. It compares the end that the run reaches, the result, the steps that ran and the steps that must not run. Never use real waits. The default host does not run a Delay with a computed duration yet, so a deadline path cannot get a short period from a setting. Until it can, a deadline path is outside the branch rule.
+A workflow test starts a published workflow through the runtime API with inputs. It gives the run what the run waits for: an HTTP request, a completed user task, or an event from a test workflow with **Publish Event** or from the event producer of the application. Then it compares the run with the expected run. It compares the end that the run reaches, the result, the steps that ran and the steps that must not run. Never use real waits. The default host does not run a Delay with a computed duration yet, so a deadline path cannot get a short period from a setting. Until it can, a deadline path is outside the branch rule.
 
 ## Integration tests
 

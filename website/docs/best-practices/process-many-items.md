@@ -104,7 +104,7 @@ When you ask for a selection activity, give the source, the selection rule and t
 ## Elsa 4 capabilities used
 
 - **Standalone triggers**: Cron (with a time zone) and Timer (an interval) live apart from the workflow and keep a history of deliveries. You enable or pause a trigger, which is paused when you create it. One trigger starts several workflows and maps fixed or source values to their inputs.
-- **[Cron](../reference/activities/scheduling/cron.md)** and **[Timer](../reference/activities/scheduling/timer.md)** as start triggers in a diagram, for a workflow with exactly one fixed schedule. The expression is a fixed value. The host reads it in UTC.
+- **[Cron](../reference/activities/scheduling/cron.md)** and **[Timer](../reference/activities/scheduling/timer.md)**: start triggers in a diagram, for a workflow with exactly one fixed schedule. The expression is a fixed value. The host reads it in UTC.
 - **[Bulk Dispatch Workflows](../reference/activities/runtime/bulk-dispatch-workflows.md)**: starts one child run per item, with 16 in progress at a time and at most 1,000 items. Its slots are Dispatch, Child completed and Child faulted. Its outcome is Done. *Not yet run by the default host.*
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: passes inputs and a correlation id per item. It can wait for completion. The host checks the inputs of a target from the list at publication.
 - **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
