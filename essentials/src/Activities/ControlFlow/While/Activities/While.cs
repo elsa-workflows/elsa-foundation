@@ -1,6 +1,8 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
 using Elsa.Activities.ControlFlow.Exceptions;
 using Elsa.Activities.ControlFlow.Loops;
-using Elsa.Activities.Runtime.Core.Abstractions;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
@@ -8,6 +10,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.While.Activities;
 
@@ -53,7 +56,7 @@ namespace Elsa.Activities.While.Activities;
 [ActivityStructure("elsa.while.structure", "1.0.0")]
 [ActivityChildSlot("While.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class While : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeRematerializeInputsOnChildCompletion
+public sealed class While : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeRematerializeInputsOnChildCompletion
 {
     public const string BodySlotName = "While.Body";
     public const string StructureKind = "elsa.while.structure";
@@ -62,6 +65,28 @@ public sealed class While : StructuralActivity, IRuntimeStructuralActivity, IRun
     /// <summary>The boolean condition evaluated before each pass; the body runs while it holds.</summary>
     [ActivityInput(Key = nameof(Condition))]
     public bool Condition { get; set; }
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("While must be invoked through its structural callbacks.");
+
+    public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+
+    public override void Execute(Contracts.CompositeContext context)
+    {
+        if (!RegisteredLoop.Read(context, nameof(Condition), false)) context.Complete();
+        else RegisteredLoop.ScheduleConditional(context, null, BodySlotName);
+    }
+
+    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    {
+        var pass = context.GetState<RegisteredLoop.LoopPass>();
+        if (pass?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(pass.Iteration) || RegisteredLoop.Stop(context, child)) return;
+        if (RegisteredLoop.Read(context, nameof(Condition), false)) RegisteredLoop.ScheduleConditional(context, pass, BodySlotName);
+        else context.Complete();
+    }
+
+    public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move) =>
+        RegisteredLoop.KeepBody(move) ?? base.MigrateStructure(move);
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {

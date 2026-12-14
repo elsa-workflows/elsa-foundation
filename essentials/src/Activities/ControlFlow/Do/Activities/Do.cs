@@ -1,6 +1,8 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
 using Elsa.Activities.ControlFlow.Exceptions;
 using Elsa.Activities.ControlFlow.Loops;
-using Elsa.Activities.Runtime.Core.Abstractions;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
@@ -8,6 +10,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Do.Activities;
 
@@ -60,7 +63,7 @@ namespace Elsa.Activities.Do.Activities;
 [ActivityStructure("elsa.do.structure", "1.0.0")]
 [ActivityChildSlot("Do.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Do : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeRematerializeInputsOnChildCompletion
+public sealed class Do : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeRematerializeInputsOnChildCompletion
 {
     public const string BodySlotName = "Do.Body";
     public const string StructureKind = "elsa.do.structure";
@@ -72,6 +75,24 @@ public sealed class Do : StructuralActivity, IRuntimeStructuralActivity, IRuntim
     /// <summary>The boolean condition evaluated after each pass; the body repeats while it holds.</summary>
     [ActivityInput(Key = nameof(Condition))]
     public bool Condition { get; set; }
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("Do must be invoked through its structural callbacks.");
+
+    public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+
+    public override void Execute(Contracts.CompositeContext context)
+    {
+        RegisteredLoop.ScheduleConditional(context, null, BodySlotName);
+    }
+
+    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    {
+        var pass = context.GetState<RegisteredLoop.LoopPass>();
+        if (pass?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(pass.Iteration) || RegisteredLoop.Stop(context, child)) return;
+        if (RegisteredLoop.Read(context, nameof(Condition), false)) RegisteredLoop.ScheduleConditional(context, pass, BodySlotName);
+        else context.Complete();
+    }
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {

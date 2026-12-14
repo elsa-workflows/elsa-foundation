@@ -1,9 +1,10 @@
+extern alias ActivityContracts;
+
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Activities.ControlFlow.Exceptions;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.For.Internal;
-using Elsa.Activities.Runtime.Core.Abstractions;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
@@ -11,6 +12,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.For.Activities;
 
@@ -51,7 +53,8 @@ namespace Elsa.Activities.For.Activities;
 [ActivityStructure("elsa.for.structure", "1.0.0")]
 [ActivityChildSlot("For.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class For : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
+[Contracts.CompositeIterationValue("index")]
+public sealed class For : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
 {
     public const string BodySlotName = "For.Body";
     public const string StructureKind = "elsa.for.structure";
@@ -87,6 +90,45 @@ public sealed class For : StructuralActivity, IRuntimeStructuralActivity, IRunti
     /// </summary>
     [ActivityInput(Key = nameof(EndInclusive), Order = 30)]
     public bool EndInclusive { get; set; }
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("For must be invoked through its structural callbacks.");
+
+    public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+
+    public override void Execute(Contracts.CompositeContext context)
+    {
+        var start = RegisteredLoop.Read(context, nameof(Start), 0);
+        var end = RegisteredLoop.Read(context, nameof(End), 0);
+        var step = RegisteredLoop.Read(context, nameof(Step), 1);
+        var inclusive = RegisteredLoop.Read(context, nameof(EndInclusive), false);
+        if (step == 0)
+        {
+            context.Fault(new("for.step.invalid", "A For loop's step must not be zero."));
+            return;
+        }
+        var body = RegisteredLoop.Body(context, BodySlotName);
+        if (body is null || !ForRange.Create(start, end, step, inclusive).HasFirst) context.Complete();
+        else Schedule(context, new RegisteredRange(body, start, end, step, inclusive));
+    }
+
+    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    {
+        var range = context.GetState<RegisteredRange>();
+        if (range?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(range.Index) || RegisteredLoop.Stop(context, child)) return;
+        if (ForRange.Create(range.Index, range.End, range.Step, range.Inclusive).Next(range.Index) is { } next)
+            Schedule(context, range with { Index = next });
+        else context.Complete();
+    }
+
+    private static void Schedule(Contracts.CompositeContext context, RegisteredRange range)
+    {
+        context.SetState(range);
+        context.Schedule(range.Body, RegisteredLoop.Iteration(range.Index),
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [IndexVariableName] = JsonSerializer.SerializeToElement(range.Index) });
+    }
+
+    private sealed record RegisteredRange(string Body, int Index, int End, int Step, bool Inclusive);
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {

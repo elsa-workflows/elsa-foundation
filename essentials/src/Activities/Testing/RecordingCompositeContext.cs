@@ -4,7 +4,7 @@ using System.Collections.Frozen;
 namespace Elsa.Activities.Testing;
 
 internal sealed class RecordingCompositeContext(
-    string activityId, CompositeInputs inputs, JsonElement? state, IReadOnlyList<ChildActivation> running, int turn)
+    string activityId, CompositeInputs inputs, JsonElement? state, IReadOnlyList<ChildActivation> running, int turn, bool descendantFaulted)
     : CompositeContext
 {
     private readonly List<ChildActivation> _running = [.. running];
@@ -69,6 +69,13 @@ internal sealed class RecordingCompositeContext(
         _running.Clear();
         Transition = transition;
         Commands.Add(JsonSerializer.SerializeToElement(transition));
+    }
+
+    public override bool CompleteIfDescendantFaulted()
+    {
+        if (!descendantFaulted) return false;
+        Finish(new(ActivityTransitionKind.Complete) { Outcomes = [] });
+        return true;
     }
 
     public override void Fault(ActivityFault fault)

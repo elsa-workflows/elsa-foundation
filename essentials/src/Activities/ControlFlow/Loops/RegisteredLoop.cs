@@ -1,0 +1,48 @@
+extern alias ActivityContracts;
+
+using System.Globalization;
+using System.Text.Json;
+using Elsa.Workflows.Runtime.Core.Constants;
+using Contracts = ActivityContracts::Elsa.Activities;
+
+namespace Elsa.Activities.ControlFlow.Loops;
+
+internal static class RegisteredLoop
+{
+    internal static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
+
+    internal static string? Body(Contracts.CompositeContext context, string slot) => context.Children(slot).SingleOrDefault();
+
+    internal static T Read<T>(Contracts.CompositeContext context, string key, T defaultValue) =>
+        context.Input(key) is { ValueKind: not JsonValueKind.Null } value ? value.Deserialize<T>(StateJson)! : defaultValue;
+
+    internal static bool Stop(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    {
+        if (context.CompleteIfDescendantFaulted()) return true;
+        if (!(child.Outcomes ?? [child.Outcome]).Contains(ActivityOutcomes.Break, StringComparer.Ordinal)) return false;
+        context.Complete();
+        return true;
+    }
+
+    internal static Contracts.StructureMigration? KeepBody(Contracts.StructureMove move) =>
+        move.From<LoopExecutableStructure>()?.Body is { } before && before == move.To<LoopExecutableStructure>()?.Body
+            ? new(move.State)
+            : null;
+
+    internal static string Iteration(int index) => index.ToString(CultureInfo.InvariantCulture);
+
+    internal static void ScheduleConditional(Contracts.CompositeContext context, LoopPass? previous, string slot)
+    {
+        var body = Body(context, slot);
+        if (body is null)
+        {
+            context.Complete();
+            return;
+        }
+        var next = new LoopPass(body, (previous?.Iteration ?? 0) + 1);
+        context.SetState(next);
+        context.Schedule(body, Iteration(next.Iteration));
+    }
+
+    internal sealed record LoopPass(string Body, int Iteration);
+}

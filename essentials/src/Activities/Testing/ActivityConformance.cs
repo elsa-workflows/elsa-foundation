@@ -93,7 +93,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         ReplayComposite(context, inputs, static (activity, composite) => activity.Execute(composite), _running);
 
     public ActivityTransition? CompleteChild(ActivityExecutionContext context, CompositeInputs inputs, ChildCompleted child) =>
-        ReplayComposite(context, inputs, (activity, composite) => activity.OnChildCompleted(composite, child), AfterChild(child.Activation));
+        ReplayComposite(context, inputs, (activity, composite) => activity.OnChildCompleted(composite, child), AfterChild(child.Activation), child.Faulted);
 
     public ActivityTransition? FaultChild(ActivityExecutionContext context, CompositeInputs inputs, ChildFaulted child) =>
         ReplayComposite(context, inputs, (activity, composite) => activity.OnChildFaulted(composite, child), AfterChild(child.Activation));
@@ -151,7 +151,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
     }
 
     private ActivityTransition? ReplayComposite(ActivityExecutionContext context, CompositeInputs inputs,
-        Action<CompositeActivity, CompositeContext> invoke, IReadOnlyList<ChildActivation> running)
+        Action<CompositeActivity, CompositeContext> invoke, IReadOnlyList<ChildActivation> running, bool descendantFaulted = false)
     {
         _compositeTurn++;
         var actual = RunCallback();
@@ -198,7 +198,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         RecordingCompositeContext RunCallback()
         {
             var activity = Require<CompositeActivity>(Fresh(context));
-            var recorder = new RecordingCompositeContext(context.ActivityId, inputs, Copy(State), running, _compositeTurn);
+            var recorder = new RecordingCompositeContext(context.ActivityId, inputs, Copy(State), running, _compositeTurn, descendantFaulted);
             invoke(activity, recorder);
             return recorder;
         }

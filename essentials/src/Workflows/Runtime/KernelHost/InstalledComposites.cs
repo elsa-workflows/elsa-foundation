@@ -325,6 +325,14 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
 
         private static JsonNode? ToNode(JsonElement? value) => value is { } json ? JsonNode.Parse(json.GetRawText()) : null;
 
+        public override bool CompleteIfDescendantFaulted()
+        {
+            RequireLive();
+            if (!native.DescendantFaulted) return false;
+            native.CompleteFaulted();
+            return true;
+        }
+
         public override void Fault(Contracts.ActivityFault fault)
         {
             RequireLive();

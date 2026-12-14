@@ -33,10 +33,10 @@ public class ActivitiesControlFlowFeature : IShellFeature
     {
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.If.Activities.If)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Switch.Activities.Switch)));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.For.Activities.For), UseNativeTwin: true));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.ForEach.Activities.ForEach), UseNativeTwin: true));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.While.Activities.While), UseNativeTwin: true));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Do.Activities.Do), UseNativeTwin: true));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.For.Activities.For)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.ForEach.Activities.ForEach)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.While.Activities.While)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Do.Activities.Do)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Parallel.Activities.Parallel)));
 
         services.AddSingleton<IActivityStructureHandler, IfStructureHandler>();

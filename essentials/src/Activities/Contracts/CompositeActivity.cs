@@ -60,6 +60,9 @@ public abstract class CompositeContext
         else
             throw new NotSupportedException("This context cannot commit multiple outcomes or an empty selection.");
     }
+    /// <summary>Ends this activation without outputs when a descendant faulted under ContinueWithIncidents.</summary>
+    public virtual bool CompleteIfDescendantFaulted() => false;
+
     public abstract void Fault(ActivityFault fault);
     public abstract void Record(JsonElement entry);
 }
@@ -91,6 +94,14 @@ public sealed class StructureMove(JsonElement from, JsonElement to, JsonElement?
 
 /// <summary>Either the migrated state or the activity's reason the move is refused.</summary>
 public sealed record StructureMigration(JsonElement? State, ActivityFault? Refusal = null);
+
+// Legacy modules project the execution values they supply to each body activation.
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+internal sealed class CompositeIterationValueAttribute(string name, string? hideWhenFalse = null) : Attribute
+{
+    public string Name { get; } = name;
+    public string? HideWhenFalse { get; } = hideWhenFalse;
+}
 
 // A module may read an older compiled payload without changing the catalog's current descriptor.
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]

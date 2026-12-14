@@ -302,6 +302,7 @@ public static class NativeExecutableMapper
         private readonly Dictionary<(string Scope, string Key), string> _containerVariables = ContainerVariables(executable);
 
         private readonly Dictionary<string, string> _mappedContainerLabels = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Elsa.Activities.CompositeIterationValueAttribute[]> _registeredIterations = new(StringComparer.Ordinal);
 
         /// <summary>Author-facing names for variables whose engine names encode their scope.</summary>
         public IReadOnlyDictionary<string, string> VariableLabels() => executable.WorkflowVariables
@@ -635,7 +636,7 @@ public static class NativeExecutableMapper
 
             var readOnly = new List<string>();
             foreach (var (loop, type) in scope.Loops)
-                if (IterationVariables.TryGetValue(type, out var iteration))
+                if (IterationNames(loop, type) is { Length: > 0 } iteration)
                     foreach (var name in iteration.Where(name => Declares(loop, type, name) && !readOnly.Contains(name, StringComparer.Ordinal)))
                         readOnly.Add(name);
 
@@ -913,6 +914,7 @@ public static class NativeExecutableMapper
             else if (type == typeof(Native.HostedComposite))
             {
                 var childScope = WithCompositeVariables(source, node, scope);
+                if (IterationNames(id, type).Length != 0) childScope = childScope.InLoop(id, type);
                 foreach (var slot in source.ChildSlots)
                     foreach (var child in slot.Activities)
                         node.Children.Add(Slotted(MapNode(children.Take(child.ExecutableNodeId), childScope), slot.Name));
@@ -1428,8 +1430,7 @@ public static class NativeExecutableMapper
             // A loop body reads its loop's item or index as a variable the loop declares, and Native's loops declare them under
             // the same names. Native resolves a name innermost first, so the read maps only when its loop is the nearest
             // enclosing one that declares the name.
-            if (_types.TryGetValue(declaringScope, out var loop) && IterationVariables.TryGetValue(loop, out var iteration) &&
-                iteration.Contains(key, StringComparer.Ordinal))
+            if (_types.TryGetValue(declaringScope, out var loop) && IterationNames(declaringScope, loop).Contains(key, StringComparer.Ordinal))
             {
                 // While and Do declare no iteration variables, so a read looks through them.
                 var nearest = scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, key));
@@ -1478,9 +1479,27 @@ public static class NativeExecutableMapper
         private string? HidingLoop(string name, Scope scope) => scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, name)).Node;
 
         /// <summary>Whether a loop declares <paramref name="name"/> for its body: a ForEach that hides its index declares no currentIndex (spec 1256).</summary>
-        private bool Declares(string loop, Type type, string name) =>
-            IterationVariables.TryGetValue(type, out var names) && names.Contains(name, StringComparer.Ordinal) &&
-            !(name == ForEachIndex && HidesIndex(loop));
+        private bool Declares(string loop, Type type, string name)
+        {
+            if (type != typeof(Native.HostedComposite))
+                return IterationNames(loop, type).Contains(name, StringComparer.Ordinal) && !(name == ForEachIndex && HidesIndex(loop));
+            var value = RegisteredIterations(loop).FirstOrDefault(candidate => candidate.Name == name);
+            return value is not null && (value.HideWhenFalse is not { } input || !HasFalseLiteral(loop, input));
+        }
+
+        private string[] IterationNames(string node, Type type) => type == typeof(Native.HostedComposite)
+            ? [.. RegisteredIterations(node).Select(value => value.Name)]
+            : IterationVariables.GetValueOrDefault(type) ?? [];
+
+        private Elsa.Activities.CompositeIterationValueAttribute[] RegisteredIterations(string node)
+        {
+            if (_registeredIterations.TryGetValue(node, out var values)) return values;
+            var registration = registrations![node];
+            var type = LegacyActivitySource.BridgeFor(registration)?.ActivityType;
+            values = type?.GetCustomAttributes<Elsa.Activities.CompositeIterationValueAttribute>().ToArray() ?? [];
+            _registeredIterations.Add(node, values);
+            return values;
+        }
 
         private static string HiddenBodyVariable(string name, string graph, string loop) =>
             $"Variable '{name}' of the reusable activity '{graph}' is used inside loop '{loop}', which declares '{name}' on this host, and this host would use the loop's. Rename the variable.";
@@ -1516,9 +1535,8 @@ public static class NativeExecutableMapper
             // A loop that hides its index contributes none, so a name further out is read in its place, as Native reads it.
             foreach (var owner in scope.ScopeOrder)
             {
-                if (scope.Loops.FirstOrDefault(loop => loop.Node == owner).Type is { } type &&
-                    IterationVariables.TryGetValue(type, out var iteration))
-                    foreach (var name in iteration.Where(name => Declares(owner, type, name)))
+                if (scope.Loops.FirstOrDefault(loop => loop.Node == owner).Type is { } type)
+                    foreach (var name in IterationNames(owner, type).Where(name => Declares(owner, type, name)))
                         Add(name, name, null);
                 if (scope.Containers.FirstOrDefault(container => container.Node == owner) is { } container)
                     foreach (var declaration in container.Variables.Values.OrderBy(variable => variable.Name, StringComparer.Ordinal))
@@ -1541,8 +1559,10 @@ public static class NativeExecutableMapper
         /// syntax compiles to the same literal, though publication declares the index for it; it counts as hidden here too,
         /// which is how the loop runs.
         /// </summary>
-        private bool HidesIndex(string loop) =>
-            executable.NodesById.GetValueOrDefault(loop)?.InputBindings.GetValueOrDefault("ExposeIndex") is
+        private bool HidesIndex(string loop) => HasFalseLiteral(loop, "ExposeIndex");
+
+        private bool HasFalseLiteral(string node, string key) =>
+            executable.NodesById.GetValueOrDefault(node)?.InputBindings.GetValueOrDefault(key) is
                 { Source: RuntimeInputBindingSource.Literal, Literal: { Presence: ValuePresence.Present, InlineValue: { } value } } &&
             (value.ValueKind == JsonValueKind.False ||
              value.ValueKind == JsonValueKind.String && bool.TryParse(value.GetString()?.Trim(), out var exposed) && !exposed);
