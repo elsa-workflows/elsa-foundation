@@ -29,8 +29,8 @@ internal sealed class KernelWorkflowInstanceDetailsService(
         var canManage = run.IsolatedReads is null && await management.CanManageAsync(
             await management.GetCallerAsync(cancellationToken), state, cancellationToken);
         var (effectiveMode, variables) = await inspection.ReadAsync(run, cancellationToken);
-        var mode = RuntimePersistenceModeProjection.For(effectiveMode ??
-            (run.Header.Ephemeral ? PersistenceMode.Ephemeral : PersistenceMode.Balanced));
+        var mode = run.Header.Ephemeral ? PersistenceMode.Ephemeral : effectiveMode;
+        var projection = mode is { } knownMode ? RuntimePersistenceModeProjection.For(knownMode) : null;
         var supportsTimeline = KernelActivityTimeline.Supports(run.Header);
         return new WorkflowInstanceDetailsView(
             WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive) with { CanManage = canManage },
@@ -39,8 +39,10 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind
                 ? Outputs
                 : ProjectOutputs(await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken), canInspectSensitive),
-            mode.PersistenceMode,
-            supportsTimeline ? mode.InspectionGranularity : RuntimePersistenceModeProjection.BoundaryLevelGranularity,
+            projection?.PersistenceMode,
+            supportsTimeline || projection is null
+                ? projection?.InspectionGranularity
+                : RuntimePersistenceModeProjection.BoundaryLevelGranularity,
             Permissions: new WorkflowInstancePermissionsView(canManage, canInspectSensitive))
             {
                 ActivitiesDeferred = supportsTimeline,

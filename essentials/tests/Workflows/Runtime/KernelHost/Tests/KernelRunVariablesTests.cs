@@ -128,18 +128,25 @@ public sealed class KernelRunVariablesTests
         var view = await DetailsAsync(shell, "old");
 
         Assert.Equal(["input=absent", "Note=null", "Token=redacted:The variable is sensitive.", "Total=3"], Describe(view));
+        Assert.Equal(("Balanced", "boundary-level"), (view.PersistenceMode, view.InspectionGranularity));
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("not json")]
-    public async Task A_run_whose_state_cannot_be_read_carries_no_variables(string? state)
+    [InlineData("null")]
+    [InlineData("""{"Mode":null}""")]
+    [InlineData("""{"Mode":"unknown"}""")]
+    public async Task A_run_whose_state_cannot_be_read_carries_no_variables_or_inspection_mode(string? state)
     {
         var executable = Orders();
         var reads = new Reads((Run("gone", ActorStatus.Finished, executable.Identity.ArtifactId, endedAt: 2_000), state));
         using var shell = await ShellAsync(reads, executable, values: true);
 
-        Assert.Null((await DetailsAsync(shell, "gone")).Variables);
+        var view = await DetailsAsync(shell, "gone");
+
+        Assert.Null(view.Variables);
+        AssertNoModeFacts(view);
     }
 
     [Fact]
@@ -158,16 +165,39 @@ public sealed class KernelRunVariablesTests
     }
 
     [Fact]
-    public async Task A_state_read_that_times_out_leaves_the_details_without_variables()
+    public async Task A_timeout_reading_a_durable_checkpoint_leaves_its_inspection_mode_unreported()
     {
         var executable = Orders();
-        var reads = new Reads((Run("busy", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true), "{}")) { Failure = new TimeoutException() };
+        var reads = new Reads((Run("busy", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true),
+            """{"Mode":"Durable"}""")) { Failure = new TimeoutException() };
         using var shell = await ShellAsync(reads, executable, values: true);
 
         var view = await DetailsAsync(shell, "busy");
 
         Assert.Equal("Suspended", view.Instance.Status);
         Assert.Null(view.Variables);
+        AssertNoModeFacts(view);
+    }
+
+    [Fact]
+    public async Task The_ephemeral_start_stamp_supplies_the_mode_even_without_a_readable_checkpoint()
+    {
+        var executable = Orders();
+        var reads = new Reads((Run("ephemeral", ActorStatus.Finished, executable.Identity.ArtifactId, endedAt: 2_000, ephemeral: true), null));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        var view = await DetailsAsync(shell, "ephemeral");
+
+        Assert.Equal(("Ephemeral", "boundary-level"), (view.PersistenceMode, view.InspectionGranularity));
+    }
+
+    private static void AssertNoModeFacts(WorkflowInstanceDetailsView view)
+    {
+        Assert.Null(view.PersistenceMode);
+        Assert.Null(view.InspectionGranularity);
+        var json = JsonSerializer.SerializeToElement(view);
+        Assert.False(json.TryGetProperty(nameof(view.PersistenceMode), out _));
+        Assert.False(json.TryGetProperty(nameof(view.InspectionGranularity), out _));
     }
 
     [Theory]
@@ -235,12 +265,12 @@ public sealed class KernelRunVariablesTests
         return shell;
     }
 
-    private static ActorView Run(string id, ActorStatus status, string workflow, bool suspended = false, long? endedAt = null)
+    private static ActorView Run(string id, ActorStatus status, string workflow, bool suspended = false, long? endedAt = null, bool ephemeral = false)
     {
         var typeData = JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["Model"] = NativeExecutionModel.ModelKey, ["Workflow"] = workflow, ["Version"] = 14, ["Suspended"] = suspended,
-            ["Ephemeral"] = false, ["History"] = History.Full, ["StartedAt"] = 1_000L
+            ["Ephemeral"] = ephemeral, ["History"] = History.Full, ["StartedAt"] = 1_000L
         });
         return new ActorView(new ActorHeader(new ActorRef(id), Kernel.WorkflowActor.WorkflowActor.ActorType, Tenant, status, null, null, endedAt,
             typeData, new Dictionary<string, string> { ["definition"] = DefinitionId }), null, null, 3_000);

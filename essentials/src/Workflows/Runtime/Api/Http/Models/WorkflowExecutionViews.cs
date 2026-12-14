@@ -105,15 +105,15 @@ public sealed record WorkflowInstanceSummaryView(
 /// <paramref name="PersistenceMode"/> (<c>Durable</c>, <c>Balanced</c> or <c>Ephemeral</c>) and the
 /// <paramref name="InspectionGranularity"/> that mode implies (<c>activity-level</c> vs <c>boundary-level</c>). They let
 /// an inspection consumer know whether per-activity evidence is exact or folded to a commit boundary, rather than
-/// assuming activity-level fidelity. See <see cref="Coalescing.RuntimePersistenceModeInspector"/>.
+/// assuming activity-level fidelity. Both facts are omitted when the effective mode cannot be established.
 /// </summary>
 public sealed record WorkflowInstanceDetailsView(
     WorkflowInstanceSummaryView Instance,
     IReadOnlyCollection<ActivityExecutionInspectionSummaryView> Activities,
     IReadOnlyCollection<IncidentStateView> Incidents,
     [property: JsonConverter(typeof(WorkflowOutputsJsonConverter))] IReadOnlyDictionary<string, WorkflowOutputView> Outputs,
-    string PersistenceMode,
-    string InspectionGranularity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PersistenceMode,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InspectionGranularity,
     string? ActivityNextContinuationToken = null,
     WorkflowInstancePermissionsView? Permissions = null,
     // Spec 1229 FR-009: omitted while 0, so a run without lost updates reads as before; clients read a missing count as 0.

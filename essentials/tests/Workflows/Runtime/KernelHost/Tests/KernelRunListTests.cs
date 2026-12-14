@@ -852,7 +852,8 @@ public sealed class KernelRunListTests
         Assert.Empty(view.Incidents);
         Assert.Empty(view.Outputs);
         Assert.Null(view.ActivityNextContinuationToken);
-        Assert.Equal(("Balanced", "boundary-level"), (view.PersistenceMode, view.InspectionGranularity));
+        Assert.Null(view.PersistenceMode);
+        Assert.Null(view.InspectionGranularity);
         Assert.False(view.Permissions!.CanManage);
         Assert.False(view.Permissions.CanInspectValues);
         Assert.Equal(["run-1"], authorization.StructureChecks);

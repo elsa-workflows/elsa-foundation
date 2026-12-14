@@ -29,13 +29,16 @@ internal sealed class KernelRunInspection(KernelRuns runs)
             if (checkpoint?.State is not { } state) return default;
 
             if (executable is null)
-                return (ReadMode(JsonSerializer.Deserialize<CommittedMode>(state)?.Mode ?? default), null);
+                return JsonSerializer.Deserialize<CommittedMode>(state) is { } metadata
+                    ? (ReadMode(metadata.Mode), null)
+                    : default;
 
-            var retained = JsonSerializer.Deserialize<CommittedInspection>(state);
-            var variables = retained?.Variables is { } committed
+            if (JsonSerializer.Deserialize<CommittedInspection>(state) is not { } retained)
+                return default;
+            var variables = retained.Variables is { } committed
                 ? ProjectVariables(committed, executable, run.State.WorkflowExecutionId)
                 : null;
-            return (ReadMode(retained?.Mode ?? default), variables);
+            return (ReadMode(retained.Mode), variables);
         }
         catch (JsonException)
         {
@@ -49,16 +52,18 @@ internal sealed class KernelRunInspection(KernelRuns runs)
         }
     }
 
-    private static PersistenceMode? ReadMode(JsonElement value) =>
-        value.ValueKind == JsonValueKind.String
-            ? value.GetString() switch
-            {
-                Modes.Durable => PersistenceMode.Durable,
-                Modes.Balanced => PersistenceMode.Balanced,
-                Modes.Ephemeral => PersistenceMode.Ephemeral,
-                _ => null
-            }
-            : null;
+    private static PersistenceMode? ReadMode(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Undefined => PersistenceMode.Balanced, // A readable older Native state uses the model's default.
+        JsonValueKind.String => value.GetString() switch
+        {
+            Modes.Durable => PersistenceMode.Durable,
+            Modes.Balanced => PersistenceMode.Balanced,
+            Modes.Ephemeral => PersistenceMode.Ephemeral,
+            _ => null
+        },
+        _ => null
+    };
 
     private static VariableFrameState ProjectVariables(Dictionary<string, JsonNode?> variables, WorkflowExecutable executable,
         string workflowExecutionId)
