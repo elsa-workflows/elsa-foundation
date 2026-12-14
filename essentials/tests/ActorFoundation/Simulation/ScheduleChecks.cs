@@ -5,6 +5,7 @@ using Kernel.Foundation.InMemory;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 using static Kernel.Native.Wf;
+using static Kernel.Native.TestWf;
 using Contract = Kernel.Foundation.Contracts;
 using PublicWorkflow = Kernel.WorkflowActor.WorkflowActor;
 

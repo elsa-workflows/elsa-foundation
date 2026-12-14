@@ -1,6 +1,7 @@
-using Elsa.Activities.Runtime.Core.Contracts;
 
 namespace Elsa.Activities.Behavioral.Infrastructure;
+
+using Elsa.Activities.Runtime.Core.Contracts;
 
 /// <summary>The concrete activity types used by the side-effect profile contract test.</summary>
 public static class ActivityContractInventory

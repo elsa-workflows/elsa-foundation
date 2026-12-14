@@ -1,12 +1,13 @@
 using System.Reflection;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Runtime.Core;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Http.Core;
 using Elsa.Http.Services;
 using Xunit;
 
 namespace Elsa.Activities.Http.Tests;
+
+using Elsa.Activities.Runtime.Core.Attributes;
 
 public sealed class HttpEndpointMetadataTests
 {

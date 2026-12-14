@@ -79,6 +79,13 @@ public sealed record ActivityTransition(
     IReadOnlyList<Wait>? Waits = null,
     IReadOnlyList<Effect>? Effects = null)
 {
+    /// <summary>
+    /// The ordered outcomes of a completion. Null uses <see cref="Outcome"/> or the default outcome.
+    /// An empty list selects no outcomes.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Outcomes { get; init; }
+
     /// <summary>Appends effects in the order the activity returned them.</summary>
     public ActivityTransition With(params Effect[] effects) => this with { Effects = [.. Effects ?? [], .. effects] };
 }

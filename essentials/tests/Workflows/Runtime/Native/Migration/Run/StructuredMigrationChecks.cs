@@ -226,8 +226,8 @@ internal static class StructuredMigrationChecks
         check(StructuredMigration.Validate(source, Definition("remove-queued", Wf.Set("tail", "output", 1)), state)
             == StructuredMigrationFinding.LiveNode, "a scheduled child remains live even without a frame");
 
-        // Every installed activity is a HostedActivity node, so a live one may migrate only onto the same installed activity.
-        static Node Hosted(string activity) => new("hosted", typeof(HostedActivity)) { Hosted = new HostedActivityRef(activity) };
+        // Every installed activity is a RegisteredLeaf node, so a live one may migrate only onto the same installed activity.
+        static Node Hosted(string activity) => new("hosted", typeof(RegisteredLeaf)) { Hosted = new HostedActivityRef(activity) };
         var hosted = Definition("hosted-source", Hosted("Acme.Activities.Notify"), Wf.Set("tail", "output", 1));
         await using (var queued = await WaitingActor.StartAsync(hosted, Modes.Durable, singleTurn: true))
         {

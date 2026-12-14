@@ -86,7 +86,7 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
 
     /// <summary>
     /// The committed checkpoint for inspection (spec 1266): an isolated scope reads only an isolated Test Run root, as
-    /// <see cref="ReadCommittedStateAsync"/> does; an ordinary scope reads the ordinary root, as the user task journal does.
+    /// <see cref="ReadCommittedStateAsync"/> does; an ordinary scope reads the ordinary root, which the kernel's user task reconciliation reads.
     /// </summary>
     public async ValueTask<CommittedActorCheckpoint?> ReadInspectedStateAsync(BoundScope scope, ActorRef actor,
         CancellationToken cancellationToken = default)

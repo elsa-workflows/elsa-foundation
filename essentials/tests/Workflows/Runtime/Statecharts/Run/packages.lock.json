@@ -78,6 +78,7 @@
       "elsa.workflows.runtime.statecharts.orderfixture": {
         "type": "Project",
         "dependencies": {
+          "Kernel.Native.Legacy": "[1.0.0, )",
           "Kernel.Statecharts.Native": "[1.0.0, )"
         }
       },

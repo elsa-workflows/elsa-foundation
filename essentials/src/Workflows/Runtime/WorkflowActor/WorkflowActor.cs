@@ -407,21 +407,43 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         public void Rebind(string workflow) => Workflow = Workflow with { Workflow = workflow };
 
         /// <summary>The model's labels, as the turn leaves them.</summary>
-        public Dictionary<string, string> Labels { get; } = turn.Header.Labels.Where(p => !ActorLabel(p.Key)).ToDictionary(StringComparer.Ordinal);
+        public Dictionary<string, string> Labels { get; private set; } = turn.Header.Labels.Where(p => !ActorLabel(p.Key)).ToDictionary(StringComparer.Ordinal);
         public bool LabelsChanged { get; private set; }
 
-        public void SetLabel(string name, string? value)
+        public bool TryReadInstanceName(out string? value)
+        {
+            value = Labels.GetValueOrDefault("instanceName");
+            return true;
+        }
+
+        public void SetLabel(string name, string? value) => LabelsChanged |= SetLabel(Labels, name, value);
+
+        public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName)
+        {
+            // Validate against the labels as of this turn, including any earlier successful writes.
+            var labels = new Dictionary<string, string>(Labels, StringComparer.Ordinal);
+            var changed = SetLabel(labels, "correlationId", correlationId);
+            changed |= SetLabel(labels, "instanceName", instanceName);
+            if (changed)
+            {
+                Labels = labels;
+                LabelsChanged = true;
+            }
+            return true;
+        }
+
+        private static bool SetLabel(Dictionary<string, string> labels, string name, string? value)
         {
             if (string.IsNullOrEmpty(name) || ActorLabel(name))
                 throw new ArgumentException($"'{name}' is no label a model may set.", nameof(name));
             if (System.Text.Encoding.UTF8.GetByteCount(name) > 1_024 || value is not null && System.Text.Encoding.UTF8.GetByteCount(value) > 1_024)
                 throw new ArgumentException("A label's name and value are at most 1,024 UTF-8 bytes.", nameof(value));
-            if (value is null) { LabelsChanged |= Labels.Remove(name); return; }
-            if (!Labels.ContainsKey(name) && Labels.Count >= MaxModelLabels)
+            if (value is null) return labels.Remove(name);
+            if (!labels.ContainsKey(name) && labels.Count >= MaxModelLabels)
                 throw new ArgumentException($"A model holds at most {MaxModelLabels} labels.", nameof(name));
-            if (Labels.TryGetValue(name, out var current) && current == value) return;
-            Labels[name] = value;
-            LabelsChanged = true;
+            if (labels.TryGetValue(name, out var current) && current == value) return false;
+            labels[name] = value;
+            return true;
         }
 
         public void SetStatus(ActorStatus status, string? subStatus, object? output)

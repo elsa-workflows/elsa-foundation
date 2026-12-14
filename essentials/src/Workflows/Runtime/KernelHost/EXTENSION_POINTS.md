@@ -46,7 +46,7 @@ module's availability reason for the pinned activity version.
 - **Implementation:** `WorkflowsRuntimeKernelInProcessHosting` registers the scoped `DefaultRuntimeSecretMask` with
   `TryAdd`, so a host's own mask registered first is kept. Its `PostConfigureServices` fails composition with
   `MultipleRuntimeSecretMasksException`, naming each, when more than one is registered (constitution 2.6.2).
-- **Depends on it:** `InstalledActivities`, which resolves it from each run's scope, registers each credential secret it
+- **Depends on it:** `RegisteredLeafInvocation`, which resolves it from each run's scope, registers each credential secret it
   resolves under the invocation (spec 1263), masks the fault it records with what it and the activity registered, and
   releases the values (#6396); and `HttpConnectionApplicator`, which
   registers a connection's revealed credentials with it.
@@ -57,7 +57,7 @@ module's availability reason for the pinned activity version.
 
 ### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
 - **Kind:** scoped value, one per run scope, open by default. `WorkflowsRuntimeKernelInProcessHosting` registers it with
-  `TryAdd`; `InstalledActivities` closes it before it creates the activity when the run was admitted under neither the
+  `TryAdd`; `RegisteredLeafInvocation` closes it before it creates the activity when the run was admitted under neither the
   shell's tenant nor the shell's own Test Run namespace (spec 1261): a direct Test Run belongs to the shell's tenant.
 - **Depends on it:** every `IHttpConnectionApplicator` that resolves connections (today `HttpConnectionApplicator`), which
   refuses every connection when it is closed (#6396). Every run scope has the shell's partition, so this is what keeps
@@ -65,7 +65,7 @@ module's availability reason for the pinned activity version.
 - **Refusal (spec 1260):** every refusal for a closed admission carries `WorkflowConnectionAdmission.NotAdmittedCode`
   (`ConnectionNotAdmitted`) and `NotAdmittedMessage(subject)`. An applicator throws an exception that reports the code
   through `IRuntimeFaultClassification.FailureCode` (`ConnectionUnavailableException` with
-  `ConnectionFaultCodes.NotAdmitted`); `InstalledActivities` records such an exception, in a run whose admission it
+  `ConnectionFaultCodes.NotAdmitted`); `RegisteredLeafInvocation` records such an exception, in a run whose admission it
   closed, as a fault with that code and the exception's masked message. Any other exception is recorded as before.
 
 ## Owned contracts
@@ -90,20 +90,19 @@ module's availability reason for the pinned activity version.
   `HttpRoutes` and `NativeSchedules` built over it. A host passes `ServedWorkflow` as
   `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` over its executable store as
   `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
-- `KernelHostCapabilities` is a value the host gives its `KernelServing`, not a contract: what its foundation runs
-  (schedules, timers, child workflows, self-sends, whether its HTTP edge serves wait routes, and which installed .NET
-  activities it runs, through `InstalledActivities`). The coordinator maps with it, so a node that needs more is refused
+- `KernelHostCapabilities` describes what the foundation runs, including schedules, timers, child workflows, self-sends,
+  and whether its HTTP edge serves wait routes. The coordinator maps with it, so a node that needs more is refused
   as `definition_unsupported`.
-- Installed .NET activities are the shell's registered `IActivity` types, run through the host's
-  `INativeHostedActivities` runner, which the host passes as `NativeExecutionOptions.HostedActivities` ([mapping rules](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).
+- A registered leaf runs from the activity registry factory bound when its executable is mapped. The engine invokes
+  the bound leaf within the shell scope ([mapping rules](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).
 - Installed composites (spec 1265) are the activity registry's registrations of public-contract
   `Elsa.Activities.CompositeActivity` classes. `KernelActivityRegistry` keeps them available, the mapper maps them to
   `Native.HostedComposite`, and `InstalledComposites`, which the in-process host passes as
   `NativeExecutionOptions.HostedComposites` (`INativeHostedComposites`), creates and calls the class for each callback.
   It is no extension point of its own: a module contributes a composite with `AddActivity<T>()`.
-- `IRuntimeSecretMask` *(replacement contract, `Elsa.Workflows.Runtime.Core`)*: `InstalledActivities` resolves it from the
+- `IRuntimeSecretMask` *(replacement contract, `Elsa.Workflows.Runtime.Core`)*: `RegisteredLeafInvocation` resolves it from the
   scope of each run. An activity registers what it reveals from a secret (a connection's credentials, #6396) under its
-  invocation; `InstalledActivities` masks the fault message it records with it (a returned fault, or an exception thrown
+  invocation; `RegisteredLeafInvocation` masks the fault message it records with it (a returned fault, or an exception thrown
   while the activity runs, while it is disposed, or while the in-process host disposes its run scope) and releases the
   values when the activation ends. Only that fault text is masked: a warning the activity raises, its console output,
   its results and its logs are not. The in-process host passes `appliesConnections` only for a run whose
@@ -112,7 +111,7 @@ module's availability reason for the pinned activity version.
   connection input is bound faults with `ConnectionNotAdmitted` (spec 1260) before it runs. Its registration is described
   under [Registered replacement contracts](#registered-replacement-contracts).
 - `IRuntimeSecretResolver` *(replacement contract, `Elsa.Workflows.Runtime.Core`; implemented by the Secrets bridge)*:
-  `InstalledActivities` resolves it from the scope of each run to read a credential input's secret each time the activity
+  `RegisteredLeafInvocation` resolves it from the scope of each run to read a credential input's secret each time the activity
   runs (spec 1263), under the tenant the in-process host passes as `secretTenant` (the one whose connections the run
   gets). A shell without one, or without a mask, faults such a step with `hosted.secret-unavailable`.
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
@@ -131,4 +130,6 @@ The optional `IActorCommittedStateReads` foundation read (spec 1266) returns one
 commit. The shipped SQLite and PostgreSQL profiles implement it; an isolated scope reads only an isolated Test Run root
 and an ordinary scope only an ordinary root. `KernelRuns.ReadCommittedStateAsync` calls it when the host's reads
 offer it and returns nothing otherwise. Kernel run inspection uses it to show a run's current workflow variable values;
-the retained API applies the sensitive-inspect permission to them, as it does to outputs.
+the retained API applies the sensitive-inspect permission to them, as it does to outputs. Actor user task reconciliation
+(`KernelUserTaskRuntime` in KernelInProcessHosting) reads each task's run checkpoint through the same read and refuses
+user task waits when the host's reads do not offer it.

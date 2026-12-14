@@ -2,6 +2,8 @@
 Elsa.Activities.Activity<TResult>
 Elsa.Activities.Activity<TResult>.Activity() -> void
 Elsa.Activities.ActivityAttribute
+Elsa.Activities.ActivityAttribute.AccessesWorkflowState.get -> bool
+Elsa.Activities.ActivityAttribute.AccessesWorkflowState.init -> void
 Elsa.Activities.ActivityAttribute.ActivityAttribute(string! type) -> void
 Elsa.Activities.ActivityAttribute.Icon.get -> string?
 Elsa.Activities.ActivityAttribute.Icon.init -> void
@@ -32,6 +34,8 @@ Elsa.Activities.ActivityConnectionAttribute.ActivityConnectionAttribute() -> voi
 Elsa.Activities.ActivityConnectionAttribute.ConnectionType.get -> string!
 Elsa.Activities.ActivityConnectionAttribute.ConnectionType.init -> void
 Elsa.Activities.ActivityDescriptor
+Elsa.Activities.ActivityDescriptor.AccessesWorkflowState.get -> bool
+Elsa.Activities.ActivityDescriptor.AccessesWorkflowState.init -> void
 Elsa.Activities.ActivityDescriptor.<Clone>$() -> Elsa.Activities.ActivityDescriptor!
 Elsa.Activities.ActivityDescriptor.ActivityDescriptor(string! Type, string! Version, Elsa.Activities.ActivityKind Kind, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputDescriptor!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityOutputDescriptor!>! Outputs, System.Collections.Generic.IReadOnlyList<string!>! Outcomes, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivitySlotDescriptor!>! Slots, Elsa.Activities.ActivityStructureDescriptor? Structure, bool IsTrigger, Elsa.Activities.SideEffectProfile SideEffects, bool EffectFree, bool WaitsOnTimerOnly, Elsa.Activities.BackgroundPlacement? Background, Elsa.Activities.ActivityPresentation! Presentation) -> void
 Elsa.Activities.ActivityDescriptor.Background.get -> Elsa.Activities.BackgroundPlacement?
@@ -353,6 +357,8 @@ Elsa.Activities.ActivityTransition.Kind.get -> Elsa.Activities.ActivityTransitio
 Elsa.Activities.ActivityTransition.Kind.init -> void
 Elsa.Activities.ActivityTransition.Outcome.get -> string?
 Elsa.Activities.ActivityTransition.Outcome.init -> void
+Elsa.Activities.ActivityTransition.Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.ActivityTransition.Outcomes.init -> void
 Elsa.Activities.ActivityTransition.Result.get -> System.Text.Json.JsonElement?
 Elsa.Activities.ActivityTransition.Result.init -> void
 Elsa.Activities.ActivityTransition.State.get -> System.Text.Json.JsonElement?
@@ -532,6 +538,13 @@ Elsa.Activities.EventRunStatus.Faulted = 1 -> Elsa.Activities.EventRunStatus
 Elsa.Activities.EventRunStatus.Finished = 0 -> Elsa.Activities.EventRunStatus
 Elsa.Activities.IActivity
 Elsa.Activities.IActivity.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+Elsa.Activities.IActivityWorkflowState
+Elsa.Activities.IActivityWorkflowState.CorrelationId.get -> string?
+Elsa.Activities.IActivityWorkflowState.CorrelationId.set -> void
+Elsa.Activities.IActivityWorkflowState.InstanceName.get -> string?
+Elsa.Activities.IActivityWorkflowState.InstanceName.set -> void
+Elsa.Activities.IActivityWorkflowState.SetOutput(string! name, System.Text.Json.JsonElement value) -> void
+Elsa.Activities.IActivityWorkflowState.TryGetOutput(string! name, out System.Text.Json.JsonElement value) -> bool
 Elsa.Activities.IActivityImplementation
 Elsa.Activities.IActivityRegistry
 Elsa.Activities.IActivityRegistry.All.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityRegistration!>!

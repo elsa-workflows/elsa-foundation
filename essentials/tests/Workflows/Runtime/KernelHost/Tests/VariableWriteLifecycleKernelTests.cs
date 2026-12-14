@@ -169,7 +169,7 @@ public sealed class VariableWriteLifecycleKernelTests
         new JavaScriptFeature().ConfigureServices(services);
         new JintFeature().ConfigureServices(services);
         var provider = services.BuildServiceProvider();
-        return (new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions
+        return (new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             Expressions = new PortableNativeExpressions(() => (provider, new MappedRunTests.NoLifetime()), new MappedRunTests.Warnings()),
             UseStructuralJournal = true

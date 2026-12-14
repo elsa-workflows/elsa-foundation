@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace Kernel.Native;
 
 /// <summary>
-/// What <see cref="SendHttpRequest"/> received: the status, the headers by lower-case name, and the body. With
+/// Historical fixture result for <see cref="SendHttpRequest"/>: the status, the headers by lower-case name, and the body. With
 /// <see cref="SendHttpRequest.DesignerResult"/> the activity completes with the designer's shape of it instead.
 /// </summary>
 /// <param name="Headers">

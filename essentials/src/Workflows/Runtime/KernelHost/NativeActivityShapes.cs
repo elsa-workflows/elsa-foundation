@@ -59,8 +59,6 @@ internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string
 /// an outer loop's item behind an inner ForEach is refused.</item>
 /// <item>A Publish Event with a correlation id resumes only the Event waits that hold it, as on the old core, but starts
 /// no run: Event starts listen on the event name alone (spec 1259).</item>
-/// <item>SendHttpRequest sends no content for an empty Content, as the old core does.</item>
-/// <item>SendHttpRequest sends its Content as text, text/plain unless its ContentType says otherwise, as the old core does.</item>
 /// <item>HttpEndpoint takes its request timeout, request size limit, response mode and upload limits as literals; the route
 /// table refuses Async on an endpoint that waits in the middle of a workflow (spec 1258).</item>
 /// <item>An HttpEndpoint's ParsedContent reads the same for a JSON or text body; for a body with no content type the old
@@ -115,8 +113,7 @@ internal sealed class NativeActivityShape
         foreach (var type in new[]
                  {
                      typeof(Native.Sequence), typeof(Native.If), typeof(Native.Switch), typeof(Native.For), typeof(Native.While),
-                     typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Break), typeof(Native.Flowchart),
-                     typeof(Native.WriteLine), typeof(Native.WriteLines), typeof(Native.Fault),
+                     typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Flowchart),
                  })
             Add(type);
 
@@ -144,10 +141,6 @@ internal sealed class NativeActivityShape
         var forEach = Add(typeof(Native.ForEach));
         forEach.Rules["Collection"] = new InputRule.Pass("Items");
         // ExposeIndex passes by name: Native's ForEach hides currentIndex when it is off (spec 1256).
-
-        Add(typeof(Native.Inline)).Results["$result"] = new("");
-        Designer(typeof(Native.RunJavaScript)).Results["result"] = new("value");
-        Add(typeof(Native.EvaluateDecision)).Results["$result"] = new("");
 
         var userTask = Add(typeof(Native.CreateUserTask));
         userTask.Results["$result"] = new("");
@@ -221,19 +214,6 @@ internal sealed class NativeActivityShape
         endpoint.Results["Files"] = new(nameof(Native.HttpRequest.Files));
         endpoint.Results["File"] = new(nameof(Native.HttpRequest.File));
 
-        var send = Designer(typeof(Native.SendHttpRequest));
-        send.Rules["Content"] = new InputRule.Pass("Body");
-        send.Rules["RequestHeaders"] = new InputRule.Pass("Headers");
-        send.Rules["Connection"] = new InputRule.Literal("Connection", ConnectionName, "a literal Connection reference", "Select the Connection directly.");
-        send.AbsentDefaults.Add(new("Method", bound => !bound("Method"), JsonValue.Create("GET")));
-        // The old Content is text, sent as it is with its ContentType, text/plain by default.
-        send.AbsentDefaults.Add(new("ContentType", bound => bound("Content") && !bound("ContentType"), JsonValue.Create("text/plain")));
-        // The designer's result (spec 1250, spec 1257): the body as text, and each header's values as an array under the name
-        // the server sent.
-        send.Results["StatusCode"] = new("statusCode");
-        send.Results["ResponseBody"] = new("responseBody");
-        send.Results["ResponseHeaders"] = new("responseHeaders");
-
         // A GraphActivity's inputs and results are its boundary's own (NativeExecutableMapper.MapGraph).
         Add(typeof(Native.GraphActivity)).Results["$result"] = new("");
         return shapes;
@@ -302,7 +282,7 @@ internal sealed class NativeActivityShape
             : null;
 
     // A Connection reference is its name, or the reference object the designer stores ({ "connection": name, "type": ... }).
-    private static JsonNode? ConnectionName(JsonNode? value) => value switch
+    internal static JsonNode? ConnectionName(JsonNode? value) => value switch
     {
         JsonValue v when v.TryGetValue<string>(out var name) && !string.IsNullOrWhiteSpace(name) => JsonValue.Create(name),
         JsonObject o when o["connection"] is JsonValue v && v.TryGetValue<string>(out var name) &&

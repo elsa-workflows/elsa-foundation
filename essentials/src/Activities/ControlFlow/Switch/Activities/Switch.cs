@@ -23,7 +23,7 @@ namespace Elsa.Activities.Switch.Activities;
 /// activation, evaluates cases in order (all cases for MatchAny), and treats an unbound predicate as false.
 /// </remarks>
 [Activity("Elsa.Switch", Icon = "Split")]
-[Version("4.1.0")]
+[Version("4.2.0")]
 [ActivityStructure("elsa.switch.structure", "2.0.0")]
 [ActivityOutcome(ActivityOutcomes.Default)]
 [ActivityOutcome(ActivityOutcomes.Break)]

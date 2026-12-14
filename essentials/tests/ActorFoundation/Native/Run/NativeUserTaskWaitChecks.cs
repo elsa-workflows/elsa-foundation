@@ -108,7 +108,8 @@ internal static class NativeUserTaskWaitChecks
                 Require(await ingress.SendAsync(tenant, new Contract.Target.Ref(opened.Recipient.Actor), "park-task", "force-test-park",
                     cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted }, "The faulting input must reach the owner.");
                 var parked = await ObserveAsync(store, tenant.Tenant, opened.Recipient.Actor, row => row.ParkAt is not null, token);
-                var observed = await foundation.ReadUserTaskCheckpointAsync(tenant, opened.Recipient.Actor, token);
+                var observed = await ((Contract.IActorCommittedStateReads)foundation.CreateReads()).ReadCommittedStateAsync(tenant,
+                    opened.Recipient.Actor, token);
                 Require(parked.State == ready.State && observed is { Parked: true } &&
                     NativeExecutionModel.InspectUserTask(observed.State, opened.Recipient, "approval").IsWaiting,
                     "A recoverable Park retains its committed task wait and remains distinguishable from terminal closure.");
