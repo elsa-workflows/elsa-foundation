@@ -69,7 +69,7 @@ internal static partial class Compiled
             model.WorkflowVariables, model.ValuePolicies);
 
     public static Kernel.Native.Workflow MapPrototype(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
-        NativeExecutableMapper.MapPrototype(executable, Kernel.Native.PrototypeCompositeCatalog.Find, capabilities);
+        TestSupport.PrototypeExecutableMapper.Map(executable, capabilities);
 
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,

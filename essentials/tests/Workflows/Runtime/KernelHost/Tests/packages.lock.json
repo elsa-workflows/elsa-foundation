@@ -1169,6 +1169,13 @@
           "Microsoft.Extensions.Options": "[10.0.10, )"
         }
       },
+      "elsa.workflows.runtime.kernelhost.testsupport": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Runtime.KernelHost": "[4.0.0-dev, )",
+          "Kernel.Native.Legacy": "[1.0.0, )"
+        }
+      },
       "elsa.workflows.runtime.kernelhosting": {
         "type": "Project",
         "dependencies": {
