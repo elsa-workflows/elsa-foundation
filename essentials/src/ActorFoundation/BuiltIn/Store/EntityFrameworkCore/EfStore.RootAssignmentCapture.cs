@@ -274,40 +274,14 @@ public sealed partial class EfStore
         return removed;
     }
 
-    private static async ValueTask<IDbContextTransaction?> BeginAssignmentOperationAsync(KernelDb db, bool writes, CancellationToken token)
-    {
-        if (db.Database.IsNpgsql()) return await BeginPinnedRootOperationAsync(db, token);
-        if (!writes)
-        {
-            await RequireSqliteOperationalFormatAsync(db, token);
-            return null;
-        }
-
-        var transaction = await db.Database.BeginTransactionAsync(token);
-        try
-        {
-            await RequireSqliteOperationalFormatAsync(db, token);
-            return transaction;
-        }
-        catch
-        {
-            await transaction.DisposeAsync();
-            throw;
-        }
-    }
+    private static ValueTask<IDbContextTransaction?> BeginAssignmentOperationAsync(KernelDb db, bool writes, CancellationToken token) =>
+        RootAssignmentStatements.For(db).BeginOperationAsync(db, writes, token);
 
     private static async Task<Contract.ActorAssignmentDisposition?> LockAssignmentAsync(KernelDb db, string tenant,
-        string reference, long revision, int ordinal, CancellationToken token)
-    {
-        FormattableString query = $"""
-            SELECT "Disposition" AS "Value" FROM "FoundationAssignmentOccurrences"
-            WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
-            """;
-        if (db.Database.IsNpgsql())
-            query = FormattableStringFactory.Create(query.Format + " FOR UPDATE", query.GetArguments());
-        var rows = await db.Database.SqlQuery<int>(query).ToListAsync(token);
-        return rows is [var value] ? (Contract.ActorAssignmentDisposition)value : null;
-    }
+        string reference, long revision, int ordinal, CancellationToken token) =>
+        await RootAssignmentStatements.For(db).LockDispositionAsync(db, tenant, reference, revision, ordinal, token) is { } value
+            ? (Contract.ActorAssignmentDisposition)value
+            : null;
 
     private static Task<bool> IsAssignmentDueAsync(KernelDb db, string tenant, string reference, long revision, int ordinal,
         long now, CancellationToken token) =>
