@@ -90,6 +90,30 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
         }
     }
 
+    public bool TryMigrateStructure(Native.NativeHostedComposite composite, JsonNode? before, JsonNode? after, JsonNode? state,
+        out JsonNode? prepared)
+    {
+        prepared = null;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            if (Create(scope.ServiceProvider, composite) is not { } activity) return false;
+            var current = ReadState(activity, state, out _);
+            var move = new Contracts.StructureMove(ToElement(before) ?? NullStructure, ToElement(after) ?? NullStructure, current);
+            var migration = activity.MigrateStructure(move);
+            if (migration.Refusal is not null) return false;
+            prepared = Envelope(activity.StateVersion, migration.State);
+            return true;
+        }
+        catch (Exception)
+        {
+            // A failed migration callback leaves the source checkpoint and its waits untouched.
+            return false;
+        }
+    }
+
+    private static readonly JsonElement NullStructure = JsonSerializer.SerializeToElement<object?>(null);
+
     private void Run(Native.NativeHostedComposite composite, Native.CompositeContext context,
         Action<Contracts.CompositeActivity, Contracts.CompositeContext> callback)
     {

@@ -20,8 +20,13 @@ internal static class StructuredMigration
 {
     // The caller verifies that the actor is running or suspended, its bound definition is source,
     // and the checkpoint is at a readable model and activity version.
-    internal static StructuredMigrationFinding? Validate(Workflow source, Workflow target, NativeState state)
+    internal static StructuredMigrationFinding? Validate(Workflow source, Workflow target, NativeState state) =>
+        Validate(source, target, state, null, out _);
+
+    internal static StructuredMigrationFinding? Validate(Workflow source, Workflow target, NativeState state,
+        INativeHostedComposites? hostedComposites, out Dictionary<string, JsonNode?> migratedStates)
     {
+        migratedStates = new(StringComparer.Ordinal);
         if (!state.Started || state.Mode is not (Modes.Balanced or Modes.Durable) ||
             (state.Frames.Count == 0 && state.Agenda.Count == 0) ||
             state.Waits.Values.Any(wait => wait.Kind is "job" or NativeUserTaskWaits.Kind || !state.Frames.ContainsKey(wait.Frame)) ||
@@ -52,7 +57,7 @@ internal static class StructuredMigration
         foreach (var id in live.Order(StringComparer.Ordinal))
         {
             if (!source.Nodes.TryGetValue(id, out var before) || !target.Nodes.TryGetValue(id, out var after) ||
-                before.Type != after.Type || before.Hosted != after.Hosted)
+                before.Type != after.Type || !SameJson(Values.From(before.Hosted), Values.From(after.Hosted)))
                 return StructuredMigrationFinding.LiveNode;
             if (source.Parents.GetValueOrDefault(id)?.Id != target.Parents.GetValueOrDefault(id)?.Id)
                 return StructuredMigrationFinding.LiveParent;
@@ -70,6 +75,21 @@ internal static class StructuredMigration
         foreach (var (before, after) in comparisons)
         {
             if (!typeof(CompositeActivity).IsAssignableFrom(before.Type)) continue;
+            if (before.Type == typeof(HostedComposite))
+            {
+                // A scheduled start has no composite state to transform; the target gets its own fresh callback.
+                foreach (var frame in framesByNode[before.Id])
+                {
+                    if (hostedComposites is null || after.Hosted is not { } registration)
+                        return StructuredMigrationFinding.UnsupportedCheckpoint;
+                    var composite = new NativeHostedComposite(registration.Activity, registration.PinnedVersion, registration.Outcomes);
+                    if (!hostedComposites.TryMigrateStructure(composite, before.Structure, after.Structure, frame.State, out var prepared))
+                        return StructuredMigrationFinding.UnsupportedCheckpoint;
+                    if (!JsonNode.DeepEquals(frame.State, prepared)) migratedStates.Add(frame.Id, prepared);
+                }
+                continue;
+            }
+
             // A scheduled start has no Sequence cursor or chosen If branch until its frame executes.
             // Another activation of the same node may already have a frame and must still be checked.
             if ((before.Type == typeof(Sequence) || before.Type == typeof(If)) &&

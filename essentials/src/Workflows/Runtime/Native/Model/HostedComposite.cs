@@ -25,6 +25,13 @@ public interface INativeHostedComposites
         prepared = null;
         return false;
     }
+
+    /// <summary>Prepares a live composite's state for a different compiled structure, without changing its waits.</summary>
+    bool TryMigrateStructure(NativeHostedComposite composite, JsonNode? before, JsonNode? after, JsonNode? state, out JsonNode? prepared)
+    {
+        prepared = null;
+        return false;
+    }
 }
 
 /// <summary>An installed composite as its node pins it: the registration's type key and version, and the outcomes it may complete on.</summary>

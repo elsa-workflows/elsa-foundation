@@ -21,6 +21,7 @@ public sealed class InstalledCompositeTests
     private const string InOrder = "Tests.RunInOrder";
     private const string TryFirst = "Tests.TryInOrder";
     private const string RetryOnce = "Tests.RetryOnce";
+    private const string MigrateTail = "Tests.MigrateTail";
     private const string Repeat = "Tests.Repeat";
     private const string Pick = "Tests.Pick";
     private const string FirstWins = "Tests.FirstWins";
@@ -89,6 +90,55 @@ public sealed class InstalledCompositeTests
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Equal(["b"], Lines(output));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_live_composite_migration_preserves_the_original_wait_and_checks_the_contract(bool supportsMigration)
+    {
+        ExecutableNode Root(string tail) => Composite("parent", supportsMigration ? MigrateTail : InOrder,
+            slots: [Slot("Steps", WriteLine("first", Literal("text", "first")),
+                Node("wait", Types.Event, [Literal("EventName", "continue", "String")]),
+                WriteLine(tail, Literal("text", tail)))],
+            structure: supportsMigration ? Structure("tests.migrate-tail.structure", new { steps = new[] { "first", "wait", tail } }) : null);
+
+        var source = ExecutableOf("artifact-before", "definition", Root("old-tail"));
+        var target = Map(ExecutableOf("artifact-after", "definition", Root("new-tail")));
+        var (model, workflow, output) = Model(source, additionalWorkflow: target);
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Equal(["first"], Lines(output));
+        Assert.Single(waiting.Native.Waits);
+        var sourceBytes = JsonSerializer.Serialize(waiting.Native);
+
+        var refusal = model.PrepareMigration(waiting.Instance, waiting.Native, target.Id, out var selection, out var prepared);
+        Assert.Equal(sourceBytes, JsonSerializer.Serialize(waiting.Native));
+
+        if (!supportsMigration)
+        {
+            Assert.Equal(nameof(Native.StructuredMigrationFinding.UnsupportedCheckpoint), refusal);
+            Assert.Null(selection);
+            Assert.Null(prepared);
+            var original = await waiting.DeliverAsync(model, Resume("continue"));
+            Assert.Equal(workflow.ExecutableSelection, original.Instance.ExecutableSelection);
+            Assert.Equal(["first", "old-tail"], Lines(output));
+            return;
+        }
+
+        Assert.Null(refusal);
+        Assert.Equal(target.ExecutableSelection, selection);
+        var checkpoint = Assert.IsType<Native.NativeState>(prepared);
+        Assert.Equal(waiting.Native.Waits, checkpoint.Waits);
+        var parent = Assert.Single(checkpoint.Frames.Values, frame => frame.Node == "parent");
+        Assert.True(parent.State!["state"]!["migrated"]!.GetValue<bool>());
+
+        var completed = await waiting.DeliverMigratedAsync(model, target, checkpoint, Resume("continue"));
+
+        Assert.Equal(waiting.Instance.Ref, completed.Instance.Ref);
+        Assert.Equal(target.ExecutableSelection, completed.Instance.ExecutableSelection);
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        Assert.Equal(["first", "new-tail"], Lines(output));
     }
 
     [Fact]
@@ -525,6 +575,7 @@ public sealed class InstalledCompositeTests
         Activities.ActivityServiceCollectionExtensions.AddActivity<RunInOrderActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<TryInOrderActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<RetryOnceActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<MigrateTailActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<RepeatActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<PickActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<FirstWinsActivity>(services);
@@ -560,12 +611,15 @@ public sealed class InstalledCompositeTests
         NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: Registry());
 
     private static (Native.NativeExecutionModel Model, Native.Workflow Workflow, StringWriter Output) Model(WorkflowExecutable executable,
-        Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? hosted = null, Activities.IActivityRegistry? runner = null)
+        Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? hosted = null,
+        Activities.IActivityRegistry? runner = null, Native.Workflow? additionalWorkflow = null)
     {
         var workflow = Map(executable);
         var services = new ServiceCollection().AddSingleton(runner ?? Registry()).BuildServiceProvider();
         var output = new StringWriter();
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        var workflows = new Native.WorkflowRegistry().Add(workflow);
+        if (additionalWorkflow is not null) workflows.Add(additionalWorkflow);
+        var model = new Native.NativeExecutionModel(workflows, new FixtureNativeOptions
         {
             ConsoleOutput = output,
             RunRegisteredLeaf = hosted,
@@ -665,6 +719,43 @@ public sealed class InstalledCompositeTests
 
         public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
             context.Complete("Done", JsonSerializer.SerializeToElement(new { prepared = context.GetState<RetryProgress>()!.Prepared }));
+    }
+
+    private sealed record MigrationProgress(int Index, bool Migrated);
+
+    [Activities.Activity(MigrateTail), Activities.Version("1.0.0")]
+    [Activities.ActivityStructure("tests.migrate-tail.structure", "1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class MigrateTailActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context) => Next(context, new MigrationProgress(0, false));
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
+            Next(context, context.GetState<MigrationProgress>()!);
+
+        public override Activities.StructureMigration MigrateStructure(Activities.StructureMove move)
+        {
+            var index = move.State!.Value.GetProperty("index").GetInt32();
+            var before = move.From<MigrationStructure>()!.Steps;
+            var after = move.To<MigrationStructure>()!.Steps;
+            if (after.Count < index || !before.Take(index).SequenceEqual(after.Take(index)))
+                return new(null, new Activities.ActivityFault("tests.changed-prefix", "The active prefix changed."));
+            return new(JsonSerializer.SerializeToElement(new { index, migrated = true }));
+        }
+
+        private sealed record MigrationStructure(IReadOnlyList<string> Steps);
+
+        private static void Next(Activities.CompositeContext context, MigrationProgress progress)
+        {
+            var steps = context.Children("Steps");
+            if (progress.Index == steps.Count)
+            {
+                context.Complete();
+                return;
+            }
+            context.SetState(progress with { Index = progress.Index + 1 });
+            context.Schedule(steps[progress.Index]);
+        }
     }
 
     [Activities.Activity(Repeat), Activities.Version("1.0.0")]

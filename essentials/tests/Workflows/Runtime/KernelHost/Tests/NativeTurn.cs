@@ -72,6 +72,16 @@ internal sealed class NativeTurn : Models.ITurn
         return next;
     }
 
+    internal async Task<NativeTurn> DeliverMigratedAsync(NativeExecutionModel model, Workflow target, NativeState checkpoint,
+        params Contract.Message[] messages)
+    {
+        var instance = Instance with { Workflow = target.Id, ExecutableSelection = target.ExecutableSelection };
+        var restored = JsonSerializer.Deserialize<NativeState>(JsonSerializer.SerializeToElement(checkpoint))!;
+        var next = new NativeTurn(instance, messages, restored, _sent) { Now = Now, SupportsLabelPair = SupportsLabelPair };
+        await model.TurnAsync(next, CancellationToken.None);
+        return next;
+    }
+
     public Contract.ActorStatus Status { get; private set; } = Contract.ActorStatus.Running;
     public JsonNode? Output { get; private set; }
     /// <summary>The status detail the model set: a fault's code when the instance faulted.</summary>
