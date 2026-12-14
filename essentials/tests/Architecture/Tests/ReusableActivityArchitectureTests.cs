@@ -20,6 +20,8 @@ public sealed class ReusableActivityArchitectureTests
     public void Graph_runtime_references_only_stable_runtime_and_expression_contracts() =>
         AssertProjectReferences(
             "essentials/src/Activities/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj",
+            // ADR 0101 slice 5: Complete returns the registered leaf contract's reusable-body exit.
+            "Elsa.Activities.Contracts",
             "Elsa.Activities.Runtime.Core",
             // Boundary expressions use portable evaluator/type contracts, never a concrete language engine.
             "Elsa.Expressions.Core",
