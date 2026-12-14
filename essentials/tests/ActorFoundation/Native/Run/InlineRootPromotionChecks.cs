@@ -169,6 +169,9 @@ internal static class InlineRootPromotionChecks
                 var terminal = new Workflow("inline-terminal", Wf.Sequence("run", Wf.Delay("short", 50),
                     Wf.Node<FinishAcrossCutoff>("finish-across-cutoff"),
                     Wf.SetOutput("set-output", "result", "committed terminal"))) { ExecutableSelection = "private-125-terminal" };
+                var cancelled = new Workflow("inline-cancelled", Wf.Sequence("run", Wf.Delay("short", 50),
+                    Wf.Node<CancelAcrossCutoff>("cancel-across-cutoff"),
+                    Wf.SetOutput("set-output", "result", "after the cancel"))) { ExecutableSelection = "private-125-cancelled" };
                 var selectedChild = new Workflow("inline-selected-child", Wf.SetOutput("child", "value", "selected inline child"))
                     { ExecutableSelection = "private-125-child" };
                 var parent = new Workflow("inline-parent", Wf.Sequence("run", Wf.Delay("short", 60),
@@ -192,7 +195,7 @@ internal static class InlineRootPromotionChecks
                 mixedJob.Inputs.Add("Milliseconds", 100);
                 var mixedMailbox = new Workflow("inline-mixed-mailbox", Wf.Parallel("parallel", null, Wf.Delay("independent-timer", 350), mixedJob))
                     { ExecutableSelection = "private-125-mixed-mailbox" };
-                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, parent,
+                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, parent,
                     parkWorkflow, initialParkWorkflow, orderedParkWorkflow, volatileJobWorkflow, mixedMailbox];
                 var permittedStarts = inlineWorkflows.ToDictionary(
                     selected => WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral)).TypeData,
@@ -376,6 +379,7 @@ internal static class InlineRootPromotionChecks
                             "the committed journal uses the fenced position and pure completion leaves no durable run or preparation");
                     }
                     await QualifyTerminalAsync();
+                    await QualifyCancelledAsync();
                     var delayed = QueueExpected("long-timer", longTimer, 1);
                     var runningJob = QueueExpected("timed-job", timedJob, 2);
                     await WaitForAsync(Task.WhenAll(delayed.Outcome, runningJob.Outcome));
@@ -594,6 +598,23 @@ internal static class InlineRootPromotionChecks
                     Check(executable == terminal.Id && present is true && header is not null &&
                         header.GetValueOrDefault("executable") == terminal.Id && header.GetValueOrDefault("definition") == terminal.Definition,
                         $"a promoted birth records its executable label, and a finished root that is not retired keeps it present ({executable}, {present})");
+                }
+
+                // A step's Cancel (#6739) ends a first turn Cancelled, and the inline commit records that end.
+                async Task QualifyCancelledAsync()
+                {
+                    unwrittenRevision = 0;
+                    var queued = QueueExpected("cancelled-first-write", cancelled, 2);
+                    await WaitUnwrittenAsync(1);
+                    await WaitForAsync(CancelAcrossCutoff.Entered.Task);
+                    await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
+                    CancelAcrossCutoff.Release.SetResult();
+                    await owner.DrainEnteredTurnsAsync(token);
+                    var disposition = await queued.Outcome.WaitAsync(token);
+                    var row = await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token);
+                    Check(disposition == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Cancelled) &&
+                        row is { Revision: 2, TerminalRevision: 2, TerminalAt: not null, Status: InstanceStatus.Cancelled },
+                        $"a first turn that a step cancels commits Cancelled with its terminal time ({disposition}, row status {row?.Status})");
                 }
 
                 async Task<Contract.ActorRef> QualifyEarlierTimerAsync()
@@ -1069,6 +1090,19 @@ internal static class InlineRootPromotionChecks
             Entered.TrySetResult();
             await Release.Task.WaitAsync(context.CancellationToken);
             return Complete();
+        }
+    }
+
+    public sealed class CancelAcrossCutoff : Activity
+    {
+        internal static readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(context.CancellationToken);
+            return Cancel("The step cancelled its run.");
         }
     }
 

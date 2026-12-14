@@ -132,9 +132,13 @@ public sealed partial class EfStore
         if (spec.RequiresInlineCommit && !(atomic && IsAtomicInline(turn)))
             return null;
         var parked = turn.FoundationInlinePark is not null;
-        // A first turn that a step cancelled (#6739) has no inline commit: the start is refused, and nothing is recorded.
-        if (row.Status == InstanceStatus.Cancelled) return null;
-        var ended = !parked && row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted);
+        // A step's Cancel (#6739) ends a first turn Cancelled. It commits as a Finished end does where this store's roots end
+        // Cancelled and the end leaves nothing to cascade or send. Otherwise the start is refused, and nothing is recorded.
+        var cancelled = row.Status == InstanceStatus.Cancelled;
+        if (cancelled && (_ordinaryRoots?.EndsCancelled != true || turn.FoundationCascade is not null || turn.Sent.Count != 0 ||
+                turn.FoundationRootChildSends is not null || row.Jobs is not null || row.Children is not null))
+            return null;
+        var ended = !parked && (cancelled || row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted));
         bool tracksFirstRevision;
         await using (var profile = create()) tracksFirstRevision = profile.UsesRootInlinePromotion;
         // A waiting first turn sends its timer. Refuse it here, where durable admission still takes the start, when this
