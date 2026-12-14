@@ -9,7 +9,7 @@ The process must know something about the caller. Often, the process gets only t
 ## What Elsa 4 does for you
 
 - The host removes the Authorization, Cookie and API-key headers of a request before the workflow can read the request. A workflow cannot open a token.
-- Before the workflow runs, the policy on the endpoint or the grant on a [standalone trigger](../glossary.md#standalone-trigger) checks what the caller may do. See [Control who may start, act, see and change](control-access.md).
+- Before the workflow runs, the grant on a [standalone trigger](../glossary.md#standalone-trigger) checks what the caller may do. The policy on an HTTP Endpoint is designed for this too. See [Control who may start, act, see and change](control-access.md).
 - Workflow inputs have types, and an input can be required. The host refuses a start without a required input.
 
 Elsa does not do this for you: the host does not tell the workflow who the caller is in business terms. Code that has seen the authenticated caller must set that fact.
@@ -45,7 +45,7 @@ A role is not a fact. Roles decide access, and the host decides access before th
 
 - **Claim names belong to the identity provider.** A workflow that reads them breaks when the provider changes.
 - **A token in a run is a credential in storage.** The host keeps the token with the run. Each person who may inspect values can read it.
-- **Access and business rules are different questions.** The host answers "May this caller submit changes" before the run. "May this caller change this insurance policy" needs the insurance policy, so the process answers it.
+- **Access and business rules are different questions.** The host answers "May this caller submit changes" before the run. "May this caller change this insurance policy" needs the insurance policy, so the process answers it. The insurance policy is an example.
 - **Nobody can review a rule in a script.** As a decision in the diagram, the business can read the rule.
 - **A fact that the caller writes in the request proves nothing.** The caller can write anything.
 
@@ -53,7 +53,7 @@ A role is not a fact. Roles decide access, and the host decides access before th
 
 1. **The workflow declares which caller facts it needs**, and no more. Most processes need one: the calling party.
 2. **One mapping in one place sets the facts from the authenticated caller.** For each fact, the mapping holds the name of the fact and the claim that the fact comes from. A field in the request body that says who the caller is, is not a fact. The caller wrote it.
-3. **Roles stay outside the workflow.** No workflow selects a path by a role, a scope or a group. The policy on the endpoint checks those.
+3. **Roles stay outside the workflow.** No workflow selects a path by a role, a scope or a group. The grant on the trigger checks those.
 4. **"May this caller do this to this item" is a business decision.** It has a named question, a table that a domain expert can read, and a rejection as its "no". It is not an access check and it is not a failure. See [Make a business decision](decide.md).
 5. **The process calls other systems as itself**, through its [connection](../glossary.md#connection). It does not send the caller's credentials to them.
 
@@ -90,6 +90,7 @@ The entry point can be a small API in front of the trigger, a gateway that the h
 - **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: evaluates a decision table on caller facts.
 - **Outcomes**: carry the business rejection.
 - **Connections**: give the process its own identity toward other systems.
+- **[HTTP Endpoint authorization](../reference/activities/http/http-endpoint.md)**: Authorize and Policy check the caller on the endpoint. *Not yet run by the default host.*
 - **Credential headers removed**: the Authorization, Cookie and API-key headers of a request never reach the workflow.
 
 ## Checks

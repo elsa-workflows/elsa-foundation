@@ -68,8 +68,8 @@ flowchart LR
 5. If a technical step differs per product, bind the activity input for that choice to the field from the table.
 6. If a product needs its own sub-process:
    - Build one workflow per variant. Give all variants the same inputs and the same outputs. The caller passes and reads the same things, whichever variant runs.
-   - For a few variants that seldom change: add a **Switch** on a field of the product rules. Add one **Dispatch Workflow** per case. Pick each target from the list. Enable **Wait for completion**.
-   - For many variants, or variants that change often: put the workflow id in the product table as an output. Add one **Dispatch Workflow**. Give the workflow to start as an expression that reads that field. Enable **Wait for completion**. Studio shows a warning at the field and at every publication: the host does not check the target. In the description of the step, say why you compute the target.
+   - For a few variants that seldom change: add a **Switch** on a field of the product rules. Add one **Dispatch Workflow** per case. Pick each target from the list. Enable **Wait For Completion**.
+   - For many variants, or variants that change often: put the workflow id in the product table as an output. Add one **Dispatch Workflow**. Give the workflow to start as an expression that reads that field. Enable **Wait For Completion**. Studio shows a warning at the field and at every publication: the host does not check the target. In the description of the step, say why you compute the target.
 
 ## Building blocks
 

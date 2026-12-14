@@ -32,8 +32,8 @@ The activity in the kernel also reads these inputs. A workflow cannot set them. 
 | Output | Key | Type | Description |
 |---|---|---|---|
 | Child Workflow Execution ID | `ChildWorkflowExecutionId` | String |  |
-| Status | `Status` | String | The outcome the dispatch selected: Dispatched, Completed, Faulted, Cancelled or DispatchFailed. |
-| Output | `Output` | System.Text.Json.JsonElement? | The completed child's named outputs, output name to value, unchanged. Absent when the dispatch does not wait, and {} when the child faulted, was cancelled or failed to start. Outputs that are sensitive, require encryption, carry a redaction mode or a retention policy, or are not stored inline are left out; each run that leaves one out reports the dispatch.child-output-withheld warning naming them. |
+| Status | `Status` | String | The outcome the dispatch selected: Dispatched, Completed, Faulted or Cancelled. |
+| Output | `Output` | System.Text.Json.JsonElement? | The completed child's named outputs, output name to value, unchanged. Absent when the dispatch does not wait, and {} when the child faulted or was cancelled. Outputs that are sensitive, require encryption, carry a redaction mode or a retention policy, or are not stored inline are left out; each run that leaves one out reports the dispatch.child-output-withheld warning naming them. |
 
 ## Outcomes
 

@@ -10,7 +10,6 @@ Such a job has a schedule, a selection ("which policies?") and work per item ("r
 
 - **Standalone triggers** keep the schedule apart from the diagram: a Cron trigger with a time zone, or a Timer trigger with an interval. A new trigger stays paused until you enable it. The operator can pause and enable it without a new version of the workflow. The trigger keeps a history of its deliveries.
 - After downtime, a schedule fires the occurrence that was due once. Then it continues with the next occurrence. It does not fire again each missed occurrence. If you enable a paused trigger again, it continues from the next future occurrence.
-- **Bulk Dispatch Workflows** starts one run per item, with at most 16 in progress at the same time.
 - Every item run has its own [incidents](../glossary.md#incident) and its own [incident strategy](../glossary.md#incident-strategy). A failed item does not stop the others.
 - If a start carries an idempotency key, the host starts the run once.
 

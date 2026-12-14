@@ -29,7 +29,7 @@ This page is for the platform team: the people who build the building blocks tha
 
 ## What the default host does not run yet
 
-The default host refuses to publish a workflow with an installed activity that waits. An installed activity that runs in the background, or that has a connection or credential input, runs. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
+The default host refuses to publish a workflow with an installed activity that waits. An installed activity that runs in the background, or that has a connection or credential input, runs. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. It must run in the turn, and it must not have a connection or credential input. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
 
 ## What each page asks of you
 

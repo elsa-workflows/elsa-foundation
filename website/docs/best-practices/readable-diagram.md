@@ -55,7 +55,7 @@ flowchart LR
 3. **One clear start, and every end named after its business result**, for example "Claim paid" or "Claim rejected". Not "End" and not "Done".
 4. **The main path is a straight line in the reading direction.** Exceptions and rejections leave it to the side.
 5. **A diagram has at most about 50 steps, and far fewer is better.** Above that number, split it into sub-processes. Each sub-process must have a meaning for the business. See [Build a process from sub-processes](compose.md).
-6. **One thing has one name.** If the business says "claim", no step says "case", "file" or "request" for the same thing. The same step has the same name in every diagram.
+6. **One thing has one name.** For example, if the business says "claim", no step says "case", "file" or "request" for the same thing. The same step has the same name in every diagram.
 7. **Outcomes you create carry business names.** An outcome of an activity or a [reusable activity](../glossary.md#reusable-activity) that you build or draw is a business answer, such as "Found" or "Approved". Built-in activities keep their own outcome names.
 
 ## In the workflow

@@ -44,7 +44,7 @@ flowchart TD
 | Runs in flight | Use when | What happens |
 |---|---|---|
 | Let them finish | The open cases may still follow the old rules | Publish. Open runs finish on their own version |
-| End and start again | The old rules must no longer be used for open cases, and the case can start again | Each open run ends through its business path. A new run starts on the new version |
+| End and start again | Open cases must not follow the old rules any more, and the case can start again | Each open run ends through its business path. A new run starts on the new version |
 | Move by procedure | The case must follow the new rules and cannot start again | The operator follows an agreed, tested procedure for each case. The host does not move a run |
 
 [Keep the contracts a workflow depends on stable](keep-contracts-stable.md) lists all parts that are fixed at publication. It also lists the parts that a change reaches during a run.
@@ -72,7 +72,7 @@ flowchart TD
 2. Use rule 3 to mark each change compatible or breaking.
 3. Count the open runs and find the longest wait. The operator has this view. See [Operate and recover runs](operate-and-recover.md).
 4. With the process owner, choose what happens to open runs. "Let them finish" is the default.
-5. If the old rules must no longer be used for open cases, choose "end and start again".
+5. If open cases must not follow the old rules any more, choose "end and start again".
 6. Before you plan to move a run, ask the operator.
 
 **Making the change:**

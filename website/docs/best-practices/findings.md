@@ -16,10 +16,12 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 
 | Capability | Pages that rest on it |
 |---|---|
-| Compensation Scope, Compensate, Confirm | `undo-partial-work.md`, `extending-the-toolbox.md`, `protect-an-entity.md`, `fail-and-reject.md`, `notify-the-caller.md`, `operate-and-recover.md`, `audit-trail.md` |
-| Authorize and Policy on HTTP Endpoint | `control-access.md`, `expose-http-api.md` |
+| Compensation Scope, Compensate, Confirm | `undo-partial-work.md`, `protect-an-entity.md`, `fail-and-reject.md`, `notify-the-caller.md`, `operate-and-recover.md`, `audit-trail.md` |
+| Authorize and Policy on HTTP Endpoint | `control-access.md`, `expose-http-api.md`, `caller-identity.md` |
 | Bulk Dispatch Workflows | `process-many-items.md`, `parallel-work.md` |
 | A Delay with a computed duration, from a named setting or a value of the case | `deadlines.md`, `test-and-mock.md` |
+| A title, description or prefill of Create User Task that comes from the data of the run | `people-in-the-process.md`, `scope-a-process.md` |
+| A scope activity with child activities that has a connection or credential input | `protect-an-entity.md`, `fail-and-reject.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access

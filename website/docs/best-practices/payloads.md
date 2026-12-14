@@ -9,7 +9,7 @@ A run is durable. The host stores all that the workflow keeps with the run, and 
 ## What Elsa 4 does for you
 
 - A secret store keeps each secret. A credential input of an activity built in code reads its secret when the step runs. A connection reads its own secrets. The run records only the reference.
-- The host refuses to publish a secret where the host stores or shows it:
+- The host refuses to publish a secret on any input that is not a credential input. For example, it refuses a secret in:
   - a variable
   - a script, or an expression that combines it with other text
   - a log line

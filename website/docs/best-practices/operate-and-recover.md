@@ -12,7 +12,7 @@ What happens next decides if this is one incident or a week of repair work. In o
 - Each run has a status: Pending, Running, Suspended, Completed, Faulted or Cancelled.
 - You can filter the list of runs on **Needs attention**, status and incident health.
 - Each run shows its **Timeline** with the committed steps. It also shows an **Issues** tab with its incidents, a suggested next step and the actions that the host offers.
-- An operator can retry a step, act on a waiting compensation, recover a parked run, or cancel a running or suspended run. The host records who did each action, when and why.
+- An operator can retry a step, recover a parked run, or cancel a running or suspended run. The host records who did each action, when and why.
 - If the host cannot safely deliver to a run, it parks the run. The host keeps the run and the delivery until a person acts.
 - If a parent waits for a child run, the host cancels the child run with its parent.
 

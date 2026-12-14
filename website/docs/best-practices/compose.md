@@ -86,7 +86,7 @@ flowchart LR
 
 1. Add **Dispatch Workflow**. Pick the workflow from the list.
 2. Give the inputs that the workflow declares. The host refuses a name that the workflow does not declare.
-3. If the caller needs the result, turn on **Wait for completion**. The step then ends with **Completed**, **Faulted** or **Cancelled**. A start that fails faults the step. After Completed, its output contains the outputs of the other workflow by name.
+3. If the caller needs the result, turn on **Wait For Completion**. The step then ends with **Completed**, **Faulted** or **Cancelled**. A start that fails faults the step. After Completed, its output contains the outputs of the other workflow by name.
 4. If the caller only starts the work, turn it off. The step then ends with **Dispatched**. It returns the id of the run that it started.
 5. Connect each outcome that you can get.
 6. Connect Faulted and Cancelled to a **Fault** with a code and a category. Do not do this if this workflow is the boundary where the business acts on a failure.

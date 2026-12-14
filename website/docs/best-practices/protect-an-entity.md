@@ -91,6 +91,7 @@ When you ask for Reserve and Release, give the entity and the longest reasonable
 - **Outcomes**: on the reserve and write activities.
 - **Start idempotency key**: makes sure that a repeated request does not compete with the original.
 - **Installed activities with child activities**: a scope activity built in code. It derives from Composite Activity and runs the steps that you put inside it.
+- **A scope activity that calls a system**: a scope activity with child activities and a connection or credential input, such as one that reserves and releases. *Not yet run by the default host.*
 
 ## Checks
 

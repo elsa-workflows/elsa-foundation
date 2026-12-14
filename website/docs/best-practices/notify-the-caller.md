@@ -9,7 +9,7 @@ If the process takes longer than the caller can wait, the caller gets "accepted"
 ## What Elsa 4 does for you
 
 - A caller that waits gets the answer in the HTTP response. If the workflow faults, the endpoint answers 500 for it. See [Offer a process over HTTP](expose-http-api.md).
-- **Dispatch Workflow** with **Wait for completion** gives, as an outcome, how the started run ended: Completed, Faulted or Cancelled. A start that fails faults the step.
+- **Dispatch Workflow** with **Wait For Completion** gives, as an outcome, how the started run ended: Completed, Faulted or Cancelled. A start that fails faults the step.
 - Every run keeps its history and its [incidents](../glossary.md#incident). You can find a stopped run by its [correlation id](../glossary.md#correlation-id).
 - **Publish Event** saves the event with the step. After the step, the host delivers the event at least once to waiting runs and to workflows that start on the event.
 
@@ -58,7 +58,7 @@ The path "Could not be handled" is the one place where the diagram shows a failu
 
 1. Decide per caller if it waits. A caller that waits gets the result in the response. For that caller, this page ends here.
 2. Split the process in two workflows. The outer one accepts, starts the work and reports. The inner one is the process itself.
-3. In the outer workflow, start the inner one with **Dispatch Workflow**. Set **Wait for completion**. Select the inner workflow from the list. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
+3. In the outer workflow, start the inner one with **Dispatch Workflow**. Set **Wait For Completion**. Select the inner workflow from the list. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
    - **Completed**: read the business result from the outputs. Report it. The result can be "issued" or "rejected".
    - **Faulted** and **Cancelled**: report "could not be handled" with the reference. The incident of the inner run stays open for the operator.
 4. Inside the inner workflow, if a write fails, a group of writes in a **Compensation Scope** ends with **Compensated**. That is an outcome, so the process continues to a result. See [Undo partial work](undo-partial-work.md).
@@ -101,7 +101,6 @@ When you ask for a call-back activity, give the recipient as an identifier, the 
 - [ ] Every business end of the process leads to the report step.
 - [ ] The Faulted outcome of the dispatched process leads to the report step.
 - [ ] The Cancelled outcome of the dispatched process leads to the report step.
-- [ ] The Faulted and Cancelled outcomes of the dispatched process lead to the report step.
 - [ ] No path for a failure comes after a single step.
 - [ ] The diagram shows "Could not be handled" once, in the outer workflow.
 - [ ] No step that can fail or reject comes after the report step.

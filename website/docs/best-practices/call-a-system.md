@@ -58,9 +58,9 @@ flowchart LR
 1. Find an activity for the operation in the toolbox. If the toolbox has one, use that activity. Give it the business inputs.
 2. If the toolbox has no activity and you need the call once, use **Send HTTP Request**:
    - Select a **Connection**. Do not put a token or a key in the headers.
-   - In **Expected status codes**, write the codes that the workflow acts on. Each code gets its own outcome.
+   - In **Expected Status Codes**, write the codes that the workflow acts on. Each code gets its own outcome.
    - Set a **Timeout** that is correct for the step. If you do not set a timeout, the timeout is 60 seconds.
-   - Connect the outcomes **Failed**, **Timeout** and **Unmatched status code**. Do not leave an outcome without a next step.
+   - Connect the outcomes **Failed**, **Timeout**, **Unmatched status code** and **ResponseTooLarge**. Do not leave an outcome without a next step.
    - If the business has no path of its own for these outcomes, connect them to a **Fault**. Give the Fault a code and a category.
 3. If you need the same call a second time, ask for an activity. Also ask for an activity if the request needs more than an address and a body. Use the Send HTTP Request step as the example when you ask.
 4. Keep the result as the system returns it. Read the fields that you need at the step that needs them. Do not copy the full response into many variables.
@@ -91,7 +91,7 @@ When you ask for a connector activity, give its business name, inputs, result, o
 - [ ] No input, header or address contains a credential, a token or a key.
 - [ ] Each Send HTTP Request has a connection.
 - [ ] Each Send HTTP Request has a Timeout, or its step description says that the default timeout of 60 seconds is correct.
-- [ ] On each Send HTTP Request, the Failed, Timeout and Unmatched status code outcomes go to a next step.
+- [ ] On each Send HTTP Request, the Failed, Timeout, Unmatched status code and ResponseTooLarge outcomes go to a next step.
 - [ ] No reusable activity contains only one call and nothing more.
 - [ ] No script makes an address from configuration.
 - [ ] No two workflows contain a Send HTTP Request with the same connection and the same address.

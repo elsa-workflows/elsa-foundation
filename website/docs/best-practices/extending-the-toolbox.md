@@ -59,9 +59,9 @@ A prototype with built-in activities is a good start. It shows the call, the dat
 **First, a prototype.** The workflow engineer draws the call with **Send HTTP Request**:
 
 - **Connection**: "Policy administration", selected from the list. The platform team configured it with the address and credentials for each environment. Thus the step holds neither.
-- **Expected status codes**: 200 and 404, each with its own outcome.
+- **Expected Status Codes**: 200 and 404, each with its own outcome.
 - **Timeout**: 10 seconds.
-- **Failed**, **Timeout** and **Unmatched status code**: connected, not open.
+- **Failed**, **Timeout**, **Unmatched status code** and **ResponseTooLarge**: connected, not open.
 
 This works. But it shows HTTP status codes, not business answers. A second workflow that needs the policy must draw it again.
 

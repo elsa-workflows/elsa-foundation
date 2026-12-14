@@ -62,7 +62,7 @@ flowchart LR
 
 **In the calling domain, when the caller waits:**
 
-1. Add **Dispatch Workflow**. Pick the workflow of the other domain. Pass its inputs. Enable **Wait for completion**.
+1. Add **Dispatch Workflow**. Pick the workflow of the other domain. Pass its inputs. Enable **Wait For Completion**.
 2. Connect **Completed**. Route on the result output with a **Switch**.
 3. Connect **Faulted** and **Cancelled**. These outcomes mean that the other domain did not finish. If the business has no path for that, end in a **Fault** with a code and a category.
 

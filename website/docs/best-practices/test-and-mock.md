@@ -67,7 +67,7 @@ flowchart LR
 2. Use **Test Run** in the designer. Give it the inputs of a real case. For a wait, send the event from the Runtime panel of the designer.
 3. Select an activity on the canvas. See its recorded inputs, outputs, outcome and incidents.
 4. For a workflow behind an HTTP endpoint, publish it in the test environment. Then use **Test HTTP request**.
-5. For a workflow that opens a user task, publish it in the test environment. Then complete the task from the inbox. Test Run is for workflows without user tasks.
+5. For a workflow that opens a user task, publish it in the test environment. Then complete the task from the inbox. Test Run is for workflows without user tasks. A Test Run also refuses a Dispatch Workflow that does not wait for completion or that starts a workflow version that is not pinned.
 6. Before each change of a decision table, run its saved test cases. Do this for each decision table that the workflow uses.
 7. To test a reusable activity, use a small workflow in the test environment that calls it with fixed inputs. Keep that workflow out of the production set.
 8. If a system is not available in test, ask for a stand-in behind the connection. Do not build a workflow that acts as the system.

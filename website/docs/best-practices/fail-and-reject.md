@@ -72,7 +72,7 @@ Three outcomes, three business paths. This diagram has no "failed" path. If "Ass
 
 1. Connect each declared outcome. Each is a business path.
 2. Do not add checks on the result to see if the step worked. If it completed, it worked.
-3. Some built-in activities have failure outcomes. Examples are **Failed**, **Timeout** and **Unmatched status code** on **Send HTTP Request**. See [Call another system](call-a-system.md). Connect each of them to a **Fault** with a code and a category. Or connect it to the boundary path where the business acts on it.
+3. Some built-in activities have failure outcomes. Examples are **Failed**, **Timeout**, **Unmatched status code** and **ResponseTooLarge** on **Send HTTP Request**. See [Call another system](call-a-system.md). Connect each of them to a **Fault** with a code and a category. Or connect it to the boundary path where the business acts on it.
 
 **For the full workflow:**
 
@@ -108,11 +108,12 @@ When you ask for an activity, list its business answers and its failures separat
 - **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: undoes completed steps, newest first, when a later step fails. *Not yet run by the default host.*
 - **[HTTP Endpoint fault answers](../reference/activities/http/http-endpoint.md)**: fixed status codes for failures.
 - **Installed activities with child activities**: a scope activity built in code that runs the steps placed inside it. It derives from Composite Activity.
+- **A scope activity that calls a system**: a scope activity with child activities and a connection or credential input, such as one that releases a reservation. *Not yet run by the default host.*
 
 ## Checks
 
 - [ ] No reusable activity that you build declares an outcome with the name Fail, Failed or Error next to its business outcomes.
-- [ ] Each built-in failure outcome, such as Failed, Timeout and Unmatched status code on Send HTTP Request, connects to a Fault or to the boundary path.
+- [ ] Each built-in failure outcome, such as Failed, Timeout, Unmatched status code and ResponseTooLarge on Send HTTP Request, connects to a Fault or to the boundary path.
 - [ ] No failure path follows a step, except at the boundary of the process.
 - [ ] At least one Complete reaches each declared outcome of a reusable activity.
 - [ ] The caller connects each declared outcome.

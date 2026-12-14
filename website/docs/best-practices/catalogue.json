@@ -23,7 +23,9 @@
         "dispatch-workflow",
         "folders-and-tags"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Computed task fields"
+      ],
       "buildingBlocks": [
         {
           "name": "The triggers the start events need, with standalone triggers in the host",
@@ -349,7 +351,6 @@
         "Every business end of the process leads to the report step.",
         "The Faulted outcome of the dispatched process leads to the report step.",
         "The Cancelled outcome of the dispatched process leads to the report step.",
-        "The Faulted and Cancelled outcomes of the dispatched process lead to the report step.",
         "No path for a failure comes after a single step.",
         "The diagram shows \"Could not be handled\" once, in the outer workflow.",
         "No step that can fail or reject comes after the report step.",
@@ -469,7 +470,9 @@
         "connections",
         "outcomes"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "HTTP Endpoint authorization"
+      ],
       "buildingBlocks": [
         {
           "name": "One mapping from claim to caller fact, for example \"calling party\" from the claim that holds the party's identifier",
@@ -563,7 +566,7 @@
         "No input, header or address contains a credential, a token or a key.",
         "Each Send HTTP Request has a connection.",
         "Each Send HTTP Request has a Timeout, or its step description says that the default timeout of 60 seconds is correct.",
-        "On each Send HTTP Request, the Failed, Timeout and Unmatched status code outcomes go to a next step.",
+        "On each Send HTTP Request, the Failed, Timeout, Unmatched status code and ResponseTooLarge outcomes go to a next step.",
         "No reusable activity contains only one call and nothing more.",
         "No script makes an address from configuration.",
         "No two workflows contain a Send HTTP Request with the same connection and the same address.",
@@ -1136,7 +1139,8 @@
       ],
       "notYetOnDefaultHost": [
         "Other incident strategies",
-        "Compensation Scope"
+        "Compensation Scope",
+        "A scope activity that calls a system"
       ],
       "buildingBlocks": [
         {
@@ -1172,7 +1176,7 @@
       ],
       "checks": [
         "No reusable activity that you build declares an outcome with the name Fail, Failed or Error next to its business outcomes.",
-        "Each built-in failure outcome, such as Failed, Timeout and Unmatched status code on Send HTTP Request, connects to a Fault or to the boundary path.",
+        "Each built-in failure outcome, such as Failed, Timeout, Unmatched status code and ResponseTooLarge on Send HTTP Request, connects to a Fault or to the boundary path.",
         "No failure path follows a step, except at the boundary of the process.",
         "At least one Complete reaches each declared outcome of a reusable activity.",
         "The caller connects each declared outcome.",
@@ -1271,7 +1275,8 @@
         "start-idempotency-key"
       ],
       "notYetOnDefaultHost": [
-        "Compensation Scope"
+        "Compensation Scope",
+        "A scope activity that calls a system"
       ],
       "buildingBlocks": [
         {
@@ -1481,7 +1486,9 @@
         "outcomes",
         "decisions"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Computed task fields"
+      ],
       "buildingBlocks": [
         {
           "name": "User tasks in the host, with the inbox and the form editor",

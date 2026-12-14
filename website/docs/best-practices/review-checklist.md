@@ -107,7 +107,6 @@ Some checks need no judgement. A script that reads the definitions can find:
 - [ ] Every business end of the process leads to the report step.
 - [ ] The Faulted outcome of the dispatched process leads to the report step.
 - [ ] The Cancelled outcome of the dispatched process leads to the report step.
-- [ ] The Faulted and Cancelled outcomes of the dispatched process lead to the report step.
 - [ ] No path for a failure comes after a single step.
 - [ ] The diagram shows "Could not be handled" once, in the outer workflow.
 - [ ] No step that can fail or reject comes after the report step.
@@ -156,7 +155,7 @@ Some checks need no judgement. A script that reads the definitions can find:
 - [ ] No input, header or address contains a credential, a token or a key.
 - [ ] Each Send HTTP Request has a connection.
 - [ ] Each Send HTTP Request has a Timeout, or its step description says that the default timeout of 60 seconds is correct.
-- [ ] On each Send HTTP Request, the Failed, Timeout and Unmatched status code outcomes go to a next step.
+- [ ] On each Send HTTP Request, the Failed, Timeout, Unmatched status code and ResponseTooLarge outcomes go to a next step.
 - [ ] No reusable activity contains only one call and nothing more.
 - [ ] No script makes an address from configuration.
 - [ ] No two workflows contain a Send HTTP Request with the same connection and the same address.
@@ -290,7 +289,7 @@ Some checks need no judgement. A script that reads the definitions can find:
 ### [Tell failure from rejection](fail-and-reject.md)
 
 - [ ] No reusable activity that you build declares an outcome with the name Fail, Failed or Error next to its business outcomes.
-- [ ] Each built-in failure outcome, such as Failed, Timeout and Unmatched status code on Send HTTP Request, connects to a Fault or to the boundary path.
+- [ ] Each built-in failure outcome, such as Failed, Timeout, Unmatched status code and ResponseTooLarge on Send HTTP Request, connects to a Fault or to the boundary path.
 - [ ] No failure path follows a step, except at the boundary of the process.
 - [ ] At least one Complete reaches each declared outcome of a reusable activity.
 - [ ] The caller connects each declared outcome.
