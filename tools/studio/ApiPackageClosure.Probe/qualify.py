@@ -18,7 +18,7 @@ import zipfile
 
 
 REPO = Path(__file__).resolve().parents[3]
-SUPPORT_PROJECTS = {item["id"]: item["project"] for item in json.loads((REPO / "tools/ci/studio-package-identities.json").read_text())["support_projects"] if item.get("hosting_required")}
+SUPPORT_PROJECTS = {item["id"]: item["project"] for item in json.loads((REPO / "tools/ci/studio-package-identities.json").read_text())["support_projects"] if item.get("api_required")}
 IDS = ("Elsa.Studio.Core", "Elsa.Studio.Api") + tuple(SUPPORT_PROJECTS)
 
 
