@@ -471,6 +471,7 @@
         "outcomes"
       ],
       "notYetOnDefaultHost": [
+        "Evaluate Decision inputs from run data",
         "HTTP Endpoint authorization"
       ],
       "buildingBlocks": [
@@ -723,7 +724,9 @@
         "outcomes",
         "complete"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Evaluate Decision inputs from run data"
+      ],
       "buildingBlocks": [
         {
           "name": "Decisions enabled in the host",
@@ -793,7 +796,9 @@
         "dispatch-workflow-computed-target",
         "activity-definitions"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Dispatch target pinning"
+      ],
       "buildingBlocks": [
         {
           "name": "The product list as a pick list on every activity input that takes a product",
@@ -863,7 +868,9 @@
         "activity-versions",
         "upgrade-plans"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Dispatch target pinning"
+      ],
       "buildingBlocks": [
         {
           "name": "An activity for each technical step that the sub-processes need: a call, a mapping, a lookup",
@@ -928,7 +935,9 @@
         "activity-definitions",
         "run-history"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Container variables"
+      ],
       "buildingBlocks": [
         {
           "name": "Named types for the business facts, such as a policy number, money and a period",
@@ -983,7 +992,9 @@
         "standalone-triggers",
         "decision-tables"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Dispatch target pinning"
+      ],
       "buildingBlocks": [
         {
           "name": "A named settings function for each group of settings. It returns the one value that you ask for, as JSON, and never a secret",
@@ -1037,7 +1048,7 @@
     },
     {
       "id": "payloads",
-      "title": "Handle large or sensitive values",
+      "title": "Keep large and sensitive values safe",
       "group": "Structure",
       "path": "payloads.md",
       "migrationPath": "migrating-from-elsa-3/payloads.md",
@@ -1416,7 +1427,8 @@
         "start-idempotency-key"
       ],
       "notYetOnDefaultHost": [
-        "Bulk Dispatch Workflows"
+        "Bulk Dispatch Workflows",
+        "Dispatch target pinning"
       ],
       "buildingBlocks": [
         {
@@ -1803,7 +1815,9 @@
         "dispatch-target-pinning",
         "upgrade-plans"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Dispatch target pinning"
+      ],
       "buildingBlocks": [
         {
           "name": "Activities whose contract stays compatible within a major version",
@@ -1868,7 +1882,9 @@
         "definition-reconciliation",
         "export"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Dispatch target pinning"
+      ],
       "buildingBlocks": [
         {
           "name": "Activities that stay compatible within a major version: no removed input, no changed meaning, no new outcome",
@@ -2278,7 +2294,7 @@
         {
           "name": "A store for large content, with activities that take and return references",
           "kind": "Connector activity",
-          "neededWhen": "The data of a run grows with every step. See [Handle large or sensitive values](payloads.md)"
+          "neededWhen": "The data of a run grows with every step. See [Keep large and sensitive values safe](payloads.md)"
         }
       ],
       "checks": [

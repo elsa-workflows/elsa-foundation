@@ -210,7 +210,7 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | A decision table or a decision activity for each feature flag that changes the process | Decision activity | A script or a condition reads a flag |
 | A published list of the setting names and the meaning of each | Report | A workflow engineer cannot find a setting without reading code |
 
-### [Handle large or sensitive values](../best-practices/payloads.md)
+### [Keep large and sensitive values safe](../best-practices/payloads.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -419,4 +419,4 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | Activities that pass the [operation key](../glossary.md#operation-key) to the other system on every write | Connector activity | After a crash, the step sends a letter twice. See [Survive a repeated request](../best-practices/repeat-safely.md) |
 | A host default for the persistence mode that fits the organisation | Host setting | Workflows whose workflow engineer chose nothing get a mode that does not fit them |
 | A view or report of open runs by age and by step | Report | Nobody can say how many runs are open, or how old the oldest is |
-| A store for large content, with activities that take and return references | Connector activity | The data of a run grows with every step. See [Handle large or sensitive values](../best-practices/payloads.md) |
+| A store for large content, with activities that take and return references | Connector activity | The data of a run grows with every step. See [Keep large and sensitive values safe](../best-practices/payloads.md) |

@@ -52,9 +52,9 @@ Pages: [Build a process from sub-processes](compose.md), [Call another system](c
 
 A step receives what it needs and returns what it makes. Do not pass a value "because a later step may need it". Do not let one object grow as it goes through every step.
 
-The host knows who started the run, which request the run belongs to, where it is, and what happened until now. Read these from the host. Do not keep them yourself.
+The host knows which request the run belongs to, where it is, and what happened until now. Read these from the host. Do not keep them yourself.
 
-Pages: [Keep process context through the steps](carry-context.md), [Handle large or sensitive values](payloads.md).
+Pages: [Keep process context through the steps](carry-context.md), [Keep large and sensitive values safe](payloads.md).
 
 ## 6. Configuration is named, never parsed in a script
 

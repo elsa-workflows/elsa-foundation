@@ -62,7 +62,7 @@ So every step that must give evidence has its own recording step. The recording 
 3. **Record the outcome and its basis.** The result, the reasons, and every configurable part that produced it, with its name and version. For decisions, see [Make a business decision](decide.md).
 4. **Record only a few items, but record them completely.** Record only what the organisation must be able to show. Each recording contains all of these items, not some of them.
 5. **Record facts and references, not copies.** The record names the entity and the document, such as the policy and the signed application. It does not contain the full message.
-   Record personal data only when the record needs it. Never record a secret. See [Handle large or sensitive values](payloads.md).
+   Record personal data only when the record needs it. Never record a secret. See [Keep large and sensitive values safe](payloads.md).
 6. **Keep the evidence as long as compliance demands.** That is the retention of the system of record. It is not the retention of the run history or of the logging of the host.
 7. **Log is not the business record.** A Log entry goes to the logging of the host. If a step runs again after a crash, the host can write the entry twice. The operator decides how long the host keeps it.
 

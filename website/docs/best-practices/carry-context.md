@@ -49,18 +49,18 @@ flowchart LR
 2. **Use one variable with a type for each business fact.** For example, "Premium" is a variable of a money type. It is not a field in an object with the name "data".
 3. **A sub-process has inputs and outputs, not access to the variables of the caller.** What it needs is an input. What it produces is an output. See [Build a process from sub-processes](compose.md).
 4. **Do not keep a status object by hand.** The run history shows what ran and how it ended. If the business must read something later, a step for that purpose writes it.
-5. **Keep large and sensitive values out of variables.** See [Handle large or sensitive values](payloads.md).
+5. **Keep large and sensitive values out of variables.** See [Keep large and sensitive values safe](payloads.md).
 
 ## In the workflow
 
 1. Set the correlation id once, at the start of the process. A run that starts with a correlation id has it from the first step. If the run has none, use **Set Correlation Id** with the business key. Put it before the first step that waits or dispatches.
 2. A step may need the correlation id or the id of the run. An example is a message to another system. Then read it through a workflow instance parameter. Do not copy it into a variable. Do not give it to sub-processes.
-3. Declare a variable for each business fact that the process needs after the step that produces it. Give it the narrowest type that fits. Declare it on the workflow. If only the steps inside a container use a working value, you can declare it on that container. A loop body is an example.
+3. Declare a variable for each business fact that the process needs after the step that produces it. Give it the narrowest type that fits. Declare it on the workflow.
 4. Keep the output of a step in a variable only when a later step reads it. If only the next step uses a value, bind the value from the result of the step.
 5. For each reusable activity, bind each input to one value. Do not make an object to give to the activity. Do not give a variable because "it can be necessary".
 6. Take back the outputs one at a time, into the variables that they belong to. Do not use a script to merge a returned object into a larger one.
 7. In parallel paths, give each path its own variable. Combine the values after the paths.
-8. Keep large documents out of variables. See [Handle large or sensitive values](payloads.md).
+8. Keep large documents out of variables. See [Keep large and sensitive values safe](payloads.md).
 
 **In the body of a reusable activity:**
 
@@ -81,7 +81,8 @@ flowchart LR
 
 - **Correlation id**: the run gets it at the start or from **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
 - **Workflow instance parameters**: an expression declares a parameter that reads the correlation id or the id of the run. The correlation id is empty if the run has none.
-- **Variables**: typed values that you declare on the workflow or on a container. Inside a container, the host uses the nearest declaration of a name.
+- **Variables**: typed values that you declare on the workflow.
+- **Container variables**: a variable declared on a container, such as a loop body. Inside a container, the host uses the nearest declaration of a name. *Not yet run by the default host.*
 - **Reusable activities as a closed scope**: a body reads its own inputs, variables and step results.
 - **Write history**: the host records each write to a variable with the step that made it. It reports a lost update when a write replaces a newer value.
 - **Run history**: the steps that ran, their results and their order.

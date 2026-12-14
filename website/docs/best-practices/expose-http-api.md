@@ -62,16 +62,16 @@ flowchart LR
 
 1. Create the endpoint workflow from the **HTTP request and response** starting point. Set **Path** and one method on **HTTP Endpoint**. Keep **Response mode** on "Wait for workflow response".
 2. Set who may call. On **HTTP Endpoint**, in the advanced settings, switch **Authorize** on. Set **Policy** to the permission from the access matrix. See [Control who may start, act, see and change](control-access.md).
-3. Leave **Request timeout** and **Request size limit** empty, so the limits of the host apply. If this endpoint needs a lower limit than the host, set it. A higher value has no effect. A larger limit is a host setting.
+3. Leave **Request Timeout** and **Request Size Limit** empty, so the limits of the host apply. If this endpoint needs a lower limit than the host, set it. A higher value has no effect. A larger limit is a host setting.
 4. Bind the outputs that you read later:
-   - **Parsed content** for the body;
-   - **Route data** for values from the path;
+   - **Parsed Content** for the body;
+   - **Route Data** for values from the path;
    - **Request** for headers and query values.
 5. Validate the request once, here. See [Validate input and report errors](validate-input.md).
 6. Give the work to the process.
    - Answer when done: use the process as a reusable activity. Connect its outcomes. Each outcome leads to one answer.
    - Accept and continue: use **Dispatch Workflow** with **Wait For Completion** off. Select the process from the list. Pass the declared inputs. Continue from **Dispatched**. If you do not set a [correlation id](../glossary.md#correlation-id), the dispatched run gets the correlation id of this run.
-7. Answer with **Write HTTP Response**. Set **Status code**. Give **Body** a value. The host sends an object or a list as JSON, and text as text. So you do not set **Content type** for these.
+7. Answer with **Write HTTP Response**. Set **Status Code**. Give **Body** a value. The host sends an object or a list as JSON, and text as text. So you do not set **Content Type** for these.
 8. Write one response per business answer. Do not write a response for a failure.
 9. For a workflow with more than one way in, do not put the trigger in the diagram.
    - Declare the workflow inputs.

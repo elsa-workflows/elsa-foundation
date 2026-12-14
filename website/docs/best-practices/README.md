@@ -56,7 +56,7 @@ AI assistants can also read the guide. Take the pages that your organisation nee
 - [Build a process from sub-processes](compose.md)
 - [Keep process context through the steps](carry-context.md)
 - [Use configuration, constants and feature flags](configuration.md)
-- [Handle large or sensitive values](payloads.md)
+- [Keep large and sensitive values safe](payloads.md)
 
 ## When things go wrong
 

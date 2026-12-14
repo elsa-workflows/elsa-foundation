@@ -22,6 +22,9 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | A Delay with a computed duration, from a named setting or a value of the case | `deadlines.md`, `test-and-mock.md` |
 | A title, description or prefill of Create User Task that comes from the data of the run | `people-in-the-process.md`, `scope-a-process.md` |
 | A scope activity with child activities that has a connection or credential input | `protect-an-entity.md`, `fail-and-reject.md` |
+| Dispatch target pinning: a caller keeps the target version that was published with it | `vary-per-product.md`, `change-a-running-process.md`, `keep-contracts-stable.md`, `compose.md`, `process-many-items.md`, `configuration.md` |
+| Evaluate Decision inputs from a variable, a step result or an expression | `decide.md`, `caller-identity.md` |
+| Variables declared on a container | `carry-context.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access

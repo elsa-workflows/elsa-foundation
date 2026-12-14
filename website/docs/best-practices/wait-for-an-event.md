@@ -64,7 +64,7 @@ flowchart LR
 6. Give the Publish Event a small payload: identifiers and the result, not documents. A Publish Event without a correlation id continues each run that waits for the name.
 7. Read the payload field by field. Bind the input of the next step to the one field that it needs, for example the paid amount.
 8. If a later step needs a fact from the payload, declare a typed variable for that fact. Set the variable from the field.
-9. Do not put the full payload in a variable. The host stores all data of a run with the run and shows it in the history of the run. See [Handle large or sensitive values](payloads.md).
+9. Do not put the full payload in a variable. The host stores all data of a run with the run and shows it in the history of the run. See [Keep large and sensitive values safe](payloads.md).
 10. Give the wait a deadline. Connect a second path from the step before the wait to a **Delay** with the agreed period. The path after the Delay is the "too late" procedure.
 11. [Act when something takes too long](deadlines.md) has the steps. It also says what to do when the answer and the deadline come at the same time.
 

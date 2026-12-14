@@ -1,4 +1,4 @@
-# Handle large or sensitive values
+# Keep large and sensitive values safe
 
 ## Problem
 

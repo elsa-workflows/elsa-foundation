@@ -21,7 +21,7 @@ The tests start the host the way production starts it:
 - `shells.json` mounted as `/app/shells.json`: the Elsa features and your own features, with their settings;
 - `workflows/`, if you keep workflows as files. The host imports and publishes them when it starts.
 
-There is no separate test composition. A test changes only what an environment overlay or an environment variable can change. These are the addresses behind the names of connections, the secrets, and short values for periods. Start the host with `docker-compose.yml`. Wait until `/health/ready` answers. Then run the workflow tests and the integration tests against the host.
+There is no separate test composition. A test changes only what an environment overlay or an environment variable can change. These are the addresses behind the names of connections, and the secrets. Start the host with `docker-compose.yml`. Wait until `/health/ready` answers. Then run the workflow tests and the integration tests against the host.
 
 ## Unit tests of custom components
 
@@ -37,7 +37,7 @@ Each workflow, reusable activity and decision table has tests that cover:
 - **Every branch.** At least one test reaches each connected outcome of each step, each end, and each path of the diagram.
 - **Every dependency.** At least one test uses each activity, reusable activity, decision table, connection, setting, script library, event and dispatched workflow of the workflow. A test reaches another system through its connection. A stand-in is behind the name of the connection.
 
-A workflow test starts a published workflow through the runtime API with inputs. It gives the run what the run waits for: an event, an HTTP request or a completed user task. Then it compares the run with the expected run. It compares the end that the run reaches, the result, the steps that ran and the steps that must not run. Never use real waits. A setting will give a deadline a short period once the default host runs a Delay with a computed duration. Until then, a deadline path has no workflow test.
+A workflow test starts a published workflow through the runtime API with inputs. It gives the run what the run waits for: an event, an HTTP request or a completed user task. Then it compares the run with the expected run. It compares the end that the run reaches, the result, the steps that ran and the steps that must not run. Never use real waits. The default host does not run a Delay with a computed duration yet, so a deadline path cannot get a short period from a setting. Until it can, a deadline path is outside the branch rule.
 
 ## Integration tests
 

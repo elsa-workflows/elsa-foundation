@@ -1,6 +1,6 @@
 # Migrating from Elsa 3: large and sensitive values
 
-The Elsa 4 practice is on [Handle large or sensitive values](../payloads.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.
+The Elsa 4 practice is on [Keep large and sensitive values safe](../payloads.md). This page helps you find the Elsa 3 shapes that it replaces and plan the change.
 
 ## Typical Elsa 3 shape
 

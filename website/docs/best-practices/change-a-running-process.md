@@ -16,7 +16,7 @@ Without answers, the change reaches production in parts. The workflow is new and
 ## What Elsa 4 does for you
 
 - A run keeps the published version of the workflow that it started with. Publication changes only new runs.
-- A published workflow keeps the exact version of each [reusable activity](../glossary.md#reusable-activity) that it uses. It also keeps the version of each [decision table](../glossary.md#decision-table) selected on its steps, and each Dispatch Workflow target picked from the list.
+- A published workflow keeps the exact version of each [reusable activity](../glossary.md#reusable-activity) that it uses. It also keeps the version of each [decision table](../glossary.md#decision-table) selected on its steps.
 - The host refuses to publish a breaking change to a reusable activity without a new major version.
 - Studio shows when a newer version of a reusable activity is available. Studio also shows a review of the move before you make it.
 - A saved version is a fixed snapshot. Unpublish stops new starts and does not change open runs.
@@ -120,7 +120,8 @@ flowchart TD
 - **Reusable activity versions**: a published workflow stays on the activity version that it was published with. A comparison classifies a change and gives the smallest version increase that it needs.
 - **Activity versions**: a published workflow uses the newest installed version of an activity built in code with the same major number. If no such version is installed, the step faults.
 - **Change exact version** and **Activity definition upgrades**: review and apply a newer activity version for one step, or as a plan for many workflows.
-- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: publication of the caller fixes a target picked from the list and checks its inputs. The host finds a computed target when the step runs.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: publication of the caller checks the inputs of a target picked from the list. The host finds a computed target when the step runs.
+- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
 - **Decision tables**: drafts become fixed, numbered published versions. Evaluate Decision binds an exact version, or the latest version at publication of the workflow. The workflow carries that content.
 - **Persistence mode and incident strategy** are part of the published version.
 - **Reconciliation from files or Git**: the host reads definitions at start-up and can publish them in the same step. It does not apply a file that changes content under an existing version number. So each change gets a new number.

@@ -21,7 +21,7 @@ These values are different in each environment or change over time. So you canno
 - A workflow input has a type and can have a default. The host stores it with the run.
 - An activity input can offer a pick list. The list contains fixed values, values with labels, or values from data.
 - You select a system by the name of its [connection](../glossary.md#connection).
-- In **Dispatch Workflow**, you pick a workflow from the list. The host checks and fixes it when you publish the caller.
+- In **Dispatch Workflow**, you pick a workflow from the list. The host checks its inputs when you publish the caller.
 - A [standalone trigger](../glossary.md#standalone-trigger) keeps its schedule, its time zone and fixed input values outside the workflow.
 - A decision table keeps a flag as a decision with versions.
 
@@ -71,7 +71,7 @@ flowchart LR
 
    A business table can contain an id, such as a workflow id in a product table. That id is data that the business owns. Somebody chooses it from a list when they make the row. See [Vary behaviour per product or party](vary-per-product.md).
 4. **A feature flag is a named decision in the diagram.** The question is visible as a path. Its criteria are where a domain expert can read them. See [Make a business decision](decide.md).
-5. **A secret is not a setting.** Keys, passwords and tokens never come from a function that a script can call. See [Call another system](call-a-system.md) and [Handle large or sensitive values](payloads.md).
+5. **A secret is not a setting.** Keys, passwords and tokens never come from a function that a script can call. See [Call another system](call-a-system.md) and [Keep large and sensitive values safe](payloads.md).
 6. **Never change the meaning of a setting and keep the same name.** If a setting must have a different meaning, give it a new name. Keep the old name until no workflow reads it.
 
 ## In the workflow
@@ -110,7 +110,8 @@ When you ask for a settings function, give the name of each setting, its type an
 - **Workflow inputs**: each input has a type and can have a default. The host stores the inputs with the run.
 - **Input options**: fixed options, options with labels and options from data on activity inputs. Studio shows them as a dropdown or a check list.
 - **Connections**: you select a system by name.
-- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: you select the workflow from a list. The host fixes it when you publish.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: you select the workflow from a list. The host checks its inputs when you publish.
+- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
 - **Standalone triggers**: the trigger keeps the schedule settings and fixed input values.
 - **Decisions**: a flag as a decision table with versions.
 

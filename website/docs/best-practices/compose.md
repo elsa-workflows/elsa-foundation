@@ -115,6 +115,7 @@ When you ask for an activity to replace a technical reusable activity, give its 
 - **Activity definitions**: reusable activities drawn as a graph. Each declares its inputs, outputs and outcomes. A published version does not change.
 - **[Complete](../reference/activities/runtime/complete.md)** and **[Set Output](../reference/activities/primitives/set-output.md)**: end a body with an outcome and set its outputs. A body is a closed scope for values.
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: starts a workflow as its own run, with or without a wait. Its outcomes are Dispatched, Completed, Faulted and Cancelled. A start that fails faults the step.
+- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
 - **Version pinning and upgrade plans**: callers stay on the version that they were published with until a reviewed plan moves them.
 - **Run history**: a reusable activity is one step in the run. You can open it to see the steps inside it.
 

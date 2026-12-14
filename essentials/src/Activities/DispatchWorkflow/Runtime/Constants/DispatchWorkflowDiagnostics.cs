@@ -49,7 +49,7 @@ public static class DispatchWorkflowDiagnostics
     public const string ComputedTargetFieldNote =
         "Pick a workflow from the list, or give its definition id with an expression. With an expression: the workflow is chosen when this step runs. " +
         "It can be any workflow published in this tenant, so check a value that comes from a request or from data. " +
-        "The version published at that moment runs; a workflow picked from the list keeps the version pinned when this workflow was published. " +
+        "The version published at that moment runs. For a workflow picked from the list, publication checks its inputs. " +
         "Nothing is checked at publication: a value that names no published workflow faults the step.";
 
     /// <summary>The text of the <see cref="ComputedTargetFindingType"/> warning for one node (spec 1255 FR-017).</summary>

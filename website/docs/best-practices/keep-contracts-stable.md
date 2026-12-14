@@ -12,8 +12,7 @@ When you publish a workflow, Elsa 4 fixes these parts:
 
 - the workflow itself: a run keeps the version that it started with;
 - each reusable activity, at the exact version that the workflow was published with;
-- each decision table, at the version selected on the step;
-- each Dispatch Workflow target that you pick from the list.
+- each decision table, at the version selected on the step.
 
 The host fixes an activity built in code by its major version: a published workflow uses the newest installed version with the same major number. The host refuses to publish a breaking change to a reusable activity without a new major version.
 
@@ -104,7 +103,7 @@ flowchart LR
 - **Reusable activity versions**: a published workflow keeps the exact version that it was published with. Publication refuses a breaking change without a new major version.
 - **Activity versions**: an activity built in code has a version. A published workflow uses the newest installed version with the same major number. If no such version is installed, the step faults.
 - **Decision table versions**: publication of the workflow pins the selected version.
-- **Dispatch target pinning**: publication of the caller checks and pins a target picked from the list.
+- **Dispatch target pinning**: publication of the caller checks and pins a target picked from the list. *Not yet run by the default host.*
 - **Change exact version and Activity definition upgrades**: review and apply a move to a newer version, for one step or over many workflows.
 
 ## Checks

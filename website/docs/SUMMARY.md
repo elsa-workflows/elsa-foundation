@@ -47,7 +47,7 @@
   * [Build a process from sub-processes](best-practices/compose.md)
   * [Keep process context through the steps](best-practices/carry-context.md)
   * [Use configuration, constants and feature flags](best-practices/configuration.md)
-  * [Handle large or sensitive values](best-practices/payloads.md)
+  * [Keep large and sensitive values safe](best-practices/payloads.md)
   * [Tell failure from rejection](best-practices/fail-and-reject.md)
   * [Undo partial work](best-practices/undo-partial-work.md)
   * [Protect an entity from concurrent change](best-practices/protect-an-entity.md)

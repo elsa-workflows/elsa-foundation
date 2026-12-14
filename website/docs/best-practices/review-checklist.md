@@ -270,7 +270,7 @@ Some checks need no judgement. A script that reads the definitions can find:
 - [ ] The description of the workflow lists the settings that it reads.
 - [ ] The workflow can move to another environment without a change to its definition.
 
-### [Handle large or sensitive values](payloads.md)
+### [Keep large and sensitive values safe](payloads.md)
 
 - [ ] No variable contains a document, a file or a full answer that only one step uses.
 - [ ] Workflows give documents to each other as references.

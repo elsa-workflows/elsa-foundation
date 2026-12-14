@@ -55,7 +55,7 @@ The persistence mode decides how frequently the host saves, or commits, the data
 
 ## Rules
 
-1. **The run holds references, not content.** For example, the application number, not the application. See [Handle large or sensitive values](payloads.md).
+1. **The run holds references, not content.** For example, the application number, not the application. See [Keep large and sensitive values safe](payloads.md).
 2. **Every wait has a deadline.** See [Act when something takes too long](deadlines.md).
 3. **The run holds nothing across a wait**: no reservation, no token, no open result of another system that can change. See [Protect an entity from concurrent change](protect-an-entity.md).
 4. **After every wait, read again the values that can have changed.** Read them from the owning system with the reference that you kept.
@@ -86,7 +86,7 @@ A run needs no building block to stay alive. These building blocks keep it healt
 | Activities that pass the [operation key](../glossary.md#operation-key) to the other system on every write | Connector activity | After a crash, the step sends a letter twice. See [Survive a repeated request](repeat-safely.md) |
 | A host default for the persistence mode that fits the organisation | Host setting | Workflows whose workflow engineer chose nothing get a mode that does not fit them |
 | A view or report of open runs by age and by step | Report | Nobody can say how many runs are open, or how old the oldest is |
-| A store for large content, with activities that take and return references | Connector activity | The data of a run grows with every step. See [Handle large or sensitive values](payloads.md) |
+| A store for large content, with activities that take and return references | Connector activity | The data of a run grows with every step. See [Keep large and sensitive values safe](payloads.md) |
 
 ## Elsa 4 capabilities used
 

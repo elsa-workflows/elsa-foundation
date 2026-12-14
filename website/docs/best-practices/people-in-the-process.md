@@ -66,7 +66,7 @@ flowchart LR
 3. List the actions. They become the outcomes of the activity. Use the words of the business. Keep the actions few. Connect each action.
 4. If the person must enter values, select a published form. Examples are a reason or an adjusted amount.
 5. Give the task its facts through the prefill. The prefill holds the fields that the person reads and the fields with a first value.
-   For a large document or file, give a reference. The form or the person opens it. See [Handle large or sensitive values](payloads.md).
+   For a large document or file, give a reference. The form or the person opens it. See [Keep large and sensitive values safe](payloads.md).
 6. Use the results of the task in the next steps. The results are the chosen action, the entered data and the id of the task.
 7. For four eyes, add a second Create User Task after the first approval, for a different group or person.
    Do not write the check that the two persons differ as a script. Use the four-eyes rule from the toolbox.
