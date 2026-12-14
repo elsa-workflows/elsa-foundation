@@ -39,7 +39,11 @@ internal sealed class CommitGroup(int maxStarts = CommitGroup.DefaultMaxStarts, 
     private readonly long[] _startsPerCommit = new long[8];
     private readonly long[] _stepsPerGroup = new long[9];
 
-    /// <summary>Diagnostics: merged writes of two or more steps, the steps they took, and steps committed alone.</summary>
+    /// <summary>
+    /// Diagnostics: merged writes of two or more steps, the steps they took, and steps committed alone. A merged write
+    /// counts once it returns, landed, or with an outcome not known (cancelled included); <see cref="Sizes"/> counts only
+    /// what landed.
+    /// </summary>
     internal (long Groups, long GroupedSteps, long AloneSteps) Counts =>
         (Interlocked.Read(ref _groups), Interlocked.Read(ref _grouped), Interlocked.Read(ref _alone));
 
@@ -137,6 +141,14 @@ internal sealed class CommitGroup(int maxStarts = CommitGroup.DefaultMaxStarts, 
             if (landed is not null)
             {
                 Count(group.Count);
+                if (landed.Count != group.Count)
+                {
+                    // A wrong share count means no share can be trusted, and the write may have landed.
+                    var unknown = new StoreException(Failure.Unknown,
+                        $"a group commit of {group.Count} steps returned {landed.Count} shares");
+                    foreach (var step in group) step.Result.TrySetException(unknown);
+                    return;
+                }
                 Landed(group.Sum(step => step.Starts), group.Count);
                 for (var i = 0; i < group.Count; i++) group[i].Result.TrySetResult(landed[i]);
                 return;

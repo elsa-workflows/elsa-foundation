@@ -304,7 +304,10 @@ public sealed record CommitBatch(
     }
 }
 
-/// <summary><c>Landed</c> is false when the fence matched nothing. <c>Seqs</c> are those of the inserted messages, in order.</summary>
+/// <summary>
+/// <c>Landed</c> is false when the fence matched nothing. <c>Seqs</c> are those of the inserted messages, in the order of
+/// the batch's turns and of each turn's <c>Sent</c>.
+/// </summary>
 public sealed record Committed(bool Landed, long Now, IReadOnlyList<long> Seqs)
 {
     // Timers minted by the commit clock rather than supplied in TurnCommit.Sent.
