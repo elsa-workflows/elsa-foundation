@@ -88,13 +88,7 @@ internal sealed class CommitGroup(int maxStarts = CommitGroup.DefaultMaxStarts, 
 
     private async Task RunAsync(List<CommitGroupStep> group)
     {
-        // A group answers every member and frees its place, whatever fails: the next group runs detached, where an
-        // escaped exception would leave its members waiting and the place taken.
-        try { await CommitGroupAsync(group); }
-        catch (Exception error)
-        {
-            foreach (var step in group) step.Result.TrySetException(error);
-        }
+        await CommitGroupAsync(group);
         List<CommitGroupStep> next;
         lock (_gate)
         {
@@ -149,7 +143,7 @@ internal sealed class CommitGroup(int maxStarts = CommitGroup.DefaultMaxStarts, 
                 Count(group.Count);
                 if (landed.Count != group.Count)
                 {
-                    // The merged write answered for another number of members, so no share can be trusted, and it may have landed.
+                    // A wrong share count means no share can be trusted, and the write may have landed.
                     var unknown = new StoreException(Failure.Unknown,
                         $"a group commit of {group.Count} steps returned {landed.Count} shares");
                     foreach (var step in group) step.Result.TrySetException(unknown);

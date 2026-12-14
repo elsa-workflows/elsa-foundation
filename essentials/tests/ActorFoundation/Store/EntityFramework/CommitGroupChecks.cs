@@ -25,7 +25,7 @@ internal static class CommitGroupChecks
         await UnknownOutcomeReachesEveryMemberAsync(new OperationCanceledException());
         await ShortMergeResultFailsEveryMemberAsync();
         await CancelledWaiterLeavesAsync();
-        Console.WriteLine("ok commit group: alone at once, second place, grouped by key and limit, isolation, unknown outcome, short merge result, cancelled waiter");
+        Console.WriteLine("ok commit group: placement, grouping, isolation, unknown outcome, short merge result, cancelled waiter");
         return 0;
     }
 
@@ -159,6 +159,7 @@ internal static class CommitGroupChecks
         var next = await group.CommitAsync(log.Step("d", "k")).AsTask().WaitAsync(Limit);
         Require(next is { Landed: true } && log.Alone.SequenceEqual(["a", "d"]),
             "no member of a short group commits alone, and the next step takes the freed place");
+        Require(group.Counts == (1, 2, 2), "the short group counts as a merged write of two steps");
     }
 
     // A waiter cancelled before a group takes it leaves the queue and is never committed.

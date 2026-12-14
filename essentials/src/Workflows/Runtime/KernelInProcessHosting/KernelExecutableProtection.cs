@@ -168,8 +168,8 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             ? ProtectPublicationsAsync(starts, write, canCommit, token)
             : ProtectAndCommitAsync(starts, write, canCommit, token, token);
 
-    // The starts of several publications in one transaction, under the open protection row of each. A storage failure is
-    // retried within the budget, and each attempt calls the write again. False (a publication that no longer matches, a
+    // The starts of several publications in one transaction, under the open protection row of each. A write conflict is
+    // retried in a new transaction within the budget, and each attempt calls the write again. False (a publication that no longer matches, a
     // row that is not open, a refused write) commits nothing.
     // A group then commits its steps on their own, and a refused step of several publications tries again with one step
     // per publication (EfStore.RootWorker.cs), where each takes the single-publication path above with its own retries.

@@ -306,7 +306,7 @@ public sealed record CommitBatch(
 
 /// <summary>
 /// <c>Landed</c> is false when the fence matched nothing. <c>Seqs</c> are those of the inserted messages, in the order of
-/// the batch's turns and of each turn's <c>Sent</c>; a group commit hands each member its own slice by that order.
+/// the batch's turns and of each turn's <c>Sent</c>.
 /// </summary>
 public sealed record Committed(bool Landed, long Now, IReadOnlyList<long> Seqs)
 {
