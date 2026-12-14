@@ -45,6 +45,31 @@ public sealed class KernelRunVariablesTests
         Variable("v-input", "input", "mine", "String"),
         new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
 
+    [Theory]
+    [InlineData(Modes.Durable, "activity-level")]
+    [InlineData(Modes.Balanced, "boundary-level")]
+    public async Task A_waiting_runs_details_report_the_committed_execution_mode(string mode, string granularity)
+    {
+        var executable = Orders();
+        var workflow = NativeExecutableMapper.Map(executable);
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
+        var waiting = await NativeTurn.StartAsync(model, workflow, mode: mode);
+        for (var turn = 0; turn < 4 && waiting.Native.Waits.Count == 0; turn++)
+            waiting = await waiting.ResumeAsync(model);
+        Assert.Single(waiting.Native.Waits);
+
+        var reads = new Reads((Run("waiting", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true),
+            JsonSerializer.Serialize(waiting.Native)));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        var view = await DetailsAsync(shell, "waiting");
+
+        Assert.Equal("Suspended", view.Instance.Status);
+        Assert.Equal((mode, granularity), (view.PersistenceMode, view.InspectionGranularity));
+        Assert.Contains("Total=15", Describe(view));
+        Assert.Equal((Scope, new ActorRef("waiting")), Assert.Single(reads.StateReads));
+    }
+
     [Fact]
     public async Task A_suspended_run_and_an_ended_run_show_each_workflow_variables_current_value()
     {
@@ -118,15 +143,18 @@ public sealed class KernelRunVariablesTests
     }
 
     [Fact]
-    public async Task A_run_whose_executable_the_store_no_longer_holds_carries_no_variables()
+    public async Task A_run_can_report_its_committed_mode_without_its_executable_material()
     {
         var executable = Orders();
-        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
-        var reads = new Reads((Run("orphan", ActorStatus.Running, "gone@1", suspended: true), JsonSerializer.Serialize(waiting.Native)));
+        var reads = new Reads((Run("orphan", ActorStatus.Running, "gone@1", suspended: true),
+            JsonSerializer.Serialize(new NativeState { Mode = Modes.Durable })));
         using var shell = await ShellAsync(reads, executable, values: true);
 
-        Assert.Null((await DetailsAsync(shell, "orphan")).Variables);
-        Assert.Empty(reads.StateReads);
+        var view = await DetailsAsync(shell, "orphan");
+
+        Assert.Null(view.Variables);
+        Assert.Equal(("Durable", "activity-level"), (view.PersistenceMode, view.InspectionGranularity));
+        Assert.Equal((Scope, new ActorRef("orphan")), Assert.Single(reads.StateReads));
     }
 
     [Fact]
@@ -156,13 +184,14 @@ public sealed class KernelRunVariablesTests
         var header = new Kernel.WorkflowActor.WorkflowRunHeader(executable.Identity.ArtifactId, DefinitionId, true, null, null)
         {
             Model = NativeExecutionModel.ModelKey,
+            Ephemeral = activity,
             TestStart = new("scope", DateTimeOffset.UnixEpoch.AddYears(60), Tenant, "partition", "source",
                 activity ? IPublishedActivityTestRunReader.SourceKind : "WorkflowDraft", "source-id", null, "version", "artifact", "digest", null)
         };
         var run = new KernelRunReader.Run(KernelRunStates.From(view, header, executable.Identity, Tenant), header, executable, view,
             new KernelRuns(isolatedScope, _ => ValueTask.FromResult<IActorReads>(isolated)));
 
-        var frame = await new KernelRunVariables(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)))
+        var (_, frame) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)))
             .ReadAsync(run, CancellationToken.None);
 
         Assert.Empty(ordinary.StateReads);
