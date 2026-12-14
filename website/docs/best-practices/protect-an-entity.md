@@ -8,7 +8,7 @@ The usual answer is a reservation on the policy while the work on it continues. 
 
 ## What Elsa 4 does for you
 
-- If a start through the runtime API or a standalone HTTP trigger carries an idempotency key, the host starts the run once for that published version. A repeated request then does not compete with the original for the same entity.
+- If a start through the runtime API or a standalone HTTP trigger carries an idempotency key, the host starts the run once for that published version. A repeated request then does not compete with the original for the same entity. This holds while the host still keeps the key, one hour by default for the runtime API. A later repeat starts a new run. See [Survive a repeated request](repeat-safely.md).
 - Two runs of the same workflow are separate. Nothing in the host stops two runs that change the same entity, such as a policy, in another system.
 
 The host holds no business reservation. Its own locks protect its internal work for milliseconds. Other systems cannot see these locks. The locks do not last as long as the business work.
@@ -89,7 +89,7 @@ When you ask for Reserve and Release, give the entity and the longest reasonable
 
 - **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: releases on every way out of the work. *Not yet run by the default host.*
 - **Outcomes**: on the reserve and write activities.
-- **Start idempotency key**: makes sure that a repeated request does not compete with the original.
+- **Start idempotency key**: makes sure that a repeated request does not compete with the original, while the host keeps the key.
 - **Installed activities with child activities**: a scope activity built in code. It derives from Composite Activity and runs the steps that you put inside it.
 - **A scope activity that calls a system**: a scope activity with child activities and a connection or credential input, such as one that reserves and releases. *Not yet run by the default host.*
 

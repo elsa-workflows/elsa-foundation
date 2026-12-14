@@ -16,7 +16,7 @@ One place decides most of this: the HTTP endpoint that starts the process. The w
 - To design and to publish are separate permissions, for workflows and for decision tables.
 - The host removes the credential headers of a request before a workflow can read them.
 
-What Elsa does not do for you: an **HTTP Endpoint** with **Authorize** off is open to everyone. And nobody decides for you which permissions exist and who holds them.
+What Elsa does not do for you: the default host does not authorize an **HTTP Endpoint**. Every endpoint is open, and the host refuses a workflow that turns on **Authorize** or sets a **Policy**. A standalone HTTP trigger with **Source access** "Authenticated caller" admits only signed-in callers. And nobody decides for you which permissions exist and who holds them.
 
 ## Practice
 

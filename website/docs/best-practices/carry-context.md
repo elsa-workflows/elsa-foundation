@@ -79,7 +79,7 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **Correlation id**: the run gets it at the start or from **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
+- **Correlation id**: the run gets it when **Dispatch Workflow** starts it, or from **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)** or a Run JavaScript step. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
 - **Correlation id on a start through the runtime API**: the caller gives the correlation id in the start request. *Not yet run by the default host.*
 - **Workflow instance parameters**: an expression declares a parameter that reads the correlation id or the id of the run. The correlation id is empty if the run has none.
 - **Variables**: typed values that you declare on the workflow.

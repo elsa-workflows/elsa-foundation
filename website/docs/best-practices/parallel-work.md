@@ -15,7 +15,7 @@ Parallel work has two traps. First, the workflow engineer draws steps side by si
 - When paths write the same variable, the draft shows a warning that names the variable and the steps that write it.
 - If a write replaces a newer value of a variable, the host reports a lost update as a warning on the step.
 
-Elsa 4 does not do this for you: the warning does not stop the publication. The host does not decide which path must win. The host schedules parallel paths together. Each path continues when it has work to do. The paths are not threads.
+Elsa 4 does not do this for you: the warning does not stop the publication. The host does not decide which write to a shared variable must win. The host schedules parallel paths together. Each path continues when it has work to do. The paths are not threads.
 
 ## Practice
 

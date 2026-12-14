@@ -11,7 +11,7 @@ Such a job has a schedule, a selection ("which policies?") and work per item ("r
 - **Standalone triggers** keep the schedule apart from the diagram: a Cron trigger with a time zone, or a Timer trigger with an interval. A new trigger stays paused until you enable it. The operator can pause and enable it without a new version of the workflow. The trigger keeps a history of its deliveries.
 - After downtime, a schedule fires the occurrence that was due once. Then it continues with the next occurrence. It does not fire again each missed occurrence. If you enable a paused trigger again, it continues from the next future occurrence.
 - Every item run has its own [incidents](../glossary.md#incident) and its own [incident strategy](../glossary.md#incident-strategy). A failed item does not stop the others.
-- If a start through the runtime API or a standalone HTTP trigger carries an idempotency key, the host starts the run once for that published version.
+- If a start through the runtime API or a standalone HTTP trigger carries an idempotency key, the host starts the run once for that published version. This holds while the host still keeps the key, one hour by default for the runtime API. A later repeat starts a new run. See [Survive a repeated request](repeat-safely.md).
 
 What Elsa 4 does *not* do for you:
 
@@ -110,7 +110,7 @@ When you ask for a selection activity, give the source, the selection rule and t
 - **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
 - **[For Each](../reference/activities/control-flow/for-each.md)**: a loop over a small set inside one run.
 - **Incident strategies**: per workflow, what a fault does to the run.
-- **Start idempotency key**: a repeated start with the same key returns the first run.
+- **Start idempotency key**: a repeated start with the same key returns the first run, while the host keeps the key.
 
 ## Checks
 

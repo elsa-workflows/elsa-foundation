@@ -40,7 +40,7 @@ The record of a fault on a run, for the operator. It tells which step faulted, w
 
 ## Incident strategy
 
-The setting on a workflow that decides what a fault does to the run. The run stops, or the host records the incident and the run continues.
+The setting on a workflow that decides what a fault does to the run. The run stops. Or the host records the incident, the faulted step ends with no outcome, and the other paths of the run go on.
 
 ## Operation key
 
@@ -64,7 +64,7 @@ A sub-process drawn in the designer and published with a business name and a ver
 
 ## Script library
 
-A file of shared functions that expressions call under a namespace. The host loads the file. After a change, every workflow that calls the library gets the change at the next start of the host.
+A file of shared functions that expressions call under a namespace. The host loads the file. After a change, every workflow that calls the library gets the change when the shell starts again, for example after a restart of the host.
 
 ## Standalone trigger
 

@@ -15,7 +15,7 @@ The second quick way is a switch on the product name at every point that differs
 - **Dispatch Workflow** checks the inputs of a target picked from the list when you publish the caller.
 - A [reusable activity](../glossary.md#reusable-activity) shares steps between workflows.
 
-Elsa does not do this for you: Elsa does not compare workflows. It does not report copies that become different.
+Elsa does not do this for you: Elsa does not compare two different workflows. It does not report copies that become different.
 
 ## Practice
 

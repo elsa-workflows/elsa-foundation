@@ -89,7 +89,7 @@ flowchart LR
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: publication of the caller checks the typed inputs that the step gives to a target picked from the list. Its outcomes are Dispatched, Completed, Faulted and Cancelled. A start that fails faults the step. A child that the step waits for gives its outputs to the step and stops when the host cancels its parent.
 - **[Dispatch Workflow correlation](../reference/activities/runtime/dispatch-workflow.md)**: the dispatched run takes the caller's correlation id when the step gives none. An expression reads the correlation id of the run.
 - **[Event](../reference/activities/primitives/event.md)**: waits for a named event. Its result holds the payload.
-- **[Event correlation id](../reference/activities/primitives/event.md)**: limits which waiting runs a named event resumes.
+- **[Event correlation id](../reference/activities/primitives/event.md)**: the wait resumes only on an event with the same correlation id, or on one with no correlation id.
 - **[Publish Event](../reference/activities/primitives/publish-event.md)**: sends a named event with a payload. The host saves the event with the step and delivers it after the step, at least once.
 - **[Publish Event correlation id](../reference/activities/primitives/publish-event.md)**: gives the sent event the correlation id of the run that waits for it.
 - **Runs view**: filters runs by correlation id.
