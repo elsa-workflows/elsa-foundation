@@ -1463,8 +1463,14 @@ jobs:
         run: dotnet restore Elsa.Studio.slnx --locked-mode
         working-directory: studio
 
+      # Keep the Release configuration on support project references outside the Studio solution.
+      # The build-capable Reference Web publish already builds them in Release.
       - name: Build
-        run: dotnet build Elsa.Studio.slnx -c Release --no-restore "-p:Version=$STUDIO_PACKAGE_VERSION" "-p:SourceRevisionId=$GITHUB_SHA"
+        run: >-
+          dotnet build Elsa.Studio.slnx -c Release --no-restore
+          "-p:Version=$STUDIO_PACKAGE_VERSION"
+          "-p:SourceRevisionId=$GITHUB_SHA"
+          "-p:ShouldUnsetParentConfigurationAndPlatform=false"
         working-directory: studio
 
       - name: Test
