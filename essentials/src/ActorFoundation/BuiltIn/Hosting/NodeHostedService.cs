@@ -110,10 +110,13 @@ internal sealed class NodeHostedService(string displayName, string node, Action<
     // operator is told once that ownership is left to run out by its lease.
     private void DeadlineKilled(string deadline)
     {
-        if (Volatile.Read(ref _startup) is not { IsCompletedSuccessfully: true }) return;
-        if (Interlocked.Exchange(ref _killWarned, 1) == 1) return;
-        logger?.LogWarning($"The {{Deadline}} deadline killed the drain of {displayName} node {{Node}}: its ownership is left to run out by lease expiry.",
-            deadline, node);
+        if (Volatile.Read(ref _startup) is not { IsCompletedSuccessfully: true } startup) return;
+        if (Interlocked.Exchange(ref _killWarned, 1) == 1 || logger is null) return;
+
+        var stop = startup.Result.ObserveStop();
+        logger.LogWarning($"The {{Deadline}} deadline killed the drain of {displayName} node {{Node}}: its ownership is left to run out by lease expiry. " +
+            "Stop phase {StopPhase}. Tasks: pass={PassTask}, balance={BalanceTask}, heartbeat={HeartbeatTask}, beside={BesideTask}.",
+            deadline, node, stop.Phase, stop.Pass, stop.Balance, stop.Heartbeat, stop.Beside);
     }
 
     /// <summary>Runs in the shutdown after the node's stop; for witnesses of a shutdown fault raised outside the node.</summary>
