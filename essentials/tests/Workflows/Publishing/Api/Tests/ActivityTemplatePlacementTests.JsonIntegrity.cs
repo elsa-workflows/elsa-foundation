@@ -9,8 +9,10 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed partial class ActivityTemplatePlacementTests
 {
-    [Fact]
-    public async Task Placement_preserves_raw_compiled_scoped_variable_initial_bindings_while_routing_children()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Placement_preserves_scoped_variable_initial_bindings_and_private_structure_while_routing_children(bool typed)
     {
         const string raw = """{ "escaped" : "\u0061\/\u003c", "number" : 12345678901234567890123456789012345, "fraction" : 1.0, "nested" : [ null, { "CaseKey" : "v" } ] }""";
         var type = new ValueTypeDescriptor("Object");
@@ -18,13 +20,11 @@ public sealed partial class ActivityTemplatePlacementTests
         var declaration = new RuntimeVariableDeclaration("local", "Local", type, policy,
             new RuntimeInputBinding("local", type, policy, RuntimeInputBindingSource.Literal,
                 literal: ValueEnvelope.Inline(type, Json(raw), policy)));
-        var payload = JsonSerializer.SerializeToElement(new
-        {
-            activities = new[] { "leaf" },
-            variables = new[] { declaration }
-        }, JsonBaseline.Options);
+        var payload = typed
+            ? JsonSerializer.SerializeToElement(new { activities = new[] { "leaf" }, variables = new { privateData = "kept" } }, JsonBaseline.Options)
+            : JsonSerializer.SerializeToElement(new { activities = new[] { "leaf" }, variables = new[] { declaration } }, JsonBaseline.Options);
         var sequenceOverlay = new ExecutableActivityTemplateOccurrenceOverlay("1", Json("[]"),
-            new ExecutableActivityStructure("elsa.sequence.structure", "1.0.0", payload));
+            new ExecutableActivityStructure(typed ? "example.external-sequence" : "elsa.sequence.structure", "1.0.0", payload) { ScopeDeclarations = typed ? [declaration] : null });
         var graph = Template("raw-graph", "raw-graph-hash", Node("graph-root"),
         [
             new("sequence-definition", "sequence-version", "1.0.0", "raw-sequence", "raw-sequence-hash", "sequence", ActivityInvocationOrigin.Empty,
@@ -50,7 +50,10 @@ public sealed partial class ActivityTemplatePlacementTests
         var firstSequence = AssertPlaced(first);
         var secondSequence = AssertPlaced(second);
         Assert.NotEqual(firstSequence.ExecutableNodeId, secondSequence.ExecutableNodeId);
-        Assert.Equal(raw, payload.GetProperty("variables")[0].GetProperty("initialBinding").GetProperty("literal").GetProperty("inlineValue").GetRawText());
+        if (typed)
+            Assert.Equal("kept", payload.GetProperty("variables").GetProperty("privateData").GetString());
+        else
+            Assert.Equal(raw, payload.GetProperty("variables")[0].GetProperty("initialBinding").GetProperty("literal").GetProperty("inlineValue").GetRawText());
 
         async ValueTask<ActivityTemplatePlacement> Place(string call) => await placer.PlaceAsync(new(
             publications[0], graph, references[0],
@@ -61,11 +64,21 @@ public sealed partial class ActivityTemplatePlacementTests
         {
             var placedSequence = Assert.Single(Assert.Single(placement.Root.ChildSlots, slot => slot.Name == "activity-graph").Activities);
             var child = Assert.Single(Assert.Single(placedSequence.ChildSlots, slot => slot.Name == "Activities").Activities);
-            var structure = Assert.IsType<ExecutableActivityStructure>(placedSequence.Structure).Payload;
-            Assert.Equal(child.ExecutableNodeId, structure.GetProperty("activities")[0].GetString());
-            var compiled = structure.GetProperty("variables")[0];
-            Assert.Equal(raw, compiled.GetProperty("initialBinding").GetProperty("literal").GetProperty("inlineValue").GetRawText());
-            var variable = Assert.Single(structure.GetProperty("variables").Deserialize<RuntimeVariableDeclaration[]>(JsonBaseline.Options)!);
+            var structure = Assert.IsType<ExecutableActivityStructure>(placedSequence.Structure);
+            Assert.Equal(child.ExecutableNodeId, structure.Payload.GetProperty("activities")[0].GetString());
+            RuntimeVariableDeclaration variable;
+            if (typed)
+            {
+                Assert.Equal("kept", structure.Payload.GetProperty("variables").GetProperty("privateData").GetString());
+                variable = Assert.Single(structure.ScopeDeclarations!);
+            }
+            else
+            {
+                Assert.Null(structure.ScopeDeclarations);
+                var compiled = structure.Payload.GetProperty("variables")[0];
+                Assert.Equal(raw, compiled.GetProperty("initialBinding").GetProperty("literal").GetProperty("inlineValue").GetRawText());
+                variable = Assert.Single(structure.Payload.GetProperty("variables").Deserialize<RuntimeVariableDeclaration[]>(JsonBaseline.Options)!);
+            }
             Assert.Equal("local", variable.VariableKey);
             Assert.Equal(RuntimeInputBindingSource.Literal, variable.InitialBinding!.Source);
             Assert.Equal(raw, variable.InitialBinding.Literal!.InlineValue!.Value.GetRawText());

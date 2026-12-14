@@ -32,16 +32,17 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
 
     private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
 
-    // Only the modules that own this historical publication format opt into this reader.
     internal static IReadOnlyDictionary<string, RuntimeVariableDeclaration>? ScopeDeclarations(
         Contracts.ActivityRegistration registration, ExecutableNode source)
     {
-        if (registration.Descriptor.Structure?.SupportsScopedVariables != true ||
-            BridgeFor(registration)?.ActivityType.IsDefined(typeof(Contracts.ReadsPublishedScopeDeclarationsAttribute), inherit: false) != true)
-            return null;
+        if (registration.Descriptor.Structure?.SupportsScopedVariables != true) return null;
         try
         {
-            return DeclarationProjector.ProjectDeclarations(source);
+            if (source.Structure?.ScopeDeclarations is { } declared) return DeclarationProjector.ProjectDeclarations(declared);
+            // Only modules that own the historical publication format opt in to payload decoding.
+            return BridgeFor(registration)?.ActivityType.IsDefined(typeof(Contracts.ReadsPublishedScopeDeclarationsAttribute), inherit: false) == true
+                ? DeclarationProjector.ProjectDeclarations(source)
+                : null;
         }
         catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or NullReferenceException)
         {

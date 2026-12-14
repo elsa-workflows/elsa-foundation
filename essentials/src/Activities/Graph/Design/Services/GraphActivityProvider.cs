@@ -316,7 +316,7 @@ public sealed class GraphActivityProvider(
         var descriptorPayload = BuildBoundaryPayload(graph, request.Contract, nodes, directDependencies, completeNodes);
         var runtimeContract = BuildRuntimeContract(request, descriptorPayload);
         var localNodes = new List<ExecutableNode>();
-        var structures = new Dictionary<string, ActivityNodeStructure?>(StringComparer.Ordinal);
+        var structures = new Dictionary<string, ExecutableActivityStructure?>(StringComparer.Ordinal);
         var needsCompiler = nodes.Any(node => node.IsLocalIntrinsic || activityStructureService.ProjectScopedVariables(node.Activity).Count != 0);
         using var compilerScope = needsCompiler
             ? (scopeFactory ?? throw new InvalidOperationException("Compiling graph-local values requires the publishing input binding compiler.")).CreateScope()
@@ -370,13 +370,20 @@ public sealed class GraphActivityProvider(
             nodes.Sum(node => activityStructureService.ProjectScopedVariables(node.Activity).Count));
         var occurrences = nodes.Where(x => !x.IsLocalIntrinsic)
             .OrderBy(x => x.NodeId, StringComparer.Ordinal)
-            .Select(node => new ActivityTemplateOccurrenceCompilation(
-                node.NodeId,
-                EffectiveInputArray(node),
-                structures[node.NodeId],
-                // A body node's captures into graph variables; absent when it captures nothing.
-                ReadCarriedArray(node.Element, "outputs") is { } outputs && outputs.GetArrayLength() > 0 ? outputs : null)
-            { StructureInputs = OptionalInputProjection(node.Activity) })
+            .Select(node =>
+            {
+                var structure = structures[node.NodeId];
+                return new ActivityTemplateOccurrenceCompilation(
+                    node.NodeId,
+                    EffectiveInputArray(node),
+                    structure is null ? null : new ActivityNodeStructure(structure.Kind, structure.SchemaVersion, structure.Payload),
+                    // A body node's captures into graph variables; absent when it captures nothing.
+                    ReadCarriedArray(node.Element, "outputs") is { } outputs && outputs.GetArrayLength() > 0 ? outputs : null)
+                {
+                    StructureInputs = OptionalInputProjection(node.Activity),
+                    ScopeDeclarations = structure?.ScopeDeclarations
+                };
+            })
             .ToArray();
 
         return new ActivityTemplateCompilation(
@@ -1163,23 +1170,20 @@ public sealed class GraphActivityProvider(
         return null;
     }
 
-    private ActivityNodeStructure? CompileBodyStructure(GraphNode node, IActivityTemplateInputBindingCompiler? compiler)
+    private ExecutableActivityStructure? CompileBodyStructure(GraphNode node, IActivityTemplateInputBindingCompiler? compiler)
     {
         var structure = activityStructureService.CompileExecutableStructure(node.Activity);
+        if (structure is null) return null;
         var variables = activityStructureService.ProjectScopedVariables(node.Activity);
         var iterationValues = activityStructureService.ProjectIterationVariables(node.Activity).Select(value => value.ReferenceKey).ToArray();
-        if (structure is null || variables.Count == 0 && iterationValues.Length == 0 &&
-            (structure.Payload.ValueKind != JsonValueKind.Object || !structure.Payload.TryGetProperty(CompiledStructureFields.IterationValues, out _))) return structure;
-        var payload = structure.Payload.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.Clone(), StringComparer.Ordinal);
-        // Publishing owns this field: only the loop's projected iteration values may appear in it, never an owner's own.
-        payload.Remove(CompiledStructureFields.IterationValues);
-        if (variables.Count != 0)
-            payload["variables"] = compiler!.CompileGraphVariables(node.NodeId, variables);
-        // Same Publishing-owned field ExecutableNodeCompiler writes: a loop in a reusable body keeps its iteration
-        // values in the template, so the caller's placed-tree read admission can see them (#5849).
-        if (iterationValues.Length != 0)
-            payload[CompiledStructureFields.IterationValues] = JsonSerializer.SerializeToElement(iterationValues, NodeSerializerOptions);
-        return new ActivityNodeStructure(structure.Kind, structure.SchemaVersion, JsonSerializer.SerializeToElement(payload, NodeSerializerOptions));
+        if (CompiledStructureFields.UsesLegacyScopeEncoding(structure))
+        {
+            // Use Publishing's numeric enum wire format in the historical payload rather than the authored-node serializer.
+            var legacyDeclarations = variables.Count == 0 ? (JsonElement?)null : compiler!.CompileGraphVariables(node.NodeId, variables);
+            return CompiledStructureFields.Compile(structure, [], iterationValues, NodeSerializerOptions, legacyDeclarations);
+        }
+        var declarations = variables.Count == 0 ? [] : compiler!.CompileGraphVariableDeclarations(node.NodeId, variables);
+        return CompiledStructureFields.Compile(structure, declarations, iterationValues, NodeSerializerOptions);
     }
 
     private ExecutableNode CompileLocalSet(GraphNode node, VariableDefinition target, ActivityGraphManifest graph, IReadOnlyList<GraphNode> nodes, DesignActivityContract contract, IActivityTemplateInputBindingCompiler compiler)

@@ -53,7 +53,7 @@ public sealed class GraphNativeAssignmentCompilationTests
         Assert.Equal(ValueConversionOperation.NumericToString, binding.ConversionPlan.Operation);
         Assert.NotEqual(ownerId, result.ExecutableRoot.ExecutableNodeId);
         var overlay = Assert.Single(result.Occurrences);
-        var locals = overlay.Structure!.Payload.GetProperty("variables").Deserialize<RuntimeVariableDeclaration[]>(Options)!;
+        var locals = Assert.IsAssignableFrom<IReadOnlyList<RuntimeVariableDeclaration>>(overlay.ScopeDeclarations);
         Assert.Equal(new[] { "number", "text" }, locals.Select(local => local.VariableKey));
         Assert.All(locals, local => Assert.NotNull(local.InitialBinding));
     }

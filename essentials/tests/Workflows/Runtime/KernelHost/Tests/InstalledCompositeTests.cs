@@ -99,6 +99,38 @@ public sealed class InstalledCompositeTests
         Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
     }
 
+    [Fact]
+    public async Task An_external_composite_reopens_typed_scope_declarations_without_interpreting_private_structure()
+    {
+        var structure = Structure("tests.in-order.structure", new { variables = new { privateData = "kept" } }) with
+        {
+            ScopeDeclarations = [Variable("local", "Local", "before-wait")]
+        };
+        var reopenedStructure = JsonSerializer.Deserialize<ExecutableActivityStructure>(JsonSerializer.SerializeToElement(structure))!;
+        Assert.Equal("kept", reopenedStructure.Payload.GetProperty("variables").GetProperty("privateData").GetString());
+        var root = Composite("external-scope", InOrder, slots: [Slot("Steps",
+                WriteLine("before", VariableRead("text", "local", "external-scope")),
+                Intrinsic("write", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("local", "external-scope"),
+                    Literal(WorkflowIntrinsicInputKeys.Value, "after-wait", "String")),
+                Node("wait", Types.Event, [Literal("EventName", "continue", "String")]),
+                WriteLine("after", VariableRead("text", "local", "external-scope")))], structure: reopenedStructure);
+        var definition = Executable(root);
+        var (model, workflow, output) = Model(definition);
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Single(waiting.Native.Waits);
+        Assert.Single(waiting.Native.LexicalScopes!);
+        Assert.Equal(["before-wait"], Lines(output));
+
+        var (reopened, _, after) = Model(definition);
+        var resumed = await waiting.DeliverAsync(reopened, Resume("continue"));
+        Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
+        Assert.Equal(waiting.Instance.Ref, resumed.Instance.Ref);
+        Assert.Equal(["after-wait"], Lines(after));
+        Assert.Null(resumed.Native.LexicalScopes);
+    }
+
     [Theory]
     [InlineData("multiple", "Notify|Approved", false)]
     [InlineData("empty", "", false)]

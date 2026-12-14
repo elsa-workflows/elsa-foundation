@@ -59,16 +59,19 @@ public sealed partial class GraphActivityProviderTests
         };
         var provider = new GraphActivityProvider(structures,
             new ActivityContractAuthoringValidator(new RawGraphCapabilityCatalog()), services.GetRequiredService<IServiceScopeFactory>());
-        var manifest = RawGraphManifest("1", $$$"""{"kind":"opaque","schemaVersion":"1","payload":{"carried":{{{CarriedGraphJson}}}}}""");
+        var manifest = RawGraphManifest("1", $$$$"""{"kind":"opaque","schemaVersion":"1","payload":{"carried":{{{{CarriedGraphJson}}}},"variables":{"private":"keep"}}}""");
 
         var compilation = await provider.CompileAsync(new("definition", "type", "draft", 1, "1.0.0", RawGraphContract(),
             manifest, [CreateDependency("graph-root", "activity-ver-root", "graph-root", RawGraphContract())], "fingerprint"));
 
         Assert.Empty(compilation.Diagnostics);
-        var payload = Assert.Single(compilation.Occurrences).Structure!.Payload;
+        var occurrence = Assert.Single(compilation.Occurrences);
+        var payload = occurrence.Structure!.Payload;
         Assert.Equal(CarriedGraphJson, payload.GetProperty("carried").GetRawText());
-        Assert.Equal(variables.GetRawText(), payload.GetProperty("variables").GetRawText());
-        Assert.Equal(CarriedGraphJson, payload.GetProperty("variables")[0].GetProperty("initialBinding").GetProperty("literal").GetProperty("inlineValue").GetRawText());
+        Assert.Equal("keep", payload.GetProperty("variables").GetProperty("private").GetString());
+        var declaration = Assert.Single(occurrence.ScopeDeclarations!);
+        Assert.Equal("local", declaration.VariableKey);
+        Assert.Equal(CarriedGraphJson, declaration.InitialBinding!.Literal!.InlineValue!.Value.GetRawText());
     }
 
     [Theory]

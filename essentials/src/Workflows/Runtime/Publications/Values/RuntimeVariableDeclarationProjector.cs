@@ -32,6 +32,8 @@ public sealed class RuntimeVariableDeclarationProjector
         ArgumentNullException.ThrowIfNull(node);
         if (node.Structure is null)
             return EmptyDeclarations;
+        if (node.Structure.ScopeDeclarations is { } declared)
+            return ProjectDeclarations(declared);
 
         var projection = node.Structure.Payload.Deserialize<StructureVariablesProjection>(SerializerOptions)
             ?? throw new InvalidOperationException($"Executable node '{node.ExecutableNodeId}' has malformed variable declaration structure.");

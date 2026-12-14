@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
@@ -32,4 +33,14 @@ public sealed record ExecutableActivityStructure
     public string Kind { get; }
     public string SchemaVersion { get; }
     public JsonElement Payload { get; }
+
+    private readonly IReadOnlyList<RuntimeVariableDeclaration>? _scopeDeclarations;
+
+    /// <summary>The published engine declarations owned by this executable occurrence. Null denotes no separate declaration field, including retained legacy structures.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RuntimeVariableDeclaration>? ScopeDeclarations
+    {
+        get => _scopeDeclarations;
+        init => _scopeDeclarations = value is null ? null : Array.AsReadOnly(value.ToArray());
+    }
 }

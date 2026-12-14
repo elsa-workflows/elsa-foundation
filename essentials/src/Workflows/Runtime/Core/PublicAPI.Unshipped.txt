@@ -3407,6 +3407,8 @@ Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.Kind.get -> strin
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.Payload.get -> System.Text.Json.JsonElement
 const Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.PublishedIterationValuesProperty = "iterationValues" -> string!
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.ScopeDeclarations.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.RuntimeVariableDeclaration!>?
+Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.ScopeDeclarations.init -> void
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplate
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplate.ClosedTemplates.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplateIdentity!>!
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplate.CompatibilityMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!

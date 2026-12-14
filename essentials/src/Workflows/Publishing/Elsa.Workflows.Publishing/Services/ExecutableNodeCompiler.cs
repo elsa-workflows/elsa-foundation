@@ -1064,29 +1064,15 @@ public sealed class ExecutableNodeCompiler(
 
         if (structure.Payload.ValueKind != JsonValueKind.Object)
             throw new ArgumentException($"Activity node '{nodeId}' has a non-object executable structure payload.");
-        var hasVariables = structure.Payload.TryGetProperty("variables", out var variables) && variables.ValueKind != JsonValueKind.Null;
+        var authored = activityStructureService.ProjectScopedVariables(activity);
+        var declarations = inputBindingCompiler.CompileVariableDeclarations(nodeId, authored);
         var iterationValues = activityStructureService.ProjectIterationVariables(activity).Select(value => value.ReferenceKey).ToArray();
-        if (!hasVariables && iterationValues.Length == 0 && !structure.Payload.TryGetProperty(CompiledStructureFields.IterationValues, out _))
-            return new ExecutableActivityStructure(structure.Kind, structure.SchemaVersion, structure.Payload);
-        var payload = structure.Payload.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
-        // Publishing owns this field: only the loop's projected iteration values may appear in it, never an owner's own.
-        payload.Remove(CompiledStructureFields.IterationValues);
-        if (hasVariables)
-        {
-            var authored = variables.Deserialize<IReadOnlyCollection<VariableDefinition>>(DescriptorPayloadSerializer.Options)
-                ?? throw new ArgumentException($"Activity node '{nodeId}' has malformed variable declarations.");
-            var compiled = authored.Select(variable => CompileVariableDeclaration(nodeId, variable)).ToArray();
-            payload["variables"] = JsonSerializer.SerializeToElement(compiled, options: DescriptorPayloadSerializer.Options);
-        }
-        // A loop's iteration values travel with its compiled structure, so read admission can accept a body read
-        // pinned to the loop even where the authored document is gone, as in a placed reusable body (#5849).
-        if (iterationValues.Length != 0)
-            payload[CompiledStructureFields.IterationValues] = JsonSerializer.SerializeToElement(iterationValues, options: DescriptorPayloadSerializer.Options);
-
-        return new ExecutableActivityStructure(
-            structure.Kind,
-            structure.SchemaVersion,
-            JsonSerializer.SerializeToElement(payload, options: DescriptorPayloadSerializer.Options));
+        // Preserve the frozen compiled representation of the historical scope-owning structures.
+        var legacyDeclarations = CompiledStructureFields.UsesLegacyScopeEncoding(structure) &&
+            (declarations.Length != 0 || structure.Payload.TryGetProperty("variables", out var previous) && previous.ValueKind != JsonValueKind.Null)
+            ? JsonSerializer.SerializeToElement(declarations, DescriptorPayloadSerializer.Options)
+            : (JsonElement?)null;
+        return CompiledStructureFields.Compile(structure, declarations, iterationValues, DescriptorPayloadSerializer.Options, legacyDeclarations);
     }
 
     /// <summary>
