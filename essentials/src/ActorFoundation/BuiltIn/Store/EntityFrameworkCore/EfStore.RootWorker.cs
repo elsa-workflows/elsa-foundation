@@ -127,6 +127,8 @@ public sealed partial class EfStore
     {
         if (!postgres || Engine is not null || partition < 0 || await PartitionCountAsync(token) is not { } count || partition >= count)
             throw new InvalidOperationException("A generated-root owner requires an existing PostgreSQL partition.");
+        // Like BindWorkerNode, refuse an unqualified writer before the owner marks its first inbox row.
+        RequireQualifiedRootWriter();
         return (InstallWorkerScope(new(partition, [], discover: true)), count);
     }
 

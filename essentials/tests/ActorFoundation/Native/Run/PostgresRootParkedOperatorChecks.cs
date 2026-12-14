@@ -97,6 +97,11 @@ internal static class PostgresRootParkedOperatorChecks
         var main = new Set("parked", Open, owned, inBatch, tenant, stop);
         await main.InstallAsync(createTables: false);
         await RefuseRecoveredParkCommands();
+        if (shippedSet && !owned)
+        {
+            await main.RefusesEfWriterAsync();
+            return 0;
+        }
         await using var mainOwner = await main.OwnAsync();
         var probe = main.Probe;
         var early = await main.StartAsync("early");
@@ -3192,6 +3197,12 @@ internal static class PostgresRootParkedOperatorChecks
                 await _owner.RunAsync(stop);
                 await Task.Delay(10, stop);
             }
+        }
+
+        internal async Task RefusesEfWriterAsync()
+        {
+            await _ingress.SendAsync(tenant, new Contract.Target.Start(new(Probe.Type, "{}")), "refused", Contract.Kinds.Start, cancellationToken: stop);
+            await ShippedComposition.RefusesEfWriterAsync(Store(), open, stop);
         }
 
         internal async Task<Contract.ActorRef> StartAsync(string id, string typeData = "{}")
