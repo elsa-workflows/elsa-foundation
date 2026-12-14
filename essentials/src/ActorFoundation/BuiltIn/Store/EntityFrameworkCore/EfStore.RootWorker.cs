@@ -1112,10 +1112,12 @@ public sealed partial class EfStore
         if (row.Suspended != current.Suspended || inputs.Any(input => input.Operator is not null)) throw RootShape();
         if (settledJobs is not null)
         {
-            if (!(terminated || cancelled || timedFault || row.Status == InstanceStatus.Finished) || turn.Sent.Count != 0 || recalls is not null || row.Jobs is not null || turn.FoundationRootJobCompletion is not null ||
+            // A step's Cancel (#6739) also recalls the timers its run waited on, in the commit that settles its jobs.
+            if (!(terminated || cancelled || timedFault || row.Status == InstanceStatus.Finished) || turn.Sent.Count != 0 ||
+                recalls is not null && !cancelled || row.Jobs is not null || turn.FoundationRootJobCompletion is not null ||
                 values is not null || inputs.Any(input => input.Kind == Kinds.Job)) throw RootShape();
             return WithRootChildEffects(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
-                row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal,
+                row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
                 jobState: new(null, current.NextJobGeneration), terminalGrowth: header.TerminalGrowth, settledJobs: settledJobs),
                 childEffects, row.Parent);
         }

@@ -13,13 +13,18 @@ internal static class NativeLeafCancelChecks
 {
     private const string FirstTurn = "leaf-cancel-first-turn";
     private const string Siblings = "leaf-cancel-siblings";
+    private const string WithJob = "leaf-cancel-job";
 
     internal static void AddTo(WorkflowRegistry registry) => registry
         .Add(Wf.Workflow(FirstTurn, Wf.Sequence("steps", Wf.Node<CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran"))))
         .Add(Wf.Workflow(Siblings, Wf.Parallel("branches", null,
             Wf.Sequence("sibling", Wait("sibling-wait", "leaf-cancel-sibling"), Wf.SetOutput("sibling-after", "sibling", "ran")),
             Wf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-go"), Wf.Node<CancelStep>("cancel"),
-                Wf.SetOutput("after", "after", "ran")))));
+                Wf.SetOutput("after", "after", "ran")))))
+        .Add(Wf.Workflow(WithJob, Wf.Parallel("branches", null,
+            new Node("job", typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) },
+            Wf.Delay("timer", 600_000),
+            Wf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-job-go"), Wf.Node<CancelStep>("cancel")))));
 
     /// <summary>Starts both runs on the first owner: one cancels in its first turn, the other leaves two durable waits.</summary>
     internal static async Task<Contract.ActorRef> StartAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
@@ -28,6 +33,16 @@ internal static class NativeLeafCancelChecks
         var runtime = new WorkflowRuntime(ingress, reads);
         var first = await StartRunAsync(runtime, scope, FirstTurn, token);
         await RequireCancelledAsync(open, scope, reads, first, "a step that cancels in the run's first turn", token);
+
+        // A cancel beside a running timed job and a pending timer settles the job and recalls the timer in its terminal commit.
+        var withJob = await StartRunAsync(runtime, scope, WithJob, token);
+        while (await SubscriptionsAsync(open, scope, withJob, token) != 1 || await PendingAsync(open, scope, withJob, token) < 2)
+            await Task.Delay(25, token);
+        await ResumeAsync(ingress, scope, withJob, "leaf-cancel-job-go", token);
+        await RequireCancelledAsync(open, scope, reads, withJob, "a step that cancels beside a running timed job and a pending timer", token);
+        if (await PendingAsync(open, scope, withJob, token) != 0)
+            throw new InvalidOperationException("The cancelled run kept its timed job or its timer.");
+        Console.WriteLine("ok the cancel settles the running timed job and recalls the pending timer");
 
         var waiting = await StartRunAsync(runtime, scope, Siblings, token);
         while (await SubscriptionsAsync(open, scope, waiting, token) != 2) await Task.Delay(25, token);
@@ -94,6 +109,18 @@ internal static class NativeLeafCancelChecks
             """).SingleAsync(token);
     }
 
+    // The run's unfinished inbox rows: its job ticket and deadline, and its timer.
+    private static async Task<int> PendingAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+        CancellationToken token)
+    {
+        await using var db = open();
+        return await db.Database.SqlQuery<int>($"""
+            SELECT CAST(count(*) AS integer) AS "Value" FROM "Messages" pending
+            JOIN "Instances" run ON pending."Target" = run."Id"
+            WHERE run."FoundationReference" = {run.Id} AND run."FoundationTenant" = {scope.Tenant} AND NOT pending."Done"
+            """).SingleAsync(token);
+    }
+
     private static async Task<long> RevisionAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.ActorRef run,
         CancellationToken token)
     {
@@ -111,6 +138,16 @@ internal static class NativeLeafCancelChecks
         {
             if (await read() is { } result) return result;
             await Task.Delay(25, token);
+        }
+    }
+
+    [Background]
+    public sealed class HeldJob : Activity<string>
+    {
+        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        {
+            await Task.Delay(Timeout.Infinite, context.CancellationToken);
+            return Complete("unreachable");
         }
     }
 
