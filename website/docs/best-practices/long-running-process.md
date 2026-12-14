@@ -10,7 +10,7 @@ A run that lives that long meets problems that a short run never sees. It must s
 
 - The host saves a run at every long wait, fault and completion. A run that waits survives a restart and can continue on another host.
 - A run keeps the published version of the workflow it started with, and the versions of its reusable activities.
-- If you choose nothing, the [persistence mode](../glossary.md#persistence-mode) is the default of the host. If the host has no default, it is **Balanced**. The host uses the mode of the workflow for a run started through the runtime API, a standalone trigger or an Event start. A run that starts from an HTTP Endpoint, a Cron or Timer in the diagram, or Dispatch Workflow runs **Balanced**.
+- If you choose nothing, the [persistence mode](../glossary.md#persistence-mode) is the default of the host. If the host has no default, it is **Balanced**. The host uses the mode of the workflow for a run started through the runtime API, a standalone trigger or an Event start. A standalone trigger does not start an Ephemeral workflow. A run that starts from an HTTP Endpoint, a Cron or Timer in the diagram, or Dispatch Workflow runs **Balanced**.
 - Every run shows its **Timeline**: the saved steps, with the incident on the step that faulted.
 - Sometimes the host cannot safely deliver to a run. Then the host parks the run and keeps it until an operator acts.
 
@@ -43,7 +43,7 @@ The persistence mode decides how frequently the host saves, or commits, the data
 |---|---|---|
 | **Durable** | After every activity | A process with people in it, and a process in which a repeat after a crash must be as rare as possible. A step that writes still needs an operation key |
 | **Balanced** | At every wait, fault and completion, and after a number of activities. After a crash, the activities since the last save run again | A process in which it is safe to repeat each step |
-| **Ephemeral** | At every long wait, fault and completion. A short wait stays in memory for up to 5 seconds | Short runs that need no history. Not for a process that waits. In this mode, a **Create User Task** step faults, and the host refuses an Event start |
+| **Ephemeral** | At every long wait, fault and completion. A short wait stays in memory for up to 5 seconds | Short runs that need no history. Not for a process that waits. In this mode, a **Create User Task** step faults, the host refuses an Event start, and a standalone trigger does not start the workflow |
 
 ## Why
 
@@ -65,7 +65,7 @@ The persistence mode decides how frequently the host saves, or commits, the data
 ## In the workflow
 
 1. Draw each point where the process depends on another party as a wait. Use an event, a call-back, a task for a person or a Delay. See [Wait for something outside the workflow](wait-for-an-event.md) and [Hand a case to a person and continue](people-in-the-process.md).
-2. Open the **Properties** of the workflow. Choose the **Persistence mode**: **Durable**, **Balanced** or **Ephemeral**, as in the table above. In every mode, the host saves a fault, a completion and a long wait. In Ephemeral, a short wait stays in memory for up to 5 seconds, a **Create User Task** step faults, and the host refuses an Event start. The mode is part of the published version. A run keeps the mode that it started with.
+2. Open the **Properties** of the workflow. Choose the **Persistence mode**: **Durable**, **Balanced** or **Ephemeral**, as in the table above. In every mode, the host saves a fault, a completion and a long wait. In Ephemeral, a short wait stays in memory for up to 5 seconds, a **Create User Task** step faults, the host refuses an Event start, and a standalone trigger does not start the workflow. The mode is part of the published version. A run keeps the mode that it started with.
 3. After every wait, read again the values that can have changed. Read them from the owning system with the reference that you kept. Do not trust a copy from before the wait.
 4. Keep the variables few and small. The host writes the data of the run at every save.
 5. Give every wait a deadline path. A run without one can stay open for ever.

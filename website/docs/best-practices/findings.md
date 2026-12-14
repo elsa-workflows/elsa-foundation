@@ -34,6 +34,8 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | Variable write history and overwrites in the Variables tab | `audit-trail.md`, `carry-context.md`, `parallel-work.md` |
 | Recorded step values and outcomes in the inspection of a run | `audit-trail.md`, `measure-the-process.md`, `test-and-mock.md`, `carry-context.md` |
 | The persistence mode of the workflow for a run that starts from an HTTP Endpoint, a Cron or Timer in the diagram, or Dispatch Workflow | `long-running-process.md` |
+| Input checks and defaults when Dispatch Workflow, an HTTP Endpoint or an Event starts a workflow | `validate-input.md` |
+| A correlation id in a start request through the runtime API | `carry-context.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access

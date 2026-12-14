@@ -8,7 +8,7 @@ The usual answer is one "context" object. A step makes it at the start. Each sub
 
 ## What Elsa 4 does for you
 
-- Each run has an id. A run that starts with a [correlation id](../glossary.md#correlation-id) has it from the first step.
+- Each run has an id. A run that **Dispatch Workflow** starts has a [correlation id](../glossary.md#correlation-id) from the first step. Every other run gets one from **Set Correlation Id**.
 - A workflow that **Dispatch Workflow** starts gets the correlation id of the run that started it. This is not so if the step gives it another correlation id.
 - Each step can read the correlation id and the id of the run through a workflow instance parameter. Inside a [reusable activity](../glossary.md#reusable-activity), the same parameter reads the run that uses the activity.
 - The run history keeps which steps ran and in which order.
@@ -80,6 +80,7 @@ flowchart LR
 ## Elsa 4 capabilities used
 
 - **Correlation id**: the run gets it at the start or from **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
+- **Correlation id on a start through the runtime API**: the caller gives the correlation id in the start request. *Not yet run by the default host.*
 - **Workflow instance parameters**: an expression declares a parameter that reads the correlation id or the id of the run. The correlation id is empty if the run has none.
 - **Variables**: typed values that you declare on the workflow.
 - **Container variables**: a variable declared on a container, such as a loop body. Inside a container, the host uses the nearest declaration of a name. *Not yet run by the default host.*

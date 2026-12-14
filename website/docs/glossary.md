@@ -32,7 +32,7 @@ The record that a step did not work, for example because a system did not answer
 
 ## Host function
 
-A named value or a small function, such as a setting, that the platform team gives to expressions under a namespace. It takes and returns plain data. A step reads it when the step runs.
+A named value or a small function, such as a setting, that the platform team gives to JavaScript expressions under a namespace. It takes and returns plain data. A step reads it when the step runs.
 
 ## Incident
 
@@ -44,7 +44,7 @@ The setting on a workflow that decides what a fault does to the run. The run sto
 
 ## Operation key
 
-The fixed key that the host gives each step. The key stays the same when the step runs again after the host stops unexpectedly. An activity that writes to another system sends the key with its call, so that the other system can ignore the repeat. The canvas does not show whether an activity uses the key. An activity that uses it says "safe to repeat" in its description.
+The fixed key that the host gives each step. The key stays the same when the step runs again after the host stops unexpectedly. An activity that writes to another system sends the key with its call, so that the other system can ignore the repeat. The canvas does not show whether an activity uses the key. An activity that uses it says "safe to repeat" in its description. **Send HTTP Request** sends the key in the `Idempotency-Key` header, unless the step sets that header.
 
 ## Outcome
 

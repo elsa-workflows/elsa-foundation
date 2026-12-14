@@ -247,7 +247,9 @@
         "write-http-response",
         "input-options"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Input checks and defaults on every start"
+      ],
       "buildingBlocks": [
         {
           "name": "A validation activity, such as \"Validate application\" or one general \"Validate against schema\", with the outcomes Valid and Invalid and a typed list of findings",
@@ -943,6 +945,7 @@
         "run-history"
       ],
       "notYetOnDefaultHost": [
+        "Correlation id on a start through the runtime API",
         "Container variables",
         "Variable write history",
         "Recorded step values and outcomes"

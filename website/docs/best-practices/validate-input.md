@@ -11,7 +11,8 @@ The sender must hear what is wrong, all of it, in one answer. The process must n
 The host does part of the checks before your workflow runs:
 
 - **HTTP Endpoint** refuses a body that it cannot read (400) and a body that is too large (413). It also refuses a content type that it does not read (415).
-- The host refuses to start a workflow if a required input is missing or a value has the wrong type. It also refuses the start if the workflow does not declare an input name.
+- On a start through the runtime API, a standalone trigger or a Test Run, the host refuses to start a workflow if a required input is missing or a value has the wrong type. It also refuses the start if the workflow does not declare an input name. It fills the defaults of inputs that the start does not give.
+- Publication of a workflow with **Dispatch Workflow** checks the literal inputs that the step gives to a target picked from the list.
 - A standalone HTTP trigger that maps a request to inputs answers the same input findings with 400.
 - The host refuses to publish an activity whose required input has no value.
 
@@ -83,6 +84,7 @@ A validation result must be a typed list, not a text that callers search. See [E
 
 - **Outcomes**: the activity declares Valid and Invalid. The host checks them when you publish the workflow.
 - **Typed inputs**: workflow and activity inputs have a type, a Required mark and a default. The host refuses a start with a missing input or an input of the wrong type, before the first step.
+- **Input checks and defaults on every start**: the host also checks the inputs and fills the defaults when **Dispatch Workflow**, an HTTP Endpoint or an Event starts the workflow. *Not yet run by the default host.*
 - **Pick lists on inputs**: you select the schema name from a list that the host supplies.
 - **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)**: refuses unreadable and oversized requests before the workflow starts.
 - **[HTTP Endpoint upload checks](../reference/activities/http/http-endpoint.md)**: the host refuses an upload outside the file limits of the endpoint with 413 or 415, before the workflow starts.

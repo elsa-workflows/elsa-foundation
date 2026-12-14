@@ -12,6 +12,7 @@ The quick way puts that work in the workflow. Then each call to a system adds fi
 
 - A named [connection](../glossary.md#connection) holds the address and the credentials of a system. The host reads the connection when it sends the request.
 - A secret store keeps the credentials. Logs, outputs and errors do not show them.
+- **Send HTTP Request** sends the [operation key](../glossary.md#operation-key) of the step in the `Idempotency-Key` header, unless the step sets that header. The other system must still check it.
 - A connector activity with an OAuth 2 connection gets its token. It gets a new token when necessary.
 - **Send HTTP Request** gives each expected status code its own outcome. For all other answers, it has the outcomes **Failed**, **Timeout**, **Unmatched status code** and **ResponseTooLarge**.
 - If a call has no timeout, the timeout is 60 seconds.
