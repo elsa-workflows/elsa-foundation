@@ -1006,10 +1006,17 @@ class ActivityDataCompositionTests(unittest.TestCase):
         acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', set(acceptance.INSTALLED_ACTIVITY_JOURNEYS))
         self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
         backend = copy.deepcopy(original)
-        acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', set(acceptance.PROOF_TYPE_JOURNEYS))
+        acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', {'complete typed collection items in JavaScript'})
         self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
         self.assertTrue(acceptance.PROOF_TYPE_JOURNEYS <= acceptance.NORMAL_JOURNEYS)
         self.assertFalse(acceptance.PROOF_TYPE_JOURNEYS & acceptance.DATA_JOURNEYS)
+        for journey in ('Double activity output binds to text', 'repair scoped JavaScript references'):
+            with self.subTest(journey=journey):
+                backend = copy.deepcopy(original)
+                acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', {journey})
+                features = backend['CShells']['Shells']['default']['Features']
+                self.assertIn('ActivityDataSelectionProofTypes', features)
+                self.assertTrue(features['WorkflowDesignValidations']['MemberReads'])
 
     def test_live_minimal_graph_and_descriptors_are_non_vacuous(self):
         observation = {'features': [

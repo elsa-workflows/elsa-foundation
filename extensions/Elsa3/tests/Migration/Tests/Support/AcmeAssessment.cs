@@ -10,7 +10,7 @@ namespace Elsa3.Migration.Tests.Support;
 internal static class AcmeAssessment
 {
     /// <summary>The definition's entry in the report, cloned so it outlives the report document.</summary>
-    public static async Task<JsonElement> AssessAsync(string activity, string variables = "", bool reusable = false)
+    public static async Task<JsonElement> AssessAsync(string activity, string variables = "", bool reusable = false, string? localSettings = null)
     {
         return await AssessDefinitionAsync($$"""
             {
@@ -20,13 +20,16 @@ internal static class AcmeAssessment
               "root": { "id": "Flowchart1", "nodeId": "Workflow1:Flowchart1", "name": "Flowchart1", "type": "Elsa.Flowchart", "version": 1,
                 "activities": [{{activity}}], "connections": [], "variables": [] }
             }
-            """);
+            """, localSettings);
     }
 
     /// <summary>The same over a whole definition, for a test that needs more than one activity or another root.</summary>
-    public static async Task<JsonElement> AssessDefinitionAsync(string definition)
+    public static async Task<JsonElement> AssessDefinitionAsync(string definition, string? localSettings = null)
     {
         using var host = new TestHostFolder();
+        if (localSettings is not null)
+            host.WriteLocalSettings(localSettings);
+
         var export = Path.Combine(host.Root, "export");
         Directory.CreateDirectory(export);
         File.WriteAllText(Path.Combine(export, "acme-orders.json"), definition);

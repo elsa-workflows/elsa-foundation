@@ -7,6 +7,7 @@ using System.Text.Json;
 using CShells;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Api.AspNetCore;
+using Elsa.Expressions;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
@@ -246,7 +247,8 @@ public sealed partial class KernelPublishedExecuteTests
         builder.Services.AddSingleton<IWellKnownTypeRegistry, FixtureTypes>();
         builder.Services.AddSingleton(new ShellSettings(new ShellId("default")));
         var expressions = new FixtureExpressions();
-        builder.Services.AddSingleton<IPortableExpressionEvaluator>(expressions);
+        new ExpressionsFeature().ConfigureServices(builder.Services);
+        builder.Services.AddSingleton<IPortableExpressionHandler>(expressions);
         var scripts = new BlockingScript();
         if (inline || recordEphemeralTestCompletion is false) builder.Services.AddSingleton<IJavaScriptScriptEvaluator>(scripts);
         builder.Services.AddSingleton(new WorkflowHttpEndpointSettings("/fixture/workflows", TimeSpan.FromSeconds(3), 4096,
@@ -1928,9 +1930,10 @@ public sealed partial class KernelPublishedExecuteTests
         Node("reply", Types.WriteHttpResponse, [Literal("Body", "recovered", "String")])
     ];
 
-    private sealed class FixtureExpressions : IPortableExpressionEvaluator
+    private sealed class FixtureExpressions : IPortableExpressionHandler
     {
         public volatile bool IsAvailable;
+        public string Language => "JavaScript";
 
         public ValueTask<JsonElement> EvaluateAsync(ExpressionEvaluationRequest request) => IsAvailable
             ? ValueTask.FromResult(JsonSerializer.SerializeToElement("recovered"))

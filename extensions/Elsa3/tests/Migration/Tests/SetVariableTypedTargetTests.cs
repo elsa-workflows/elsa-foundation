@@ -63,7 +63,9 @@ public sealed class SetVariableTypedTargetTests
     {
         var set = """{ "id": "Set", "nodeId": "Workflow1:Set", "name": "Set", "type": "Elsa.SetVariable", "version": 1, "variable": { "id": "v1", "name": "Claim", "typeName": "String" }, "value": { "typeName": "Object", "expression": { "type": "Liquid", "value": "claim {{ Variables.ClaimType }}" } } }""";
 
-        var definition = await AssessAsync(set, Variables("String"));
+        var definition = await AssessAsync(set, Variables("String"), localSettings: """
+            { "CShells": { "Shells": { "default": { "Features": { "Liquid": {} } } } } }
+            """);
 
         Assert.True(Published(definition), definition.GetRawText());
         Assert.Empty(Errors(definition));
