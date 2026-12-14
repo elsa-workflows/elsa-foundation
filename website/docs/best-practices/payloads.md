@@ -48,7 +48,7 @@ flowchart LR
 
 - **The host stores what a workflow keeps with the run.** That is each variable, each output and the inputs of each activity.
 - **The host writes a large value again with each save.** Runs become slower while the process continues.
-- **All people who can open a run can read a key in it.** The key also stays in stored runs after it is rotated.
+- **Each person who may inspect the values of a run can read a key in it.** The key also stays in stored runs after it is rotated.
 - **Personal data in a run stays as long as the run history.** That is often longer than the process needs it.
 - **A mask hides a value. It does not remove it.** The host still stores a masked value with the run.
 
@@ -96,10 +96,10 @@ A credential input accepts a secret reference or nothing. The host reads a secre
 
 ## Elsa 4 capabilities used
 
-- **Secrets**: a secret store keeps the secrets. The host reads a secret binding on a credential input at each activation. The run records the reference and a "withheld" marker.
-- **Masking**: the host masks a value from a secret in the faults, incidents and logs that it writes.
+- **Secrets**: a secret store keeps the secrets. The host reads a secret binding on a credential input at each activation. The published workflow keeps only the reference. The run never holds the value.
+- **Masking**: the host masks a value from a secret in the faults and incidents that it records.
 - **Refused secret bindings**: the host refuses to publish a secret on any input that is not a credential input of an activity built in code.
-- **Sensitive inputs**: the activity declares them. The host masks their values in views and logs.
+- **Sensitive inputs**: the activity declares them. The host keeps their values out of the warnings that it shows.
 - **Credential inputs**: an activity built in code declares them. They accept only a secret reference.
 - **Request size limit of the host**: the host refuses a request body above the limit with 413 before the workflow starts.
 - **[HTTP Endpoint upload checks](../reference/activities/http/http-endpoint.md)**: the host checks the file size and the allowed types before the workflow starts.

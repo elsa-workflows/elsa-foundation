@@ -27,7 +27,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | Variables declared on a container | `carry-context.md` |
 | Needs attention and the Incident health filter on the list of runs | `operate-and-recover.md`, `measure-the-process.md` |
 | Retry on an incident: a faulted run waits at the failed step for an operator | `operate-and-recover.md` |
-| An OAuth 2 connection on Send HTTP Request or on a connector activity | `call-a-system.md` |
+| Send HTTP Request with an OAuth 2 connection | `call-a-system.md` |
 | The Workflow run health widget | `measure-the-process.md` |
 | The Issues tab: the incidents of a run in one list, with a suggested next step | `operate-and-recover.md`, `long-running-process.md` |
 | A record of who did an operator action, when and why | `operate-and-recover.md` |
@@ -36,6 +36,8 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | The persistence mode of the workflow for a run that starts from an HTTP Endpoint, a Cron or Timer in the diagram, or Dispatch Workflow | `long-running-process.md` |
 | Input checks and defaults when Dispatch Workflow, an HTTP Endpoint or an Event starts a workflow | `validate-input.md` |
 | A correlation id in a start request through the runtime API | `carry-context.md` |
+| Evaluate Decision in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or Dispatch Workflow starts | `decide.md`, `vary-per-product.md`, `scope-a-process.md`, `audit-trail.md`, `people-in-the-process.md`, `caller-identity.md` |
+| Reassign a user task | `people-in-the-process.md`, `deadlines.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access

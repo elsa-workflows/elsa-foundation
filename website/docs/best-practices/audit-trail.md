@@ -15,7 +15,7 @@ For every run, the host keeps:
 - the timeline of the run: which activities started, completed, faulted or were cancelled, in which order and when;
 - per activity: its incidents;
 - the [incidents](../glossary.md#incident) of the run;
-- per user task: who claimed, reassigned and completed it, the chosen action, and the time.
+- per user task: who claimed and completed it, the chosen action, and the time.
 
 This is the technical history. By default the host keeps it. The operator can set how long the host keeps finished, cancelled and faulted runs. A question can come a year later. Do not expect that the history is still there then.
 
@@ -102,7 +102,8 @@ When you ask for a recording activity, give the list of business events and the 
 - **Variable write history**: every applied write per variable, with the step that wrote it, and the writes that overwrote a concurrent path, in the Variables tab of a run. *Not yet run by the default host.*
 - **User task history**: person, operation, action and time.
 - **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: the result and the rules that produced it. The host pins the version of the decision table when you publish the workflow.
-- **[Log](../reference/activities/primitives/log.md)**: message, level, category, arguments and attributes. The host writes it to its logging with the run id. A Log step never makes its workflow fail.
+- **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
+- **[Log](../reference/activities/primitives/log.md)**: message, level, category, arguments and attributes. The host writes it to its logging with the run id. A failure to write the entry never makes the step fail.
 - **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: runs the steps inside it. If a later step fails, it undoes the completed ones. *Not yet run by the default host.*
 
 ## Checks

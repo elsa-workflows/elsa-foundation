@@ -117,7 +117,7 @@ When you ask for a connector activity, say which failures of the system can pass
 - **Compensation operator actions**: Retry, Resolve and Abandon recovery on a waiting compensation. *Not yet run by the default host.*
 - **Cancel run**: an operator cancels a running or suspended run from the header of the run, from the Runs list or through the API.
 - **Park and recovery**: a parked run keeps its state and its deliveries. Recover continues it. The retention rule does not remove parked runs.
-- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: has a Timeout input and the outcomes Done, Failed, Timeout, "Unmatched status code" and ResponseTooLarge. It does not retry a failed call.
+- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: has a Timeout input and the outcomes Done, Failed, Timeout and ResponseTooLarge. With expected status codes, each code is an outcome and "Unmatched status code" replaces Done. It does not retry a failed call.
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: if the parent waits for a child run, the host cancels the child run with its parent.
 - **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: retries a failed compensation automatically, with a set number of attempts and back-off, before it asks an operator. *Not yet run by the default host.*
 - **[HTTP Endpoint reply deadline](../reference/activities/http/http-endpoint.md)**: a host setting of 30 seconds by default. If a run does not answer in time, the caller gets 408.

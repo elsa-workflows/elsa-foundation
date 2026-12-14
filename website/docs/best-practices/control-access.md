@@ -109,7 +109,7 @@ See [Extending the toolbox](extending-the-toolbox.md).
 ## Elsa 4 capabilities used
 
 - **[HTTP Endpoint authorization](../reference/activities/http/http-endpoint.md)**: with Authorize off the endpoint is open. With Authorize on and no policy, the endpoint admits any authenticated caller. With a policy, the caller must satisfy it. A caller that fails gets 401. If the host cannot find a policy, the endpoint answers 500, with the policy name in the log. *Not yet run by the default host.*
-- **Permission policies**: the host checks a policy name that starts with `Elsa.Permission:` against the permissions of the caller, with no policy in host code.
+- **Permission policies**: the host checks a policy name that starts with `Elsa.Permission:` against the permissions of the caller, with no policy in host code. A workflow uses it on the Policy of an HTTP Endpoint. *Not yet run by the default host.*
 - **Roles and permissions**: a permission names a resource and a verb. Roles hold permissions. A wildcard covers an area.
 - **Claim mapping and provisioning**: what an external identity provider says about a caller becomes Elsa roles.
 - **Standalone HTTP trigger**: a trigger that you manage apart from the workflow. Its **Source access** is "Authenticated caller", the default, or "Public endpoint". Each workflow has its own invocation grant.

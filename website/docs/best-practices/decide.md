@@ -12,7 +12,7 @@ The quick way puts the routing in the diagram and the criteria in a script, a se
 
 - **If** and **Switch** for paths that depend on a value that is already known.
 - [Decision tables](../glossary.md#decision-table): named, with typed inputs and outputs, ordered rules, hit policies, saved test cases and published versions that do not change.
-- **Evaluate Decision** returns the result, the rules that produced it and a content hash, with the outcomes **Done**, **NoMatch** and **Refused**.
+- In a run that a signed-in user starts through the runtime API, and in a Test Run, **Evaluate Decision** returns the result, the rules that produced it and a content hash, with the outcomes **Done**, **NoMatch** and **Refused**. In a run that starts another way, the step faults.
 - When you publish the workflow, the host pins the version of the decision table that you selected on the step.
 
 Elsa does not do this for you: the result carries no version number. To explain a decision later, record the version that you selected on the step.
@@ -41,7 +41,7 @@ flowchart LR
 - **The owner of the rules must be able to read them.** The domain expert who owns the criteria cannot review them in a script, a service or a database procedure.
 - **A named answer survives a change of codes.** "Accepted" has the same meaning when the system behind it changes its status numbers.
 - **One question answered in one place gives one answer.** If three workflows ask a question with three sets of criteria, the answers become different.
-- **A table has versions and test cases.** You publish a change as a new version and test it against the saved cases. The workflow keeps the table version that was current when you published the workflow. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
+- **A table has versions and test cases.** You publish a change as a new version and test it against the saved cases. With the selection "latest", the workflow keeps the table version that was current when you published the workflow. With an exact selection, it keeps that version. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
 
 ## Rules
 
@@ -97,6 +97,7 @@ When you ask for a decision activity, give the question and the answers as outco
 - **[If](../reference/activities/control-flow/if.md)** and **[Switch](../reference/activities/control-flow/switch.md)**: paths, with the modes **Match first** and **Match any**.
 - **Decisions**: named decision tables with typed inputs and outputs, ordered rules, a hit policy and saved test cases. A published version does not change. DMN import and export cover the supported table profile.
 - **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: returns the result, the rules that produced it and a content hash. Its outcomes are Done, NoMatch and Refused. The host pins the version of the decision table when you publish the workflow.
+- **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
 - **Evaluate Decision inputs from run data**: a decision input that comes from a variable, a step result or an expression. The host takes a literal or an unprotected workflow input. *Not yet run by the default host.*
 - **Outcomes**: activities and reusable activities declare them. **[Complete](../reference/activities/runtime/complete.md)** can give a computed outcome.
 

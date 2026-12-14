@@ -102,6 +102,7 @@ See [Extending the toolbox](extending-the-toolbox.md).
 - **[Create User Task](../reference/activities/primitives/create-user-task.md)**: a task with a title and an assignee or a group. Its actions become outcomes. It shows a form with a prefill.
 - **Computed task fields**: any input of Create User Task that comes from the data of the run, such as a title, a prefill or an assignee. *Not yet run by the default host.*
 - **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: a decision table as the automatic form of a decision.
+- **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: starts the process of another owner, and waits for it if you set it to wait.
 - **Folders, tags and controlled tags**: a home for the workflow and an owner that you can filter on.
 

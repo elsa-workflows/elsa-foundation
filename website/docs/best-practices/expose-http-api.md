@@ -112,8 +112,8 @@ See [Extending the toolbox](extending-the-toolbox.md).
 - **[HTTP Endpoint request timeout and request size limit](../reference/activities/http/http-endpoint.md)**: a lower timeout or size limit for one endpoint. A higher value has no effect.
 - **[HTTP Endpoint upload checks](../reference/activities/http/http-endpoint.md)**: file limits that the host checks before the workflow starts.
 - **[Write HTTP Response](../reference/activities/http/write-http-response.md)**: the status code, the headers and a body of any JSON value. The host infers the content type from the body. It does not end the workflow.
-- **Fixed answers for failures**: the host answers 500 for a fault, 408 for the deadline and 204 for no response. It answers 404 for no route. It answers 400 or 413 for a body that it cannot accept.
-- **Standalone triggers**: HTTP, Event, Timer and Cron triggers that you manage apart from the diagram. Each maps the request to inputs and has a source access. You can enable or pause each one and see its delivery history.
+- **Fixed answers for failures**: the host answers 500 for a fault, 408 for the deadline and 204 for no response. It answers 404 for no route. It answers 400, 413 or 415 for a body that it cannot accept.
+- **Standalone triggers**: HTTP, Event, Timer and Cron triggers that you manage apart from the diagram. Each maps the request to inputs. An HTTP trigger also has a source access. You can enable or pause each one and see its delivery history.
 - **Reusable activities**: the process drawn once, with declared inputs and outcomes, used as one step.
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: starts the process as its own run, with or without waiting.
 - **Send HTTP test request**: calls the published endpoint from the designer.

@@ -6,15 +6,15 @@ This page is for the platform team: the people who build the building blocks tha
 
 | Kind | Use it for | How |
 |---|---|---|
-| Activity | One technical capability with typed inputs, a typed result and declared outcomes | A class based on `Activity<TResult>`, with `[Activity]`, `[ActivityInput]` and `[Version]`. The host finds the activities in a loaded assembly and shows them in the toolbox |
-| Connector activity | An activity that calls another system | The connector template (`dotnet new elsa-connector`), based on `ConnectorActivity<TResult>`. It declares its connection with `[ActivityConnection]` and applies it with `ApplyConnectionAsync` before it sends. The test project uses `ConnectorHarness` with in-memory connections and secrets |
+| Activity | One technical capability with typed inputs, a typed result and declared outcomes | A class based on `Activity<TResult>`, with `[Activity]`, `[ActivityInput]` and `[Version]`. A shell feature of the package registers each activity with `AddActivity<T>()` or a `RuntimeActivityRegistration`, and `shells.json` composes the feature. Then the host shows it in the toolbox and runs it |
+| Connector activity | An activity that calls another system | The connector template (`dotnet new elsa-connector`), based on `ConnectorActivity<TResult>`. It declares its connection with `[ActivityConnection]` and applies it with `ApplyConnectionAsync` before it sends. Add a shell feature that registers the activity. The test project uses `ConnectorHarness` with in-memory connections and secrets |
 | Connection | The address and credentials of a system, by name | A named connection in the host, of the right type, with its credentials in a secret store |
 | Host function | A named value or a small pure function for JavaScript expressions and Run JavaScript, such as a setting | A host function declaration under a namespace prefix. It takes and returns plain data |
 | Script library | Shared functions that workflow engineers call from expressions | A file of functions registered under a namespace in the host's settings |
 | Pick list | A fixed set of valid values on an input, such as product codes or connection names | Options on the activity input, or an options provider when the list comes from data |
 | Decision activity | A decision that a decision table cannot hold | An activity whose outcomes are the business answers |
 | Undo activity | The reverse of an activity that writes | A second activity, designed together with the first |
-| Permission | A business permission that an endpoint, a user task or a role refers to | A permission registered with the host. Roles hold permissions |
+| Permission | A business permission that a role holds and that an endpoint refers to | A permission registered with the host. Roles hold permissions |
 
 ## Rules for every activity you build
 
@@ -29,7 +29,7 @@ This page is for the platform team: the people who build the building blocks tha
 
 ## What the default host does not run yet
 
-The default host refuses to publish a workflow with an installed activity that waits. An installed activity that runs in the background, or that has a connection or credential input, runs. Its connection or secret resolves only when the host composes connections and secret resolution. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. It must run in the turn, and it must not have a connection or credential input. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
+The default host refuses to publish a workflow with an installed activity that no composed feature registers, or that waits. An installed activity that runs in the background, or that has a connection or credential input, runs. Its connection or secret resolves only when the host composes connections and secret resolution. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. It must run in the turn, and it must not have a connection or credential input. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
 
 ## What each page asks of you
 

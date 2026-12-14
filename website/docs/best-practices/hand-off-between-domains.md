@@ -41,7 +41,7 @@ flowchart LR
 
 - **A caller that does not learn the answer reports a result that it does not have.** In the example, the caller reports the claim as complete while the registration failed.
 - **The receiving domain owns its process.** If the caller builds the internal messages of the receiver, each change inside the receiver breaks the caller.
-- **The host links the runs.** A dispatch carries the correlation id and shows the caller and the child together. A call over HTTP to your own host goes around the dispatch. The host then does not link the two runs and does not carry the correlation id. The caller sees a status code where it could see an outcome.
+- **The host links the runs.** A dispatch carries the correlation id, so a filter on the correlation id shows the caller and the child together. A call over HTTP to your own host goes around the dispatch. The host then does not link the two runs and does not carry the correlation id. The caller sees a status code where it could see an outcome.
 - **A hand-off is a contract.** The request, the result and the event names are what the other domain promised. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
 
 ## Rules
@@ -86,7 +86,7 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: the host checks the typed inputs against the target. Its outcomes are Dispatched, Completed, Faulted and Cancelled. A start that fails faults the step. A child that the step waits for gives its outputs to the step and stops when the host cancels its parent.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: publication of the caller checks the typed inputs that the step gives to a target picked from the list. Its outcomes are Dispatched, Completed, Faulted and Cancelled. A start that fails faults the step. A child that the step waits for gives its outputs to the step and stops when the host cancels its parent.
 - **[Dispatch Workflow correlation](../reference/activities/runtime/dispatch-workflow.md)**: the dispatched run takes the caller's correlation id when the step gives none. An expression reads the correlation id of the run.
 - **[Event](../reference/activities/primitives/event.md)**: waits for a named event. Its result holds the payload.
 - **[Event correlation id](../reference/activities/primitives/event.md)**: limits which waiting runs a named event resumes.

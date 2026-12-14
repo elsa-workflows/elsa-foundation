@@ -114,7 +114,7 @@ flowchart TD
 
 ## Elsa 4 capabilities used
 
-- **Working draft and saved versions**: a saved version is a fixed snapshot with a semantic version number. It gets the next major number, unless the workflow engineer asks for a higher one.
+- **Working draft and saved versions**: a saved version is a fixed snapshot with a semantic version number. It gets the next major number, unless the workflow engineer gives an exact version above the latest.
 - **Publish, Unpublish, Restore**: new runs start on the published version. Unpublish stops new starts. It keeps open runs and the published content.
 - **Pinned runs**: a run and its waits stay bound to the exact published content that they started on. The host keeps that content while runs use it.
 - **Reusable activity versions**: a published workflow stays on the activity version that it was published with. A comparison classifies a change and gives the smallest version increase that it needs.

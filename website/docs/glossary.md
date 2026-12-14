@@ -16,7 +16,7 @@ The named address and credentials of another system. The host keeps the connecti
 
 ## Correlation id
 
-A business key on a run, such as an order number, a case number or a policy number. **Set Correlation Id** sets it. A workflow can also give it to a run that the workflow dispatches. Use it to find the runs that belong to a case. A waiting step can use it to match a message to the correct run.
+A business key on a run, such as an order number, a case number or a policy number. **Set Correlation Id** sets it. A workflow can also give it to a run that the workflow dispatches. Use it to find the runs that belong to a case. A waiting Event can use it to match an event that **Publish Event** sends with the same correlation id to the correct run.
 
 ## Decision table
 

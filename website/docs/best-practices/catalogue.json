@@ -24,7 +24,8 @@
         "folders-and-tags"
       ],
       "notYetOnDefaultHost": [
-        "Computed task fields"
+        "Computed task fields",
+        "Evaluate Decision on every start"
       ],
       "buildingBlocks": [
         {
@@ -387,7 +388,8 @@
         "run-inspection-tiers"
       ],
       "notYetOnDefaultHost": [
-        "HTTP Endpoint authorization"
+        "HTTP Endpoint authorization",
+        "Permission policies"
       ],
       "buildingBlocks": [
         {
@@ -473,6 +475,7 @@
         "outcomes"
       ],
       "notYetOnDefaultHost": [
+        "Evaluate Decision on every start",
         "Evaluate Decision inputs from run data",
         "HTTP Endpoint authorization"
       ],
@@ -537,7 +540,6 @@
         "connector-activity"
       ],
       "notYetOnDefaultHost": [
-        "OAuth 2 on a connector activity",
         "OAuth 2 on Send HTTP Request"
       ],
       "buildingBlocks": [
@@ -735,6 +737,7 @@
         "complete"
       ],
       "notYetOnDefaultHost": [
+        "Evaluate Decision on every start",
         "Evaluate Decision inputs from run data"
       ],
       "buildingBlocks": [
@@ -807,6 +810,7 @@
         "activity-definitions"
       ],
       "notYetOnDefaultHost": [
+        "Evaluate Decision on every start",
         "Dispatch target pinning"
       ],
       "buildingBlocks": [
@@ -1512,7 +1516,9 @@
         "decisions"
       ],
       "notYetOnDefaultHost": [
-        "Computed task fields"
+        "Computed task fields",
+        "Reassign a task",
+        "Evaluate Decision on every start"
       ],
       "buildingBlocks": [
         {
@@ -1591,6 +1597,7 @@
       "notYetOnDefaultHost": [
         "Recorded step values and outcomes",
         "Variable write history",
+        "Evaluate Decision on every start",
         "Compensation Scope"
       ],
       "buildingBlocks": [
@@ -2159,7 +2166,8 @@
         "user-task-inbox"
       ],
       "notYetOnDefaultHost": [
-        "Delay with a computed duration"
+        "Delay with a computed duration",
+        "Reassign a task"
       ],
       "buildingBlocks": [
         {

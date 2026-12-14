@@ -103,7 +103,7 @@ When you ask for a stand-in, give the system and the operations that the workflo
 - **Recorded step values and outcomes**: the outcome, inputs and outputs of each step in the inspection of a run. *Not yet run by the default host.*
 - **Test Run**: runs the draft from the designer without publication. The run is temporary and is not in the list of normal runs. You cannot schedule it or start it as a published workflow.
 - **Send HTTP test request**: calls a published endpoint from the designer and shows the real response.
-- **Runtime API**: starts a published workflow with inputs and an idempotency key, and returns the id of the run. It reads the status of a run. It reads the history of the run per completed activity.
+- **Runtime API**: starts a published workflow with inputs and an idempotency key (not for an Ephemeral workflow), and returns the id of the run. It reads the status of a run. It reads the history of the run per completed activity.
 - **User task API**: completes a task of a waiting run with an action and data.
 - **Decision test cases**: they are saved with the decision table. You run them from Decisions or through their API.
 - **Connections**: steps refer to them by name. Each environment decides what is behind the name.

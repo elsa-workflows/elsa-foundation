@@ -101,7 +101,7 @@ When you ask for a named period, give its name and its value. Give the owner of 
 - **[Finish](../reference/activities/primitives/finish.md)**: ends the workflow at that point, with all that still runs or waits in it.
 - **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: the Timeout input and the Timeout outcome.
 - **[Event](../reference/activities/primitives/event.md)**, **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)** and **[Create User Task](../reference/activities/primitives/create-user-task.md)**: the waits that a deadline guards. See [Wait for something outside the workflow](wait-for-an-event.md).
-- **User task inbox**: a manager reassigns an open task to another person or group.
+- **Reassign a task**: a manager reassigns an open task to another person or group. *Not yet run by the default host.*
 - **Named settings**: a step reads them through a host function when it runs.
 
 ## Checks

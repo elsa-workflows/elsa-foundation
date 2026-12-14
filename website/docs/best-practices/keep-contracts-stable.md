@@ -56,7 +56,7 @@ flowchart LR
 ## Why
 
 - **Fixed parts cannot break a published workflow.** So most of a workflow must depend on fixed parts.
-- **A change to a part that the host reads during runs reaches all running workflows immediately.** That change is a release for each workflow that uses the part, not only for the workflow that you change.
+- **A change to a part that the host reads during runs reaches all running workflows immediately, or for a script library at the next start of the host.** That change is a release for each workflow that uses the part, not only for the workflow that you change.
 - **A contract is what the two sides agreed.** Some workflows read the variables of another workflow, a field that is not in a result, or an order of items that nobody promised. The owner can make such a change, and it breaks these workflows.
 - **A major version is the signal.** Within a major version, the owner can replace anything without asking. A new major version tells callers to look before they move.
 
@@ -72,7 +72,7 @@ flowchart LR
    - a changed meaning.
 
    A new optional input or output is compatible.
-4. **Keep the old major version available while something uses it.** A run that started months ago still calls the version that it was published with. Remove an old version only when no published workflow and no open run uses it. See [Change a process that has runs in flight](change-a-running-process.md).
+4. **Keep the old major version available while something uses it.** A run that started months ago still calls the major version that it was published with. Remove an old version only when no published workflow and no open run uses it. See [Change a process that has runs in flight](change-a-running-process.md).
 5. **Never change the meaning of a name in place.** If a setting, a script function, a connection or an event must mean something different, give it a new name. The old name stays until nothing uses it.
 6. **Release the parts that the host reads during runs as a release.** A change to a setting, a script library, a connection or an event goes through the same review and the same environments as a workflow. The change comes with the list of workflows that use the part.
 7. **Agree contracts with other systems.** Write down, with the owner of the other system, the fields, answers and versions that a workflow depends on.

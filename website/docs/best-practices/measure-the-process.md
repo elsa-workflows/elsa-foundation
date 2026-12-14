@@ -16,7 +16,7 @@ The quick way uses the figures that are available, and these figures are technic
   - give the failure rate, and the average, lowest and highest duration of ended runs;
   - group by workflow, status, run kind, folder, hour or day;
   - compare with the week before.
-- The user task history shows who claimed, reassigned and completed a task, and when.
+- The user task history shows who claimed and completed a task, and when.
 
 What Elsa 4 does *not* do for you: none of these figures is a business result. The failure rate counts faulted runs against started runs. A rejection is not in it. The duration is the time of the whole run. The figures cover only the runs that the host still keeps and that you may see. The dataset of runs holds no values from inside a run.
 
@@ -106,10 +106,10 @@ When you ask for the business dataset, give the questions of the owner and the f
 - **Timeline and activity inspection**: started, completed, faulted and cancelled events per step, with their times. Each event also shows the place of the step inside blocks and reusable activities.
 - **Workflow run health**: a Studio widget with counts and failure share per period. *Not yet run by the default host.*
 - **Dashboards and Questions**: saved, shared queries over the kept runs, and over any dataset that a module adds.
-- **User task history**: who claimed, reassigned and completed a task, and when.
+- **User task history**: who claimed and completed a task, and when.
 - **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**: gives the run its business key.
 - **[Log](../reference/activities/primitives/log.md)**: a message with a level, a category and named arguments. The host writes it to its logging with the id of the run.
-- **Telemetry collection**: when the host composes it, the host receives traces, metrics and logs over OTLP and keeps them. Studio shows them under OpenTelemetry and Structured Logs.
+- **Telemetry collection**: when the host composes it, the host receives traces, metrics and logs over OTLP and keeps them. Studio shows them under OpenTelemetry. Structured Logs shows the logs of the host itself.
 
 ## Checks
 

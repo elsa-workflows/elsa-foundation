@@ -21,9 +21,9 @@ The platform team builds building blocks. [Building capabilities](../solution/bu
 | **Script library** | Shared functions you call in expressions under a namespace | Several scripts contain a copy of the same helper function |
 | **Pick list** | A drop-down on an input, such as product codes | A person types a value by hand, and a typo shows only when the step runs |
 | **Decision activity** | A step whose outcomes are the business answers of a decision that a table cannot hold | A script makes a decision, or a service makes it and returns only yes or no |
-| **Undo activity** | The reverse of a step that writes, for use in a compensation scope | When a later step fails, a workflow must undo a completed write |
+| **Undo activity** | The reverse of a step that writes, for use in a compensation scope, which the default host does not run yet | When a later step fails, a workflow must undo a completed write |
 | **Trigger** | A way into the workflow: an HTTP route, an event, a schedule | A process starts from a technical step, not from a business event |
-| **Permission** | A name that you select on an endpoint or a user task, and that roles hold | Access depends on a check in the diagram |
+| **Permission** | A name that roles hold, and that you select on an endpoint as `Elsa.Permission:<name>` | Access depends on a check in the diagram |
 | **Setting** | A named value that a host function reads, such as a deadline period | A step contains a typed constant that the business may change |
 
 Some building blocks are not in the toolbox. They are around the process:

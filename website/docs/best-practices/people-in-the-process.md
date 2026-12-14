@@ -10,8 +10,8 @@ The quick way ends the workflow at this point. Someone creates a ticket in anoth
 
 - **Create User Task** puts a task in an inbox. The run waits for the answer, for minutes or for weeks. The host stores the run while it waits.
 - The actions of a task are its outcomes. The run continues along the chosen action, with all data that it already had.
-- The inbox has "My tasks" and a "Group queue". A member of a group claims a task and can release it. A manager can give it to another person.
-- Every task keeps a history: who claimed, reassigned and completed it, the chosen action, and the time.
+- The inbox has "My tasks" and a "Group queue". A member of a group claims a task and can release it.
+- Every task keeps a history: who claimed and completed it, the chosen action, and the time.
 - A task can show a published form. The task keeps the form version that it had at creation.
 - When the run ends or someone cancels it, the host withdraws its open tasks.
 
@@ -96,10 +96,12 @@ When you ask for the four-eyes rule, say which tasks belong together and which p
 
 - **[Create User Task](../reference/activities/primitives/create-user-task.md)**: a task has a title, a description, one assignee or one group, a prefill and an optional published form version. Up to 20 fixed actions become its outcomes, with the results TaskId, Action and Data. One run can have up to 64 open tasks, each with a prefill and a response of up to 64 KiB.
 - **Computed task fields**: any input of Create User Task that comes from the data of the run, such as a title, a prefill or an assignee. *Not yet run by the default host.*
-- **User task inbox**: "My tasks" and a "Group queue", where members claim and release group work. A manager can reassign a task. Each task keeps a history of the person, the operation and the time.
+- **User task inbox**: "My tasks" and a "Group queue", where members claim and release group work. Each task keeps a history of the person, the operation and the time.
+- **Reassign a task**: a manager gives an open task to another person or group. *Not yet run by the default host.*
 - **Task forms**: a form has drafts and published versions that do not change. Its fields are text, number, yes/no, date and choice, with required, read-only and range rules. An action can allow an empty form.
 - **[Delay](../reference/activities/scheduling/delay.md)**: the deadline next to the task.
 - **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)** and **[Switch](../reference/activities/control-flow/switch.md)**: the decisions before the task, with a path for the case that no rule covers.
+- **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
 
 ## Checks
 
