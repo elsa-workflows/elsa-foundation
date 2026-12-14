@@ -24,7 +24,7 @@ A table of rules that a domain expert can read and test. The table is separate f
 
 ## Default host
 
-The workflow kernel, which every current Elsa 4 host runs workflows on, with the modules that the platform team composes into the host. A page names a module that the host must compose, such as decisions, user tasks or connections, as a Host setting building block. If the kernel refuses a capability even when its module is composed, a page marks that capability *Not yet run by the default host*.
+The workflow kernel, which every current Elsa 4 host runs workflows on, with the modules that the platform team composes into the host. A page names a module that the host must compose, such as decisions, user tasks or connections, as a Host setting building block. If the kernel or its API refuses a capability, or does not serve it, even when its module is composed, a page marks that capability *Not yet run by the default host*.
 
 ## Fault
 
@@ -44,7 +44,7 @@ The setting on a workflow that decides what a fault does to the run. The run sto
 
 ## Operation key
 
-The fixed key that the host gives each step. The key stays the same when the step runs again after the host stops unexpectedly. An activity that writes to another system sends the key with its call, so that the other system can ignore the repeat. The canvas does not show whether an activity uses the key. An activity that uses it says "safe to repeat" in its description. **Send HTTP Request** sends the key in the `Idempotency-Key` header, unless the step sets that header.
+The fixed key that the host gives each step. The key stays the same when the step runs again after the host stops unexpectedly. An activity that writes to another system sends the key with its call, so that the other system can ignore the repeat. The canvas does not show whether an activity uses the key. The platform team writes "safe to repeat" in the description of an activity that uses it. **Send HTTP Request** sends the key in the `Idempotency-Key` header, unless the step sets that header.
 
 ## Outcome
 

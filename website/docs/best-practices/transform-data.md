@@ -55,7 +55,7 @@ flowchart LR
 4. **A shared function exists once.** It is a function in a script library or a host function. It has no copies.
 5. **Run JavaScript gets its values through its Arguments and returns them as its Result.** It does not read or write workflow variables.
 6. **No repair steps.** A step can fix structure, copy a value to protect it, or change a type after the fact. Such a step shows a producer with the wrong shape. Correct the producer.
-7. **A library change is a release.** The host reads a script library when the host starts, not when the workflow engineer publishes the workflow. A change reaches every workflow that calls the library at the next start of the host. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
+7. **A library change is a release.** The host reads a script library when the shell starts, not when the workflow engineer publishes the workflow. A change reaches every workflow that calls the library when the shell starts again, for example at a restart of the host. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
 
 ## In the workflow
 

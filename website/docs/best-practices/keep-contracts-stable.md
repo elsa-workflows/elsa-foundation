@@ -19,7 +19,7 @@ The host fixes an activity built in code by its major version: a published workf
 The host reads these parts during the run, and does not fix them:
 
 - settings and other host functions, at the next step that reads them;
-- script libraries, from the next start of the host;
+- script libraries, when the shell starts again, for example at a restart of the host;
 - connections and secrets, when the step that uses them runs;
 - a computed Dispatch Workflow target: the version that is published at that moment;
 - event names and the content of events;
@@ -48,7 +48,7 @@ flowchart LR
 | Dispatch target picked from the list | Yes | Only when you publish the caller again | A new major version of the target |
 | Dispatch target computed at run time | No | The next time the step runs | A check of each caller by hand |
 | Setting, host function | No | The next time a step reads it | A new name. Keep the old name while a workflow uses it |
-| Script library | No | The next start of the host | A new function name. Keep the old name while a workflow uses it |
+| Script library | No | The next start of the shell | A new function name. Keep the old name while a workflow uses it |
 | Connection, secret | No | The next call | A new connection name |
 | Event and its content | No | The next event | A new event name |
 | Another system | No | Immediately | An agreement with its owner, see [Start work in another domain and learn the result](hand-off-between-domains.md) |
@@ -56,7 +56,7 @@ flowchart LR
 ## Why
 
 - **Fixed parts cannot break a published workflow.** So most of a workflow must depend on fixed parts.
-- **A change to a part that the host reads during runs reaches all running workflows immediately, or for a script library at the next start of the host.** That change is a release for each workflow that uses the part, not only for the workflow that you change.
+- **A change to a part that the host reads during runs reaches all running workflows immediately, or for a script library when the shell starts again.** That change is a release for each workflow that uses the part, not only for the workflow that you change.
 - **A contract is what the two sides agreed.** Some workflows read the variables of another workflow, a field that is not in a result, or an order of items that nobody promised. The owner can make such a change, and it breaks these workflows.
 - **A major version is the signal.** Within a major version, the owner can replace anything without asking. A new major version tells callers to look before they move.
 

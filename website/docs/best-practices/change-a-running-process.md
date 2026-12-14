@@ -25,7 +25,7 @@ Without answers, the change reaches production in parts. The workflow is new and
 Elsa does not fix these parts for you:
 
 - An [activity](../glossary.md#activity) built in code moves to the newest installed version with the same major number.
-- The host reads settings, [connections](../glossary.md#connection) and computed Dispatch Workflow targets during the run. It reads [script libraries](../glossary.md#script-library) when the host starts, and a run in flight then uses the new version.
+- The host reads settings, [connections](../glossary.md#connection) and computed Dispatch Workflow targets during the run. It reads [script libraries](../glossary.md#script-library) when the shell starts, and a run in flight then uses the new version.
 - No action moves a run in flight to a newer version of its workflow.
 
 ## Practice
