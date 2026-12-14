@@ -24,26 +24,31 @@
     {
       "id": "Elsa.Events",
       "project": "essentials/src/Events/Elsa.Events/Elsa.Events.csproj",
+      "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Events.Core",
       "project": "essentials/src/Events/Core/Elsa.Events.Core.csproj",
+      "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Events.Strategies",
       "project": "essentials/src/Events/Strategies/Elsa.Events.Strategies.csproj",
+      "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Pipelines.Core",
       "project": "essentials/src/Pipelines/Core/Elsa.Pipelines.Core.csproj",
+      "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Primitives",
       "project": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj",
+      "api_required": true,
       "hosting_required": true
     },
     {
@@ -54,6 +59,7 @@
     {
       "id": "Elsa.Tasks.Core",
       "project": "essentials/src/Tasks/Core/Elsa.Tasks.Core.csproj",
+      "api_required": true,
       "hosting_required": true
     }
   ],
