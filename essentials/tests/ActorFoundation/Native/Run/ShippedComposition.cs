@@ -36,8 +36,8 @@ internal static class ShippedComposition
     }
 
     /// <summary>
-    /// The shipped profile journals through its owned writer (#6428), so binding refuses EF SaveChanges (#6140) while every
-    /// admitted input is still unmarked and no root has a row.
+    /// The shipped profile journals through its owned writer (#6428). Binding refuses EF SaveChanges (#6140) and leaves
+    /// every admitted input unmarked and no root row. The caller has admitted at least one input.
     /// </summary>
     internal static async Task RefusesEfWriterAsync(EfStore store, Func<KernelDb> open, CancellationToken stop)
     {
@@ -45,7 +45,7 @@ internal static class ShippedComposition
         {
             await BindWorkerPartitionAsync(store, open, 0, stop);
         }
-        catch (NotSupportedException)
+        catch (NotSupportedException error) when (error.Message.StartsWith("Qualified checkpoints require", StringComparison.Ordinal))
         {
             await using var db = open();
             if (!await db.Messages.AnyAsync(stop) ||
