@@ -66,6 +66,9 @@ internal sealed partial class PostgresRootAdmissionStatements
         ScheduleRootKey key, string actorType, StartSpec specification, RootSource pin, Func<FormattableString, FormattableString> bind,
         CancellationToken token) => InsertScheduleCreatorAsync(db, tenant, key, actorType, specification, Pin(pin)!, bind, token);
 
+    internal override Task CheckScheduleInventoryAsync(KernelDb db, CancellationToken token) =>
+        RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
+
     internal override Task LockOwnerModeSourcesAsync(KernelDb db, CancellationToken token) => LockScheduleOwnerModeAsync(db, token);
 
     internal override FormattableString BindOwnerModeSource(FormattableString sql, RootSource pin) => BindScheduleOwnerSource(sql, Pin(pin)!);
