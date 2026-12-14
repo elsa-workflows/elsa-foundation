@@ -215,6 +215,7 @@ internal static class InlineRootPromotionChecks
                 string? unwrittenActor = null;
                 var jobPublications = 0;
                 TurnCommit? checkpoint = null;
+                var checkpoints = new Dictionary<string, TurnCommit>(StringComparer.Ordinal);
                 Message? firstCreator = null;
                 PendingRootStart? offered = null;
                 string? acceptedWait = null;
@@ -279,6 +280,7 @@ internal static class InlineRootPromotionChecks
                             if (identity.Reference == refusedWait) refusedActor = identity.Actor;
                         }
                         checkpoint = sealedTurn;
+                        checkpoints[sealedTurn.Instance] = sealedTurn;
                         firstCreator = accepted;
                     }
                 };
@@ -439,7 +441,12 @@ internal static class InlineRootPromotionChecks
                     var early = await QualifyEarlierTimerAsync();
                     var parentRun = QueueExpected("accepted-child", parent, 2);
                     await WaitForAsync(parentRun.Outcome);
-                    var protectedChild = childOffers[parentRun.Reference.Id];
+                    if (!childOffers.TryGetValue(parentRun.Reference.Id, out var protectedChild))
+                    {
+                        var offerless = await physical.ReadFirstRootAsync(scope.Tenant, parentRun.Reference.Id, token);
+                        Check(false, $"the protected parent offers its child before its checkpoint ({await parentRun.Outcome}, " +
+                            $"row {(offerless is null ? "absent" : $"{offerless.Status} revision {offerless.Revision}")})");
+                    }
                     Check(await parentRun.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
                         await physical.ReadFirstRootAsync(scope.Tenant, parentRun.Reference.Id, token) is { Revision: 2, Children: { } children } &&
                         ChildRegistry.Read(children) is [var member] && member.Id == protectedChild.Child && protectedChild.Attempts == 2 &&
@@ -655,10 +662,22 @@ internal static class InlineRootPromotionChecks
                         "the first branch finishes without writing its parallel sibling's earlier timer");
                     await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
                     await owner.FlushAsync(token);
-                    Check(await queued.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
+                    var outcome = await queued.Outcome;
+                    var stored = await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token);
+                    // The failure names each part this check combines: the latest checkpoint may be another actor's.
+                    var own = stored is null ? null : checkpoints.GetValueOrDefault(stored.Actor.Id);
+                    await using var births = Open();
+                    var birthFirst = await births.Database.SqlQuery<long?>($"""
+                        SELECT "FirstRevision" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {queued.Reference.Id}
+                        """).SingleOrDefaultAsync(token);
+                    static string Revisions(TurnCommit? prepared) =>
+                        string.Join(", ", prepared?.Sent.Select(sent => FoundationSelfSend.AuthoredRevision(sent)) ?? []);
+                    Check(outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
                         checkpoint?.Sent is [var earlier] && FoundationSelfSend.AuthoredRevision(earlier) == 1 &&
-                        await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is { Revision: 2 },
-                        "flush promotes the pending timer under its original authored revision and the checkpoint's first durable revision");
+                        stored is { Revision: 2 },
+                        "flush promotes the pending timer under its original authored revision and the checkpoint's first durable revision " +
+                        $"({outcome}; latest checkpoint {checkpoint?.Instance} sent [{Revisions(checkpoint)}]; " +
+                        $"own checkpoint {own?.Instance} sent [{Revisions(own)}]; birth first revision {birthFirst}; root revision {stored?.Revision})");
                     return queued.Reference;
                 }
 
