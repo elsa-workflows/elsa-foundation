@@ -85,8 +85,12 @@ public abstract class CompositeContext
 
     public abstract void Fault(ActivityFault fault);
 
-    /// <summary>Propagates the delivered child fault while allowing the host's incident strategy to drain existing work.</summary>
-    protected internal virtual void PropagateChildFault(ChildFaulted child) => Fault(child.Fault);
+    /// <summary>
+    /// Propagates the same notification received by the current <see cref="CompositeActivity.OnChildFaulted"/> callback.
+    /// The host applies its incident strategy to any work already scheduled.
+    /// </summary>
+    public virtual void PropagateChildFault(ChildFaulted child) => Fault(child.Fault);
+
     public abstract void Record(JsonElement entry);
 }
 

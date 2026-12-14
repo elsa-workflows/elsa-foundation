@@ -334,7 +334,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             FaultWithChildren(native, new Native.ActivityFault(fault.Code, fault.Message));
         }
 
-        protected override void PropagateChildFault(Contracts.ChildFaulted child)
+        public override void PropagateChildFault(Contracts.ChildFaulted child)
         {
             RequireLive();
             if (!ReferenceEquals(child, deliveredFault))

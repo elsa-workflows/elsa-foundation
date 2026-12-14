@@ -122,7 +122,7 @@ public sealed class RegisteredParallelTests
             });
         }
 
-        internal static ServiceProvider BuildServices()
+        internal static ServiceProvider BuildServices(Action<IServiceCollection>? configure = null)
         {
             var services = new ServiceCollection();
             new ActivitiesControlFlowFeature().ConfigureServices(services);
@@ -137,6 +137,7 @@ public sealed class RegisteredParallelTests
                 var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));
                 return new KernelActivityRegistry([.. registered, .. others, .. provider.GetServices<Activities.ActivityRegistration>()], [], provider);
             });
+            configure?.Invoke(services);
             return services.BuildServiceProvider();
         }
 
