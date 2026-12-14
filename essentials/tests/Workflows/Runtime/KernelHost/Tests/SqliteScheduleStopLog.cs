@@ -31,8 +31,11 @@ internal sealed class SqliteScheduleStopLog(string site) : ILoggerProvider, ILog
             !fields.Any(field => field.Key == "Deadline" && field.Value is "application shutdown"))
             return;
 
-        var node = fields.FirstOrDefault(field => field.Key == "Node").Value as string;
-        Write($"deadline signal=host-warning node={node ?? "unavailable"} {StopStatus(Volatile.Read(ref _stopping))}");
+        Write($"deadline signal=host-warning node={Field("Node")} {StopStatus(Volatile.Read(ref _stopping))} " +
+            $"phase={Field("StopPhase")} pass={Field("PassTask")} balance={Field("BalanceTask")} " +
+            $"heartbeat={Field("HeartbeatTask")} beside={Field("BesideTask")}");
+
+        string Field(string key) => fields.FirstOrDefault(field => field.Key == key).Value?.ToString() ?? "unavailable";
     }
 
     private void CallerDeadline()

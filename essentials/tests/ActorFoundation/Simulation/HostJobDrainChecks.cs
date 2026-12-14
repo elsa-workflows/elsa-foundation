@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Kernel.Foundation.InMemory;
 using Kernel.Runtime;
 using Kernel.Runtime.Hosting;
+using Microsoft.Extensions.Logging;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Sim;
@@ -40,6 +41,8 @@ internal static class HostJobDrainChecks
             ("fault-masked-by-loss", FaultMaskedByLossAsync),
             ("stop-during-set-gain", StopDuringSetGainAsync),
             ("dispose-deadline", DisposeDeadlineAsync),
+            ("deadline-stop-phase", () => DeadlineStopPhaseAsync(holdAfterRelease: false)),
+            ("deadline-after-release-phase", () => DeadlineStopPhaseAsync(holdAfterRelease: true)),
             ("transient-answer-error", () => TransientAnswerErrorAsync(Failure.Transient)),
             ("queued-start-after-loss", QueuedStartAfterLossAsync),
             ("joined-administration", JoinedAdministrationAsync),
@@ -2412,6 +2415,78 @@ internal static class HostJobDrainChecks
         Check(outcome is AggregateException && logged.Count == 2 && logged.Count(entry => ReferenceEquals(entry, own)) == 1 &&
             logged.Count(entry => ReferenceEquals(entry, fault)) == 1 && !logged.Any(entry => entry is AggregateException),
             $"an aggregate of an own cancellation and a release error logs each inner exception once ({string.Join(", ", logged.Select(entry => entry.GetType().Name))})");
+    }
+
+    private static async Task DeadlineStopPhaseAsync(bool holdAfterRelease)
+    {
+        var fixture = new Fixture();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var logger = new DeadlineLog();
+        var escalated = false;
+        async Task HoldAsync()
+        {
+            entered.TrySetResult();
+            await release.Task;
+        }
+
+        var phase = holdAfterRelease ? RuntimeNode.StopPhase.RunningAfterRelease : RuntimeNode.StopPhase.JoiningBeside;
+        TaskStatus? beside = holdAfterRelease ? null : TaskStatus.WaitingForActivation;
+        var node = new RuntimeNode("stop-phase", fixture.Store, 1, beside: holdAfterRelease ? null : async token =>
+        {
+            try { await Task.Delay(System.Threading.Timeout.Infinite, token); }
+            finally { await HoldAsync(); }
+        })
+        {
+            AfterReleaseAsync = holdAfterRelease ? _ => HoldAsync() : null
+        };
+        await using var service = new NodeHostedService("test", node.Node, _ => escalated = true, Timeout,
+            async (_, _, token) =>
+            {
+                await node.StartAsync(fixture.Host(node, new JobProbe(), fixture.Store, ownedSet: true), token);
+                return node;
+            }, logger);
+
+        await service.StartAsync(CancellationToken.None);
+        using var deadline = new CancellationTokenSource();
+        var stopping = service.StopAsync(deadline.Token);
+        try
+        {
+            await entered.Task.WaitAsync(Timeout);
+            await WaitFor(() => node.ObserveStop().Phase == phase);
+            deadline.Cancel();
+            var fields = await logger.Warning.Task.WaitAsync(Timeout);
+            Check(Equals(fields["Node"], node.Node) && Equals(fields["StopPhase"], phase) &&
+                Equals(fields["PassTask"], TaskStatus.RanToCompletion) &&
+                Equals(fields["BalanceTask"], TaskStatus.RanToCompletion) &&
+                Equals(fields["HeartbeatTask"], TaskStatus.RanToCompletion) &&
+                Equals(fields["BesideTask"], beside),
+                $"the first deadline warning distinguishes {phase} from completed owner loops");
+        }
+        finally { release.TrySetResult(); }
+        await ExpectCanceled(stopping, deadline.Token);
+        Check(!escalated && logger.Count == 1, "the owner can finish inside the existing escalation grace after one warning");
+    }
+
+    private sealed class DeadlineLog : ILogger
+    {
+        private int _count;
+        internal int Count => Volatile.Read(ref _count);
+        internal TaskCompletionSource<IReadOnlyDictionary<string, object?>> Warning { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel != LogLevel.Warning || state is not IReadOnlyList<KeyValuePair<string, object?>> fields ||
+                !fields.Any(field => field.Key == "Deadline" && field.Value is "application shutdown"))
+                return;
+            Interlocked.Increment(ref _count);
+            Warning.TrySetResult(fields.ToDictionary(field => field.Key, field => field.Value));
+        }
     }
 
     private static async Task<Exception?> OutcomeAsync(Task task)
