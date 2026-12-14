@@ -9,7 +9,7 @@ The process is a few business steps. The HTTP side is not: read the request, che
 ## What Elsa 4 does for you
 
 - **HTTP Endpoint** reads the request for you. It gives the body as parsed content, the values from the path as route data, and the headers and query values as the request.
-- The host refuses a request that it cannot accept, before the workflow starts. A body that the host cannot read as JSON or text gets 400. A body larger than the host allows gets 413. A route that no published workflow serves gets 404.
+- The host refuses a request that it cannot accept, before the workflow starts. A body that is not valid JSON, text or a multipart form gets 400. A content type that the host does not read gets 415. A body larger than the host allows gets 413. A route that no published workflow serves gets 404.
 - If the workflow writes no answer, the endpoint answers for it. It answers 204 if the workflow finishes without a response. It answers 500 if the workflow faults. It answers 408 if the reply deadline of the host passes.
 - A [standalone trigger](../glossary.md#standalone-trigger) for HTTP that waits for the response of the workflow answers 502 if the workflow ends without one. It answers 504 if the deadline passes. A standalone trigger that accepts and continues answers 202 by itself, with a delivery reference.
 - The host removes the credential headers of the request before the workflow can read them.

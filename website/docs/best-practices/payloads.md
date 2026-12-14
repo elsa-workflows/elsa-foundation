@@ -16,12 +16,12 @@ A run is durable. The host stores all that the workflow keeps with the run, and 
   - the body of **Write HTTP Response**
   - the inputs that **Dispatch Workflow** gives
   - an input of a [reusable activity](../glossary.md#reusable-activity)
-- The host masks a value from a secret in the [faults](../glossary.md#fault), [incidents](../glossary.md#incident) and logs that it writes.
-- An activity can mark an input as sensitive. The host masks the value of that input in views and logs.
+- The host masks a value from a secret in the [faults](../glossary.md#fault) and [incidents](../glossary.md#incident) that it records.
+- An activity can mark an input as sensitive. The host keeps the value of that input out of the warnings that it shows.
 - The host refuses a request body above its size limit before the workflow starts.
 - **Send HTTP Request** stops reading an answer above its size limit. It ends on the outcome **ResponseTooLarge**.
 
-The host stores all other values that a workflow keeps with the run: each variable, each output and the inputs of each activity. It also stores a masked value. The operator sets how long the host keeps the run history.
+The host stores the variables of the run and the latest result of each step. It also stores a masked value. The operator sets how long the host keeps the run history.
 
 ## Practice
 

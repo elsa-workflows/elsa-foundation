@@ -9,8 +9,8 @@ The process must know something about the caller. Often, the process gets only t
 ## What Elsa 4 does for you
 
 - The host removes the Authorization, Cookie and API-key headers of a request before the workflow can read the request. A workflow cannot open a token.
-- Before the workflow runs, the grant on a [standalone trigger](../glossary.md#standalone-trigger) checks what the caller may do. The policy on an HTTP Endpoint is designed for this too. See [Control who may start, act, see and change](control-access.md).
-- Workflow inputs have types, and an input can be required. The host refuses a start without a required input.
+- Before the workflow runs, a [standalone trigger](../glossary.md#standalone-trigger) for HTTP with **Source access** "Authenticated caller" refuses a caller who is not signed in. It does not check permissions. The policy on an HTTP Endpoint is designed for this too. See [Control who may start, act, see and change](control-access.md).
+- Workflow inputs have types, and an input can be required. On a start through the runtime API, a standalone trigger or a Test Run, the host refuses a start without a required input.
 
 Elsa does not do this for you: the host does not tell the workflow who the caller is in business terms. Code that has seen the authenticated caller must set that fact.
 

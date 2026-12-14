@@ -17,7 +17,7 @@ For every run, the host keeps:
 - the [incidents](../glossary.md#incident) of the run;
 - per user task: who claimed, reassigned and completed it, the chosen action, and the time.
 
-This is the technical history. The host does not keep it for ever. The operator sets how long the host keeps run history, and which values it stores at all. A question can come a year later. Do not expect that the history is still there then.
+This is the technical history. By default the host keeps it. The operator can set how long the host keeps finished, cancelled and faulted runs. A question can come a year later. Do not expect that the history is still there then.
 
 ## Practice
 

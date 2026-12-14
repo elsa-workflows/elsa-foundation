@@ -8,10 +8,10 @@ If the process takes longer than the caller can wait, the caller gets "accepted"
 
 ## What Elsa 4 does for you
 
-- A caller that waits gets the answer in the HTTP response. If the workflow faults, the endpoint answers 500 for it. See [Offer a process over HTTP](expose-http-api.md).
+- A caller that waits gets the answer in the HTTP response. If the workflow faults before it answers, the endpoint answers 500. See [Offer a process over HTTP](expose-http-api.md).
 - **Dispatch Workflow** with **Wait For Completion** gives, as an outcome, how the started run ended: Completed, Faulted or Cancelled. A start that fails faults the step.
 - Every run keeps its history and its [incidents](../glossary.md#incident). You can find a stopped run by its [correlation id](../glossary.md#correlation-id).
-- **Publish Event** saves the event with the step. After the step, the host delivers the event at least once to waiting runs. An event without a correlation id also goes to workflows that start on the event.
+- **Publish Event** saves the event with the step. After the step, the host delivers the event at least once to waiting runs. An event without a correlation id also goes to workflows that start on the event. A local event reaches only the waits of its own run and starts no workflow.
 
 What Elsa does not do for you: it tells nothing to a caller that does not wait. The host does not send a result to anyone. It does not record if a caller got the result.
 
@@ -89,7 +89,7 @@ When you ask for a call-back activity, give the recipient as an identifier, the 
 
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)** with wait for completion: a failure of the inner run comes back as the outcome Faulted.
 - **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: a failed group of writes comes back as the outcome Compensated. *Not yet run by the default host.*
-- **[Publish Event](../reference/activities/primitives/publish-event.md)**: a named event with a payload, which the host saves with the step. After the step, the host delivers it at least once to waiting runs. An event without a correlation id also goes to workflows that start on the event.
+- **[Publish Event](../reference/activities/primitives/publish-event.md)**: a named event with a payload, which the host saves with the step. After the step, the host delivers it at least once to waiting runs. An event without a correlation id also goes to workflows that start on the event. A local event reaches only the waits of its own run and starts no workflow.
 - **[Publish Event correlation id](../reference/activities/primitives/publish-event.md)**: the event carries the correlation id of the run, so that the waiting run receives it.
 - **Standalone event triggers**: start a workflow on an event without a change to its diagram. Each trigger shows its delivery details.
 - **Connector activities with a connection input**: the base for the call-back activity.

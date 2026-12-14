@@ -8,7 +8,7 @@ The usual answer is a reservation on the policy while the work on it continues. 
 
 ## What Elsa 4 does for you
 
-- If a start carries an idempotency key, the host starts the run once. A repeated request then does not compete with the original for the same entity.
+- If a start through the runtime API or a standalone HTTP trigger carries an idempotency key, the host starts the run once for that published version. A repeated request then does not compete with the original for the same entity.
 - Two runs of the same workflow are separate. Nothing in the host stops two runs that change the same entity, such as a policy, in another system.
 
 The host holds no business reservation. Its own locks protect its internal work for milliseconds. Other systems cannot see these locks. The locks do not last as long as the business work.

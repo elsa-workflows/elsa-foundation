@@ -537,6 +537,7 @@
         "connector-activity"
       ],
       "notYetOnDefaultHost": [
+        "OAuth 2 on a connector activity",
         "OAuth 2 on Send HTTP Request"
       ],
       "buildingBlocks": [

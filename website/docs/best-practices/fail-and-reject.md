@@ -16,7 +16,7 @@ A rejection is part of the business procedure: somebody decided what happens nex
 - Operators see the incident with its code and message. They can cancel the run.
 - An activity or a reusable activity declares its [outcomes](../glossary.md#outcome). The host checks them when you publish the workflow.
 - An HTTP Endpoint answers failures for you:
-  - 400 for a request that it cannot read
+  - 400 for a request that it cannot read, and 415 for a content type that it does not read
   - 408 for a run that does not answer within the reply deadline
   - 500 for a run that faults
 

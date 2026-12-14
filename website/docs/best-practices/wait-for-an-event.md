@@ -9,7 +9,7 @@ The workflow must stop there and continue at the correct moment, in the correct 
 ## What Elsa 4 does for you
 
 - A run can reach **Event**, **HTTP Endpoint** (in the middle of a workflow) or **Delay**. Then the host stores the run. The run does nothing until its message or its time comes. It continues after a restart.
-- **Publish Event** saves the event with the step. After the step, it delivers the event at least once. It delivers to the runs that wait for its name. An event without a correlation id also goes to the workflows that start on its name.
+- **Publish Event** saves the event with the step. After the step, it delivers the event at least once. It delivers to the runs that wait for its name. An event without a correlation id also goes to the workflows that start on its name. A local event reaches only the waits of its own run and starts no workflow.
 - A waiting HTTP Endpoint continues only the run whose route values match the request. If no run waits for a call-back, the host answers with 404.
 - **Set Correlation Id** gives a run its business key. A workflow that **Dispatch Workflow** starts gets the same key.
 
@@ -104,7 +104,7 @@ When you ask for an adapter, name the signal. Name the event name or the call-ba
 - **[Event](../reference/activities/primitives/event.md)**: waits in a workflow for an event with a given name, or starts a workflow on the name. Its outputs are the event name and the payload.
 - **[Event correlation id](../reference/activities/primitives/event.md)**: limits the wait to the event for one business key. An event without a correlation id still continues it.
 - **[Event match deadline](../reference/activities/primitives/event.md)**: sets the last moment when an event can still continue the wait.
-- **[Publish Event](../reference/activities/primitives/publish-event.md)**: publishes an event by name with a payload and continues with Done. The host saves the event with the step and delivers it after the step, at least once. It goes to the runs that wait for that name. An event without a correlation id also goes to the workflows that start on the name.
+- **[Publish Event](../reference/activities/primitives/publish-event.md)**: publishes an event by name with a payload and continues with Done. The host saves the event with the step and delivers it after the step, at least once. It goes to the runs that wait for that name. An event without a correlation id also goes to the workflows that start on the name. A local event reaches only the waits of its own run and starts no workflow.
 - **[Publish Event correlation id](../reference/activities/primitives/publish-event.md)**: delivers the event only to the runs that wait with the same correlation id. It starts no new runs.
 - **[Local event on Publish Event](../reference/activities/primitives/publish-event.md)**: an event that stays in the run that publishes it.
 - **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**: sets the correlation id of the run. A workflow that Dispatch Workflow starts gets the same id, unless it is given a different one.

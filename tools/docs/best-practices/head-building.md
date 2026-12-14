@@ -9,7 +9,7 @@ This page is for the platform team: the people who build the building blocks tha
 | Activity | One technical capability with typed inputs, a typed result and declared outcomes | A class based on `Activity<TResult>`, with `[Activity]`, `[ActivityInput]` and `[Version]`. The host finds the activities in a loaded assembly and shows them in the toolbox |
 | Connector activity | An activity that calls another system | The connector template (`dotnet new elsa-connector`), based on `ConnectorActivity<TResult>`. It declares its connection with `[ActivityConnection]` and applies it with `ApplyConnectionAsync` before it sends. The test project uses `ConnectorHarness` with in-memory connections and secrets |
 | Connection | The address and credentials of a system, by name | A named connection in the host, of the right type, with its credentials in a secret store |
-| Host function | A named value or a small pure function for expressions, such as a setting | A host function declaration under a namespace prefix. It takes and returns plain data |
+| Host function | A named value or a small pure function for JavaScript expressions and Run JavaScript, such as a setting | A host function declaration under a namespace prefix. It takes and returns plain data |
 | Script library | Shared functions that workflow engineers call from expressions | A file of functions registered under a namespace in the host's settings |
 | Pick list | A fixed set of valid values on an input, such as product codes or connection names | Options on the activity input, or an options provider when the list comes from data |
 | Decision activity | A decision that a decision table cannot hold | An activity whose outcomes are the business answers |

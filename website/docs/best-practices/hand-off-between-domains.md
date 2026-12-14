@@ -8,7 +8,7 @@ The hand-off can fail in two ways. In the first way, the caller starts the work 
 
 ## What Elsa 4 does for you
 
-- **Dispatch Workflow** checks the inputs against the target workflow. It can wait for completion and return the outputs of the child. Its outcomes are **Dispatched**, **Completed**, **Faulted** and **Cancelled**. A start that fails faults the step.
+- Publication of the caller checks the inputs that **Dispatch Workflow** gives to a target picked from the list. It can wait for completion and return the outputs of the child. Its outcomes are **Dispatched**, **Completed**, **Faulted** and **Cancelled**. A start that fails faults the step.
 - A dispatched run takes the caller's [correlation id](../glossary.md#correlation-id) when the step gives none.
 - When the host cancels a parent, it also cancels the child that the parent waits for.
 - The Runs view filters runs by correlation id. It shows the caller and the work that the caller started together.

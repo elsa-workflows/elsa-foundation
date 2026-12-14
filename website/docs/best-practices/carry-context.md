@@ -8,7 +8,7 @@ The usual answer is one "context" object. A step makes it at the start. Each sub
 
 ## What Elsa 4 does for you
 
-- Each run has an id. A run that **Dispatch Workflow** starts has a [correlation id](../glossary.md#correlation-id) from the first step. Every other run gets one from **Set Correlation Id**.
+- Each run has an id. A run that **Dispatch Workflow** starts has a [correlation id](../glossary.md#correlation-id) from the first step. Every other run gets one from **Set Correlation Id** or from a Run JavaScript step.
 - A workflow that **Dispatch Workflow** starts gets the correlation id of the run that started it. This is not so if the step gives it another correlation id.
 - Each step can read the correlation id and the id of the run through a workflow instance parameter. Inside a [reusable activity](../glossary.md#reusable-activity), the same parameter reads the run that uses the activity.
 - The run history keeps which steps ran and in which order.
