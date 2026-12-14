@@ -844,6 +844,17 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // suspends, so its state is dropped on suspension too; ADR 0090 decision 6 would commit the changes up to a suspension,
         // which a suspending step that uses a step state would have to do here.
         if (t.Kind != TransitionKind.Complete) TakeStepState(frame);
+        // A step's Cancel ends the run Cancelled (#6739, FC-8): nothing after the step runs, its effects are not made, and every
+        // frame and wait of the run is cancelled with it, as a run Cancel does.
+        if (t.Kind == TransitionKind.Cancel)
+        {
+            // A leaf's frame is not in Frames while its transition applies, so the run's cancel would not record it.
+            CloseInbox(frame.Id, "cancelled");
+            _s.Frames.Remove(frame.Id);
+            turn.RecordFrameOutcome(NativeJournalKind.Cancelled, frame);
+            CancelWorkflow();
+            return;
+        }
         // Each child the transition starts, read off the host once: that answer both checks the start and makes it.
         var children = ChildTargets(frame, t, out var refused);
         if (refused is not null)
@@ -898,7 +909,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         switch (t.Kind)
         {
             case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes); break;
-            case TransitionKind.Cancel: Complete(frame, "Cancelled", null); break;
             case TransitionKind.Fault: Fail(frame, t.Fault!); break;
             case TransitionKind.Suspend:
                 frame.State = t.State;

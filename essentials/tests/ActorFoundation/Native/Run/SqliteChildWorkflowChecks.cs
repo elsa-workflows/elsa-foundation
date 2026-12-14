@@ -43,7 +43,11 @@ internal static class SqliteChildWorkflowChecks
             .Add(Wf.Workflow("bulk-parent", Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")))
             .Add(Wf.Workflow("detached-parent", Wf.Dispatch("dispatch", "detached-child", wait: false)))
             .Add(Wf.Workflow("detached-child", Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")));
-        if (shipped) NativeChildOutcomeChecks.AddTo(aliases);
+        if (shipped)
+        {
+            NativeChildOutcomeChecks.AddTo(aliases);
+            NativeLeafCancelChecks.AddTo(aliases);
+        }
         var partner = new PostgresChildWorkflowChecks.BlockingPartner();
         using var http = new HttpClient(partner);
         var model = new Fixture(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
@@ -99,6 +103,7 @@ internal static class SqliteChildWorkflowChecks
                 await birth.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved &&
                 await abandoned.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved,
                 "a live child and an absent issuance from a still-eligible parent both retain their pins");
+            var leafCancel = shipped ? await NativeLeafCancelChecks.StartAsync(Open, tenant, ingress, reads, token) : default;
             await service.StopAsync(token);
 
             var replacement = OpenFoundation("replacement-child-owner");
@@ -108,7 +113,11 @@ internal static class SqliteChildWorkflowChecks
             var replacementIngress = await replacement.OpenIngressWithOperatorsAsync(
                 (scope, _, kind) => ReferenceEquals(scope, tenant) &&
                     kind is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Recover, token);
-            if (shipped) await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
+            if (shipped)
+            {
+                await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
+                await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
+            }
             await SendAsync(childRef, "arm-child-fault", Fixture.ArmFault);
             var parked = await WaitAsync(childRef, row => row.ParkAt is not null);
             var waitingAfterPark = await WaitAsync(parentRef, row => row.Revision > 1);

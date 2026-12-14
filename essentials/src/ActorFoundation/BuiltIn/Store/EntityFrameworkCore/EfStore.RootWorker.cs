@@ -40,6 +40,7 @@ public sealed partial class EfStore
         internal bool KeepsPrivateParkInputs { get; set; }
         internal bool RecoversPark { get; set; }
         internal bool TakesLiveEventWaits { get; set; }
+        internal bool EndsCancelled { get; set; }
         internal bool KeepsEventWaits { get; set; }
         internal bool SupportsPublicEventRequests { get; set; }
         internal bool PagesPublicEvents { get; set; }
@@ -92,6 +93,7 @@ public sealed partial class EfStore
         public bool KeepsPrivateParkInputs => roots.KeepsPrivateParkInputs;
         public bool RecoversPark => roots.RecoversPark;
         public bool TakesLiveEventWaits => roots.TakesLiveEventWaits;
+        public bool EndsCancelled => roots.EndsCancelled;
         public bool KeepsEventWaits => roots.KeepsEventWaits;
         public bool SupportsPublicEventRequests => roots.SupportsPublicEventRequests;
         public bool PublishesAuthoredEvents => roots.PublishesAuthoredEvents;
@@ -169,6 +171,7 @@ public sealed partial class EfStore
             scope.RecoversPark = db.UsesRootParkRecovery;
             scope.RecoversInlineInitialRoots = db.UsesRootInlinePromotion;
             scope.TakesLiveEventWaits = db.UsesRootLiveEventWaits;
+            scope.EndsCancelled = db.RootStateFamily.EndsCancelled;
             scope.KeepsEventWaits = db.UsesRootPublicEventStarts;
             scope.SupportsPublicEventRequests = db.UsesRootPublicEventStarts;
             scope.PagesPublicEvents = db.UsesRootPagedPublicEvents;
@@ -981,11 +984,14 @@ public sealed partial class EfStore
         var timedFault = RootTimedJobSettlementEnabled && row.Status == InstanceStatus.Faulted;
         var terminated = row.Status == InstanceStatus.Cancelled && (turn.FoundationRootOperator is { Kind: Kinds.Terminate } ||
             _rootChildReference is not null && turn.Consumed is [var childInput] && IsChildOccurrence(root, childInput));
+        // A step's Cancel (#6739): the model ends its root Cancelled on an ordinary input, where its family ends Cancelled roots.
+        var cancelled = !terminated && row.Status == InstanceStatus.Cancelled && turn.FoundationRootOperator is null &&
+            _ordinaryRoots?.EndsCancelled == true;
         if (row.Id != root.Actor ||
             row.Creation != 1 || !RootJobsEnabled && row.NextJobGeneration is not (null or 0) || row.StartIntent != root.Fingerprint || row.Revision != checked((turn.Expected ?? 0) + 1) ||
-            row.Status is not (InstanceStatus.Running or InstanceStatus.Finished) && !timedFault && !terminated ||
+            row.Status is not (InstanceStatus.Running or InstanceStatus.Finished) && !timedFault && !terminated && !cancelled ||
             row.FoundationDispatchHeader is not { } header || header.Tenant != root.Tenant || header.Reference != root.Reference ||
-            turn.Unsubscribe != (row.Status == InstanceStatus.Finished || timedFault || terminated) ||
+            turn.Unsubscribe != (row.Status == InstanceStatus.Finished || timedFault || terminated || cancelled) ||
             _ordinaryRoots?.TakesLiveEventWaits != true && (turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0) ||
             turn.Held is { Count: > 0 }) throw RootShape();
 
@@ -998,8 +1004,8 @@ public sealed partial class EfStore
             FoundationCascade = turn.FoundationCascade is { Input: null } cascade &&
                 (cascade.Entries.Children.IsEmpty
                     ? RootTimedJobSettlementEnabled &&
-                        (terminated || (timedFault || row.Status == InstanceStatus.Finished) && turn.FoundationRootOperator is null)
-                    : _rootChildReference is not null && terminated)
+                        (terminated || (cancelled || timedFault || row.Status == InstanceStatus.Finished) && turn.FoundationRootOperator is null)
+                    : _rootChildReference is not null && (terminated || cancelled))
                 ? cascade : null,
             FoundationRootJobCompletion = RootJobsEnabled ? turn.FoundationRootJobCompletion : null,
             FoundationValues = values,
@@ -1032,7 +1038,7 @@ public sealed partial class EfStore
         {
             if (turn.Journal is null || turn.Consumed is not [var key] || key != new InboxKey("root:" + root.Actor) ||
                 turn.Done.Count != 0 || row.Suspended || change is null ||
-                row.Status is InstanceStatus.Finished or InstanceStatus.Faulted && (turn.Sent.Count != 0 || row.Jobs is not null)) throw RootShape();
+                row.Status is InstanceStatus.Finished or InstanceStatus.Faulted or InstanceStatus.Cancelled && (turn.Sent.Count != 0 || row.Jobs is not null)) throw RootShape();
             var creator = observedCreator?.Creator ?? (pinnedScope is not null
                 ? await PostgresRootAdmission.ReadPendingCreatorAsync(pinnedScope, root.Tenant, root.Reference, cancellationToken)
                 : await ReadWorkerPendingCreatorAsync(root.Tenant, root.Reference, cancellationToken));
@@ -1106,10 +1112,12 @@ public sealed partial class EfStore
         if (row.Suspended != current.Suspended || inputs.Any(input => input.Operator is not null)) throw RootShape();
         if (settledJobs is not null)
         {
-            if (!(terminated || timedFault || row.Status == InstanceStatus.Finished) || turn.Sent.Count != 0 || recalls is not null || row.Jobs is not null || turn.FoundationRootJobCompletion is not null ||
+            // A step's Cancel (#6739) also recalls the timers its run waited on, in the commit that settles its jobs.
+            if (!(terminated || cancelled || timedFault || row.Status == InstanceStatus.Finished) || turn.Sent.Count != 0 ||
+                recalls is not null && !cancelled || row.Jobs is not null || turn.FoundationRootJobCompletion is not null ||
                 values is not null || inputs.Any(input => input.Kind == Kinds.Job)) throw RootShape();
             return WithRootChildEffects(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
-                row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal,
+                row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
                 jobState: new(null, current.NextJobGeneration), terminalGrowth: header.TerminalGrowth, settledJobs: settledJobs),
                 childEffects, row.Parent);
         }
