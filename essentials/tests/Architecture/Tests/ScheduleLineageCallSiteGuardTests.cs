@@ -22,16 +22,21 @@ public sealed class ScheduleLineageCallSiteGuardTests
     private static readonly Regex LineageStatementCall = new(
         @"\.\s*(ReadLineageMemberAsync|InsertLineageChildrenAsync|RetireLineageMemberAsync)\s*\(", RegexOptions.Compiled);
 
+    // Comments are blanked to spaces, keeping line breaks, so a call spelled across lines still matches and keeps its line.
+    private static readonly Regex Comment = new(@"//[^\n]*|/\*.*?\*/", RegexOptions.Compiled | RegexOptions.Singleline);
+
     [Fact]
     public void Only_RootScheduleLineage_calls_the_lineage_statements()
     {
         var calls = Directory.EnumerateFiles(Path.Combine(RepoRoot, "essentials", "src"), "*.cs", SearchOption.AllDirectories)
             .Where(path => !IsBuildOutput(path))
-            .SelectMany(path => File.ReadLines(path).Select((line, index) => (path, line, index)))
-            .Where(item => !item.line.TrimStart().StartsWith("//", StringComparison.Ordinal))
-            .SelectMany(item => LineageStatementCall.Matches(item.line)
-                .Select(match => (File: Path.GetRelativePath(RepoRoot, item.path),
-                    Site: $"{Path.GetRelativePath(RepoRoot, item.path)}:{item.index + 1} {match.Groups[1].Value}")))
+            .SelectMany(path =>
+            {
+                var source = WithoutComments(File.ReadAllText(path));
+                var file = Path.GetRelativePath(RepoRoot, path);
+                return LineageStatementCall.Matches(source).Select(match => (File: file,
+                    Site: $"{file}:{source.AsSpan(0, match.Index).Count('\n') + 1} {match.Groups[1].Value}"));
+            })
             .ToArray();
 
         // The owner's own calls prove the scan reached the source: one per statement.
@@ -41,4 +46,7 @@ public sealed class ScheduleLineageCallSiteGuardTests
             "Call the schedule lineage through RootScheduleLineage, which refuses a SQLite store outside the shipped root runtime:" +
             Environment.NewLine + string.Join(Environment.NewLine, bypasses));
     }
+
+    private static string WithoutComments(string source) =>
+        Comment.Replace(source, match => new string([.. match.Value.Select(c => c == '\n' ? '\n' : ' ')]));
 }
