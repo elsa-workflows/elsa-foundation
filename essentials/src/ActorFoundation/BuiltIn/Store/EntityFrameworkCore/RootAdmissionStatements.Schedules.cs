@@ -16,6 +16,9 @@ internal abstract partial class RootAdmissionStatements
         string tenant, ScheduleRootKey key, string actorType, StartSpec specification, RootSource pin,
         Func<FormattableString, FormattableString> bind, CancellationToken token);
 
+    /// <summary>Checks that the schedule inventory table has the definition this store installs.</summary>
+    internal abstract Task CheckScheduleInventoryAsync(KernelDb db, CancellationToken token);
+
     /// <summary>Locks the schedule owner mode for the rest of the current transaction.</summary>
     internal abstract Task LockOwnerModeSourcesAsync(KernelDb db, CancellationToken token);
 
