@@ -173,6 +173,12 @@ internal static class ActivityReader
         var outcomesFacet = Facet(facets, "elsa.outcomes");
         var (ports, notes) = Outcomes(outcomesFacet, inputEntries, slot => SlotDisplayName(facets, slot));
         var outcomes = ports.ToList();
+        if (host.OnlyOutcomes is { } only)
+            foreach (var outcome in outcomes.Where(outcome => !only.Contains(outcome, StringComparer.Ordinal)).ToArray())
+            {
+                outcomes.Remove(outcome);
+                findings.Add($"Outcome **{outcome}**: Studio lists it, but the kernel never ends on it.");
+            }
         var listed = ports.Concat(DynamicOutcomeNames(outcomesFacet)).ToHashSet(StringComparer.Ordinal);
         foreach (var outcome in host.Outcomes.Where(outcome => !listed.Contains(outcome)))
         {

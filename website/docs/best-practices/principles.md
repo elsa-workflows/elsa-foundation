@@ -46,7 +46,7 @@ Sometimes a reusable activity contains no business decision and has a technical 
 
 Pages: [Build a process from sub-processes](compose.md), [Call another system](call-a-system.md).
 
-## 5. Pass data narrowly and let the engine carry context
+## 5. Pass data narrowly and let the host carry context
 
 `pass-data-narrowly`
 
@@ -87,7 +87,7 @@ Pages: [Offer a process over HTTP](expose-http-api.md), [Test a workflow and sta
 
 `vary-by-data`
 
-If four products follow the same procedure with different rules, there is one workflow. The differences are data. For example, a row in a table, a setting, or a named sub-process that the run chooses. A copy of the workflow for each product starts identical. With every change, the copies become more different. In the end, nobody can say which differences are intentional.
+If four products follow the same procedure with different rules, there is one workflow. The differences are data. For example, a row in a table, a workflow input, or a named sub-process that the run chooses. A copy of the workflow for each product starts identical. With every change, the copies become more different. In the end, nobody can say which differences are intentional.
 
 Pages: [Vary behaviour per product or party](vary-per-product.md), [Make a business decision](decide.md).
 

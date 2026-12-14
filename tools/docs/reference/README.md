@@ -81,7 +81,7 @@ Each finding is a question for the code, not for the pages: keep the difference,
 catalog offers. The activity pages always state the kernel's behaviour. The generator writes this list; do not edit it.
 
 <!-- generated:findings:start -->
-9 findings on 8 activities. The pages state the kernel's behaviour.
+10 findings on 9 activities. The pages state the kernel's behaviour.
 
 **BPMN Decision** (`Elsa.BpmnDecision`)
 
@@ -115,6 +115,10 @@ catalog offers. The activity pages always state the kernel's behaviour. The gene
 **Bulk Dispatch Workflows** (`Elsa.BulkDispatchWorkflows`)
 
 - Studio offers it, but the default host does not run it.
+
+**Dispatch Workflow** (`Elsa.DispatchWorkflow`)
+
+- Outcome **DispatchFailed**: Studio lists it, but the kernel never ends on it.
 <!-- generated:findings:end -->
 
 ## Files

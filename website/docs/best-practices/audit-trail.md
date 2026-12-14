@@ -50,7 +50,7 @@ The configuration used and the business outcome together are the evidence: what 
 - **Not all that a step uses is fixed when the run starts.** A published workflow keeps the versions of its reusable activities and decision tables.
   Other things change while a run waits. The platform team can replace an activity built in code by a newer compatible version. Another system, a setting or a script library can change.
   A run that waits for weeks can meet a different version at a later step than at the first step. Only the step itself knows what it used. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
-- **The end can never come.** Someone can cancel a run, or the run can fail halfway. Then evidence that the workflow collects at the end is missing.
+- **The run may never reach its end.** Someone can cancel a run, or the run can fail halfway. Then evidence that the workflow collects at the end is missing.
 - **Evidence from the start or the end cannot tell which step used which version.**
 
 So every step that must give evidence has its own recording step. The recording step records what this step really used.

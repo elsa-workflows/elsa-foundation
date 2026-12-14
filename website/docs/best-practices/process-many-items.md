@@ -105,7 +105,7 @@ When you ask for a selection activity, give the source, the selection rule and t
 ## Elsa 4 capabilities used
 
 - **Standalone triggers**: Cron (with a time zone) and Timer (an interval) live apart from the workflow and keep a history of deliveries. You enable or pause a trigger, which is paused when you create it. One trigger starts several workflows and maps fixed or source values to their inputs.
-- **[Cron](../reference/activities/scheduling/cron.md)** and **Timer** as start triggers in a diagram, for a workflow with exactly one fixed schedule. The expression is a fixed value. The host reads it in UTC.
+- **[Cron](../reference/activities/scheduling/cron.md)** and **[Timer](../reference/activities/scheduling/timer.md)** as start triggers in a diagram, for a workflow with exactly one fixed schedule. The expression is a fixed value. The host reads it in UTC.
 - **[Bulk Dispatch Workflows](../reference/activities/runtime/bulk-dispatch-workflows.md)**: starts one child run per item, with 16 in progress at a time and at most 1,000 items. Its slots are Dispatch, Child completed and Child faulted. Its outcome is Done. *Not yet run by the default host.*
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: passes inputs and a correlation id per item. It can wait for completion. The host checks and pins a target from the list at publication.
 - **[For Each](../reference/activities/control-flow/for-each.md)**: a loop over a small set inside one run.
@@ -118,7 +118,7 @@ When you ask for a selection activity, give the source, the selection rule and t
 - [ ] No two job workflows differ only in a name, a key or a schedule.
 - [ ] No script or condition reads a schedule or an enabled flag.
 - [ ] No schedule is in the far future to keep a job off.
-- [ ] No script in a job workflow reads pages.
+- [ ] No script in a job workflow moves a page number or a cursor forward.
 - [ ] Every Bulk Dispatch Workflows receives at most 1,000 items.
 - [ ] No slot of a Bulk Dispatch Workflows writes a variable that is declared outside it.
 - [ ] Every Dispatch Workflow that starts an item run sets the business key of the item as its correlation id.

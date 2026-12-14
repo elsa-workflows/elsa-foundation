@@ -10,15 +10,16 @@ When you write or change a page and find a new gap, add a row.
 
 The maintainers read all of this from the source and the docs when they wrote it. They ran nothing. The last check of section 1 against `main` was on 2026-12-11.
 
-## 1. Designed, and refused by the default engine
+## 1. Designed, and refused by the default host
 
 These capabilities exist in Elsa 4. The default host refuses them when you publish a workflow, or does not act on them. The guide describes them as designed. It marks each one on the page with *Not yet run by the default host*.
 
 | Capability | Pages that rest on it |
 |---|---|
-| Compensation Scope, Compensate, Confirm | `undo-partial-work.md`, `protect-an-entity.md`, `fail-and-reject.md`, `notify-the-caller.md`, `operate-and-recover.md`, `audit-trail.md` |
+| Compensation Scope, Compensate, Confirm | `undo-partial-work.md`, `extending-the-toolbox.md`, `protect-an-entity.md`, `fail-and-reject.md`, `notify-the-caller.md`, `operate-and-recover.md`, `audit-trail.md` |
 | Authorize and Policy on HTTP Endpoint | `control-access.md`, `expose-http-api.md` |
 | Bulk Dispatch Workflows | `process-many-items.md`, `parallel-work.md` |
+| A Delay with a computed duration, from a named setting or a value of the case | `deadlines.md`, `test-and-mock.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access
@@ -49,7 +50,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | A metric or notification for faults, incidents and parked runs | The platform team raises alerts from logs | `operate-and-recover.md` |
 | To move a run in flight to a newer version | The operator lets runs complete, or ends them and starts them again | `change-a-running-process.md` |
 | A report of open runs for each workflow version | A query by the platform team | `change-a-running-process.md` |
-| Import and file reconciliation for decision tables and reusable activities | Promotion by hand, or tools from the platform team | `change-a-running-process.md` |
+| Import and file reconciliation for decision tables | Promotion by hand, or tools from the platform team | `change-a-running-process.md` |
 
 ## 5. Measuring, reading and testing
 

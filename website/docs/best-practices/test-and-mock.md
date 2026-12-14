@@ -106,6 +106,7 @@ When you ask for a stand-in, give the system and the operations that the workflo
 - **User task API**: completes a task of a waiting run with an action and data.
 - **Decision test cases**: they are saved with the decision table. You run them from Decisions or through their API.
 - **Connections**: steps refer to them by name. Each environment decides what is behind the name.
+- **Delay with a computed duration**: a deadline period comes from a named setting, so the test environment can give it a short value. *Not yet run by the default host.*
 - **Run history**: shows what a run did, step by step. You compare it with the expected result.
 
 ## Checks

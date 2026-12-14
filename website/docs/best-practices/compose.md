@@ -13,7 +13,7 @@ A split helps only when each part has a meaning for the business. Often a part i
 - A reusable activity runs inside the run of its caller. In the run history, it is one step. You can open that step to see the steps inside it.
 - A published workflow keeps the exact version of each reusable activity that it was published with. A new version of the reusable activity changes no caller.
 - The host refuses to publish a breaking change to a reusable activity without a new major version.
-- **Dispatch Workflow** starts another workflow as its own run. The step checks the inputs that it gives against the inputs that the other workflow declares. It also limits how deep dispatches can nest.
+- **Dispatch Workflow** starts another workflow as its own run. The step checks the inputs that it gives against the inputs that the other workflow declares.
 
 The host does not decide where to cut a process. A part that is cut by technique runs as well as a part that is cut by business meaning.
 
@@ -86,10 +86,10 @@ flowchart LR
 
 1. Add **Dispatch Workflow**. Pick the workflow from the list.
 2. Give the inputs that the workflow declares. The host refuses a name that the workflow does not declare.
-3. If the caller needs the result, turn on **Wait for completion**. The step then ends with **Completed**, **Faulted**, **Cancelled** or **DispatchFailed**. After Completed, its output contains the outputs of the other workflow by name.
+3. If the caller needs the result, turn on **Wait for completion**. The step then ends with **Completed**, **Faulted** or **Cancelled**. A start that fails faults the step. After Completed, its output contains the outputs of the other workflow by name.
 4. If the caller only starts the work, turn it off. The step then ends with **Dispatched**. It returns the id of the run that it started.
 5. Connect each outcome that you can get.
-6. Connect Faulted, Cancelled and DispatchFailed to a **Fault** with a code and a category. Do not do this if this workflow is the boundary where the business acts on a failure.
+6. Connect Faulted and Cancelled to a **Fault** with a code and a category. Do not do this if this workflow is the boundary where the business acts on a failure.
 7. For a small number of variants, use a **Switch** with one Dispatch Workflow for each variant. Pick each target from the list.
 
 **Upgrade:**
@@ -113,8 +113,8 @@ When you ask for an activity to replace a technical reusable activity, give its 
 ## Elsa 4 capabilities used
 
 - **Activity definitions**: reusable activities drawn as a graph. Each declares its inputs, outputs and outcomes. A published version does not change.
-- **[Complete](../reference/activities/runtime/complete.md)** and **Set Output**: end a body with an outcome and set its outputs. A body is a closed scope for values.
-- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: starts a workflow as its own run, with or without a wait. Its outcomes are Dispatched, Completed, Faulted, Cancelled and DispatchFailed. Dispatches can nest 32 levels deep, unless the host sets another limit.
+- **[Complete](../reference/activities/runtime/complete.md)** and **[Set Output](../reference/activities/primitives/set-output.md)**: end a body with an outcome and set its outputs. A body is a closed scope for values.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: starts a workflow as its own run, with or without a wait. Its outcomes are Dispatched, Completed, Faulted and Cancelled. A start that fails faults the step.
 - **Version pinning and upgrade plans**: callers stay on the version that they were published with until a reviewed plan moves them.
 - **Run history**: a reusable activity is one step in the run. You can open it to see the steps inside it.
 

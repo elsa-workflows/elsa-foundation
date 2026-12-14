@@ -32,7 +32,7 @@ docker-compose.yml   runs the host with exactly these files
 |---|---|---|
 | `features/` | Your features: activities, connector activities, host functions, pick lists, permissions. One project per package. See [Building capabilities](building-capabilities.md) | Copies of Elsa code, generated output |
 | `tests/` | Unit tests of your features, tests of every workflow, and the integration tests you agreed on. See [Testing an Elsa 4 solution](testing.md) | Test workflows mixed into `workflows/` |
-| `workflows/` | Workflow, reusable activity and decision definitions kept as files. The host publishes them when it starts | Exports made by hand that nobody keeps current |
+| `workflows/` | Workflow definitions kept as files. The host publishes them when it starts | Exports made by hand that nobody keeps current |
 | `pipelines/` | The pipeline definitions that build, test, package and release the solution | Loose scripts that one person runs |
 | `docs/` | What this solution adds: its building blocks, its agreements with other systems, its decisions | Copies of Elsa documentation, reports and notes of AI sessions |
 | `.agents/skills/` | Skills that your AI assistants use. Each skill takes from the Elsa documentation what this solution needs | Copies of whole guides |

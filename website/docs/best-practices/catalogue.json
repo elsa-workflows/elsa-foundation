@@ -349,7 +349,7 @@
         "Every business end of the process leads to the report step.",
         "The Faulted outcome of the dispatched process leads to the report step.",
         "The Cancelled outcome of the dispatched process leads to the report step.",
-        "The DispatchFailed outcome of the dispatched process leads to the report step.",
+        "The Faulted and Cancelled outcomes of the dispatched process lead to the report step.",
         "No path for a failure comes after a single step.",
         "The diagram shows \"Could not be handled\" once, in the outer workflow.",
         "No step that can fail or reject comes after the report step.",
@@ -1095,7 +1095,7 @@
           "neededWhen": "Nobody knows how long the store keeps a document, or who deletes it"
         },
         {
-          "name": "The host limits for the size of a request and of an answer",
+          "name": "The host limit for the size of a request",
           "kind": "Host setting",
           "neededWhen": "The host refuses a request with a large file, and nobody knows which limit applied"
         }
@@ -1450,7 +1450,7 @@
         "No two job workflows differ only in a name, a key or a schedule.",
         "No script or condition reads a schedule or an enabled flag.",
         "No schedule is in the far future to keep a job off.",
-        "No script in a job workflow reads pages.",
+        "No script in a job workflow moves a page number or a cursor forward.",
         "Every Bulk Dispatch Workflows receives at most 1,000 items.",
         "No slot of a Bulk Dispatch Workflows writes a variable that is declared outside it.",
         "Every Dispatch Workflow that starts an item run sets the business key of the item as its correlation id.",
@@ -1707,7 +1707,9 @@
         "run-history",
         "user-task-api"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Delay with a computed duration"
+      ],
       "buildingBlocks": [
         {
           "name": "The same connection names in each environment, each with its own address and credentials",
@@ -1948,6 +1950,7 @@
       ],
       "notYetOnDefaultHost": [
         "Other incident strategies",
+        "Compensation operator actions",
         "Compensation Scope"
       ],
       "buildingBlocks": [
@@ -2042,7 +2045,7 @@
         {
           "name": "A published list of events: the name, the business key that is the correlation id, and the fields of the payload",
           "kind": "Agreement",
-          "neededWhen": "Event names contain a policy number. Or the waiting workflow does not know which fields the payload has"
+          "neededWhen": "Event names contain a business key, for example a policy number. Or the waiting workflow does not know which fields the payload has"
         },
         {
           "name": "One agreed way to write each business key",
@@ -2108,7 +2111,9 @@
         "create-user-task",
         "user-task-inbox"
       ],
-      "notYetOnDefaultHost": [],
+      "notYetOnDefaultHost": [
+        "Delay with a computed duration"
+      ],
       "buildingBlocks": [
         {
           "name": "Operations that refuse a change that comes too late, with an outcome such as \"Already paid\" or \"Offer cancelled\"",

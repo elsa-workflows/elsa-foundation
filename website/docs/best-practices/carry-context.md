@@ -33,7 +33,7 @@ flowchart LR
 | Kind of context | Examples | Where it lives |
 |---|---|---|
 | Identity of the run | The correlation id, the id of the run | In the host. Each step can read it. No step must give it to the next |
-| Business facts | Policy number, requested change, premium, decision | In typed variables of the workflow |
+| Business facts | For example, a policy number, a requested change, a premium and a decision | In typed variables of the workflow |
 | Progress and history | Which steps ran, with what result, when | In the run history. The evidence is in the system of record. See [Leave a business audit trail](audit-trail.md) |
 
 ## Why
@@ -79,7 +79,7 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **Correlation id**: the run gets it at the start or from **Set Correlation Id**. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
+- **Correlation id**: the run gets it at the start or from **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
 - **Workflow instance parameters**: an expression declares a parameter that reads the correlation id or the id of the run. The correlation id is empty if the run has none.
 - **Variables**: typed values that you declare on the workflow or on a container. Inside a container, the host uses the nearest declaration of a name.
 - **Reusable activities as a closed scope**: a body reads its own inputs, variables and step results.

@@ -41,7 +41,7 @@ The persistence mode decides how frequently the host saves, or commits, the data
 
 | Persistence mode | Saves the data of the run | Choose it for |
 |---|---|---|
-| **Durable** | After every activity | A process with people in it, and a process in which a step must never run twice after a crash |
+| **Durable** | After every activity | A process with people in it, and a process in which a repeat after a crash must be as rare as possible. A step that writes still needs an operation key |
 | **Balanced** | At every wait, fault and completion, and after a number of activities. After a crash, the activities since the last save run again | A process in which it is safe to repeat each step |
 | **Ephemeral** | Only at every wait, fault and completion | Short runs that need no history. Not for a process that waits |
 
@@ -93,7 +93,7 @@ A run needs no building block to stay alive. These building blocks keep it healt
 - **Durable runs**: the host saves a run at every wait. The run continues after a restart or on another host.
 - **Persistence modes**: Durable, Balanced and Ephemeral, as a default of the host and for each workflow.
 - **Pinned versions**: a run keeps the published version that it started with. A published workflow keeps the versions of its reusable activities.
-- **[Delay](../reference/activities/scheduling/delay.md)**, **Event**, **HTTP Endpoint** and user tasks as waits.
+- **[Delay](../reference/activities/scheduling/delay.md)**, **[Event](../reference/activities/primitives/event.md)**, **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)** and user tasks as waits.
 - **Timeline and Issues on a run**: the saved steps of a run, its incidents and the suggested next step. It also shows the recovery actions that the host offers. See [Operate and recover runs](operate-and-recover.md).
 - **Park and recovery**: if the host cannot safely complete a delivery to a run, it parks the run. It keeps the run and the delivery until an operator restores or retries it.
 

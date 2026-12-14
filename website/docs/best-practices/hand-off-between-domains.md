@@ -8,7 +8,7 @@ The hand-off can fail in two ways. In the first way, the caller starts the work 
 
 ## What Elsa 4 does for you
 
-- **Dispatch Workflow** checks the inputs against the target workflow. It can wait for completion and return the outputs of the child. Its outcomes are **Dispatched**, **Completed**, **Faulted**, **Cancelled** and **DispatchFailed**.
+- **Dispatch Workflow** checks the inputs against the target workflow. It can wait for completion and return the outputs of the child. Its outcomes are **Dispatched**, **Completed**, **Faulted** and **Cancelled**. A start that fails faults the step.
 - A dispatched run takes the caller's [correlation id](../glossary.md#correlation-id) when the step gives none.
 - When the host cancels a parent, it also cancels the child that the parent waits for.
 - The Runs view filters runs by correlation id. It shows the caller and the work that the caller started together.
@@ -64,7 +64,7 @@ flowchart LR
 
 1. Add **Dispatch Workflow**. Pick the workflow of the other domain. Pass its inputs. Enable **Wait for completion**.
 2. Connect **Completed**. Route on the result output with a **Switch**.
-3. Connect **Faulted**, **Cancelled** and **DispatchFailed**. These outcomes mean that the other domain did not finish. If the business has no path for that, end in a **Fault** with a code and a category.
+3. Connect **Faulted** and **Cancelled**. These outcomes mean that the other domain did not finish. If the business has no path for that, end in a **Fault** with a code and a category.
 
 **In the calling domain, when the answer comes later:**
 
@@ -86,7 +86,7 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: the host checks the typed inputs against the target. Its outcomes are Dispatched, Completed, Faulted, Cancelled and DispatchFailed. A child that the step waits for gives its outputs to the step and stops when the host cancels its parent.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: the host checks the typed inputs against the target. Its outcomes are Dispatched, Completed, Faulted and Cancelled. A start that fails faults the step. A child that the step waits for gives its outputs to the step and stops when the host cancels its parent.
 - **[Dispatch Workflow correlation](../reference/activities/runtime/dispatch-workflow.md)**: the dispatched run takes the caller's correlation id when the step gives none. An expression reads the correlation id of the run.
 - **[Event](../reference/activities/primitives/event.md)**: waits for a named event. Its result holds the payload.
 - **[Event correlation id](../reference/activities/primitives/event.md)**: limits which waiting runs a named event resumes.

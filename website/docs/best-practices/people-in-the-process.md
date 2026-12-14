@@ -44,7 +44,7 @@ flowchart LR
 ## Why
 
 - **One run keeps the whole case.** While the run waits at the task, nobody must store, find or send data again. Everyone can see where the case stands.
-- **Actions as outcomes make the answer a path.** Nobody must check an approval record later.
+- **Actions as outcomes make the answer a path.** No separate approval record exists that someone must check later.
 - **A person cannot decide without facts.** A task with the name "Approval" makes the person search for the case.
 - **Four eyes is a rule, not a script.** If each workflow contains the check, someone can switch it off or forget it.
 - **A case that nobody modelled is not the most common case.** On the nearest path, it gets the wrong treatment. In a fault, it looks like a technical failure.
@@ -98,7 +98,7 @@ When you ask for the four-eyes rule, say which tasks belong together and which p
 - **User task inbox**: "My tasks" and a "Group queue", where members claim and release group work. A manager can reassign a task. Each task keeps a history of the person, the operation and the time.
 - **Task forms**: a form has drafts and published versions that do not change. Its fields are text, number, yes/no, date and choice, with required, read-only and range rules. An action can allow an empty form.
 - **[Delay](../reference/activities/scheduling/delay.md)**: the deadline next to the task.
-- **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)** and **Switch**: the decisions before the task, with a path for the case that no rule covers.
+- **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)** and **[Switch](../reference/activities/control-flow/switch.md)**: the decisions before the task, with a path for the case that no rule covers.
 
 ## Checks
 

@@ -222,7 +222,7 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | A mark on each input that an activity copies into its result, its own stored data or a fault | Activity | Somebody can read a secret in a run, because the secret is bound to such an input |
 | A secret store, with rotation | Host setting | A definition, an export or a run contains a secret |
 | Retention, deletion and access rights for the document store | Agreement | Nobody knows how long the store keeps a document, or who deletes it |
-| The host limits for the size of a request and of an answer | Host setting | The host refuses a request with a large file, and nobody knows which limit applied |
+| The host limit for the size of a request | Host setting | The host refuses a request with a large file, and nobody knows which limit applied |
 
 ## When things go wrong
 
@@ -383,7 +383,7 @@ The tables below come from the "Building blocks" section of every page. Each tab
 
 | Building block | Kind | You need it when |
 |---|---|---|
-| A published list of events: the name, the business key that is the correlation id, and the fields of the payload | Agreement | Event names contain a policy number. Or the waiting workflow does not know which fields the payload has |
+| A published list of events: the name, the business key that is the correlation id, and the fields of the payload | Agreement | Event names contain a business key, for example a policy number. Or the waiting workflow does not know which fields the payload has |
 | One agreed way to write each business key | Agreement | Two workflows write the same key in different ways, for example with and without leading zeros |
 | An adapter for each outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database | Trigger | A workflow runs on a timer only to see if something arrived. Or an operator continues a run each time a message arrives |
 | A producer for a standalone Event trigger, owned by the application, with its own authorisation | Trigger | An event that starts work comes from a source that nobody can pause, inspect or retry |

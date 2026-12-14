@@ -8,7 +8,7 @@ A run is durable. The host stores all that the workflow keeps with the run, and 
 
 ## What Elsa 4 does for you
 
-- A secret store keeps each secret. A step that is bound to a secret reads it when the step runs. The run records only the reference.
+- A secret store keeps each secret. A credential input of an activity built in code reads its secret when the step runs. A connection reads its own secrets. The run records only the reference.
 - The host refuses to publish a secret where the host stores or shows it:
   - a variable
   - a script, or an expression that combines it with other text
@@ -57,7 +57,7 @@ flowchart LR
 1. **Choose what the workflow keeps, and know that the host stores it.** Each variable, output and input is part of the run.
 2. **Give a large value as a reference.** The document stays in a store. The workflow keeps its id, its name and the few facts that the process decides on.
 3. **A value that only one step needs stays inside that step.** One activity gets it, uses it and drops it. The activity returns the result: a status, an id or a summary.
-4. **Bind a secret where you use it.** The input of the activity that needs the key refers to the secret by name. The run stores the reference, never the value. See [Call another system](call-a-system.md).
+4. **Bind a secret where you use it.** The credential input of the activity that needs the key refers to the secret by name. The host refuses a secret on any other input. The run stores the reference, never the value. See [Call another system](call-a-system.md).
 5. **Keep personal data only as far as the process needs it.** If a path depends on the age, keep the age or the decision, not the full application.
 
 ## In the workflow
@@ -75,7 +75,7 @@ flowchart LR
 |---|---|
 | The body of a request to an HTTP Endpoint | 1 MiB, unless the host changes it. The host refuses a larger request with 413 before the workflow starts |
 | Files uploaded to an HTTP Endpoint | The host checks them against the file size limit and the allowed types of the endpoint, before the workflow starts. An accepted file becomes part of the run |
-| The answer to Send HTTP Request | 256 KiB, unless the host changes it. A larger answer ends on the outcome **ResponseTooLarge**, without the body |
+| The answer to Send HTTP Request | 256 KiB. The host cannot change it. A larger answer ends on the outcome **ResponseTooLarge**, without the body |
 | The data of a user task | The prefill and the response of each task can each use a maximum of 64 KiB of JSON |
 
 ## Building blocks
@@ -90,15 +90,15 @@ flowchart LR
 | A mark on each input that an activity copies into its result, its own stored data or a fault | Activity | Somebody can read a secret in a run, because the secret is bound to such an input |
 | A secret store, with rotation | Host setting | A definition, an export or a run contains a secret |
 | Retention, deletion and access rights for the document store | Agreement | Nobody knows how long the store keeps a document, or who deletes it |
-| The host limits for the size of a request and of an answer | Host setting | The host refuses a request with a large file, and nobody knows which limit applied |
+| The host limit for the size of a request | Host setting | The host refuses a request with a large file, and nobody knows which limit applied |
 
 A credential input accepts a secret reference or nothing. The host reads a secret each time the activity starts and again after each wait. So the activity gets a rotated secret without a change to the workflow.
 
 ## Elsa 4 capabilities used
 
-- **Secrets**: a secret store keeps the secrets. The host reads a secret binding on an activity input at each activation. The run records the reference and a "withheld" marker.
+- **Secrets**: a secret store keeps the secrets. The host reads a secret binding on a credential input at each activation. The run records the reference and a "withheld" marker.
 - **Masking**: the host masks a value from a secret in the faults, incidents and logs that it writes.
-- **Refused secret bindings**: the host refuses to publish a secret on inputs that store, return or show their value.
+- **Refused secret bindings**: the host refuses to publish a secret on any input that is not a credential input of an activity built in code.
 - **Sensitive inputs**: the activity declares them. The host masks their values in views and logs.
 - **Credential inputs**: an activity built in code declares them. They accept only a secret reference.
 - **Request size limit of the host**: the host refuses a request body above the limit with 413 before the workflow starts.

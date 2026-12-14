@@ -80,7 +80,7 @@ When you ask for a write activity, say which system it writes to. Also say that 
 
 ## Elsa 4 capabilities used
 
-- **Start idempotency key**: a repeat with the same key and the same request returns the first run, but other content is a conflict. The host keeps the key for a limited time. A start that keeps no record refuses a key.
+- **Start idempotency key**: a repeat with the same key and the same request returns the first run. The host refuses a repeat with other content as a conflict. The host keeps the key for a limited time. A start that keeps no record refuses a key.
 - **Standalone HTTP trigger**: the `Idempotency-Key` header, with the same rule for a repeat and for changed content.
 - **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)**: gives the run its business key.
 - **Operation keys**: a fixed key per step that stays the same when the step runs again.

@@ -84,7 +84,7 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **Decisions** and **Evaluate Decision**: a table with typed inputs and outputs and saved test cases. A published version does not change. Its outcomes are Done, NoMatch and Refused.
+- **Decisions** and **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: a table with typed inputs and outputs and saved test cases. A published version does not change. Its outcomes are Done, NoMatch and Refused.
 - **Input options**: a pick list on an input, fixed or supplied by the host.
 - **[Switch](../reference/activities/control-flow/switch.md)**: one path per case of a field.
 - **[Dispatch Workflow with a target picked from the list](../reference/activities/runtime/dispatch-workflow.md)**: the host checks and pins the target when you publish the caller.

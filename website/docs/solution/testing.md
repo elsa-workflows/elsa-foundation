@@ -37,7 +37,7 @@ Each workflow, reusable activity and decision table in the repository has tests 
 - **Every branch.** At least one test reaches each connected outcome of each step, each end, and each path of the diagram.
 - **Every dependency.** At least one test uses each activity, reusable activity, decision table, connection, setting, script library, event and dispatched workflow of the workflow. A test reaches another system through its connection. A stand-in is behind the name of the connection.
 
-A workflow test starts a published workflow through the runtime API with inputs. It gives the run what the run waits for: an event, an HTTP request or a completed user task. Then it compares the run with the expected run. It compares the end that the run reaches, the result, the steps that ran and the steps that must not run. Use settings to give deadlines short periods. Never use real waits.
+A workflow test starts a published workflow through the runtime API with inputs. It gives the run what the run waits for: an event, an HTTP request or a completed user task. Then it compares the run with the expected run. It compares the end that the run reaches, the result, the steps that ran and the steps that must not run. Use settings to give deadlines short periods. The default host does not run a Delay with a computed duration yet, so until it does, a deadline scenario cannot get a short period from a setting. Never use real waits.
 
 ## Integration tests
 

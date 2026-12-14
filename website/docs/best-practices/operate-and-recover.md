@@ -109,7 +109,8 @@ When you ask for a connector activity, say which failures of the system can pass
 - **Run statuses**: Pending, Running, Suspended, Completed, Faulted, Cancelled.
 - **Run list filters**: Needs attention, Running, Status, Incident health, correlation and date range.
 - **Timeline and Issues on a run**: the committed steps, the incidents, a suggested next step and the actions that the host offers.
-- **Operator actions**: Retry on an incident that waits for an operator. Retry, Resolve and Abandon recovery on a waiting compensation. The host records each action with who, when and why.
+- **Operator actions**: Retry on an incident that waits for an operator. The host records each action with who, when and why.
+- **Compensation operator actions**: Retry, Resolve and Abandon recovery on a waiting compensation. *Not yet run by the default host.*
 - **Cancel run**: an operator cancels a running or suspended run from the header of the run, from the Runs list or through the API.
 - **Park and recovery**: a parked run keeps its state and its deliveries. Recover continues it. The retention rule does not remove parked runs.
 - **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: has a Timeout input and the outcomes Done, Failed, Timeout, "Unmatched status code" and ResponseTooLarge. It does not retry a failed call.

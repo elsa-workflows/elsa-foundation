@@ -41,6 +41,5 @@ The activity in the kernel also reads these inputs. A workflow cannot set them. 
 - Completed
 - Faulted
 - Cancelled
-- DispatchFailed
 
 [All activities](../README.md)

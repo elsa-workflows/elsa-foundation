@@ -93,9 +93,9 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **[Flowchart](../reference/activities/flowchart/flowchart.md)**: steps and connections, with decisions as **If** and **Switch**.
+- **[Flowchart](../reference/activities/flowchart/flowchart.md)**: steps and connections, with decisions as **[If](../reference/activities/control-flow/if.md)** and **[Switch](../reference/activities/control-flow/switch.md)**.
 - **Step names**: every step and every block has a name the workflow engineer sets.
-- **Outcomes** and **Complete**: named ends of a reusable activity, which the host checks when you publish it.
+- **Outcomes** and **[Complete](../reference/activities/runtime/complete.md)**: named ends of a reusable activity, which the host checks when you publish it.
 - **Named blocks**: **Create Flowchart block**, **Extract block…**, **Open**, **Ungroup…** and **Promote to reusable activity…** group steps under a business name. A block keeps access to the variables around it. The run shows the block and the steps inside it.
 - **Reusable activities**: a sub-process with its own diagram, name, inputs, outputs and outcomes.
 - **Folders and tags**: a home per process, so you find the diagrams of one process together.

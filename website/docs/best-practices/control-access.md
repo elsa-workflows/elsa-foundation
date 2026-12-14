@@ -75,7 +75,7 @@ flowchart LR
    - switch **Authorize** on;
    - set **Policy** to the permission from the matrix, written as `Elsa.Permission:` followed by the permission, for example `Elsa.Permission:applications:submit`.
 3. If a policy has its own name because it needs more than a permission, use that name exactly as given.
-4. For a public endpoint, leave Authorize off. Leave Policy empty. Check that the endpoint is on the list of public endpoints. The host ignores a policy on an endpoint with Authorize off.
+4. For a public endpoint, leave Authorize off. Leave Policy empty. Check that the endpoint is on the list of public endpoints.
 5. For a workflow with standalone triggers, set **Source access** on each HTTP trigger to "Authenticated caller". The only exception is a public endpoint. Grant the trigger to the workflow.
 6. Give the documentation or schema endpoint of an API the `read` permission of that API. Do not leave it without a policy.
 7. Keep test, mock and tool endpoints in workflows that you do not publish to production.

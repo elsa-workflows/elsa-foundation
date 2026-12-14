@@ -56,7 +56,7 @@ flowchart LR
 3. **The workflow writes business answers. The endpoint answers for failures.** The workflow writes "Accepted", "not valid" and "rejected". It does not write "The workflow faulted". See [Tell failure from rejection](fail-and-reject.md).
 4. **One way in per workflow.** If a workflow must run on a schedule and on a request, it has no trigger in its diagram. It declares inputs. Each way in is a standalone trigger that fills them. If a process answers when done, it is a reusable activity. Each way in has its own thin workflow that uses it.
 5. **Set access on the way in. Do not draw it in the workflow.** See [Control who may start, act, see and change](control-access.md).
-6. **Keep a question that holds no process apart from processes.** "Give me the policy overview" reads data and returns it. Its first home is a plain API next to the host. If you build it as a workflow, keep it apart as the [principles](principles.md) describe.
+6. **Keep a question that holds no process apart from processes.** For example, "give me the policy overview" reads data and returns it. Its first home is a plain API next to the host. If you build it as a workflow, keep it apart as the [principles](principles.md) describe.
 
 ## In the workflow
 

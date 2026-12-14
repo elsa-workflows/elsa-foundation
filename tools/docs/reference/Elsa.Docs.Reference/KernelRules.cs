@@ -39,7 +39,8 @@ internal sealed record KernelActivity(
     bool? WholeResultReadable,
     IReadOnlyList<string> Outcomes,
     IReadOnlyList<string> OutcomeNotes,
-    KernelBackground? Background);
+    KernelBackground? Background,
+    IReadOnlyList<string>? OnlyOutcomes = null);
 
 /// <summary>
 /// Reads the workflow kernel's own definition of each activity: the Native activity classes the default host runs
@@ -234,7 +235,8 @@ internal sealed class KernelRules
             whole,
             outcomes,
             OutcomeNotes(native),
-            background is null ? null : new KernelBackground(timeoutKey, background.DefaultTimeoutMilliseconds, background.TimeoutOutcome, Kernel.Native.ActivityTimeouts.MaxTimeout));
+            background is null ? null : new KernelBackground(timeoutKey, background.DefaultTimeoutMilliseconds, background.TimeoutOutcome, Kernel.Native.ActivityTimeouts.MaxTimeout),
+            OnlyOutcomes(native));
     }
 
     /// <summary>
@@ -296,6 +298,21 @@ internal sealed class KernelRules
 
     // Outcomes the kernel decides in code rather than declares. Each is tied to the members that implement it, so the
     // generator fails when they change instead of describing behaviour the kernel no longer has.
+    /// <summary>
+    /// The only outcomes the kernel can select, where the design catalog lists more. Dispatch Workflow ends on Dispatched,
+    /// or, when it waits, on Completed or on the child's end status; a start that fails faults the step.
+    /// </summary>
+    private static IReadOnlyList<string>? OnlyOutcomes(Type native)
+    {
+        if (native != typeof(Kernel.Native.DispatchWorkflow))
+            return null;
+        string Constant(string name) => (string?)typeof(Kernel.Native.DispatchResult).GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetRawConstantValue()
+            ?? throw Missing($"Kernel.Native.DispatchResult.{name}, which the reference reads as one of Dispatch Workflow's outcomes");
+        var ends = Enum.GetNames<Kernel.Foundation.Contracts.ActorStatus>()
+            .Where(status => status is not (nameof(Kernel.Foundation.Contracts.ActorStatus.Running) or nameof(Kernel.Foundation.Contracts.ActorStatus.Finished)));
+        return [Constant("Dispatched"), Constant("Completed"), .. ends];
+    }
+
     private static IReadOnlyList<string> OutcomeNotes(Type native)
     {
         if (native != typeof(Kernel.Native.Switch))

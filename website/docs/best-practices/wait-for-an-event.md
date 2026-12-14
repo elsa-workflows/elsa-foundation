@@ -90,7 +90,7 @@ flowchart LR
 
 | Building block | Kind | You need it when |
 |---|---|---|
-| A published list of events: the name, the business key that is the correlation id, and the fields of the payload | Agreement | Event names contain a policy number. Or the waiting workflow does not know which fields the payload has |
+| A published list of events: the name, the business key that is the correlation id, and the fields of the payload | Agreement | Event names contain a business key, for example a policy number. Or the waiting workflow does not know which fields the payload has |
 | One agreed way to write each business key | Agreement | Two workflows write the same key in different ways, for example with and without leading zeros |
 | An adapter for each outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database | Trigger | A workflow runs on a timer only to see if something arrived. Or an operator continues a run each time a message arrives |
 | A producer for a standalone Event trigger, owned by the application, with its own authorisation | Trigger | An event that starts work comes from a source that nobody can pause, inspect or retry |

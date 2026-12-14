@@ -107,7 +107,7 @@ Some checks need no judgement. A script that reads the definitions can find:
 - [ ] Every business end of the process leads to the report step.
 - [ ] The Faulted outcome of the dispatched process leads to the report step.
 - [ ] The Cancelled outcome of the dispatched process leads to the report step.
-- [ ] The DispatchFailed outcome of the dispatched process leads to the report step.
+- [ ] The Faulted and Cancelled outcomes of the dispatched process lead to the report step.
 - [ ] No path for a failure comes after a single step.
 - [ ] The diagram shows "Could not be handled" once, in the outer workflow.
 - [ ] No step that can fail or reject comes after the report step.
@@ -348,7 +348,7 @@ Some checks need no judgement. A script that reads the definitions can find:
 - [ ] No two job workflows differ only in a name, a key or a schedule.
 - [ ] No script or condition reads a schedule or an enabled flag.
 - [ ] No schedule is in the far future to keep a job off.
-- [ ] No script in a job workflow reads pages.
+- [ ] No script in a job workflow moves a page number or a cursor forward.
 - [ ] Every Bulk Dispatch Workflows receives at most 1,000 items.
 - [ ] No slot of a Bulk Dispatch Workflows writes a variable that is declared outside it.
 - [ ] Every Dispatch Workflow that starts an item run sets the business key of the item as its correlation id.
