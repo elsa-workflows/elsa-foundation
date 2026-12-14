@@ -55,7 +55,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 
 | Not offered yet | What the page does instead | Page |
 |---|---|---|
-| A wait that ends on an event or a deadline, whichever comes first, and cancels the other | Two parallel paths. The system that owns the item decides which path acts | `deadlines.md` |
+| A way in Studio to let the first of two paths cancel the other, so that a wait ends on an event or a deadline, whichever comes first. The kernel has the First Wins gateway, but Studio cannot set it | Two parallel paths. The system that owns the item decides which path acts | `deadlines.md` |
 | A business calendar (working days, holidays) for Delay and for deadlines | Periods in working days are named settings that the platform team converts | `deadlines.md` |
 | A due date, timeout and escalation on Create User Task | A deadline path next to the task | `people-in-the-process.md`, `deadlines.md` |
 | To keep an event that arrives before its wait exists | Start the wait before you ask. Make it possible to ask for the answer again. Recover through the deadline path | `wait-for-an-event.md` |
@@ -68,7 +68,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | A metric or notification for faults, incidents and parked runs | The platform team raises alerts from logs | `operate-and-recover.md` |
 | To move a run in flight to a newer version | The operator lets runs complete, or ends them and starts them again | `change-a-running-process.md` |
 | A report of open runs for each workflow version | A query by the platform team | `change-a-running-process.md` |
-| Import and file reconciliation for decision tables | Promotion by hand, or tools from the platform team | `change-a-running-process.md` |
+| Import of a DMN file as a new version of an existing decision table, and file reconciliation for decision tables | Promotion by hand, or tools from the platform team | `change-a-running-process.md` |
 
 ## 5. Measuring, reading and testing
 
@@ -102,5 +102,5 @@ The pages give these statements as fact. The maintainers read them from the sour
 | The decision table version in the result of Evaluate Decision | The step that records takes the version that is selected on the step | `audit-trail.md` |
 | Evidence as a host feature. A step marked as evidence writes the event, the outcome, the used configuration with versions, the reasons and references to the case. It does this for every outcome, with the operation key | A step that records after every business event, on every path | `audit-trail.md` |
 | A list of which published workflows use which setting, script function, connection and event | The description of the workflow lists them. A report from the platform team | `keep-contracts-stable.md` |
-| A check at publication that a step reads only declared outputs | A check in review | `keep-contracts-stable.md` |
+| A check at publication that a script reads only declared fields of a step result, also through a variable that holds a copy | A check in review | `keep-contracts-stable.md` |
 | A pick list of published workflows when you make a row of a product table | A pick list from the platform team | `vary-per-product.md` |

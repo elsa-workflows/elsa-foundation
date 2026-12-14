@@ -13,7 +13,7 @@ A process waits for the first premium payment. Most policyholders pay within a w
 - **Finish** ends the run with all that still runs or waits in it. It also withdraws the open tasks of the run.
 - If you set no Timeout, **Send HTTP Request** stops after 60 seconds. It then gives the **Timeout** outcome.
 
-Elsa 4 does not do this for you: no wait ends on its event or on a deadline, whichever comes first. A wait without a deadline path waits for ever. A Delay counts calendar time. Elsa 4 has no business calendar with working days and holidays.
+Elsa 4 does not do this for you: Studio offers no way to let a wait end on its event or on a deadline, whichever comes first, and cancel the other. A wait without a deadline path waits for ever. A Delay counts calendar time. Elsa 4 has no business calendar with working days and holidays.
 
 ## Practice
 
@@ -44,7 +44,7 @@ flowchart LR
 
 - **A deadline is a business rule.** It has a duration, an owner and an answer to "what then". If the diagram does not show it, an operator decides it case by case.
 - **A loop that counts is work in every run.** The host stores a Delay, and the Delay does nothing until its time.
-- **The two paths race.** Elsa 4 does not stop the other path for you. Without a check on each side, a late payment can activate a cancelled offer. Or the late payment can get lost.
+- **The two paths race.** Studio offers no way to let the first path stop the other. Without a check on each side, a late payment can activate a cancelled offer. Or the late payment can get lost.
 - **Escalation, "too late" and failure are three different things.** Escalation: the work continues, and another person gets the information or does the work. "Too late": the process ends with a business result. Failure: a step could not do its work. Only the last is a [fault](../glossary.md#fault). See [Tell failure from rejection](fail-and-reject.md).
 - **A Delay is "not before", not "exactly at".** It can complete later than its duration when the host stops or is busy.
 
