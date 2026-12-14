@@ -62,6 +62,11 @@ internal static class PostgresRootComposedInstallChecks
         var actorType = new PublicActor([new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("finish", Wf.Sequence("instant"))))]);
         var target = (await runtime.StartAsync(tenant, "retired", NativeExecutionModel.Start("finish"), cancellationToken: stop)).Actor!.Value;
         var kept = (await runtime.StartAsync(tenant, "kept", NativeExecutionModel.Start("finish"), cancellationToken: stop)).Actor!.Value;
+        if (shippedSet && !owned)
+        {
+            await ShippedComposition.RefusesEfWriterAsync(Store(), Open, stop);
+            return 0;
+        }
         EfStore.RootImage finished;
         await using (var owner = await Own("first"))
         {
