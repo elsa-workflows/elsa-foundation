@@ -61,7 +61,8 @@ internal sealed class LoopStructureHandler(LoopKind loop) : IActivityStructureHa
     internal static bool IsLiteralFalse(ArgumentState? input)
     {
         if (input?.Value is not { } value ||
-            (value.ExpressionType is { } type && !StringComparer.OrdinalIgnoreCase.Equals(type, "Literal")))
+            (value.ExpressionType is { } type && !StringComparer.OrdinalIgnoreCase.Equals(type, "Literal") &&
+             !StringComparer.OrdinalIgnoreCase.Equals(type, "Object")))
             return false;
 
         return value.Value switch

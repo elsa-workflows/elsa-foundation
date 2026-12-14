@@ -105,12 +105,12 @@ internal interface ICompositePublicationValidation
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 internal sealed class ReadsPublishedScopeDeclarationsAttribute : Attribute;
 
-// Legacy modules project the execution values they supply to each body activation.
+// Retains the visibility of older publications that projected a disabled value from object syntax.
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
-internal sealed class CompositeIterationValueAttribute(string name, string? hideWhenFalse = null) : Attribute
+internal sealed class LegacyIterationVisibilityAttribute(string name, string hideWhenFalse) : Attribute
 {
     public string Name { get; } = name;
-    public string? HideWhenFalse { get; } = hideWhenFalse;
+    public string HideWhenFalse { get; } = hideWhenFalse;
 }
 
 // A module may read an older compiled payload without changing the catalog's current descriptor.

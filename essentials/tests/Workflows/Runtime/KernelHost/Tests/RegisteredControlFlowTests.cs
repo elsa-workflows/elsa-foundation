@@ -169,7 +169,8 @@ public sealed class RegisteredControlFlowTests
         RuntimeInputBinding[] inputs = variable == "index"
             ? [Literal("Start", 0, "Int32"), Literal("End", 5, "Int32"), Literal("Step", 2, "Int32")]
             : [Literal("Collection", new[] { "first", "last" }, "Object"), Literal("ExposeIndex", false, "Boolean")];
-        var root = Node("loop", type, inputs, Structure(kind, new { body = "body" }),
+        var iterationValues = variable == "index" ? new[] { "index" } : new[] { "currentItem", "currentIndex" };
+        var root = Node("loop", type, inputs, Structure(kind, new { body = "body", iterationValues }),
             [Slot(slot, SetOutput("body", "last", VariableRead("value", variable, "loop")))]);
         using var services = RegisteredParallelTests.Host.BuildServices();
         var (model, workflow) = BuildModel(root, services);

@@ -51,6 +51,19 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     }
 
 
+    internal static IReadOnlyList<string> IterationValues(ExecutableNode source)
+    {
+        try
+        {
+            return DeclarationProjector.ProjectIterationValues(source);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
+                "The composite's published iteration declarations cannot be read. Republish the workflow.");
+        }
+    }
+
     private readonly RuntimeActivityRegistration[] _declarations;
     private readonly IServiceProvider _services;
     private readonly Lazy<Contracts.ActivityRegistration[]> _registrations;

@@ -3405,6 +3405,7 @@ Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.Equals(Elsa.Workf
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.ExecutableActivityStructure(string! kind, string! schemaVersion, System.Text.Json.JsonElement payload) -> void
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.Kind.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.Payload.get -> System.Text.Json.JsonElement
+const Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.PublishedIterationValuesProperty = "iterationValues" -> string!
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure.SchemaVersion.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplate
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplate.ClosedTemplates.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplateIdentity!>!

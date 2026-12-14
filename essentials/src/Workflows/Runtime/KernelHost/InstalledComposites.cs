@@ -237,7 +237,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
     private static IReadOnlyDictionary<string, JsonElement> Variables(IReadOnlyDictionary<string, JsonNode?>? scope) =>
         scope is null
             ? new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-            : scope.ToDictionary(pair => pair.Key, pair => ToElement(pair.Value) ?? JsonSerializer.SerializeToElement<object?>(null), StringComparer.Ordinal);
+            : scope.ToDictionary(pair => IterationVariableNames.Expose(pair.Key), pair => ToElement(pair.Value) ?? NullStructure, StringComparer.Ordinal);
 
     /// <summary>A request of the composite this host does not take: the composite faults with it.</summary>
     private sealed class Refusal(Native.ActivityFault fault) : Exception(fault.Message)
@@ -288,7 +288,8 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
             RequireLive();
             var node = native.Node.Children.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, child)) ??
                 throw new Refusal(new(ChildUnknownCode, $"'{composite.Activity}' scheduled '{child}', which is not one of its children."));
-            native.Schedule(node, tag, variables?.ToDictionary(pair => pair.Key, pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal));
+            native.Schedule(node, tag, variables?.ToDictionary(pair => IterationVariableNames.Store(native.Node.Id, pair.Key),
+                pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal));
         }
 
         public override void Cancel(string activation)

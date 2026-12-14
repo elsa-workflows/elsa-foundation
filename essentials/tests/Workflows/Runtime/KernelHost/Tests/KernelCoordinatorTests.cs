@@ -211,12 +211,12 @@ public sealed class KernelCoordinatorTests
 
         /// <summary>Another coordinator over these stores and this host's serving state, as a second shell composes one.</summary>
         public KernelActivationCoordinator NewCoordinator(IWorkflowActivationSwitch activationSwitch, IScheduleActors? schedules = null,
-            KernelServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
+            KernelServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null, bool useStandaloneMapper = false) =>
             new(Authority, activationSwitch, References,
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
                 Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
             {
-                ActivityRegistry = activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
+                ActivityRegistry = useStandaloneMapper ? null : activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
                     [new LegacyActivitySource(_installed, _activation.ServiceProvider)])
             };
 
@@ -911,8 +911,31 @@ public sealed class KernelCoordinatorTests
     /// <summary>The Native model of a host over its serving state, loading what its registry lacks from the host's executable store.</summary>
     private static Native.NativeExecutionModel ModelOf(Host host) => new(host.Serving.Registry, new FixtureNativeOptions
     {
-        ResolveWorkflow = (workflow, token) => NativeExecutableMapper.MapStoredAsync(host.Executables, workflow, token),
+        ResolveWorkflow = (workflow, token) => NativeExecutableMapper.MapStoredAsync(host.Executables, host.Coordinator.ActivityRegistry!, workflow, token),
     });
+
+    [Fact]
+    public async Task The_standalone_public_coordinator_and_resolver_preserve_the_optional_registry_boundary()
+    {
+        using var host = new Host();
+        var standalone = host.NewCoordinator(host.Switch, useStandaloneMapper: true);
+        var activated = await host.ActivateAsync(Waits("waits@1", "previous"), "waits-1", coordinator: standalone);
+        Assert.Equal(WorkflowActivationOutcome.Activated, activated.Outcome);
+
+        var resolved = await NativeExecutableMapper.MapStoredAsync(host.Executables, "waits@1");
+        Assert.NotNull(resolved);
+        Assert.Equal(typeof(Native.Sequence), resolved.Root.Type);
+        Assert.Equal(["delay", "done"], resolved.Root.Children.Select(child => child.Id));
+        Assert.Null(await NativeExecutableMapper.MapStoredAsync(host.Executables, "absent"));
+
+        var provided = new Elsa.Activities.ActivityRegistry([]);
+        var exact = host.NewCoordinator(host.Switch, activityRegistry: provided);
+        var refused = await host.ActivateAsync(Waits("waits@2", "later"), "waits-2", coordinator: exact);
+        Assert.False(refused.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, refused.FailedStep);
+        Assert.Contains("Install a compatible registration", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Equal(activated.Slot.ActiveActivationId, refused.Slot.ActiveActivationId);
+    }
 
     [Fact]
     public async Task Instances_in_flight_continue_after_a_restart_on_the_served_version_and_on_an_older_one()

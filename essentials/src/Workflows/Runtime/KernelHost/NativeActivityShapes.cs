@@ -79,6 +79,8 @@ internal sealed class NativeActivityShape
         _nativeInputs = type.GetProperties()
             .Where(property => property.IsDefined(typeof(Native.InputAttribute), inherit: true))
             .ToDictionary(property => property.Name, property => property.Name, StringComparer.OrdinalIgnoreCase);
+        if (Native.PrototypeCompositeShape.Definition(type)?.InputAliases is { } aliases)
+            foreach (var (source, target) in aliases) Rules.Add(source, new InputRule.Pass(target));
     }
 
     public Dictionary<string, InputRule> Rules { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -110,12 +112,9 @@ internal sealed class NativeActivityShape
             return shape;
         }
 
-        foreach (var type in new[]
-                 {
-                     typeof(Native.Sequence), typeof(Native.If), typeof(Native.Switch), typeof(Native.For), typeof(Native.While),
-                     typeof(Native.Do), typeof(Native.Parallel), typeof(Native.Flowchart),
-                 })
+        foreach (var type in Native.NativeActivityCatalog.Supported.Values.Where(typeof(Native.IPrototypeCompositeDefinition).IsAssignableFrom))
             Add(type);
+        Add(typeof(Native.Flowchart));
 
         // Spec 1257: each of these completes with the designer's result when DesignerResult is on, which every published node
         // asks for, so a read selects inside the designer's shape by the designer's names.
@@ -137,10 +136,6 @@ internal sealed class NativeActivityShape
         var complete = Add(typeof(Native.Complete));
         complete.BoundMarkers["ComputedOutcome"] = nameof(Native.Complete.Computed);
         complete.Rules[nameof(Native.Complete.Computed)] = new InputRule.Unmodelled(value => value is null, "it is set by the host", "Clear the input.");
-
-        var forEach = Add(typeof(Native.ForEach));
-        forEach.Rules["Collection"] = new InputRule.Pass("Items");
-        // ExposeIndex passes by name: Native's ForEach hides currentIndex when it is off (spec 1256).
 
         var userTask = Add(typeof(Native.CreateUserTask));
         userTask.Results["$result"] = new("");

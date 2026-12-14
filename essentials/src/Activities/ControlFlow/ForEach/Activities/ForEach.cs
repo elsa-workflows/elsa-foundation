@@ -43,8 +43,7 @@ namespace Elsa.Activities.ForEach.Activities;
 [ActivityStructure("elsa.foreach.structure", "1.0.0")]
 [ActivityChildSlot("ForEach.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-[Contracts.CompositeIterationValue("currentItem")]
-[Contracts.CompositeIterationValue("currentIndex", hideWhenFalse: nameof(ExposeIndex))]
+[Contracts.LegacyIterationVisibility("currentIndex", nameof(ExposeIndex))]
 public sealed class ForEach : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
 {
     public const string BodySlotName = "ForEach.Body";

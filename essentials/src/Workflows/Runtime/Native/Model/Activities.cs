@@ -17,8 +17,35 @@ namespace Kernel.Native;
 
 /// <summary>Stateless: the next child follows from the position of the one that completed.</summary>
 [InterventionParent(1), EffectFree]
-public sealed class Sequence : CompositeActivity, IInterventionParent
+public sealed class Sequence : CompositeActivity, IInterventionParent, IPrototypeStartChildren, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
+    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
+    {
+        var structure = context.StructureVersion is null ? null : context.ReadStructure<PublishedSequence>("Sequence", "elsa.sequence.structure", "1.0.0");
+        if (structure?.Variables is { Count: > 0 })
+            throw context.Refuse("The container declares its own variables, which this host does not map yet. Declare them on the workflow.");
+        foreach (var child in structure?.Activities ?? context.Children("Sequence.Activities")) context.Place(child);
+    }
+
+    private sealed record PublishedSequence(IReadOnlyList<string>? Activities, IReadOnlyList<JsonElement>? Variables);
+
+    IEnumerable<Node> IPrototypeStartChildren.StartChildren(Node node) => node.Children.Take(1);
+
+    StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
+        IReadOnlyList<string[]> selections, bool scheduledOnly)
+    {
+        if (scheduledOnly || PrototypeCompositeShape.SameChildren(before.Children, after.Children)) return null;
+        if (selections.Count == 0) return StructuredMigrationFinding.SequencePrefix;
+        foreach (var selection in selections)
+        {
+            if (selection.Length != 1) return StructuredMigrationFinding.SequencePrefix;
+            var index = before.Children.FindIndex(child => child.Id == selection[0]);
+            if (index < 0 || !PrototypeCompositeShape.SameChildren(before.Children.Take(index + 1), after.Children.Take(index + 1)))
+                return StructuredMigrationFinding.SequencePrefix;
+        }
+        return null;
+    }
+
     System.Text.Json.Nodes.JsonNode? IInterventionParent.PrepareRetry(Node definition, System.Text.Json.Nodes.JsonNode? state, RetryChild child)
     {
         if (state is not null || definition.Children.Count(n => n.Id == child.Node) != 1)
@@ -45,8 +72,32 @@ public sealed class Sequence : CompositeActivity, IInterventionParent
 }
 
 /// <summary>Then and Else are the children tagged by the builder; the outcome is True or False either way, so a flowchart can route on it.</summary>
-public sealed class If : CompositeActivity
+public sealed class If : CompositeActivity, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
+    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
+    {
+        var structure = context.ReadStructure<PublishedBranches>("If", "elsa.if.structure", "1.0.0");
+        if (structure.Then is { } then) context.Place(then, "Then");
+        if (structure.Else is { } otherwise) context.Place(otherwise, "Else");
+    }
+
+    private sealed record PublishedBranches(string? Then, string? Else);
+
+    StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
+        IReadOnlyList<string[]> selections, bool scheduledOnly)
+    {
+        if (scheduledOnly || PrototypeCompositeShape.SameChildren(before.Children, after.Children)) return null;
+        if (selections.Count == 0) return StructuredMigrationFinding.ChildLayout;
+        foreach (var selection in selections)
+        {
+            if (selection.Length != 1) return StructuredMigrationFinding.ChildLayout;
+            var branch = before.Children.Find(child => child.Id == selection[0]);
+            if (branch is null || after.Children.FirstOrDefault(child => child.Slot == branch.Slot)?.Id != branch.Id)
+                return StructuredMigrationFinding.ChildLayout;
+        }
+        return null;
+    }
+
     [Input] public bool Condition { get; set; }
 
     protected internal override void Execute(CompositeContext context)
@@ -74,8 +125,37 @@ public sealed class If : CompositeActivity
 /// Break and cancels the branches still running. A branch that faults faults the Switch, as in the first-match mode.
 /// </para>
 /// </summary>
-public sealed class Switch : CompositeActivity
+public sealed class Switch : CompositeActivity, IPrototypeCompositeDefinition
 {
+    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
+    {
+        var version = context.StructureVersion is "1.0.0" ? "1.0.0" : "2.0.0";
+        var structure = context.ReadStructure<PublishedSwitch>("Switch", "elsa.switch.structure", version);
+        switch (structure.Mode)
+        {
+            case null or MatchFirst: break;
+            case MatchAny: context.Node.Inputs[ModeInput] = Binding.Literal(MatchAny); break;
+            case var mode:
+                throw context.Refuse($"Switch mode '{mode}' does not run on this host, which runs {MatchFirst} and {MatchAny}. Choose one of them.");
+        }
+        foreach (var item in structure.Cases ?? [])
+        {
+            Binding? condition = null;
+            if (item.ConditionInputKey is { } key)
+            {
+                if (!context.TryReadInput(key, out condition))
+                    throw context.Refuse($"Case '{item.Match}' names condition input '{key}', which the node does not bind. Give the case a condition, or publish again.");
+                condition ??= Binding.Literal(false);
+            }
+            context.Node.Cases.Add(new(item.Match, condition));
+            if (item.Activity is { } branch) context.Place(branch, CaseSlot(item.Match));
+        }
+        if (structure.Default is { } otherwise) context.Place(otherwise, DefaultSlot);
+    }
+
+    private sealed record PublishedSwitch(IReadOnlyList<PublishedCase>? Cases, string? Default, string? Mode = null);
+    private sealed record PublishedCase(string Match, string? Activity, string? ConditionInputKey);
+
     public const string DefaultSlot = "Default";
     public const string DefaultOutcome = "Default";
     public const string MatchFirst = "MatchFirst";
@@ -373,8 +453,13 @@ public sealed record ForState
 /// <see cref="IndexVariable"/>. The range is read once, when the loop starts, as the old core pins it, so the index only
 /// moves one way and no two passes share it. A step away from the end runs nothing; a zero step faults. Break ends the loop.
 /// </summary>
-public sealed class For : CompositeActivity
+public sealed class For : CompositeActivity, IPrototypeEntryOnlyInputs, IPrototypeCompositeDefinition
 {
+    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) =>
+        PrototypeCompositeShape.PlaceLoopBody(context, "For", "elsa.for.structure");
+
+    IReadOnlyList<PrototypeIterationValue> IPrototypeCompositeDefinition.IterationValues => [new(IndexVariable)];
+
     /// <summary>The variable each pass declares: the old core's <c>index</c>, named as on the old core, as the Native ForEach names its own (currentItem, currentIndex).</summary>
     public const string IndexVariable = "index";
 
@@ -415,8 +500,11 @@ public sealed class For : CompositeActivity
 /// The old core's Do: the body runs once before the condition is read, then again while <see cref="Condition"/> holds
 /// after a pass. Break ends the loop without reading the condition.
 /// </summary>
-public sealed class Do : CompositeActivity
+public sealed class Do : CompositeActivity, IPrototypeCompositeDefinition
 {
+    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) =>
+        PrototypeCompositeShape.PlaceLoopBody(context, "Do", "elsa.do.structure");
+
     [Input] public bool Condition { get; set; }
 
     /// <summary>The body's iteration is this loop's committed pass count (round 5 C), as While's.</summary>
@@ -451,8 +539,31 @@ public sealed record ParallelState
 
 /// <summary>Fork and threshold join. It counts its branches in its own state, where Elsa 4 queried the activity-state store.</summary>
 [InterventionParent(1), EffectFree]
-public sealed class Parallel : CompositeActivity, IInterventionParent
+public sealed class Parallel : CompositeActivity, IInterventionParent, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
+    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
+    {
+        var published = context.ReadStructure<PublishedParallel>("Parallel", "elsa.parallel.structure", "1.0.0");
+        var branches = published.Branches ?? [];
+        if (published.Threshold is { } threshold && threshold >= 1 && threshold <= branches.Count)
+        {
+            if (branches.Any(branch => branch.Activity is null))
+                throw context.Refuse("A Parallel with a threshold and an empty branch does not run on this host in release 1. Remove the empty branch or the threshold.");
+            context.Node.Inputs["Threshold"] = Binding.Literal(threshold);
+        }
+        foreach (var branch in branches)
+            if (branch.Activity is { } activity) context.Place(activity);
+    }
+
+    private sealed record PublishedParallel(IReadOnlyList<PublishedBranch>? Branches, int? Threshold);
+    private sealed record PublishedBranch(string Name, string? Activity);
+
+    StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
+        IReadOnlyList<string[]> selections, bool scheduledOnly) =>
+        PrototypeCompositeShape.SameChildren(before.Children.OrderBy(child => child.Id, StringComparer.Ordinal),
+            after.Children.OrderBy(child => child.Id, StringComparer.Ordinal)) ? null : StructuredMigrationFinding.ChildLayout;
+
+
     System.Text.Json.Nodes.JsonNode? IInterventionParent.PrepareRetry(Node definition, System.Text.Json.Nodes.JsonNode? state, RetryChild child)
     {
         var progress = Values.To<ParallelState>(state?.DeepClone()) ?? throw new InvalidOperationException("Missing parallel retry obligation.");
@@ -525,8 +636,22 @@ public sealed record ForEachState
 /// currentIndex (spec 1256). A pass whose index is hidden carries it in its tag, so it stays its own iteration.
 /// </summary>
 [InterventionParent(2)]
-public sealed class ForEach : CompositeActivity, IInterventionParent
+public sealed class ForEach : CompositeActivity, IInterventionParent, IPrototypeEntryOnlyInputs, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
+    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) =>
+        PrototypeCompositeShape.PlaceLoopBody(context, "ForEach", "elsa.foreach.structure");
+
+    IReadOnlyList<PrototypeIterationValue> IPrototypeCompositeDefinition.IterationValues =>
+        [new(ItemVariable), new(IndexVariable, nameof(ExposeIndex))];
+
+    IReadOnlyDictionary<string, string> IPrototypeCompositeDefinition.InputAliases => CollectionAlias;
+
+    private static readonly Dictionary<string, string> CollectionAlias = new(StringComparer.OrdinalIgnoreCase) { ["Collection"] = nameof(Items) };
+
+    StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
+        IReadOnlyList<string[]> selections, bool scheduledOnly) => PrototypeCompositeShape.KeepSingleBody(before, after);
+
+
     private const int MaxItems = 1_000;
     private const string ItemVariable = "currentItem";
     private const string IndexVariable = "currentIndex";
@@ -622,8 +747,15 @@ public sealed record WhileState
 }
 
 /// <summary>Composite inputs are evaluated at every activation, so the condition is read again after each pass without a marker.</summary>
-public sealed class While : CompositeActivity
+public sealed class While : CompositeActivity, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
+    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) =>
+        PrototypeCompositeShape.PlaceLoopBody(context, "While", "elsa.while.structure");
+
+    StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
+        IReadOnlyList<string[]> selections, bool scheduledOnly) => PrototypeCompositeShape.KeepSingleBody(before, after);
+
+
     [Input] public bool Condition { get; set; }
 
     /// <summary>The body's iteration is this loop's committed pass count (round 5 C).</summary>

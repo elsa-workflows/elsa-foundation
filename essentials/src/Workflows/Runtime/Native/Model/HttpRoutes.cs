@@ -148,11 +148,11 @@ public sealed class HttpRoutes
     // rule has it. A child a connection leads to is not one, even when the engine falls back to it as the start node: a
     // loop that comes back to it would wait there on the start route's own key, and no request could reach that wait.
     // A graph the engine refuses has no entry; its run faults on its own.
-    /// <summary>Where a run begins: the root, the first child of a root Sequence, or an entry of a root Flowchart (<see cref="Flowchart.IsEntry"/>).</summary>
+    /// <summary>Where a run begins: the root, a composite's declared start children, or an entry of the Flowchart.</summary>
     internal static IEnumerable<Node> StartsOf(Node root, Func<Node, Node, bool>? flowchartEntry = null)
     {
         if (root.Children.Count == 0) return [root];
-        if (root.Type == typeof(Sequence)) return [root.Children[0]];
+        if (PrototypeCompositeShape.StartChildren(root) is { } standalone) return standalone;
         if (root.Type == typeof(HostedComposite))
             return root.CompositeStartChildren.SelectMany(child => StartsOf(child, flowchartEntry));
         if (root.Type != typeof(Flowchart)) return [root];

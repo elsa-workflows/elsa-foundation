@@ -214,6 +214,22 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
+    public async Task External_composite_iteration_values_keep_their_declaring_scope()
+    {
+        var root = Sequence("root", Composite("repeat", Repeat, [Literal("Times", 2, "Int32")], [Slot("Body",
+            Sequence("body", SetOutput("local", "iteration", VariableRead("value", "pass", "repeat")),
+                SetOutput("external", "outer", VariableRead("value", "pass", WorkflowScope))))],
+            Structure("tests.repeat.structure", new { iterationValues = new[] { "pass" } })));
+        var (model, workflow, _) = Model(Executable(root, Variable("pass", "pass", 19, "Int32")));
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(1, turn.Output!["iteration"]!.GetValue<int>());
+        Assert.Equal(19, turn.Output!["outer"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task Completing_cancels_a_child_that_still_runs()
     {
         var root = Composite("race", FirstWins, slots: [Slot("Branches",
@@ -838,6 +854,7 @@ public sealed class InstalledCompositeTests
     }
 
     [Activities.Activity(Repeat), Activities.Version("1.0.0")]
+    [Activities.ActivityStructure("tests.repeat.structure", "1.0.0")]
     [Activities.ActivityChildSlot("Body", "body", "Body", Activities.ActivityChildSlotCardinalities.Single)]
     public sealed class RepeatActivity : Activities.CompositeActivity
     {

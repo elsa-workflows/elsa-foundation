@@ -12,6 +12,9 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// </remarks>
 public sealed record ExecutableActivityStructure
 {
+    /// <summary>The reserved property for the iteration variable names projected by publication.</summary>
+    public const string PublishedIterationValuesProperty = "iterationValues";
+
     public ExecutableActivityStructure(string kind, string schemaVersion, JsonElement payload)
     {
         if (string.IsNullOrWhiteSpace(kind))

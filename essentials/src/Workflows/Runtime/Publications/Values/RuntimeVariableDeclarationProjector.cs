@@ -13,6 +13,20 @@ public sealed class RuntimeVariableDeclarationProjector
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
 
+    /// <summary>Reads the iteration names the publication projected for this executable.</summary>
+    public IReadOnlyList<string> ProjectIterationValues(ExecutableNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.Structure?.Payload is not { ValueKind: JsonValueKind.Object } payload ||
+            !payload.TryGetProperty(ExecutableActivityStructure.PublishedIterationValuesProperty, out var property))
+            return [];
+
+        var names = property.Deserialize<string[]>(SerializerOptions);
+        if (names is null || names.Any(string.IsNullOrWhiteSpace) || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+            throw new InvalidOperationException("Published iteration values must be distinct, non-empty names.");
+        return names;
+    }
+
     public IReadOnlyDictionary<string, RuntimeVariableDeclaration> ProjectDeclarations(ExecutableNode node)
     {
         ArgumentNullException.ThrowIfNull(node);

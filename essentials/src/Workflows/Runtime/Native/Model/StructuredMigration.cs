@@ -90,74 +90,17 @@ internal static class StructuredMigration
                 continue;
             }
 
-            // A scheduled start has no Sequence cursor or chosen If branch until its frame executes.
-            // Another activation of the same node may already have a frame and must still be checked.
-            if ((before.Type == typeof(Sequence) || before.Type == typeof(If)) &&
-                !framesByNode.Contains(before.Id) && starts.Contains(before.Id)) continue;
-            var selected = framesByNode[before.Id].Select(frame => children[frame.Id].ToArray());
-            if (before.Type == typeof(Sequence))
-            {
-                if (!SameChildren(before.Children, after.Children) &&
-                    !CanEditSequence(before, after, selected))
-                    return StructuredMigrationFinding.SequencePrefix;
-            }
-            else if (before.Type == typeof(If))
-            {
-                if (!SameChildren(before.Children, after.Children) && !CanEditIf(before, after, selected))
-                    return StructuredMigrationFinding.ChildLayout;
-            }
-            else if (before.Type == typeof(Parallel))
-            {
-                if (!SameChildren(before.Children.OrderBy(child => child.Id, StringComparer.Ordinal),
-                        after.Children.OrderBy(child => child.Id, StringComparer.Ordinal)))
-                    return StructuredMigrationFinding.ChildLayout;
-            }
-            else if (before.Type == typeof(ForEach) || before.Type == typeof(While))
-            {
-                if (before.Children.Count != 1 || !SameChildren(before.Children, after.Children))
-                    return StructuredMigrationFinding.ChildLayout;
-            }
-            else
-            {
-                // A graph, statechart or custom composite may refer to additional nodes in private state.
+            // The standalone Native simulator has its own authored nodes. Each opt-in supplies its own rule.
+            if (!typeof(IPrototypeStructureMigration).IsAssignableFrom(before.Type))
                 return StructuredMigrationFinding.UnsupportedCheckpoint;
-            }
+            var prototype = (IPrototypeStructureMigration)Activator.CreateInstance(before.Type)!;
+            var selections = framesByNode[before.Id].Select(frame => children[frame.Id].ToArray()).ToArray();
+            var scheduledOnly = !framesByNode.Contains(before.Id) && starts.Contains(before.Id);
+            if (prototype.ValidateStructure(before, after, selections, scheduledOnly) is { } refusal) return refusal;
         }
 
         return null;
     }
-
-    private static bool CanEditSequence(Node before, Node after, IEnumerable<string[]> selections)
-    {
-        var active = selections.ToArray();
-        if (active.Length == 0) return false;
-        foreach (var selected in active)
-        {
-            if (selected.Length != 1) return false;
-            var index = before.Children.FindIndex(child => child.Id == selected[0]);
-            if (index < 0 || after.Children.Count <= index ||
-                !SameChildren(before.Children.Take(index + 1), after.Children.Take(index + 1)))
-                return false;
-        }
-        return true;
-    }
-
-    private static bool CanEditIf(Node before, Node after, IEnumerable<string[]> selections)
-    {
-        var active = selections.ToArray();
-        if (active.Length == 0) return false;
-        foreach (var selected in active)
-        {
-            if (selected.Length != 1) return false;
-            var branch = before.Children.Find(child => child.Id == selected[0]);
-            if (branch is null || after.Children.FirstOrDefault(child => child.Slot == branch.Slot)?.Id != branch.Id)
-                return false;
-        }
-        return true;
-    }
-
-    private static bool SameChildren(IEnumerable<Node> before, IEnumerable<Node> after) =>
-        before.Select(child => (child.Id, child.Slot)).SequenceEqual(after.Select(child => (child.Id, child.Slot)));
 
     private static bool SameAuthoredNode(Node before, Node after) =>
         before.Slot == after.Slot && before.JobTimeout == after.JobTimeout &&

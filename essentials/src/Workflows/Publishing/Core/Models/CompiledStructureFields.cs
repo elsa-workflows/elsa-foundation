@@ -1,3 +1,5 @@
+using Elsa.Workflows.Runtime.Core.Models;
+
 namespace Elsa.Workflows.Publishing.Core.Models;
 
 /// <summary>
@@ -11,5 +13,5 @@ public static class CompiledStructureFields
     /// <c>index</c>. The loop supplies their values on each pass, so they are not variable declarations; read admission
     /// uses them to accept a body read pinned to the loop node, including inside a placed reusable body (#5849).
     /// </summary>
-    public const string IterationValues = "iterationValues";
+    public const string IterationValues = ExecutableActivityStructure.PublishedIterationValuesProperty;
 }

@@ -12,11 +12,8 @@ internal sealed partial class Burst
 {
     private ActivityBase RestoreActivity(Frame frame, Node node)
     {
-        // ForEach pins Items and whether it hides its index, and For its range, on entry; their callbacks use the committed state, so the inputs are not read
-        // again. The other composites read their inputs again, and each read applies the input's null rule (spec 1232).
-        if (node.Type == typeof(ForEach)) return new ForEach();
-        if (node.Type == typeof(For)) return new For();
-        return typeof(IInvocationInputReceiver).IsAssignableFrom(node.Type)
+        // A standalone composite may pin its starting inputs into committed state. Other callbacks rebind normally.
+        return typeof(IPrototypeEntryOnlyInputs).IsAssignableFrom(node.Type) || typeof(IInvocationInputReceiver).IsAssignableFrom(node.Type)
             ? (ActivityBase)Activator.CreateInstance(node.Type)!
             : Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)), _wf.DefaultOnNull,
                 target => Warn(frame, NullDefaulted(target)));
