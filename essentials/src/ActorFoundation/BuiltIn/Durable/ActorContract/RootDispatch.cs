@@ -25,6 +25,8 @@ internal interface IRootDispatchHeaders
     bool KeepsPrivateParkInputs { get; }
     bool RecoversPark { get; }
     bool TakesLiveEventWaits => false;
+    /// <summary>Whether the store commits a root's own Cancelled end, a step's Cancel (#6739), as it commits a Terminate.</summary>
+    bool EndsCancelled => false;
     bool KeepsEventWaits => false;
     bool SupportsPublicEventRequests => false;
     bool PublishesAuthoredEvents => false;
@@ -557,6 +559,9 @@ internal sealed partial class ActorAdapter
         // A profile whose state family ends Faulted roots (timed-job settlement) commits a model's Faulted end, as the
         // in-memory reference does: its held callers are answered with that end (Worker.Release).
         var faulted = rootTimedJobSettlement && !outcome.OpensPark && outcome.Row is { Status: Durable.InstanceStatus.Faulted };
+        // A store whose roots end Cancelled commits the model's own Cancelled end, a step's Cancel (#6739), as it commits a Terminate.
+        var cancelled = roots?.EndsCancelled == true && !terminated && !outcome.OpensPark &&
+            outcome.Row is { Status: Durable.InstanceStatus.Cancelled } && !IsRootControl(input);
         // A Faulted end issues no job: a job its own turn started is dropped before the store sees it (its ticket and deadline
         // were never sent), and so is the generation it took.
         if (faulted && previous?.Jobs is null && outcome.Row is { } ended)
@@ -567,11 +572,11 @@ internal sealed partial class ActorAdapter
         // A Terminate, or any end of the model's own, settles the root's outstanding timed jobs in its terminal commit: its
         // cascade names only jobs and ends in one page, and the store removes the jobs' ticket and deadline rows there.
         var finished = !outcome.OpensPark && outcome.Row is { Status: Durable.InstanceStatus.Finished };
-        var settlesJobs = (terminated || faulted || finished) && rootTimedJobSettlement && previous is { Jobs: not null } &&
+        var settlesJobs = (terminated || cancelled || faulted || finished) && rootTimedJobSettlement && previous is { Jobs: not null } &&
             outcome.Row is { Jobs: null, Cascade: null, Children: null } &&
             outcome.FoundationCascade is { Entries.Children.IsEmpty: true, Entries.Jobs.IsEmpty: false, Input: null } && outcome.Sent.Count == 0;
         if (outcome.Row is not { } next ||
-            next.Status is not (Durable.InstanceStatus.Running or Durable.InstanceStatus.Finished) && !timedFault && !terminated && !faulted ||
+            next.Status is not (Durable.InstanceStatus.Running or Durable.InstanceStatus.Finished) && !timedFault && !terminated && !faulted && !cancelled ||
             !SupportsSends(next) ||
             outcome.Held.Count != 0 || (issueSelf is null && outcome.Cancelled.Count != 0) ||
             roots?.TakesLiveEventWaits != true && (outcome.Subscribed.Count != 0 || outcome.Unsubscribed.Count != 0) ||

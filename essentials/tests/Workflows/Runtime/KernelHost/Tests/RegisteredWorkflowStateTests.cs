@@ -107,6 +107,69 @@ public sealed class RegisteredWorkflowStateTests
             Assert.Equal("A workflow output requires a usable JSON value, which may be explicit null.", (string?)turn.Output?["Message"]);
     }
 
+    // #6739: a leaf's Cancel ends the run Cancelled. The leaf's staged state is discarded, the step after it never runs,
+    // and a sibling's wait is withdrawn with the run (FC-8 End(Cancelled)).
+    [Fact]
+    public async Task A_cancelling_leaf_ends_the_run_cancelled_before_the_next_step()
+    {
+        using var services = Services();
+        var workflow = Map(Sequence("sequence", Leaf("probe", "cancel"), Leaf("after", "write")), services);
+        var model = Model(workflow, services);
+        AssertCancelled(await DriveAsync(model, await NativeTurn.StartAsync(model, workflow, mode: Native.Modes.Durable)));
+    }
+
+    [Fact]
+    public async Task A_cancelling_leaf_withdraws_a_waiting_sibling()
+    {
+        using var services = Services();
+        var root = Node("root", Types.Parallel,
+            structure: Structure("elsa.parallel.structure", new
+            {
+                branches = new[] { new { name = "wait", activity = "wait" }, new { name = "cancel", activity = "cancel" } }
+            }),
+            slots: [Slot("Parallel.Branch[wait]", Node("wait", Types.Event, [Literal("EventName", "acme.sibling", "String")])),
+                Slot("Parallel.Branch[cancel]", Sequence("cancel", Leaf("probe", "cancel"), Leaf("after", "write")))]);
+        var workflow = Map(root, services);
+        var model = Model(workflow, services);
+        AssertCancelled(await DriveAsync(model, await NativeTurn.StartAsync(model, workflow, mode: Native.Modes.Durable)));
+    }
+
+    [Fact]
+    public async Task A_leaf_that_cancels_after_a_durable_wait_ends_the_run_cancelled()
+    {
+        using var services = Services();
+        var workflow = Map(Sequence("sequence", Node("wait", Types.Event, [Literal("EventName", "acme.ready", "String")]),
+            Leaf("probe", "cancel"), Leaf("after", "write")), services);
+        var model = Model(workflow, services);
+        var waiting = await DriveAsync(model, await NativeTurn.StartAsync(model, workflow, mode: Native.Modes.Durable));
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Single(waiting.Native.Waits);
+        var turn = await waiting.DeliverAsync(model, new Contract.Message("resume-ready", Native.NativeKinds.Resume,
+            JsonSerializer.Serialize(new Native.ResumeStimulus("acme.ready", null))));
+        AssertCancelled(await DriveAsync(model, turn));
+    }
+
+    // A registered leaf may run in a later turn than the one that schedules it.
+    private static async Task<NativeTurn> DriveAsync(Native.NativeExecutionModel model, NativeTurn turn)
+    {
+        for (var index = 0; index < 8 && turn.Status == Contract.ActorStatus.Running &&
+            turn.Sent.Any(message => message.Message.Kind == Native.NativeKinds.Continue); index++)
+            turn = await ContinueAsync(model, turn);
+        return turn;
+    }
+
+    private static void AssertCancelled(NativeTurn turn)
+    {
+        Assert.Equal(Contract.ActorStatus.Cancelled, turn.Status);
+        Assert.Empty(turn.Native.Frames);
+        Assert.Empty(turn.Native.Waits);
+        Assert.Empty(turn.Labels);
+        Assert.False(turn.Native.Variables.ContainsKey("output"));
+        Assert.False(turn.Native.Results.ContainsKey("after"));
+        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object &&
+            entry.TryGetProperty("WorkflowStateReceipt", out _));
+    }
+
     [Fact]
     public async Task Absence_from_the_executable_or_registry_cannot_grant_state()
     {
@@ -267,6 +330,7 @@ public sealed class RegisteredWorkflowStateTests
             return ValueTask.FromResult(Mode switch
             {
                 "fault" => Fault("probe.failed", "The probe failed."),
+                "cancel" => Cancel("The probe cancelled."),
                 "invalid-outcome" => Complete(42, "Unlisted"),
                 _ => Complete(42)
             });

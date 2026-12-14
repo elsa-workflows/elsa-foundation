@@ -58,7 +58,11 @@ internal static class PostgresChildWorkflowChecks
             .Add(Wf.Workflow("bulk-parent", Wf.Node<ReleaseChild>("wait")))
             .Add(Wf.Workflow("detached-parent", Wf.Dispatch("dispatch", "detached-child", wait: false)))
             .Add(Wf.Workflow("detached-child", Wf.Node<ReleaseChild>("wait")));
-        if (shipped) NativeChildOutcomeChecks.AddTo(aliases);
+        if (shipped)
+        {
+            NativeChildOutcomeChecks.AddTo(aliases);
+            NativeLeafCancelChecks.AddTo(aliases);
+        }
         var partner = new BlockingPartner();
         using var http = new HttpClient(partner);
         var actor = new ChildFixtureActor(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
@@ -107,6 +111,7 @@ internal static class PostgresChildWorkflowChecks
             await birth.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved &&
             await abandoned.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved,
             "a live child and an absent issuance from a still-eligible parent both retain their pins");
+        var leafCancel = shipped ? await NativeLeafCancelChecks.StartAsync(Open, scope, foundation, foundation, token) : default;
         await service.StopAsync(token);
 
         const string nextNode = "child-workflow-successor";
@@ -118,7 +123,11 @@ internal static class PostgresChildWorkflowChecks
         await successor.StartAsync(token);
         try
         {
-            if (shipped) await NativeChildOutcomeChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, token);
+            if (shipped)
+            {
+                await NativeChildOutcomeChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, token);
+                await NativeLeafCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, leafCancel, token);
+            }
             Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(childReference), "arm-child-fault", ChildFixtureActor.ArmFault,
                 cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the successor admitted the child's timer trigger");
             var parkedChild = await WaitForAsync(childReference, image => image.ParkAt is not null, successor);

@@ -8,7 +8,8 @@ namespace Kernel.Native.Run;
 
 internal static class NativeChildOutcomeChecks
 {
-    private sealed record Case(string Name, Contract.ActorStatus Status, string Route, Node Child, JsonNode? ExpectedOutput, JsonNode? ExpectedFault = null)
+    private sealed record Case(string Name, Contract.ActorStatus Status, string Route, Node Child, JsonNode? ExpectedOutput, JsonNode? ExpectedFault = null,
+        bool Terminate = false)
     {
         internal string Parent => $"child-outcome-parent-{Name}";
         internal string Definition => $"child-outcome-child-{Name}";
@@ -22,7 +23,11 @@ internal static class NativeChildOutcomeChecks
             TestWf.Fault("fail", Binding.Literal("PartnerUnavailable"), Binding.Literal("Partner failed.")),
             new JsonObject(), new JsonObject { ["Code"] = "PartnerUnavailable", ["Message"] = "Partner failed." }),
         new("cancellation", Contract.ActorStatus.Cancelled, "Cancelled",
-            Wf.Node<Event>("wait", ("EventName", "cancelled-child"), ("CanStartWorkflow", false)), new JsonObject())
+            Wf.Node<Event>("wait", ("EventName", "cancelled-child"), ("CanStartWorkflow", false)), new JsonObject(), Terminate: true),
+        // #6739: a child whose step cancels ends Cancelled itself, and its parent's Dispatch routes it like a terminated child.
+        new("step-cancellation", Contract.ActorStatus.Cancelled, "Cancelled",
+            Wf.Sequence("cancelling", Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran")),
+            new JsonObject())
     ];
 
     private static Case Finished(string name, JsonObject output) =>
@@ -61,7 +66,7 @@ internal static class NativeChildOutcomeChecks
                 throw new InvalidOperationException($"Native child {scenario.Name} parent was not admitted: {admission}.");
 
             var child = new Contract.ActorRef(await EventuallyAsync(ReadChildReferenceAsync, value => value is not null, token));
-            if (scenario.Status == Contract.ActorStatus.Cancelled)
+            if (scenario.Terminate)
             {
                 var selected = await EventuallyAsync(() => ReadAsync(child),
                     view => view is { Header.Status: Contract.ActorStatus.Running, Selection: not null }, token);
