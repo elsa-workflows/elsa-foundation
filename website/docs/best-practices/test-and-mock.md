@@ -12,6 +12,7 @@ And a person does the test once, by hand, on the main path. After the next chang
 
 - **Test Run** in the designer runs the draft as it is now. You do not publish it. The run is temporary, and the list of normal runs does not show it. For 30 minutes after it starts, you can open it from the designer.
 - After a Test Run, the Timeline shows which steps ran, in which order, and the incident on a step that faulted.
+- **Test Run** in the activity definition editor runs a reusable activity: its saved draft or a published version.
 - **Send HTTP test request** calls a published endpoint from the designer. It shows the status, the content type and the body that a caller gets.
 - A decision table keeps saved test cases. You run them from Decisions.
 - A step calls another system through a [connection](../glossary.md#connection), by name. Each environment decides what is behind the name.
@@ -39,7 +40,7 @@ flowchart LR
 | A workflow behind an HTTP endpoint | **Send HTTP test request**, after you publish it in the test environment | The real endpoint |
 | A workflow with a user task | Published in the test environment | The task completed from the inbox |
 | A decision table | Its saved test cases | Decisions |
-| A reusable activity | A small workflow in the test environment that calls it with fixed inputs | Test Run |
+| A reusable activity | **Test Run** in the activity definition editor, on the saved draft or a published version | Fixed inputs |
 | Each path, after each change | Scenarios in the pipeline | Stand-ins whose answer the test data chooses |
 
 ## Why
@@ -69,7 +70,7 @@ flowchart LR
 4. For a workflow behind an HTTP endpoint, publish it in the test environment. Then use **Send HTTP test request**.
 5. For a workflow that opens a user task, publish it in the test environment. Then complete the task from the inbox. Test Run is for workflows without user tasks. A Test Run also refuses a Dispatch Workflow that does not wait for completion or that starts a workflow version that is not pinned.
 6. Before each change of a decision table, run its saved test cases. Do this for each decision table that the workflow uses.
-7. To test a reusable activity, use a small workflow in the test environment that calls it with fixed inputs. Keep that workflow out of the production set.
+7. To test a reusable activity, use **Test Run** in its editor with fixed inputs.
 8. If a system is not available in test, ask for a stand-in behind the connection. Do not build a workflow that acts as the system.
 
 **Scenarios, one for each path:**
