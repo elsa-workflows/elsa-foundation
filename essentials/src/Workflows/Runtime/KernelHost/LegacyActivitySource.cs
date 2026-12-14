@@ -105,10 +105,15 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
+        var registeredComposite = typeof(Contracts.CompositeActivity).IsAssignableFrom(type);
         var registration = new Contracts.ActivityRegistration(descriptor,
-            scope => new LegacyImplementation(Activate(scope)),
+            scope => Activate(scope) switch
+            {
+                Contracts.CompositeActivity composite => composite,
+                var legacy => new LegacyImplementation(legacy)
+            },
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (twin is null ? RegisteredLeafInvocation.Refusal(type) : null));
+            (twin is null && !registeredComposite ? RegisteredLeafInvocation.Refusal(type) : null));
         return Register(registration, type, twin);
 
         // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.

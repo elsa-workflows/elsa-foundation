@@ -1,7 +1,10 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
 using Elsa.Activities.ControlFlow.Exceptions;
 using Elsa.Activities.ControlFlow.Results;
 using Elsa.Activities.Parallel.Internal;
-using Elsa.Activities.Runtime.Core.Abstractions;
+using Elsa.Activities.Parallel.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
@@ -9,6 +12,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Parallel.Activities;
 
@@ -70,9 +74,10 @@ namespace Elsa.Activities.Parallel.Activities;
     LabelProperty = "name",
     SlotNameTemplate = "Parallel.Branch[{name}]")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
+[Contracts.EffectFree]
 // The join is decided from the durable branch states, where a superseded branch does not count and its successor's
 // completion counts as that branch's success, so a rescheduled faulted branch can rejoin a deferred join (#3135).
-public sealed class Parallel(IActivityExecutionStateStore activityExecutionStateStore) : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeActivityChildFaultHandler, IRuntimeAcceptsRescheduledFaultedChild
+public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStateStore = null) : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeActivityChildFaultHandler, IRuntimeAcceptsRescheduledFaultedChild
 {
     public const string BranchSlotPrefix = "Parallel.Branch[";
     public const string BranchSlotSuffix = "]";
@@ -81,6 +86,110 @@ public sealed class Parallel(IActivityExecutionStateStore activityExecutionState
 
     /// <summary>Builds the named child slot for a branch from its stable branch name.</summary>
     public static string BranchSlotName(string name) => $"{BranchSlotPrefix}{name}{BranchSlotSuffix}";
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("Parallel must be invoked through its structural callbacks.");
+
+    public override IReadOnlyList<string> StartChildren(JsonElement? structure)
+    {
+        if (structure is not { } json) return [];
+        var branches = json.Deserialize<ParallelExecutableStructure>(StateJson) ?? new();
+        if (branches.Threshold is { } threshold && threshold >= 1 && threshold <= branches.Branches.Count &&
+            branches.Branches.Any(branch => branch.Activity is null))
+            throw new Contracts.CompositeStructureException("A Parallel with a threshold and an empty branch does not run on this host. Remove the empty branch or the threshold.");
+        return [];
+    }
+
+    public override void Execute(Contracts.CompositeContext context)
+    {
+        var structure = context.Structure<ParallelExecutableStructure>() ?? new();
+        var branches = RunnableBranches(structure);
+        if (branches.Length == 0)
+        {
+            context.Complete();
+            return;
+        }
+
+        foreach (var branch in branches)
+        {
+            var child = context.Children(BranchSlotName(branch.Name)).Single();
+            if (!StringComparer.Ordinal.Equals(branch.Activity, child))
+                throw new ControlFlowExecutionException($"Parallel branch '{branch.Name}' does not match its compiled slot.");
+            context.Schedule(child, tag: child);
+        }
+
+        context.SetState(new JoinState(branches.Select(branch => branch.Activity!).ToList(),
+            EffectiveThreshold(structure, branches.Length)));
+    }
+
+    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    {
+        var state = context.GetState<JoinState>() ?? throw new InvalidOperationException("Missing Parallel join state.");
+        var mutation = context as Contracts.ICompositeCompletionMutation;
+        if ((state.Joined && mutation?.AllowsRepeatedCompletion != true) || !Settle(state, child.Child, child.Tag)) return;
+        if (child.Faulted) state.Faulted++;
+        else state.Succeeded++;
+
+        if (state.Succeeded >= state.Threshold)
+        {
+            state.Joined = true;
+            context.SetState(state);
+            if (mutation?.AllowsRepeatedCompletion == true) mutation.ReportCompletionWithoutEndingActivation();
+            else context.Complete();
+            return;
+        }
+
+        context.SetState(state);
+        if (state.Faulted > 0 && state.Pending.Count == 0) context.Complete();
+    }
+
+    public override void OnChildFaulted(Contracts.CompositeContext context, Contracts.ChildFaulted child)
+    {
+        var state = context.GetState<JoinState>() ?? throw new InvalidOperationException("Missing Parallel join state.");
+        if (state.Joined || !Settle(state, child.Child, child.Tag)) return;
+        state.Faulted++;
+        context.SetState(state);
+        if (state.Pending.Count + state.Succeeded < state.Threshold) context.Fault(child.Fault);
+    }
+
+    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
+    {
+        var current = state?.Deserialize<JoinState>(StateJson);
+        // Retry changes the engine's frame. The obligation remains the same branch until it settles.
+        return current is { Joined: false } && StringComparer.Ordinal.Equals(child.Child, child.Tag) &&
+            current.Pending.Count(pending => StringComparer.Ordinal.Equals(pending, child.Child)) == 1 ? state : null;
+    }
+
+    public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move)
+    {
+        var before = move.From<ParallelExecutableStructure>() ?? new();
+        var after = move.To<ParallelExecutableStructure>() ?? new();
+        var previous = RunnableBranches(before);
+        var next = RunnableBranches(after);
+        if (EffectiveThreshold(before, previous.Length) == EffectiveThreshold(after, next.Length) &&
+            previous.Select(branch => branch.Activity).Order(StringComparer.Ordinal)
+                .SequenceEqual(next.Select(branch => branch.Activity).Order(StringComparer.Ordinal), StringComparer.Ordinal))
+            return new(move.State);
+        return base.MigrateStructure(move);
+    }
+
+    private static ParallelExecutableBranch[] RunnableBranches(ParallelExecutableStructure structure) =>
+        structure.Branches.Where(branch => branch.Activity is not null).ToArray();
+
+    private static int EffectiveThreshold(ParallelExecutableStructure structure, int runnable) =>
+        structure.Threshold is { } configured && configured >= 1 && configured <= runnable ? configured : runnable;
+
+    private static bool Settle(JoinState state, string child, string? tag) =>
+        StringComparer.Ordinal.Equals(child, tag) && state.Pending.Remove(child);
+
+    private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
+
+    private sealed record JoinState(List<string> Pending, int Threshold)
+    {
+        public int Succeeded { get; set; }
+        public int Faulted { get; set; }
+        public bool Joined { get; set; }
+    }
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {
@@ -205,7 +314,8 @@ public sealed class Parallel(IActivityExecutionStateStore activityExecutionState
         // fires once per branch-completion/fault event, so a whole-workflow list here made the join O(branches × workflow
         // states) — effectively quadratic on wide/large workflows (#514/#413 item 3). The parent-scoped read returns exactly
         // the ParentActivityExecutionId == compositeExecutionId subset; the branch/grouping filters stay here.
-        var states = await activityExecutionStateStore.ListAllByParentAsync(runtimeContext.WorkflowExecutionId, compositeExecutionId, runtimeContext.CancellationToken);
+        var store = activityExecutionStateStore ?? throw new InvalidOperationException("The legacy Parallel callback requires an activity state store.");
+        var states = await store.ListAllByParentAsync(runtimeContext.WorkflowExecutionId, compositeExecutionId, runtimeContext.CancellationToken);
 
         var branchGroups = states
             .Where(state => navigator.IsBranch(state.Execution.ExecutableNodeId))

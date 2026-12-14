@@ -383,6 +383,8 @@ public static class NativeExecutableMapper
                 {
                     if (bridge.NativeTwin is { } twin)
                         return twin;
+                    if (typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(bridge.ActivityType))
+                        return typeof(Native.HostedComposite);
                     if (ClrAlias(node) is not null)
                         return typeof(Native.RegisteredLeaf);
                 }
@@ -543,6 +545,10 @@ public static class NativeExecutableMapper
             try
             {
                 entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload);
+            }
+            catch (Elsa.Activities.CompositeStructureException refused)
+            {
+                throw NativeMappingRefusedException.Activity(node.Id, refused.Message);
             }
             catch (Exception exception) when (exception is not OperationCanceledException and not OutOfMemoryException)
             {

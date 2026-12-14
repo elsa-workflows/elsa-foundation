@@ -246,9 +246,19 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes) : Native.
     }
 
     /// <summary>The public contract's context over the engine's context of one callback.</summary>
-    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion) : Contracts.CompositeContext
+    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion) : Contracts.CompositeContext, Contracts.ICompositeCompletionMutation
     {
         public override string ActivityId => native.Node.Id;
+
+        bool Contracts.ICompositeCompletionMutation.AllowsRepeatedCompletion => native.Flawed(Native.NativeFlaw.JoinWithoutGuard);
+
+        void Contracts.ICompositeCompletionMutation.ReportCompletionWithoutEndingActivation()
+        {
+            RequireLive();
+            if (!native.Flawed(Native.NativeFlaw.JoinWithoutGuard))
+                throw new InvalidOperationException("The conformance mutation is disabled.");
+            native.Join();
+        }
 
         public override IReadOnlyList<Contracts.ChildActivation> Running =>
             [.. native.Activations.Select(activation => new Contracts.ChildActivation(activation.Frame, activation.Node, activation.Tag, Variables(activation.Scope)))];

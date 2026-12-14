@@ -91,3 +91,13 @@ public sealed class StructureMove(JsonElement from, JsonElement to, JsonElement?
 
 /// <summary>Either the migrated state or the activity's reason the move is refused.</summary>
 public sealed record StructureMigration(JsonElement? State, ActivityFault? Refusal = null);
+
+// Only module-authored, value-free publication diagnostics are carried back to the author.
+internal sealed class CompositeStructureException(string message) : InvalidOperationException(message);
+
+// The production context always completes normally. The Native conformance runner alone can perturb the join.
+internal interface ICompositeCompletionMutation
+{
+    bool AllowsRepeatedCompletion { get; }
+    void ReportCompletionWithoutEndingActivation();
+}

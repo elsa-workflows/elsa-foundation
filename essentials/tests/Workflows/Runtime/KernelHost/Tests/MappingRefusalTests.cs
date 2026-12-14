@@ -1,6 +1,7 @@
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Native = Kernel.Native;
@@ -415,7 +416,10 @@ public sealed class MappingRefusalTests
             }),
             slots: [Slot("Parallel.Branch[left]", WriteLine("l", Literal("text", "l")))]);
 
-        var refused = Refused(root);
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var registry = services.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null, activityRegistry: registry));
 
         AssertActivity(refused, "par");
         Assert.EndsWith("Remove the empty branch or the threshold.", refused.Message, StringComparison.Ordinal);

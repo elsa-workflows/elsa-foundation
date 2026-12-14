@@ -18,6 +18,7 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../../../src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Scripting/Elsa.Activities.Scripting.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj" />
