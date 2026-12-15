@@ -188,6 +188,9 @@ internal static class EventCorrelation
     /// <summary>The key every Event wait, Event start and uncorrelated publish of <paramref name="name"/> uses.</summary>
     public static string Key(string name) => "event:" + name;
 
+    internal static string? LegacyTestWaitLabel(string key) =>
+        key.StartsWith("event:", StringComparison.Ordinal) ? key["event:".Length..] : null;
+
     /// <summary>
     /// The key of a correlated publish and of the waits that hold its correlation id. Name and id are hashed together,
     /// the name prefixed by its length so no two pairs read alike, so the key has one fixed length whatever the name. It

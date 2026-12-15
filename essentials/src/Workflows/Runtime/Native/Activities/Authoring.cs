@@ -380,6 +380,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     internal bool PublishStart { get; init; }
     internal string? KeyPrefix { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
+    internal IReadOnlyList<string>? PreserveAbsentCaptures { get; init; }
     internal bool AccessesWorkflowState { get; init; }
     internal bool UsesScripts { get; init; }
     internal bool UsesDecisions { get; init; }

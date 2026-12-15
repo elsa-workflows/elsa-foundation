@@ -885,3 +885,7 @@ Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PublishStart.get
 Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PublishStart.init -> void
 Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.ReadsVersionZeroWaitState.get -> bool
 Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.ReadsVersionZeroWaitState.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyWorkflowReferenceMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyWorkflowReferenceMetadata.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PreserveAbsentCaptures.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PreserveAbsentCaptures.init -> void

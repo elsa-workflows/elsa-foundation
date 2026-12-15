@@ -559,7 +559,7 @@ public static partial class NativeExecutableMapper
             var node = new Native.Node(id, type)
             {
                 TestRunChild = child,
-                WorkflowReferencePins = ReadWorkflowReferencePins(source, descriptor),
+                WorkflowReferencePins = ReadWorkflowReferencePins(source, registration),
                 RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,
                 Hosted = leaf ?? (composite is null ? null : CompositeRef(source, registration!)),
                 Structure = composite is not null && source.Structure is { } structure ? ToNode(structure.Payload) : null,
@@ -716,6 +716,7 @@ public static partial class NativeExecutableMapper
                     (source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null),
                 ReadsVersionZeroWaitState = bridge?.Declaration?.ReadsVersionZeroWaitState == true,
                 PublishStart = bridge?.Declaration?.PublishStart == true,
+                PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 CreateActivity = registration is null ? null : registration.Create,
                 Waiting = registration?.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,
@@ -882,12 +883,15 @@ public static partial class NativeExecutableMapper
         }
 
         private IReadOnlyDictionary<string, Native.TestRunChildSelection> ReadWorkflowReferencePins(ExecutableNode source,
-            Elsa.Activities.ActivityDescriptor? activity)
+            Registration? registration)
         {
+            var previous = registration is null ? null : LegacyActivitySource.BridgeFor(registration)?.Declaration?.LegacyWorkflowReferenceMetadata;
             var pins = new Dictionary<string, Native.TestRunChildSelection>(StringComparer.Ordinal);
-            foreach (var input in activity?.Inputs.Where(input => input.WorkflowReference) ?? [])
+            foreach (var input in registration?.Descriptor.Inputs.Where(input => input.WorkflowReference) ?? [])
             {
-                if (!source.Metadata.TryGetValue(WorkflowReferencePin.MetadataPrefix + input.Key, out var saved)) continue;
+                if (!source.Metadata.TryGetValue(WorkflowReferencePin.MetadataPrefix + input.Key, out var saved) &&
+                    (previous?.GetValueOrDefault(input.Key) is not { } oldKey || !source.Metadata.TryGetValue(oldKey, out saved)))
+                    continue;
                 try
                 {
                     if (JsonSerializer.Deserialize<WorkflowReferencePin>(saved, PayloadOptions) is { Executable: { } identity, Source: { } origin } &&

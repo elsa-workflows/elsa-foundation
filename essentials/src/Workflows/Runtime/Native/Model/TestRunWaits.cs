@@ -12,20 +12,24 @@ public static class NativeTestRunWaitControl
     public const int ReceiptLimit = 256;
 
     /// <summary>The waits that opted into test delivery and have not expired or received a delivery.</summary>
-    public static IReadOnlyList<NativeTestRunWait> ReadActive(NativeState state, long now)
+    public static IReadOnlyList<NativeTestRunWait> ReadActive(NativeState state, long now) =>
+        ReadActive(state, now, EventCorrelation.LegacyTestWaitLabel);
+
+    internal static IReadOnlyList<NativeTestRunWait> ReadActive(NativeState state, long now, Func<string, string?>? legacyLabel)
     {
         var queued = state.Agenda.Where(item => item.Resume).Select(item => item.Wait).ToHashSet(StringComparer.Ordinal);
         var active = new List<NativeTestRunWait>();
         foreach (var (id, wait) in state.Waits)
         {
             if (wait.Kind != "event" || queued.Contains(id) || now >= wait.Expires ||
-                !state.Frames.TryGetValue(wait.Frame, out var frame))
-                continue;
-            // Event waits saved before the namespace policy was recorded keep their existing Test Run label.
-            const string eventPrefix = "event:";
-            var legacyEvent = wait.AllowsTestDelivery is null && wait.Key.StartsWith(eventPrefix, StringComparison.Ordinal);
-            if (wait.AllowsTestDelivery is true || legacyEvent)
-                active.Add(new(id, frame.Id, frame.Node, legacyEvent ? wait.Key[eventPrefix.Length..] : wait.Key));
+                !state.Frames.TryGetValue(wait.Frame, out var frame)) continue;
+            var label = wait.AllowsTestDelivery switch
+            {
+                true => wait.Key,
+                null => legacyLabel?.Invoke(wait.Key),
+                false => null
+            };
+            if (label is not null) active.Add(new(id, frame.Id, frame.Node, label));
         }
         return active;
     }
@@ -50,7 +54,7 @@ internal sealed partial class Burst
             !ValidDigest(request.ConfigurationDigest) || !ValidDigest(request.StimulusDigest) ||
             _s.TestRunEvents?.ContainsKey(request.DeliveryId) == true || _s.TestRunEvents?.Count >= NativeTestRunWaitControl.ReceiptLimit)
             return;
-        if (!NativeTestRunWaitControl.ReadActive(_s, turn.Now).Any(wait => wait.WaitId == request.WaitId))
+        if (!NativeTestRunWaitControl.ReadActive(_s, turn.Now, options.LegacyTestWaitLabel).Any(wait => wait.WaitId == request.WaitId))
             return;
         var receipt = new NativeTestRunEventReceipt(request.WaitId, request.ConfigurationDigest, request.StimulusDigest);
         (_s.TestRunEvents ??= []).Add(request.DeliveryId, receipt);

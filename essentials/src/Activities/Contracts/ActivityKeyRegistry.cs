@@ -6,6 +6,7 @@ namespace Elsa.Activities;
 public sealed record ActivityKeyNamespace(string Prefix, bool AllowsTestDelivery, bool TracksResumption)
 {
     internal string? OwnerPrefix { get; init; }
+    internal bool AllowsLegacyTestDelivery { get; init; }
 }
 
 /// <summary>The event-key namespaces declared in the current host composition.</summary>

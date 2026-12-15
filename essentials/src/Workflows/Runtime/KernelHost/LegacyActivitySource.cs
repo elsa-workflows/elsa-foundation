@@ -114,7 +114,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var trigger = ActivityTypeMetadata.IsTrigger(type);
         var kind = typeof(Contracts.IActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Leaf :
             structure is not null || typeof(IRuntimeStructuralActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Composite :
-            trigger || typeof(IStatefulActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Waiting : Contracts.ActivityKind.Leaf;
+            trigger || typeof(IStatefulActivity).IsAssignableFrom(type) || typeof(Contracts.IStatefulActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Waiting : Contracts.ActivityKind.Leaf;
         var outcomes = type.GetCustomAttributes<ActivityOutcomeAttribute>().Select(outcome => outcome.Key).ToArray();
         var valueOutcomes = type.GetCustomAttribute<ActivityValueOutcomesAttribute>();
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
@@ -198,6 +198,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             CollectionKind = type.CollectionKind.ToString(), DisplayName = input.DisplayName ?? property.Name, Description = input.Description, Category = input.Category, Order = input.Order,
             IsNullable = IsNullable(property),
             OmitNullLiteral = property.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.OmitNullLiteral == true,
+            WorkflowReference = property.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.WorkflowReference == true,
             DefaultValue = ReadDefault(property.PropertyType, input.DefaultValue), DefaultSyntax = input.DefaultSyntax, UIHint = input.UIHint,
             Tier = Enum.IsDefined(input.Tier) ? (Contracts.InputTier)input.Tier : null,
             SecretBindingRefusal = secretRefusals.TryGetValue(key, out var refusal) ? refusal : null,

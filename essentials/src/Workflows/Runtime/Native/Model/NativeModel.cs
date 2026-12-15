@@ -136,6 +136,7 @@ public class NativeExecutionOptions
     public INativeExpressions? Expressions { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
     internal bool DetachedRegisteredWork { get; init; }
+    internal Func<string, string?>? LegacyTestWaitLabel { get; init; }
     internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>>? RunRegisteredWork { get; init; }
     /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
     public INativeHostedComposites? HostedComposites { get; init; }
@@ -162,6 +163,8 @@ public class NativeExecutionOptions
     /// <summary>Validates and normalizes the evaluated inputs of an exact compiled Test Run child before staging its start.</summary>
     public Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)>>?
         ValidateTestRunChildInputs { get; init; }
+    internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)>>?
+        ValidatePublishedChildInputs { get; init; }
 
     /// <summary>
     /// The workflow for an id the registry does not hold, which the host loads (null when it has none). A publishing host's
@@ -968,30 +971,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, refused);
             return;
         }
-        if (turn.TestScopeId is not null && children is not null && t.Triggers is { } triggers)
+        if (children is not null)
         {
-            var normalized = new List<Trigger>(triggers.Count);
-            foreach (var trigger in triggers)
+            var (normalized, rejection) = await ValidateChildInputsAsync(t, children);
+            if (rejection is not null)
             {
-                if (trigger is not ChildTrigger child)
-                {
-                    normalized.Add(trigger);
-                    continue;
-                }
-                if (options.ValidateTestRunChildInputs is not { } validate || child.Input is not (null or JsonObject))
-                {
-                    Fail(frame, new ActivityFault("dispatch.test.invalid-input", "The Test Run could not validate the child workflow input object."));
-                    return;
-                }
-                var (inputs, rejection) = await validate(children[(child.Workflow, child.ReferenceInput)].TestRunChild!, child.Input as JsonObject, cancellationToken);
-                if (rejection is not null)
-                {
-                    Fail(frame, rejection);
-                    return;
-                }
-                normalized.Add(child with { Input = inputs });
+                Fail(frame, rejection);
+                return;
             }
-            t = t with { Triggers = normalized };
+            t = normalized;
         }
         if (t.Kind == TransitionKind.Complete && t.Effects?.OfType<ExitEffect>().FirstOrDefault() is { } exit)
         {
@@ -1044,6 +1032,47 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 foreach (var trigger in t.Triggers ?? []) Register(frame, trigger, children);
                 break;
         }
+    }
+
+    private async ValueTask<(Transition Transition, ActivityFault? Refusal)> ValidateChildInputsAsync(Transition transition,
+        IReadOnlyDictionary<(string Definition, string? ReferenceInput), ChildWorkflowTarget> children)
+    {
+        var testRun = turn.TestScopeId is not null;
+        var validate = testRun ? options.ValidateTestRunChildInputs : options.ValidatePublishedChildInputs;
+        List<Trigger>? triggers = null;
+        List<Effect>? effects = null;
+        foreach (var trigger in transition.Triggers ?? [])
+        {
+            if (trigger is not ChildTrigger child || !testRun && (child.ReferenceInput is null || validate is null))
+            {
+                (triggers ??= []).Add(trigger);
+                continue;
+            }
+
+            var (inputs, refusal) = await Validate(children[(child.Workflow, child.ReferenceInput)], child.Input);
+            if (refusal is not null) return (transition, refusal);
+            (triggers ??= []).Add(child with { Input = inputs });
+        }
+        foreach (var effect in transition.Effects ?? [])
+        {
+            if (effect is not DispatchEffect { ReferenceInput: not null } detached || validate is null)
+            {
+                (effects ??= []).Add(effect);
+                continue;
+            }
+
+            var (inputs, refusal) = await Validate(children[(detached.Workflow, detached.ReferenceInput)], detached.Input);
+            if (refusal is not null) return (transition, refusal);
+            (effects ??= []).Add(detached with { Input = inputs });
+        }
+        return (transition with { Triggers = triggers, Effects = effects }, null);
+
+        ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> Validate(ChildWorkflowTarget target, JsonNode? input) =>
+            validate is not null && target.InputSelection is { } selection && input is null or JsonObject
+                ? validate(selection, input as JsonObject, cancellationToken)
+                : ValueTask.FromResult<(JsonObject?, ActivityFault?)>((null,
+                    new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
+                        "The host could not validate the input object against an exact published child.")));
     }
 
     // Every leak of the activity map ends here: each trigger and effect is one kernel call, made by the model.
@@ -1302,10 +1331,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // A capture's conversion is applied before anything is written, so a value that does not convert faults the
         // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
         // request that timed out) captures nothing to convert: null stays null.
+        var node = _wf.Nodes[frame.Node];
+        var preserveAbsent = node.Hosted?.PreserveAbsentCaptures ??
+            (node.Type == typeof(DispatchWorkflow) ? [OutputMember] : []);
+        bool MissingCapture(string path) => result is JsonObject written && preserveAbsent.Any(member =>
+            !written.ContainsKey(member) && (path == member || path.StartsWith(member + ".", StringComparison.Ordinal)));
+
         Dictionary<string, JsonNode?>? parsed = null;
         foreach (var (variable, conversion) in _wf.Nodes[frame.Node].CaptureConversions.OrderBy(capture => capture.Key, StringComparer.Ordinal))
         {
-            if (!_wf.Nodes[frame.Node].Captures.TryGetValue(variable, out var from)) continue;
+            if (!node.Captures.TryGetValue(variable, out var from) || MissingCapture(from)) continue;
             try { (parsed ??= new(StringComparer.Ordinal))[variable] = Conversions.Apply(conversion, Values.Path(result, from)); }
             catch (NativeConversionException refused)
             {
@@ -1314,14 +1349,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             }
         }
-        var node = _wf.Nodes[frame.Node];
         // A capture's null contract is checked with its conversion, before anything is written (spec 1232, #6794).
         var captured = new List<(string Variable, JsonNode? Value)>();
         foreach (var (variable, path) in node.Captures)
         {
-            // A Dispatch Workflow that did not wait has no Output; its capture leaves the variable as it is (spec 1245 FR-002).
-            if (node.Type == typeof(DispatchWorkflow) && result is JsonObject produced && !produced.ContainsKey(OutputMember) &&
-                (path == OutputMember || path.StartsWith(OutputMember + ".", StringComparison.Ordinal))) continue;
+            if (MissingCapture(path)) continue;
             if (!Admits(frame, variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone(), out var written))
                 return;
             captured.Add((variable, written));

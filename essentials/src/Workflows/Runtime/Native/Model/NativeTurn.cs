@@ -7,6 +7,8 @@ namespace Kernel.Native;
 internal readonly record struct ChildWorkflowTarget(string Id, Workflow? Selected = null, TestRunChildSelection? TestRunChild = null)
 {
     internal TestRunChildSelection? PublishedPin { get; init; }
+    internal TestRunChildSelection? InputSelection => TestRunChild ?? PublishedPin ??
+        (Selected is { ExecutableSelection: { } selection } selected ? new(Id, selected.Definition, selection) : null);
     /// <summary>The correlation id the child starts with; null leaves it without one.</summary>
     internal string? CorrelationId { get; init; }
 
