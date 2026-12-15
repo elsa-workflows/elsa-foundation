@@ -345,10 +345,18 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             }
             else foreach (var effect in returned)
             {
-                if (effect is not Contracts.Effect.Publication publication)
-                    return Fault("hosted.transition-invalid", $"'{call.Activity}' returned an effect this activation cannot apply.");
-                if (Owned(publication.Key) is null) return WrongPrefix();
-                effects.Add(new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload)));
+                switch (effect)
+                {
+                    case Contracts.Effect.Publication publication:
+                        if (Owned(publication.Key) is null) return WrongPrefix();
+                        effects.Add(new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload)));
+                        break;
+                    case Contracts.Effect.Response response:
+                        effects.Add(new Native.EmitEffect("response", ToNode(response.Item)));
+                        break;
+                    default:
+                        return Fault("hosted.transition-invalid", $"'{call.Activity}' returned an effect this activation cannot apply.");
+                }
             }
         }
 
@@ -368,6 +376,10 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                         break;
                     case Contracts.Wait.Deadline deadline:
                         waits.Add(new Native.TimerTrigger(0) { DueAt = deadline.Instant.ToUnixTimeMilliseconds() });
+                        break;
+                    case Contracts.Wait.Work work when !string.IsNullOrWhiteSpace(work.Name) &&
+                                                       (work.Timeout is null || work.Timeout > TimeSpan.Zero):
+                        waits.Add(new Native.RegisteredWorkTrigger(work.Name, ToNode(work.Arguments), work.Timeout));
                         break;
                     default:
                         return Fault("hosted.transition-invalid", $"'{call.Activity}' returned a wait this activation cannot apply.");

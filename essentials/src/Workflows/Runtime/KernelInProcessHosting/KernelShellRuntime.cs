@@ -140,6 +140,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             Scripts = new ScopedScripts(scopes),
             RunRegisteredLeaf = RunRegisteredLeafAsync,
+            RunRegisteredWork = RunRegisteredWorkAsync,
             HostedComposites = new InstalledComposites(scopes),
             UserTaskJobs = userTasks,
             AssignmentCapture = assignmentCapture,
@@ -624,6 +625,19 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var admitted = ConnectionTenantFor(call.Tenant);
         return await scope.ServiceProvider.GetRequiredService<RegisteredLeafInvocation>().RunInScopeAsync(scope, call, cancellationToken,
             appliesConnections: admitted is not null, secretTenant: admitted);
+    }
+
+    private async ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, RegisteredWorkRequest request, CancellationToken cancellationToken)
+    {
+        if (ConnectionTenantFor(job.Tenant) is null)
+            throw new InvalidOperationException("Registered activity work belongs to another shell.");
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var work = scope.ServiceProvider.GetServices<Elsa.Activities.IActivityWork>()
+            .SingleOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Name, request.Name))
+            ?? throw new InvalidOperationException("No activity work handler is registered for the committed operation.");
+        var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
+        return await work.RunAsync(new(arguments, job.Actor.Id, request.Node, request.WaitId, request.EffectKey,
+            job.AttemptNumber), cancellationToken);
     }
 
     /// <summary>

@@ -129,10 +129,10 @@ internal static class RootScheduleControlChecks
                 return await db.Subscriptions.AnyAsync(subscription => subscription.Wait == HeldEventActor.WaitName, token);
             });
             var now = postgres ? await requests!.ReadClockAsync(token) : await sqlite!.ReadClockAsync(token);
-            var reply = await ingress.RequestAsync(scope, new Contract.Target.Event(HeldEventActor.EventKey),
+            var reply = await ingress.RequestAsync(scope, new Contract.Target.Event(HeldEventActor.EventKey) { SingleWait = true },
                 "managed-profile-held-event", Contract.Kinds.Event, null, null,
                 new Contract.RequestOptions(null, now + 5000), token);
-            Require(reply is { Channel: Request.Response, Error: null } && reply.Item?.ToString() == "accepted",
+            Require(reply is { Channel: Request.Response, Error: null } && reply.Item?.ToString() == "accepted" && reply.Actor == started.Actor,
                 $"the managed profile replies to a public held event (channel {reply.Channel}, error {reply.Error}, status {reply.Status}, item {reply.Item})");
         }
         await UntilAsync(() => Task.FromResult(acceptor.Offers.Any(offer => offer.Schedule == reference && offer.Authority == "first")));

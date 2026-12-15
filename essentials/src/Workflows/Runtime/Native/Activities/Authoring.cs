@@ -115,6 +115,7 @@ public sealed record EventTrigger(string Name) : Trigger
     public long? ExpiresAt { get; init; }
 }
 internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption) : Trigger;
+internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout) : Trigger;
 public sealed record TimerTrigger(long Milliseconds) : Trigger
 {
     internal long? DueAt { get; init; }
@@ -472,7 +473,7 @@ internal static class RegisteredLeaf
                 return transition;
             if (leaf.Background is not null || leaf.AccessesWorkflowState ||
                 transition.Kind is not (TransitionKind.Complete or TransitionKind.Suspend) ||
-                effects.Any(effect => effect is not PublishKeyEffect))
+                effects.Any(effect => effect is not (PublishKeyEffect or EmitEffect)))
                 return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects that cannot run in this activation.");
         }
         if (transition.Kind == TransitionKind.Suspend)

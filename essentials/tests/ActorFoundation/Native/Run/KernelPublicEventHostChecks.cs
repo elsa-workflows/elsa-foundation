@@ -55,6 +55,8 @@ internal static partial class KernelAuthoredEventChecks
                     }
                 }
 
+                var startOnly = await RequestAsync(startKey, "single-wait-only", "unused", singleWait: true);
+                Check(startOnly is { Error: "no waiter", Actor: null }, "a request for one wait does not reach a publication start");
                 var startReply = await RequestAsync(startKey, "creator", "start item");
                 Check(protectedStarts ? startReply.Error == "no waiter" :
                     startReply is { Channel: "held-event", Error: null } && startReply.Item?.ToString() == "start item",
@@ -68,8 +70,9 @@ internal static partial class KernelAuthoredEventChecks
                         item.Wait == "live", token))
                         await Task.Delay(25, token);
 
-                var liveReply = await RequestAsync(PublicEventActor.Key, "live", "live item", ambient);
-                Check(liveReply is { Status: Contract.ActorStatus.Finished, Error: null }, "the Event host still holds replies from exact live waits");
+                var liveReply = await RequestAsync(PublicEventActor.Key, "live", "live item", ambient, singleWait: true);
+                Check(liveReply is { Status: Contract.ActorStatus.Finished, Error: null } && liveReply.Actor == live.Actor,
+                    "the Event host returns the exact actor that answered a request for one live wait");
                 Check(liveAmbient.Task.IsCompletedSuccessfully && ReferenceEquals(liveAmbient.Task.Result, ambient),
                     "the live Event actor receives the caller's exact nonnull Ambient object");
                 if (observeReplies)
@@ -78,6 +81,19 @@ internal static partial class KernelAuthoredEventChecks
                 var details = await reads.GetAsync(scope, live.Actor!.Value, token);
                 Check(details is not null && DurableKeyJson.Read<string[]>(details.Header.TypeData) is [_, PublicEventActor.Key, "live", "live item", "live"],
                     "the live waiter received the exact outside Event even when generic starts were closed");
+
+                for (var index = 0; index < 2; index++)
+                    Check((await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "live-waiter", "fixture")),
+                        $"ambiguous-{index}", Contract.Kinds.Start, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                        "the ambiguous request fixture has two admitted actors");
+                await using (var db = open())
+                {
+                    var matching = db.Subscriptions.Where(item => item.Key == scope.Tenant + "_" + PublicEventActor.Key && item.Wait == "live");
+                    while (await matching.CountAsync(token) != 2) await Task.Delay(25, token);
+                    var ambiguous = await RequestAsync(PublicEventActor.Key, "ambiguous", "unused", singleWait: true);
+                    Check(ambiguous is { Error: "missing", Actor: null } && await matching.CountAsync(token) == 2,
+                        "a request cannot select one of several live waits or consume any of them");
+                }
             }
 
             if (provider == "postgres")
@@ -143,12 +159,12 @@ internal static partial class KernelAuthoredEventChecks
             }
             return 0;
 
-            async Task<Contract.Reply> RequestAsync(string key, string id, string item, object? callerAmbient = null)
+            async Task<Contract.Reply> RequestAsync(string key, string id, string item, object? callerAmbient = null, bool singleWait = false)
             {
                 await using var db = open();
                 var now = provider == "postgres" ? await RootAdmissionStatements.For(db).ReadClockAsync(db, token)
                     : await SqliteRootAdmission.ReadClockAsync(db, token);
-                return await ingress.RequestAsync(scope, new Contract.Target.Event(key), id, Contract.Kinds.Event, item, null,
+                return await ingress.RequestAsync(scope, new Contract.Target.Event(key) { SingleWait = singleWait }, id, Contract.Kinds.Event, item, null,
                     new(callerAmbient, now + 6000), token);
             }
         }

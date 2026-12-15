@@ -19,10 +19,45 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
             throw new InvalidOperationException($"The runtime refused the event publication ({admission.Reason}).");
     }
 
-    public ValueTask<EventReply> RequestAsync(string key, JsonElement? payload, RequestOptions options, CancellationToken cancellationToken = default)
+    public async ValueTask<EventReply> RequestAsync(string key, JsonElement? payload, RequestOptions options,
+        CancellationToken cancellationToken = default)
     {
         RequireRegistered(key);
-        throw new NotSupportedException("The selected ingress does not support a single-receiver module request.");
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.ServedStart is not null) return new(EventReplyStatus.Refused);
+
+        var ingress = await runtime.IngressAsync(cancellationToken);
+        var reply = await ingress.RequestAsync(tenant, new Contract.Target.Event(key) { SingleWait = true }, options.EventId,
+            Contract.Kinds.Event, payload?.GetRawText(), null,
+            new(null, options.Deadline.ToUnixTimeMilliseconds(), options.ReplyBeforeCommit), cancellationToken);
+        var runId = reply.Actor?.Id;
+        if (reply.RefusalReason is { } refusal)
+            return new(EventReplyStatus.Refused, RunId: runId, Refusal: refusal switch
+            {
+                Contract.RefusalReason.RateLimited => EventRefusal.RateLimited,
+                Contract.RefusalReason.NodeBusy => EventRefusal.Busy,
+                Contract.RefusalReason.InboxFull => EventRefusal.InboxFull,
+                _ => null
+            }, RetryAfter: reply.RetryAfter);
+        if (reply.Error is { } error)
+            return new(error switch
+            {
+                "no waiter" => EventReplyStatus.NoReceiver,
+                "timeout" => EventReplyStatus.TimedOut,
+                "lost" => EventReplyStatus.HostLost,
+                _ => EventReplyStatus.Refused
+            }, RunId: runId);
+
+        var status = reply.Status switch
+        {
+            Contract.ActorStatus.Finished => EventRunStatus.Finished,
+            Contract.ActorStatus.Faulted => EventRunStatus.Faulted,
+            Contract.ActorStatus.Cancelled => EventRunStatus.Cancelled,
+            _ => (EventRunStatus?)null
+        };
+        return reply.Channel is not null
+            ? new(EventReplyStatus.Replied, JsonSerializer.SerializeToElement(reply.Item), runId)
+            : new(EventReplyStatus.Ended, RunId: runId, RunStatus: status);
     }
 
     private void RequireRegistered(string key)

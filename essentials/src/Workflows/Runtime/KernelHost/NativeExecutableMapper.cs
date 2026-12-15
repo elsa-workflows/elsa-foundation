@@ -427,7 +427,7 @@ public static partial class NativeExecutableMapper
                         return twin;
                     if (typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(bridge.ActivityType))
                         return typeof(Native.HostedComposite);
-                    if (ClrAlias(node) is not null)
+                    if (typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)
                         return typeof(Native.RegisteredLeaf);
                 }
                 else
@@ -690,9 +690,9 @@ public static partial class NativeExecutableMapper
         private static Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration)
         {
             RequireHostedShape(source);
-            var descriptor = registration is not null && LegacyActivitySource.BridgeFor(registration) is null
-                ? registration.Descriptor
-                : null;
+            var bridge = registration is null ? null : LegacyActivitySource.BridgeFor(registration);
+            var descriptor = bridge is null || typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(bridge.ActivityType)
+                ? registration?.Descriptor : null;
             if (descriptor is not null && source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
             var leaf = descriptor is not null
@@ -714,7 +714,7 @@ public static partial class NativeExecutableMapper
                 PersistedFrameType = source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 CreateActivity = registration is null ? null : registration.Create,
-                Waiting = descriptor?.Kind == Elsa.Activities.ActivityKind.Waiting,
+                Waiting = registration?.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,
                 KeyPrefix = registration?.KeyPrefix,
                 UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey) ||
                     registration is not null && LegacyActivitySource.BridgeFor(registration)?.ActivityType.IsDefined(
@@ -724,9 +724,8 @@ public static partial class NativeExecutableMapper
             };
         }
 
-        // This host runs installed activities that run once and finish, inline or in the background, with credential inputs
-        // (spec 1263). A structure input on the old activity contract is refused here, naming the node: an installed
-        // composite runs through Elsa.Activities.CompositeActivity (spec 1265). The host refuses a type that waits where it maps.
+        // A structure input on the old activity contract is refused here, naming the node: an installed
+        // composite runs through Elsa.Activities.CompositeActivity (spec 1265).
         private static void RequireHostedShape(ExecutableNode source)
         {
             var id = source.ExecutableNodeId;

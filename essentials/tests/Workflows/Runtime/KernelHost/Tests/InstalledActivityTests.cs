@@ -94,6 +94,78 @@ public sealed class InstalledActivityTests
             string state, string? payload) => ValueTask.FromResult(Complete($"{state}:{payload}"));
     }
 
+    [Fact]
+    public async Task Registered_work_runs_after_suspension_and_resumes_with_the_job_result()
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<WorkWait>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+            .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
+        var wait = Node("wait", "Tests.WorkWait", [], descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var root = Sequence("root", wait, SetOutput("store", "observed", Result("Value", "wait", "$result")));
+        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var invoker = new RegisteredLeafInvocation(null);
+        var executed = 0;
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token),
+            RunRegisteredWork = (job, request, _) =>
+            {
+                executed++;
+                Assert.Equal("instance-1", job.Actor.Id);
+                Assert.Equal("wait", request.Node);
+                Assert.Equal("tests.work", request.Name);
+                Assert.EndsWith("/work/" + request.WaitId, request.EffectKey, StringComparison.Ordinal);
+                return ValueTask.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(request.Arguments!.GetValue<int>() * 2));
+            }
+        });
+
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(0, executed);
+        Assert.Single(waiting.Jobs);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+
+        var completed = await waiting.FinishJobsAsync(model);
+        Assert.Equal(1, executed);
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        Assert.Equal(19, completed.Output?["observed"]?.GetValue<int>());
+    }
+
+    [Declared.Activity("Tests.WorkWait"), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
+    public sealed class WorkWait : Declared.StatefulActivity<int, int, int>
+    {
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context, int start) =>
+            ValueTask.FromResult(Suspend(5, Declared.Wait.ForWork("tests.work", JsonSerializer.SerializeToElement(7))));
+
+        protected override ValueTask<Declared.ActivityTransition> ResumeAsync(Declared.ActivityExecutionContext context,
+            int state, int payload) => ValueTask.FromResult(Complete(state + payload));
+    }
+
+    [Fact]
+    public async Task Installed_Delay_uses_the_registered_wait_and_resumes_its_saved_timer()
+    {
+        var services = new ServiceCollection();
+        new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var installed = new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), scope.ServiceProvider).Activities();
+        var registry = new KernelActivityRegistry(installed, []);
+        var delay = Node("delay", Types.Delay, [Literal("Duration", "00:00:02", "TimeSpan")]);
+        var workflow = NativeExecutableMapper.Map(Executable(delay), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var invoker = new RegisteredLeafInvocation(null);
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        });
+
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Equal("timer", Assert.Single(waiting.Native.Waits).Value.Kind);
+        Assert.Equal(Contract.ActorStatus.Finished, (await waiting.ResumeAsync(model)).Status);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

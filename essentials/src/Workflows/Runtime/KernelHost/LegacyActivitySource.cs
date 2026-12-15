@@ -131,6 +131,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 : Contracts.SideEffectProfile.External,
             type.IsDefined(typeof(Contracts.EffectFreeAttribute), inherit: false) ||
             twin?.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) == true,
+            type.IsDefined(typeof(Contracts.WaitsOnTimerOnlyAttribute), inherit: false) ||
             twin?.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false) == true,
             ReadBackground(type), new(type.Name, Icon: activity.Icon)
             {
@@ -145,7 +146,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        var registeredComposite = typeof(Contracts.CompositeActivity).IsAssignableFrom(type);
+        var registeredCallbacks = typeof(Contracts.IActivityImplementation).IsAssignableFrom(type);
         var registration = new Contracts.ActivityRegistration(descriptor,
             scope => Activate(scope) switch
             {
@@ -153,7 +154,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 var legacy => new LegacyImplementation(legacy)
             },
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (twin is null && !registeredComposite ? RegisteredLeafInvocation.Refusal(type) : null));
+            (twin is null && !registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null));
         return Register(registration, type, twin);
 
         // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.

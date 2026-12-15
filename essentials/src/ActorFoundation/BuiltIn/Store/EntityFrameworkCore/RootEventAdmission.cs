@@ -25,6 +25,7 @@ internal static partial class RootEventAdmission
 
         var waits = await ReadWaitsAsync(db, statements, request.Tenant, qualified, BindSource, token);
         if (waits.Count == 0) return HeldRootAdmission.NoWaiter;
+        if (request.SingleWait && waits.Count != 1) return HeldRootAdmission.Refused;
         if (waits.Count > FoundationMetadataLimits.MaxTurnSends) throw FanoutFull();
         var messages = new List<MessageEntity>(waits.Count);
         var address = request.Address;
@@ -62,6 +63,7 @@ internal static partial class RootEventAdmission
         }
 
         await statements.EnqueueAsync(db, messages, until, BindSource, "/*event-source*/", token);
+        if (request.SingleWait) request.Receiver = new Contract.ActorRef(waits[0].Reference!);
         return HeldRootAdmission.Accepted;
 
         FormattableString BindSource(FormattableString sql) => BindEventSource(sql, bindPostgresSource);

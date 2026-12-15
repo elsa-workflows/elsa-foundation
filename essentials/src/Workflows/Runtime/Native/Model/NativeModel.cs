@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Contract = Kernel.Foundation.Contracts;
@@ -129,6 +130,7 @@ public class NativeExecutionOptions
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
+    internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>>? RunRegisteredWork { get; init; }
     /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
     public INativeHostedComposites? HostedComposites { get; init; }
 
@@ -226,6 +228,9 @@ public sealed partial class NativeState
 /// <summary>Owned activity state: running/waiting, or a retained fault awaiting intervention.</summary>
 public sealed partial class Frame
 {
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal JsonObject? RegisteredWaitInputs { get; set; }
+
     public string Id { get; set; } = "";
     public string Node { get; set; } = "";
     public string? Parent { get; set; }
@@ -249,6 +254,8 @@ public sealed partial class Work
     public Dictionary<string, JsonNode?>? Scope { get; set; }
     public string? Wait { get; set; }
     public JsonNode? Payload { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? EventDeliveryId { get; set; }
     public int Attempt { get; set; }       // External in Durable: the attempt committed before it runs
     [JsonIgnore] internal Dictionary<string, JsonNode?>? LiveScope;
     [JsonIgnore] internal bool Gone;       // only under NativeFlaw.InFlightInMemory
@@ -297,7 +304,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private int _executed;
     private long? _burstStart;
 
-    internal static bool HandlesMetadata(string kind) => kind is InvocationInput.Kind or ReceiptQuery.Kind;
+    internal static bool HandlesMetadata(string kind) => kind is InvocationInput.Kind or ReceiptQuery.Kind or RegisteredWaitAcknowledgment.Kind;
 
     private bool Has(NativeFlaw flaw) => (options.Flaws & flaw) != 0;
     internal bool Flawed(NativeFlaw flaw) => Has(flaw);
@@ -399,7 +406,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case Contract.Kinds.Event:
                 // Friction F-N3, fixed in the merge: the kernel says which wait a delivery is for. Its key already carries
                 // the correlation rule (spec 1259); a wait past its match deadline stays as it is.
-                if (turn.EventWait(m) is { } eventWait && !Expired(eventWait)) Resume(eventWait, Values.Parse(m.Payload));
+                if (turn.EventWait(m) is { } eventWait && !Expired(eventWait))
+                    Resume(eventWait, Values.Parse(m.Payload), m.Event?.Id);
                 break;
             case NativeKinds.LocalEvent:
                 ReceiveLocalEvent(Read<LocalEventPublished>(m));
@@ -432,7 +440,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case Contract.Kinds.JobFinished:
             {
                 var finished = Read<Contract.JobFinished>(m);
-                if (!HandleUserTaskJob(finished)) Resume(finished.Key, Values.From(finished));
+                if (!HandleUserTaskJob(finished) && !HandleRegisteredWork(finished)) Resume(finished.Key, Values.From(finished));
                 break;
             }
             case NativeKinds.Cancel:
@@ -457,9 +465,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     // A wait is removed when its resume is processed, so a second delivery for it (two events, a stale timer) does nothing.
-    private void Resume(string wait, JsonNode? payload)
+    private void Resume(string wait, JsonNode? payload, string? eventId = null)
     {
-        if (_s.Waits.TryGetValue(wait, out var entry)) _s.Agenda.Add(new Work { Resume = true, Frame = entry.Frame, Wait = wait, Payload = payload });
+        if (_s.Waits.TryGetValue(wait, out var entry))
+            _s.Agenda.Add(new Work { Resume = true, Frame = entry.Frame, Wait = wait, Payload = payload, EventDeliveryId = eventId });
     }
 
     // ---- the burst ---------------------------------------------------------------------------------------------------
@@ -593,7 +602,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 waitCallback = new(null, delivered ? _s.Trigger : null);
                 if (delivered) (_s.TriggerNode, _s.Trigger, _s.EmptyEventStartPending) = (null, null, false);
             }
-            await ApplyAsync(frame, await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(node.Hosted, inputs, context, waitCallback)));
+            var transition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(node.Hosted, inputs, context, waitCallback));
+            if (waitCallback is not null && transition.Kind == TransitionKind.Suspend && frame.RecoveryInputs is null)
+                frame.RegisteredWaitInputs = (JsonObject)inputs.DeepClone();
+            await ApplyAsync(frame, transition);
             return;
         }
         var activity = CreateActivity(frame, node, pinned, scope);
@@ -735,6 +747,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             return;
         }
         _s.Waits.Remove(work.Wait!);
+        KeepWaitReceipt(work.Wait!, wait, work.EventDeliveryId);
         // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
         if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
         Unregister(work.Wait!, wait, cancel: false);
@@ -758,9 +771,22 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         if (node.Type == typeof(RegisteredLeaf) && node.Hosted is { Waiting: true } registration)
         {
-            var scope = new FrameScope(this, frame);
-            var inputs = Hydrator.Snapshot(node, binding => Evaluate(binding, scope));
-            var callback = new RegisteredWaitCallback(frame.State, work.Payload);
+            var result = wait.Kind == RegisteredWork.Kind ? Values.To<Contract.JobFinished>(work.Payload) : null;
+            if (result?.Error is { } error)
+            {
+                var timedOut = error == "timeout";
+                Fail(frame, new ActivityFault(timedOut ? "hosted.work-timeout" : "hosted.work-failed",
+                    timedOut ? "The activity's background work did not finish in time." : "The activity's background work failed."));
+                return;
+            }
+            if ((frame.RecoveryInputs ?? frame.RegisteredWaitInputs) is not { } stored)
+            {
+                Fail(frame, new ActivityFault("hosted.state-invalid", "The waiting activity has no committed input snapshot."));
+                return;
+            }
+            var inputs = (JsonObject)stored.DeepClone();
+            var payload = result is not null ? Values.Parse(result.Result) : work.Payload;
+            var callback = new RegisteredWaitCallback(frame.State, payload);
             var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, Context(frame), callback));
             await ApplyAsync(frame, registeredTransition);
             return;
@@ -926,6 +952,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, refusal);
             return;
         }
+        if (t.Triggers?.Any(trigger => trigger is RegisteredWorkTrigger) == true && options.RunRegisteredWork is null)
+        {
+            Fail(frame, new ActivityFault("hosted.work-unavailable", "This host does not run registered activity work."));
+            return;
+        }
+        if (ExceedsTrackedWaitLimit(t.Triggers))
+        {
+            Fail(frame, new ActivityFault("hosted.wait-capacity", "The activity's event-key namespace has reached its limit of outstanding waits."));
+            return;
+        }
         string? dispatched = null;
         foreach (var effect in t.Effects ?? []) dispatched = Do(frame, effect, children) ?? dispatched;
         // A Dispatch Workflow that does not wait learns its child's id here, where the effect starts the child.
@@ -961,6 +997,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             case UserTaskWaitTrigger task:
                 RegisterUserTask(frame, id, task.Request);
+                break;
+            case RegisteredWorkTrigger work:
+                RegisterWork(frame, id, work);
                 break;
             case EventTrigger e:
             {
@@ -1071,7 +1110,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 turn.Unsubscribe(wait.Key, id);
                 if (wait.CorrelationKey is { } correlationKey) turn.Unsubscribe(correlationKey, id);
                 break;
-            case "job" when cancel: turn.CancelJob(wait.Key); break;
+            case "job" or RegisteredWork.Kind when cancel: turn.CancelJob(wait.Key); break;
             case NativeUserTaskWaits.Kind when cancel:
                 if (wait.Job is { } journalJob) turn.CancelJob(journalJob.Key);
                 if (wait.TaskRetry is { } retry) turn.Recall(retry.Timer.Id);
