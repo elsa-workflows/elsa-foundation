@@ -214,7 +214,7 @@ public sealed class BpmnDataSelectionPublicationTests
         internal Catalog Catalog { get; }
         internal IActivityDataSelectionAnalyzer Analyzer { get; }
 
-        internal Fixture(bool memberReads = true)
+        internal Fixture(bool? memberReads = null)
         {
             var serializer = SerializationServices.PayloadSerializer();
             ActivityDefinitionVersion Version(Type type, string id, params InputDefinition[] inputs) => new("1.0.0", "definition:" + id)
@@ -232,7 +232,9 @@ public sealed class BpmnDataSelectionPublicationTests
             services.AddOptions();
             new Elsa.Events.EventsFeature().ConfigureServices(services);
             new ActivitiesBpmnDesignFeature().ConfigureServices(services);
-            new WorkflowDesignValidationsFeature { MemberReads = memberReads }.ConfigureServices(services);
+            var validations = new WorkflowDesignValidationsFeature();
+            if (memberReads is { } enabled) validations.MemberReads = enabled;
+            validations.ConfigureServices(services);
             services.AddSingleton<IActivityDefinitionLookup>(Catalog);
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             _scope = _provider.CreateScope();

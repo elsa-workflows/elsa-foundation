@@ -446,7 +446,7 @@ class VerdictTests(unittest.TestCase):
         finally: file.write_text(original)
         self.assertEqual(sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in acceptance.NORMAL_JOURNEYS), acceptance.verdict(self.report, self.root))
 
-    def test_default_off_rejects_an_enabled_host_and_still_requires_typed_source_and_whole_runtime(self):
+    def test_member_reads_off_rejects_an_enabled_host_and_still_requires_typed_source_and_whole_runtime(self):
         title = 'choose data for activity outputs'
         report = copy.deepcopy(self.report)
         report['suites'][0]['specs'] = [row for row in report['suites'][0]['specs'] if row['title'] == title]
@@ -1127,12 +1127,12 @@ class SourcePairTests(unittest.TestCase):
 
 
 class ExpressionProofTests(unittest.TestCase):
-    def test_real_insertion_contract_has_both_languages_and_explicit_default_off(self):
+    def test_real_insertion_contract_has_both_languages_and_explicit_member_reads_off(self):
         for syntax, composition in [('JavaScript', 'normal'), ('Liquid', 'normal'), ('JavaScript', 'member-reads-off')]:
             native, proof = expression_fixture(syntax, composition)
             acceptance.validate_expression_data(native, proof, f'insert {syntax} activity data', composition)
 
-    def test_default_off_expression_proof_rejects_member_navigation_and_normal_keeps_members(self):
+    def test_member_reads_off_expression_proof_rejects_member_navigation_and_normal_keeps_members(self):
         # Owner decision (17 Nov): member-reads-off expression insertion is whole-value only.
         member_native, member_proof = expression_fixture(composition='normal')
         for context in member_proof['contexts']: context['response']['analysis']['memberReadsEnabled'] = False

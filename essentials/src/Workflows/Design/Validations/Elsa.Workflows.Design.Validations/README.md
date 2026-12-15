@@ -56,11 +56,14 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
   also for a focused query with a member path, which then returns no source rather than the whole read), and
   every analysis reports the setting as `MemberReadsEnabled` so a client offers member selection only when it is
   on. So no publication, test run, template compilation, BPMN publication or import can produce an executable that
-  carries one. With it on, a read inside a reusable activity's body is published untyped and its member is
-  checked when the run reads it. A variable member read names its variable's declaring scope explicitly. Variable,
+  carries one. With it on, a read inside a reusable activity's body is published untyped. A variable member read names its variable's declaring scope explicitly. Variable,
   request and input member reads are always published untyped (any writer or caller can supply the value), so an
   explicit conversion on them, or on any member read publication cannot type, is reported as
   `ActivityData/SelectedMemberContractUnknown` before publishing and refused at publication.
+
+  **A missing member reads as null.** Publication checks the member of a typed activity result. It cannot check an
+  untyped read, so when the value has no such member, or a segment before the last is an array or a scalar, the
+  kernel reads null without reporting it. The step still faults when its input does not accept null.
 
   **Member names are matched exactly.** Each member segment matches the stored member name exactly, case
   included. A variable or a request member seeded from a CLR value when a run starts is stored with its CLR

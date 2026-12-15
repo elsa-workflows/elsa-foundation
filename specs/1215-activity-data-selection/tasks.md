@@ -112,7 +112,7 @@ the compiler, analyzer, placement and linker work (slice C, T012/T013), the othe
 a real engine run with externally stored values (exercised at the materializer and intrinsic level only).
 
 #4078 slice C receipt (not task completion; checkboxes stay open): `ActivityResultMember` publishes, behind the
-`WorkflowDesignValidations` setting `MemberReads`, off by default; while it is off nothing is offered or admitted and
+`WorkflowDesignValidations` setting `MemberReads`, off by default (on by default since 2026-12-15); while it is off nothing is offered or admitted and
 every executable-producing path refuses before any write, as before. T012, result member reads: the authored parse
 (1–64 string segments, at most 4 096 characters, no scope, findings `ActivityData/InvalidSource` and
 `ActivityData/InvalidMemberPath`), analyzer offer and admission by the same decision as the scope-free whole read
