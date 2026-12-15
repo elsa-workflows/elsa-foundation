@@ -251,6 +251,13 @@ activity's input (spec 1207), `VF-NULL-001` for each DefaultOnNull substitution 
 `variable.lost-update` (spec 1221 FR-011). A step whose inputs are refused faults before it starts, and the run read
 shows no start for it.
 
+**Picked members (#6949).** A binding that reads one member of a result, a variable or a workflow input keeps its source
+and the picked names apart (`MemberRead`). A member the value lacks fails the step before it starts with `VF-SEL-001`,
+unless the node's pinned contract says the input is optional and accepts null; a name looked up in a list, text, number
+or Boolean always fails, with `VF-SEL-003`. A Set, Set Output or other intrinsic always needs the member. The message
+names the members and the source, never a value. A null source or a null on the way reads as null (spec 1215, binding
+contract section 4).
+
 **Variable writes (#6796).** Each written variable has a version per location, kept in the instance state: `w:/` for a
 workflow variable, `f:{frame}/` or `s:{scope}/` for a frame's or a lexical scope's, followed by its name. A step's read
 set holds the version of each variable it read; it is kept while the step waits, and a retry keeps it. Set and output

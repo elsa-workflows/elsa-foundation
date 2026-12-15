@@ -61,10 +61,15 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
   explicit conversion on them, or on any member read publication cannot type, is reported as
   `ActivityData/SelectedMemberContractUnknown` before publishing and refused at publication.
 
-  **A missing member reads as null.** Publication checks the member of a typed activity result. It cannot check an
-  untyped read, so when the value has no such member, or a segment before the last is an array or a scalar, the
-  kernel reads null without reporting it. The step still faults when its input does not accept
-  null and has no default for it.
+  **A missing member fails the run.** Publication checks the member of a typed activity result. It cannot check an
+  untyped read, so the kernel checks it when the step reads its input. When the value has no such member, the step
+  fails with `VF-SEL-001`, which names the member, and never starts. An input that is optional and accepts null reads
+  null instead. A name looked up in a list, text, number or Boolean always fails, with `VF-SEL-003`. A null source, a
+  null on the way and a null member all read as null, and the input's own null rule applies.
+
+  Some values leave a member out instead of storing null: a query parameter or header the caller did not send, the
+  `form` of a request without one, or a .NET property that is not written when null. Picking one of these fails in
+  the same way. To accept its absence, bind an optional input that accepts null, or read it in an expression.
 
   **Member names are matched exactly.** Each member segment matches the stored member name exactly, case
   included. A .NET value supplied when a run starts is stored with the same names as an activity result:
