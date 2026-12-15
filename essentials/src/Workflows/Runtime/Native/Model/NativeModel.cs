@@ -98,8 +98,6 @@ public class NativeExecutionOptions
     /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
     public bool AuthoredEventStarts { get; init; }
 
-    /// <summary>Attests the exact resolved HTTP template on waits created by a prepared-standalone host.</summary>
-    public bool StampPreparedHttpWaits { get; init; }
 
     /// <summary>Enables the private Actor user-task materialization protocol on a qualified host.</summary>
     public INativeUserTaskJobs? UserTaskJobs { get; init; }
@@ -126,8 +124,7 @@ public class NativeExecutionOptions
     public TimeSpan MaxBurstDuration { get; init; } = TimeSpan.FromSeconds(30);
     public AdmissionFlaw AdmissionFlaws { get; init; }
     public TimeSpan EventWindow { get; init; } = TimeSpan.FromHours(1);
-    /// <summary>The host's outbound HTTP for SendHttpRequest's job; without it the activity faults.</summary>
-    public NativeHttpOptions? Http { get; init; }
+    internal object? PrototypeBackgroundServices { get; set; }
     /// <summary>The console stream for WriteLine and WriteLines in this model.</summary>
     public TextWriter? ConsoleOutput { get; init; }
     /// <summary>The host's script engine for RunJavaScript; without it a script faults.</summary>

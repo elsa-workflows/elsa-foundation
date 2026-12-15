@@ -2,7 +2,7 @@ namespace Kernel.Native;
 
 internal sealed partial class Burst
 {
-    // HTTP and User Tasks are still on their existing transports until their own ADR 0101 slices.
+    // User Tasks remain on their existing transport until their own ADR 0101 slice.
     // The prototype Event messages remain readable by the legacy test/model adapter.
     private void RegisterLegacyTrigger(Frame frame, string id, Trigger trigger)
     {
@@ -20,14 +20,6 @@ internal sealed partial class Burst
                 if (correlationKey is not null) turn.Subscribe(correlationKey, id);
                 break;
             }
-            case HttpTrigger h:
-                // A path resolved from a route template keeps its values' case; any other path is a literal route's.
-                var key = h.Resolved ? HttpRoutes.ResolvedKey(h.Method, h.Path) : HttpRoutes.Key(h.Method, h.Path);
-                if (options.StampPreparedHttpWaits && h.CanonicalTemplate is { } template)
-                    id += HttpRoutes.PreparedWaitSuffix(template);
-                _s.Waits[id] = new WaitEntry(frame.Id, "event", key);
-                turn.Subscribe(key, id);
-                break;
             default:
                 throw new InvalidOperationException($"Unsupported wait trigger '{trigger.GetType().Name}'.");
         }

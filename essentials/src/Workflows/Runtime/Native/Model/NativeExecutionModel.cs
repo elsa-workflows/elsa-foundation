@@ -193,10 +193,10 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         var args = JsonSerializer.Deserialize<BackgroundArgs>(job.Arguments!)!;
         if (args.ExecutableSelection is { } selection)
             return await ExecuteBackground(await SelectAsync(args.Workflow, selection, cancellationToken), job.Actor, args,
-                cancellationToken, _options.Http, job.Tenant, _options.RunRegisteredLeaf);
+                cancellationToken, _options.PrototypeBackgroundServices, job.Tenant, _options.RunRegisteredLeaf);
         if (Resolves(args.Workflow))
             await ResolveAsync(args.Workflow, cancellationToken);
-        return await ExecuteBackground(registry.Get(args.Workflow), job.Actor, args, cancellationToken, _options.Http, job.Tenant,
+        return await ExecuteBackground(registry.Get(args.Workflow), job.Actor, args, cancellationToken, _options.PrototypeBackgroundServices, job.Tenant,
             _options.RunRegisteredLeaf);
     }
 
@@ -222,17 +222,17 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     }
 
     internal static ValueTask<object?> ExecuteBackground(WorkflowRegistry registry, Contract.ActorRef actor,
-        string? arguments, CancellationToken cancellationToken, NativeHttpOptions? http = null)
+        string? arguments, CancellationToken cancellationToken, object? prototypeServices = null)
     {
         var args = JsonSerializer.Deserialize<BackgroundArgs>(arguments!)!;
         var executable = registry.Get(args.Workflow);
         if (args.ExecutableSelection is { } selection && !MatchesSelection(executable, selection))
             throw SelectionUnavailable();
-        return ExecuteBackground(executable, actor, args, cancellationToken, http);
+        return ExecuteBackground(executable, actor, args, cancellationToken, prototypeServices);
     }
 
     private static async ValueTask<object?> ExecuteBackground(Workflow executable, Contract.ActorRef actor,
-        BackgroundArgs args, CancellationToken cancellationToken, NativeHttpOptions? http, string? jobTenant = null,
+        BackgroundArgs args, CancellationToken cancellationToken, object? prototypeServices, string? jobTenant = null,
         Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? runRegisteredLeaf = null)
     {
         var node = executable.Nodes[args.Node];
@@ -243,7 +243,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         {
             // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.
             UndefinedAsNull = executable.UndefinedAsNull, DefaultOnNull = executable.DefaultOnNull,
-            Http = http, JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
+            PrototypeBackgroundServices = prototypeServices, JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
         };
         var result = node.Type == typeof(RegisteredLeaf)
             ? await RegisteredLeaf.ExecuteAsync(node.Hosted!, args.Inputs, context)

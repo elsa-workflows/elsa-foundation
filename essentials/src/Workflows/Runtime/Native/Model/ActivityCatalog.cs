@@ -18,8 +18,6 @@ public static class NativeActivityCatalog
         ["Elsa.PublishEvent"] = typeof(PublishEvent),
         ["Elsa.Delay"] = typeof(Delay),
         ["Elsa.DispatchWorkflow"] = typeof(DispatchWorkflow),
-        ["Elsa.HttpEndpoint"] = typeof(HttpEndpoint),
-        ["Elsa.WriteHttpResponse"] = typeof(WriteHttpResponse),
         ["Elsa.Timer"] = typeof(Timer),
         ["Elsa.Cron"] = typeof(Cron),
     };

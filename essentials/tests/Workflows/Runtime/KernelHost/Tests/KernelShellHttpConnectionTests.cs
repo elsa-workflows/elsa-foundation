@@ -164,8 +164,8 @@ public sealed class KernelShellHttpConnectionTests
                     inputs.Add(Compiled.Literal("RequestHeaders", new Dictionary<string, string> { ["Idempotency-Key"] = authoredKey }));
                 var send = Compiled.MapRegisteredHttp(Compiled.Executable(Compiled.SendHttp("send", [.. inputs]))).Root;
                 await serving.ServeHostWorkflowAsync(Wf.Workflow("bound-send", TestWf.Flowchart("steps",
-                    [Wf.HttpEndpoint("start", workflowPath), send,
-                        Wf.Respond("answer", Binding.Result("send"), contentType: "application/json")],
+                    [PrototypeHttp.HttpEndpoint("start", workflowPath), send,
+                        PrototypeHttp.Respond("answer", Binding.Result("send"), contentType: "application/json")],
                     [new Connection("start", "send", "Done"), new Connection("send", "answer", HttpActivityOutcomes.Failed)])), token);
                 var handler = new KernelHttpRequestHandler(serving, shell.IngressAsync,
                     host.GetRequiredService<KernelShellStorage>().ReadClockAsync, scope, "/workflows/http",

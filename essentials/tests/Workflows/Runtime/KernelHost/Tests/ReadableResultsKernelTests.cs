@@ -324,8 +324,8 @@ public sealed class ReadableResultsKernelTests
     public async Task The_http_edge_stamps_the_endpoint_path_and_the_body_text_it_parsed()
     {
         const string body = "{ \"amount\": 12 }";
-        var serving = new KernelServing();
-        await serving.ServeHostWorkflowAsync(new Native.Workflow("orders", Native.Wf.HttpEndpoint("start", "orders/{id}")));
+        var serving = new KernelServing().WithPrototypeHttp();
+        await serving.ServeHostWorkflowAsync(new Native.Workflow("orders", Native.PrototypeHttp.HttpEndpoint("start", "orders/{id}")));
         var ingress = new CapturingIngress();
         var handler = new KernelHttpRequestHandler(serving, _ => ValueTask.FromResult<Contract.IIngress>(ingress), _ => ValueTask.FromResult(0L),
             EmbeddedTenant.Bind(PersistenceScope.DefaultValue), "/workflows/http", TimeSpan.FromSeconds(10), maxRequestBodyBytes: 4096);

@@ -66,7 +66,7 @@ internal static class PostgresChildWorkflowChecks
         var partner = new BlockingPartner();
         using var http = new HttpClient(partner);
         var actor = new ChildFixtureActor(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
-            new NativeExecutionOptions { Http = new NativeHttpOptions { Client = http } })]), creatorFaultChild);
+            new NativeExecutionOptions().WithHttp(new NativeHttpOptions { Client = http }))]), creatorFaultChild);
         var scope = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, scope) : null;
         var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, actor.Type,

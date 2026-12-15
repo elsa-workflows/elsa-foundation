@@ -34,20 +34,20 @@ internal static class PostgresHeldCallerChecks
 
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("orders", TestWf.Sequence("main",
-                Wf.HttpEndpoint("start", "orders"),
+                PrototypeHttp.HttpEndpoint("start", "orders"),
                 TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
-                Wf.Respond("created", "created", 201))))
+                PrototypeHttp.Respond("created", "created", 201))))
             .Add(Wf.Workflow("approval", TestWf.Sequence("main",
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
                 TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
-                Wf.Respond("approved", "approved"))))
+                PrototypeHttp.Respond("approved", "approved"))))
             .Add(Wf.Workflow("slow", TestWf.Sequence("main",
                 TestWf.Http("send", "https://partner.example/slow", expectedStatusCodes: [200]),
-                Wf.Respond("late", "late"))))
+                PrototypeHttp.Respond("late", "late"))))
             .Add(Wf.Workflow("refused", TestWf.Sequence("main",
                 TestWf.Http("send", "https://partner.example/ok",
                     headers: Binding.Literal(new JsonObject { ["Authorization"] = "Bearer not-through-a-connection" })),
-                Wf.Respond("unreached", "unreached"))))
+                PrototypeHttp.Respond("unreached", "unreached"))))
             // A fault in the turn that applies a successful job result.
             .Add(Wf.Workflow("fault-after-job", TestWf.Sequence("main",
                 TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
@@ -87,7 +87,7 @@ internal static class PostgresHeldCallerChecks
         var partner = new Partner();
         // Opt out of self-sends in the model to exercise its single-turn burst limit on the shipped store.
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry,
-            new NativeExecutionOptions { Http = new NativeHttpOptions { Client = new HttpClient(partner) }, SelfSends = false })]);
+            new NativeExecutionOptions { SelfSends = false }.WithHttp(new NativeHttpOptions { Client = new HttpClient(partner) }))]);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
         var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));

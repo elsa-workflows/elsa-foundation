@@ -1,7 +1,9 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Models;
+using Elsa.Activities.Http.Serialization;
 using Elsa.Primitives.Models;
 using Elsa.Activities.Runtime.Core;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -74,10 +76,12 @@ public sealed partial class HttpEndpoint :
     /// <summary>Whether this node may start a workflow.</summary>
     [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(CanStartWorkflow))]
     [ActivityInput(Key = nameof(CanStartWorkflow), DisplayName = "Start new workflows", Description = "Allow incoming requests to start new workflow instances. When off, this activity can still wait for requests in an existing workflow.", Category = "Simple", Order = 0, DefaultValue = "false", DefaultSyntax = "Literal", Tier = InputTier.Setting)]
+    [JsonConverter(typeof(HttpRouteSwitchConverter))]
     public bool CanStartWorkflow { get; set; }
 
     [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(Authorize))]
     [ActivityInput(Key = nameof(Authorize), Category = "Advanced", Order = 100, Tier = InputTier.Setting)]
+    [JsonConverter(typeof(HttpRouteSwitchConverter))]
     public bool Authorize { get; set; }
 
     [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(Policy))]
@@ -124,6 +128,7 @@ public sealed partial class HttpEndpoint :
         Tier = InputTier.Essential)]
     [ActivityInputOption("Wait for workflow response", ResponseMode.Sync)]
     [ActivityInputOption("Accept and run in background", ResponseMode.Async)]
+    [JsonConverter(typeof(HttpRouteResponseModeConverter))]
     public ResponseMode ResponseMode { get; set; } = ResponseMode.Sync;
 
     protected override ValueTask<ActivityTransition<HttpEndpointResult, HttpEndpointState>> ExecuteAsync(

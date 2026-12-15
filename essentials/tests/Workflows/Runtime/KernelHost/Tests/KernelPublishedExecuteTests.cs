@@ -268,6 +268,9 @@ public sealed partial class KernelPublishedExecuteTests
         Compiled.RegisterFixtureActivities(builder.Services);
         if (heldEphemeralTests)
         {
+            new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(builder.Services);
+            new Elsa.Http.HttpFeature(new CShells.Features.ShellFeatureContext(new ShellSettings(new ShellId("default")), []))
+                .ConfigureServices(builder.Services);
             new Elsa.Activities.Http.KernelActivitiesHttpFeature().ConfigureServices(builder.Services);
             Compiled.UseRegisteredHttpActivities(builder.Services);
         }

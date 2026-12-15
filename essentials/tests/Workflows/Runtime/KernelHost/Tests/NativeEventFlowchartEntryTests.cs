@@ -18,7 +18,7 @@ public sealed class NativeEventFlowchartEntryTests
         var eventOwner = Model(StockWorkflow(), events: true);
 
         Assert.Equal("aa-event", Assert.Single(NativeStartTriggers.StartEvents(workflow)).Id);
-        Assert.Equal("zz-http", Assert.Single(NativeStartTriggers.StartEndpoints(workflow)).Id);
+        Assert.Equal("zz-http", Assert.Single(PrototypeHttp.StartEndpoints(workflow)).Id);
         Assert.True(Flowchart.GraphOf(workflow.Root).IsBackwardEdge("b", "a"));
         Assert.False(Flowchart.GraphOf(workflow.Root).IsBackwardEdge("a", "b"));
 
@@ -73,7 +73,7 @@ public sealed class NativeEventFlowchartEntryTests
         new(new WorkflowRegistry().Add(workflow), new() { AuthoredEventStarts = events });
 
     private static Workflow StockWorkflow() => Wf.Workflow("workflow", TestWf.Flowchart("root",
-        [Wf.SetOutput("start", "result", "default"), Wf.Event("aa-event", "orders"), Wf.HttpEndpoint("zz-http", "/orders"),
+        [Wf.SetOutput("start", "result", "default"), Wf.Event("aa-event", "orders"), PrototypeHttp.HttpEndpoint("zz-http", "/orders"),
             Wf.SetOutput("http-output", "result", "http"),
             Wf.SetOutput("a", "result", "a"), Wf.SetOutput("b", "result", "b")],
         [new("aa-event", "b"), new("zz-http", "http-output"), new("a", "b"), new("b", "a")]));

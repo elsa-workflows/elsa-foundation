@@ -8,6 +8,8 @@ public sealed record OutboundSending(InstanceInfo Instance, string Frame, string
 
 public sealed class NativeOptions : NativeExecutionOptions
 {
+    public NativeHttpOptions? Http { get; init; }
+
     /// <summary>Gates a background job before it runs (the simulation decides when it completes).</summary>
     public Func<IJob, CancellationToken, ValueTask>? Gate { get; init; }
     /// <summary>

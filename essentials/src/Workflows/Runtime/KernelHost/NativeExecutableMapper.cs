@@ -74,16 +74,16 @@ public static partial class NativeExecutableMapper
 
     /// <summary>Maps canonical material under the logical definition of its selected publication.</summary>
     internal static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        bool scopedHttpTransport = false, bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
-        MapCore(executable, capabilities, definition, scopedHttpTransport, requireTestRunChildren, activityRegistry);
+        bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
+        MapCore(executable, capabilities, definition, requireTestRunChildren, activityRegistry);
 
     // Only the standalone simulator supplies test activities. Installed and public mapping resolve through the host.
     internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities,
         KernelHostCapabilities? capabilities = null) =>
-        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, false, null, prototypeActivities);
+        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, null, prototypeActivities);
 
     private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        bool scopedHttpTransport, bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
+        bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
         Func<string, Type?>? prototypeActivities = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
@@ -91,7 +91,7 @@ public static partial class NativeExecutableMapper
         try
         {
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry);
-            var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren, registrations,
+            var mapping = new Mapping(executable, requireTestRunChildren, registrations,
                 activityRegistry as KernelActivityRegistry, prototypeActivities);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
@@ -270,7 +270,7 @@ public static partial class NativeExecutableMapper
     /// </summary>
     private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables);
 
-    private sealed partial class Mapping(WorkflowExecutable executable, bool scopedHttpTransport, bool requireTestRunChildren,
+    private sealed partial class Mapping(WorkflowExecutable executable, bool requireTestRunChildren,
         IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry,
         Func<string, Type?>? prototypeActivities)
     {
@@ -1200,10 +1200,6 @@ public static partial class NativeExecutableMapper
                         break;
                     case InputRule.Unmodelled unmodelled:
                         if (mapped is null) break;
-                        // The scoped HTTP edge checks its target's literal settings before admitting its exact test root.
-                        // These settings do not participate in the activity's model state or effects.
-                        if (scopedHttpTransport && node.Type == typeof(Native.HttpEndpoint) && mapped is Native.LiteralBinding &&
-                            key is "Authorize" or "Policy") break;
                         // Spec 1245 FR-028: the removed cancel policy set to false changes nothing on a dispatch that does
                         // not wait, because such a child is never cancelled with its parent. The converter used to write it.
                         // Not waiting is: no binding, an input the document left unset (an absent literal), null or false. A literal kept

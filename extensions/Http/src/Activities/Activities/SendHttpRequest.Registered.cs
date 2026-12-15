@@ -20,7 +20,7 @@ public sealed partial class SendHttpRequest
     private const int GuardedDefaultTimeoutMilliseconds = 60_000;
     private const string IdempotencyKeyHeader = "Idempotency-Key";
     private const string NullInputRefusedCode = "VF-ACT-004";
-    private const int MaxResponseBytes = Native.NativeHttpOptions.DefaultMaxResponseBytes;
+    private const int MaxResponseBytes = 256 * 1_024;
     private static readonly HashSet<string> CredentialHeaders =
         new(["authorization", "proxy-authorization", "cookie", "x-api-key"], StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> ReturnedCredentials =

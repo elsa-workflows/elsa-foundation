@@ -8,7 +8,7 @@ using Kernel.Foundation.Hosting;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
-internal sealed class KernelStandaloneHttpResponseReader(PersistenceScope persistence, BoundScope actors,
+internal sealed class KernelStandaloneRequestResponseReader(PersistenceScope persistence, BoundScope actors,
     IRuntimeIngressDeliveryStore deliveries, IRuntimePreparedStandaloneRecipient target, Func<IPreparedRootStartHandoff> foundation,
     IRuntimePreparedRequestTransport transport)
     : IRuntimeStandaloneHttpResponseReader

@@ -12,9 +12,10 @@ internal static class CatalogChecks
             $"the {BridgedKeys.Length} bridged activities map to their native implementations ({Keys(supported)})");
         check(supported.All(entry => entry.Key == $"Elsa.{entry.Value.Name}" && typeof(ActivityBase).IsAssignableFrom(entry.Value)),
             "each native bridge uses the activity's declared key");
-        check(NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) &&
+        check(Refusal("Elsa.HttpEndpoint", "in") is { Node: "in" } &&
+              Refusal("Elsa.WriteHttpResponse", "out") is { Node: "out" } &&
               NativeActivityCatalog.Resolve(CreateUserTask.ActivityType, "task") == typeof(CreateUserTask),
-            "declared keys resolve to their native implementations");
+            "HTTP keys require their module while the user-task bridge retains its declared key");
         check(PrototypeCompositeCatalog.Supported.Keys.Order(StringComparer.Ordinal).SequenceEqual(ModuleKeys.Order(StringComparer.Ordinal)) &&
               PrototypeCompositeCatalog.Supported.Keys.All(key => Refusal(key, "composite") is { Node: "composite" }),
             $"the shipped bridge refuses all {ModuleKeys.Length} activities in the simulator's composite catalog ({Keys(PrototypeCompositeCatalog.Supported)})");
@@ -33,7 +34,7 @@ internal static class CatalogChecks
     private static readonly string[] BridgedKeys =
     [
         "Elsa.CreateUserTask", "Elsa.Event", "Elsa.PublishEvent", "Elsa.Delay", "Elsa.DispatchWorkflow",
-        "Elsa.HttpEndpoint", "Elsa.WriteHttpResponse", "Elsa.Timer", "Elsa.Cron",
+        "Elsa.Timer", "Elsa.Cron",
     ];
 
     // Ported to registered activity modules: the shipped bridge refuses them, and the simulator runs their legacy twins.

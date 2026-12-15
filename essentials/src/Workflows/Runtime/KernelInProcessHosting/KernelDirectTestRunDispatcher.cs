@@ -99,7 +99,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             // Fire once runs on the selected test root and creates no recurring schedule.
             var capabilities = serving.Capabilities with { Children = runtime.TakesAttachedTestRuns, Schedules = true };
             workflow = NativeExecutableMapper.Map(executable, capabilities, source.DefinitionId,
-                scopedHttpTransport: true, requireTestRunChildren: runtime.TakesAttachedTestRuns,
+                requireTestRunChildren: runtime.TakesAttachedTestRuns,
                 activityRegistry: LegacyActivitySource.ForCapabilities(services, capabilities));
             // Attached child execution is a Test Run transport capability, even on a host that normally runs Dispatch.
             if (!runtime.TakesAttachedTestRuns && workflow.Nodes.Values.FirstOrDefault(node => node.Type == typeof(DispatchWorkflow)) is { } dispatch)

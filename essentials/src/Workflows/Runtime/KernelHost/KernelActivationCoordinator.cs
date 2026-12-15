@@ -123,6 +123,14 @@ public sealed class KernelActivationCoordinator(
         // A retained publication still needs to reopen on its original host and remain adoptable on a capable host.
         // Apply the capability check only to a new slot activation, before minting its reference or staging projections.
         var (publishStarts, refusedStart) = CheckTriggerIndexes(workflow, slotId);
+        if (refusedStart is not null && CanRefreshPeerPublications && authority is IWorkflowActivationSnapshot snapshot)
+        {
+            var refresh = await RefreshPeerPublicationsUnderLockAsync(snapshot, cancellationToken, retryMoves: true);
+            if (refresh == PeerRefreshResult.Moved)
+                return PeerAuthorityMoved(await CurrentSlotAsync(definitionId, command.SlotName));
+            if (refresh == PeerRefreshResult.Applied)
+                (publishStarts, refusedStart) = CheckTriggerIndexes(workflow, slotId);
+        }
         if (refusedStart is { } refusal)
             return new(false, WorkflowActivationOutcome.Failed, occupied ?? EmptySlot(definitionId, command.SlotName),
                 Diagnostic: Truncate($"{refusal.Code}: {refusal.Message}"), FailedStep: WorkflowActivationStep.Mapping);
@@ -192,7 +200,7 @@ public sealed class KernelActivationCoordinator(
     private async ValueTask<KernelServingPlan?> PlanActivationAsync(KernelServedSlot candidate, CancellationToken token)
     {
         try { return serving.Plan(candidate.SlotId, candidate); }
-        catch (HttpRouteConflictException) when (CanRefreshPeerPublications && authority is IWorkflowActivationSnapshot snapshot)
+        catch (ServedTriggerConflictException) when (CanRefreshPeerPublications && authority is IWorkflowActivationSnapshot snapshot)
         {
             // A peer may have removed the conflicting slot since this node last refreshed.
             var refresh = await RefreshPeerPublicationsUnderLockAsync(snapshot, token, retryMoves: true);
@@ -330,8 +338,7 @@ public sealed class KernelActivationCoordinator(
             await RequireScheduleClaimsAsync(served, after, cancellationToken);
             // The slot's revision is known only once the switch commits.
             var committed = WithPublishStarts(state.Slots[plan.SlotId] with { Revision = revision }, publication);
-            if (serving.ProtectsHttpStarts && (committed.RequestStarts is { Count: > 0 } ||
-                state.HttpStarts.Values.Any(start => start.Route.Workflow == served.Workflow.Id)))
+            if (serving.ProtectsHttpStarts && committed.RequestStarts is { Count: > 0 })
                 committed = committed with { HttpPublication = await ReadHttpPublicationAsync(committed, restoredSource, cancellationToken) };
             state = state with { Slots = new Dictionary<string, KernelServedSlot>(state.Slots, StringComparer.Ordinal) { [plan.SlotId] = committed } };
         }

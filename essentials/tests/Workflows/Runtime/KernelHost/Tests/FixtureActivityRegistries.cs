@@ -9,7 +9,7 @@ internal static partial class Compiled
         services.AddSingleton<Activities.IActivityRegistry>(provider =>
         {
             using var scope = provider.CreateScope();
-            var capabilities = provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All;
+            var capabilities = provider.GetService<KernelServing>()?.WithPrototypeHttp().Capabilities ?? KernelHostCapabilities.All;
             var scripts = ScriptSource(scope.ServiceProvider).Activities().ToArray();
             return FixtureActivityRegistry(capabilities, additional: scripts);
         });
@@ -18,6 +18,7 @@ internal static partial class Compiled
         IEnumerable<Activities.IActivitySource>? sources = null, IEnumerable<Activities.ActivityRegistration>? additional = null)
     {
         var registrations = Kernel.Native.NativeActivityCatalog.Supported.Concat(Kernel.Native.PrototypeCompositeCatalog.Supported)
+            .Concat(TestSupport.PrototypeHttpMapping.Supported)
             .Select(pair => LegacyActivitySource.Register(new Activities.ActivityRegistration(
             new Activities.ActivityDescriptor(pair.Key, "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
                 Activities.SideEffectProfile.External,

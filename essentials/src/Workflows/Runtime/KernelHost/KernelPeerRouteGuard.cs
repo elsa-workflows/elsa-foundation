@@ -30,7 +30,7 @@ internal sealed class KernelPeerRouteGuard(
         }
 
         try { serving.PlanPeerPublications(publications); }
-        catch (HttpRouteConflictException error)
+        catch (ServedTriggerConflictException error)
         {
             throw new TriggerOperationException("route-conflict", error.Message);
         }

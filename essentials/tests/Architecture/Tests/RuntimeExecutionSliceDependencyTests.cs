@@ -79,6 +79,21 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
+    public void ActorKernelDoesNotShipHttpActivitiesRoutingOrOutboundTransportTypes()
+    {
+        Type[] engine = [typeof(Kernel.Native.NativeExecutionModel), typeof(Kernel.Native.Transition),
+            typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing), typeof(WorkflowsRuntimeKernelHostingFeature),
+            typeof(WorkflowsRuntimeKernelInProcessHostingFeature)];
+        var legacy = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "HttpEndpoint", "WriteHttpResponse", "HttpRequest", "HttpResponse", "HttpTrigger", "HttpFields", "HttpRouteTemplate",
+            "HttpRouteMatcher", "HttpRoutes", "KernelHttpEdge", "KernelHttpRequestHandler", "KernelHttpRequestFields",
+            "NativeHttpOptions", "INativeHttpConnectionMask", "HttpSendEffect", "OutboundHttpRequest", "HttpConnectionMask"
+        };
+        Assert.DoesNotContain(engine.SelectMany(type => type.Assembly.GetTypes()), type => legacy.Contains(type.Name));
+    }
+
+    [Fact]
     public void ActorKernelModules_DoNotReferenceTheClassicRunner()
     {
         foreach (var module in new[] { typeof(WorkflowsRuntimeKernelRetainedApiFeature), typeof(WorkflowsRuntimeKernelInProcessHostingFeature) })

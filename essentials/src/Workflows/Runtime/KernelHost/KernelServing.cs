@@ -25,11 +25,10 @@ public sealed record KernelServedSlot(string SlotId, string DefinitionId, string
 /// <item>The serving set (<see cref="Slots"/>): the workflow each active slot serves. Routes and schedules are built over it
 /// only, so a republished definition replaces its route and its schedule's run instead of conflicting with its previous
 /// version.</item>
-/// <item><see cref="Routes"/> and <see cref="Schedules"/>: the route table and the recurring start triggers of the serving
-/// set, rebuilt whenever it changes.</item>
+/// <item>Request bindings and <see cref="Schedules"/> belong to the serving set and are rebuilt when it changes.</item>
 /// </list>
 /// Coordinators change it one at a time, also when several shells each compose one over it (<see cref="RunAsync{T}"/>):
-/// each checks its change against the serving set it changes. Turns and the HTTP edge read it.
+/// each checks its change against the serving set it changes. Turns and installed trigger indexes read it.
 /// </summary>
 public sealed class KernelServing
 {
@@ -67,7 +66,8 @@ public sealed class KernelServing
 
     public WorkflowRegistry Registry { get; } = new();
 
-    public HttpRoutes Routes => _state.Routes;
+    internal Func<IReadOnlyList<KernelServedSlot>, IReadOnlyDictionary<string, IReadOnlyDictionary<string, TriggerStart>>>?
+        PrototypeRequestStarts { get; set; }
 
     public NativeSchedules Schedules => _state.Schedules;
 
@@ -92,22 +92,6 @@ public sealed class KernelServing
 
     /// <summary>The served snapshot's generation: it moves whenever the served slots are replaced.</summary>
     internal long Generation => Interlocked.Read(ref _generation);
-
-    internal (NativeHttpRouteMatch Route, KernelServedSlot? Slot)? MatchHttp(string method, string path)
-    {
-        var snapshot = _state;
-        var match = HttpRouteMatcher.Match(snapshot.Routes, method, path);
-        if (match.Route is not { } route || (!route.Start && !Capabilities.HttpWaits)) return null;
-        return (match, route.Start ? snapshot.Slots[snapshot.HttpStarts[(route.Method, route.Template.Text)].SlotId] : null);
-    }
-
-    internal (HttpRoute Route, KernelServedSlot Slot)? HttpStart(HttpRoute matched)
-    {
-        var snapshot = _state;
-        return snapshot.HttpStarts.TryGetValue((matched.Method, matched.Template.Text), out var start) &&
-            start.Route.Workflow == matched.Workflow && start.Route.Node == matched.Node &&
-            start.Route.RespondBeforeCommit == matched.RespondBeforeCommit && start.Route.Options == matched.Options ? (start.Route, snapshot.Slots[start.SlotId]) : null;
-    }
 
     /// <summary>
     /// What serves a definition now, for a Dispatch that names it (<see cref="NativeExecutionOptions.ServedWorkflow"/>): its
@@ -222,36 +206,29 @@ public sealed class KernelServing
     private ServingState Build(Dictionary<string, KernelServedSlot> slots)
     {
         var ordered = slots.Values.OrderBy(slot => slot.SlotId, StringComparer.Ordinal).ToArray();
-        if (_triggerIndexes.Count > 0)
+        var prototype = PrototypeRequestStarts?.Invoke(ordered);
+        if (_triggerIndexes.Count > 0 || prototype is not null)
         {
             // Validate against the same candidate set used for publication, peer refresh and reversion.
             foreach (var slot in ordered)
             {
                 var (requests, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(_triggerIndexes, slot.Workflow,
                     ordered.Where(other => other.SlotId != slot.SlotId).ToArray(), TriggerReach.Request);
-                if (refusal is not null) throw new InvalidOperationException(refusal.Message);
+                if (refusal is not null) throw new ServedTriggerConflictException(refusal.Message);
+                if (prototype?.GetValueOrDefault(slot.SlotId) is { } fixtureStarts)
+                    requests = requests.Concat(fixtureStarts).ToDictionary(StringComparer.Ordinal);
                 slots[slot.SlotId] = slot with { RequestStarts = requests };
             }
         }
-        var registry = new WorkflowRegistry();
-        var routeSlots = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var slot in ordered)
-        {
-            registry.Add(slot.Workflow);
-            routeSlots[slot.Workflow.Id] = slot.SlotId;
-        }
-        var routes = new HttpRoutes(registry);
-        // The installed slot supplies its committed revision after the route plan is built.
-        var starts = routes.Routes.Where(route => route.Start).ToDictionary(route => (route.Method, route.Template.Text),
-            route => (route, routeSlots[route.Workflow]));
         var schedules = NativeSchedules.ForPublications(ordered.Select(slot => slot.Workflow)
             .DistinctBy(workflow => (workflow.Id, workflow.Definition)), _cronError);
-        return new(slots, routes, schedules, starts);
+        return new(slots, schedules);
     }
 }
 
-internal sealed record ServingState(IReadOnlyDictionary<string, KernelServedSlot> Slots, HttpRoutes Routes, NativeSchedules Schedules,
-    IReadOnlyDictionary<(string Method, string Template), (HttpRoute Route, string SlotId)> HttpStarts);
+internal sealed record ServingState(IReadOnlyDictionary<string, KernelServedSlot> Slots, NativeSchedules Schedules);
 
 /// <summary>A change to the serving set, checked: the slot, what it served before, what it serves after, and the state that results.</summary>
 internal sealed record KernelServingPlan(string SlotId, KernelServedSlot? Previous, KernelServedSlot? Served, ServingState State);
+
+internal sealed class ServedTriggerConflictException(string message) : InvalidOperationException(message);

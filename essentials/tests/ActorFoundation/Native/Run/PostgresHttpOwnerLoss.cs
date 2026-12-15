@@ -366,7 +366,7 @@ internal static class PostgresHttpOwnerLoss
 
     private static async Task<KernelServing> CreateEventServingAsync(CancellationToken stop)
     {
-        var serving = new KernelServing(capabilities: new(Schedules: false));
+        var serving = new KernelServing(capabilities: new(Schedules: false)).WithPrototypeHttp();
         var chart = ExecutableOf("event-approval", "event-approval", Node("flow", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {

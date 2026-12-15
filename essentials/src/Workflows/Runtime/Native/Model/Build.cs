@@ -61,18 +61,6 @@ public static class Wf
         return node;
     }
 
-    public static Node HttpEndpoint(string id, Binding path, string method = "POST", bool respondBeforeCommit = false, Binding? routeValues = null)
-    {
-        var node = Node<HttpEndpoint>(id, ("Path", path), ("Method", method), ("RespondBeforeCommit", respondBeforeCommit));
-        if (routeValues is not null) node.Inputs["RouteValues"] = routeValues;
-        return node;
-    }
-
-    public static Node Respond(string id, Binding body, int status = 200, string contentType = "text/plain", Binding? headers = null) =>
-        headers is null
-            ? Node<WriteHttpResponse>(id, ("StatusCode", status), ("ContentType", contentType), ("Body", body))
-            : Node<WriteHttpResponse>(id, ("StatusCode", status), ("ContentType", contentType), ("Body", body), ("Headers", headers));
-
     /// <summary>The same workflow as a version of <paramref name="definition"/> (<see cref="Native.Workflow.Definition"/>).</summary>
     public static Workflow VersionOf(string definition, Workflow workflow) =>
         new(workflow.Id, workflow.Root, workflow.Variables, definition) { InterventionRequested = workflow.InterventionRequested, UndefinedAsNull = workflow.UndefinedAsNull, VariableLabels = workflow.VariableLabels, DefaultOnNull = workflow.DefaultOnNull, IncidentStrategy = workflow.IncidentStrategy };

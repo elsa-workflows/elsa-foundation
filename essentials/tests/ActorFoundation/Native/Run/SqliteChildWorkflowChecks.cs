@@ -51,7 +51,7 @@ internal static class SqliteChildWorkflowChecks
         var partner = new PostgresChildWorkflowChecks.BlockingPartner();
         using var http = new HttpClient(partner);
         var model = new Fixture(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
-            new NativeExecutionOptions { Http = new NativeHttpOptions { Client = http } })]), creatorFaultChild);
+            new NativeExecutionOptions().WithHttp(new NativeHttpOptions { Client = http }))]), creatorFaultChild);
         var loop = new LoopOptions
         {
             BalanceEvery = TimeSpan.FromMilliseconds(100),

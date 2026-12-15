@@ -235,7 +235,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.TryAddScoped<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>();
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
-        var httpSelection = new KernelHttpEndpointSelection(AllowsHttp, RequiresHttp);
+        var httpSelection = new KernelRequestEndpointSelection(AllowsHttp, RequiresHttp);
         services.AddSingleton(httpSelection);
         var schedules = storage.TakesManagedSchedules;
         if (schedules) services.AddSingleton(new WorkflowScheduleCutoverClock(persistenceScope, storage.ReadClockAsync));
@@ -292,7 +292,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                 PreparedStandaloneHttpFanOut, PreparedStandaloneHttpResponses,
                 storage.TakesPreparedHttpWaits));
             if (PreparedStandaloneHttpResponses)
-                services.AddScoped<IRuntimeStandaloneHttpResponseReader>(sp => new KernelStandaloneHttpResponseReader(persistenceScope, tenant,
+                services.AddScoped<IRuntimeStandaloneHttpResponseReader>(sp => new KernelStandaloneRequestResponseReader(persistenceScope, tenant,
                     sp.GetRequiredService<IRuntimeIngressDeliveryStore>(), sp.GetRequiredService<IRuntimePreparedStandaloneRecipient>(),
                     sp.GetRequiredService<KernelShellRuntime>().StandaloneStarts,
                     sp.GetRequiredService<IRuntimePreparedRequestTransport>()));
@@ -390,7 +390,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
     };
 }
 
-internal sealed record KernelHttpEndpointSelection(bool Allowed, bool Required)
+internal sealed record KernelRequestEndpointSelection(bool Allowed, bool Required)
 {
     public bool IsSelected(IServiceProvider services) =>
         Allowed && (Required || services.GetService<KernelWorkflowHttpActivities>() is not null);

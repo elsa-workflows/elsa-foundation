@@ -37,7 +37,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     private IHostedService? _owner;
     private IAsyncDisposable? _lifetime;
-    private HttpClient? _client;
     private KernelShellFoundation? _foundation;
     private KernelExecutableProtection? _protection;
     internal KernelExecutableProtection? Protection => _protection;
@@ -51,41 +50,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private InlineStarts? _publishedInlineStarts;
     private readonly CancellationTokenSource _maintenanceStop = new();
     private Task? _maintenance;
-
-    private async ValueTask<INativeHttpConnectionMask?> ApplyHttpConnectionAsync(HttpRequestMessage request,
-        string name, string? jobTenant, string executionId, CancellationToken cancellationToken)
-    {
-        if (ConnectionTenantFor(jobTenant) is not { } owner)
-            return null;
-
-        var mask = new HttpConnectionMask(executionId);
-        try
-        {
-            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            if (scope.ServiceProvider.GetService<IWorkflowHttpConnectionApplier>() is { } applier)
-            {
-                await applier.ApplyAsync(request, name, owner, mask.SecretMask, executionId, cancellationToken);
-                return mask;
-            }
-        }
-        catch
-        {
-            mask.Dispose();
-            throw;
-        }
-
-        mask.Dispose();
-        return null;
-    }
-
-    private sealed class HttpConnectionMask(string executionId) : INativeHttpConnectionMask
-    {
-        public IRuntimeSecretMask SecretMask { get; } = new DefaultRuntimeSecretMask();
-
-        public string Mask(string value) => SecretMask.Mask(executionId, value);
-
-        public void Dispose() => SecretMask.Release(executionId);
-    }
 
     /// <summary>
     /// Prepare phase, before the EF modules migrate (#6350): decides the kernel's connection and, when it shares the Runtime
@@ -132,7 +96,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var schedules = _schedules;
         if (events is not null) await events.RestoreAsync(token);
 
-        _client = NativeHttpOptions.CreateClient();
         var expressions = new PortableNativeExpressions(() =>
         {
             var scope = scopes.CreateAsyncScope();
@@ -150,14 +113,12 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
             AssignmentCapture = assignmentCapture,
             ConsoleOutput = Console.Out,
-            Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
             Expressions = expressions,
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
             MaxOutstandingJobs = 1, // The built-in SQLite and PostgreSQL root job protocols keep one outstanding job.
             UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
             AuthoredEventStarts = storage.TakesDirectTestRuns || storage.TakesEventStarts,
-            StampPreparedHttpWaits = storage.TakesPreparedHttpWaits,
             ServedWorkflow = serving.ServedWorkflow,
             ValidateTestRunChildInputs = storage.TakesAttachedTestRuns ? ValidateTestRunChildInputsAsync : null,
             ValidatePublishedChildInputs = storage.TakesChildren ? ValidatePublishedChildInputsAsync : null,
@@ -544,7 +505,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             UserTaskWaits = serving.Capabilities.UserTaskWaits
         };
         return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
-            scopedHttpTransport: testTenant is not null,
             activityRegistry: LegacyActivitySource.ForCapabilities(scope.ServiceProvider, reconstruction));
     }
 
@@ -614,11 +574,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             }
             finally
             {
-                try
-                {
-                    if (inline is not null) await DrainInlineSettlementsAsync(inline);
-                }
-                finally { _client?.Dispose(); }
+                if (inline is not null) await DrainInlineSettlementsAsync(inline);
             }
         }
     }
@@ -638,7 +594,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     // An installed activity gets its services from a scope of the shell's partition, one per activation. Its
     // connections and its credentials' secrets are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
-    // under the shell's own Test Run namespace (#6396, spec 1261), as ApplyHttpConnectionAsync applies them to a protected job.
+    // under the shell's own Test Run namespace (#6396, spec 1261).
     private async ValueTask<Transition> RunRegisteredLeafAsync(NativeHostedCall call, CancellationToken cancellationToken)
     {
         // The invoker disposes the scope before releasing the mask, so a disposal failure is masked too.
@@ -698,7 +654,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             testTenant is not null && StringComparer.Ordinal.Equals(admitted, testTenant)) ? tenant : null;
 
     /// <summary>The tenant whose connections a run admitted under <paramref name="admitted"/> gets on this shell, or null.</summary>
-    /// <remarks>Both connection paths, installed activities and the Send HTTP Request job, ask this one method (spec 1261).</remarks>
     internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant?.Tenant);
 
     /// <summary>The shell's script engine: one service scope per evaluation, with the step's workflow state (spec 1264).</summary>

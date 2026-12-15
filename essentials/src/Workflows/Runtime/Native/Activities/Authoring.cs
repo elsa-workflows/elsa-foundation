@@ -130,11 +130,6 @@ public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode)
     public string? CorrelationId { get; init; }
     internal string? ReferenceInput { get; init; }
 }
-public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger
-{
-    internal string? CanonicalTemplate { get; init; }
-}
-
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
 /// <summary>The kernel's publish; a local one stays in the instance. A correlation id narrows who hears it (spec 1259).</summary>
@@ -176,12 +171,6 @@ public sealed record ComputedExit(string Value, string Complete);
 public abstract record OutboundEffect : Effect
 {
     public abstract string Key { get; }
-}
-
-public sealed record OutboundHttpRequest(string Method, string Url, JsonNode? Body, IReadOnlyDictionary<string, string> Headers);
-public sealed record HttpSendEffect(OutboundHttpRequest Request) : OutboundEffect
-{
-    public override string Key => Request.Headers["Idempotency-Key"];
 }
 
 public sealed record OutboundEmail(string To, string Subject, string Body, string MessageId);
@@ -257,7 +246,7 @@ public class ActivityContext
     public CancellationToken CancellationToken { get; }
 
     /// <summary>The host's outbound HTTP, for an activity that runs as a background job; null where the host composes none.</summary>
-    public NativeHttpOptions? Http { get; internal init; }
+    internal object? PrototypeBackgroundServices { get; init; }
 
     /// <summary>The host's script engine, for <c>RunJavaScript</c>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
@@ -623,43 +612,6 @@ public sealed record NativeScriptResult(JsonNode? Value, NativeScriptSelection S
 public sealed class NativeScriptCompletionException(string code, string message) : InvalidOperationException(message)
 {
     public string Code { get; } = code;
-}
-
-/// <summary>
-/// The fixture host's outbound HTTP transport: the client it sends with, the most response bytes it
-/// keeps, and how it turns a Connection name into credential headers, which never sit in the job's stored arguments.
-/// The client must not follow redirects or keep cookies (for a <see cref="SocketsHttpHandler"/>: <c>AllowAutoRedirect</c>
-/// and <c>UseCookies</c> false): a redirect would carry a Connection's headers to a host the partner names, and a cookie
-/// one workflow's partner set would go out with another workflow's request.
-/// </summary>
-public sealed class NativeHttpOptions
-{
-    /// <summary>The default for <see cref="MaxResponseBytes"/>: 256 KiB.</summary>
-    public const int DefaultMaxResponseBytes = 256 * 1_024;
-
-    public HttpMessageInvoker? Client { get; init; }
-
-    /// <summary>
-    /// A client as the activity needs one: it follows no redirect, keeps no cookie, and has no timeout of its own, since the
-    /// activity's Timeout and its job's deadline bound each call (an HttpClient's default 100 s would cut a longer one short).
-    /// </summary>
-    public static HttpClient CreateClient() =>
-        new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-
-    /// <summary>A longer response body completes the activity on its ResponseTooLarge outcome, with no body.</summary>
-    public int MaxResponseBytes { get; init; } = DefaultMaxResponseBytes;
-
-    /// <summary>The credential headers for a Connection name, resolved when the job runs.</summary>
-    public Func<string, CancellationToken, ValueTask<IReadOnlyDictionary<string, string>>>? Connection { get; init; }
-
-    /// <summary>Applies a bound Connection to the outgoing request in the current job's admitted tenant.</summary>
-    public Func<HttpRequestMessage, string, string?, string, CancellationToken, ValueTask<INativeHttpConnectionMask?>>? ApplyConnection { get; init; }
-}
-
-/// <summary>Masks credential material from the resulting durable activity data for one HTTP attempt.</summary>
-public interface INativeHttpConnectionMask : IDisposable
-{
-    string Mask(string value);
 }
 
 public sealed class StartContext<TTrigger> : ActivityContext
