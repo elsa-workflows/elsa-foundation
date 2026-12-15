@@ -99,6 +99,14 @@ internal static class PostgresChildWorkflowChecks
             parentReference == reference && (await foundation.ListAsync(scope, new(), cancellationToken: token)).Items
                 .Any(item => item.Header.Ref == childReference && item.Header.Parent == reference),
             "point and list reads expose the tenant-bound exact parent reference");
+        var parentPlans = new ParentReferenceReadChecks.Observation(postgres: true);
+        var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
+            Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
+        var parentProbe = new EfStore(() => shipped
+            ? PostgresPreviewHosting.CreateShippedContext(plannedOptions, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
+            : KernelDb.ForPostgresRootChildrenQualification(plannedOptions), postgres: true);
+        await ParentReferenceReadChecks.VerifyAsync(postgres: true, db, parentProbe, parentPlans, scope.Tenant, childReference.Id,
+            reference.Id, Check, token);
         Check(await foundation.GetAsync(ContractScopes.Bind("other-tenant"), childReference, token) is null,
             "another tenant cannot see the exact child reference");
         var birth = await ChildBirthProofChecks.ReadBirthAsync(Open, scope, reference, childReference, 1, token);
@@ -254,6 +262,7 @@ internal static class PostgresChildWorkflowChecks
                     "a detached Native child was protected by its issuing parent checkpoint without an attachment");
                 Check(protection.RetriedExactPartial, "a partial pin batch was retried with identical issuance and no Foundation write or birth");
             }
+            await ParentReferenceReadChecks.VerifyEquivalenceAsync(postgres: true, db, Check, token);
             await CheckRegistryGuardAsync();
             Check(service.LastError is null && successor.LastError is null, "both owners stopped and ran without fault");
         }
