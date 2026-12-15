@@ -70,7 +70,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     {
         using var provider = memberReads
             ? MemberProvider(Known())
-            : Provider(services => services.AddSingleton<IActivitySerializedShapeSource>(new FixedShape(Known())));
+            : Provider(services => { MemberReadsOff(services); services.AddSingleton<IActivitySerializedShapeSource>(new FixedShape(Known())); });
         var role = payload.Contains("memberKey", StringComparison.Ordinal) ? "WorkflowRequest" : "ActivityResult";
         var document = RequestDocument() with { RootActivity = Sequence(Node("producer"), Node("consumer")) };
 
